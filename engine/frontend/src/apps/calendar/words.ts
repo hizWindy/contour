@@ -42,9 +42,6 @@ export const OUTLOOK_NEEDS_SIGN_IN = 'Outlook needs a new sign-in'
 export const DISCONNECTING = 'Disconnecting'
 
 /** The profile menu's line: "Outlook connected as jo@sample.example". */
-export function connectedAs(email: string): string {
-  return `${OUTLOOK_CONNECTED} as ${email}`
-}
 export const DISCONNECTED = 'Outlook calendar disconnected.'
 
 export const DISCONNECT_MINE_TITLE = 'Disconnect your Outlook calendar?'

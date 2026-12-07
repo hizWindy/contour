@@ -45,6 +45,8 @@ const GRID = '(min-width: 1024px)'
 
 /** An hour's height on the grid: half an hour holds one line of words, an hour two. */
 const HOUR_PX = 48
+/** The room above the first hour the grid opens on, so that hour's label isn't cut. */
+const OPEN_ROOM_PX = 12
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 
@@ -139,8 +141,9 @@ function WeekGrid({
 }: Omit<WeekViewProps, 'days' | 'events'> & { layout: WeekLayout }) {
   const scroller = useRef<HTMLDivElement>(null)
   const blocks = useAfterActive(pending)
-  // Open an hour before the working day starts (8:30 am until the server says otherwise).
-  const openAt = Math.max(0, Math.floor(((dayStart ?? 510) - 60) / 60)) * HOUR_PX
+  // Open an hour before the working day starts (8:30 am until the server says otherwise), with
+  // room above that hour's line for its label.
+  const openAt = Math.max(0, Math.floor(((dayStart ?? 510) - 60) / 60) * HOUR_PX - OPEN_ROOM_PX)
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = openAt
   }, [openAt])
@@ -154,7 +157,7 @@ function WeekGrid({
       aria-label={gridName(label)}
       aria-busy={pending || undefined}
       data-slot="week-grid"
-      className="relative h-[38rem] max-h-[calc(100dvh-17rem)] min-h-80 overflow-y-auto rounded-lg border bg-card"
+      className="relative h-[38rem] max-h-[calc(100dvh-19rem)] min-h-80 overflow-y-auto rounded-lg border bg-card"
     >
       {pending ? (
         <span role="status" className="sr-only">
@@ -257,6 +260,15 @@ function WeekGrid({
                     ))
                   : null}
               </div>
+              {/* The line for now runs under the events, so it never strikes through their words. */}
+              {day === today && nowMinutes !== null ? (
+                <span
+                  aria-hidden="true"
+                  data-slot="now-line"
+                  className="pointer-events-none absolute inset-x-0 h-px bg-foreground"
+                  style={{ top: px(nowMinutes) }}
+                />
+              ) : null}
               <ol aria-labelledby={`calendar-day-${day}`} className="absolute inset-0">
                 {(layout.timed[day] ?? []).map((piece) => (
                   <EventBox
@@ -272,12 +284,10 @@ function WeekGrid({
               {day === today && nowMinutes !== null ? (
                 <span
                   aria-hidden="true"
-                  data-slot="now-line"
-                  className="pointer-events-none absolute inset-x-0 z-10 h-px bg-foreground"
+                  data-slot="now-dot"
+                  className="pointer-events-none absolute -left-1 z-10 size-2 -translate-y-1/2 rounded-sm bg-foreground"
                   style={{ top: px(nowMinutes) }}
-                >
-                  <span className="absolute -top-1 -left-1 size-2 rounded-sm bg-foreground" />
-                </span>
+                />
               ) : null}
             </div>
           )
@@ -293,11 +303,11 @@ function ListRow({ when, event }: { when: string; event: CalendarEvent }) {
     <li
       data-booked={event.booked_here ? '' : undefined}
       className={cn(
-        'flex gap-3 border-l-2 border-l-transparent px-4 py-3',
+        'flex flex-col gap-1 border-l-2 border-l-transparent px-4 py-3 sm:flex-row sm:gap-3',
         event.booked_here && 'border-l-accent-strong',
       )}
     >
-      <span className="w-24 shrink-0 text-ui text-muted-foreground tabular-nums">{when}</span>
+      <span className="shrink-0 text-ui text-muted-foreground tabular-nums sm:w-40">{when}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span
           className={cn(
@@ -394,24 +404,28 @@ function UnderTheGrid({ layout, pending }: { layout: WeekLayout; pending: boolea
   const marks = (['booked', 'tentative', 'free'] as const).filter((id) => seen.has(id))
   const empty = !pending && eventCount(layout) === 0
   return (
-    <div className="flex min-h-6 flex-wrap items-center gap-x-6 gap-y-1 text-caption text-muted-foreground">
-      {empty ? <p className="font-serif text-ui text-foreground">{EMPTY_WEEK}</p> : null}
-      {marks.map((id) => {
-        const { icon: Icon, label, words } = MARKS[id]
-        return (
-          <span key={id} data-mark={id} className="inline-flex items-center gap-1.5">
-            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>
-              <span className="font-semibold text-foreground">{label}</span>: {words}
+    <div className="@container">
+      <div className="flex min-h-6 flex-wrap items-center gap-x-5 gap-y-1 text-caption text-muted-foreground">
+        {empty ? <p className="font-serif text-ui text-foreground">{EMPTY_WEEK}</p> : null}
+        {marks.map((id) => {
+          const { icon: Icon, label, words } = MARKS[id]
+          return (
+            <span key={id} data-mark={id} className="inline-flex items-center gap-1.5">
+              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>
+                <span className="font-semibold text-foreground">{label}</span>
+                {/* What each mark means, where the row has the room for it on one line. */}
+                <span className="@max-5xl:sr-only">: {words}</span>
+              </span>
             </span>
-          </span>
-        )
-      })}
-      <span className="ml-auto inline-flex items-center gap-1.5 touch:hidden">
-        <Kbd>J</Kbd>
-        <Kbd>K</Kbd>
-        <span>Next and previous event</span>
-      </span>
+          )
+        })}
+        <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap touch:hidden">
+          <Kbd>J</Kbd>
+          <Kbd>K</Kbd>
+          <span>Next and previous event</span>
+        </span>
+      </div>
     </div>
   )
 }

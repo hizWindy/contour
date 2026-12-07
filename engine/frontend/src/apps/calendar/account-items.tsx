@@ -19,13 +19,7 @@ import { useCan, useCanWrite } from '@/auth/can'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { openDisconnect } from './disconnect-store'
 import { connectOutlook } from './use-connect'
-import {
-  CONNECT,
-  connectedAs,
-  DISCONNECT_OUTLOOK,
-  OUTLOOK_CONNECTED,
-  OUTLOOK_NEEDS_SIGN_IN,
-} from './words'
+import { CONNECT, DISCONNECT_OUTLOOK, OUTLOOK_CONNECTED, OUTLOOK_NEEDS_SIGN_IN } from './words'
 
 /** A line of the menu that says something and does nothing. */
 function Says({ children }: { children: string }) {
@@ -35,6 +29,21 @@ function Says({ children }: { children: string }) {
       className="px-2 py-1 text-caption break-words text-muted-foreground"
     >
       {children}
+    </p>
+  )
+}
+
+/** Who is connected, on two lines: the state, then the Microsoft email it is connected as. */
+function Connected({ email }: { email: string | null }) {
+  if (!email) return <Says>{`${OUTLOOK_CONNECTED}.`}</Says>
+  return (
+    <p data-slot="outlook-state" className="flex flex-col px-2 py-1 text-caption">
+      <span className="font-semibold text-foreground">{OUTLOOK_CONNECTED}</span>
+      {/* Read out as one sentence, the same words the page uses. */}
+      <span className="sr-only"> as </span>
+      <span title={email} className="truncate text-muted-foreground">
+        {email}
+      </span>
     </p>
   )
 }
@@ -62,7 +71,7 @@ function Items() {
   if (connection.state === 'connected') {
     return (
       <>
-        <Says>{connection.email ? connectedAs(connection.email) : `${OUTLOOK_CONNECTED}.`}</Says>
+        <Connected email={connection.email ?? null} />
         {mayChange ? (
           <DropdownMenuItem
             className="touch:min-h-11"

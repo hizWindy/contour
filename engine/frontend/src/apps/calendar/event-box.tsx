@@ -203,13 +203,18 @@ export function MarkLine({ event }: { event: CalendarEvent }) {
       {marks.map((id) => {
         const { icon: Icon, label } = MARKS[id]
         return (
-          <span key={id} className="inline-flex items-center gap-1">
+          <span key={id} className="inline-flex min-w-0 items-center gap-1">
             <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className={id === 'booked' ? 'font-semibold text-accent-ink' : undefined}>
+            <span
+              className={cn(
+                'shrink-0 whitespace-nowrap',
+                id === 'booked' && 'font-semibold text-accent-ink',
+              )}
+            >
               {label}
             </span>
             {id === 'booked' && event.company_name ? (
-              <span className="break-words">for {event.company_name}</span>
+              <span className="min-w-0 break-words">for {event.company_name}</span>
             ) : null}
           </span>
         )
