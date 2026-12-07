@@ -231,7 +231,9 @@ function itemsDay() {
 function itemsOnPage(page) {
   return page.evaluate(() => {
     const next = document.querySelector('[data-slot=next-up-item]')
-    const row = document.querySelector('[data-tile=waiting] [data-row^="item:"]')
+    const row = document.querySelector(
+      '[data-tile=waiting] [data-row="item:sample:claims_to_approve"]',
+    )
     return {
       kind: next?.getAttribute('data-kind') ?? null,
       main: next?.querySelector('[data-next-up-main]')?.textContent ?? null,
@@ -251,6 +253,81 @@ async function itemsShow(page, at) {
   check(
     (seen.waiting ?? '').includes('Claims to approve') && seen.button === '/sample/approve',
     `${at}: its waiting item is a row of Waiting on you, with its button (${seen.button ?? 'none'})`,
+  )
+  // The one with no due time is behind the day's own things: a row too, not off the page.
+  await everyItemShows(page, at, itemsDay())
+}
+
+/**
+ * The busy day, whose three first things fill Next up's tile, with the most a project can add
+ * (PLAN-V35 T1-5): 5 items for Next up and 5 that wait. The tile has no room for any of them.
+ */
+function fullDay() {
+  const todo = ['Fix the claim sent back', 'Finish the handover', 'Check the quote'].map(
+    (title, index) =>
+      fx.item({
+        id: `sample:todo-${index.toString()}`,
+        title,
+        line: index === 0 ? 'Add the receipt for the taxi' : null,
+        link: `/sample/todo-${index.toString()}`,
+        // The second is due at 1:00 pm, in 4 hours.
+        due_at: index === 1 ? '2026-11-19T13:00:00+11:00' : null,
+      }),
+  )
+  const waits = ['Claims to approve', 'Old variations', 'Jobs with no manager'].map(
+    (title, index) =>
+      fx.waitingItem({
+        id: `sample:wait-${index.toString()}`,
+        title,
+        count: index + 2,
+        link: `/sample/wait-${index.toString()}`,
+      }),
+  )
+  return {
+    ...busyDay(),
+    items: [
+      ...todo,
+      fx.item({ id: 'sample:todo-3', title: 'Add the site photos', line: null, link: '/sample/3' }),
+      fx.item({ id: 'sample:todo-4', title: 'Sign the timesheet', line: null, link: '/sample/4' }),
+      ...waits,
+      fx.waitingItem({ id: 'sample:wait-3', title: 'Card statement to code', count: null }),
+      fx.waitingItem({ id: 'sample:wait-4', title: 'Timesheets to sign', count: null }),
+    ],
+  }
+}
+
+/**
+ * Every item the server sent is on Today, once (PLAN-V35 T1-5): on Next up's tile, or a row of
+ * Waiting on you, in the server's order, each with its one button.
+ */
+async function everyItemShows(page, at, day) {
+  const seen = await page.evaluate(() => ({
+    tile: document.querySelector('[data-tile=next-up]')?.textContent ?? '',
+    rows: [...document.querySelectorAll('[data-tile=waiting] [data-row^="item:"]')].map((row) => ({
+      id: row.getAttribute('data-row'),
+      shows: row.getBoundingClientRect().height > 0,
+      buttons: row.querySelectorAll('a[data-slot=button]').length,
+    })),
+  }))
+  const rowIds = seen.rows.map((row) => row.id)
+  const places = day.items.map((item) => ({
+    title: item.title,
+    tile: seen.tile.includes(item.title),
+    rows: rowIds.filter((id) => id === `item:${item.id}`).length,
+  }))
+  const wrong = places.filter((place) => (place.tile ? 1 : 0) + place.rows !== 1)
+  check(
+    wrong.length === 0,
+    `${at}: each of the ${day.items.length.toString()} items is on Today once${wrong.length > 0 ? `, but not ${wrong.map((place) => place.title).join(', ')}` : ''}`,
+  )
+  const sent = day.items.map((item) => `item:${item.id}`).filter((id) => rowIds.includes(id))
+  check(
+    rowIds.join() === sent.join(),
+    `${at}: Waiting on you's ${rowIds.length.toString()} item rows are in the server's order`,
+  )
+  check(
+    seen.rows.every((row) => row.shows && row.buttons === 1),
+    `${at}: each item row shows, with its one button`,
   )
 }
 
@@ -586,6 +663,21 @@ try {
   await shot(itemsPage, 'today-1440x900-items')
   await itemsPage.close()
   await phoneAt(browser, PHONE, itemsDay(), "a project's items", itemsShow)
+
+  // The tile full of other things, and 5 + 5 items: every one is on Today (PLAN-V35 T1-5).
+  for (const size of [LAPTOP, SMALL_LAPTOP]) {
+    const at = `at ${size.width.toString()}x${size.height.toString()}, 10 items behind a full tile`
+    const fullPage = await browser.newPage({ ...MELBOURNE, viewport: size })
+    await fullPage.route('**/api/v1/**', answerWith(fullDay()))
+    await open(fullPage)
+    await everyItemShows(fullPage, at, fullDay())
+    report(at, await measure(fullPage, '#page', false), false)
+    await shot(fullPage, `today-${size.width.toString()}x${size.height.toString()}-10-items`)
+    await fullPage.close()
+  }
+  await phoneAt(browser, PHONE, fullDay(), '10 items behind a full tile', (page, at) =>
+    everyItemShows(page, at, fullDay()),
+  )
 
   // A task as a sheet, from "Then:".
   const sheetPage = await browser.newPage({

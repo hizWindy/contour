@@ -273,3 +273,183 @@ describe("a project's items on Today", () => {
     },
   )
 })
+
+describe('an item for Next up that its tile has no room for (PLAN-V35 T1-5)', () => {
+  /** How many times these words are on the page, hidden or not. */
+  const timesOnPage = (words: string): number => screen.queryAllByText(words).length
+
+  const HANDOVER = item({
+    id: 'sample:handover',
+    kind: 'handover',
+    title: 'Finish the handover',
+    line: null,
+    link: '/sample/handover',
+    // 1:00 pm, in 4 hours.
+    due_at: '2026-11-19T13:00:00+11:00',
+  })
+
+  it.each(WIDTHS)(
+    'is a row of Waiting on you behind an overdue task, a meeting at 10:00 and a task due today, at %s',
+    async (_, setWidth) => {
+      setWidth()
+      const { user } = openToday(
+        today({
+          parts: ['tasks', 'meetings'],
+          tasks: [
+            task({ id: 't1' }),
+            task({ id: 't2', subject: 'Email the floor plan', group: 'today', overdue: false }),
+          ],
+          meetings: [meeting()],
+          deal_steps: [],
+          calls: { to_confirm: 0, needs_look: 0 },
+          items: [item(), HANDOVER],
+        }),
+      )
+      // Next up's tile is full of the three things ahead of them.
+      const nextUp = await tile('Next up')
+      expect(nextItem()).toHaveAccessibleName(/Call Jo Sample about the quote/)
+      const then = nextUp.getByText('Then:').parentElement
+      expect(then).toHaveTextContent('Fitout catch-up')
+      expect(then).toHaveTextContent('Email the floor plan')
+      // So both items are rows of Waiting on you, in the server's order. The tile shows for
+      // them, though this person sees none of its own parts.
+      const waiting = await tile('Waiting on you')
+      const rows = waiting.getAllByRole('article')
+      expect(rows.map((row) => row.getAttribute('data-row'))).toEqual([
+        'item:sample:claim_sent_back:7f3a',
+        'item:sample:handover',
+      ])
+      const [sentBack, handover] = rows as [HTMLElement, HTMLElement]
+      expect(sentBack).toHaveAccessibleName('Fix the claim sent back')
+      expect(sentBack).toHaveTextContent('Add the receipt for the taxi')
+      expect(
+        within(sentBack).getByRole('link', { name: 'Open: Fix the claim sent back' }),
+      ).toHaveAttribute('href', '/sample/claims/7f3a')
+      // When it is due shows under it; not late, so not Ochre.
+      expect(handover).toHaveAccessibleName('Finish the handover')
+      const due = within(handover).getByText('Due today, 1:00 pm')
+      expect(due).not.toHaveClass('text-review-ink')
+      // Each is on the page once.
+      expect(timesOnPage('Fix the claim sent back')).toBe(1)
+      expect(timesOnPage('Finish the handover')).toBe(1)
+      await user.click(within(handover).getByRole('link', { name: 'Open: Finish the handover' }))
+      expect(where()).toBe('/sample/handover')
+    },
+  )
+
+  it.each(WIDTHS)(
+    'shows all of 5 for Next up and 5 that wait, each once, in the server’s order, at %s',
+    async (_, setWidth) => {
+      setWidth()
+      const todo = ['a', 'b', 'c', 'd', 'e'].map((letter) =>
+        item({
+          id: `sample:todo-${letter}`,
+          title: `To do ${letter}`,
+          line: null,
+          link: `/sample/todo-${letter}`,
+        }),
+      )
+      const waits = ['v', 'w', 'x', 'y', 'z'].map((letter) =>
+        waitingItem({
+          id: `sample:wait-${letter}`,
+          title: `Waits ${letter}`,
+          count: null,
+          line: null,
+          link: `/sample/wait-${letter}`,
+        }),
+      )
+      openToday(
+        today({
+          parts: ['tasks'],
+          tasks: [],
+          deal_steps: [],
+          calls: { to_confirm: 0, needs_look: 0 },
+          items: [...todo, ...waits],
+        }),
+      )
+      // The tile takes the first 3: Next up, and two in Then.
+      const nextUp = await tile('Next up')
+      expect(nextItem()).toHaveAccessibleName(/^To do a/)
+      const then = nextUp.getByText('Then:').parentElement
+      if (!then) throw new Error('no Then')
+      expect(
+        within(then)
+          .getAllByRole('listitem')
+          .map((line) => line.textContent),
+      ).toEqual([expect.stringContaining('To do b'), expect.stringContaining('To do c')])
+      // The other 2 lead Waiting on you, then the 5 that wait.
+      const waiting = await tile('Waiting on you')
+      expect(waiting.getAllByRole('article').map((row) => row.getAttribute('data-row'))).toEqual([
+        'item:sample:todo-d',
+        'item:sample:todo-e',
+        ...['v', 'w', 'x', 'y', 'z'].map((letter) => `item:sample:wait-${letter}`),
+      ])
+      // All 10 are on the page, each once.
+      for (const one of [...todo, ...waits]) {
+        expect(timesOnPage(one.title), one.title).toBe(1)
+      }
+    },
+  )
+
+  it('stays on the page after Not now: a row of Waiting on you, late in Ochre, till Undo', async () => {
+    asLaptop()
+    const { user } = openToday(
+      today({
+        parts: ['tasks', 'meetings'],
+        tasks: [
+          task({ id: 't2', subject: 'Email the floor plan', group: 'today', overdue: false }),
+          task({ id: 't3', subject: 'Send the samples', group: 'today', overdue: false }),
+        ],
+        meetings: [meeting()],
+        deal_steps: [],
+        calls: { to_confirm: 0, needs_look: 0 },
+        // Due at 8:30 am, half an hour ago: it leads Next up.
+        items: [item({ due_at: '2026-11-18T21:30:00Z' })],
+      }),
+    )
+    await tile('Next up')
+    expect(nextItem()).toHaveAccessibleName(/^Fix the claim sent back/)
+    // Nothing waits, and the tile shows the item: no Waiting on you.
+    expect(screen.queryByRole('region', { name: 'Waiting on you' })).toBeNull()
+    await user.click(within(nextItem()).getByRole('button', { name: /^Not now/ }))
+    // It went to the end of the list, behind the meeting and two tasks: now a row here.
+    const waiting = await tile('Waiting on you')
+    const row = waiting.getByRole('article')
+    expect(row).toHaveAttribute('data-row', 'item:sample:claim_sent_back:7f3a')
+    const due = within(row).getByText('Overdue, due today, 8:30 am')
+    expect(due).toHaveClass('text-review-ink')
+    // Never by colour alone: its clock comes with the words.
+    expect(due.querySelector('svg')).not.toBeNull()
+    // The newest toast's Undo: an earlier test's toast may still be on the page.
+    const undo = (await screen.findAllByRole('button', { name: 'Undo' })).at(-1)
+    if (!undo) throw new Error('no Undo')
+    await user.click(undo)
+    await waitFor(() => {
+      expect(nextItem()).toHaveAccessibleName(/^Fix the claim sent back/)
+    })
+    expect(screen.queryByRole('region', { name: 'Waiting on you' })).toBeNull()
+  })
+
+  it('is reached by J after the tile’s own rows, and Enter opens its page', async () => {
+    asLaptop()
+    const { user } = openToday(
+      today({
+        parts: ['tasks'],
+        tasks: [task({ id: 't1' })],
+        deal_steps: [],
+        calls: { to_confirm: 0, needs_look: 0 },
+        items: [
+          item({ id: 'sample:a', title: 'To do a', link: '/sample/a' }),
+          item({ id: 'sample:b', title: 'To do b', link: '/sample/b' }),
+          item({ id: 'sample:c', title: 'To do c', link: '/sample/c' }),
+        ],
+      }),
+    )
+    await tile('Waiting on you')
+    // Next up (the task), the Tasks tile's row, then the item the tile has no room for.
+    await user.keyboard('jjj')
+    expect(document.activeElement?.getAttribute('data-row')).toBe('item:sample:c')
+    await user.keyboard('{Enter}')
+    expect(where()).toBe('/sample/c')
+  })
+})

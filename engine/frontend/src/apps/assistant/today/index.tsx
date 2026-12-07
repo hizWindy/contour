@@ -103,6 +103,7 @@ import {
   nextRowId,
   nextUpList,
   nextUpOf,
+  onTileOf,
   NEXT_UP_ROW,
   nothingToday,
   quietWordsOf,
@@ -346,9 +347,12 @@ function TodayTiles({
 
   const list = nextUpList(today, { picks, notNow, now })
   const { next, then } = nextUpOf(list)
+  // What Next up's tile shows: another project's item beyond it is a row in Waiting on you.
+  const onTile = onTileOf(next, then)
   const nextId = next ? NEXT_UP_ROW : null
   const rows = rowsOf(today, {
     next,
+    then,
     tomorrowOpen,
     picks,
     tasksShown: phone ? 0 : TASKS_SHOWN,
@@ -636,14 +640,14 @@ function TodayTiles({
 
   const meetings = dayMeetings(today)
   const tasks = tasksForToday(today)
-  const waiting = waitingRows(today)
+  const waiting = waitingRows(today, onTile)
   const worth = worthRows(today, picks)
   const week = today.my_week ?? null
   const clearDay = nothingToday(today)
 
   const showDay = sees(today, 'meetings')
   const showTasks = sees(today, 'tasks')
-  const showWaiting = seesWaiting(today)
+  const showWaiting = seesWaiting(today, onTile)
   const smallCount = [showTasks, showWaiting, week !== null].filter(Boolean).length
   const layout = layoutOf(showDay, smallCount, worth.length > 0)
   // Next up's task, for Done (choice 22): never for a Viewer, who can't change HubSpot.
@@ -743,7 +747,9 @@ function TodayTiles({
   if (showWaiting) {
     small.push({
       key: 'waiting',
-      node: (className) => <WaitingTile className={className} rows={waiting} rowProps={rowProps} />,
+      node: (className) => (
+        <WaitingTile className={className} rows={waiting} rowProps={rowProps} day={day} now={now} />
+      ),
     })
   }
   if (week) {
