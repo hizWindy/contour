@@ -8,6 +8,7 @@
  *   with the same rows, and never asks Today;
  * - with no item, their Home is what it was: no "Needs you today", and no box;
  * - the card comes after Home's other cards, so its coming moves none of them;
+ * - who gets the card is one answer on a laptop and on a phone, whichever projects they see;
  * - and Home asks for the right one ahead, while its code downloads.
  *
  * Made-up names only: the project "sample", Jo Sample, Sample Logistics Pty Ltd.
@@ -24,7 +25,9 @@ import { routes } from '@/router'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
+import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import HomePage from './home'
+import { openTodayFor } from './home-data'
 import { prefetchPage } from './prefetch'
 
 const TODAY = '/api/v1/companies/assistant/today'
@@ -35,6 +38,8 @@ const REP = signedInAs('staff', ['companies.call_logs'])
 /** Can't open Today: the Lead Finder's Results only, like an approver with no BD ticks. */
 const NO_TODAY = signedInAs('staff', ['lead_finder.results'])
 const VIEWER_NO_TODAY = signedInAs('viewer', ['lead_finder.results'])
+/** Sees Reporting alone: a project that isn't among the phone's quick actions (`PHONE_ORDER`). */
+const REPORTING_ONLY = signedInAs('staff', ['dashboards.bd'])
 
 function Where() {
   const location = useLocation()
@@ -291,6 +296,57 @@ describe("Home, for someone who can't open Today", () => {
   })
 })
 
+describe('who gets the card', () => {
+  /** Four items, as an approver with one report might have. */
+  const fourItems = (): TodayItem[] => fiveItems().slice(0, 4)
+
+  it('is one answer for every screen: it goes by all the projects', () => {
+    const names = (signIn: SignIn | undefined): string[] =>
+      openTodayFor(signIn).map((app) => app.id)
+    // Reporting isn't in the phone's order, and its tick alone is still "sees a project".
+    expect(PHONE_ORDER.some((app) => app.app === 'dashboards')).toBe(false)
+    expect(HOME_ORDER.some((app) => app.app === 'dashboards')).toBe(true)
+    // Home's order has every project, and the phone's doesn't.
+    const ids = (list: readonly { id: string }[]): string[] => list.map((app) => app.id).sort()
+    expect(ids(HOME_ORDER)).toEqual(ids(MODULES))
+    expect(ids(PHONE_ORDER)).not.toEqual(ids(MODULES))
+    for (const who of [REPORTING_ONLY, NO_TODAY, VIEWER_NO_TODAY]) {
+      expect(names(who)).toEqual(['assistant'])
+    }
+    // Sees Today, sees no project, not known yet, or sign-in off: no card.
+    expect(names(REP)).toEqual([])
+    expect(names(signedInAs('staff', []))).toEqual([])
+    expect(names(undefined)).toEqual([])
+    expect(names({ state: 'off' })).toEqual([])
+    expect(names({ state: 'signed_out', reason: null, detail: null })).toEqual([])
+  })
+
+  it('shows a Staff person with one report their 4 items on a laptop', async () => {
+    asLaptop()
+    const calls = stubBackend({ items: fourItems() })
+    renderHome(REPORTING_ONLY)
+    const rows = await within(
+      await screen.findByRole('region', { name: 'Needs you today' }),
+    ).findAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Fix the claim sent back')
+    expect(asked(calls, ITEMS)).toBe(1)
+    expect(asked(calls, TODAY)).toBe(0)
+  })
+
+  it('shows the same person the same 4 items on a phone', async () => {
+    asPhone()
+    const calls = stubBackend({ items: fourItems() })
+    const { user } = renderHome(REPORTING_ONLY)
+    const card = await screen.findByRole('region', { name: 'Needs you today' })
+    // 1 + 1 + 4 + 1 things.
+    await user.click(within(card).getByRole('button', { name: '7 things need you today' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Needs you today' })
+    expect(within(sheet).getAllByRole('listitem')[0]).toHaveTextContent('Fix the claim sent back')
+    expect(asked(calls, ITEMS)).toBe(1)
+    expect(asked(calls, TODAY)).toBe(0)
+  })
+})
+
 describe("Home's reads, started while its code downloads", () => {
   function homeAsksFor(me: SignIn): Call[] {
     const calls = stubBackend({ today: today(), items: [] })
@@ -300,8 +356,11 @@ describe("Home's reads, started while its code downloads", () => {
     return calls
   }
 
-  it("asks for the items alone for someone who can't open Today", async () => {
-    const calls = homeAsksFor(NO_TODAY)
+  it.each([
+    ['the Lead Finder', NO_TODAY],
+    ['Reporting alone', REPORTING_ONLY],
+  ])("asks for the items alone for someone who can't open Today, with %s", async (_, me) => {
+    const calls = homeAsksFor(me)
     await waitFor(() => {
       expect(asked(calls, ITEMS)).toBe(1)
     })

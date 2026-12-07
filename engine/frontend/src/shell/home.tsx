@@ -297,7 +297,7 @@ const DAY_PARTS = 2
 
 function Cards({ modules, first }: { modules: readonly AppModule[]; first: number }) {
   const showRunsCost = useIsPlatformAdmin()
-  const open = openTodayFor(useMe().data, HOME_ORDER)
+  const open = openTodayFor(useMe().data)
   const placed = placeCards(modules, showRunsCost, open)
   // A wide card is two rows tall only when two narrow cards, always there, can stand beside it.
   const tall = placed.filter((card) => !card.wide && !card.late).length >= 2

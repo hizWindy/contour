@@ -6,6 +6,7 @@
  */
 import type { SignIn } from '@/api/hooks/auth'
 import { canUse, canWrite, type Feature } from '@/auth/can'
+import { MODULES } from '@/modules'
 import type { MenuList } from './menu-list'
 import type { AppModule, PhoneAction } from './nav'
 import { visibleModules } from './visible-modules'
@@ -49,15 +50,22 @@ export function phoneActionsFor(
  * `AppModule.homeTodayOpen`, the Assistant's card of the other projects' Today items). Only for
  * someone signed in who sees a project but not this one. Whoever sees it has its own
  * `homeToday`, with the same items inside Today's answer; with sign-in off everyone does.
+ *
+ * **One answer for every screen** (PLAN-V35 T1-5). It goes by all the projects (`modules`, every
+ * one in `MODULES`), never by one screen's own order. The phone's order (`PHONE_ORDER`) leaves
+ * projects out, like Reporting: read against it, someone with only a Reporting tick saw "no
+ * project", and so had the card on a laptop and nothing on a phone. So the laptop Home, the phone
+ * Home and Home's reads ahead all call this the same way, and each draws its own part of the
+ * projects it returns (`homeTodayOpen` or `phoneTodayOpen`).
  */
 export function openTodayFor(
   signIn: SignIn | undefined,
-  order: readonly AppModule[],
+  modules: readonly AppModule[] = MODULES,
 ): readonly AppModule[] {
   if (signIn?.state !== 'signed_in') return []
-  const shown = new Set(visibleModules(signIn, order))
+  const shown = new Set(visibleModules(signIn, modules))
   if (shown.size === 0) return []
-  return order.filter(
+  return modules.filter(
     (app) =>
       !shown.has(app) && (app.homeTodayOpen !== undefined || app.phoneTodayOpen !== undefined),
   )
