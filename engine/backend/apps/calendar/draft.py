@@ -10,7 +10,9 @@ title and the invite's text, and what still stops Book it.
 - **Who.** A contact id, or a name as said: looked up among the company's people in our copy
   (with no company, among everyone, by the whole name). One fit is the guest. None, or more
   than one, gives up to 5 people to pick from: code never picks between two. The email is read
-  here from our copy for the person to see; the booking itself reads it again at the send.
+  here from our copy for the person to see; the booking itself reads it again at the send. A
+  contact our copy links to a different company than the card's stops it
+  (`contact_not_at_company`), as the booking would.
 - **When.** An exact start, or a day and a time as said, read by `core/said_when.py` in the
   person's own time zone (from Outlook, else Melbourne's) against the day it was said. A day
   with no time, or a time with no day, is missing: code never picks one. A move keeps the
@@ -37,7 +39,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar import booking_store, connect, times
-from apps.calendar.booking import PlaceKind, invite_text
+from apps.calendar.booking import PlaceKind, invite_text, wrong_company_words
 from apps.calendar.booking_schemas import (
     BookingCompany,
     BookingDraftContact,
@@ -329,6 +331,14 @@ async def build(
         if not contact_out(contact).has_email:
             card.stop("guest_no_email", NO_EMAIL_WORDS.format(name=contact.name or "This person"))
     company = await session.get(HubSpotCompany, company_id) if company_id else None
+    # A new booking's guest belongs to its company: one our copy links to another company
+    # stops the card, as the booking itself would (a contact with no company there passes).
+    theirs = contact.hubspot_company_id if contact is not None else None
+    if was is None and contact is not None and theirs and company_id and theirs != company_id:
+        card.stop(
+            "contact_not_at_company",
+            wrong_company_words(contact.name, company.name if company is not None else None),
+        )
 
     minutes = body.minutes or (
         round((was.ends_at - was.starts_at).total_seconds() / 60)

@@ -337,6 +337,24 @@ describe('the booking card on a laptop', () => {
     expect(server.drafts().at(-1)).toEqual({ contact_id: JO.id })
   })
 
+  it('says a guest from another company under Who, and lets the person be changed', async () => {
+    const words =
+      'Pat Sample is with another company in HubSpot, not Northwind. Pick someone at Northwind, or change the company.'
+    server.set({
+      draft: draftOut({
+        ready: false,
+        contact: { ...PAT, email: 'pat.sample@example.test', has_email: true },
+        problems: [{ code: 'contact_not_at_company', words }],
+      }),
+    })
+    renderCalendar('/calendar?book=1')
+    const dialog = await screen.findByRole('dialog', { name: 'Book a meeting' }, { timeout: LAZY })
+    const who = within(dialog).getByRole('region', { name: 'Who' })
+    expect(await within(who).findByText(words)).toBeVisible()
+    expect(within(who).getByRole('button', { name: 'Change the person' })).toBeEnabled()
+    expect(bookIt(dialog)).toBeDisabled()
+  })
+
   it('says a time has passed in the server’s words, and blocks it', async () => {
     server.set({
       draft: draftOut({

@@ -7,14 +7,29 @@ never take, a second send that looks before it posts, and a sign-in nobody finis
 Every company, person and address here is made up.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import select
 
-from tests.calendar.test_bookings_api import DRAFT, PAT, at, seed
+from core.hubspot.models import HubSpotCompany, HubSpotContact
+from tests.calendar.test_bookings_api import (
+    BOOKINGS,
+    DRAFT,
+    PAT,
+    START,
+    THURSDAY,
+    a_booking,
+    at,
+    booked,
+    iso,
+    rows,
+    seed,
+)
 from tests.calendar.world import Cal
+from tests.core.test_hubspot_activities import COMPANY
 
 pytestmark = pytest.mark.integration
 
@@ -78,3 +93,250 @@ async def test_a_time_as_said_is_still_read_as_people_say_it(cal: Cal) -> None:
         # same reader, so one unreadable time is still never guessed.
         bad = await drafted(browser, day=TUESDAY, time="25:00")
         assert [problem["code"] for problem in bad["problems"]] == ["time_unreadable"]
+
+
+# --- 3. The same send key with new details never books the old meeting --------------------------
+
+CREATE = "POST /v1.0/me/events"
+
+
+def on_thursday(**changes: Any) -> dict[str, Any]:
+    return a_booking(starts_at=iso(THURSDAY), ends_at=iso(THURSDAY + timedelta(hours=1)), **changes)
+
+
+async def test_a_send_outlook_never_saw_leaves_no_row_so_the_key_books_the_new_details(
+    cal: Cal,
+) -> None:
+    """Outlook answers 401 mid-booking and the refresh is refused: 409 `outlook_reconnect`, and
+    the card opens again. The person reconnects, changes Tuesday to Thursday and sends with the
+    same key: Outlook gets Thursday. (The row was kept as `failed` before, so Tuesday went.)"""
+    await cal.person()
+    fake = await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "401")
+        cal.fake.fail("refresh", "refused")
+        refused = await browser.post(BOOKINGS, json=a_booking())
+        assert (refused.status_code, refused.json()["code"]) == (409, "outlook_reconnect")
+        # Nothing reached Outlook, so nothing is kept: no row to finish, and no old details.
+        assert await rows(cal) == [] and not cal.fake.live_events()
+        assert (await browser.get(BOOKINGS)).json()["total"] == 0
+
+        await cal.connect(browser)
+        again = await browser.post(BOOKINGS, json=on_thursday())
+        assert again.status_code == 201, again.text
+        assert (again.json()["status"], at(again.json()["starts_at"])) == ("booked", THURSDAY)
+    [event] = cal.fake.live_events()
+    assert event.start == THURSDAY and cal.fake.invites_sent == 1
+    [meeting] = fake.meetings.values()
+    assert meeting.properties["hs_meeting_start_time"] == str(int(THURSDAY.timestamp()) * 1000)
+    assert len(await rows(cal)) == 1
+
+
+async def test_a_refused_booking_sent_again_with_new_details_is_a_new_booking(cal: Cal) -> None:
+    """Outlook refused the first send (the row is `failed`: no invite went). The same key with
+    other details books those, under a new row and a new id for Outlook, and the refused one is
+    gone. The same details again are the same row, sent again."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "403")
+        first = await browser.post(BOOKINGS, json=a_booking())
+        assert (first.status_code, first.json()["code"]) == (503, "outlook_unavailable")
+        [failed] = await rows(cal)
+        assert failed.status == "failed" and failed.starts_at == START
+
+        again = await browser.post(BOOKINGS, json=on_thursday(title="Fit-out chat"))
+        assert again.status_code == 201, again.text  # this send booked it
+        made = again.json()
+        assert (made["status"], made["title"], at(made["starts_at"])) == (
+            "booked",
+            "Fit-out chat",
+            THURSDAY,
+        )
+        assert made["id"] != str(failed.id)
+        # A third send with the key: the booked one, as it is. Nothing new.
+        third = await browser.post(BOOKINGS, json=a_booking())
+        assert third.status_code == 200 and third.json()["id"] == made["id"]
+    [event] = cal.fake.live_events()
+    assert (event.start, event.subject, event.transaction_id) == (
+        THURSDAY,
+        "Fit-out chat",
+        made["id"],
+    )
+    assert cal.fake.invites_sent == 1 and [str(row.id) for row in await rows(cal)] == [made["id"]]
+
+
+async def test_a_refused_booking_sent_again_as_it_was_says_it_is_booked_now(cal: Cal) -> None:
+    """Try again after Outlook refused: the same row goes again, and the answer is 201 (this
+    send booked it), not 200 ("already booked, nothing new was sent")."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "403")
+        assert (await browser.post(BOOKINGS, json=a_booking())).status_code == 503
+        [failed] = await rows(cal)
+        again = await browser.post(BOOKINGS, json=a_booking())
+        assert again.status_code == 201 and again.json()["id"] == str(failed.id)
+        assert again.json()["status"] == "booked" and cal.fake.invites_sent == 1
+
+
+async def test_a_booking_on_its_way_keeps_its_details_and_a_resend_looks_before_it_posts(
+    cal: Cal,
+) -> None:
+    """Outlook made the event and never answered (`sending`). The same key with other details
+    is refused in plain words: the first details may be in Outlook already. The same details
+    again look in the calendar first and find the event, so Outlook gets one POST in all."""
+    await cal.person()
+    fake = await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "timeout_after")
+        cal.fake.fail("events", "timeout", "timeout", "timeout")  # the look fails too
+        made = await booked(browser)
+        assert made["status"] == "sending" and cal.fake.count(CREATE) == 1
+
+        other = await browser.post(BOOKINGS, json=on_thursday())
+        assert (other.status_code, other.json()["code"]) == (409, "booking_unfinished")
+        assert "Finish" in other.json()["detail"]
+        [row] = await rows(cal)
+        assert (row.status, row.starts_at) == ("sending", START)  # as first sent
+        assert cal.fake.count(CREATE) == 1  # nothing went to Outlook for the refusal
+
+        again = await browser.post(BOOKINGS, json=a_booking())
+        assert again.status_code == 201, again.text
+        assert (again.json()["id"], again.json()["status"]) == (made["id"], "booked")
+    # It looked first and found the event by the booking's own id: no second POST.
+    assert cal.fake.count(CREATE) == 1
+    assert len(cal.fake.live_events()) == 1 and cal.fake.invites_sent == 1
+    assert len(fake.meetings) == 1
+
+
+async def test_finish_looks_before_it_posts_and_posts_when_nothing_is_there(cal: Cal) -> None:
+    """Finish on a `sending` booking: Outlook never got the first POST (a timeout before the
+    work), so the look finds nothing and one more POST makes the event, once."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "timeout")  # nothing was made
+        cal.fake.fail("events", "timeout", "timeout", "timeout")
+        made = await booked(browser)
+        assert made["status"] == "sending" and not cal.fake.live_events()
+        done = await browser.post(f"{BOOKINGS}/{made['id']}/finish")
+        assert done.status_code == 200 and done.json()["status"] == "booked"
+    assert cal.fake.count(CREATE) == 2  # the first that timed out, and one after the look
+    assert len(cal.fake.live_events()) == 1 and cal.fake.invites_sent == 1
+
+
+async def test_a_booking_on_its_way_is_kept_when_outlook_needs_reconnecting(cal: Cal) -> None:
+    """A `sending` booking may be in Outlook already, so a resend that finds the sign-in gone
+    keeps it (it is never deleted, and never called refused). After reconnecting, Finish finds
+    the event: one invite."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "timeout_after")
+        cal.fake.fail("events", "timeout", "timeout", "timeout")
+        made = await booked(browser)
+        assert made["status"] == "sending"
+        cal.fake.fail("events", "401")
+        cal.fake.fail("refresh", "refused")
+        gone = await browser.post(f"{BOOKINGS}/{made['id']}/finish")
+        assert (gone.status_code, gone.json()["code"]) == (409, "outlook_reconnect")
+        [row] = await rows(cal)
+        assert row.status == "sending" and "Connect your Outlook calendar again" in (
+            row.error or ""
+        )
+        await cal.connect(browser)
+        done = await browser.post(f"{BOOKINGS}/{made['id']}/finish")
+        assert done.status_code == 200 and done.json()["status"] == "booked"
+    assert cal.fake.count(CREATE) == 1 and cal.fake.invites_sent == 1
+
+
+async def test_a_new_booking_outlook_may_have_made_is_kept_when_the_sign_in_then_goes(
+    cal: Cal,
+) -> None:
+    """The first POST made the event and its answer never came; the look after it finds the
+    sign-in gone. The row is new, but the event may be in Outlook: it is kept as `sending`,
+    never deleted, so Finish finds the event after reconnecting and no second invite goes."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "timeout_after")
+        cal.fake.fail("events", "401")
+        cal.fake.fail("refresh", "refused")
+        gone = await browser.post(BOOKINGS, json=a_booking())
+        assert (gone.status_code, gone.json()["code"]) == (409, "outlook_reconnect")
+        [row] = await rows(cal)
+        assert row.status == "sending" and len(cal.fake.live_events()) == 1
+        await cal.connect(browser)
+        done = await browser.post(BOOKINGS, json=a_booking())
+        assert done.status_code == 201 and done.json()["id"] == str(row.id)
+        assert done.json()["status"] == "booked"
+    assert cal.fake.count(CREATE) == 1 and cal.fake.invites_sent == 1
+
+
+# --- 6c. The guest belongs to the company -------------------------------------------------------
+
+OTHER_COMPANY, STRAY, LOOSE = "9002", "301", "302"
+
+
+async def test_a_contact_known_to_be_with_another_company_is_refused(cal: Cal) -> None:
+    """`POST /bookings` took any contact with any company. A contact our copy links to a
+    different company is refused (422), in the draft too. One with no company link in our copy
+    is let through: a thin copy never stops a real booking."""
+    await cal.person()
+    fake = await seed(cal)
+    async with cal.factory() as db:
+        db.add(HubSpotCompany(hubspot_id=OTHER_COMPANY, name="Northwind", source="api"))
+        await db.flush()
+        db.add_all(
+            [
+                HubSpotContact(
+                    hubspot_id=STRAY,
+                    hubspot_company_id=OTHER_COMPANY,
+                    name="Jo Sample",
+                    email="jo.sample@northwind.example",
+                ),
+                HubSpotContact(
+                    hubspot_id=LOOSE, name="Kim Sample", email="kim.sample@example.test"
+                ),
+            ]
+        )
+        await db.commit()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        card = (
+            await browser.post(
+                DRAFT, json={"company_id": COMPANY, "contact_id": STRAY, "starts_at": iso(START)}
+            )
+        ).json()
+        assert card["ready"] is False
+        [problem] = card["problems"]
+        assert problem["code"] == "contact_not_at_company"
+        assert "Jo Sample" in problem["words"] and "Sample Logistics Pty Ltd" in problem["words"]
+
+        refused = await browser.post(BOOKINGS, json=a_booking(contact_id=STRAY, deal_id=None))
+        assert (refused.status_code, refused.json()["code"]) == (422, "contact_not_at_company")
+        assert "Jo Sample" in refused.json()["detail"]
+        assert await rows(cal) == [] and not cal.fake.live_events() and not fake.meetings
+
+        # No company link in our copy: the booking goes, on the company that was sent.
+        loose = await browser.post(
+            BOOKINGS, json=a_booking(send_key="card-key-0002", contact_id=LOOSE)
+        )
+        assert loose.status_code == 201, loose.text
+        assert loose.json()["company"]["id"] == COMPANY
+        ready = (
+            await browser.post(
+                DRAFT, json={"company_id": COMPANY, "contact_id": LOOSE, "starts_at": iso(START)}
+            )
+        ).json()
+        assert ready["ready"] is True
+    async with cal.factory() as db:
+        assert len((await db.scalars(select(HubSpotContact))).all()) == 5

@@ -198,7 +198,7 @@ class BookingDraftProblem(OutModel):
         description=(
             "calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, "
             "booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, "
-            "guest_no_email, "
+            "contact_not_at_company, guest_no_email, "
             "day_missing, day_unreadable, time_missing, time_unreadable or in_past"
         ),
         examples=["guest_no_email"],

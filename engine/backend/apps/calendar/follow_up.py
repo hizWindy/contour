@@ -633,7 +633,7 @@ async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
 
 async def _again(ctx: Context, booking_id: uuid.UUID) -> Booking:
     row = await booking_store.get(ctx.session, booking_id)
-    if row is None:  # pragma: no cover - a booking is never deleted
+    if row is None:  # pragma: no cover - a booked meeting's row is never deleted
         raise LookupError("the booking is gone")
     return row
 

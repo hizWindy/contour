@@ -97,7 +97,12 @@ const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
 const PLACES: readonly PlaceKind[] = ['their_office', 'our_office', 'online', 'other']
 
 /** Which part of the card a problem belongs to. Anything else is said at the top. */
-const WHO_CODES = new Set(['contact_not_found', 'contact_unclear', 'guest_no_email'])
+const WHO_CODES = new Set([
+  'contact_not_found',
+  'contact_unclear',
+  'contact_not_at_company',
+  'guest_no_email',
+])
 const WHEN_CODES = new Set([
   'day_missing',
   'day_unreadable',
