@@ -185,6 +185,25 @@ describe('the list', () => {
     })
     expect(router.state.location.search).toBe('')
   })
+
+  it('Escape closes the job, and the focus goes back to its row', async () => {
+    opsServer()
+    const { user, router } = renderJobs()
+    const list = await jobsList()
+    await user.keyboard('jj{Enter}')
+    await panel()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(router.state.location.search).toBe('')
+    // The address has lost `?job=` by now: the row is still found.
+    await waitFor(() => {
+      expect(
+        within(rowOf(list, NORTHWIND_ID)).getByRole('link', { name: 'Northwind' }),
+      ).toHaveFocus()
+    })
+  })
 })
 
 describe('filters in the address', () => {

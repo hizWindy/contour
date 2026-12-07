@@ -21,7 +21,7 @@
  * - **Without the Ops tick** the page says it isn't open to this person, and asks nothing.
  */
 import { HardHat, Plus, Upload } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useJobManagers, useJobs, useJobStages, useThisWeek, type Job } from '@/api/hooks/ops'
@@ -165,9 +165,16 @@ function JobsContent() {
   }
 
   const start = jobs.data?.items.find((job) => job.id === state.job) ?? null
+  // The job whose panel was open last: by the time the panel has closed, the address has already
+  // lost `?job=`, and the focus still goes back to that job's row.
+  const lastJob = useRef<string | null>(null)
+  useEffect(() => {
+    if (state.job) lastJob.current = state.job
+  }, [state.job])
   const focusBack = (): boolean => {
-    if (!state.job) return false
-    const link = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(state.job)}"] a`)
+    const jobId = state.job ?? lastJob.current
+    if (!jobId) return false
+    const link = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(jobId)}"] a`)
     link?.focus()
     return link !== null
   }

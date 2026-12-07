@@ -8,10 +8,11 @@
  *   (2px ink, ringed in the card's colour). A job that has spent more fills its bar to the end,
  *   and says "Over budget" in words, with an icon: never by colour alone.
  * - **"Money ahead of the work"** is said in words too, where the money's share is the bigger one.
- * - **Each number is written out** beside its bar ("80%", "60% done", "A$1M of A$1.25M"), so the
- *   chart reads without the bars, and a screen reader hears the row as one sentence.
+ * - **Each number is written out** beside its bar ("80% spent", "60% done"), with the money
+ *   under them ("Spent A$1M of A$1.25M."), so the chart reads without the bars, and a screen
+ *   reader hears the row as one sentence.
  * - **A row opens its job** when it has an address (`href`). Without one it is plain words.
- * - **Compact** (a report on one screen) keeps one line of words a job.
+ * - **Compact** (a report on one screen) leaves out the site and the money line.
  */
 import { TrendingUp, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -21,9 +22,12 @@ import { ChartRow, GrowBar } from './chart-row'
 import type { ProgressRow } from './types'
 import {
   BUDGET_SPENT,
+  DONE,
   MONEY_AHEAD,
   NOTHING_YET,
   OVER_BUDGET,
+  SPENT,
+  spentWords,
   WHOLE_BUDGET,
   WORK_DONE,
 } from './words'
@@ -42,6 +46,9 @@ const KEY: readonly KeyItem[] = [
   { key: 'done', label: WORK_DONE, mark: 'series-2' },
   { key: 'budget', label: WHOLE_BUDGET, mark: 'tick' },
 ]
+
+/** The number beside a bar: "80% spent", "60% done". */
+const NUMBER = 'w-20 text-right text-caption whitespace-nowrap text-muted-foreground tabular-nums'
 
 /** A share from 0 to 100, for a bar's width: the money's bar stops at the end of the scale. */
 function width(share: number): number {
@@ -84,7 +91,8 @@ export function ProgressRows({
           <ChartRow key={row.key} label={rowLabel(row)} href={row.href} compact={compact}>
             <span className="flex items-baseline justify-between gap-3 text-ui">
               <span className="flex min-w-0 flex-1 items-baseline gap-3">
-                <span className="min-w-0 truncate text-foreground" title={row.label}>
+                {/* The name keeps its room: the site gives way first. */}
+                <span className="max-w-full shrink-0 truncate text-foreground" title={row.label}>
                   {row.label}
                 </span>
                 {row.detail && !compact ? (
@@ -121,9 +129,8 @@ export function ProgressRows({
                   className="absolute -top-1 right-0 -bottom-1 w-0.5 bg-foreground ring-2 ring-card"
                 />
               </span>
-              <span className="w-36 text-right text-caption text-muted-foreground tabular-nums">
-                <span className="font-semibold text-foreground">{percent(row.spent)}</span>{' '}
-                {compact ? null : row.spentText}
+              <span className={NUMBER}>
+                <span className="font-semibold text-foreground">{percent(row.spent)}</span> {SPENT}
               </span>
               <span
                 data-slot="progress-done"
@@ -131,11 +138,15 @@ export function ProgressRows({
               >
                 <GrowBar index={index} share={width(row.done)} className="bg-series-2" />
               </span>
-              <span className="w-36 text-right text-caption text-muted-foreground tabular-nums">
-                <span className="font-semibold text-foreground">{percent(row.done)}</span>{' '}
-                {WORK_DONE.toLowerCase()}
+              <span className={NUMBER}>
+                <span className="font-semibold text-foreground">{percent(row.done)}</span> {DONE}
               </span>
             </span>
+            {compact ? null : (
+              <span data-slot="progress-money" className="text-caption text-muted-foreground">
+                {spentWords(row.spentText)}
+              </span>
+            )}
           </ChartRow>
         ))}
       </ul>

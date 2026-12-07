@@ -257,8 +257,9 @@ describe('the Ops report: the page', () => {
       'Northwind: 80% of the budget spent, 60% of the work done. A$1M of A$1.25M. Money ahead of the work.',
     )
     expect(northwind).toHaveTextContent('Level 3, 1 Sample Street, Melbourne')
-    expect(northwind).toHaveTextContent('80% A$1M of A$1.25M')
-    expect(northwind).toHaveTextContent('60% work done')
+    expect(northwind).toHaveTextContent('80% spent')
+    expect(northwind).toHaveTextContent('60% done')
+    expect(northwind).toHaveTextContent('Spent A$1M of A$1.25M.')
     expect(northwind?.querySelector('[data-mark=ahead]')).toHaveTextContent(
       'Money ahead of the work',
     )

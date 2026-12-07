@@ -25,6 +25,15 @@ export const NOTHING_YET = 'Nothing to show yet.'
 /** The progress chart (PLAN-V35 T4-4): its two bars, its tick and its marks, in words. */
 export const BUDGET_SPENT = 'Budget spent'
 export const WORK_DONE = 'Work done'
+/** Beside each bar of the progress chart: "80% spent", "60% done". */
+export const SPENT = 'spent'
+export const DONE = 'done'
+
+/** Under a job's two bars: "Spent A$1M of A$1.25M." */
+export function spentWords(money: string): string {
+  return `Spent ${money}.`
+}
+
 export const WHOLE_BUDGET = 'The whole budget'
 export const OVER_BUDGET = 'Over budget'
 export const MONEY_AHEAD = 'Money ahead of the work'
