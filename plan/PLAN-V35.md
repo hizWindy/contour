@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 4 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 6 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -457,17 +457,19 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 
 ## Part 6: Calendar
 
-- [ ] **T6-1. Microsoft, the tables, and HubSpot meetings.** (`0051_v35_calendar.py`; `apps/calendar/`: `app.py`, `tables.py`, `microsoft.py`; the fake Microsoft; `core/hubspot/activities.py`, `check.py`; `core/config.py`.) Choices 39, 40, 43.
+- [x] **T6-1. Microsoft, the tables, and HubSpot meetings.** (`0051_v35_calendar.py`; `apps/calendar/`: `app.py`, `tables.py`, `microsoft.py`; the fake Microsoft; `core/hubspot/activities.py`, `check.py`; `core/config.py`.) Choices 39, 40, 43.
   - Read Microsoft's docs for the sign-in (with PKCE and a state check), the token refresh, events, free times and the mailbox's time zone. Write the addresses used in the Log.
   - `calendar.connections` (person, Microsoft's email, locked tokens, expiry, status) and `calendar.bookings` (person, where it came from, Outlook's event id, HubSpot's meeting id, the company, deal and contact, start, end, place, title, status, the pre-read, the follow-up's state).
   - HubSpot: create and move a meeting, with its links, in the activity writer, each with a `hubspot_writes` row and the never-twice rule. A meetings write probe in `PROBES`.
   - **Done when:** the migration's checks pass, and tests with the fake Microsoft and fake HubSpot show a token refresh, a refused state, and a meeting created once after a timeout.
+  - **Built on 7 Dec 2026** (`72b11d71`, `fb55b19c`). Not tried against Microsoft or HubSpot: the addresses are in the Log, all TBC until one real sign-in and one real booking at the laptop.
 - [ ] **T6-2. Connect Outlook.** (`apps/calendar/api_connect.py`; F the profile menu's `accountItems`; F Edit person; `core/health/checks.py`.) Choice 40.
   - Connect, Disconnect, and an admin's Disconnect. A Health row, "Outlook calendar": the app's keys set, how many people are connected, and the last error.
   - The Calendar settings group: working hours, travel time, meeting length, and `calendar_log_to_hubspot`.
   - **Done when:** tests show the tokens are never in a reply, a log line or the Activity page; Disconnect deletes them; and a person without `calendar.book` can't connect. Built, waiting for a look.
-- [ ] **T6-3. Free times.** (`apps/calendar/free_times.py`, `api_times.py`.) Choice 41.
+- [x] **T6-3. Free times.** (`apps/calendar/free_times.py`, `api_times.py`.) Choice 41.
   - **Done when:** tests with fixed calendars show the best 3, the travel time, working hours, and a person in Perth's time zone.
+  - **Built on 7 Dec 2026** (`72b11d71`). The rules are TBC at the look.
 - [ ] **T6-4. Book in one sentence.** (`book_meeting`, `move_meeting` and `cancel_meeting` in `assistant_schemas.py`; a time, a length and a place in `CommandAnswer`; `assistant_card.py`; `apps/calendar/booking.py`; F the booking card in `card/layouts.tsx`, `draft.ts`, `send.ts`; F `voice/hand-over.ts`.) Choices 42 to 44.
   - "Meeting with Jo at Northwind, Tuesday 10, at their office" and "Move my 2 pm with Sample Co to Thursday".
   - **Done when** tests show: the contact's email comes from our copy and never goes to Claude; a clash shows; Undo in the 5 seconds sends nothing; after Send, Outlook (fake) has the event with the guest, HubSpot (fake) has the meeting linked once, and the pre-read has started; a move changes both; and `PROMPT_VERSION` is raised once. Built, waiting for a look.
@@ -584,3 +586,22 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC):** Waiting's items aren't on Home for people who have Today; an item can take Not now; "And 2 more." after 3.
   - **Found, not fixed:** at 1440px, when that last Home card starts a new row, "To be developed" moves 317px down once the items load. No card moves.
   - **Checks:** website 5,677 tests passed in 335 files; lint and types clean; `today-page.js` and `phone-home.js` pass; the first visit is still 263 kB gzip. Not seen in dark mode.
+- 7 Dec 2026, **Calendar's backend, joined** (`83d179e0`): T6-1, T6-3, T6-2's backend half and the booking service (`apps/calendar/booking.py`: book, move, cancel and finish).
+  - **For Al-khair's word (the security check asks for it):**
+    - One route is open without sign-in: `GET /api/v1/calendar/connect/return`, where Microsoft sends the browser back. The sign-in cookie can't come with it (it is `SameSite=Strict`). Its checks: a random state used once within 10 minutes and tied to the person, a cookie set in the browser that started, and the person must still have the Calendar tick. It only ever answers a move to `/calendar?outlook=…`, never a token or a code. It is in `core/api/guard.py`'s `PUBLIC` list, and it answers "off" until the Microsoft keys are set.
+    - A booking goes to HubSpot with no second preview screen: the booking card is the confirm (choice 42). It still goes only through the writer (one claim, a unique key, look first, never sent twice, off until `HUBSPOT_WRITE_ENABLED`). A move changes the times of the meeting Calendar itself made.
+    - The redirect address to register in the Microsoft app (A4) is `PUBLIC_ORIGIN` + `/api/v1/calendar/connect/return`.
+  - **The addresses used** (all **TBC**: read from Microsoft's docs' source on GitHub on 7 Dec 2026, because `learn.microsoft.com` is blocked here; none called for real):
+    - Sign-in: `GET https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize` (code flow, PKCE S256, `prompt=select_account`) and `POST …/oauth2/v2.0/token` (the code with its verifier; the refresh).
+    - Graph v1.0: `GET /me`, `GET /me/calendarView`, `POST /me/calendar/getSchedule`, `POST /me/events`, `PATCH /me/events/{id}`, `POST /me/events/{id}/cancel`, `GET /me/events/{id}`.
+    - Also TBC: the scopes' short names, `timeZone: "UTC"`, all-day events, what a second POST with the same `transactionId` answers, a GET of a cancelled event, HubSpot's meetings write scope (`crm.objects.meetings.write` is a guess), and no Teams link for an online meeting yet.
+  - **Decided in the lane (TBC):**
+    - A refused refresh deletes the tokens and asks the person to sign in again. Disconnect deletes our copy only. Tokens are locked with `CALENDAR_TOKEN_KEY` only (32 characters or more, no fallback).
+    - Free times: Monday to Friday, the next 5 working days with today, never within the next hour, half-hour steps, nearest to 10:00 or 2:00 pm, travel time around a meeting that isn't online or at the office (`CALENDAR_OFFICE_WORDS`, "Contour"), tentative counts as busy, public holidays not known.
+    - The time zone comes from the free and busy answer, to stay at three permissions.
+    - A booking can also be `sending` (Outlook didn't answer; `finish` completes it) or `failed`. HubSpot's outcomes are SCHEDULED, RESCHEDULED and CANCELED.
+    - The refresh lock is per person in one process: right for one backend only.
+    - The pre-read starts through a new core hook (`core/booked_meetings.py`, `AppSpec.meeting_booked`), so Calendar doesn't import Companies. Companies' side comes with T6-4.
+  - **Also changed:** `.do/app.yaml` (comment lines naming the four new keys, which `test_app_platform_file.py` asks for).
+  - **Not done yet:** our copy of HubSpot's meetings isn't updated at once after a booking; the 15-minute refresh brings it.
+  - **Checks:** the join's commit ran ruff, mypy and the fast tests (all passed; the lane's run was 5,574 passed and 45 skipped). `tests/calendar` and the touched files with the database: 715 passed, 9 failed, all the memory model. The migration goes down and up.
