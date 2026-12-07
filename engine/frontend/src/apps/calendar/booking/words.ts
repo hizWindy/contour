@@ -25,6 +25,8 @@ export const MOVE_TITLE = 'Move the meeting'
 export const MOVE_LEAD = 'Outlook tells the guest about the new time.'
 export const MOVE_IT = 'Move it'
 export const CLOSE = 'Close'
+/** The way out of a card that has no close button of its own: nothing is booked. */
+export const CANCEL = 'Cancel'
 export const DONE = 'Done'
 export const UNDO = 'Undo'
 export const TRY_AGAIN = 'Try again'

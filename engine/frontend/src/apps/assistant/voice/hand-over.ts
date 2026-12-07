@@ -106,7 +106,16 @@ export interface HandOverTools {
 }
 
 /** The actions whose card is the review card. */
-const CARD_ACTIONS: ReadonlySet<AssistantCommand['action']> = new Set(['log_call', 'task', 'email'])
+const CARD_ACTIONS: ReadonlySet<AssistantCommand['action']> = new Set([
+  'log_call',
+  'task',
+  'email',
+  // PLAN-V35 T6-4: a meeting to book, move or cancel. Its card is the only confirm, and it also
+  // says why when it can't book (Outlook not connected, no tick).
+  'book_meeting',
+  'move_meeting',
+  'cancel_meeting',
+])
 
 const CLOSE: AfterAnswer = { kind: 'close' }
 

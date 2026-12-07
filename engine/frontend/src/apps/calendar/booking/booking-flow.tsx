@@ -80,8 +80,10 @@ import {
   bookedLine,
   BOOKING_NOW,
   bookingIn,
+  CANCEL,
   CANCELLED_TITLE,
   CANCELLED_WORDS,
+  CLOSE,
   DONE,
   DRAFT_FAILED,
   FAILED_TITLE,
@@ -106,7 +108,6 @@ import {
 
 /** A draft waits this long after the last key, so one request goes out per pause. */
 const SETTLE_MS = 250
-
 
 /** Refusals the person can fix on the card: it opens again. Anything else is tried again as is. */
 function fixable(problem: ApiProblem): boolean {
@@ -167,6 +168,11 @@ export interface BookingFlowProps {
    * books, and a screen reader starts at the top.
    */
   focusRef?: RefObject<HTMLDivElement | null>
+  /**
+   * The card draws its own way out beside its button: "Cancel", or "Close" once something went
+   * wrong. For a box with no close button of its own (the Assistant's card).
+   */
+  ownClose?: boolean
 }
 
 type Trouble =
@@ -182,6 +188,7 @@ export function BookingFlow({
   holdMs = HOLD_MS,
   ref,
   focusRef,
+  ownClose = false,
 }: BookingFlowProps) {
   const client = useQueryClient()
   const navigate = useNavigate()
@@ -514,6 +521,15 @@ export function BookingFlow({
           {sending ? (moving ? MOVING_NOW : BOOKING_NOW) : finish.isPending ? FINISHING : ''}
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+          {ownClose &&
+          !hold.holding &&
+          !sending &&
+          !finish.isPending &&
+          trouble?.kind !== 'cancelled' ? (
+            <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
+              {trouble ? CLOSE : CANCEL}
+            </Button>
+          ) : null}
           {hold.holding ? (
             <HoldUndo ref={undoButton} onUndo={undo} />
           ) : trouble?.kind === 'unfinished' ? (
