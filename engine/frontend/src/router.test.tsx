@@ -238,12 +238,14 @@ describe('the router', () => {
       '/assistant/call-logs',
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(links.slice(0, 6)).toEqual([
+    // Ops has one page too (PLAN-V35 T4-3), so it is a plain link with them.
+    expect(links.slice(0, 7)).toEqual([
       '/',
       '/reporting',
       '/companies',
       '/research',
       '/deals',
+      '/ops/jobs',
       '/assistant',
     ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))

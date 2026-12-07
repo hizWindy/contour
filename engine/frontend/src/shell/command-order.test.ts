@@ -14,7 +14,7 @@ const OFF: SignIn = { state: 'off' }
  * The projects in menu order: Reporting first, right after Home (PLAN-V31 choice 24), then
  * PLAN-V29's. Home and Admin aren't projects.
  */
-const MENU = ['Reporting', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder']
+const MENU = ['Reporting', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder', 'Ops']
 
 const names = (search: string, signIn: SignIn = OFF): string[] =>
   byBestMatch(MODULES, signIn, search).map((module) => module.name)

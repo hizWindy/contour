@@ -288,8 +288,15 @@ describe('the real projects', () => {
 
   it('show none to a Staff person with no ticks, or with only the new ticks whose tabs are not built', () => {
     expect(visibleModules(NO_TICKS)).toEqual([])
+    expect(visibleModules(signedIn('staff', ['finance.approve', 'calendar.book']))).toEqual([])
+  })
+
+  it('show Ops to a Staff person with its tick, and to nobody without it (PLAN-V35 T4-3)', () => {
+    const withOps = visibleModules(signedIn('staff', ['ops.jobs']))
+    expect(withOps.map((module) => module.name)).toEqual(['Ops'])
+    expect(withOps[0]?.pages.map((page) => page.to)).toEqual(['/ops/jobs'])
     expect(
-      visibleModules(signedIn('staff', ['finance.approve', 'ops.jobs', 'calendar.book'])),
-    ).toEqual([])
+      visibleModules(signedIn('staff', ['companies.companies'])).map((module) => module.id),
+    ).not.toContain('ops')
   })
 })

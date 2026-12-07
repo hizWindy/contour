@@ -92,13 +92,16 @@ describe.each([
       ? await screen.findByRole('dialog', { name: 'Menu' })
       : screen.getByRole('navigation', { name: 'Main menu' })
     const links = menuLinks(box)
-    // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home).
-    expect(links.slice(0, 6)).toEqual([
+    // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home). The
+    // projects with one page come first, as plain links, so Ops (PLAN-V35 T4-3) sits with them,
+    // above the Assistant's group.
+    expect(links.slice(0, 7)).toEqual([
       '/',
       '/reporting',
       '/companies',
       '/research',
       '/deals',
+      '/ops/jobs',
       '/assistant',
     ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))

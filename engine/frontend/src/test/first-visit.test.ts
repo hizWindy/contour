@@ -64,6 +64,15 @@ describe('the first visit', () => {
     expect(files).toContain('apps/assistant/tabs.tsx')
     // A page that loads late stays out of it.
     expect(files).not.toContain('apps/assistant/today/index.tsx')
+    // Ops (PLAN-V35 T4-3) brings its menu entry and its few words, and nothing else: its page, its
+    // hooks, its status line and its Ctrl+K entry all load late.
+    expect(files).toContain('apps/ops/module.tsx')
+    expect(files).toContain('apps/ops/names.ts')
+    expect(files.filter((file) => file.startsWith('apps/ops/')).sort()).toEqual([
+      'apps/ops/module.tsx',
+      'apps/ops/names.ts',
+    ])
+    expect(files).not.toContain('api/hooks/ops.ts')
   })
 
   it.each(KEPT_OUT)('takes no part through %s', (index) => {

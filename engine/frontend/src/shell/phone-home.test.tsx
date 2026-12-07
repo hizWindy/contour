@@ -159,6 +159,8 @@ describe('Your work on a phone', () => {
     { name: 'Companies', to: '/companies' },
     { name: 'Research', to: '/research' },
     { name: 'Deals', to: '/deals' },
+    // Ops has one page (PLAN-V35 T4-3), so it sits with the plain links, as in the side menu.
+    { name: 'Ops', to: '/ops/jobs' },
     { name: 'Assistant', to: '/assistant' },
     { name: 'Lead Finder', to: '/results' },
   ]

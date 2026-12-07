@@ -22,6 +22,7 @@ import { COMPANIES } from '@/apps/companies/module'
 import { REPORTING } from '@/apps/dashboards/module'
 import { DEALS_MODULE } from '@/apps/deals/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
+import { OPS } from '@/apps/ops/module'
 import { RESEARCH } from '@/apps/research/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
 
@@ -45,6 +46,7 @@ export const MODULES: readonly AppModule[] = [
   DEALS_MODULE,
   ASSISTANT,
   LEAD_FINDER,
+  OPS,
 ]
 
 /**
@@ -66,6 +68,7 @@ export const HOME_ORDER: readonly AppModule[] = [
   RESEARCH,
   DEALS_MODULE,
   ASSISTANT,
+  OPS,
 ]
 
 /**

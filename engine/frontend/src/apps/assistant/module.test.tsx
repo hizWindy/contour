@@ -507,10 +507,11 @@ describe('Home (T2-3 gives the Assistant its own card)', () => {
 })
 
 describe('the rest of the app', () => {
-  it('lists the projects as the menu reads: Reporting, Companies, Research, Deals, the Assistant, then the Lead Finder', () => {
+  it('lists the projects as the menu reads: Reporting, Companies, Research, Deals, the Assistant, the Lead Finder, then Ops', () => {
     // PLAN-V29 put Research right after Companies (T3-3), then Deals (T5-5) ("Decided in chat", 5).
     // PLAN-V30 choice 18 put Dashboards first, above Home. PLAN-V31 (choices 22 and 24) named it
-    // Reporting and put it right after Home: still the first project.
+    // Reporting and put it right after Home: still the first project. PLAN-V35 (choice 5) puts
+    // Ops right after the Lead Finder.
     expect(MODULES.map((module) => module.name)).toEqual([
       'Reporting',
       'Companies',
@@ -518,6 +519,7 @@ describe('the rest of the app', () => {
       'Deals',
       'Assistant',
       'Lead Finder',
+      'Ops',
     ])
     expect(ASSISTANT.app).toBe('companies')
   })
