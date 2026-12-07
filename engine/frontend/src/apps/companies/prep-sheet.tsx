@@ -71,6 +71,7 @@ import { BeforeYouDial } from './before-you-dial'
 import { calleeFrom } from './callee'
 import { NoteView } from './call-notes/note-view'
 import { LOG_CALL } from './call-notes/words'
+import { TodaysFirstLine } from './first-line'
 import { focusMovedOn, PREP_BUTTON } from './focus'
 import { SourcesContext } from './guide-sources'
 import { PanelDescription, PanelTitle } from './panel-title'
@@ -615,6 +616,8 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                       </Button>
                     </div>
                   ) : null}
+                  {/* Today's first line (PLAN-V35 T5-3): only for one of my first calls today. */}
+                  <TodaysFirstLine call={prep.data?.first_call} />
                   <LastTalk company={company.data} facts={facts.data} />
                   {guide ? (
                     <section

@@ -27,9 +27,10 @@
  * 5. with this morning's first calls (PLAN-V35 T5-3), at 1440 by 900, 1280 by 800 and on a phone:
  *    the First calls tile after the small tiles and before Worth a call, which takes the next
  *    row; each call's company, why now and first line; AI's words marked; the server's note when
- *    our own rules wrote the lines; J reaches a call, and Enter and Prep a call open the
- *    company's call prep; and nothing is sideways, cut off or under 44px. Every other step runs
- *    with no first calls, so the bento's shape without them is checked there.
+ *    our own rules wrote the lines; J reaches a call, and Enter opens the company's call prep;
+ *    Prep a call opens call prep with "Today's first line" in it, on a laptop and on a phone; and
+ *    nothing is sideways, cut off or under 44px. Every other step runs with no first calls, so
+ *    the bento's shape without them is checked there.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width in light, and in dark. Nothing is sent anywhere: an API call it doesn't
@@ -497,6 +498,165 @@ async function codeCallsShow(page, at) {
   )
 }
 
+// --- Call prep, for "Prep a call" on a first call (PLAN-V35 T5-3) ----------------------------------
+
+/** Sample Logistics as its company page and call prep read it: our HubSpot copy, made up. */
+const PREP_PERSON = { id: '901', name: 'Jo Sample', title: 'Head of Operations' }
+const PREP_CALL = {
+  id: '951',
+  called_at: '2026-11-02T01:00:00Z',
+  person: 'Jo Sample',
+  owner: 'Pat Sample',
+  minutes: 7,
+  outcome: 'Connected',
+  note: 'Wants the fit-out quote before the board meets.',
+  hubspot_url: null,
+}
+
+function prepCompany() {
+  return {
+    key: '201',
+    source: 'hubspot',
+    name: 'Sample Logistics Pty Ltd',
+    domain: null,
+    website: null,
+    city: 'Perth',
+    state: 'WA',
+    industry: 'Logistics',
+    staff: 300,
+    linkedin_staff: null,
+    description: null,
+    owner: 'Pat Sample',
+    lifecycle_stage: 'Opportunity',
+    last_talk: '2026-11-02',
+    last_talk_note: null,
+    next_lease_end: '2027-03-31',
+    deal: 'open',
+    hubspot_url: null,
+    offices: [],
+    deals: [],
+    notes: [],
+    people: [{ ...PREP_PERSON, phone: null, last_activity: '2026-11-02' }],
+    calls: [PREP_CALL],
+    people_status: 'ready',
+    lead: null,
+    relationship: null,
+  }
+}
+
+function prepFacts(person) {
+  return {
+    company_key: '201',
+    company_name: 'Sample Logistics Pty Ltd',
+    city: 'Perth',
+    industry: 'Logistics',
+    staff: 300,
+    owner: 'Pat Sample',
+    deal: 'open',
+    next_lease_end: '2027-03-31',
+    last_talk: '2026-11-02',
+    hubspot_url: null,
+    person: person ? PREP_PERSON : null,
+    phone: '(08) 9000 0000',
+    last_call: PREP_CALL,
+    facts: [],
+    people: [{ ...PREP_PERSON, phone: null, last_activity: '2026-11-02' }],
+    people_status: 'ready',
+    prep_enabled: true,
+    names_ok: true,
+    prep_cap_usd: '0.25',
+  }
+}
+
+/** Call prep's answer for Sample Logistics, one of today's first calls: its line rides along. */
+function prepAnswer() {
+  const line = (text) => ({ text, sources: ['F1'] })
+  return {
+    id: 'aaaaaaaa-1111-2222-3333-444444444444',
+    company_key: '201',
+    company_name: 'Sample Logistics Pty Ltd',
+    person: PREP_PERSON,
+    kind: 'person',
+    trigger: 'person',
+    status: 'ready',
+    stage: 3,
+    error: null,
+    script: {
+      still_there: 'yes',
+      still_there_note: line('Jo Sample is still Head of Operations.'),
+      news: [],
+      opener: [line('Hi Jo, we spoke on 2 Nov about the fit-out quote.')],
+      why_now: [line('The Perth lease ends in March 2027.')],
+      questions: [{ ...line('Are you planning to renew or move?'), follow_ups: [] }],
+      if_they_say: [],
+      goal: line('Book a site visit in Perth.'),
+      dropped: 0,
+    },
+    sources: [{ id: 'F1', kind: 'hubspot', label: 'HubSpot: Perth office', url: null, date: null }],
+    web_checked: true,
+    reused: false,
+    made_by: 'Jo Sample',
+    created_at: '2026-11-18T22:00:00Z',
+    finished_at: '2026-11-18T22:00:09Z',
+    first_call: {
+      first_line: fx.firstCall().first_line,
+      why_now: fx.firstCall().why_now,
+      ai_written: true,
+    },
+  }
+}
+
+/** "Prep a call" on the first of today's first calls: call prep opens with Today's first line. */
+async function prepOpensAt(browser, size, mobile) {
+  const sized = `${size.width.toString()}x${size.height.toString()}`
+  const at = `${mobile ? 'on a phone' : `at ${sized}`}, Prep a call on a first call`
+  const page = await browser.newPage({
+    ...MELBOURNE,
+    viewport: size,
+    isMobile: mobile,
+    hasTouch: mobile,
+  })
+  await page.route('**/api/v1/**', answerWith(firstCallsDay()))
+  await open(page)
+  await page.locator('[data-row="first-call:201"] a[data-slot=button]').click()
+  const part = page.locator('[data-slot=todays-first-line]')
+  const came = await part
+    .waitFor({ timeout: 30_000 })
+    .then(() => true)
+    .catch(() => false)
+  check(
+    came && new URL(page.url()).pathname === '/companies/201',
+    `${at}: one click opens the company's call prep with Today's first line (${new URL(page.url()).pathname}${new URL(page.url()).search})`,
+  )
+  if (came) {
+    await page.waitForTimeout(500)
+    const seen = await part.evaluate((section) => {
+      const rect = section.getBoundingClientRect()
+      const scroller = section.closest('.overflow-y-auto')
+      const before = scroller?.querySelector('[aria-label="Quick look"], section')
+      return {
+        title: section.querySelector('h3')?.textContent ?? null,
+        quote: section.querySelector('blockquote')?.textContent ?? null,
+        words: section.textContent ?? '',
+        shows: rect.height > 0 && rect.right <= window.innerWidth + 1 && rect.left >= -1,
+        afterLook: before
+          ? Boolean(before.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING)
+          : false,
+      }
+    })
+    check(
+      seen.title === "Today's first line" &&
+        (seen.quote ?? '').includes('I said I would come back on the fit-out quote') &&
+        seen.words.includes('Why today: The fit-out quote has waited since 2 Nov') &&
+        seen.words.includes('Written by AI. Check it before you use it.'),
+      `${at}: it says the line, why today, and that AI wrote it (${seen.title ?? 'none'})`,
+    )
+    check(seen.shows && seen.afterLook, `${at}: it shows, under the quick look`)
+    await shot(page, `prep-first-line-${sized}`, false)
+  }
+  await page.close()
+}
+
 /** A day whose "Then:" holds a task: for the phone's sheet. */
 function taskDay() {
   return fx.bentoDay({ meetings: [], deal_steps: [] })
@@ -521,6 +681,16 @@ function answerWith(day) {
     if (path === '/companies/call-notes/options') return json(OPTIONS)
     if (path === '/companies/assistant/today') return json(day)
     if (path === '/companies/accounts/picks') return json(accounts.picksPage())
+    // Call prep, for "Prep a call" on a first call: Sample Logistics, from made-up facts.
+    if (path === '/companies/201') return json(prepCompany())
+    if (path === '/companies/201/facts') {
+      return json(prepFacts(url.searchParams.has('contact_id')))
+    }
+    if (path === '/companies/preps/today') return json([])
+    if (path === '/companies/preps' && route.request().method() === 'POST') {
+      return json(prepAnswer(), 202)
+    }
+    if (path.startsWith('/companies/preps/')) return json(prepAnswer())
     const one = /^\/companies\/assistant\/tasks\/([^/]+)$/.exec(path)
     if (one) {
       const task = day.tasks.find((item) => item.id === one[1])
@@ -857,6 +1027,8 @@ try {
     await firstCallsShow(page, at)
   })
   for (const size of SMALL_PHONES) await phoneAt(browser, size, firstCallsDay(), 'first calls')
+  await prepOpensAt(browser, LAPTOP, false)
+  await prepOpensAt(browser, PHONE, true)
   const codePage = await browser.newPage({ ...MELBOURNE, viewport: LAPTOP })
   await codePage.route('**/api/v1/**', answerWith(codeCallsDay()))
   await open(codePage)

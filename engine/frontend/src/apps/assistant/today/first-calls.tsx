@@ -15,20 +15,14 @@
  */
 import { Briefcase, Building2, ListTodo, PhoneCall, type LucideIcon } from 'lucide-react'
 import { useId } from 'react'
-import { LOG_A_CALL } from '@/apps/companies/words'
+import { LOG_A_CALL, TODAYS_FIRST_LINE } from '@/apps/companies/words'
 import { AiMadeMark } from '@/components/ai-working'
 import { Badge } from '@/components/ui/badge'
 import { formatTime } from '@/lib/format'
 import { ActButton, KeyButton, RowShell, type RowBase } from './row-shell'
 import type { TodayFirstCall, TodayFirstCalls, TodayRow } from './rows'
 import { Tile, TileLine } from './tile'
-import {
-  FIRST_CALL_KIND_WORDS,
-  FIRST_CALLS,
-  pickedAtWords,
-  TODAYS_FIRST_LINE,
-  WHAT_WE_FOUND,
-} from './words'
+import { FIRST_CALL_KIND_WORDS, FIRST_CALLS, pickedAtWords, WHAT_WE_FOUND } from './words'
 
 type Kind = TodayFirstCall['kinds'][number]
 

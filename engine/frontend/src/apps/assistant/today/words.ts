@@ -318,7 +318,6 @@ export function putOffWords(title: string): string {
 // --- First calls (PLAN-V35 T5-3, choice 34; the plan's words) ---------------------------------
 
 export const FIRST_CALLS = 'First calls'
-export const TODAYS_FIRST_LINE = "Today's first line"
 /** A first call's button: the company's call prep, as Companies names it. */
 export const PREP_A_CALL = 'Prep a call'
 /** What a screen reader hears before code's own reasons under a call. */
