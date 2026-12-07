@@ -2,7 +2,8 @@
  * The Assistant as a module of the website (PLAN-V22 T2-1, from Levi's 18 Nov meeting and
  * Al-khair's answers of 19 Nov): the rep's daily work in one tab. Its pages are Today
  * (`/assistant`), Tasks (`/assistant/tasks`, PLAN-V33 T3-4), Meetings (`/assistant/meetings`, a
- * pre-read at `/assistant/meetings/{form_id}`) and Call logs (`/assistant/call-logs`). The router,
+ * pre-read at `/assistant/meetings/{form_id}`), Call logs (`/assistant/call-logs`) and Weekly
+ * report (`/assistant/weekly-report`, PLAN-V35 T5-2, behind the Call logs tick). The router,
  * the sidebar, the command menu and Home read it from src/modules.ts, where it comes after
  * Companies and before the Lead Finder (choice 1).
  *
@@ -26,7 +27,14 @@
  *   listener (`voice/key.tsx`, PLAN-V22 T3-1) are in it. The pages, their prefetches, the parts
  *   around the app and the voice bar itself load late.
  */
-import { CalendarCheck, ClipboardList, Headset, ListTodo, PhoneLog } from 'lucide-react'
+import {
+  CalendarCheck,
+  ClipboardList,
+  FilePenLine,
+  Headset,
+  ListTodo,
+  PhoneLog,
+} from 'lucide-react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import { lateSummary } from '@/shell/late-summary'
 import type { AppModule, NavItem } from '@/shell/nav'
@@ -46,7 +54,14 @@ import {
   SpeakIcon,
   ToConfirmCount,
 } from './parts'
-import { CALL_LOGS_PATH, LOG_A_CALL_HREF, MEETINGS_PATH, TASKS_PATH, TODAY_PATH } from './paths'
+import {
+  CALL_LOGS_PATH,
+  LOG_A_CALL_HREF,
+  MEETINGS_PATH,
+  TASKS_PATH,
+  TODAY_PATH,
+  WEEKLY_REPORT_PATH,
+} from './paths'
 import { openVoiceBar } from './voice/store'
 import {
   ASSISTANT_KEYWORDS,
@@ -57,6 +72,8 @@ import {
   TASKS_PURPOSE,
   TODAY,
   TODAY_PURPOSE,
+  WEEKLY_REPORT,
+  WEEKLY_REPORT_PURPOSE,
 } from './words'
 
 type Prefetch = (args: PrefetchArgs) => void
@@ -84,10 +101,13 @@ const prefetchPreRead = late(
 const prefetchCallLogs = late(
   async () => (await import('@/apps/companies/call-logs/prefetch')).prefetchCallLogs,
 )
+const prefetchWeeklyReport = late(
+  async () => (await import('./weekly/prefetch')).prefetchWeeklyReport,
+)
 
 /**
- * Its pages, in the menu's order: the menu, Home, Ctrl+K and, on a phone, the tabs over the four
- * pages (PLAN-V33 T4-5) read them.
+ * Its pages, in the menu's order: the menu, Home, Ctrl+K and, on a phone, the tabs over the pages
+ * (PLAN-V33 T4-5) read them.
  */
 const PAGES: readonly NavItem[] = [
   {
@@ -98,9 +118,9 @@ const PAGES: readonly NavItem[] = [
     // Not "deals": Today shows deal steps, and "deals" is the Deals tab's (PLAN-V33 T4-5).
     keywords: ['tasks', 'to do', 'daily', ...ASSISTANT_KEYWORDS],
     purpose: TODAY_PURPOSE,
-    // Its address holds the others: on Tasks, Meetings or Call logs, Today isn't the page you
-    // are on.
-    notActiveOn: [TASKS_PATH, MEETINGS_PATH, CALL_LOGS_PATH],
+    // Its address holds the others: on Tasks, Meetings, Call logs or Weekly report, Today isn't
+    // the page you are on.
+    notActiveOn: [TASKS_PATH, MEETINGS_PATH, CALL_LOGS_PATH, WEEKLY_REPORT_PATH],
   },
   {
     // All my open tasks of any date (PLAN-V33 T3-4, choice 15), between Today and Meetings,
@@ -154,6 +174,16 @@ const PAGES: readonly NavItem[] = [
     ],
     purpose: 'Check the calls you logged, send them to HubSpot, and look back at old ones.',
     count: ToConfirmCount,
+  },
+  {
+    // The weekly report (PLAN-V35 T5-2, choice 33), last: once a week, not every day. It follows
+    // the Call logs tick, as its routes do. A page with a pen: a report you write (TBC).
+    to: WEEKLY_REPORT_PATH,
+    label: WEEKLY_REPORT,
+    icon: FilePenLine,
+    features: ['companies.call_logs'],
+    keywords: ['weekly report', 'my week', 'wins', 'friday', 'draft', ...ASSISTANT_KEYWORDS],
+    purpose: WEEKLY_REPORT_PURPOSE,
   },
 ]
 
@@ -237,7 +267,7 @@ export const ASSISTANT: AppModule = {
       path: TODAY_PATH.slice(1),
       // The tab's name, so Meetings reads "Assistant > Meetings", and the tab title the page's own.
       handle: { crumb: ASSISTANT_NAME } satisfies RouteHandle,
-      // On a phone, the four pages as tabs over them (PLAN-V33 T4-5, choice 26).
+      // On a phone, the pages as tabs over them (PLAN-V33 T4-5, choice 26).
       element: <AssistantPages pages={PAGES} app={APP} />,
       children: [
         {
@@ -273,6 +303,12 @@ export const ASSISTANT: AppModule = {
           path: 'call-logs',
           handle: { crumb: 'Call logs', prefetch: prefetchCallLogs } satisfies RouteHandle,
           ...page(() => import('@/apps/companies/call-logs')),
+        },
+        {
+          // The weekly report (PLAN-V35 T5-2). Its first read is of saved rows, so it is free.
+          path: 'weekly-report',
+          handle: { crumb: WEEKLY_REPORT, prefetch: prefetchWeeklyReport } satisfies RouteHandle,
+          ...page(() => import('./weekly')),
         },
       ],
     },

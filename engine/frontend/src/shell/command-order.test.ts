@@ -57,6 +57,8 @@ describe("Ctrl+K's projects, while something is typed", () => {
       ['results', 'Lead Finder'],
       ['research', 'Research'],
       ['deals', 'Deals'],
+      // The weekly report's page (PLAN-V35 T5-2): its name ends in "report", Reporting's word.
+      ['weekly report', 'Assistant'],
     ]
     for (const [word, project] of theirs) {
       expect(names(word)[0], word).toBe(project)

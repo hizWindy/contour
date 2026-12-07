@@ -25,6 +25,7 @@ import {
   Building2,
   CalendarCheck,
   ClipboardCheck,
+  FilePenLine,
   FileText,
   ListTodo,
   Mail,
@@ -73,10 +74,13 @@ const KIND_ICONS: Readonly<Record<TodayTask['kind'], LucideIcon>> = {
 }
 
 /**
- * An item's icon by its kind (PLAN-V35 T1-4), like `claims_to_approve`. None has its own yet: a
- * project that wants one adds a line here. Every other kind gets the plain one.
+ * An item's icon by its kind (PLAN-V35 T1-4), like `claims_to_approve`. A project that wants one
+ * adds a line here. Every other kind gets the plain one.
  */
-export const ITEM_ICONS: Readonly<Record<string, LucideIcon | undefined>> = {}
+export const ITEM_ICONS: Readonly<Record<string, LucideIcon | undefined>> = {
+  // The weekly report to check and send (PLAN-V35 T5-2): its page's own icon.
+  weekly_report: FilePenLine,
+}
 
 /**
  * The plain icon, for a kind with none of its own: a bell (TBC at the look). Not the in-tray: that

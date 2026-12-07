@@ -1,8 +1,9 @@
 /**
- * The Assistant's four pages as tabs at the top on a phone (PLAN-V33 T4-5, choice 26): Today,
- * Tasks, Meetings and Call logs, in the menu's order, only those this person may see, each a link
- * at least 44px tall with the page you are on marked, under the module's own route. Not on a
- * laptop (the side menu has them), and not on a pre-read's own page. Made-up names only.
+ * The Assistant's pages as tabs at the top on a phone (PLAN-V33 T4-5, choice 26): Today, Tasks,
+ * Meetings, Call logs and Weekly report (PLAN-V35 T5-2), in the menu's order, only those this
+ * person may see, each a link at least 44px tall with the page you are on marked and its name
+ * never cut, under the module's own route. Not on a laptop (the side menu has them), and not on a
+ * pre-read's own page. Made-up names only.
  */
 import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
@@ -38,7 +39,8 @@ describe('on a phone (390px)', () => {
     ['/assistant/tasks', 'Tasks'],
     ['/assistant/meetings', 'Meetings'],
     ['/assistant/call-logs', 'Call logs'],
-  ])('on %s: the four pages in order, with %s marked', (path, current) => {
+    ['/assistant/weekly-report', 'Weekly report'],
+  ])('on %s: the pages in order, with %s marked', (path, current) => {
     asPhone()
     openAt(path)
     const links = tabs()
@@ -47,10 +49,12 @@ describe('on a phone (390px)', () => {
       ['Tasks', '/assistant/tasks'],
       ['Meetings', '/assistant/meetings'],
       ['Call logs', '/assistant/call-logs'],
+      ['Weekly report', '/assistant/weekly-report'],
     ])
     for (const link of links) {
-      // A thumb finds each one.
-      expect(link).toHaveClass('min-h-11')
+      // A thumb finds each one, and five names fit: none shrinks or is cut.
+      expect(link).toHaveClass('min-h-11', 'shrink-0', 'grow', 'whitespace-nowrap')
+      expect(link.querySelector('.truncate')).toBeNull()
       if (link.textContent === current) expect(link).toHaveAttribute('aria-current', 'page')
       else expect(link).not.toHaveAttribute('aria-current')
     }
@@ -59,7 +63,12 @@ describe('on a phone (390px)', () => {
   it('shows only the pages this person may see', () => {
     asPhone()
     openAt('/assistant/call-logs', signedInAs('staff', ['companies.call_logs']))
-    expect(tabs().map((link) => link.textContent)).toEqual(['Today', 'Tasks', 'Call logs'])
+    expect(tabs().map((link) => link.textContent)).toEqual([
+      'Today',
+      'Tasks',
+      'Call logs',
+      'Weekly report',
+    ])
   })
 
   it('goes on a pre-read’s own page, which keeps its own top', () => {
