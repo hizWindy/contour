@@ -7,7 +7,8 @@
  *
  * PLAN-V35 T1-2: Edit person keeps two places for lines later steps bring, each in a file of its
  * own so two lanes never edit the same one: `WeeklyReportLine` (`people-weekly-report.tsx`, T5-2)
- * and `OutlookCalendarLine` (`people-outlook.tsx`, T6-2). Each draws nothing until its step.
+ * and `OutlookCalendarLine` (`people-outlook.tsx`, T6-2: who is connected, and the admin's
+ * Disconnect). The first draws nothing until its step.
  *
  * PLAN-V26 Part 2: Reset password has "Sign them out everywhere", the username can be changed,
  * a locked person's row has Unlock, and one button copies the sign-in details.
@@ -681,7 +682,7 @@ function EditPerson({
             }}
           />
 
-          {/* PLAN-V35 T6-2 fills this in: "Outlook calendar: connected", with Disconnect. */}
+          {/* PLAN-V35 T6-2: who is connected to Outlook, with the admin's Disconnect. */}
           <OutlookCalendarLine person={person} />
 
           <DaysField

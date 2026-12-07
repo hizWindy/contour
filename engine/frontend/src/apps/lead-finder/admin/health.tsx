@@ -1,10 +1,14 @@
 /**
  * Admin, Health (PLAN-V13 T1-6): is everything working? One row for each system the platform leans
- * on (the database, Claude, HubSpot, Signal Hire, Core Signal, email, the runs, the schedules and
- * the API), problems first, then what to look at soon (amber, PLAN-V30 T1-2), each with what to do
+ * on (the database, Claude, HubSpot, Signal Hire, Core Signal, email, the Outlook calendar, the
+ * runs, the schedules and the API), problems first, then what to look at soon (amber, PLAN-V30 T1-2), each with what to do
  * next. Then Core Signal's credits this month, for the Platform admin (`coresignal-usage.tsx`),
  * right under its row. Below, the API's last hour as a small table: failed first, then "not ready"
  * (503, said on purpose and not a failure), then the slowest endpoints.
+ *
+ * The "Outlook calendar" row (PLAN-V35 T6-2) says whether the Microsoft app's keys are set, how
+ * many people have connected, how many must connect again (look soon) and the last error, in the
+ * server's own words: counts only, never a token or anyone's address. Microsoft isn't called.
  *
  * Every check is free (the backend asks Claude for its model list, never for an answer), and the
  * backend keeps the answer for a minute, so opening the tab again doesn't check again. "Check

@@ -327,7 +327,7 @@ describe.each([
       expect(patches(calls)).toEqual([])
     })
 
-    it('draws nothing yet where the weekly report and Outlook lines will go', async () => {
+    it('draws nothing yet where the weekly report line will go', async () => {
       width()
       servePeople([JO])
       const { user } = renderWithProviders(<AdminPeopleTab />)
@@ -335,8 +335,8 @@ describe.each([
       const sheet = await screen.findByRole('dialog')
 
       expect(within(sheet).queryByText(/weekly report/i)).not.toBeInTheDocument()
-      expect(within(sheet).queryByText(/Outlook calendar/i)).not.toBeInTheDocument()
-      expect(within(sheet).queryByRole('button', { name: /Disconnect/ })).not.toBeInTheDocument()
+      // The Outlook line is built (PLAN-V35 T6-2): `people-outlook.test.tsx`.
+      expect(within(sheet).getByRole('group', { name: 'Outlook calendar' })).toBeInTheDocument()
     })
   })
 })
