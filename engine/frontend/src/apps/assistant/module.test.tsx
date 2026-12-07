@@ -432,13 +432,17 @@ describe('the People tab (choice 4)', () => {
       (legend) => legend.textContent,
     )
     // Reporting's ticks come first, as Reporting does in the menu (PLAN-V30; named so by PLAN-V31).
+    // Calendar, Ops and Finance take the menu's places (PLAN-V35 choice 5).
     expect(legends).toEqual([
       'Reporting',
       'Companies',
       'Research',
       'Deals',
       'Assistant',
+      'Calendar',
       'Lead Finder',
+      'Ops',
+      'Finance',
     ])
     const ticks = (name: string) =>
       within(dialog.getByRole('group', { name }))
@@ -446,14 +450,24 @@ describe('the People tab (choice 4)', () => {
         .map((box) => box.closest('label')?.textContent)
     expect(ticks('Companies')).toEqual(['Companies', 'Call prep'])
     expect(ticks('Assistant')).toEqual(['Call logs', 'Meetings'])
-    expect(ticks('Reporting')).toEqual(['Overview', 'BD pipeline', 'Sales pipeline'])
+    expect(ticks('Reporting')).toEqual([
+      'Overview',
+      'BD pipeline',
+      'Sales pipeline',
+      'Claims',
+      'Card coding',
+      'Ops',
+    ])
     expect(FEATURE_GROUPS.map((group) => group.app)).toEqual([
       'dashboards',
       'companies',
       'companies',
       'companies',
       'companies',
+      'calendar',
       'lead_finder',
+      'ops',
+      'finance',
     ])
 
     // The ticks keep their names: no change on the server.

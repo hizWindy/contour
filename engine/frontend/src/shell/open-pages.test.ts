@@ -1,0 +1,295 @@
+/**
+ * A project with a page that needs no tick (PLAN-V35 T1-3, choice 4): `NavItem.open` says "open to
+ * anyone signed in", like Finance's "My claims" will. Its project then shows to everyone signed
+ * in, with that page, and with its other pages only for their ticks. Here two made-up projects
+ * prove the rule in the lists the menu, Ctrl+K and Home read, and the real projects are checked to
+ * behave as before. The screens are in `open-pages-app.test.tsx`. Made-up names only.
+ */
+import { ClipboardList, Inbox, Lock, Vault } from 'lucide-react'
+import { describe, expect, it } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import { ALL_FEATURES, canSeeModule, type Feature, type Role } from '@/auth/can'
+import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
+import { byBestMatch } from './command-order'
+import { canSeeAction, phoneActionsFor } from './home-data'
+import { menuList } from './menu-list'
+import type { AppModule, NavItem } from './nav'
+import { canSeePage, hasOpenPage, visibleModules, visiblePages } from './visible-modules'
+
+const MY_NOTES: NavItem = {
+  to: '/northwind-desk',
+  label: 'My Northwind notes',
+  icon: Inbox,
+  open: true,
+  keywords: ['notes'],
+}
+const APPROVALS: NavItem = {
+  to: '/northwind-desk/approvals',
+  label: 'Northwind approvals',
+  icon: ClipboardList,
+  features: ['finance.approve'],
+  keywords: ['signoff'],
+}
+
+/** A project with one page open to anyone signed in, and one behind a tick. */
+const DESK: AppModule = {
+  id: 'northwind-desk',
+  app: 'finance',
+  name: 'Northwind desk',
+  icon: Inbox,
+  description: 'A made-up project with a page that needs no tick.',
+  pages: [MY_NOTES, APPROVALS],
+  phoneActions: [
+    { id: 'new-note', label: 'New note', icon: Inbox, to: '/northwind-desk' },
+    {
+      id: 'approve',
+      label: 'Approve',
+      icon: ClipboardList,
+      features: ['finance.approve'],
+      to: '/northwind-desk/approvals',
+    },
+  ],
+  routes: [],
+}
+
+/** A project with no open page: only its tick shows it. */
+const VAULT: AppModule = {
+  id: 'northwind-vault',
+  app: 'ops',
+  name: 'Northwind vault',
+  icon: Vault,
+  description: 'A made-up project behind a tick.',
+  pages: [
+    { to: '/northwind-vault', label: 'Northwind vault', icon: Vault, features: ['ops.jobs'] },
+  ],
+  routes: [],
+}
+
+const BOTH = [DESK, VAULT]
+
+function signedIn(role: Role, features: readonly Feature[] = []): SignIn {
+  return {
+    state: 'signed_in',
+    user: {
+      id: '11111111-2222-3333-4444-555555555555',
+      email: 'jo@example.test',
+      username: 'jo',
+      name: 'Jo Sample',
+      position: null,
+      role,
+      apps: [],
+      features: [...features],
+    },
+    platformAdminName: 'Al Sample',
+  }
+}
+
+const NO_TICKS = signedIn('staff')
+const SIGNED_OUT: SignIn = { state: 'signed_out', reason: null, detail: null }
+
+const names = (modules: readonly AppModule[]): string[] => modules.map((module) => module.name)
+const labels = (pages: readonly NavItem[]): string[] => pages.map((page) => page.label)
+
+describe('a project with a page open to anyone signed in', () => {
+  it('shows to a Staff person with no ticks, and a project without one does not', () => {
+    expect(names(visibleModules(NO_TICKS, BOTH))).toEqual(['Northwind desk'])
+    // Its open page shows, and its ticked page doesn't.
+    expect(labels(visiblePages(NO_TICKS, DESK.pages))).toEqual(['My Northwind notes'])
+    expect(canSeePage(NO_TICKS, MY_NOTES)).toBe(true)
+    expect(canSeePage(NO_TICKS, APPROVALS)).toBe(false)
+  })
+
+  it('shows to a Viewer with no ticks too', () => {
+    const viewer = signedIn('viewer')
+    expect(names(visibleModules(viewer, BOTH))).toEqual(['Northwind desk'])
+    expect(labels(visiblePages(viewer, DESK.pages))).toEqual(['My Northwind notes'])
+  })
+
+  it('adds a ticked page only for its own tick', () => {
+    const approver = signedIn('staff', ['finance.approve'])
+    expect(labels(visiblePages(approver, DESK.pages))).toEqual([
+      'My Northwind notes',
+      'Northwind approvals',
+    ])
+    expect(names(visibleModules(approver, BOTH))).toEqual(['Northwind desk'])
+    // Another tick of the same project opens nothing more.
+    const coder = signedIn('staff', ['finance.card_coding'])
+    expect(labels(visiblePages(coder, DESK.pages))).toEqual(['My Northwind notes'])
+    // The other project's tick shows that project, and changes nothing here.
+    const ops = signedIn('viewer', ['ops.jobs'])
+    expect(names(visibleModules(ops, BOTH))).toEqual(['Northwind desk', 'Northwind vault'])
+    expect(labels(visiblePages(ops, DESK.pages))).toEqual(['My Northwind notes'])
+  })
+
+  it('shows to no one who is signed out, or while nobody knows who this is', () => {
+    expect(visibleModules(SIGNED_OUT, BOTH)).toEqual([])
+    expect(visibleModules(undefined, BOTH)).toEqual([])
+    expect(canSeePage(SIGNED_OUT, MY_NOTES)).toBe(false)
+    expect(canSeePage(undefined, MY_NOTES)).toBe(false)
+    expect(canSeeModule(SIGNED_OUT, 'finance', true)).toBe(false)
+    expect(canSeeModule(undefined, 'finance', true)).toBe(false)
+  })
+
+  it('shows whole to an Admin, and with sign-in off', () => {
+    expect(names(visibleModules(signedIn('admin'), BOTH))).toEqual(names(BOTH))
+    expect(labels(visiblePages(signedIn('admin'), DESK.pages))).toEqual(labels(DESK.pages))
+    expect(names(visibleModules({ state: 'off' }, BOTH))).toEqual(names(BOTH))
+    expect(labels(visiblePages({ state: 'off' }, DESK.pages))).toEqual(labels(DESK.pages))
+  })
+
+  it('is told by its pages: `canSeeModule` takes whether one is open', () => {
+    expect(hasOpenPage(DESK.pages)).toBe(true)
+    expect(hasOpenPage(VAULT.pages)).toBe(false)
+    expect(hasOpenPage([])).toBe(false)
+    expect(canSeeModule(NO_TICKS, 'finance')).toBe(false)
+    expect(canSeeModule(NO_TICKS, 'finance', false)).toBe(false)
+    expect(canSeeModule(NO_TICKS, 'finance', true)).toBe(true)
+  })
+
+  it("never opens a Platform admin's page, even one marked open by mistake", () => {
+    const secret: NavItem = {
+      to: '/northwind-keys',
+      label: 'Northwind keys',
+      icon: Lock,
+      platformAdminOnly: true,
+      open: true,
+    }
+    const keys: AppModule = {
+      ...VAULT,
+      id: 'northwind-keys',
+      name: 'Northwind keys',
+      pages: [secret],
+    }
+    expect(hasOpenPage(keys.pages)).toBe(false)
+    expect(canSeePage(NO_TICKS, secret)).toBe(false)
+    expect(canSeePage(signedIn('admin'), secret)).toBe(false)
+    expect(canSeePage(signedIn('platform_admin'), secret)).toBe(true)
+    expect(visibleModules(NO_TICKS, [keys])).toEqual([])
+    expect(visibleModules(signedIn('admin'), [keys])).toEqual([])
+  })
+
+  it('is open first: a page marked open with ticks as well still needs none', () => {
+    const page: NavItem = { ...MY_NOTES, features: ['finance.approve'] }
+    expect(canSeePage(NO_TICKS, page)).toBe(true)
+  })
+})
+
+describe('the menu and Ctrl+K, for a project with an open page', () => {
+  it('list the project with only the pages this person may open', () => {
+    const list = menuList(NO_TICKS, visibleModules(NO_TICKS, BOTH))
+    expect(list.groups.map((group) => [group.app.name, labels(group.pages)])).toEqual([
+      ['Northwind desk', ['My Northwind notes']],
+    ])
+    // Home is the only plain row: the vault's one page is behind its tick.
+    expect(list.rows.map((row) => row.item.label)).toEqual(['Home'])
+    expect(list.admin).toBeNull()
+
+    const approver = signedIn('staff', ['finance.approve'])
+    expect(
+      menuList(approver, visibleModules(approver, BOTH)).groups.map((group) => labels(group.pages)),
+    ).toEqual([['My Northwind notes', 'Northwind approvals']])
+  })
+
+  it('draw a one-page project with an open page as a plain row, for everyone signed in', () => {
+    const solo: AppModule = {
+      ...DESK,
+      id: 'northwind-solo',
+      name: 'Northwind solo',
+      pages: [MY_NOTES],
+    }
+    for (const who of [NO_TICKS, signedIn('viewer'), signedIn('staff', ['ops.jobs'])]) {
+      const list = menuList(who, visibleModules(who, [solo]))
+      expect(list.rows.map((row) => row.item.label)).toEqual(['Home', 'My Northwind notes'])
+      expect(list.groups).toEqual([])
+    }
+  })
+
+  it('score only the pages this person may open, so a hidden page never lifts its project', () => {
+    // "signoff" is the ticked page's word. Without its tick, the desk scores nothing for it.
+    expect(names(byBestMatch([VAULT, DESK], NO_TICKS, 'signoff'))).toEqual([
+      'Northwind vault',
+      'Northwind desk',
+    ])
+    const approver = signedIn('staff', ['finance.approve'])
+    expect(names(byBestMatch([VAULT, DESK], approver, 'signoff'))[0]).toBe('Northwind desk')
+    // The open page's word finds the desk for anyone.
+    expect(names(byBestMatch([VAULT, DESK], NO_TICKS, 'notes'))[0]).toBe('Northwind desk')
+  })
+
+  it('give its quick actions to everyone it shows to, and a ticked one only for its tick', () => {
+    expect(phoneActionsFor(NO_TICKS, BOTH).map((action) => action.id)).toEqual(['new-note'])
+    expect(
+      phoneActionsFor(signedIn('staff', ['finance.approve']), BOTH).map((action) => action.id),
+    ).toEqual(['new-note', 'approve'])
+    expect(phoneActionsFor(SIGNED_OUT, BOTH)).toEqual([])
+    // An action with no tick is for anyone who sees the project; one that changes something is
+    // never a Viewer's.
+    expect(canSeeAction(signedIn('viewer'), {})).toBe(true)
+    expect(canSeeAction(signedIn('viewer'), { write: true })).toBe(false)
+    expect(canSeeAction(NO_TICKS, { write: true })).toBe(true)
+  })
+})
+
+describe('the real projects', () => {
+  const everyone: [string, SignIn | undefined][] = [
+    ['Staff with no ticks', NO_TICKS],
+    ['a Viewer with no ticks', signedIn('viewer')],
+    ['Staff with Call logs only', signedIn('staff', ['companies.call_logs'])],
+    ['a Viewer with Results only', signedIn('viewer', ['lead_finder.results'])],
+    ['Staff with one report', signedIn('staff', ['dashboards.sales'])],
+    ["Staff with PLAN-V35's seven only", signedIn('staff', ALL_FEATURES.slice(13))],
+    ['Staff with every tick', signedIn('staff', ALL_FEATURES)],
+    ['an Admin', signedIn('admin')],
+    ['the Platform admin', signedIn('platform_admin')],
+    ['sign-in off', { state: 'off' }],
+    ['signed out', SIGNED_OUT],
+    ['not known yet', undefined],
+  ]
+
+  it('say who may open each page: its ticks, the Platform admin only, or anyone signed in', () => {
+    for (const app of MODULES) {
+      for (const page of app.pages) {
+        const ways = [
+          (page.features?.length ?? 0) > 0,
+          page.platformAdminOnly === true,
+          page.open === true,
+        ].filter(Boolean)
+        expect(ways, `${app.name}: ${page.label}`).toHaveLength(1)
+      }
+    }
+  })
+
+  it('have no page open to anyone signed in yet', () => {
+    // A page here shows its whole project to everyone signed in, so it joins this list on purpose.
+    // Finance's "My claims" is the first (PLAN-V35 T2-4).
+    const open = MODULES.flatMap((app) =>
+      app.pages.filter((page) => page.open === true).map((page) => page.to),
+    )
+    expect(open).toEqual([])
+  })
+
+  it.each(everyone)('show to %s as they did before open pages', (_, signIn) => {
+    // The rule before PLAN-V35 T1-3: one of the project's ticks, and a page to open.
+    const before = (list: readonly AppModule[]): string[] => {
+      if (signIn === undefined || signIn.state === 'signed_out') return []
+      if (signIn.state === 'off') return names(list)
+      return names(
+        list.filter(
+          (app) =>
+            canSeeModule(signIn, app.app) &&
+            (app.pages.length === 0 || visiblePages(signIn, app.pages).length > 0),
+        ),
+      )
+    }
+    for (const list of [MODULES, HOME_ORDER, PHONE_ORDER]) {
+      expect(names(visibleModules(signIn, list))).toEqual(before(list))
+    }
+  })
+
+  it('show none to a Staff person with no ticks, or with only the new ticks whose tabs are not built', () => {
+    expect(visibleModules(NO_TICKS)).toEqual([])
+    expect(
+      visibleModules(signedIn('staff', ['finance.approve', 'ops.jobs', 'calendar.book'])),
+    ).toEqual([])
+  })
+})

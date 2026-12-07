@@ -1,9 +1,18 @@
 /**
- * The People tab's rules of 7 Dec 2026, with no screen (`people-extras.tsx` is the screen): the
- * "Fill in from HubSpot" switch, how long an account lasts, and what Copy sign-in details copies.
+ * The People tab's rules, with no screen (`people.tsx` and `people-extras.tsx` are the screens):
+ * the "Fill in from HubSpot" switch, how long an account lasts and what Copy sign-in details
+ * copies (7 Dec 2026), and what the Access column says (PLAN-V35 T1-2).
  */
 import { useState } from 'react'
 import type { Person } from '@/api/hooks'
+import {
+  ALL_FEATURES,
+  FEATURE_GROUPS,
+  appsToFeatures,
+  type Feature,
+  type FeatureGroup,
+  type FeatureItem,
+} from '@/auth/can'
 import { formatDate } from '@/lib/format'
 
 /** The most days an account can last, as the server allows (10 years). */
@@ -84,4 +93,52 @@ export function signInDetails({ login, password }: SignIn): string {
     `Username: ${login}`,
     `Password: ${password}`,
   ].join('\n')
+}
+
+// --- The Access column ---------------------------------------------------------------------------
+
+/** The ticks a person has: every one for an Admin, else their own (an old account's projects). */
+export function personFeatures(person: Pick<Person, 'role' | 'features' | 'apps'>): Feature[] {
+  if (person.role === 'platform_admin' || person.role === 'admin') {
+    return [...ALL_FEATURES]
+  }
+  const features = person.features ?? []
+  if (features.length > 0) {
+    return ALL_FEATURES.filter((feature) => features.includes(feature))
+  }
+  if (person.apps.length > 0) {
+    return appsToFeatures(person.apps)
+  }
+  return []
+}
+
+/**
+ * A tick's name in the list. A tick named like another project gets its own project after it, so
+ * Reporting's "Ops" report reads "Ops in Reporting" and is never taken for the Ops project
+ * (PLAN-V35 T1-2, TBC at Al-khair's look).
+ */
+function nameInList(group: FeatureGroup, item: FeatureItem): string {
+  const clash = FEATURE_GROUPS.some((other) => other.id !== group.id && other.label === item.label)
+  return clash ? `${item.label} in ${group.label}` : item.label
+}
+
+/**
+ * What a person can use, summarised in plain words for the People list, in the menu's order. A
+ * project with every tick on is named by its project, like "Finance"; else its ticks are named.
+ */
+export function accessOf(person: Pick<Person, 'role' | 'features' | 'apps'>): string {
+  if (person.role === 'platform_admin' || person.role === 'admin') return 'Everything'
+  const enabled = new Set(personFeatures(person))
+  if (enabled.size === 0) return 'None yet'
+  if (enabled.size === ALL_FEATURES.length) return 'Everything'
+  const parts: string[] = []
+  for (const group of FEATURE_GROUPS) {
+    const picked = group.features.filter((item) => enabled.has(item.key))
+    if (picked.length === group.features.length) {
+      parts.push(group.label)
+    } else {
+      parts.push(...picked.map((item) => nameInList(group, item)))
+    }
+  }
+  return parts.join(', ')
 }
