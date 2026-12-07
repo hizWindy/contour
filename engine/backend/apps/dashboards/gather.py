@@ -22,6 +22,8 @@ pre-reads, and the leads the Lead Finder sent to HubSpot.
 - **The BD team:** the owners in the HubSpot team named in Admin settings (TBC), when HubSpot has
   it.
 
+Claims' facts (PLAN-V35 T2-5, `claims_facts`) are Finance's, through the same hook: no HubSpot.
+
 The Sales pipeline's facts (T4-2, `sales_facts`) are our copy's alone: the deals of the Sales and
 Whales Pipelines (`store.sales_deals`), every open one and those won or lost in the last 200 days
 (`SALES_LOOK_BACK`: the win rate's 8-week trend, and the same point last quarter), with their
@@ -41,6 +43,7 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards import store
+from apps.dashboards.claims import ClaimsFacts
 from apps.dashboards.facts import (
     BOOKED_AHEAD,
     BdFacts,
@@ -63,6 +66,9 @@ from core.hubspot.owners import team_owners
 LOOK_BACK: Final = timedelta(weeks=12)
 CALLS_LOOK_BACK: Final = max(LOOK_BACK, timedelta(days=MEETING_DAYS + FIRST_CALL_DAYS))
 SALES_LOOK_BACK: Final = timedelta(days=200)
+# Claims (PLAN-V35 T2-5): days to repay's 8-week trend of a 30-day count, with the 30 days
+# before; and paid this month against the same point last month.
+CLAIMS_LOOK_BACK: Final = timedelta(days=130)
 # The Overview shows one big move, the newest; a few are read, so a saved row whose moves no
 # longer read (`changes._read_moves` leaves it out) never hides an older one.
 MOVES_READ: Final = 5
@@ -155,6 +161,27 @@ async def sales_facts(session: AsyncSession, now: datetime) -> SalesFacts:
         companies=await store.companies(session, {deal.company_id for deal in deals}),
         owner_names=await store.owner_names(session),
         stages_known=await store.stages_known(session),
+    )
+
+
+async def claims_facts(
+    session: AsyncSession, specs: Sequence[AppSpec], now: datetime
+) -> ClaimsFacts:
+    """Everything Claims counts from, as of `now`: the claims the projects give through core's
+    hook (Finance's), and the names of the people whose claims wait to be approved, from
+    `core.users`, for Do next."""
+    readers = [
+        spec.dashboard_facts.claims
+        for spec in specs
+        if spec.dashboard_facts is not None and spec.dashboard_facts.claims is not None
+    ]
+    claims = await _read_all(specs, lambda hook: hook.claims, session, now - CLAIMS_LOOK_BACK, now)
+    people = {claim.person_id for claim in claims if claim.status == "sent"}
+    return ClaimsFacts(
+        now=now,
+        claims=tuple(claims),
+        names=await store.account_names(session, people),
+        counted=bool(readers),
     )
 
 

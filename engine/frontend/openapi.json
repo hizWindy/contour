@@ -954,6 +954,72 @@
         "title": "ApiTrafficOut",
         "type": "object"
       },
+      "ApproverClaimsOut": {
+        "description": "A page of everyone's claims, for an approver.",
+        "properties": {
+          "amount_total": {
+            "description": "The amounts of every claim that matches, in A$, not only this page's",
+            "examples": [
+              "1240.00"
+            ],
+            "title": "Amount Total",
+            "type": "string"
+          },
+          "can_decide": {
+            "description": "I may approve, send back and mark paid: I have the tick, I am signed in, and I am not a Viewer. False: I can only look",
+            "title": "Can Decide",
+            "type": "boolean"
+          },
+          "claim_limit": {
+            "description": "The claim limit in A$: a claim over it is flagged",
+            "examples": [
+              "500.00"
+            ],
+            "title": "Claim Limit",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "people": {
+            "description": "Everyone who has sent a claim, by name, for the person filter (200 at most)",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "total": {
+            "description": "How many claims match the filters in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "amount_total",
+          "limit",
+          "offset",
+          "people",
+          "claim_limit",
+          "can_decide"
+        ],
+        "title": "ApproverClaimsOut",
+        "type": "object"
+      },
       "AreaOption": {
         "properties": {
           "id": {
@@ -3458,11 +3524,37 @@
                 "type": "null"
               }
             ],
-            "description": "The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the bar counts, like the Jobs list at that stage. A click on the bar opens it, and it has no `rows`. Empty on every other bar",
+            "description": "The page of this app that lists what the bar counts, with the same filter, like the Jobs list at that stage (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the bar opens it, and it has no `rows`. Empty: the bar's own click list, or none",
             "examples": [
-              "/ops/jobs?stage=on_site"
+              "/finance/approve?status=sent&status=approved&age=8%2B"
             ],
             "title": "Link"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same bar one period before, like a category's spend last month beside this month's (Claims). Empty: the chart compares nothing",
+            "title": "Previous"
+          },
+          "previous_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "A$310"
+            ],
+            "title": "Previous Text"
           },
           "rows": {
             "description": "The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first",
@@ -3473,7 +3565,7 @@
             "type": "array"
           },
           "rows_total": {
-            "description": "How many first meetings it counts in all",
+            "description": "How many first meetings it counts in all. On Claims' bars: how many claims the bar counts (it has no click list: `link` opens them)",
             "title": "Rows Total",
             "type": "integer"
           },
@@ -3531,7 +3623,7 @@
         "type": "object"
       },
       "BarsChart": {
-        "description": "Bars against a target line.",
+        "description": "Bars against a target line. Claims' charts (PLAN-V35 T2-5) have no target line: each bar\nis money, with a `link`, and Spend by category has each bar's value one period before.",
         "properties": {
           "bars": {
             "items": {
@@ -3562,6 +3654,21 @@
             "title": "More",
             "type": "integer"
           },
+          "previous_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each bar's `previous` is, like 'November'. Empty: nothing compared",
+            "examples": [
+              "November"
+            ],
+            "title": "Previous Label"
+          },
           "target": {
             "anyOf": [
               {
@@ -3588,6 +3695,21 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "value_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each bar's value is, when the chart compares two, like 'December'",
+            "examples": [
+              "December"
+            ],
+            "title": "Value Label"
           }
         },
         "required": [
@@ -3601,6 +3723,33 @@
           "more"
         ],
         "title": "BarsChart",
+        "type": "object"
+      },
+      "BatchOut": {
+        "description": "What a batch did: the claims it changed, and the ones it left with why. Two approvers\nclicking at once never both act: the second finds its claims here under `skipped`.",
+        "properties": {
+          "done": {
+            "description": "The claims that changed, as they are now",
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "The claims left as they were",
+            "items": {
+              "$ref": "#/components/schemas/SkippedOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "title": "BatchOut",
         "type": "object"
       },
       "BatchPreview": {
@@ -3934,6 +4083,146 @@
           "file"
         ],
         "title": "Body_preview_csv",
+        "type": "object"
+      },
+      "Body_put_receipt": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The receipt: a JPEG, a PNG or a PDF of 2 MB at most. Its type is read from its first bytes, never from its name",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_put_receipt",
+        "type": "object"
+      },
+      "Body_send_claim": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "What was paid, in A$, GST included",
+            "examples": [
+              "84.50"
+            ],
+            "title": "Amount"
+          },
+          "category": {
+            "description": "A category's key",
+            "examples": [
+              "travel"
+            ],
+            "pattern": "^[a-z][a-z0-9_]{1,39}$",
+            "title": "Category",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The receipt: a JPEG, a PNG or a PDF of 2 MB at most. Optional",
+            "title": "File"
+          },
+          "gst": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The GST inside the amount, in A$. Left out: the amount divided by 11",
+            "examples": [
+              "7.68"
+            ],
+            "title": "Gst"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job's id",
+            "title": "Job Id"
+          },
+          "job_kind": {
+            "default": "none",
+            "description": "ops_job or hubspot_company with `job_id`, or none",
+            "enum": [
+              "ops_job",
+              "hubspot_company",
+              "none"
+            ],
+            "title": "Job Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "spent_on": {
+            "description": "The day of the spend: today or earlier",
+            "format": "date",
+            "title": "Spent On",
+            "type": "string"
+          },
+          "what_for": {
+            "description": "The shop, or what it was for",
+            "examples": [
+              "Taxi to site"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "What For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spent_on",
+          "what_for",
+          "category",
+          "amount"
+        ],
+        "title": "Body_send_claim",
         "type": "object"
       },
       "BoosterFound": {
@@ -5233,6 +5522,36 @@
         "title": "CapReachedEvent",
         "type": "object"
       },
+      "CategoryOut": {
+        "properties": {
+          "active": {
+            "description": "It can be picked for a new claim. A claim keeps one that was switched off",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "key": {
+            "examples": [
+              "travel"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Travel and parking"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "active"
+        ],
+        "title": "CategoryOut",
+        "type": "object"
+      },
       "ChangePasswordIn": {
         "additionalProperties": false,
         "properties": {
@@ -5427,6 +5746,522 @@
           "other"
         ],
         "title": "CityPoints",
+        "type": "object"
+      },
+      "ClaimFormOut": {
+        "description": "What the New claim sheet needs before it opens.",
+        "properties": {
+          "amount_max": {
+            "description": "The most one claim can be for, in A$",
+            "title": "Amount Max",
+            "type": "string"
+          },
+          "can_approve": {
+            "description": "I have the Approve claims tick",
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "can_send": {
+            "description": "Someone is signed in, so a claim can be sent. False while sign-in is off",
+            "title": "Can Send",
+            "type": "boolean"
+          },
+          "categories": {
+            "description": "The categories that can be picked, in order",
+            "items": {
+              "$ref": "#/components/schemas/CategoryOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "claim_limit": {
+            "description": "A claim over this, in A$, is flagged for the approver",
+            "title": "Claim Limit",
+            "type": "string"
+          },
+          "file_max_bytes": {
+            "description": "The biggest receipt the server takes: 2 MB",
+            "title": "File Max Bytes",
+            "type": "integer"
+          },
+          "file_types": {
+            "description": "The types a receipt may be, read from the file's first bytes",
+            "examples": [
+              [
+                "image/jpeg",
+                "image/png",
+                "application/pdf"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "File Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories",
+          "claim_limit",
+          "file_max_bytes",
+          "file_types",
+          "amount_max",
+          "can_send",
+          "can_approve"
+        ],
+        "title": "ClaimFormOut",
+        "type": "object"
+      },
+      "ClaimJobOut": {
+        "description": "The client job a claim belongs to (choice 14).",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job's or the company's id. Empty for no client",
+            "examples": [
+              "301"
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "description": "ops_job: an Ops job. hubspot_company: a company in HubSpot. none: no client",
+            "enum": [
+              "ops_job",
+              "hubspot_company",
+              "none"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "description": "Its name as it was when the claim was sent, or 'No client (office cost)'",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label"
+        ],
+        "title": "ClaimJobOut",
+        "type": "object"
+      },
+      "ClaimOut": {
+        "description": "One claim, as its person or an approver sees it.",
+        "properties": {
+          "actions": {
+            "description": "What I may do with it now. edit and withdraw: my own claim while it is Sent or Sent back (an edit of a sent-back claim sends it again). approve and send_back: an approver, on someone else's claim that is Sent. undo_approve and mark_paid: an approver, on someone else's claim that is Approved. Never my own claim, and none for a Viewer's approvals",
+            "items": {
+              "enum": [
+                "edit",
+                "withdraw",
+                "approve",
+                "send_back",
+                "undo_approve",
+                "mark_paid"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "amount": {
+            "description": "What was paid, in A$, GST included",
+            "examples": [
+              "84.50"
+            ],
+            "title": "Amount",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryOut"
+          },
+          "days_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whole Melbourne days since it was sent, while it is Sent or Approved. Empty for any other step",
+            "title": "Days Waiting"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who approved it or sent it back. Empty while it is only sent"
+          },
+          "flag_words": {
+            "description": "The flags in words, in the same order",
+            "examples": [
+              [
+                "No receipt",
+                "Waiting 8 days"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Flag Words",
+            "type": "array"
+          },
+          "flags": {
+            "description": "no_receipt: it has no receipt. over_limit: its amount is more than the claim limit. waiting: not paid yet and sent 8 or more Melbourne days ago",
+            "items": {
+              "enum": [
+                "no_receipt",
+                "over_limit",
+                "waiting"
+              ],
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "gst": {
+            "description": "The GST inside the amount, in A$",
+            "examples": [
+              "7.68"
+            ],
+            "title": "Gst",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ClaimJobOut"
+          },
+          "mine": {
+            "description": "It is my own claim",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who marked it paid"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pay date. Empty until it is paid",
+            "title": "Paid On"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "Who the claim is for: the person who sent it"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty: no receipt (it is flagged)"
+          },
+          "send_back_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What needs fixing, from the approver. It stays after the claim is sent again, so show it as the reason only while the claim is Sent back",
+            "title": "Send Back Note"
+          },
+          "sent_at": {
+            "description": "When it was last sent: the first time, or again after it was sent back",
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "spent_on": {
+            "description": "The day of the spend, as on the receipt",
+            "format": "date",
+            "title": "Spent On",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "sent",
+              "approved",
+              "paid",
+              "sent_back",
+              "withdrawn"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_word": {
+            "description": "Sent, Approved, Sent back, Paid or Withdrawn",
+            "examples": [
+              "Sent"
+            ],
+            "title": "Status Word",
+            "type": "string"
+          },
+          "what_for": {
+            "description": "The shop, or what it was for",
+            "examples": [
+              "Taxi to site"
+            ],
+            "title": "What For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "mine",
+          "spent_on",
+          "what_for",
+          "category",
+          "job",
+          "amount",
+          "gst",
+          "note",
+          "status",
+          "status_word",
+          "sent_at",
+          "days_waiting",
+          "decided_by",
+          "decided_at",
+          "send_back_note",
+          "paid_on",
+          "paid_by",
+          "receipt",
+          "flags",
+          "flag_words",
+          "actions"
+        ],
+        "title": "ClaimOut",
+        "type": "object"
+      },
+      "ClaimPatch": {
+        "additionalProperties": false,
+        "description": "A change to my own claim while it is Sent or Sent back. Only the fields sent change.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In A$, GST included",
+            "examples": [
+              "84.50"
+            ],
+            "title": "Amount"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "travel"
+            ],
+            "title": "Category"
+          },
+          "gst": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In A$. 0 for no GST",
+            "examples": [
+              "7.68"
+            ],
+            "title": "Gst"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "job_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ops_job",
+                  "hubspot_company",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `job_id` for an Ops job or a HubSpot company; `none` for no client",
+            "title": "Job Kind"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An empty note takes the note away",
+            "title": "Note"
+          },
+          "spent_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the spend: today or earlier",
+            "title": "Spent On"
+          },
+          "what_for": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What For"
+          }
+        },
+        "title": "ClaimPatch",
+        "type": "object"
+      },
+      "ClaimsOut": {
+        "description": "A page of my own claims, the newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many claims match in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ClaimsOut",
         "type": "object"
       },
       "Clash": {
@@ -9038,6 +9873,7 @@
               "overview",
               "bd",
               "sales",
+              "claims",
               "ops"
             ],
             "title": "Key",
@@ -9176,6 +10012,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -9203,6 +10040,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -14333,6 +15171,27 @@
         "title": "HubSpotSummary",
         "type": "object"
       },
+      "IdsIn": {
+        "additionalProperties": false,
+        "description": "The claims to approve, or to undo the approval of.",
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "IdsIn",
+        "type": "object"
+      },
       "ImportResult": {
         "properties": {
           "companies": {
@@ -15750,6 +16609,86 @@
         "title": "JobPersonOut",
         "type": "object"
       },
+      "JobPickOut": {
+        "description": "One client job to pick for a claim.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One more word to tell two apart, like a HubSpot company's city",
+            "examples": [
+              "Melbourne"
+            ],
+            "title": "Detail"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty for 'No client (office cost)'",
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "ops_job",
+              "hubspot_company",
+              "none"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "detail"
+        ],
+        "title": "JobPickOut",
+        "type": "object"
+      },
+      "JobPicksOut": {
+        "description": "The client jobs to pick from, for a search word (choice 14).",
+        "properties": {
+          "more": {
+            "description": "There are more HubSpot companies for this word: ask again with a higher offset",
+            "title": "More",
+            "type": "boolean"
+          },
+          "picks": {
+            "description": "Ops jobs first (once Ops is in), then HubSpot companies from our copy, then 'No client (office cost)', which is always last. At most `limit` of each kind",
+            "items": {
+              "$ref": "#/components/schemas/JobPickOut"
+            },
+            "title": "Picks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "picks",
+          "more"
+        ],
+        "title": "JobPicksOut",
+        "type": "object"
+      },
       "JobRow": {
         "description": "A job as the Jobs list shows it.",
         "properties": {
@@ -16252,9 +17191,9 @@
                 "type": "null"
               }
             ],
-            "description": "The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the number counts, with the same filter, like the Jobs list's late jobs. A click on the number opens it. Empty on every other card",
+            "description": "The page of this app that lists what the number counts, with the same filter, like Finance's list of claims not paid yet or the Jobs list's late jobs (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no list",
             "examples": [
-              "/ops/jobs?open=true&over_budget=true"
+              "/finance/approve?status=sent&status=approved"
             ],
             "title": "Link"
           },
@@ -16278,6 +17217,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -20990,6 +21930,7 @@
               "overview",
               "bd",
               "sales",
+              "claims",
               "ops"
             ],
             "title": "Key",
@@ -22148,6 +23089,40 @@
         "title": "PartRule",
         "type": "object"
       },
+      "PayIn": {
+        "additionalProperties": false,
+        "description": "The claims to mark paid.",
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend",
+            "title": "Paid On"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "PayIn",
+        "type": "object"
+      },
       "PersonAnswersReceived": {
         "properties": {
           "people": {
@@ -22855,6 +23830,29 @@
           "person"
         ],
         "title": "PersonPick",
+        "type": "object"
+      },
+      "PersonRef": {
+        "description": "A person with an account: never an email address.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PersonRef",
         "type": "object"
       },
       "PersonRow": {
@@ -24659,6 +25657,48 @@
           "profiles_rebuilt"
         ],
         "title": "RebuildResult",
+        "type": "object"
+      },
+      "ReceiptOut": {
+        "description": "A claim's receipt: what it is, never the file. The file comes from `url`.",
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "content_type": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "application/pdf"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "size_bytes": {
+            "examples": [
+              284113
+            ],
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The API path that gives the file, for the claimant and the approvers only. A photo can go straight into an image; a PDF downloads",
+            "examples": [
+              "/api/v1/finance/claims/3f2b9c1d-0000-4000-8000-000000000000/receipt"
+            ],
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_type",
+          "size_bytes",
+          "added_at",
+          "url"
+        ],
+        "title": "ReceiptOut",
         "type": "object"
       },
       "Recency": {
@@ -28035,6 +29075,7 @@
               "deal",
               "met",
               "big_move",
+              "claim",
               "handover_due",
               "late_job",
               "variation_waiting"
@@ -28068,6 +29109,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -28105,6 +29147,19 @@
             ],
             "description": "Its HubSpot owner's id",
             "title": "Owner Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a claim's row (Claims, PLAN-V35 T2-5): the account the claim is for. The row's `company` then holds that person's name and, as `link`, Finance's page for the claim. Only someone who may approve it gets the row: never its own person. Empty on every other row",
+            "title": "Person Id"
           }
         },
         "required": [
@@ -30914,6 +31969,27 @@
         "title": "SectorGroup",
         "type": "object"
       },
+      "SendBackIn": {
+        "additionalProperties": false,
+        "description": "What needs fixing.",
+        "properties": {
+          "note": {
+            "examples": [
+              "The receipt is cut off. Please add the whole receipt."
+            ],
+            "maxLength": 1000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "SendBackIn",
+        "type": "object"
+      },
       "SendBody": {
         "properties": {
           "write_id": {
@@ -32068,6 +33144,45 @@
         "title": "SizeLine",
         "type": "object"
       },
+      "SkippedOut": {
+        "description": "A claim a batch left as it was, and why in plain words.",
+        "properties": {
+          "detail": {
+            "examples": [
+              "It was approved already."
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "own_claim",
+              "not_found",
+              "already_approved",
+              "already_paid",
+              "already_sent_back",
+              "withdrawn",
+              "not_approved",
+              "pay_date_before_claim",
+              "changed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "detail"
+        ],
+        "title": "SkippedOut",
+        "type": "object"
+      },
       "SliceDoneData": {
         "properties": {
           "cost_usd": {
@@ -32882,6 +33997,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -32912,6 +34028,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -32929,6 +34046,7 @@
                   "overview",
                   "bd",
                   "sales",
+                  "claims",
                   "ops"
                 ],
                 "type": "string"
@@ -55225,7 +56343,7 @@
     },
     "/dashboards": {
       "get": {
-        "description": "The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.",
+        "description": "The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, then Claims, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.",
         "operationId": "list_dashboards",
         "parameters": [
           {
@@ -55527,16 +56645,16 @@
     },
     "/dashboards/{module}": {
       "get": {
-        "description": "The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.",
+        "description": "The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). Claims' are two `bars` charts (money waiting by how long, and spend by category this month beside last); its cards and bars each carry a `link` that opens Finance's list with the same filter, its Do next is the claims I may approve (never my own, none without the Approve claims tick), and it has the whole team only. The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.",
         "operationId": "read_dashboard",
         "parameters": [
           {
-            "description": "The module: overview, bd or sales",
+            "description": "The module: overview, bd, sales or claims",
             "in": "path",
             "name": "module",
             "required": true,
             "schema": {
-              "description": "The module: overview, bd or sales",
+              "description": "The module: overview, bd, sales or claims",
               "examples": [
                 "sales"
               ],
@@ -56849,6 +57967,2694 @@
         "summary": "Change a row",
         "tags": [
           "data"
+        ]
+      }
+    },
+    "/finance/approver/claims": {
+      "get": {
+        "description": "Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.",
+        "operationId": "list_claims",
+        "parameters": [
+          {
+            "description": "Only these steps. It may repeat",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "sent",
+                      "approved",
+                      "paid",
+                      "sent_back",
+                      "withdrawn"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these steps. It may repeat",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only this person's claims",
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this person's claims",
+              "title": "Person"
+            }
+          },
+          {
+            "description": "Only claims with this flag",
+            "in": "query",
+            "name": "flag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "no_receipt",
+                    "over_limit",
+                    "waiting",
+                    "any"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only claims with this flag",
+              "title": "Flag"
+            }
+          },
+          {
+            "description": "Only this category, by key",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9_]{1,39}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this category, by key",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "The day of the spend's month",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The day of the spend's month",
+              "examples": [
+                "2026-12"
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "description": "The pay date's month",
+            "in": "query",
+            "name": "paid_month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The pay date's month",
+              "examples": [
+                "2026-12"
+              ],
+              "title": "Paid Month"
+            }
+          },
+          {
+            "description": "The pay date is in the last N days, today included",
+            "in": "query",
+            "name": "paid_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The pay date is in the last N days, today included",
+              "title": "Paid Days"
+            }
+          },
+          {
+            "description": "Melbourne days since it was sent",
+            "in": "query",
+            "name": "age",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "0-2",
+                    "3-7",
+                    "8+"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Melbourne days since it was sent",
+              "title": "Age"
+            }
+          },
+          {
+            "description": "oldest: the longest wait first",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "oldest",
+              "description": "oldest: the longest wait first",
+              "enum": [
+                "oldest",
+                "newest"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many claims a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many claims a page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproverClaimsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Everyone's claims, for an approver",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/approver/claims/approve": {
+      "post": {
+        "description": "Approves the claims among these that are Sent. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "operationId": "approve_claims",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Approve claims",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/approver/claims/pay": {
+      "post": {
+        "description": "Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "operationId": "pay_claims",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Mark claims paid",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/approver/claims/undo-approve": {
+      "post": {
+        "description": "Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "operationId": "undo_approvals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo an approval",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/approver/claims/{claim_id}/send-back": {
+      "post": {
+        "description": "Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "operationId": "send_claim_back",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendBackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send a claim back",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/approver/pay-run.csv": {
+      "get": {
+        "description": "Every Approved claim that isn't paid yet, one line a claim (person, date, category, amount, GST, client job), by person and then by day; then a total for each person and one for everyone. Money is exact, like 84.50. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads, and is never cached. My own approved claims are in it; another approver marks them paid. 403 `feature_not_allowed` without the Approve claims tick.",
+        "operationId": "read_pay_run",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The CSV file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The pay run, as a CSV file",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/claims": {
+      "get": {
+        "description": "My own claims, the newest sent first, each with its step, its flags and what I may do with it. Never anyone else's. Empty while sign-in is off. Open to anyone signed in.",
+        "operationId": "list_my_claims",
+        "parameters": [
+          {
+            "description": "Only this step",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "sent",
+                    "approved",
+                    "paid",
+                    "sent_back",
+                    "withdrawn"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this step",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "How many claims a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many claims a page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My claims",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "post": {
+        "description": "Sends a new claim for me, as a form (`multipart/form-data`) with the receipt beside it if there is one. A claim with no receipt is taken and flagged. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. `gst` left out: the amount divided by 11. The client job is `job_kind` with `job_id` from `GET /finance/jobs`; its name is read from our own copy, never from the form (422 `job_not_found` for one that isn't in the list). 422 with the field for a day after today, a category that can't be picked, or GST over the amount. Words I typed are kept with any email address hidden. Open to anyone signed in, a Viewer too. 409 `no_account` while sign-in is off.",
+        "operationId": "send_claim",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_send_claim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send a claim",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/claims/form": {
+      "get": {
+        "description": "The categories that can be picked, the claim limit, the biggest file and the file types the server takes, and whether I can send a claim and approve claims. Open to anyone signed in.",
+        "operationId": "read_form",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What the New claim sheet needs",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/claims/{claim_id}": {
+      "get": {
+        "description": "One claim, for its own person or an approver. 403 `claim_not_yours` for anyone else, the same answer whether the claim exists or not. An approver gets 404 `claim_not_found` for one that isn't there.",
+        "operationId": "read_claim",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One claim",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "patch": {
+        "description": "Changes my own claim while it is Sent or Sent back. Only the fields sent change; an empty `note` takes the note away. A new `amount` with no `gst` beside it sets GST to the amount divided by 11. A claim that was Sent back is sent again by any change, an empty one too: it is Sent from now. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.",
+        "operationId": "change_claim",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change my claim",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/claims/{claim_id}/receipt": {
+      "delete": {
+        "description": "Removes the receipt from my own claim while it is Sent or Sent back; the claim is then flagged No receipt. A claim that was Sent back is sent again. A claim with no receipt stays as it is. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.",
+        "operationId": "remove_receipt",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Take my claim's receipt away",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "get": {
+        "description": "The receipt itself, for the claim's own person and the approvers only. It comes with the type that was stored, `X-Content-Type-Options: nosniff`, no caching (`Cache-Control: no-store`), and a `Content-Disposition` with a name the server made: a photo shows in the page, a PDF downloads. 403 `claim_not_yours` for anyone else, the same answer whether the claim exists or not. 404 `receipt_not_found` for a claim with no receipt.",
+        "operationId": "read_receipt",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A claim's receipt, the file",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "put": {
+        "description": "Keeps this file as my claim's receipt, in place of the one it had, while the claim is Sent or Sent back. A claim that was Sent back is sent again. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.",
+        "operationId": "put_receipt",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_put_receipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add or swap my claim's receipt",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/claims/{claim_id}/withdraw": {
+      "post": {
+        "description": "Takes my own claim back while it is Sent or Sent back. It stays in my list as Withdrawn. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.",
+        "operationId": "withdraw_claim",
+        "parameters": [
+          {
+            "description": "The claim's id",
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "description": "The claim's id",
+              "format": "uuid",
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Withdraw my claim",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/jobs": {
+      "get": {
+        "description": "For the claim's client job: Ops jobs first (once Ops is in), then HubSpot companies from our copy whose name matches `q` (2 letters or more; never a HubSpot request), then 'No client (office cost)', always last. `offset` gives the next HubSpot companies while `more` is true. Only a name and a city are sent. Open to anyone signed in.",
+        "operationId": "list_job_picks",
+        "parameters": [
+          {
+            "description": "The search word",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The search word",
+              "maxLength": 120,
+              "pattern": "^[^\\x00]*$",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many of each kind",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "How many of each kind",
+              "maximum": 25,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPicksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The client jobs to pick from",
+        "tags": [
+          "Finance"
         ]
       }
     },

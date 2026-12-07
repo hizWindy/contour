@@ -117,16 +117,20 @@ def test_overview_comes_first_then_bd_then_sales() -> None:
     assert keys(service.visible(None, ALL_THREE)) == ["overview", "bd", "sales"]  # sign-in off
 
 
-def test_the_built_modules_are_overview_bd_pipeline_sales_pipeline_and_ops() -> None:
-    assert keys(ordered(MODULES)) == ["overview", "bd", "sales", "ops"]
-    assert keys(service.visible(person("admin", []))) == ["overview", "bd", "sales", "ops"]
+def test_the_built_modules_are_overview_bd_sales_claims_and_ops() -> None:
+    every = ["overview", "bd", "sales", "claims", "ops"]
+    assert keys(ordered(MODULES)) == every
+    assert keys(service.visible(person("admin", []))) == every
     seller = person("staff", ["dashboards.overview", "dashboards.sales"])
     assert keys(service.visible(seller)) == ["overview", "sales"]
-    assert [module.gathers for module in ordered(MODULES)] == [True, False, False, False]
-    # Ops is whole team only (PLAN-V35 T4-4): the Overview gathers it for Whole team, not Just me.
+    payer = person("staff", ["dashboards.claims"])  # PLAN-V35 T2-5: its own tick
+    assert keys(service.visible(payer)) == ["claims"]
+    assert [module.gathers for module in ordered(MODULES)] == [True, False, False, False, False]
+    # Claims and Ops are whole team only (PLAN-V35 T2-5, T4-4): the Overview gathers them for
+    # Whole team, not Just me.
     overview = ordered(MODULES)[0]
-    every = ["overview", "bd", "sales", "ops"]
-    assert keys(service.gathered_by(overview, every, "team", MODULES)) == ["bd", "sales", "ops"]
+    team = keys(service.gathered_by(overview, every, "team", MODULES))
+    assert team == ["bd", "sales", "claims", "ops"]
     assert keys(service.gathered_by(overview, every, "me", MODULES)) == ["bd", "sales"]
 
 

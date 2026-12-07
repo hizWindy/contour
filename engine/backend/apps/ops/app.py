@@ -8,6 +8,7 @@ from apps.ops.dashboard_facts import DASHBOARD_FACTS
 from apps.ops.data_tables import DATA_TABLES
 from apps.ops.from_deals import JOBS
 from apps.ops.lines import JOB_LINES
+from apps.ops.picks import JOB_PICKS
 from apps.ops.today import today_items
 from core.apps import AppSpec
 
@@ -30,4 +31,5 @@ APP = AppSpec(
     dashboard_facts=DASHBOARD_FACTS,  # how the jobs stand, for Reporting's Ops report (T4-4)
     today_items=today_items,  # handovers and old variations, for a job's project manager
     job_lines=JOB_LINES,  # a deal's job and a company's jobs, on the other tabs' pages
+    job_picks=JOB_PICKS,  # the jobs a claim in Finance may belong to (choice 14)
 )

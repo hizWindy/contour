@@ -182,6 +182,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
     "sales_show_value_at_risk",
     "bd_show_days_to_first_meeting",
+    # Finance (PLAN-V35 choices 17 and 37): the claim limit, and the Claims report's goal
+    "claim_limit_aud",
+    "claims_days_to_repay_target",
     # Ops (PLAN-V35 Part 4)
     "ops_won_deal_days",
     "ops_variation_waiting_days",
@@ -391,7 +394,8 @@ class Settings(BaseSettings):
     # companies: PLAN-V10. dashboards: PLAN-V30. PLAN-V35 adds "finance", "ops" and "calendar"
     # here, in that order after "dashboards", each with its own folder (its lane adds the name).
     # Their ticks and titles are in core already (core/auth/features.py, core/api/access.py).
-    apps: list[str] = ["lead_finder", "companies", "dashboards", "ops", "calendar"]
+    # finance: PLAN-V35 Part 2 (claims). ops: Part 4. calendar: Part 6.
+    apps: list[str] = ["lead_finder", "companies", "dashboards", "finance", "ops", "calendar"]
 
     # --- API (env-only) ----------------------------------------------------------------
     api_host: str = "127.0.0.1"  # must be this computer; the engine is not for a network
@@ -906,6 +910,15 @@ class Settings(BaseSettings):
     # first meeting, a note under the funnel. Off: the number is left out.
     sales_show_value_at_risk: StrictBool = True
     bd_show_days_to_first_meeting: StrictBool = True
+
+    # --- Finance (PLAN-V35 Part 2). ---------------------------------------------------------------
+    # A claim for more than this, in A$, is flagged "Over the limit" for the approver (choice 17).
+    # A claim of exactly the limit isn't. A$500 to start, TBC in the side-by-side week. Its
+    # ceiling is the `le` here: a typo of A$50,000 for A$500 still saves, A$5,000,000 doesn't.
+    claim_limit_aud: Decimal = Field(Decimal("500"), ge=Decimal("0"), le=Decimal("100000"))
+    # The Claims report's goal (T2-5): staff are paid back within this many days of sending a
+    # claim. Blank: no target line and no status on the card. 7 to start, TBC.
+    claims_days_to_repay_target: int | None = Field(7, ge=1, le=90)
 
     # --- Ops (PLAN-V35 Part 4). Both TBC in the side-by-side week. -----------------------------
     # "Jobs from won deals" makes a job for each Sales Pipeline deal won in the last this many

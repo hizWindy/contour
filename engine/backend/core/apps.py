@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from core.data.spec import DataTable
     from core.health.outlook import OutlookReader
     from core.job_lines import JobLines
+    from core.job_picks import JobPicks
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -164,6 +165,10 @@ class AppSpec:
     # won deal's job on the deal's page, and a company's jobs on the company's page, only for
     # someone with its jobs tick. Ops gives it. It reads its own tables only.
     job_lines: "JobLines | None" = None
+    # PLAN-V35 choice 14: the client jobs it offers to pick from (core/job_picks.py), like Ops'
+    # jobs for a claim: a search by a word and a look-up by id, each over its own tables. Finance
+    # reads every loaded project's, so it never imports the project.
+    job_picks: "JobPicks | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

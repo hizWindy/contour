@@ -470,7 +470,13 @@ def test_the_report_is_whole_team_only_and_last_in_the_menu() -> None:
         "team",
         ["team"],
     )
-    assert [module.key for module in ordered(MODULES)] == ["overview", "bd", "sales", "ops"]
+    assert [module.key for module in ordered(MODULES)] == [
+        "overview",
+        "bd",
+        "sales",
+        "claims",
+        "ops",
+    ]
     assert (OPS.feature, OPS.scopes, OPS.hidden) == ("dashboards.ops", ("team",), True)
     assert OPS.settings_used == ("ops_variation_waiting_days",)
     check_modules()

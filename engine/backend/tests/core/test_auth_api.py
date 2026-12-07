@@ -280,7 +280,7 @@ async def test_where_sign_in_is_off_me_says_so_and_nothing_needs_a_session(
         "platform_admin_name": None,
         "first_sign_in": False,
         "live_voice": False,  # PLAN-V28: off on the server
-        "open_apps": [],  # PLAN-V35 T1-3: no loaded project has a page with no tick yet
+        "open_apps": ["finance"],  # PLAN-V35: Finance's "My claims" needs no tick
     }
     # A person can still sign in there (to try it), and then me knows them.
     await make_account(world)

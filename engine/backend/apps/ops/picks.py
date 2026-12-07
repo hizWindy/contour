@@ -6,10 +6,13 @@ or deal name holds the word, live (not Done) jobs first, then A to Z by client. 
 left out. An empty word lists the first jobs in that order. The label is the client, then the
 site: "Northwind, Level 3, 1 Sample Street".
 
-Ops doesn't know who asks: the caller checks its own tick. The join wires this to the hook
-Finance reads (`AppSpec.job_picks`), as apps never import each other.
+Ops doesn't know who asks: the caller checks its own tick. `JOB_PICKS` hands both to the hook
+Finance reads (`AppSpec.job_picks`, `core/job_picks.py`), as apps never import each other: the
+search above, and `find_pick`, one job by its id, which Finance uses to check a claim's job and
+to save the label Ops gives, never one the browser sent.
 """
 
+import uuid
 from typing import Final
 
 from sqlalchemy import func, or_, select
@@ -17,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.ops.rules import DONE
 from apps.ops.tables import Job
+from core.job_picks import JobPick, JobPicks
 
 LIMIT_MAX: Final = 50
 
@@ -46,3 +50,32 @@ async def job_picks(session: AsyncSession, word: str, limit: int) -> list[tuple[
         ).limit(max(1, min(limit, LIMIT_MAX)))
     )
     return [(str(job_id), label_of(client, site)) for job_id, client, site in rows.all()]
+
+
+async def search_picks(session: AsyncSession, word: str, limit: int) -> list[JobPick]:
+    """The hook's search: `job_picks` as picks."""
+    return [
+        JobPick(id=job_id, label=label) for job_id, label in await job_picks(session, word, limit)
+    ]
+
+
+async def find_pick(session: AsyncSession, pick_id: str) -> JobPick | None:
+    """The hook's look-up: one job that isn't deleted, by its id, or None (an id that isn't one
+    of ours included). A Done job can still be picked: a cost can come in after the handover."""
+    try:
+        job_id = uuid.UUID(pick_id)
+    except ValueError:
+        return None
+    row = (
+        await session.execute(
+            select(Job.id, Job.client_name, Job.site_address).where(
+                Job.id == job_id, Job.deleted_at.is_(None)
+            )
+        )
+    ).first()
+    if row is None:
+        return None
+    return JobPick(id=str(row[0]), label=label_of(row[1], row[2]))
+
+
+JOB_PICKS: Final = JobPicks(app="ops", kind="ops_job", search=search_picks, find=find_pick)

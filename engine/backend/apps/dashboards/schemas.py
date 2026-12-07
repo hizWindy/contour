@@ -16,12 +16,18 @@ PLAN-V31 T3-2, T4-3 and T4-4 only added a module's headline (`headline_name`,
 `headline_value`), a card's value at risk (`risk_value`, `risk_line`), the funnel's `note`, and a
 card's nudges (`lit`, `to_go_line`, `target_hit`), in the same way.
 
+PLAN-V35 T2-5 (Claims) only added, in the same way: the module `claims`, the row kind `claim`
+with a row's `person_id`, a card's and a bar's `link` (the page of this app that lists what the
+number counts), a bar's `previous` and `previous_text` (the same bar one period before), and a
+bars chart's `value_label` and `previous_label`.
+
 PLAN-V35 T4-4 (the Ops report) only added: the module `ops`, a KPI's and a bar's `link` (the
 list in Ops that the number counts, with the same filter), three row kinds (`handover_due`,
 `late_job` and `variation_waiting`), and one chart kind (`progress`: budget used against work
 done, for each job). Hand over to Ops now opens the deal's job in Ops, so it has no `reminder`.
 """
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -30,9 +36,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 
-# The built modules (PLAN-V30 choice 2). Ops joined with PLAN-V35 Part 4; Claims and Card coding
-# join with its Parts 2 and 3.
-ModuleKey = Literal["overview", "bd", "sales", "ops"]
+# The built modules (PLAN-V30 choice 2). Claims and Ops joined with PLAN-V35's Parts 2 and 4; Card
+# coding joins with its Part 3.
+ModuleKey = Literal["overview", "bd", "sales", "claims", "ops"]
 # Whole team, or just me (choice 23).
 Scope = Literal["team", "me"]
 # A KPI's status (choice 4). Amber only for behind and needs_you.
@@ -55,8 +61,8 @@ ActionKey = Literal[
     "hand_over",
 ]
 # Why a row is on a list. BD's are about companies; Sales' (from late_deal on) about deals;
-# big_move is Core Signal's "Jump on this now" on the Overview (choice 15); the last three are
-# the Ops report's, about jobs (PLAN-V35 T4-4).
+# big_move is Core Signal's "Jump on this now" on the Overview (choice 15); claim is a claim to
+# approve, on Claims (PLAN-V35 T2-5); the last three are the Ops report's, about jobs (T4-4).
 RowKind = Literal[
     "call",
     "follow_up",
@@ -71,6 +77,7 @@ RowKind = Literal[
     "deal",
     "met",
     "big_move",
+    "claim",
     "handover_due",
     "late_job",
     "variation_waiting",
@@ -271,11 +278,11 @@ class KpiOut(OutModel):
     link: str | None = Field(
         default=None,
         description=(
-            "The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the "
-            "number counts, with the same filter, like the Jobs list's late jobs. A click on "
-            "the number opens it. Empty on every other card"
+            "The page of this app that lists what the number counts, with the same filter, like "
+            "Finance's list of claims not paid yet or the Jobs list's late jobs (the Claims and "
+            "Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no list"
         ),
-        examples=["/ops/jobs?open=true&over_budget=true"],
+        examples=["/finance/approve?status=sent&status=approved"],
     )
 
 
@@ -365,7 +372,7 @@ class RowOut(OutModel):
     # them optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("deal", "module"),
+        json_schema_extra=optional_in_types("deal", "module", "person_id"),
     )
 
     key: str = Field(description="Unique on the page", examples=["follow_up:301"])
@@ -410,6 +417,15 @@ class RowOut(OutModel):
         description=(
             "On the Overview's Needs you today: the module the row comes from, to open it. "
             "Empty on the module's own page"
+        ),
+    )
+    person_id: uuid.UUID | None = Field(
+        default=None,
+        description=(
+            "On a claim's row (Claims, PLAN-V35 T2-5): the account the claim is for. The row's "
+            "`company` then holds that person's name and, as `link`, Finance's page for the "
+            "claim. Only someone who may approve it gets the row: never its own person. Empty "
+            "on every other row"
         ),
     )
 
@@ -473,7 +489,9 @@ class BarOut(OutModel):
     # types leave them optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("you", "rows", "rows_total", "link"),
+        json_schema_extra=optional_in_types(
+            "you", "rows", "rows_total", "link", "previous", "previous_text"
+        ),
     )
 
     key: str = Field(description="A HubSpot owner's id, a week's last day, or a job stage's key")
@@ -500,22 +518,42 @@ class BarOut(OutModel):
     )
     rows_total: int = Field(
         default=0,
-        description="How many first meetings it counts in all",
+        description=(
+            "How many first meetings it counts in all. On Claims' bars: how many claims the bar "
+            "counts (it has no click list: `link` opens them)"
+        ),
         json_schema_extra=no_default_in_types,
     )
     link: str | None = Field(
         default=None,
         description=(
-            "The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the "
-            "bar counts, like the Jobs list at that stage. A click on the bar opens it, and it "
-            "has no `rows`. Empty on every other bar"
+            "The page of this app that lists what the bar counts, with the same filter, like the "
+            "Jobs list at that stage (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A "
+            "click on the bar opens it, and it has no `rows`. Empty: the bar's own click list, "
+            "or none"
         ),
-        examples=["/ops/jobs?stage=on_site"],
+        examples=["/finance/approve?status=sent&status=approved&age=8%2B"],
     )
+    previous: Decimal | None = Field(
+        default=None,
+        description=(
+            "The same bar one period before, like a category's spend last month beside this "
+            "month's (Claims). Empty: the chart compares nothing"
+        ),
+    )
+    previous_text: str | None = Field(default=None, examples=["A$310"])
 
 
 class BarsChart(OutModel):
-    """Bars against a target line."""
+    """Bars against a target line. Claims' charts (PLAN-V35 T2-5) have no target line: each bar
+    is money, with a `link`, and Spend by category has each bar's value one period before."""
+
+    # Added in PLAN-V35 T2-5: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("value_label", "previous_label"),
+    )
 
     kind: Literal["bars"] = "bars"
     key: str = Field(examples=["first_meetings_by_rep"])
@@ -525,6 +563,16 @@ class BarsChart(OutModel):
     target: Decimal | None = Field(description="Each bar's target. Empty: no line")
     target_line: str | None
     more: int = Field(description="Bars left out, past the first 25")
+    value_label: str | None = Field(
+        default=None,
+        description="What each bar's value is, when the chart compares two, like 'December'",
+        examples=["December"],
+    )
+    previous_label: str | None = Field(
+        default=None,
+        description="What each bar's `previous` is, like 'November'. Empty: nothing compared",
+        examples=["November"],
+    )
 
 
 class PacePoint(OutModel):

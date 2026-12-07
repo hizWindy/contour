@@ -1882,7 +1882,7 @@ export interface paths {
         };
         /**
          * The dashboards open to me
-         * @description The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.
+         * @description The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, then Claims, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.
          */
         get: operations["list_dashboards"];
         put?: never;
@@ -1922,7 +1922,7 @@ export interface paths {
         };
         /**
          * One dashboard
-         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
+         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). Claims' are two `bars` charts (money waiting by how long, and spend by category this month beside last); its cards and bars each carry a `link` that opens Finance's list with the same filter, its Do next is the claims I may approve (never my own, none without the Approve claims tick), and it has the whole team only. The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
          */
         get: operations["read_dashboard"];
         put?: never;
@@ -2030,6 +2030,262 @@ export interface paths {
          * @description Only the listed fields can change (422 for any other). A value that still holds the dots of a hidden detail is refused. A row that is being used, like a call that is sending or logged, is 409 `edit_refused`. The old and new value, who and when are saved. Platform admin only.
          */
         patch: operations["edit_data_row"];
+        trace?: never;
+    };
+    "/finance/approver/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everyone's claims, for an approver
+         * @description Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.
+         */
+        get: operations["list_claims"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/approver/claims/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve claims
+         * @description Approves the claims among these that are Sent. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         */
+        post: operations["approve_claims"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/approver/claims/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark claims paid
+         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         */
+        post: operations["pay_claims"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/approver/claims/undo-approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an approval
+         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         */
+        post: operations["undo_approvals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/approver/claims/{claim_id}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a claim back
+         * @description Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         */
+        post: operations["send_claim_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/approver/pay-run.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pay run, as a CSV file
+         * @description Every Approved claim that isn't paid yet, one line a claim (person, date, category, amount, GST, client job), by person and then by day; then a total for each person and one for everyone. Money is exact, like 84.50. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads, and is never cached. My own approved claims are in it; another approver marks them paid. 403 `feature_not_allowed` without the Approve claims tick.
+         */
+        get: operations["read_pay_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My claims
+         * @description My own claims, the newest sent first, each with its step, its flags and what I may do with it. Never anyone else's. Empty while sign-in is off. Open to anyone signed in.
+         */
+        get: operations["list_my_claims"];
+        put?: never;
+        /**
+         * Send a claim
+         * @description Sends a new claim for me, as a form (`multipart/form-data`) with the receipt beside it if there is one. A claim with no receipt is taken and flagged. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. `gst` left out: the amount divided by 11. The client job is `job_kind` with `job_id` from `GET /finance/jobs`; its name is read from our own copy, never from the form (422 `job_not_found` for one that isn't in the list). 422 with the field for a day after today, a category that can't be picked, or GST over the amount. Words I typed are kept with any email address hidden. Open to anyone signed in, a Viewer too. 409 `no_account` while sign-in is off.
+         */
+        post: operations["send_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/claims/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the New claim sheet needs
+         * @description The categories that can be picked, the claim limit, the biggest file and the file types the server takes, and whether I can send a claim and approve claims. Open to anyone signed in.
+         */
+        get: operations["read_form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/claims/{claim_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One claim
+         * @description One claim, for its own person or an approver. 403 `claim_not_yours` for anyone else, the same answer whether the claim exists or not. An approver gets 404 `claim_not_found` for one that isn't there.
+         */
+        get: operations["read_claim"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change my claim
+         * @description Changes my own claim while it is Sent or Sent back. Only the fields sent change; an empty `note` takes the note away. A new `amount` with no `gst` beside it sets GST to the amount divided by 11. A claim that was Sent back is sent again by any change, an empty one too: it is Sent from now. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.
+         */
+        patch: operations["change_claim"];
+        trace?: never;
+    };
+    "/finance/claims/{claim_id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A claim's receipt, the file
+         * @description The receipt itself, for the claim's own person and the approvers only. It comes with the type that was stored, `X-Content-Type-Options: nosniff`, no caching (`Cache-Control: no-store`), and a `Content-Disposition` with a name the server made: a photo shows in the page, a PDF downloads. 403 `claim_not_yours` for anyone else, the same answer whether the claim exists or not. 404 `receipt_not_found` for a claim with no receipt.
+         */
+        get: operations["read_receipt"];
+        /**
+         * Add or swap my claim's receipt
+         * @description Keeps this file as my claim's receipt, in place of the one it had, while the claim is Sent or Sent back. A claim that was Sent back is sent again. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.
+         */
+        put: operations["put_receipt"];
+        post?: never;
+        /**
+         * Take my claim's receipt away
+         * @description Removes the receipt from my own claim while it is Sent or Sent back; the claim is then flagged No receipt. A claim that was Sent back is sent again. A claim with no receipt stays as it is. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.
+         */
+        delete: operations["remove_receipt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/claims/{claim_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw my claim
+         * @description Takes my own claim back while it is Sent or Sent back. It stays in my list as Withdrawn. 409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn (`withdrawn`). 403 `claim_not_yours` for someone else's claim: the same answer whether it exists or not, unless I am an approver (then 404 `claim_not_found` for one that isn't there). 409 `no_account` while sign-in is off.
+         */
+        post: operations["withdraw_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The client jobs to pick from
+         * @description For the claim's client job: Ops jobs first (once Ops is in), then HubSpot companies from our copy whose name matches `q` (2 letters or more; never a HubSpot request), then 'No client (office cost)', always last. `offset` gives the next HubSpot companies while `more` is true. Only a name and a city are sent. Open to anyone signed in.
+         */
+        get: operations["list_job_picks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/health": {
@@ -4642,6 +4898,45 @@ export interface components {
              */
             unavailable: number;
         };
+        /**
+         * ApproverClaimsOut
+         * @description A page of everyone's claims, for an approver.
+         */
+        ApproverClaimsOut: {
+            /**
+             * Amount Total
+             * @description The amounts of every claim that matches, in A$, not only this page's
+             * @example 1240.00
+             */
+            amount_total: string;
+            /**
+             * Can Decide
+             * @description I may approve, send back and mark paid: I have the tick, I am signed in, and I am not a Viewer. False: I can only look
+             */
+            can_decide: boolean;
+            /**
+             * Claim Limit
+             * @description The claim limit in A$: a claim over it is flagged
+             * @example 500.00
+             */
+            claim_limit: string;
+            /** Items */
+            items: components["schemas"]["ClaimOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * People
+             * @description Everyone who has sent a claim, by name, for the person filter (200 at most)
+             */
+            people: components["schemas"]["PersonRef"][];
+            /**
+             * Total
+             * @description How many claims match the filters in all
+             */
+            total: number;
+        };
         /** AreaOption */
         AreaOption: {
             /**
@@ -5770,10 +6065,20 @@ export interface components {
             label: string;
             /**
              * Link
-             * @description The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the bar counts, like the Jobs list at that stage. A click on the bar opens it, and it has no `rows`. Empty on every other bar
-             * @example /ops/jobs?stage=on_site
+             * @description The page of this app that lists what the bar counts, with the same filter, like the Jobs list at that stage (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the bar opens it, and it has no `rows`. Empty: the bar's own click list, or none
+             * @example /finance/approve?status=sent&status=approved&age=8%2B
              */
             link?: string | null;
+            /**
+             * Previous
+             * @description The same bar one period before, like a category's spend last month beside this month's (Claims). Empty: the chart compares nothing
+             */
+            previous?: string | null;
+            /**
+             * Previous Text
+             * @example A$310
+             */
+            previous_text?: string | null;
             /**
              * Rows
              * @description The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first
@@ -5781,7 +6086,7 @@ export interface components {
             rows?: components["schemas"]["RowOut"][];
             /**
              * Rows Total
-             * @description How many first meetings it counts in all
+             * @description How many first meetings it counts in all. On Claims' bars: how many claims the bar counts (it has no click list: `link` opens them)
              */
             rows_total?: number;
             /** Status */
@@ -5800,7 +6105,8 @@ export interface components {
         };
         /**
          * BarsChart
-         * @description Bars against a target line.
+         * @description Bars against a target line. Claims' charts (PLAN-V35 T2-5) have no target line: each bar
+         *     is money, with a `link`, and Spend by category has each bar's value one period before.
          */
         BarsChart: {
             /** Bars */
@@ -5823,6 +6129,12 @@ export interface components {
              */
             more: number;
             /**
+             * Previous Label
+             * @description What each bar's `previous` is, like 'November'. Empty: nothing compared
+             * @example November
+             */
+            previous_label?: string | null;
+            /**
              * Target
              * @description Each bar's target. Empty: no line
              */
@@ -5831,6 +6143,29 @@ export interface components {
             target_line: string | null;
             /** Title */
             title: string;
+            /**
+             * Value Label
+             * @description What each bar's value is, when the chart compares two, like 'December'
+             * @example December
+             */
+            value_label?: string | null;
+        };
+        /**
+         * BatchOut
+         * @description What a batch did: the claims it changed, and the ones it left with why. Two approvers
+         *     clicking at once never both act: the second finds its claims here under `skipped`.
+         */
+        BatchOut: {
+            /**
+             * Done
+             * @description The claims that changed, as they are now
+             */
+            done: components["schemas"]["ClaimOut"][];
+            /**
+             * Skipped
+             * @description The claims left as they were
+             */
+            skipped: components["schemas"]["SkippedOut"][];
         };
         /** BatchPreview */
         BatchPreview: {
@@ -5966,6 +6301,66 @@ export interface components {
             columns?: string | null;
             /** File */
             file: string;
+        };
+        /** Body_put_receipt */
+        Body_put_receipt: {
+            /**
+             * File
+             * @description The receipt: a JPEG, a PNG or a PDF of 2 MB at most. Its type is read from its first bytes, never from its name
+             */
+            file: string;
+        };
+        /** Body_send_claim */
+        Body_send_claim: {
+            /**
+             * Amount
+             * @description What was paid, in A$, GST included
+             * @example 84.50
+             */
+            amount: number | string;
+            /**
+             * Category
+             * @description A category's key
+             * @example travel
+             */
+            category: string;
+            /**
+             * File
+             * @description The receipt: a JPEG, a PNG or a PDF of 2 MB at most. Optional
+             */
+            file?: string | null;
+            /**
+             * Gst
+             * @description The GST inside the amount, in A$. Left out: the amount divided by 11
+             * @example 7.68
+             */
+            gst?: number | string | null;
+            /**
+             * Job Id
+             * @description The job's id
+             */
+            job_id?: string | null;
+            /**
+             * Job Kind
+             * @description ops_job or hubspot_company with `job_id`, or none
+             * @default none
+             * @enum {string}
+             */
+            job_kind: "ops_job" | "hubspot_company" | "none";
+            /** Note */
+            note?: string | null;
+            /**
+             * Spent On
+             * Format: date
+             * @description The day of the spend: today or earlier
+             */
+            spent_on: string;
+            /**
+             * What For
+             * @description The shop, or what it was for
+             * @example Taxi to site
+             */
+            what_for: string;
         };
         /** BoosterFound */
         BoosterFound: {
@@ -6594,6 +6989,24 @@ export interface components {
              */
             type: "cap_reached";
         };
+        /** CategoryOut */
+        CategoryOut: {
+            /**
+             * Active
+             * @description It can be picked for a new claim. A claim keeps one that was switched off
+             */
+            active: boolean;
+            /**
+             * Key
+             * @example travel
+             */
+            key: string;
+            /**
+             * Name
+             * @example Travel and parking
+             */
+            name: string;
+        };
         /** ChangePasswordIn */
         ChangePasswordIn: {
             /** Current */
@@ -6686,6 +7099,240 @@ export interface components {
             priority: number;
             /** Secondary */
             secondary: number;
+        };
+        /**
+         * ClaimFormOut
+         * @description What the New claim sheet needs before it opens.
+         */
+        ClaimFormOut: {
+            /**
+             * Amount Max
+             * @description The most one claim can be for, in A$
+             */
+            amount_max: string;
+            /**
+             * Can Approve
+             * @description I have the Approve claims tick
+             */
+            can_approve: boolean;
+            /**
+             * Can Send
+             * @description Someone is signed in, so a claim can be sent. False while sign-in is off
+             */
+            can_send: boolean;
+            /**
+             * Categories
+             * @description The categories that can be picked, in order
+             */
+            categories: components["schemas"]["CategoryOut"][];
+            /**
+             * Claim Limit
+             * @description A claim over this, in A$, is flagged for the approver
+             */
+            claim_limit: string;
+            /**
+             * File Max Bytes
+             * @description The biggest receipt the server takes: 2 MB
+             */
+            file_max_bytes: number;
+            /**
+             * File Types
+             * @description The types a receipt may be, read from the file's first bytes
+             * @example [
+             *       "image/jpeg",
+             *       "image/png",
+             *       "application/pdf"
+             *     ]
+             */
+            file_types: string[];
+        };
+        /**
+         * ClaimJobOut
+         * @description The client job a claim belongs to (choice 14).
+         */
+        ClaimJobOut: {
+            /**
+             * Id
+             * @description The job's or the company's id. Empty for no client
+             * @example 301
+             */
+            id: string | null;
+            /**
+             * Kind
+             * @description ops_job: an Ops job. hubspot_company: a company in HubSpot. none: no client
+             * @enum {string}
+             */
+            kind: "ops_job" | "hubspot_company" | "none";
+            /**
+             * Label
+             * @description Its name as it was when the claim was sent, or 'No client (office cost)'
+             * @example Northwind
+             */
+            label: string;
+        };
+        /**
+         * ClaimOut
+         * @description One claim, as its person or an approver sees it.
+         */
+        ClaimOut: {
+            /**
+             * Actions
+             * @description What I may do with it now. edit and withdraw: my own claim while it is Sent or Sent back (an edit of a sent-back claim sends it again). approve and send_back: an approver, on someone else's claim that is Sent. undo_approve and mark_paid: an approver, on someone else's claim that is Approved. Never my own claim, and none for a Viewer's approvals
+             */
+            actions: ("edit" | "withdraw" | "approve" | "send_back" | "undo_approve" | "mark_paid")[];
+            /**
+             * Amount
+             * @description What was paid, in A$, GST included
+             * @example 84.50
+             */
+            amount: string;
+            category: components["schemas"]["CategoryOut"];
+            /**
+             * Days Waiting
+             * @description Whole Melbourne days since it was sent, while it is Sent or Approved. Empty for any other step
+             */
+            days_waiting: number | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** @description Who approved it or sent it back. Empty while it is only sent */
+            decided_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Flag Words
+             * @description The flags in words, in the same order
+             * @example [
+             *       "No receipt",
+             *       "Waiting 8 days"
+             *     ]
+             */
+            flag_words: string[];
+            /**
+             * Flags
+             * @description no_receipt: it has no receipt. over_limit: its amount is more than the claim limit. waiting: not paid yet and sent 8 or more Melbourne days ago
+             */
+            flags: ("no_receipt" | "over_limit" | "waiting")[];
+            /**
+             * Gst
+             * @description The GST inside the amount, in A$
+             * @example 7.68
+             */
+            gst: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            job: components["schemas"]["ClaimJobOut"];
+            /**
+             * Mine
+             * @description It is my own claim
+             */
+            mine: boolean;
+            /** Note */
+            note: string | null;
+            /** @description Who marked it paid */
+            paid_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Paid On
+             * @description The pay date. Empty until it is paid
+             */
+            paid_on: string | null;
+            /** @description Who the claim is for: the person who sent it */
+            person: components["schemas"]["PersonRef"];
+            /** @description Empty: no receipt (it is flagged) */
+            receipt: components["schemas"]["ReceiptOut"] | null;
+            /**
+             * Send Back Note
+             * @description What needs fixing, from the approver. It stays after the claim is sent again, so show it as the reason only while the claim is Sent back
+             */
+            send_back_note: string | null;
+            /**
+             * Sent At
+             * Format: date-time
+             * @description When it was last sent: the first time, or again after it was sent back
+             */
+            sent_at: string;
+            /**
+             * Spent On
+             * Format: date
+             * @description The day of the spend, as on the receipt
+             */
+            spent_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "sent" | "approved" | "paid" | "sent_back" | "withdrawn";
+            /**
+             * Status Word
+             * @description Sent, Approved, Sent back, Paid or Withdrawn
+             * @example Sent
+             */
+            status_word: string;
+            /**
+             * What For
+             * @description The shop, or what it was for
+             * @example Taxi to site
+             */
+            what_for: string;
+        };
+        /**
+         * ClaimPatch
+         * @description A change to my own claim while it is Sent or Sent back. Only the fields sent change.
+         */
+        ClaimPatch: {
+            /**
+             * Amount
+             * @description In A$, GST included
+             * @example 84.50
+             */
+            amount?: number | string | null;
+            /**
+             * Category
+             * @example travel
+             */
+            category?: string | null;
+            /**
+             * Gst
+             * @description In A$. 0 for no GST
+             * @example 7.68
+             */
+            gst?: number | string | null;
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Job Kind
+             * @description With `job_id` for an Ops job or a HubSpot company; `none` for no client
+             */
+            job_kind?: ("ops_job" | "hubspot_company" | "none") | null;
+            /**
+             * Note
+             * @description An empty note takes the note away
+             */
+            note?: string | null;
+            /**
+             * Spent On
+             * @description The day of the spend: today or earlier
+             */
+            spent_on?: string | null;
+            /** What For */
+            what_for?: string | null;
+        };
+        /**
+         * ClaimsOut
+         * @description A page of my own claims, the newest first.
+         */
+        ClaimsOut: {
+            /** Items */
+            items: components["schemas"]["ClaimOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description How many claims match in all
+             */
+            total: number;
         };
         /** Clash */
         Clash: {
@@ -8192,7 +8839,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales" | "ops";
+            key: "overview" | "bd" | "sales" | "claims" | "ops";
             /**
              * Kpis
              * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
@@ -8254,7 +8901,7 @@ export interface components {
              * Opens
              * @description The module the tab opens on: the star if it is in the list, else the first
              */
-            opens: ("overview" | "bd" | "sales" | "ops") | null;
+            opens: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
             /**
              * Scope
              * @description The scope the statuses above were worked out for
@@ -8265,7 +8912,7 @@ export interface components {
              * Star
              * @description The module this person starred, while it is in the list. Empty: none
              */
-            star: ("overview" | "bd" | "sales" | "ops") | null;
+            star: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
         };
         /** DataColumnOut */
         DataColumnOut: {
@@ -10563,6 +11210,14 @@ export interface components {
              */
             owners: number;
         };
+        /**
+         * IdsIn
+         * @description The claims to approve, or to undo the approval of.
+         */
+        IdsIn: {
+            /** Ids */
+            ids: string[];
+        };
         /** ImportResult */
         ImportResult: {
             /** Companies */
@@ -11230,6 +11885,49 @@ export interface components {
             name: string;
         };
         /**
+         * JobPickOut
+         * @description One client job to pick for a claim.
+         */
+        JobPickOut: {
+            /**
+             * Detail
+             * @description One more word to tell two apart, like a HubSpot company's city
+             * @example Melbourne
+             */
+            detail: string | null;
+            /**
+             * Id
+             * @description Empty for 'No client (office cost)'
+             */
+            id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ops_job" | "hubspot_company" | "none";
+            /**
+             * Label
+             * @example Northwind
+             */
+            label: string;
+        };
+        /**
+         * JobPicksOut
+         * @description The client jobs to pick from, for a search word (choice 14).
+         */
+        JobPicksOut: {
+            /**
+             * More
+             * @description There are more HubSpot companies for this word: ask again with a higher offset
+             */
+            more: boolean;
+            /**
+             * Picks
+             * @description Ops jobs first (once Ops is in), then HubSpot companies from our copy, then 'No client (office cost)', which is always last. At most `limit` of each kind
+             */
+            picks: components["schemas"]["JobPickOut"][];
+        };
+        /**
          * JobRow
          * @description A job as the Jobs list shows it.
          */
@@ -11488,8 +12186,8 @@ export interface components {
             key: string;
             /**
              * Link
-             * @description The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the number counts, with the same filter, like the Jobs list's late jobs. A click on the number opens it. Empty on every other card
-             * @example /ops/jobs?open=true&over_budget=true
+             * @description The page of this app that lists what the number counts, with the same filter, like Finance's list of claims not paid yet or the Jobs list's late jobs (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no list
+             * @example /finance/approve?status=sent&status=approved
              */
             link?: string | null;
             /**
@@ -11507,7 +12205,7 @@ export interface components {
              * Module
              * @description On the Overview: the module this card is the headline KPI of, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales" | "ops") | null;
+            module?: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
             /**
              * Name
              * @example First meetings booked
@@ -13491,7 +14189,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales" | "ops";
+            key: "overview" | "bd" | "sales" | "claims" | "ops";
             /**
              * Question
              * @example Are we booking enough first meetings, and where do leads stall?
@@ -14055,6 +14753,19 @@ export interface components {
             /** Points */
             points: number;
         };
+        /**
+         * PayIn
+         * @description The claims to mark paid.
+         */
+        PayIn: {
+            /** Ids */
+            ids: string[];
+            /**
+             * Paid On
+             * @description The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend
+             */
+            paid_on?: string | null;
+        };
         /** PersonAnswersReceived */
         PersonAnswersReceived: {
             /**
@@ -14322,6 +15033,22 @@ export interface components {
              * @description The person's `key` on the lead's `people` list
              */
             person: string;
+        };
+        /**
+         * PersonRef
+         * @description A person with an account: never an email address.
+         */
+        PersonRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
         };
         /**
          * PersonRow
@@ -15129,6 +15856,33 @@ export interface components {
              * @description Company profiles built from the loaded HubSpot data
              */
             profiles_rebuilt: number;
+        };
+        /**
+         * ReceiptOut
+         * @description A claim's receipt: what it is, never the file. The file comes from `url`.
+         */
+        ReceiptOut: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "image/jpeg" | "image/png" | "application/pdf";
+            /**
+             * Size Bytes
+             * @example 284113
+             */
+            size_bytes: number;
+            /**
+             * Url
+             * @description The API path that gives the file, for the claimant and the approvers only. A photo can go straight into an image; a PDF downloads
+             * @example /api/v1/finance/claims/3f2b9c1d-0000-4000-8000-000000000000/receipt
+             */
+            url: string;
         };
         /** Recency */
         Recency: {
@@ -16792,7 +17546,7 @@ export interface components {
              * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "handover_due" | "late_job" | "variation_waiting";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "claim" | "handover_due" | "late_job" | "variation_waiting";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.
@@ -16807,7 +17561,7 @@ export interface components {
              * Module
              * @description On the Overview's Needs you today: the module the row comes from, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales" | "ops") | null;
+            module?: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
             /**
              * Owner
              * @description Its HubSpot owner's name
@@ -16819,6 +17573,11 @@ export interface components {
              * @description Its HubSpot owner's id
              */
             owner_id: string | null;
+            /**
+             * Person Id
+             * @description On a claim's row (Claims, PLAN-V35 T2-5): the account the claim is for. The row's `company` then holds that person's name and, as `link`, Finance's page for the claim. Only someone who may approve it gets the row: never its own person. Empty on every other row
+             */
+            person_id?: string | null;
         };
         /** RuleCheck */
         RuleCheck: {
@@ -18176,6 +18935,17 @@ export interface components {
             /** Words */
             words: string;
         };
+        /**
+         * SendBackIn
+         * @description What needs fixing.
+         */
+        SendBackIn: {
+            /**
+             * Note
+             * @example The receipt is cut off. Please add the whole receipt.
+             */
+            note: string;
+        };
         /** SendBody */
         SendBody: {
             /**
@@ -18721,6 +19491,27 @@ export interface components {
              */
             text: string;
         };
+        /**
+         * SkippedOut
+         * @description A claim a batch left as it was, and why in plain words.
+         */
+        SkippedOut: {
+            /**
+             * Detail
+             * @example It was approved already.
+             */
+            detail: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "own_claim" | "not_found" | "already_approved" | "already_paid" | "already_sent_back" | "withdrawn" | "not_approved" | "pay_date_before_claim" | "changed";
+        };
         /** SliceDoneData */
         SliceDoneData: {
             /** Cost Usd */
@@ -19150,14 +19941,14 @@ export interface components {
              * @description Empty: no star, so the first module opens
              * @example bd
              */
-            module: ("overview" | "bd" | "sales" | "ops") | null;
+            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
         };
         /** StarOut */
         StarOut: {
             /** Opens */
-            opens: ("overview" | "bd" | "sales" | "ops") | null;
+            opens: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
             /** Star */
-            star: ("overview" | "bd" | "sales" | "ops") | null;
+            star: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
         };
         /** StepResult */
         StepResult: {
@@ -35072,7 +35863,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The module: overview, bd or sales */
+                /** @description The module: overview, bd, sales or claims */
                 module: string;
             };
             cookie?: never;
@@ -35944,6 +36735,1998 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EditDoneOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_claims: {
+        parameters: {
+            query?: {
+                /** @description Only these steps. It may repeat */
+                status?: ("sent" | "approved" | "paid" | "sent_back" | "withdrawn")[] | null;
+                /** @description Only this person's claims */
+                person?: string | null;
+                /** @description Only claims with this flag */
+                flag?: ("no_receipt" | "over_limit" | "waiting" | "any") | null;
+                /** @description Only this category, by key */
+                category?: string | null;
+                /** @description The day of the spend's month */
+                month?: string | null;
+                /** @description The pay date's month */
+                paid_month?: string | null;
+                /** @description The pay date is in the last N days, today included */
+                paid_days?: number | null;
+                /** @description Melbourne days since it was sent */
+                age?: ("0-2" | "3-7" | "8+") | null;
+                /** @description oldest: the longest wait first */
+                sort?: "oldest" | "newest";
+                /** @description How many claims a page */
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApproverClaimsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    approve_claims: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pay_claims: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_approvals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_claim_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendBackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_pay_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_my_claims: {
+        parameters: {
+            query?: {
+                /** @description Only this step */
+                status?: ("sent" | "approved" | "paid" | "sent_back" | "withdrawn") | null;
+                /** @description How many claims a page */
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_send_claim"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimFormOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    change_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    put_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_put_receipt"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    remove_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    withdraw_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The claim's id */
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_job_picks: {
+        parameters: {
+            query?: {
+                /** @description The search word */
+                q?: string;
+                /** @description How many of each kind */
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPicksOut"];
                 };
             };
             /** @description The request can't be understood */

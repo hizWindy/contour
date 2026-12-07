@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.deals import service
@@ -446,9 +446,10 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     # As the fake backend starts: Sample Freight's big moves (the Core Signal sample) too.
     await add_hubspot_growth(session, DASH_NOW)
     overview = await read("overview")
-    # Ops' card too (PLAN-V35 T4-4): no job here yet, so it has no line under Needs you.
-    assert [card.module for card in overview.kpis] == ["bd", "sales", "ops"]
-    assert overview.kpis[2].value_text == "No open jobs"
+    # Claims' and Ops' cards too (PLAN-V35 T2-5, T4-4): sign-in is off, so every page is open.
+    # No job here yet, so Ops has no line under Needs you.
+    assert [card.module for card in overview.kpis] == ["bd", "sales", "claims", "ops"]
+    assert overview.kpis[3].value_text == "No open jobs"
     assert [(row.module, row.kind) for row in overview.do_next] == [
         ("bd", "pre_read"),
         ("sales", "late_deal"),
@@ -571,6 +572,99 @@ async def test_the_demo_admin_is_pat_sample_in_hubspot_for_just_me(session: Asyn
         "person",
     )
     assert DEMO_OWNER == PAT
+
+
+@pytest.mark.integration
+async def test_the_claims_sample_fills_finance_and_the_claims_report(session: AsyncSession) -> None:
+    """PLAN-V35 T2-5: the fake backend's made-up claims, as Reporting's Claims page and Finance's
+    list read them. Written afresh on every start, and the demo Admin (--auth) gets its own."""
+    from apps.dashboards import service as dashboards
+    from apps.dashboards.cache import DashboardCache
+    from apps.finance import claim_store
+    from apps.finance.tables import Claim, Receipt
+    from core.api.access import AppAccess
+    from core.apps import load_apps
+    from core.auth import admin
+    from core.prefs.service import effective_settings
+    from tests.e2e.serve import (
+        DEMO_CLAIMS,
+        SAMPLE_CLAIMS,
+        add_sample_claims,
+        add_sample_dashboards,
+        sample_receipt,
+    )
+
+    await add_sample_dashboards(session, DASH_NOW)  # Jo's account
+    said = await add_sample_claims(session, DASH_NOW)
+    again = await add_sample_claims(session, DASH_NOW)  # each start writes them afresh
+    assert said == again == "Added 8 made-up claims for Jo Sample and Pat Sample (all fake)."
+    await add_sample_dashboards(session, DASH_NOW)  # Jo's account is remade: its claims go
+    assert await add_sample_claims(session, DASH_NOW) == said
+    assert await session.scalar(select(func.count()).select_from(Claim)) == len(SAMPLE_CLAIMS)
+    assert await session.scalar(select(func.count()).select_from(Receipt)) == 6
+    assert sample_receipt().startswith(b"\x89PNG\r\n\x1a\n")
+
+    claims = await dashboards.read_dashboard(
+        "claims",
+        access=AppAccess(auth=None, every=("dashboards",)),  # sign-in is off
+        session=session,
+        specs=load_apps(["lead_finder", "companies", "dashboards", "finance"]),
+        settings=await effective_settings(session),
+        now=DASH_NOW,
+        scope="team",
+        cache=DashboardCache(),
+    )
+    # 9 pm on 2 Dec in Melbourne. The taxi took 2 days and the train 3; the pens were paid 35 days
+    # ago. Waiting: the parking, the lunch, the boards and the paper (approved, not paid).
+    assert [(card.key, card.value_text, card.status) for card in claims.kpis] == [
+        ("days_to_repay", "3 days", "on_track"),
+        ("money_waiting", "A$803", None),
+        ("paid_this_month", "A$36", None),  # the taxi, today
+        ("problems_to_check", "2", "needs_you"),  # the lunch, and the boards twice over
+    ]
+    assert claims.kpis[3].note == "1 no receipt, 1 over the limit, 1 waiting 8 days."
+    assert claims.answer.line == (
+        "Mostly. Claims paid in the last 30 days took 3 days, against a goal of 7. A$803 is "
+        "waiting in 4 claims. 2 claims need a check."
+    )
+    ages, spend = claims.charts
+    assert ages.kind == "bars"
+    assert spend.kind == "bars"
+    assert [(bar.label, bar.value_text) for bar in ages.bars] == [
+        ("0 to 2 days", "A$18"),
+        ("3 to 7 days", "A$145"),
+        ("8 days or more", "A$640"),
+    ]
+    # Every day of a spend is in November (the day before each was sent): last month's bars.
+    assert [(bar.label, bar.value_text, bar.previous_text) for bar in spend.bars] == [
+        ("Materials and samples", "A$0", "A$640"),
+        ("Travel and parking", "A$0", "A$187"),
+        ("Meals and entertainment", "A$0", "A$96"),
+        ("Office supplies", "A$0", "A$49"),
+    ]
+    assert [row.kind for row in claims.do_next] == ["claim", "claim", "claim"]
+    assert claims.do_next[0].line == (
+        "A$640.00 for Materials and samples, sent 10 days ago. Over the limit, Waiting 8 days."
+    )
+
+    # With --auth: the demo Admin has one claim to fix and one that waits.
+    demo = await admin.create_admin(
+        session,
+        email=DEMO_EMAIL,
+        username=DEMO_USERNAME,
+        name="Demo Admin",
+        password=demo_password(),
+        now=DASH_NOW,
+        role="platform_admin",
+    )
+    await session.commit()
+    with_demo = await add_sample_claims(session, DASH_NOW)
+    assert with_demo == (
+        "Added 10 made-up claims for Jo Sample, Pat Sample and the demo Admin (all fake)."
+    )
+    assert len(DEMO_CLAIMS) == 2
+    fix = await claim_store.sent_back_to(session, demo.id, limit=5)
+    assert [claim.what_for for claim in fix] == ["Team lunch"]
 
 
 # --- Calendar (PLAN-V35 Part 6) -------------------------------------------------------------------

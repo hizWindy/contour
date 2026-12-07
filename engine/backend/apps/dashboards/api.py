@@ -7,7 +7,8 @@
 - `PUT "/star"`: the module that opens first for me.
 
 Every route needs at least one Dashboards tick (the project's guard, `require_app`); each module
-needs its own (`dashboards.overview`, `dashboards.bd`, `dashboards.sales`). The logic is in
+needs its own (`dashboards.overview`, `dashboards.bd`, `dashboards.sales`, `dashboards.claims`).
+The logic is in
 `service.py`; the numbers are counted from our copies only, never a live HubSpot call.
 """
 
@@ -40,7 +41,7 @@ ModulePath = Annotated[
         min_length=1,
         max_length=32,
         pattern=r"^[A-Za-z0-9_-]+$",
-        description="The module: overview, bd or sales",
+        description="The module: overview, bd, sales or claims",
         examples=["sales"],
     ),
 ]
@@ -62,7 +63,8 @@ def cache_of(request: Request) -> DashboardCache:
     summary="The dashboards open to me",
     description=(
         "The built modules I have the tick for, Overview first, then BD pipeline, then Sales "
-        "pipeline, each with its status word and how many of its KPIs are Behind or Needs you, "
+        "pipeline, then Claims, each with its status word and how many of its KPIs are Behind "
+        "or Needs you, "
         "for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the "
         "module the tab opens on: my star while it is listed, else the first. `just_me` says "
         "whether Just me can be used (my account needs a HubSpot user). Free: counted from our "
@@ -115,6 +117,10 @@ async def star_dashboard(body: StarIn, session: SessionDep, access: AppAccessDep
         "enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent "
         "on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` "
         "(won against the target's pace, with the forecast) and `stages` (open deals by stage). "
+        "Claims' are two `bars` charts (money waiting by how long, and spend by category this "
+        "month beside last); its cards and bars each carry a `link` that opens Finance's list "
+        "with the same filter, its Do next is the claims I may approve (never my own, none "
+        "without the Approve claims tick), and it has the whole team only. "
         "The Overview has no chart: its KPI cards are each module I may see, by its headline "
         "KPI with `module` and `why`, the one to look at first first, and its Do next is Needs "
         "you today, each module's most urgent row with `module`. Free: counted from our copies, "

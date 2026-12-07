@@ -91,6 +91,9 @@ for _key in ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "CALENDAR_TOKEN
 get_settings.cache_clear()
 
 TEST_TABLES = (
+    "finance.receipts",  # PLAN-V35 T2-1
+    "finance.claims",
+    "finance.categories",  # emptied too: a test that needs them puts the first eight back
     "ops.csv_layouts",  # PLAN-V35 T4-1
     "ops.job_changes",
     "ops.variations",

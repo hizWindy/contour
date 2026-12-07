@@ -2,8 +2,8 @@
 
 Migration `0051_v35_calendar`, the newest one applied to the database `leadfinder`.
 
-- **Tables:** 58 in 5 schemas (`core`, `lead_finder`, `calendar`, `companies`, `ops`).
-- **Links:** 46 foreign keys and 18 soft links.
+- **Tables:** 61 in 6 schemas (`core`, `lead_finder`, `calendar`, `companies`, `finance`, `ops`).
+- **Links:** 51 foreign keys and 19 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
@@ -11,10 +11,6 @@ Migration `0051_v35_calendar`, the newest one applied to the database `leadfinde
 
 - New table `calendar.bookings` (30 columns).
 - New table `calendar.connections` (17 columns).
-- Removed table `langgraph.checkpoint_blobs`.
-- Removed table `langgraph.checkpoint_migrations`.
-- Removed table `langgraph.checkpoint_writes`.
-- Removed table `langgraph.checkpoints`.
 
 ## Diagram
 
@@ -57,6 +53,11 @@ erDiagram
     core_users |o--o{ core_runs : "reset_by"
     core_users |o--o{ core_runs : "deleted_by"
     core_users |o--o{ core_contact_clicks : "user_id"
+    core_users ||--o{ finance_claims : "person_id"
+    core_users |o--o{ finance_claims : "decided_by"
+    core_users |o--o{ finance_claims : "paid_by"
+    finance_categories ||--o{ finance_claims : "category"
+    finance_claims ||--o{ finance_receipts : "claim_id"
     core_users |o--o{ ops_jobs : "manager_id"
     core_users |o--o{ ops_jobs : "created_by"
     core_users |o--o{ ops_jobs : "deleted_by"
@@ -85,6 +86,7 @@ erDiagram
     core_runs |o..o{ core_coresignal_calls : "run_id (soft)"
     core_hubspot_companies |o..o{ core_company_growth : "hubspot_company_id (soft)"
     core_hubspot_companies |o..o{ core_coresignal_changes : "hubspot_company_id (soft)"
+    core_hubspot_companies |o..o{ finance_claims : "job_id (soft)"
     core_abn_lookups {
         varchar kind PK
         varchar asked PK
@@ -921,6 +923,46 @@ erDiagram
         integer tool_calls
         integer reconnects
         numeric cost_usd
+    }
+    finance_categories {
+        varchar key PK
+        varchar name
+        integer position
+        boolean active
+        timestamptz updated_at
+    }
+    finance_claims {
+        uuid id PK
+        uuid person_id FK
+        date spent_on
+        varchar what_for
+        varchar category FK
+        varchar job_kind
+        varchar job_id "soft link"
+        varchar job_label
+        integer amount_cents
+        integer gst_cents
+        text note
+        varchar status
+        timestamptz sent_at
+        uuid decided_by FK
+        timestamptz decided_at
+        text send_back_note
+        date paid_on
+        uuid paid_by FK
+        timestamptz paid_at
+        timestamptz deleted_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    finance_receipts {
+        uuid id PK
+        uuid claim_id FK
+        bytea content
+        varchar content_type
+        integer size_bytes
+        varchar sha256
+        timestamptz created_at
     }
     ops_csv_layouts {
         varchar header_hash PK
@@ -2593,6 +2635,105 @@ One row for each live voice talk (PLAN-V28): who, when, its status and why it en
 - `ck_voice_sessions_handle_cleared`: ((((status) <> 'ended') OR (resume_handle IS NULL)))
 - `ck_voice_sessions_service`: (((service) = ANY ((ARRAY['gemini_api', 'agent_platform']))))
 - `ck_voice_sessions_status`: (((status) = ANY ((ARRAY['ready', 'open', 'dropped', 'ended']))))
+
+## Tables in finance
+
+Finance only: claims, their receipts and their categories.
+
+### finance.categories
+
+What a claim can be for, like Travel and parking (PLAN-V35). The first eight come with the migration. An admin renames one or switches it off in the Data tab; one that claims use is never deleted.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `key` | varchar(40) | no | PK |  |
+| `name` | varchar(80) | no |  |  |
+| `position` | integer | no |  |  |
+| `active` | boolean | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `uq_categories_name`: unique btree (name)
+
+**Checks**
+
+- `ck_categories_key`: (((key) ~ '^[a-z][a-z0-9_]{1,39}$'))
+- `ck_categories_name`: ((btrim((name)) <> ''))
+
+### finance.claims
+
+One row for each claim (PLAN-V35): who it is for, the day of the spend, what for, the category, the client job (a kind, an id as text and a label), the amount and GST in whole cents, and its step: sent, approved, paid, sent back or withdrawn. An approved, paid or sent-back claim says who decided and when; a paid one has its pay date and who marked it. A deleted claim stays, with deleted_at set.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `person_id` | uuid | no | FK -> core.users.id (restrict) |  |
+| `spent_on` | date | no |  |  |
+| `what_for` | varchar(200) | no |  |  |
+| `category` | varchar(40) | no | FK -> finance.categories.key (restrict) |  |
+| `job_kind` | varchar(20) | no |  |  |
+| `job_id` | varchar(64) | yes | soft -> core.hubspot_companies.hubspot_id | by design: the id of a HubSpot company or of an Ops job (job_kind says which), and a claim keeps its label when either is gone |
+| `job_label` | varchar(300) | yes |  | The job's or company's name as it was when the claim was sent. |
+| `amount_cents` | integer | no |  | What was paid, GST included, in whole cents: A$84.50 is 8450. |
+| `gst_cents` | integer | no |  |  |
+| `note` | text | yes |  |  |
+| `status` | varchar(12) | no |  |  |
+| `sent_at` | timestamptz | no |  | When it was last sent: the first time, or again after a fix. |
+| `decided_by` | uuid | yes | FK -> core.users.id (restrict) |  |
+| `decided_at` | timestamptz | yes |  |  |
+| `send_back_note` | text | yes |  | What needs fixing. It stays after the claim is sent again. |
+| `paid_on` | date | yes |  |  |
+| `paid_by` | uuid | yes | FK -> core.users.id (restrict) |  |
+| `paid_at` | timestamptz | yes |  |  |
+| `deleted_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_claims_paid_on`: btree (paid_on) WHERE ((paid_on IS NOT NULL) AND (deleted_at IS NULL))
+- `ix_claims_person_sent_at`: btree (person_id, sent_at DESC) WHERE (deleted_at IS NULL)
+- `ix_claims_status_sent_at`: btree (status, sent_at) WHERE (deleted_at IS NULL)
+
+**Checks**
+
+- `ck_claims_amount`: ((amount_cents > 0))
+- `ck_claims_decided`: ((((status) <> ALL ((ARRAY['approved', 'paid', 'sent_back']))) OR ((decided_by IS NOT NULL) AND (decided_at IS NOT NULL))))
+- `ck_claims_gst`: (((gst_cents >= 0) AND (gst_cents <= amount_cents)))
+- `ck_claims_job`: (((((job_kind) = 'none') = (job_id IS NULL)) AND (((job_kind) = 'none') = (job_label IS NULL))))
+- `ck_claims_job_kind`: (((job_kind) = ANY ((ARRAY['ops_job', 'hubspot_company', 'none']))))
+- `ck_claims_paid`: (((((status) = 'paid') = (paid_on IS NOT NULL)) AND ((paid_on IS NULL) = (paid_by IS NULL)) AND ((paid_on IS NULL) = (paid_at IS NULL))))
+- `ck_claims_paid_on`: (((paid_on IS NULL) OR (paid_on >= spent_on)))
+- `ck_claims_sent`: ((((status) <> 'sent') OR ((decided_by IS NULL) AND (decided_at IS NULL))))
+- `ck_claims_sent_back`: ((((status) <> 'sent_back') OR (btrim(COALESCE(send_back_note, '')) <> '')))
+- `ck_claims_status`: (((status) = ANY ((ARRAY['sent', 'approved', 'paid', 'sent_back', 'withdrawn']))))
+- `ck_claims_what_for`: ((btrim((what_for)) <> ''))
+
+### finance.receipts
+
+A claim's receipt, the file itself (PLAN-V35): a JPEG, PNG or PDF of 2 MB at most, its size and the SHA-256 of its bytes, to spot the same receipt twice. One a claim, in its own table so listing claims never loads a file. Only the claimant and the approvers can open one.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `claim_id` | uuid | no | FK -> finance.claims.id (cascade) |  |
+| `content` | bytea | no |  |  |
+| `content_type` | varchar(32) | no |  |  |
+| `size_bytes` | integer | no |  |  |
+| `sha256` | varchar(64) | no |  |  |
+| `created_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_receipts_sha256`: btree (sha256)
+- `uq_receipts_claim_id`: unique btree (claim_id)
+
+**Checks**
+
+- `ck_receipts_content_type`: (((content_type) = ANY ((ARRAY['image/jpeg', 'image/png', 'application/pdf']))))
+- `ck_receipts_sha256`: (((sha256) ~ '^[0-9a-f]{64}$'))
+- `ck_receipts_size`: ((((size_bytes >= 1) AND (size_bytes <= 2097152)) AND (size_bytes = octet_length(content))))
 
 ## Tables in ops
 

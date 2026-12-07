@@ -155,11 +155,14 @@ async def test_two_ticks_show_two_modules_overview_first_and_one_not_built_is_a_
         assert body["opens"] == "overview"
         for module in ("overview", "sales"):
             assert (await browser.get(f"{API}/{module}")).status_code == 200, module
-        # finance isn't built; ops is (PLAN-V35 T4-4), and without its tick it reads the same.
-        for module in ("finance", "ops"):
+        # Not a module's key, built but hidden without its tick (Ops, PLAN-V35 T4-4), or not built.
+        for module in ("finance", "ops", "card_coding"):
             gone = await browser.get(f"{API}/{module}")
             assert gone.status_code == 404, module
             assert gone.json()["code"] == "dashboard_not_found"
+        claims = await browser.get(f"{API}/claims")  # built (PLAN-V35 T2-5), not this tick
+        assert claims.status_code == 403
+        assert claims.json()["code"] == "feature_not_allowed"
         bd = await browser.get(f"{API}/bd")  # built, but not this person's tick
         assert bd.status_code == 403
         assert (
@@ -172,7 +175,14 @@ async def test_two_ticks_show_two_modules_overview_first_and_one_not_built_is_a_
 async def test_an_admin_sees_every_built_module(world: World, boss: User) -> None:
     async with as_person(world, "alkhair") as browser:
         body = (await browser.get(API)).json()
-        assert [module["key"] for module in body["modules"]] == ["overview", "bd", "sales", "ops"]
+        # Five since PLAN-V35: Claims (T2-5) and Ops (T4-4) joined.
+        assert [module["key"] for module in body["modules"]] == [
+            "overview",
+            "bd",
+            "sales",
+            "claims",
+            "ops",
+        ]
         assert body["opens"] == "overview"
 
 
@@ -221,7 +231,13 @@ async def test_with_sign_in_off_every_module_shows_and_no_star_is_kept(world: Wo
     world.settings(auth_required=False)
     async with world.browser() as browser:
         body = (await browser.get(API)).json()
-        assert [module["key"] for module in body["modules"]] == ["overview", "bd", "sales", "ops"]
+        assert [module["key"] for module in body["modules"]] == [
+            "overview",
+            "bd",
+            "sales",
+            "claims",
+            "ops",
+        ]
         assert (body["can_star"], body["just_me"]) == (False, False)
         assert body["just_me_note"] == (
             "Nobody is signed in, so there are no numbers of your own. Whole team shows everyone's."
@@ -694,6 +710,7 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("overview", "behind"),
         ("bd", "behind"),
         ("sales", "behind"),
+        ("claims", None),  # PLAN-V35 T2-5: no claim paid yet, so no status
         ("ops", None),  # no jobs yet: nothing to judge (PLAN-V35 T4-4)
     ]
     # PLAN-V31 T3-2: each module's headline for Home; the Overview's is BD's, looked at first.
@@ -703,6 +720,7 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("First meetings booked", "1"),
         ("First meetings booked", "1"),
         ("Won this quarter", body["kpis"][1]["value_text"]),
+        ("Days to repay", "None yet"),
         ("Jobs on time", "No open jobs"),
     ]
     # Both are Behind with 3 KPIs amber: the menu's order breaks the tie. Ops, with no status,
@@ -710,8 +728,10 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
     assert [(card["module"], card["key"]) for card in body["kpis"]] == [
         ("bd", "first_meetings"),
         ("sales", "won_quarter"),
+        ("claims", "days_to_repay"),  # no status: it comes last
         ("ops", "jobs_on_time"),
     ]
+    assert body["kpis"][2]["why"] == "No claim was paid in the last 30 days. No claim is waiting."
     assert body["kpis"][1]["why"] == (
         "Not yet. A$600K won of A$1.5M this quarter. Forecast A$910K by 31 Dec. 1 deal has gone "
         "quiet."

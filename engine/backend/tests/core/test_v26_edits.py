@@ -349,7 +349,7 @@ async def test_undo_is_refused_once_someone_changed_the_row(team: Team) -> None:
     assert (await only(team.world, Lead)).city == "Adelaide"
 
 
-async def test_edit_screens_are_for_the_platform_admin_and_three_tables_only(team: Team) -> None:
+async def test_edit_screens_are_for_the_platform_admin_and_four_tables_only(team: Team) -> None:
     path = team.path(LEADS, uuid.uuid4())
     for method, url, body in (
         ("GET", path, None),
@@ -361,7 +361,9 @@ async def test_edit_screens_are_for_the_platform_admin_and_three_tables_only(tea
         refused = await team.staff.request(method, url, json=body)
         assert refused.status_code == 403, f"{method} {url}"
     tables = (await team.admin.get(f"{DATA}/tables")).json()
-    assert {row["table"] for row in tables if row["editable"]} == {LEADS, NOTES, MEMORY}
+    # PLAN-V35 T2-2 adds Finance's claim categories (a name, and whether it can be picked).
+    editable = {row["table"] for row in tables if row["editable"]}
+    assert editable == {LEADS, NOTES, MEMORY, "finance.categories"}
     for table in ("core.users", "core.hubspot_companies", "core.settings"):
         assert (await team.edit(table, "1", name="X")).status_code == 404
 
