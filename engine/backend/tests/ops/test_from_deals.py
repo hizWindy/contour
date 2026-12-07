@@ -145,7 +145,7 @@ async def test_old_deals_stay_out_of_the_daily_job(world: World) -> None:
 
 async def test_the_new_job_takes_what_the_deal_has(world: World) -> None:
     assert budget_of(None) is None
-    assert budget_of(Decimal("0")) == 0
+    assert budget_of(Decimal("0")) is None  # a deal worth A$0 gives no budget, never A$0
     assert budget_of(Decimal("480000")) == 48_000_000
     assert budget_of(Decimal("0.005")) == 1
     assert budget_of(Decimal("-5")) is None  # a budget is never below zero

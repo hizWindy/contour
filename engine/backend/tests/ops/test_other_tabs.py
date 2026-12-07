@@ -6,8 +6,8 @@
 - Sales' "Hand over to Ops": only with the Ops tick, and it finds the deal's job or makes it;
 - a deal's job and a company's jobs for the other tabs' pages: empty, never an error, without the
   Ops tick;
-- Today, for a job's project manager: "Handover Mon: Sample Bakery" and "Variation waiting 15
-  days: Sample Freight".
+- Today, for a job's project manager: "Handover Mon: Sample Bakery", "Handover was Tue: Sample
+  Freight" (a missed one, until the job is Done) and "Variation waiting 15 days: Sample Freight".
 
 The clock starts on Wed 4 Nov 2026 (Melbourne). Every name is made up.
 """
@@ -21,6 +21,7 @@ import httpx
 import pytest
 
 from apps.ops.tables import Job
+from apps.ops.today import missed_day
 from core import today_items
 from core.auth.features import effective_features, is_admin
 from core.auth.models import User
@@ -28,7 +29,7 @@ from core.hubspot.models import HubSpotDealStage
 from core.today_items import TodayAsk, TodayItemOut
 from tests.core.auth_world import World, all_rows, make_platform_admin
 from tests.ops.helpers import API, BOSS, add, as_person, company, deal, person
-from tests.ops.test_jobs_api import job, seed_for_filters, variation
+from tests.ops.test_jobs_api import job, names, seed_for_filters, variation
 
 pytestmark = pytest.mark.integration
 
@@ -161,6 +162,41 @@ async def test_the_ops_report_counts_the_jobs_and_each_link_lists_the_same(
         # It is whole team only.
         me = await browser.get(f"{REPORTS}/ops", params={"scope": "me"})
         assert me.status_code == 409
+
+
+async def test_a_budget_of_nothing_is_no_budget_everywhere(world: World, boss: User) -> None:
+    """A$0 is "no budget", as an empty one: never over, in the row, the filter, the company
+    page's line and the report, whatever is spent and whatever variation is approved."""
+    await person(world, "jones", ["ops.jobs"])
+    zero = job(
+        "Sample Freight",
+        hubspot_company_id="302",
+        stage="on_site",
+        agreed_handover=date(2026, 12, 10),
+        budget_cents=0,
+        spent_cents=9_000_00,
+    )
+    over = job("Northwind", stage="on_site", budget_cents=100, spent_cents=101)
+    await add(world, zero, over, variation(zero.id, 5_000_00, date(2026, 10, 1), "approved"))
+    async with as_person(world, "alkhair") as browser:
+        row = (await browser.get(f"{API}/jobs/{zero.id}")).json()
+        assert (row["budget_cents"], row["budget_with_variations_cents"]) == (0, None)
+        assert (row["approved_variations_cents"], row["over_budget"]) == (5_000_00, False)
+        assert await names(browser, "?over_budget=true") == ["Northwind"]
+        assert await names(browser, "?over_budget=false") == ["Sample Freight"]
+        lines = (await browser.get(f"{CLIENT_JOBS}/by-company/302")).json()["jobs"]
+        assert [(line["over_budget"], line["line"]) for line in lines] == [
+            (False, "On site. Handover due Thu 10 Dec. On time.")
+        ]
+        body = (await browser.get(f"{REPORTS}/ops")).json()
+        over_card = body["kpis"][1]
+        assert (over_card["key"], over_card["value"]) == ("jobs_over_budget", "1")
+        assert await total_of(browser, over_card["link"]) == 1
+        assert [bar["label"] for bar in body["charts"][1]["bars"]] == ["Northwind"]
+        assert body["notices"] == [
+            "1 open job has no budget yet, so it can't be over budget and isn't on the budget "
+            "chart. Add the budget in Ops."
+        ]
 
 
 async def test_the_ops_report_needs_its_own_tick(world: World, boss: User) -> None:
@@ -499,14 +535,17 @@ async def test_today_shows_a_project_manager_their_handovers_and_old_variations(
     assert handover.due_at is not None
     assert handover.due_at.isoformat() == "2026-11-09T06:00:00+00:00"  # 5 pm in Melbourne
 
-    # Patty runs Sample Freight: its variation of A$7,000 has waited 15 days, past the 14 set
-    # in Admin. Its handover was yesterday, so it isn't "this week" any more.
+    # Patty runs Sample Freight. Its handover was yesterday and it isn't Done, so it stays as a
+    # missed one. Its variation of A$7,000 has waited 15 days, past the 14 set in Admin.
     theirs = await todays(world, patty)
     assert [(item.title, item.place, item.line) for item in theirs] == [
-        ("Variation waiting 15 days: Sample Freight", "waiting", "A$7,000, sent 20 Oct 2026.")
+        ("Handover was Tue: Sample Freight", "next_up", "Was due Tue 3 Nov. 0% done, at Ordering."),
+        ("Variation waiting 15 days: Sample Freight", "waiting", "A$7,000, sent 20 Oct 2026."),
     ]
-    assert theirs[0].link == f"/ops/jobs?job={jobs['Sample Freight'].id}"
-    assert (theirs[0].kind, theirs[0].due_at) == ("variation_waiting", None)
+    assert theirs[0].due_at is not None
+    assert theirs[0].due_at.isoformat() == "2026-11-03T06:00:00+00:00"  # still that day's 5 pm
+    assert theirs[1].link == f"/ops/jobs?job={jobs['Sample Freight'].id}"
+    assert (theirs[1].kind, theirs[1].due_at) == ("variation_waiting", None)
 
     # Nobody else's: the Platform admin runs no job, and sign-in off has no "me".
     assert await todays(world, boss) == []
@@ -530,6 +569,14 @@ async def test_todays_items_follow_the_tick_the_role_and_the_setting(
         ),
     )
     late = job("Northwind", manager_id=jones.id, stage="on_site", agreed_handover=date(2026, 9, 1))
+    missed = job(
+        "Sample Bakery",
+        manager_id=jones.id,
+        stage="handover",
+        agreed_handover=date(2026, 10, 30),
+        expected_handover=date(2026, 11, 3),
+        percent_done=90,
+    )
     done = job(
         "Sample Vets",
         manager_id=jones.id,
@@ -537,7 +584,7 @@ async def test_todays_items_follow_the_tick_the_role_and_the_setting(
         agreed_handover=date(2026, 11, 5),
         handed_over_on=date(2026, 11, 3),
     )
-    await add(world, late, done)
+    await add(world, late, missed, done)
     await add(
         world,
         variation(late.id, 100_000, date(2026, 10, 21)),  # 14 days: old enough
@@ -546,15 +593,48 @@ async def test_todays_items_follow_the_tick_the_role_and_the_setting(
         variation(done.id, 400_000, date(2026, 10, 1)),  # a Done job's still waits: 34 days
     )
     mine = await todays(world, jones)
-    # 7 handovers fall in the 7 days from today (4 to 10 Nov); the 8th is on the 11th. A late
-    # job with no day this week and a Done job have none. At most 5 items in all: the first 3
-    # handovers, then the old variations, the oldest first.
+    # 7 handovers fall in the 7 days from today (4 to 10 Nov); the 8th is on the 11th. Two open
+    # jobs are past their handover day, and a Done job has none. At most 5 items in all: the
+    # first 3 handovers (the missed ones before the ones to come), then the old variations, the
+    # oldest first. Today lists the soonest due first.
     assert [(item.place, item.title) for item in mine] == [
+        ("next_up", "Handover was 1 Sep: Northwind"),
+        ("next_up", "Handover was Tue: Sample Bakery"),
         ("next_up", "Handover Wed: Sample Company 0"),
-        ("next_up", "Handover Thu: Sample Company 1"),
-        ("next_up", "Handover Fri: Sample Company 2"),
         ("waiting", "Variation waiting 34 days: Sample Vets"),
         ("waiting", "Variation waiting 14 days: Northwind"),
+    ]
+    # Today sorts by the due time, and a missed handover's is still 5 pm on its own day.
+    by_title = {item.title: item for item in mine}
+    was = by_title["Handover was Tue: Sample Bakery"]
+    assert (was.line, was.kind) == ("Was due Tue 3 Nov. 90% done, at Handover.", "job_handover")
+    assert was.id == f"ops:handover:{missed.id}"
+    assert was.due_at is not None
+    assert was.due_at.isoformat() == "2026-11-03T06:00:00+00:00"
+    old_one = by_title["Handover was 1 Sep: Northwind"]
+    assert old_one.line == "Was due Tue 1 Sep. 0% done, at On site."
+    # A week on (Wed 11 Nov) nine jobs are past their day. The 3 most recently missed are kept,
+    # and the two old ones give way to them.
+    world.clock.advance(days=7)
+    later = await todays(world, jones)
+    assert [item.title for item in later if item.place == "next_up"] == [
+        "Handover was Sun: Sample Company 4",
+        "Handover was Mon: Sample Company 5",
+        "Handover was Tue: Sample Company 6",
+    ]
+    world.clock.advance(days=-7)
+    assert missed_day(date(2026, 11, 5), date(2026, 11, 11)) == "Thu"
+    assert missed_day(date(2026, 11, 4), date(2026, 11, 11)) == "4 Nov"  # a week ago: the date
+    async with world.factory() as db:
+        gone, moved = await db.get(Job, missed.id), await db.get(Job, late.id)
+        assert gone is not None and moved is not None
+        gone.stage, gone.handed_over_on = "done", date(2026, 11, 4)
+        moved.expected_handover = date(2026, 12, 1)  # a later day: not missed, and not this week
+        await db.commit()
+    assert [item.title for item in await todays(world, jones) if item.place == "next_up"] == [
+        "Handover Wed: Sample Company 0",
+        "Handover Thu: Sample Company 1",
+        "Handover Fri: Sample Company 2",
     ]
     # Without the tick, or as a Viewer, the same person gets none.
     async with world.factory() as db:

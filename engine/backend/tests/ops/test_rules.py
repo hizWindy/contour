@@ -5,11 +5,19 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from apps.ops.jobs import change_line, handed_over_for, money, short_day, week_day
+from apps.ops.jobs import (
+    change_line,
+    handed_over_for,
+    money,
+    percent_for,
+    short_day,
+    week_day,
+)
 from apps.ops.rules import (
     budget_with_variations,
     days_late,
     handover_day,
+    has_budget,
     is_late,
     is_over_budget,
     stage_label,
@@ -60,7 +68,8 @@ def test_late_follows_choice_28(
         (100_000_00, 5_000_00, 105_000_01, True),
         (100_000_00, -5_000_00, 96_000_00, True),  # an approved credit lowers it
         (None, 0, 50_000_00, False),  # no budget yet: never over
-        (0, 0, 1, True),
+        (0, 0, 1, False),  # a budget of A$0 is no budget: never over
+        (0, 5_000_00, 9_000_00, False),  # and an approved variation doesn't make one
     ],
 )
 def test_over_budget_is_spent_past_the_budget_with_approved_variations(
@@ -72,6 +81,8 @@ def test_over_budget_is_spent_past_the_budget_with_approved_variations(
 def test_the_budget_with_variations_and_the_handover_day() -> None:
     assert budget_with_variations(100, 20) == 120
     assert budget_with_variations(None, 20) is None
+    assert budget_with_variations(0, 20) is None  # A$0 is no budget, as none is
+    assert [has_budget(cents) for cents in (None, 0, 1)] == [False, False, True]
     handed, expected, agreed = date(2026, 12, 2), date(2026, 12, 5), date(2026, 12, 1)
     assert handover_day(handed, expected, agreed) == handed
     assert handover_day(None, expected, agreed) == expected
@@ -90,8 +101,20 @@ def test_a_job_that_starts_out_done_takes_its_handover_date_never_after_today() 
         2026, 11, 20
     )
     assert handed_over_for("done", (None, date(2027, 1, 9)), TODAY) == TODAY
-    assert handed_over_for("done", (None, None), TODAY) is None
+    # With no handover date, today is the day: a Done job always has one, as a stage move gives.
+    assert handed_over_for("done", (None, None), TODAY) == TODAY
+    # A Done row of the old tool's file with no date keeps none: it wasn't handed over today.
+    assert handed_over_for("done", (None, None), TODAY, or_today=False) is None
+    assert handed_over_for("done", (None, date(2026, 11, 1)), TODAY, or_today=False) == date(
+        2026, 11, 1
+    )
     assert handed_over_for("on_site", (date(2026, 11, 20), None), TODAY) is None
+
+
+def test_a_job_that_starts_out_done_is_fully_done() -> None:
+    assert percent_for("done", 0) == 100
+    assert percent_for("done", 40) == 100
+    assert percent_for("on_site", 40) == 40
 
 
 def test_the_words() -> None:

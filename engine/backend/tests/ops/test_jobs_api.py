@@ -390,12 +390,27 @@ async def test_a_job_is_added_by_hand_with_a_typed_or_a_picked_client(
             "301",
         )
 
-        # A job added as Done takes its handover date, and never a day after today.
+        # A job added as Done is what a move to Done makes it: all the work done, and handed
+        # over on its handover date, never a day after today.
         done = await browser.post(
             f"{API}/jobs",
             json={"client_name": "Sample Legal", "stage": "done", "agreed_handover": "2026-12-01"},
         )
-        assert done.json()["handed_over_on"] == "2026-11-04"
+        assert (done.json()["handed_over_on"], done.json()["percent_done"]) == ("2026-11-04", 100)
+        earlier = await browser.post(
+            f"{API}/jobs",
+            json={"client_name": "Sample Vets", "stage": "done", "agreed_handover": "2026-10-30"},
+        )
+        assert earlier.json()["handed_over_on"] == "2026-10-30"
+        # With no date at all it is today (Melbourne), so "Handovers this month" counts it.
+        bare = await browser.post(
+            f"{API}/jobs", json={"client_name": "Sample Dental", "stage": "done"}
+        )
+        assert bare.status_code == 201, bare.text
+        assert (bare.json()["handed_over_on"], bare.json()["percent_done"]) == ("2026-11-04", 100)
+        assert bare.json()["handover_day"] == "2026-11-04"
+        handed = await names(browser, "?handover_from=2026-11-01&handover_to=2026-11-30")
+        assert sorted(handed) == ["Sample Dental", "Sample Legal"]
 
         cases: list[tuple[dict[str, Any], str]] = [
             ({}, "body"),
@@ -415,7 +430,7 @@ async def test_a_job_is_added_by_hand_with_a_typed_or_a_picked_client(
             answer = await browser.post(f"{API}/jobs", json=sent)
             assert answer.status_code == 422, (sent, answer.text)
             assert field in [error["field"] for error in answer.json()["errors"]], sent
-    assert len(await all_rows(world, Job)) == 3
+    assert len(await all_rows(world, Job)) == 5
 
 
 async def test_a_viewer_or_someone_without_the_tick_cant_be_the_project_manager(

@@ -14,7 +14,10 @@
   handover date, the budget or the project manager, and a delete or a bring back, with who and
   when. A project manager is kept by name, as the history is read by people.
 - **Moving to Done** keeps the day (`handed_over_on`: today in Melbourne, or the day given, never
-  a later one) and sets the work to 100% done. Moving back takes the day away.
+  a later one) and sets the work to 100% done. Moving back takes the day away. A job that starts
+  out Done (added by hand, or from the old tool's file) is 100% done too, handed over on its own
+  handover date (never after today). With no date, one added by hand is handed over today, so
+  "Handovers this month" counts it; one from the file keeps no day (see `csv_load.py`).
 - **A project manager** is an active account with the Ops tick that isn't a Viewer.
 - **A client** is picked from our HubSpot copy (its name is saved on the job) or typed.
 - **Deleting** marks the job and keeps it. Only an Admin sees deleted jobs or brings one back.
@@ -31,11 +34,13 @@ from datetime import date, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.ops import change_store, job_store, variation_store
 from apps.ops.job_store import JobFilters, JobRecord
 from apps.ops.rules import (
+    CSV_SOURCE,
     DONE,
     LATE,
     ON_TIME,
@@ -100,6 +105,10 @@ HANDED_OVER_WORDS: Final = "Only a job that moves to Done has a handed over day.
 DECIDED_WORDS: Final = "The decision day can't be before the day it was sent."
 WAITING_WORDS: Final = "A waiting variation has no decision day."
 EMPTY_WORDS: Final = "This can't be empty."
+SAME_SITE_WORDS: Final = (
+    "Another job loaded from the old tool's file has this client and site. It may be a deleted "
+    "one. Change the site or the client."
+)
 
 
 @dataclass(frozen=True)
@@ -514,14 +523,26 @@ def _touch(job: Job, now: datetime) -> None:
 # --- Writes --------------------------------------------------------------------------------------
 
 
-def handed_over_for(stage: str, days: Sequence[date | None], today: date) -> date | None:
+def handed_over_for(
+    stage: str, days: Sequence[date | None], today: date, *, or_today: bool = True
+) -> date | None:
     """The handed over day of a job that starts out Done (added by hand, or from the old tool's
-    file): its first known handover date, never after today. None when it isn't Done or has no
-    date."""
+    file), as a move to Done keeps one: its first known handover date, never after today. With
+    no date it is today, as a move gives, unless `or_today` is off: a row of the old tool's file
+    is an old job, and the day it was loaded isn't the day it was handed over. None when it
+    isn't Done."""
     if stage != DONE:
         return None
     known = next((day for day in days if day is not None), None)
-    return min(known, today) if known is not None else None
+    if known is None:
+        return today if or_today else None
+    return min(known, today)
+
+
+def percent_for(stage: str, percent_done: int) -> int:
+    """The share of the work done a new job starts with: a Done job is 100% done, as a move to
+    Done sets it."""
+    return 100 if stage == DONE else percent_done
 
 
 async def add_job(session: AsyncSession, body: JobIn, actor: Actor, now: datetime) -> JobOut:
@@ -550,7 +571,7 @@ async def add_job(session: AsyncSession, body: JobIn, actor: Actor, now: datetim
         ),
         budget_cents=body.budget_cents,
         spent_cents=body.spent_cents,
-        percent_done=body.percent_done,
+        percent_done=percent_for(body.stage, body.percent_done),
         note=body.note,
         source="hand",
         created_by=actor.user_id,
@@ -568,7 +589,30 @@ async def add_job(session: AsyncSession, body: JobIn, actor: Actor, now: datetim
 async def edit_job(
     session: AsyncSession, job_id: uuid.UUID, body: JobEdit, actor: Actor, now: datetime
 ) -> JobOut:
-    """Changes the fields sent (see the module text)."""
+    """Changes the fields sent (see the module text).
+
+    A job loaded from the old tool's file can't take the client and site of another one (the
+    database keeps them apart, deleted or not, so the file never loads a job twice): a 422 on
+    the site, or on the client when only the client changed. `_change_job` looks first; the
+    database's own refusal, when two people save at the same moment, gets the same answer.
+    """
+    try:
+        return await _change_job(session, job_id, body, actor, now)
+    except IntegrityError as error:
+        await session.rollback()
+        if not job_store.is_csv_pair_clash(error):
+            raise
+        raise _same_site(body) from error
+
+
+def _same_site(body: JobEdit) -> Problem:
+    field = "site_address" if "site_address" in body.model_fields_set else "client_name"
+    return field_problem((field, SAME_SITE_WORDS))
+
+
+async def _change_job(
+    session: AsyncSession, job_id: uuid.UUID, body: JobEdit, actor: Actor, now: datetime
+) -> JobOut:
     sent = body.model_fields_set - {"version"}
     empty = [
         name
@@ -585,16 +629,27 @@ async def edit_job(
             session, job.id, field, before=before, after=after, by=actor.user_id, at=now
         )
 
-    if "hubspot_company_id" in sent and body.hubspot_company_id != job.hubspot_company_id:
-        if body.hubspot_company_id is not None:
-            copy_name = await _company_name(session, body.hubspot_company_id)
-            if "client_name" not in sent:
-                job.client_name = copy_name
+    # The client and site as they will be, read before anything is changed: a job from the old
+    # tool's file is checked against the others while the database still holds the old words.
+    client = job.client_name
+    picked = "hubspot_company_id" in sent and body.hubspot_company_id != job.hubspot_company_id
+    if picked and body.hubspot_company_id is not None:
+        client = await _company_name(session, body.hubspot_company_id)
+    if "client_name" in sent and body.client_name is not None:
+        client = body.client_name
+    site = body.site_address if body.site_address is not None else job.site_address
+    if (
+        job.source == CSV_SOURCE
+        and (client, site) != (job.client_name, job.site_address)
+        and await job_store.csv_twin(session, job.id, client, site)
+    ):
+        raise _same_site(body)
+    if picked:
         job.hubspot_company_id = body.hubspot_company_id
         changed = True
-    if "client_name" in sent and body.client_name is not None:
-        changed = changed or body.client_name != job.client_name
-        job.client_name = body.client_name
+    if client != job.client_name:
+        job.client_name = client
+        changed = True
     if "manager_id" in sent and body.manager_id != job.manager_id:
         after = await _manager_name(session, body.manager_id)
         before = (

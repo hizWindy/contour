@@ -12,6 +12,8 @@ from typing import Any
 import httpx
 import pytest
 
+from apps.ops import job_store
+from apps.ops.jobs import SAME_SITE_WORDS as SAME_SITE
 from apps.ops.tables import CsvLayout, Job, JobChange
 from core.auth.models import User
 from tests.core.auth_world import World, all_rows, make_platform_admin
@@ -22,7 +24,7 @@ pytestmark = pytest.mark.integration
 FILE = (
     "Customer,Where,Status,PM,Handover,Budget,Spent,% done\n"
     'Northwind,1 Sample Street,On site,jones sample,18/12/2026,"$1,200,000",650000,60%\n'
-    "Sample Logistics Pty Ltd,2 Sample Road,Complete,Nobody Known,31/08/2026,480000,471000,100\n"
+    "Sample Logistics Pty Ltd,2 Sample Road,Complete,Nobody Known,31/08/2026,480000,471000,90\n"
     "Sample Freight,3 Sample Lane,Painting,,,,,\n"
     ",4 Sample Way,,,,,,\n"
     "NORTHWIND, 1 sample street ,Ordering,,,,,\n"
@@ -42,6 +44,11 @@ COLUMNS = {
 @pytest.fixture
 async def boss(world: World) -> User:
     return await make_platform_admin(world, name=BOSS)
+
+
+async def no_twin(*_: object) -> bool:
+    """The look before a save, missing the other job: as when two people save at once."""
+    return False
 
 
 async def send(
@@ -119,6 +126,7 @@ async def test_a_preview_first_then_the_load(world: World, boss: User) -> None:
             "already_loaded": False,
         }
         assert (second["stage"], second["manager"]) == ("done", None)  # a name nobody has
+        assert second["percent_done"] == 100  # a Done row is fully done, whatever its cell says
         assert (third["row"], third["already_loaded"]) == (6, True)
         # Nothing is saved by a preview: not the jobs, and not the choice of columns.
         assert await all_rows(world, Job) == []
@@ -139,7 +147,8 @@ async def test_a_preview_first_then_the_load(world: World, boss: User) -> None:
         ]
         assert rows[0]["manager"] == {"id": str(jo.id), "name": "Jones Sample"}
         # A job loaded as Done takes its handover date as the day it was handed over.
-        assert rows[1]["handed_over_on"] == "2026-08-31"
+        # And it is fully done, as a move to Done makes a job.
+        assert (rows[1]["handed_over_on"], rows[1]["percent_done"]) == ("2026-08-31", 100)
         history = (await browser.get(f"{API}/jobs/{rows[0]['id']}")).json()["history"]
         assert [(line["line"], line["by"]["name"]) for line in history] == [
             ("Added, at On site", "Jones Sample")
@@ -176,6 +185,63 @@ async def test_a_deleted_job_isnt_loaded_again(world: World, boss: User) -> None
         hand = await send(browser, "preview", "Client,Site\nsample freight,3 SAMPLE LANE\n")
         assert (hand.json()["ready"], hand.json()["already_loaded"]) == (0, 1)
     assert len(await all_rows(world, Job)) == 2
+
+
+async def test_a_loaded_job_cant_take_the_client_and_site_of_another_loaded_job(
+    world: World, boss: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The database keeps two loaded jobs from sharing a client and site, deleted or not. An
+    edit that would is a 422 on the field in plain words, never a failed save."""
+    file = (
+        "Client,Site\n"
+        "Northwind,1 Sample Street\n"
+        "Northwind,2 Sample Road\n"
+        "Sample Freight,2 Sample Road\n"
+    )
+    async with as_person(world, "alkhair") as browser:
+        assert (await send(browser, "load", file)).json()["loaded"] == 3
+        rows = (await browser.get(f"{API}/jobs")).json()["items"]
+        ids = {(row["client_name"], row["site_address"]): row["id"] for row in rows}
+        first = f"{API}/jobs/{ids['Northwind', '1 Sample Street']}"
+        second = f"{API}/jobs/{ids['Northwind', '2 Sample Road']}"
+        third = f"{API}/jobs/{ids['Sample Freight', '2 Sample Road']}"
+
+        async def refused(url: str, field: str, value: str) -> None:
+            answer = await browser.patch(url, json={"version": 1, field: value})
+            assert answer.status_code == 422, answer.text
+            assert answer.headers["content-type"].startswith("application/problem+json")
+            assert answer.json()["errors"] == [{"field": f"body.{field}", "message": SAME_SITE}]
+            kept = (await browser.get(url)).json()
+            assert (kept["version"], kept["site_address"]) == (1, "2 Sample Road")
+
+        # The site, compared in lower case with no spaces around, and the client likewise.
+        await refused(second, "site_address", " 1 SAMPLE street ")
+        await refused(third, "client_name", "northwind")
+        # A deleted job still holds its client and site: the file must not load it again.
+        assert (await browser.delete(f"{first}?version=1")).status_code == 200
+        await refused(second, "site_address", "1 Sample Street")
+        # Two people saving at the same moment: the database refuses, with the same answer.
+        with monkeypatch.context() as patch:
+            patch.setattr(job_store, "csv_twin", no_twin)
+            await refused(second, "site_address", "1 Sample Street")
+        # Bringing it back can't clash: nothing took its place while it was deleted.
+        back = await browser.post(f"{first}/restore")
+        assert (back.status_code, back.json()["deleted_at"]) == (200, None)
+        # Its own client and site in other letters is no clash with itself.
+        own = await browser.patch(
+            first, json={"version": back.json()["version"], "site_address": "1 SAMPLE STREET"}
+        )
+        assert (own.status_code, own.json()["site_address"]) == (200, "1 SAMPLE STREET")
+        # A job added by hand may share a client and site: only the file's jobs are kept apart.
+        hand = await browser.post(
+            f"{API}/jobs", json={"client_name": "Northwind", "site_address": "1 Sample Street"}
+        )
+        assert hand.status_code == 201, hand.text
+        moved = await browser.patch(
+            f"{API}/jobs/{hand.json()['id']}", json={"version": 1, "site_address": "2 Sample Road"}
+        )
+        assert moved.status_code == 200, moved.text
+    assert len(await all_rows(world, Job)) == 4
 
 
 async def test_the_columns_are_asked_for_when_they_cant_be_guessed(

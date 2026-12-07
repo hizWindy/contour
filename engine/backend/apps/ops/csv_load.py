@@ -18,8 +18,9 @@
   is 60 or 60%; 0.6 (how a spreadsheet saves 60%) is read as 60.
 - **A project manager** is matched by name to the people who can be one. A name that matches
   nobody leaves the job with nobody: it still loads.
-- **A job loaded as Done** takes its handover date (expected, else agreed) as the day it was
-  handed over, never after today.
+- **A job loaded as Done** is 100% done, whatever its cell says, and takes its handover date
+  (expected, else agreed) as the day it was handed over, never after today. With no date it
+  keeps none: an old job wasn't handed over on the day its file was loaded.
 
 Parsing is pure code, run in a thread. Nothing here asks Claude or HubSpot, and the file itself
 is never kept: only its jobs.
@@ -41,7 +42,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.ops import change_store, job_store, layout_store
-from apps.ops.jobs import Actor, handed_over_for, managers
+from apps.ops.jobs import Actor, handed_over_for, managers, percent_for
 from apps.ops.rules import FIRST_STAGE, STAGE_LABELS, Stage, stage_label, today_of
 from apps.ops.schemas import (
     CsvField,
@@ -353,7 +354,8 @@ def parse_row(number: int, cells: Mapping[CsvField, str]) -> Parsed:
         expected_handover=expected,
         budget_cents=read_cents(cells.get("budget", ""), "budget"),
         spent_cents=read_cents(cells.get("spent", ""), "spent") or 0,
-        percent_done=read_percent(cells.get("percent_done", "")),
+        # A Done row is 100% done, whatever its cell says: the preview shows it so.
+        percent_done=percent_for(stage, read_percent(cells.get("percent_done", ""))),
         note=cells.get("note", "").strip()[:NOTE_MAX],
     )
 
@@ -495,7 +497,7 @@ async def load(session: AsyncSession, found: Read, actor: Actor, now: datetime) 
                 agreed_handover=row.agreed_handover,
                 expected_handover=row.expected_handover,
                 handed_over_on=handed_over_for(
-                    row.stage, (row.expected_handover, row.agreed_handover), today
+                    row.stage, (row.expected_handover, row.agreed_handover), today, or_today=False
                 ),
                 budget_cents=row.budget_cents,
                 spent_cents=row.spent_cents,
