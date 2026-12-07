@@ -32,7 +32,7 @@ export function byBestMatch(
   const best = (app: AppModule): number =>
     Math.max(
       0,
-      ...visiblePages(signIn, app.pages).map((item) =>
+      ...visiblePages(signIn, app.pages, app.app).map((item) =>
         defaultFilter(pageValue(item), typed, item.keywords),
       ),
     )

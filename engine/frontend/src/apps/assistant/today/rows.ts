@@ -24,6 +24,8 @@
  * - **Other projects' items** (PLAN-V35 T1-4, choice 7): what Finance, Ops, Calendar and the AI
  *   helpers add through the server's hook (`items`), each with its place. A `next_up` item joins
  *   Next up's list (`nextUpList` says where), and a `waiting` item is a row of Waiting on you.
+ *   A `next_up` item that Next up's tile has no room for is a row there too (`itemsLeftOver`), so
+ *   no item the server sends is ever off the page (PLAN-V35 T1-5).
  *   A project needs no change here: its item's words, link and button come with it.
  */
 import type {
@@ -280,12 +282,34 @@ export function tasksForToday(today: Pick<Today, 'tasks' | 'parts'>): TodayTask[
 }
 
 /**
+ * The other projects' items for Next up that its tile doesn't show (PLAN-V35 T1-5), in the
+ * server's order. `onTile` is what the tile shows: Next up's item and "Then:". The tile has room
+ * for 3 things, and unlike a task, a meeting or a deal step, such an item has no other tile on
+ * Today. So the ones left over are rows in Waiting on you (`waitingRows`): one behind three other
+ * things, or one put off with Not now. Every item the server sends is then on Today, once.
+ */
+export function itemsLeftOver(
+  today: Pick<Today, 'items'>,
+  onTile: readonly Pick<NextUpItem, 'row'>[],
+): TodayItem[] {
+  const shown = new Set(onTile.flatMap(({ row }) => (row.kind === 'item' ? [row.item.id] : [])))
+  return itemsOf(today, 'next_up').filter((item) => !shown.has(item.id))
+}
+
+/**
  * Waiting on you's numbers, each a row with its link: the calls to confirm and those that need a
  * look (Call logs' tabs), my deals' next steps (the deal for one, else my deals by rating) and the
- * pre-reads sent to me (the pre-read for one, else Meetings). Only the ones above 0. Then what the
- * other projects have waiting on me (PLAN-V35 T1-4), in the server's order.
+ * pre-reads sent to me (the pre-read for one, else Meetings). Only the ones above 0. Then the
+ * other projects' items (PLAN-V35 T1-4), in the server's order: those for Next up that its tile
+ * doesn't show (`itemsLeftOver`), then what they have waiting on me.
+ *
+ * `onTile` is what Next up's tile shows (its item and "Then:"). Left out, none is on the tile, so
+ * every item for Next up is a row here: shown twice is better than not shown.
  */
-export function waitingRows(today: Today): TodayRow[] {
+export function waitingRows(
+  today: Today,
+  onTile: readonly Pick<NextUpItem, 'row'>[] = [],
+): TodayRow[] {
   const rows: TodayRow[] = sees(today, 'calls') ? callsRows(today) : []
   const steps = sees(today, 'deals') ? dealStepsOf(today) : []
   const [step] = steps
@@ -309,19 +333,28 @@ export function waitingRows(today: Today): TodayRow[] {
       to: preReads.length === 1 ? preReadHref(preRead.form_id) : MEETINGS_PATH,
     })
   }
-  return [...rows, ...itemsOf(today, 'waiting').map(itemRow)]
+  return [
+    ...rows,
+    ...itemsLeftOver(today, onTile).map(itemRow),
+    ...itemsOf(today, 'waiting').map(itemRow),
+  ]
 }
 
 /**
  * True when this person sees any part Waiting on you counts, or another project has something
- * waiting on them.
+ * waiting on them, or an item for Next up that its tile doesn't show (`onTile`, as in
+ * `waitingRows`).
  */
-export function seesWaiting(today: Pick<Today, 'parts' | 'items'>): boolean {
+export function seesWaiting(
+  today: Pick<Today, 'parts' | 'items'>,
+  onTile: readonly Pick<NextUpItem, 'row'>[] = [],
+): boolean {
   return (
     sees(today, 'calls') ||
     sees(today, 'deals') ||
     sees(today, 'pre_reads') ||
-    itemsOf(today, 'waiting').length > 0
+    itemsOf(today, 'waiting').length > 0 ||
+    itemsLeftOver(today, onTile).length > 0
   )
 }
 
@@ -370,6 +403,11 @@ export function isNextUpRow(id: string): boolean {
 export interface RowsOptions {
   /** Next up's item, or none. */
   next: NextUpItem | null
+  /**
+   * "Then:" under it. With `next`, it is what Next up's tile shows, so Waiting on you's rows leave
+   * those items out (`waitingRows`). Left out: none.
+   */
+  then?: readonly NextUpItem[]
   /** Tomorrow's meetings are unfolded under Your day. */
   tomorrowOpen: boolean
   /** My companies worth a call this month, best first. */
@@ -388,7 +426,14 @@ export interface RowsOptions {
  */
 export function rowsOf(
   today: Today,
-  { next, tomorrowOpen, picks = [], tasksShown = TASKS_SHOWN, phone = false }: RowsOptions,
+  {
+    next,
+    then = [],
+    tomorrowOpen,
+    picks = [],
+    tasksShown = TASKS_SHOWN,
+    phone = false,
+  }: RowsOptions,
 ): TodayRow[] {
   const meetings = dayMeetings(today)
   const day: TodayRow[] = [...meetings.today, ...(tomorrowOpen ? meetings.tomorrow : [])].map(
@@ -397,7 +442,7 @@ export function rowsOf(
   const tasks: TodayRow[] = tasksForToday(today)
     .slice(0, tasksShown)
     .map((task) => ({ kind: 'task', id: taskRowId(task), task }))
-  const small = [...tasks, ...waitingRows(today)]
+  const small = [...tasks, ...waitingRows(today, onTileOf(next, then))]
   return [
     ...(next ? [{ ...next.row, id: NEXT_UP_ROW }] : []),
     ...(phone ? [...small, ...day] : [...day, ...small]),
@@ -560,7 +605,9 @@ export function itemsAsNextUp(items: readonly TodayItem[]): NextUpItem[] {
  *    counts each call), the pre-reads sent to me, and the first company worth a call.
  *
  * Only an item for Next up (`place`) is on the list (PLAN-V35 T1-4, TBC at the look); one that
- * waits on me is in Waiting on you. With no items, the list is what it was before them.
+ * waits on me is in Waiting on you. With no items, the list is what it was before them. Next up's
+ * tile shows the list's first 3 (`nextUpOf`). An item of another project further down has no
+ * other tile, so it is a row in Waiting on you until it comes up (`itemsLeftOver`, T1-5).
  *
  * An item put off with Not now goes to the end, after the rest, in the order it was put off. Undo
  * takes it off that list, so it is back in its place. Built from the fields Today's answer has now:
@@ -673,6 +720,11 @@ export function nextUpList(today: Today, options: NextUpOptions = {}): NextUpIte
  */
 export function needsYouCount(items: readonly NextUpItem[]): number {
   return items.reduce((sum, item) => (item.kind === 'company' ? sum : sum + item.count), 0)
+}
+
+/** What Next up's tile shows: its item, and "Then:" under it. */
+export function onTileOf(next: NextUpItem | null, then: readonly NextUpItem[]): NextUpItem[] {
+  return next ? [next, ...then] : []
 }
 
 /** How many items "Then:" shows under Next up (choice 22). */

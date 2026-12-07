@@ -157,10 +157,12 @@ const PAGES: readonly NavItem[] = [
   },
 ]
 
+/** The ticks are still Companies' (choice 4), so the backend's project is too. */
+const APP = 'companies'
+
 export const ASSISTANT: AppModule = {
   id: 'assistant',
-  // The ticks are still Companies' (choice 4), so the backend's project is too.
-  app: 'companies',
+  app: APP,
   name: ASSISTANT_NAME,
   // A headset: the rep's own kit for calls and, from Part 3, the voice (TBC at Al-khair's look).
   icon: Headset,
@@ -236,7 +238,7 @@ export const ASSISTANT: AppModule = {
       // The tab's name, so Meetings reads "Assistant > Meetings", and the tab title the page's own.
       handle: { crumb: ASSISTANT_NAME } satisfies RouteHandle,
       // On a phone, the four pages as tabs over them (PLAN-V33 T4-5, choice 26).
-      element: <AssistantPages pages={PAGES} />,
+      element: <AssistantPages pages={PAGES} app={APP} />,
       children: [
         {
           index: true,

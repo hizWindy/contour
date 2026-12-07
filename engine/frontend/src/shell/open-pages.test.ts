@@ -4,11 +4,15 @@
  * in, with that page, and with its other pages only for their ticks. Here two made-up projects
  * prove the rule in the lists the menu, Ctrl+K and Home read, and the real projects are checked to
  * behave as before. The screens are in `open-pages-app.test.tsx`. Made-up names only.
+ *
+ * The backend has a say too (PLAN-V35 T1-5): an open page shows only when sign-in's `open_apps`
+ * names its project, so a project this backend doesn't run never offers one. Here the backend
+ * names "finance", the desk's project, unless a test says otherwise.
  */
 import { ClipboardList, Inbox, Lock, Vault } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
-import { ALL_FEATURES, canSeeModule, type Feature, type Role } from '@/auth/can'
+import { ALL_FEATURES, canSeeModule, isOpenApp, type Feature, type Role } from '@/auth/can'
 import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import { byBestMatch } from './command-order'
 import { canSeeAction, phoneActionsFor } from './home-data'
@@ -67,7 +71,14 @@ const VAULT: AppModule = {
 
 const BOTH = [DESK, VAULT]
 
-function signedIn(role: Role, features: readonly Feature[] = []): SignIn {
+/** What sign-in's `open_apps` says here: the desk's project has an open page. */
+const OPEN_APPS = ['finance']
+
+function signedIn(
+  role: Role,
+  features: readonly Feature[] = [],
+  openApps: readonly string[] = OPEN_APPS,
+): SignIn {
   return {
     state: 'signed_in',
     user: {
@@ -81,6 +92,7 @@ function signedIn(role: Role, features: readonly Feature[] = []): SignIn {
       features: [...features],
     },
     platformAdminName: 'Al Sample',
+    ...(openApps.length > 0 ? { openApps } : {}),
   }
 }
 
@@ -94,47 +106,49 @@ describe('a project with a page open to anyone signed in', () => {
   it('shows to a Staff person with no ticks, and a project without one does not', () => {
     expect(names(visibleModules(NO_TICKS, BOTH))).toEqual(['Northwind desk'])
     // Its open page shows, and its ticked page doesn't.
-    expect(labels(visiblePages(NO_TICKS, DESK.pages))).toEqual(['My Northwind notes'])
-    expect(canSeePage(NO_TICKS, MY_NOTES)).toBe(true)
-    expect(canSeePage(NO_TICKS, APPROVALS)).toBe(false)
+    expect(labels(visiblePages(NO_TICKS, DESK.pages, DESK.app))).toEqual(['My Northwind notes'])
+    expect(canSeePage(NO_TICKS, MY_NOTES, DESK.app)).toBe(true)
+    expect(canSeePage(NO_TICKS, APPROVALS, DESK.app)).toBe(false)
   })
 
   it('shows to a Viewer with no ticks too', () => {
     const viewer = signedIn('viewer')
     expect(names(visibleModules(viewer, BOTH))).toEqual(['Northwind desk'])
-    expect(labels(visiblePages(viewer, DESK.pages))).toEqual(['My Northwind notes'])
+    expect(labels(visiblePages(viewer, DESK.pages, DESK.app))).toEqual(['My Northwind notes'])
   })
 
   it('adds a ticked page only for its own tick', () => {
     const approver = signedIn('staff', ['finance.approve'])
-    expect(labels(visiblePages(approver, DESK.pages))).toEqual([
+    expect(labels(visiblePages(approver, DESK.pages, DESK.app))).toEqual([
       'My Northwind notes',
       'Northwind approvals',
     ])
     expect(names(visibleModules(approver, BOTH))).toEqual(['Northwind desk'])
     // Another tick of the same project opens nothing more.
     const coder = signedIn('staff', ['finance.card_coding'])
-    expect(labels(visiblePages(coder, DESK.pages))).toEqual(['My Northwind notes'])
+    expect(labels(visiblePages(coder, DESK.pages, DESK.app))).toEqual(['My Northwind notes'])
     // The other project's tick shows that project, and changes nothing here.
     const ops = signedIn('viewer', ['ops.jobs'])
     expect(names(visibleModules(ops, BOTH))).toEqual(['Northwind desk', 'Northwind vault'])
-    expect(labels(visiblePages(ops, DESK.pages))).toEqual(['My Northwind notes'])
+    expect(labels(visiblePages(ops, DESK.pages, DESK.app))).toEqual(['My Northwind notes'])
   })
 
   it('shows to no one who is signed out, or while nobody knows who this is', () => {
     expect(visibleModules(SIGNED_OUT, BOTH)).toEqual([])
     expect(visibleModules(undefined, BOTH)).toEqual([])
-    expect(canSeePage(SIGNED_OUT, MY_NOTES)).toBe(false)
-    expect(canSeePage(undefined, MY_NOTES)).toBe(false)
+    expect(canSeePage(SIGNED_OUT, MY_NOTES, DESK.app)).toBe(false)
+    expect(canSeePage(undefined, MY_NOTES, DESK.app)).toBe(false)
     expect(canSeeModule(SIGNED_OUT, 'finance', true)).toBe(false)
     expect(canSeeModule(undefined, 'finance', true)).toBe(false)
   })
 
   it('shows whole to an Admin, and with sign-in off', () => {
     expect(names(visibleModules(signedIn('admin'), BOTH))).toEqual(names(BOTH))
-    expect(labels(visiblePages(signedIn('admin'), DESK.pages))).toEqual(labels(DESK.pages))
+    expect(labels(visiblePages(signedIn('admin'), DESK.pages, DESK.app))).toEqual(
+      labels(DESK.pages),
+    )
     expect(names(visibleModules({ state: 'off' }, BOTH))).toEqual(names(BOTH))
-    expect(labels(visiblePages({ state: 'off' }, DESK.pages))).toEqual(labels(DESK.pages))
+    expect(labels(visiblePages({ state: 'off' }, DESK.pages, DESK.app))).toEqual(labels(DESK.pages))
   })
 
   it('is told by its pages: `canSeeModule` takes whether one is open', () => {
@@ -144,6 +158,11 @@ describe('a project with a page open to anyone signed in', () => {
     expect(canSeeModule(NO_TICKS, 'finance')).toBe(false)
     expect(canSeeModule(NO_TICKS, 'finance', false)).toBe(false)
     expect(canSeeModule(NO_TICKS, 'finance', true)).toBe(true)
+    // The backend's word is needed too: it names "finance" here, and not "ops".
+    expect(canSeeModule(NO_TICKS, 'ops', true)).toBe(false)
+    expect(isOpenApp(NO_TICKS, 'finance')).toBe(true)
+    expect(isOpenApp(NO_TICKS, 'ops')).toBe(false)
+    expect(isOpenApp(NO_TICKS, undefined)).toBe(false)
   })
 
   it("never opens a Platform admin's page, even one marked open by mistake", () => {
@@ -161,16 +180,89 @@ describe('a project with a page open to anyone signed in', () => {
       pages: [secret],
     }
     expect(hasOpenPage(keys.pages)).toBe(false)
-    expect(canSeePage(NO_TICKS, secret)).toBe(false)
-    expect(canSeePage(signedIn('admin'), secret)).toBe(false)
-    expect(canSeePage(signedIn('platform_admin'), secret)).toBe(true)
+    expect(canSeePage(NO_TICKS, secret, keys.app)).toBe(false)
+    expect(canSeePage(signedIn('admin'), secret, keys.app)).toBe(false)
+    expect(canSeePage(signedIn('platform_admin'), secret, keys.app)).toBe(true)
     expect(visibleModules(NO_TICKS, [keys])).toEqual([])
     expect(visibleModules(signedIn('admin'), [keys])).toEqual([])
   })
 
   it('is open first: a page marked open with ticks as well still needs none', () => {
     const page: NavItem = { ...MY_NOTES, features: ['finance.approve'] }
-    expect(canSeePage(NO_TICKS, page)).toBe(true)
+    expect(canSeePage(NO_TICKS, page, DESK.app)).toBe(true)
+  })
+})
+
+describe('a project with an open page that the backend does not name', () => {
+  // The project isn't loaded on this backend (missing from its `APPS`), or it has no open page
+  // there: sign-in's `open_apps` leaves it out, and its open page would answer 404.
+  const notNamed = (role: Role, features: readonly Feature[] = []): SignIn =>
+    signedIn(role, features, [])
+
+  it('shows to no one without a tick: not in the list, and not its open page', () => {
+    for (const who of [notNamed('staff'), notNamed('viewer'), signedIn('staff', [], ['ops'])]) {
+      expect(visibleModules(who, BOTH)).toEqual([])
+      expect(visiblePages(who, DESK.pages, DESK.app)).toEqual([])
+      expect(canSeePage(who, MY_NOTES, DESK.app)).toBe(false)
+      expect(canSeeModule(who, 'finance', true)).toBe(false)
+    }
+  })
+
+  it('shows for a tick as any project does, with the ticked page only', () => {
+    const approver = notNamed('staff', ['finance.approve'])
+    expect(names(visibleModules(approver, BOTH))).toEqual(['Northwind desk'])
+    expect(labels(visiblePages(approver, DESK.pages, DESK.app))).toEqual(['Northwind approvals'])
+  })
+
+  it('hides the open page from an Admin too, who keeps the ticked pages', () => {
+    for (const role of ['admin', 'platform_admin'] as const) {
+      expect(labels(visiblePages(notNamed(role), DESK.pages, DESK.app))).toEqual([
+        'Northwind approvals',
+      ])
+      expect(canSeePage(notNamed(role), MY_NOTES, DESK.app)).toBe(false)
+    }
+    // A project whose only page is the open one doesn't show at all.
+    const solo: AppModule = { ...DESK, id: 'northwind-solo', pages: [MY_NOTES] }
+    expect(visibleModules(notNamed('admin'), [solo])).toEqual([])
+    expect(names(visibleModules(signedIn('admin'), [solo]))).toEqual(['Northwind desk'])
+  })
+
+  it('is not named by another project, or by a page with no project', () => {
+    // The vault's project is named, and the desk's isn't: nothing opens on the desk.
+    const other = signedIn('staff', [], ['ops'])
+    expect(canSeePage(other, MY_NOTES, DESK.app)).toBe(false)
+    // The vault has no page marked open, so being named changes nothing there.
+    expect(visibleModules(other, BOTH)).toEqual([])
+    // A page whose project has no backend name can't be named at all.
+    expect(canSeePage(NO_TICKS, MY_NOTES, undefined)).toBe(false)
+  })
+
+  it('leaves a page marked open with ticks as well to its ticks', () => {
+    const page: NavItem = { ...MY_NOTES, features: ['finance.approve'] }
+    expect(canSeePage(notNamed('staff'), page, DESK.app)).toBe(false)
+    expect(canSeePage(notNamed('staff', ['finance.approve']), page, DESK.app)).toBe(true)
+    expect(canSeePage(notNamed('admin'), page, DESK.app)).toBe(true)
+  })
+
+  it('keeps it out of the menu, Ctrl+K and the quick actions', () => {
+    const who = notNamed('staff')
+    const list = menuList(who, visibleModules(who, BOTH))
+    expect(list.groups).toEqual([])
+    expect(list.rows.map((row) => row.item.label)).toEqual(['Home'])
+    // "notes" is the open page's word: it scores nothing now, so the order is as given.
+    expect(names(byBestMatch([VAULT, DESK], who, 'notes'))).toEqual([
+      'Northwind vault',
+      'Northwind desk',
+    ])
+    expect(phoneActionsFor(who, BOTH)).toEqual([])
+  })
+
+  it('still shows whole with sign-in off: there is no list to read, as before', () => {
+    // Sign-in off is the laptop's default: every project and every page of the website's own list
+    // shows, whatever the backend runs.
+    expect(names(visibleModules({ state: 'off' }, BOTH))).toEqual(names(BOTH))
+    expect(labels(visiblePages({ state: 'off' }, DESK.pages, DESK.app))).toEqual(labels(DESK.pages))
+    expect(canSeePage({ state: 'off' }, MY_NOTES, undefined)).toBe(true)
   })
 })
 
@@ -277,7 +369,7 @@ describe('the real projects', () => {
         list.filter(
           (app) =>
             canSeeModule(signIn, app.app) &&
-            (app.pages.length === 0 || visiblePages(signIn, app.pages).length > 0),
+            (app.pages.length === 0 || visiblePages(signIn, app.pages, app.app).length > 0),
         ),
       )
     }

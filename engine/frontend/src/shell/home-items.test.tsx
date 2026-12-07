@@ -5,9 +5,12 @@
  * - someone who can open Today gets an item among the top 3, from Today's own answer, with no
  *   request for the items on their own;
  * - someone who can't (no Call logs or Meetings tick) gets their items from `GET /today/items`,
- *   with the same rows, and never asks Today;
+ *   with the same rows, and never asks Today. They get every item, 10 at most, and never a
+ *   count of "more": this card is the only place they have for them (PLAN-V35 T1-5);
+ * - someone who can open Today keeps the top 3, with "See all in Today" as the way to the rest;
  * - with no item, their Home is what it was: no "Needs you today", and no box;
  * - the card comes after Home's other cards, so its coming moves none of them;
+ * - who gets the card is one answer on a laptop and on a phone, whichever projects they see;
  * - and Home asks for the right one ahead, while its code downloads.
  *
  * Made-up names only: the project "sample", Jo Sample, Sample Logistics Pty Ltd.
@@ -24,7 +27,9 @@ import { routes } from '@/router'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
+import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import HomePage from './home'
+import { openTodayFor } from './home-data'
 import { prefetchPage } from './prefetch'
 
 const TODAY = '/api/v1/companies/assistant/today'
@@ -35,6 +40,8 @@ const REP = signedInAs('staff', ['companies.call_logs'])
 /** Can't open Today: the Lead Finder's Results only, like an approver with no BD ticks. */
 const NO_TODAY = signedInAs('staff', ['lead_finder.results'])
 const VIEWER_NO_TODAY = signedInAs('viewer', ['lead_finder.results'])
+/** Sees Reporting alone: a project that isn't among the phone's quick actions (`PHONE_ORDER`). */
+const REPORTING_ONLY = signedInAs('staff', ['dashboards.bd'])
 
 function Where() {
   const location = useLocation()
@@ -94,6 +101,41 @@ function fiveItems(): TodayItem[] {
     waitingItem({ id: 'sample:old', title: 'Old variations', count: 2, link: '/sample/jobs' }),
   ]
 }
+
+/** Five more for Next up, so with `fiveWaiting` it is the most the server sends: 5 a place. */
+function fiveNextUp(): TodayItem[] {
+  return [
+    item({ due_at: '2026-11-18T21:30:00Z' }),
+    item({ id: 'sample:report', title: 'Send the weekly report', line: null, link: '/sample/a' }),
+    item({ id: 'sample:handover', title: 'Finish the handover', line: null, link: '/sample/b' }),
+    item({ id: 'sample:quote', title: 'Check the quote', line: null, link: '/sample/c' }),
+    item({ id: 'sample:photos', title: 'Add the site photos', line: null, link: '/sample/d' }),
+  ]
+}
+
+function fiveWaiting(): TodayItem[] {
+  return [
+    waitingItem(),
+    waitingItem({ id: 'sample:w2', title: 'Card statement to code', count: null }),
+    waitingItem({ id: 'sample:w3', title: 'Old variations', count: 2 }),
+    waitingItem({ id: 'sample:w4', title: 'Jobs with no manager', count: 3 }),
+    waitingItem({ id: 'sample:w5', title: 'Timesheets to sign', count: null }),
+  ]
+}
+
+/** The ten titles, as each row starts, in the server's order. */
+const TEN_TITLES = [
+  'Fix the claim sent back',
+  'Send the weekly report',
+  'Finish the handover',
+  'Check the quote',
+  'Add the site photos',
+  '4 Claims to approve',
+  'Card statement to code',
+  '2 Old variations',
+  '3 Jobs with no manager',
+  'Timesheets to sign',
+]
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: TEST_NOW })
@@ -162,6 +204,37 @@ describe('Home, for someone who can open Today', () => {
     expect(within(sheet).getByRole('link', { name: 'See all in Today' })).toBeInTheDocument()
     expect(asked(calls, ITEMS)).toBe(0)
   })
+
+  it('keeps the top 3 on a laptop, with "See all in Today" as the way to the rest', async () => {
+    asLaptop()
+    stubBackend({ today: today({ items: [...fiveNextUp(), ...fiveWaiting()] }) })
+    renderHome(REP)
+    const rows = await within(needsYou()).findAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    // No count of what is left: the link to Today is the way to it.
+    expect(needsYou()).not.toHaveTextContent(/\bmore\b/)
+    expect(within(needsYou()).getByRole('link', { name: 'See all in Today' })).toHaveAttribute(
+      'href',
+      '/assistant',
+    )
+  })
+
+  it('keeps the top 3 in the phone sheet, with "See all in Today" under them', async () => {
+    asPhone()
+    stubBackend({ today: today({ items: [...fiveNextUp(), ...fiveWaiting()] }) })
+    const { user } = renderHome(REP)
+    // Today's own things count too, so the number is more than the 5 items.
+    await user.click(
+      await within(needsYou()).findByRole('button', { name: /things need you today$/ }),
+    )
+    const sheet = await screen.findByRole('dialog', { name: 'Needs you today' })
+    expect(within(sheet).getAllByRole('listitem')).toHaveLength(3)
+    expect(sheet).not.toHaveTextContent(/\bmore\b/)
+    expect(within(sheet).getByRole('link', { name: 'See all in Today' })).toHaveAttribute(
+      'href',
+      '/assistant',
+    )
+  })
 })
 
 describe("Home, for someone who can't open Today", () => {
@@ -175,19 +248,21 @@ describe("Home, for someone who can't open Today", () => {
     const rows = await within(
       await screen.findByRole('region', { name: 'Needs you today' }),
     ).findAllByRole('listitem')
-    // The first 3, in the server's order: Next up's, then what waits.
+    // Every one, in the server's order: Next up's, then what waits.
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining('Fix the claim sent back'),
       expect.stringContaining('Send the weekly report'),
       expect.stringContaining('4 Claims to approve'),
+      expect.stringContaining('Card statement to code'),
+      expect.stringContaining('2 Old variations'),
     ])
     const [sentBack, , claims] = rows as [HTMLElement, HTMLElement, HTMLElement]
     expect(sentBack).toHaveTextContent('Add the receipt for the taxi')
     expect(within(sentBack).getByText('Overdue, due today, 8:30 am')).toHaveClass('text-review-ink')
     expect(within(claims).getByRole('link')).toHaveAttribute('href', '/sample/approve')
     expect(claims).toHaveTextContent('The oldest has waited 8 days')
-    // The rest are counted, and there is no way into Today, which they can't open.
-    expect(needsYou()).toHaveTextContent('And 2 more.')
+    // Nothing is left behind a count, and there is no way into Today, which they can't open.
+    expect(needsYou()).not.toHaveTextContent(/\bmore\b/)
     expect(screen.queryByRole('link', { name: 'See all in Today' })).toBeNull()
     expect(asked(calls, ITEMS)).toBe(1)
     expect(asked(calls, TODAY)).toBe(0)
@@ -204,7 +279,43 @@ describe("Home, for someone who can't open Today", () => {
     expect(leadFinder.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const grid = leadFinder.closest('.grid')
     expect(grid?.lastElementChild?.contains(card)).toBe(true)
-    expect(needsYou()).not.toHaveTextContent('more.')
+    // On a row of its own (the first column of the next free row), so the Lead Finder's card
+    // beside it never grows to its height.
+    expect(grid?.lastElementChild).toHaveClass('lg:col-start-1')
+    expect(needsYou()).not.toHaveTextContent(/\bmore\b/)
+  })
+
+  it('shows all 10 on a laptop when the server sends the most it can: 5 a place', async () => {
+    asLaptop()
+    stubBackend({ items: [...fiveNextUp(), ...fiveWaiting()] })
+    renderHome(NO_TODAY)
+    const rows = await within(
+      await screen.findByRole('region', { name: 'Needs you today' }),
+    ).findAllByRole('listitem')
+    expect(rows).toHaveLength(10)
+    rows.forEach((row, index) => {
+      expect(row).toHaveTextContent(TEN_TITLES[index] ?? 'no such row')
+    })
+    expect(needsYou()).not.toHaveTextContent(/\bmore\b/)
+    expect(document.querySelector('a[href="/assistant"]')).toBeNull()
+  })
+
+  it('lists all 10 in the phone sheet, each with its one button', async () => {
+    asPhone()
+    stubBackend({ items: [...fiveNextUp(), ...fiveWaiting()] })
+    const { user } = renderHome(NO_TODAY)
+    const card = await screen.findByRole('region', { name: 'Needs you today' })
+    // 5 + (4 + 1 + 2 + 3 + 1) things.
+    await user.click(within(card).getByRole('button', { name: '16 things need you today' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Needs you today' })
+    const items = within(sheet).getAllByRole('listitem')
+    expect(items).toHaveLength(10)
+    items.forEach((row, index) => {
+      expect(row).toHaveTextContent(TEN_TITLES[index] ?? 'no such row')
+      expect(within(row).getAllByRole('link')).toHaveLength(1)
+    })
+    expect(sheet).not.toHaveTextContent(/\bmore\b/)
+    expect(within(sheet).queryByRole('link', { name: 'See all in Today' })).toBeNull()
   })
 
   it.each([
@@ -260,7 +371,7 @@ describe("Home, for someone who can't open Today", () => {
     await user.click(number)
     const sheet = await screen.findByRole('dialog', { name: 'Needs you today' })
     const items = within(sheet).getAllByRole('listitem')
-    expect(items).toHaveLength(3)
+    expect(items).toHaveLength(5)
     expect(within(items[0]).getByRole('link', { name: 'Open' })).toHaveAttribute(
       'href',
       '/sample/claims/7f3a',
@@ -269,7 +380,7 @@ describe("Home, for someone who can't open Today", () => {
       'href',
       '/sample/approve',
     )
-    expect(within(sheet).getByText('And 2 more.')).toBeInTheDocument()
+    expect(sheet).not.toHaveTextContent(/\bmore\b/)
     expect(within(sheet).queryByRole('link', { name: 'See all in Today' })).toBeNull()
     expect(asked(calls, TODAY)).toBe(0)
     await user.click(within(items[2]).getByRole('link', { name: 'Approve' }))
@@ -291,6 +402,64 @@ describe("Home, for someone who can't open Today", () => {
   })
 })
 
+describe('who gets the card', () => {
+  /** Four items, as an approver with one report might have. */
+  const fourItems = (): TodayItem[] => fiveItems().slice(0, 4)
+
+  it('is one answer for every screen: it goes by all the projects', () => {
+    const names = (signIn: SignIn | undefined): string[] =>
+      openTodayFor(signIn).map((app) => app.id)
+    // Reporting isn't in the phone's order, and its tick alone is still "sees a project".
+    expect(PHONE_ORDER.some((app) => app.app === 'dashboards')).toBe(false)
+    expect(HOME_ORDER.some((app) => app.app === 'dashboards')).toBe(true)
+    // Home's order has every project, and the phone's doesn't.
+    const ids = (list: readonly { id: string }[]): string[] => list.map((app) => app.id).sort()
+    expect(ids(HOME_ORDER)).toEqual(ids(MODULES))
+    expect(ids(PHONE_ORDER)).not.toEqual(ids(MODULES))
+    for (const who of [REPORTING_ONLY, NO_TODAY, VIEWER_NO_TODAY]) {
+      expect(names(who)).toEqual(['assistant'])
+    }
+    // Sees Today, sees no project, not known yet, or sign-in off: no card.
+    expect(names(REP)).toEqual([])
+    expect(names(signedInAs('staff', []))).toEqual([])
+    expect(names(undefined)).toEqual([])
+    expect(names({ state: 'off' })).toEqual([])
+    expect(names({ state: 'signed_out', reason: null, detail: null })).toEqual([])
+  })
+
+  it('shows a Staff person with one report their 4 items on a laptop', async () => {
+    asLaptop()
+    const calls = stubBackend({ items: fourItems() })
+    renderHome(REPORTING_ONLY)
+    const rows = await within(
+      await screen.findByRole('region', { name: 'Needs you today' }),
+    ).findAllByRole('listitem')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toHaveTextContent('Fix the claim sent back')
+    // Under Reporting's card, on a row of its own: Reporting's card doesn't grow when it comes.
+    const place = screen
+      .getByRole('region', { name: 'Reporting' })
+      .closest('.grid')?.lastElementChild
+    expect(place?.contains(needsYou())).toBe(true)
+    expect(place).toHaveClass('lg:col-start-1')
+    expect(asked(calls, ITEMS)).toBe(1)
+    expect(asked(calls, TODAY)).toBe(0)
+  })
+
+  it('shows the same person the same 4 items on a phone', async () => {
+    asPhone()
+    const calls = stubBackend({ items: fourItems() })
+    const { user } = renderHome(REPORTING_ONLY)
+    const card = await screen.findByRole('region', { name: 'Needs you today' })
+    // 1 + 1 + 4 + 1 things.
+    await user.click(within(card).getByRole('button', { name: '7 things need you today' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Needs you today' })
+    expect(within(sheet).getAllByRole('listitem')[0]).toHaveTextContent('Fix the claim sent back')
+    expect(asked(calls, ITEMS)).toBe(1)
+    expect(asked(calls, TODAY)).toBe(0)
+  })
+})
+
 describe("Home's reads, started while its code downloads", () => {
   function homeAsksFor(me: SignIn): Call[] {
     const calls = stubBackend({ today: today(), items: [] })
@@ -300,8 +469,11 @@ describe("Home's reads, started while its code downloads", () => {
     return calls
   }
 
-  it("asks for the items alone for someone who can't open Today", async () => {
-    const calls = homeAsksFor(NO_TODAY)
+  it.each([
+    ['the Lead Finder', NO_TODAY],
+    ['Reporting alone', REPORTING_ONLY],
+  ])("asks for the items alone for someone who can't open Today, with %s", async (_, me) => {
+    const calls = homeAsksFor(me)
     await waitFor(() => {
       expect(asked(calls, ITEMS)).toBe(1)
     })

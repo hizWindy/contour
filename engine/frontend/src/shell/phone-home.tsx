@@ -237,7 +237,7 @@ export function PhoneHome({ modules }: { modules: readonly AppModule[] }) {
   ]
   // "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): last, and no place taken
   // until it has an item, so its coming moves nothing. It brings its own fade.
-  const open = openTodayFor(me, PHONE_ORDER).flatMap(({ id, phoneTodayOpen: Open }) =>
+  const open = openTodayFor(me).flatMap(({ id, phoneTodayOpen: Open }) =>
     Open ? [{ key: `today-open-${id}`, node: <Open /> }] : [],
   )
   return (

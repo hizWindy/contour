@@ -307,11 +307,6 @@ export function itemDueWords(day: string | null, time: string, late: boolean): s
   return late ? `Overdue, due ${when}` : `Due ${when}`
 }
 
-/** Home's "Needs you today" for someone who can't open Today: the items after the first 3. */
-export function moreItemsWords(count: number): string {
-  return `And ${formatNumber(count)} more.`
-}
-
 /** Next up's Not now (choice 22): the toast, with Undo (TBC). */
 export function putOffWords(title: string): string {
   return `Moved to the end of today's list: ${title}`

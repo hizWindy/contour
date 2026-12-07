@@ -15,10 +15,12 @@ import {
   itemDueSoon,
   itemHref,
   itemsAsNextUp,
+  itemsLeftOver,
   needsYouCount,
   nextUpList,
   nextUpOf,
   nothingToday,
+  onTileOf,
   quietWordsOf,
   rowsOf,
   seesWaiting,
@@ -128,22 +130,31 @@ describe("a project's items in Next up's list", () => {
   })
 
   it('leaves an item that waits on me out of the list: it is a row of Waiting on you', () => {
-    const day = busy({ items: [item(), waitingItem()] })
-    expect(ids(nextUpList(day, OPTIONS))).not.toContain('item:sample:claims_to_approve')
-    expect(waitingRows(day).map((row) => row.id)).toEqual([
+    // The item for Next up leads here (late), so the tile shows it.
+    const day = busy({ items: [item({ due_at: '2026-11-18T21:00:00Z' }), waitingItem()] })
+    const list = nextUpList(day, OPTIONS)
+    expect(ids(list)).not.toContain('item:sample:claims_to_approve')
+    const { next, then } = nextUpOf(list)
+    expect(waitingRows(day, onTileOf(next, then)).map((row) => row.id)).toEqual([
       'calls:to_confirm',
       'count:deal_steps',
       'item:sample:claims_to_approve',
     ])
     // J and K reach it, after the tile's own numbers.
-    const rows = rowsOf(day, { next: null, tomorrowOpen: false }).map((row) => row.id)
+    const rows = rowsOf(day, { next, then, tomorrowOpen: false }).map((row) => row.id)
     expect(rows.indexOf('item:sample:claims_to_approve')).toBe(rows.indexOf('count:deal_steps') + 1)
   })
 
   it('shows Waiting on you for an item, even to someone who sees none of its parts', () => {
     expect(seesWaiting(today({ parts: ['tasks'] }))).toBe(false)
-    expect(seesWaiting(today({ parts: ['tasks'], items: [item()] }))).toBe(false)
     expect(seesWaiting(today({ parts: ['tasks'], items: [waitingItem()] }))).toBe(true)
+    // An item for Next up that its tile shows needs no row there.
+    const day = today({ parts: ['tasks'], tasks: [], items: [item()] })
+    const { next, then } = nextUpOf(nextUpList(day, { now: TEST_NOW }))
+    expect(seesWaiting(day, onTileOf(next, then))).toBe(false)
+    // Not told what the tile shows, it takes none as shown: twice is better than not at all.
+    expect(seesWaiting(day)).toBe(true)
+    expect(waitingRows(day).map((row) => row.id)).toEqual(['item:sample:claim_sent_back:7f3a'])
   })
 
   it('can lead Next up, with "Then:" after it', () => {
@@ -193,6 +204,143 @@ describe("a project's items in Next up's list", () => {
     expect(nothingToday({ ...clear, items: [waitingItem()] })).toBe(false)
     // Only something waiting: Next up is empty, and says so for now, not for the day.
     expect(quietWordsOf({ ...clear, items: [waitingItem()] })).toBe('Nothing needs you right now.')
+  })
+})
+
+describe('an item for Next up that its tile has no room for', () => {
+  /** Where each item of the day shows: on Next up's tile, or as a row of Waiting on you. */
+  function placesOf(day: Today, notNow: readonly string[] = []) {
+    const { next, then } = nextUpOf(nextUpList(day, { now: TEST_NOW, notNow }))
+    const onTile = onTileOf(next, then)
+    return {
+      tile: ids(onTile),
+      waiting: waitingRows(day, onTile).map((row) => row.id),
+      rows: rowsOf(day, { next, then, tomorrowOpen: false }),
+      shows: seesWaiting(day, onTile),
+    }
+  }
+
+  /** Every item the server sent is on the tile or in Waiting on you, once. */
+  function expectEachOnce(day: Today, notNow: readonly string[] = []) {
+    const { tile, waiting } = placesOf(day, notNow)
+    const shown = [...tile, ...waiting].filter((id) => id.startsWith('item:'))
+    const sent = (day.items ?? []).map((one) => `item:${one.id}`)
+    expect([...shown].sort()).toEqual([...sent].sort())
+  }
+
+  const HANDOVER = item({
+    id: 'sample:handover',
+    kind: 'handover',
+    title: 'Finish the handover',
+    line: null,
+    link: '/sample/handover',
+    // 1:00 pm: in 4 hours, so not as urgent as a meeting that starts soon.
+    due_at: '2026-11-19T13:00:00+11:00',
+  })
+
+  /** PLAN-V35 T1-5's day: 1 overdue task, a meeting at 10:00 and a task due today. */
+  function fullTile(change: Partial<Today> = {}): Today {
+    return today({
+      parts: ['tasks', 'meetings'],
+      tasks: [
+        task({ id: 't1' }),
+        task({ id: 't2', subject: 'Email the floor plan', group: 'today', overdue: false }),
+      ],
+      meetings: [meeting()],
+      deal_steps: [],
+      calls: { to_confirm: 0, needs_look: 0 },
+      items: [item(), HANDOVER],
+      ...change,
+    })
+  }
+
+  it('is a row of Waiting on you: behind an overdue task, a meeting at 10:00 and a task due today', () => {
+    const day = fullTile()
+    // Both items are in the list, after the three things the tile shows.
+    expect(ids(nextUpList(day, { now: TEST_NOW }))).toEqual([
+      'task:t1',
+      'meeting:m1',
+      'task:t2',
+      'item:sample:claim_sent_back:7f3a',
+      'item:sample:handover',
+    ])
+    const { tile, waiting, rows, shows } = placesOf(day)
+    expect(tile).toEqual(['task:t1', 'meeting:m1', 'task:t2'])
+    // So both are rows of Waiting on you, in the server's order, and its tile shows for them,
+    // though this person sees none of its own parts.
+    expect(waiting).toEqual(['item:sample:claim_sent_back:7f3a', 'item:sample:handover'])
+    expect(shows).toBe(true)
+    // J and K reach each, once.
+    for (const id of waiting) {
+      expect(rows.filter((row) => row.id === id)).toHaveLength(1)
+    }
+    expectEachOnce(day)
+  })
+
+  it('comes off Waiting on you as it comes up: once the overdue task is done, the first is in Then', () => {
+    const day = fullTile({
+      tasks: [task({ id: 't2', subject: 'Email the floor plan', group: 'today', overdue: false })],
+    })
+    const { tile, waiting } = placesOf(day)
+    expect(tile).toEqual(['meeting:m1', 'task:t2', 'item:sample:claim_sent_back:7f3a'])
+    expect(waiting).toEqual(['item:sample:handover'])
+    expectEachOnce(day)
+  })
+
+  /** The most the server sends: 5 for Next up, then 5 that wait. */
+  function tenItems() {
+    const todo = ['a', 'b', 'c', 'd', 'e'].map((letter) =>
+      item({ id: `sample:todo-${letter}`, title: `To do ${letter}`, link: `/sample/${letter}` }),
+    )
+    const waits = ['v', 'w', 'x', 'y', 'z'].map((letter) =>
+      waitingItem({ id: `sample:wait-${letter}`, title: `Waits ${letter}` }),
+    )
+    return [...todo, ...waits]
+  }
+  const TODO = ['a', 'b', 'c', 'd', 'e'].map((letter) => `item:sample:todo-${letter}`)
+  const WAITS = ['v', 'w', 'x', 'y', 'z'].map((letter) => `item:sample:wait-${letter}`)
+
+  it('shows all of 5 for Next up and 5 that wait, each once, in the server’s order', () => {
+    // Nothing else today: the tile takes the first 3, and the other 2 lead Waiting on you.
+    const quiet = today({ parts: [], items: tenItems() })
+    const alone = placesOf(quiet)
+    expect(alone.tile).toEqual(TODO.slice(0, 3))
+    expect(alone.waiting).toEqual([...TODO.slice(3), ...WAITS])
+    expectEachOnce(quiet)
+
+    // A full day: the tile has no room for any, so all 10 are rows, after its own numbers.
+    const full = busy({ items: tenItems() })
+    const crowded = placesOf(full)
+    expect(crowded.tile).toEqual(['task:t1', 'meeting:m1', 'step:501'])
+    expect(crowded.waiting).toEqual(['calls:to_confirm', 'count:deal_steps', ...TODO, ...WAITS])
+    expectEachOnce(full)
+    expect(new Set(crowded.rows.map((row) => row.id)).size).toBe(crowded.rows.length)
+  })
+
+  it('keeps an item put off with Not now on the page: it is a row until it comes up again', () => {
+    const quiet = today({ parts: [], items: tenItems() })
+    const [first = ''] = TODO
+    const { tile, waiting } = placesOf(quiet, [first])
+    expect(tile).toEqual(TODO.slice(1, 4))
+    // In the server's order, not the order it was put off in.
+    expect(waiting).toEqual([first, ...TODO.slice(4), ...WAITS])
+    expectEachOnce(quiet, [first])
+    expectEachOnce(fullTile(), ['item:sample:claim_sent_back:7f3a'])
+  })
+
+  it('is told by what the tile shows: only items, by their own ids', () => {
+    const day = fullTile()
+    const all = itemsAsNextUp(day.items ?? [])
+    expect(itemsLeftOver(day, all)).toEqual([])
+    expect(itemsLeftOver(day, all.slice(0, 1)).map((one) => one.id)).toEqual(['sample:handover'])
+    expect(itemsLeftOver(day, []).map((one) => one.id)).toEqual([
+      'sample:claim_sent_back:7f3a',
+      'sample:handover',
+    ])
+    // A waiting item is never left over: it has its own row already.
+    expect(itemsLeftOver(today({ items: [waitingItem()] }), [])).toEqual([])
+    expect(itemsLeftOver(today(), [])).toEqual([])
+    expect(onTileOf(null, all)).toEqual([])
   })
 })
 

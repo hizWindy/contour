@@ -75,7 +75,7 @@ function ProjectGroups({ go, run }: CommandsProps) {
     const Commands = app.commands
     return (
       <CommandGroup key={app.id} heading={app.name}>
-        {visiblePages(me, app.pages).map((item) => (
+        {visiblePages(me, app.pages, app.app).map((item) => (
           <PageItem key={item.to} item={item} onSelect={go} />
         ))}
         {Commands ? (

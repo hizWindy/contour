@@ -85,7 +85,7 @@ export const routes: RouteObject[] = [
               app.prefetchSummary?.(client)
             }
             // "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): their items.
-            for (const app of openTodayFor(me, MODULES)) {
+            for (const app of openTodayFor(me)) {
               app.prefetchTodayOpen?.(client)
             }
             if (isPlatformAdmin(me)) {

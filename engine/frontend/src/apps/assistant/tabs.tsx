@@ -26,10 +26,16 @@ function bare(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path
 }
 
-export function AssistantTabs({ pages }: { pages: readonly NavItem[] }) {
+/** The pages, and the backend's name of their project (`AppModule.app`), for an open page's rule. */
+interface TabsProps {
+  pages: readonly NavItem[]
+  app: string | undefined
+}
+
+export function AssistantTabs({ pages, app }: TabsProps) {
   const phone = useMediaQuery(PHONE)
   const { pathname } = useLocation()
-  const shown = useVisiblePages(pages)
+  const shown = useVisiblePages(pages, app)
   const here = bare(pathname)
   if (!phone || shown.length < 2 || !shown.some((page) => page.to === here)) return null
   return (
@@ -64,10 +70,10 @@ export function AssistantTabs({ pages }: { pages: readonly NavItem[] }) {
 }
 
 /** The Assistant's pages, with the tabs over them on a phone. */
-export function AssistantPages({ pages }: { pages: readonly NavItem[] }) {
+export function AssistantPages({ pages, app }: TabsProps) {
   return (
     <>
-      <AssistantTabs pages={pages} />
+      <AssistantTabs pages={pages} app={app} />
       <Outlet />
     </>
   )

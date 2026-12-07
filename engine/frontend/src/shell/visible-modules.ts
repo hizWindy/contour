@@ -3,9 +3,11 @@
  * admin or Admin, or anyone where sign-in is off, gets all project ticks; only the Platform
  * admin sees Platform-admin-only pages (`Test set`, `Admin`). Anyone else sees a project and its
  * pages only when their ticks allow them, or when the project has a page that is open to anyone
- * signed in (`NavItem.open`, PLAN-V35 choice 4): then the project shows with that page, and with
- * the others only for their ticks. The backend refuses the routes either way: this keeps the menu,
- * Home and Ctrl+K from offering what would answer 403.
+ * signed in (`NavItem.open`, PLAN-V35 choice 4) and sign-in's `open_apps` names the project: then
+ * the project shows with that page, and with the others only for their ticks. A project the
+ * backend doesn't run is never named there, so its open page never shows. The backend refuses the
+ * routes either way: this keeps the menu, Home and Ctrl+K from offering what would answer 403 or
+ * 404. With sign-in off there is no such list, and every project and page shows.
  *
  * While nobody knows who this is (still asking, or the question failed), it offers none
  * (PLAN-V15 T2-5).
@@ -33,7 +35,7 @@ export function visibleModules(
   return modules.filter(
     (module) =>
       canSeeModule(signIn, module.app, hasOpenPage(module.pages)) &&
-      (module.pages.length === 0 || visiblePages(signIn, module.pages).length > 0),
+      (module.pages.length === 0 || visiblePages(signIn, module.pages, module.app).length > 0),
   )
 }
 

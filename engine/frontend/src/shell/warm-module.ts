@@ -59,7 +59,7 @@ function warmPages(
 ): () => void {
   let stopped = false
   const idle = quietly()
-  const pages = visiblePages(signIn, module.pages)
+  const pages = visiblePages(signIn, module.pages, module.app)
   const here = (): string => router.state.location.pathname
   const inModule = (): boolean => pages.some((page) => isHere(here(), page))
 
@@ -130,7 +130,7 @@ export function warmModulePages(
         const here = router.state.location.pathname
         const allowed = visibleModules(signIn, modules).filter((module) => module.warm === true)
         const module = allowed.find((candidate) =>
-          visiblePages(signIn, candidate.pages).some((page) => isHere(here, page)),
+          visiblePages(signIn, candidate.pages, candidate.app).some((page) => isHere(here, page)),
         )
         if (module) {
           if (warmed?.id === module.id && Date.now() - warmed.at < WARM_FOR_MS) return
@@ -142,7 +142,7 @@ export function warmModulePages(
           stopCode = warmCode(
             router,
             allowed.flatMap((candidate) =>
-              visiblePages(signIn, candidate.pages).map((page) => page.to),
+              visiblePages(signIn, candidate.pages, candidate.app).map((page) => page.to),
             ),
           )
         }

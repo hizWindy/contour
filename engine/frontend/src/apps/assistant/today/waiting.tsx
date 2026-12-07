@@ -7,18 +7,31 @@
  *   row after them: its number (when it stands for more than one) and its title, its line under
  *   them, and one quiet button with its own word, else Open, to its own page. A link that isn't
  *   a page of this app draws no button.
+ * - **An item for Next up that its tile has no room for** (PLAN-V35 T1-5) is a row here too, before
+ *   the ones that wait, in the server's order: the tile shows 3 things, and such an item has no
+ *   other tile. So every item the server sends is on Today. An item with a due time says it under
+ *   its line ("Due today, 2:00 pm"); once it is late, in Ochre with its clock, as a task does.
  * - **No colour:** a call that needs a look keeps its triangle and its words (choice 28 keeps
  *   colour for what is overdue or Off track).
  * - **Nothing waiting:** one quiet line, "Nothing waiting on you." (choice 27).
  */
-import { ClipboardCheck, FileText, Route, TriangleAlert, type LucideIcon } from 'lucide-react'
+import {
+  ClipboardCheck,
+  Clock,
+  FileText,
+  Route,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
 import { useId } from 'react'
 import { Link } from 'react-router'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { formatNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { ITEM_ICON, ITEM_ICONS } from '../needs-you-lines'
+import { itemDue } from './context'
 import { ActButton, RowShell, type RowBase } from './row-shell'
-import type { TodayRow } from './rows'
+import { itemLate, type TodayRow } from './rows'
 import { Tile, TileLine } from './tile'
 import {
   callsNeedLookTail,
@@ -86,14 +99,22 @@ function WaitingLine({ row, ...base }: RowBase & { row: TodayRow }) {
 }
 
 /**
- * Another project's item: its number and title as the other rows say theirs, its line under them,
- * and its one button. The words aren't a link: the button is the one thing to press.
+ * Another project's item: its number and title as the other rows say theirs, its line and when it
+ * is due under them, and its one button. The words aren't a link: the button is the one thing to
+ * press.
  */
-function ItemLine({ row, ...base }: RowBase & { row: Extract<TodayRow, { kind: 'item' }> }) {
+function ItemLine({
+  row,
+  day,
+  now,
+  ...base
+}: RowBase & { row: Extract<TodayRow, { kind: 'item' }>; day: string; now: Date }) {
   const titleId = useId()
   const { item } = row
   const Icon = ITEM_ICONS[item.kind] ?? ITEM_ICON
   const said = item.line?.trim()
+  const due = itemDue(item, day, now)
+  const late = itemLate(item, now)
   const count = item.count !== null && item.count > 1 ? item.count : null
   return (
     <RowShell
@@ -120,6 +141,18 @@ function ItemLine({ row, ...base }: RowBase & { row: Extract<TodayRow, { kind: '
           {said ? (
             <span className="pl-7 text-caption break-words text-muted-foreground">{said}</span>
           ) : null}
+          {due ? (
+            <span
+              data-slot="item-due"
+              className={cn(
+                'inline-flex items-center gap-1 pl-7 text-caption text-muted-foreground',
+                late && 'text-review-ink',
+              )}
+            >
+              {late ? <Clock aria-hidden="true" className="size-3.5 shrink-0" /> : null}
+              {due}
+            </span>
+          ) : null}
         </div>
       }
     />
@@ -129,10 +162,13 @@ function ItemLine({ row, ...base }: RowBase & { row: Extract<TodayRow, { kind: '
 export interface WaitingTileProps {
   rows: readonly TodayRow[]
   rowProps: (row: TodayRow) => RowBase
+  /** Today in Melbourne ("2026-11-19") and the time now, for when an item is due. */
+  day: string
+  now: Date
   className?: string
 }
 
-export function WaitingTile({ rows, rowProps, className }: WaitingTileProps) {
+export function WaitingTile({ rows, rowProps, day, now, className }: WaitingTileProps) {
   return (
     <Tile name="waiting" title={WAITING_ON_YOU} className={className}>
       {rows.length === 0 ? (
@@ -142,7 +178,7 @@ export function WaitingTile({ rows, rowProps, className }: WaitingTileProps) {
           {rows.map((row) => (
             <li key={row.id}>
               {row.kind === 'item' ? (
-                <ItemLine {...rowProps(row)} row={row} />
+                <ItemLine {...rowProps(row)} row={row} day={day} now={now} />
               ) : (
                 <WaitingLine {...rowProps(row)} row={row} />
               )}

@@ -53,7 +53,7 @@ export function menuList(
   const below = single.filter((app) => app.aboveHome !== true).flatMap(row)
   const groups = modules
     .filter((app) => app.pages.length !== 1)
-    .map((app) => ({ app, pages: visiblePages(signIn, app.pages) }))
+    .map((app) => ({ app, pages: visiblePages(signIn, app.pages, app.app) }))
     .filter((group) => group.pages.length > 0)
   return {
     rows: [...above, { item: HOME, app: null }, ...below],
