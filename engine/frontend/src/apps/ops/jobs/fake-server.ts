@@ -163,7 +163,9 @@ function settle(job: Job): Job {
   const approved = job.variations
     .filter((one) => one.status === 'approved')
     .reduce((sum, one) => sum + one.amount_cents, 0)
-  const against = job.budget_cents === null ? null : job.budget_cents + approved
+  // A budget of A$0 is no budget, as an empty one: nothing to hold the spend against.
+  const against =
+    job.budget_cents === null || job.budget_cents <= 0 ? null : job.budget_cents + approved
   const done = job.stage === 'done'
   const day = job.handed_over_on ?? job.expected_handover ?? job.agreed_handover
   const late = !done && day !== null && day < TODAY
@@ -416,6 +418,11 @@ async function respond(server: OpsServer, request: Request): Promise<Response> {
         "We can't find that company. Pick it from the list again, or type the name.",
       )
     }
+    const addedDone = sent.stage === 'done'
+    const handover =
+      (sent.expected_handover as string | null | undefined) ??
+      (sent.agreed_handover as string | null | undefined) ??
+      null
     const added = settle({
       ...JOBS[0],
       id: newId('70000000'),
@@ -430,10 +437,12 @@ async function respond(server: OpsServer, request: Request): Promise<Response> {
       start_on: (sent.start_on as string | null | undefined) ?? null,
       agreed_handover: (sent.agreed_handover as string | null | undefined) ?? null,
       expected_handover: (sent.expected_handover as string | null | undefined) ?? null,
-      handed_over_on: null,
+      // Added as Done: all the work done, handed over on its handover date (never after
+      // today), or today with no date, as a move to Done makes a job.
+      handed_over_on: addedDone ? (handover !== null && handover < TODAY ? handover : TODAY) : null,
       budget_cents: (sent.budget_cents as number | null | undefined) ?? null,
       spent_cents: Number(sent.spent_cents ?? 0),
-      percent_done: Number(sent.percent_done ?? 0),
+      percent_done: addedDone ? 100 : Number(sent.percent_done ?? 0),
       note: typeof sent.note === 'string' ? sent.note : '',
       variations: [],
       history: [],

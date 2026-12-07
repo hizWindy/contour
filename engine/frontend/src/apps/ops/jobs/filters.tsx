@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useDebounced } from '@/hooks/useDebounced'
+import { cn } from '@/lib/utils'
 import {
   cleared,
   hasExtras,
@@ -102,6 +103,12 @@ function SearchBox({ value, onSettle }: { value: string; onSettle: (value: strin
 
 type OpenChoice = keyof typeof OPEN_WORDS
 type Flag = 'late' | 'on_time' | 'over_budget' | 'variations'
+
+/**
+ * A small pick list is 40px tall on a touch screen by itself. Here it is a filter a finger taps,
+ * so it is 44px, as the search field and the buttons beside it are (DESIGN.md, "Touch").
+ */
+const TAP_HEIGHT = 'touch:data-[size=sm]:h-11'
 
 const ANY = 'any'
 const NOBODY = 'nobody'
@@ -225,7 +232,11 @@ export function JobFilters({ state, onChange, stages, managers, admin }: JobFilt
             })
           }}
         >
-          <SelectTrigger size="sm" aria-label={MANAGER_FILTER} className="max-w-64 max-sm:w-full">
+          <SelectTrigger
+            size="sm"
+            aria-label={MANAGER_FILTER}
+            className={cn('max-w-64 max-sm:w-full', TAP_HEIGHT)}
+          >
             <SelectValue>{managerName}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -250,7 +261,11 @@ export function JobFilters({ state, onChange, stages, managers, admin }: JobFilt
             if (sort) onChange({ ...state, sort, page: 0 })
           }}
         >
-          <SelectTrigger size="sm" aria-label={ORDER_LABEL} className="max-sm:w-full">
+          <SelectTrigger
+            size="sm"
+            aria-label={ORDER_LABEL}
+            className={cn('max-sm:w-full', TAP_HEIGHT)}
+          >
             <SelectValue>{SORT_WORDS[state.sort]}</SelectValue>
           </SelectTrigger>
           <SelectContent>

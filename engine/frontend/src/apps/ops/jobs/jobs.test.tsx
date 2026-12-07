@@ -9,6 +9,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/api/client'
 import { jobCsvForm } from '@/api/hooks/ops'
 import { queryKeys } from '@/api/query'
 import { renderWithProviders } from '@/test/render'
@@ -256,6 +257,18 @@ describe('filters in the address', () => {
     })
     // One request for the whole word, not one a key.
     expect(lists(server).filter((search) => search.has('q'))).toHaveLength(1)
+  })
+
+  it('makes the Project manager and Order filters 44px tall on a touch screen', async () => {
+    opsServer()
+    renderJobs()
+    await jobsList()
+    // 32px with a mouse; 44px where a finger taps, not the small pick list's own 40px.
+    for (const name of ['Project manager', 'Order']) {
+      const filter = screen.getByRole('combobox', { name })
+      expect(filter).toHaveClass('touch:data-[size=sm]:h-11')
+      expect(filter).not.toHaveClass('touch:data-[size=sm]:h-10')
+    }
   })
 
   it('names a filter that has no control, with a way out', async () => {
@@ -709,6 +722,70 @@ describe("a job's panel", () => {
     expect(within(dialog).getByText('credit')).toBeInTheDocument()
   })
 
+  it('keeps the focus in Variations after a decision, a save and Cancel', async () => {
+    opsServer()
+    const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    const rowOf = (words: string): HTMLElement => {
+      const row = within(dialog).getByText(words).closest('li')
+      expect(row).not.toBeNull()
+      return row as HTMLElement
+    }
+    // A decision takes the button that was pressed away: its row has the focus, not the page.
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Approved: Extra meeting room on level 4' }),
+    )
+    await within(dialog).findByRole('button', {
+      name: 'Back to waiting: Extra meeting room on level 4',
+    })
+    expect(rowOf('Extra meeting room on level 4')).toHaveFocus()
+
+    // A saved edit closes its form: the row again.
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit: Extra meeting room on level 4' }),
+    )
+    const edit = within(dialog).getByRole('form', { name: 'Edit the variation' })
+    const amount = within(edit).getByLabelText('Amount')
+    await user.clear(amount)
+    await user.type(amount, '15,000')
+    await user.click(within(edit).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('form', { name: 'Edit the variation' })).toBeNull()
+    })
+    expect(within(rowOf('Extra meeting room on level 4')).getByText('A$15,000')).toBeVisible()
+    expect(rowOf('Extra meeting room on level 4')).toHaveFocus()
+    // Cancel on an edit: the row. Cancel on a new one: "Add a variation", as no row is its own.
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit: Extra meeting room on level 4' }),
+    )
+    await user.click(
+      within(within(dialog).getByRole('form', { name: 'Edit the variation' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+    expect(rowOf('Extra meeting room on level 4')).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Add a variation' }))
+    await user.click(
+      within(within(dialog).getByRole('form', { name: 'Add a variation' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+    expect(within(dialog).getByRole('button', { name: 'Add a variation' })).toHaveFocus()
+
+    // A new variation: its own new row.
+    await user.click(within(dialog).getByRole('button', { name: 'Add a variation' }))
+    const add = within(dialog).getByRole('form', { name: 'Add a variation' })
+    await user.type(within(add).getByLabelText('What changes'), 'Carpet not needed')
+    await user.type(within(add).getByLabelText('Amount'), '-5,000')
+    await user.click(within(add).getByRole('button', { name: 'Add the variation' }))
+    expect(await within(dialog).findByText('-A$5,000')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(rowOf('Carpet not needed')).toHaveFocus()
+    })
+    // A row takes the focus only this way: Tab never stops on it.
+    expect(rowOf('Carpet not needed')).toHaveAttribute('tabindex', '-1')
+  })
+
   it('adds no variation from an old copy: the form closes, and the panel says why', async () => {
     const server = opsServer()
     const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
@@ -726,6 +803,10 @@ describe("a job's panel", () => {
     )
     expect(within(dialog).queryByRole('form', { name: 'Add a variation' })).toBeNull()
     expect(sentTo(server, 'POST', `${JOBS_API}/${NORTHWIND_ID}/variations`)).toHaveLength(1)
+    // Nothing was added, so no row is its own: the focus is on "Add a variation".
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Add a variation' })).toHaveFocus()
+    })
     expect(jobOn(server, NORTHWIND_ID).variations).toHaveLength(NORTHWIND.variations.length)
     expect(within(dialog).queryByText('-A$5,000')).toBeNull()
     expect(await within(dialog).findByText('A$1,050,000')).toBeInTheDocument()
@@ -904,6 +985,25 @@ describe('delete and restore', () => {
 })
 
 describe('Add a job', () => {
+  it('has a test server that follows the backend on a Done job and a budget of A$0', async () => {
+    opsServer()
+    const { data } = await api.POST('/ops/jobs', {
+      body: {
+        client_name: 'Sample Dental',
+        site_address: '',
+        stage: 'done',
+        budget_cents: 0,
+        spent_cents: 500,
+        percent_done: 40,
+        note: '',
+      },
+    })
+    // Added as Done: all the work done and handed over today, as a move to Done makes a job.
+    expect(data).toMatchObject({ stage: 'done', percent_done: 100, handed_over_on: TODAY })
+    // A$0 is no budget, as an empty one: never over, whatever is spent.
+    expect(data).toMatchObject({ over_budget: false, budget_with_variations_cents: null })
+  })
+
   it('ties the job to the HubSpot company picked, then opens its panel', async () => {
     const server = opsServer()
     const { user, router } = renderJobs('/ops/jobs?add=1')
