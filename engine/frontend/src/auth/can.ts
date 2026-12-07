@@ -323,11 +323,22 @@ export function appOf(feature: Feature): FeatureApp {
 }
 
 /**
+ * True when the backend says the project `app` has a page that needs no tick (PLAN-V35 choice 4):
+ * sign-in's `open_apps` names it. The list is of the projects this backend runs, so a project that
+ * isn't loaded there is never open, whatever the website's own list says. Only for someone signed
+ * in: with sign-in off every page shows anyway.
+ */
+export function isOpenApp(signIn: SignIn | undefined, app: string | undefined): boolean {
+  if (signIn?.state !== 'signed_in' || app === undefined) return false
+  return signIn.openApps?.includes(app) === true
+}
+
+/**
  * True when this person sees the project `app` (the backend's name, like "finance"): they have one
  * of its ticks, or the project has a page that needs no tick (`hasOpenPage`: a page marked
- * `NavItem.open`, like Finance's "My claims", PLAN-V35 choice 4). Signed out, or while nobody knows
- * who this is, no project shows. Which of its pages show is `canSeePage`'s rule
- * (`shell/visible-pages.ts`).
+ * `NavItem.open`, like Finance's "My claims", PLAN-V35 choice 4) and the backend names the project
+ * as open (`isOpenApp`). Signed out, or while nobody knows who this is, no project shows. Which of
+ * its pages show is `canSeePage`'s rule (`shell/visible-pages.ts`).
  */
 export function canSeeModule(
   signIn: SignIn | undefined,
@@ -337,7 +348,7 @@ export function canSeeModule(
   if (!signIn || signIn.state === 'signed_out') return false
   if (signIn.state === 'off' || app === undefined) return true
   if (isAdmin(signIn)) return true
-  if (hasOpenPage) return true
+  if (hasOpenPage && isOpenApp(signIn, app)) return true
   return ALL_FEATURES.some(
     (feature) => feature.startsWith(`${app}.`) && hasFeature(signIn.user, feature),
   )

@@ -38,6 +38,13 @@ export type SignIn =
        * just after signing in). Left out: off, so the free mic.
        */
       liveVoice?: boolean
+      /**
+       * The projects with a page that needs no tick, by the backend's names, of the projects this
+       * backend runs (PLAN-V35 choice 4: `MeOut.open_apps`, and `LoginOut.open_apps` just after
+       * signing in). A page marked `NavItem.open` shows only when its project is named here, so a
+       * project this backend doesn't run never offers a page that would answer 404. Left out: none.
+       */
+      openApps?: readonly string[]
     }
   /** No session. `reason` and `detail` say why one ended, when one did. */
   | { state: 'signed_out'; reason: string | null; detail: string | null }
@@ -72,6 +79,8 @@ export function meQueryOptions() {
         const me = unwrap(await api.GET('/auth/me', { signal }))
         // Live voice (PLAN-V28): kept only when it is on, so every other answer reads as before.
         const live = me.live_voice === true ? { liveVoice: true } : {}
+        // The projects with an open page: kept only when there is one, for the same reason.
+        const open = me.open_apps && me.open_apps.length > 0 ? { openApps: me.open_apps } : {}
         if (!me.auth_required) return { state: 'off', ...live }
         return me.user
           ? {
@@ -80,6 +89,7 @@ export function meQueryOptions() {
               ...(me.platform_admin_name ? { platformAdminName: me.platform_admin_name } : {}),
               ...(me.first_sign_in ? { firstSignIn: me.first_sign_in } : {}),
               ...live,
+              ...open,
             }
           : { state: 'signed_out', reason: null, detail: null }
       } catch (error) {
@@ -143,7 +153,8 @@ function runSignOutSteps(userId: string): void {
 /**
  * Signs in (`POST /auth/login`). The cookie is set by the answer; the page never sees it. The
  * answer says whether live voice may start (PLAN-V28, `LoginOut.live_voice`, as who-am-I does), so
- * the first V after signing in knows it at once.
+ * the first V after signing in knows it at once, and which projects have an open page
+ * (`LoginOut.open_apps`), so the first menu after signing in is right.
  */
 export function useLogin() {
   const queryClient = useQueryClient()
@@ -156,6 +167,7 @@ export function useLogin() {
         ...(answer.platform_admin_name ? { platformAdminName: answer.platform_admin_name } : {}),
         ...(answer.first_sign_in ? { firstSignIn: answer.first_sign_in } : {}),
         ...(answer.live_voice === true ? { liveVoice: true } : {}),
+        ...(answer.open_apps && answer.open_apps.length > 0 ? { openApps: answer.open_apps } : {}),
       })
       return answer.user
     },
@@ -181,6 +193,10 @@ export function useChangePassword() {
         const next: SignIn = { state: 'signed_in', user: current.user }
         if (current.platformAdminName !== undefined) {
           next.platformAdminName = current.platformAdminName
+        }
+        // The projects with an open page don't depend on the person or the password.
+        if (current.openApps !== undefined) {
+          next.openApps = current.openApps
         }
         queryClient.setQueryData(queryKeys.auth.me(), next)
       }

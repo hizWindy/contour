@@ -21,7 +21,7 @@ const BOTH: Feature[] = ['companies.call_logs', 'companies.meetings']
 function openAt(path: string, signIn: SignIn = signedInAs('staff', BOTH)) {
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), signIn)
-  return renderWithProviders(<AssistantTabs pages={ASSISTANT.pages} />, {
+  return renderWithProviders(<AssistantTabs pages={ASSISTANT.pages} app={ASSISTANT.app} />, {
     queryClient,
     route: path,
   })
@@ -80,7 +80,10 @@ describe('on a phone (390px)', () => {
     queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
     renderWithProviders(
       <Routes>
-        <Route path="assistant" element={<AssistantPages pages={ASSISTANT.pages} />}>
+        <Route
+          path="assistant"
+          element={<AssistantPages pages={ASSISTANT.pages} app={ASSISTANT.app} />}
+        >
           <Route path="tasks" element={<h1>Tasks page</h1>} />
         </Route>
       </Routes>,

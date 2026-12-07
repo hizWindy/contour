@@ -86,7 +86,7 @@ function PageRow({ item }: { item: NavItem }) {
 function PlainCard({ app }: { app: AppModule }) {
   const Icon = app.icon
   const Summary = app.summary
-  const pages = useVisiblePages(app.pages)
+  const pages = useVisiblePages(app.pages, app.app)
   const titleId = `home-${app.id}`
   return (
     <Card role="region" aria-labelledby={titleId} className="h-full gap-0 py-0">

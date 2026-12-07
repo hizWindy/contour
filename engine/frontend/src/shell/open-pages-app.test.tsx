@@ -4,6 +4,9 @@
  * "Northwind desk", with a page marked `open` and a page behind the Finance approver's tick, and
  * "Northwind vault", behind the Ops tick. The rule itself, in plain lists, is in
  * `open-pages.test.ts`. Made-up names only.
+ *
+ * Sign-in's `open_apps` names the desk's project ("finance") here, as a backend that runs it does.
+ * The last tests leave it out, as a backend without the project does (PLAN-V35 T1-5).
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -86,7 +89,10 @@ vi.mock('@/modules', async (importOriginal) => {
 
 const LAZY = 5000
 
-function me(role: Role, features: readonly Feature[]) {
+/** What the backend says has an open page: the desk's project. */
+const OPEN_APPS = ['finance']
+
+function me(role: Role, features: readonly Feature[], openApps: readonly string[]) {
   return {
     auth_required: true,
     user: {
@@ -101,13 +107,19 @@ function me(role: Role, features: readonly Feature[]) {
     },
     session: { id: 'sess-1', current: true },
     platform_admin_name: 'Al Sample',
+    open_apps: [...openApps],
   }
 }
 
 /** The whole app at `path`, for this person. Everything but "who is signed in" answers 404. */
-function renderAppAt(path: string, role: Role, features: readonly Feature[] = []) {
+function renderAppAt(
+  path: string,
+  role: Role,
+  features: readonly Feature[] = [],
+  openApps: readonly string[] = OPEN_APPS,
+) {
   asLaptop()
-  mockApi({ '/api/v1/auth/me': me(role, features) })
+  mockApi({ '/api/v1/auth/me': me(role, features, openApps) })
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   return renderWithProviders(<RouterProvider router={router} />, { withRouter: false })
 }
@@ -226,5 +238,49 @@ describe('with the tick', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'The Northwind vault, for Ops' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('on a backend that does not name the project as open', () => {
+  // The project isn't loaded there (or has no open page there), so sign-in's `open_apps` leaves
+  // it out, and its open page would answer 404.
+  const NONE: readonly string[] = []
+
+  it('a Staff person with no ticks is not offered the open page: not in the menu, on Home or in Ctrl+K', async () => {
+    const { user } = renderAppAt('/', 'staff', [], NONE)
+    expect(
+      await screen.findByText('No projects are open to you yet.', undefined, { timeout: LAZY }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Northwind desk' })).toBeNull()
+    const menu = await sideMenu()
+    expect(within(menu).queryByRole('group', { name: 'Northwind desk' })).toBeNull()
+    expect(within(menu).queryByRole('link', { name: 'My Northwind notes' })).toBeNull()
+
+    await user.keyboard('{Control>}k{/Control}')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText('My Northwind notes')).toBeNull()
+    expect(within(dialog).queryByText('Northwind approvals')).toBeNull()
+  })
+
+  it('a Staff approver keeps the ticked page, as with any project, without the open one', async () => {
+    renderAppAt('/northwind-desk/approvals', 'staff', ['finance.approve'], NONE)
+    const menu = await sideMenu()
+    const desk = await within(menu).findByRole('group', { name: 'Northwind desk' })
+    expect(
+      within(desk)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/northwind-desk/approvals'])
+    expect(within(menu).queryByRole('link', { name: 'My Northwind notes' })).toBeNull()
+  })
+
+  it('another project being named opens nothing here', async () => {
+    renderAppAt('/', 'staff', [], ['ops'])
+    expect(
+      await screen.findByText('No projects are open to you yet.', undefined, { timeout: LAZY }),
+    ).toBeInTheDocument()
+    const menu = await sideMenu()
+    expect(within(menu).queryByRole('link', { name: 'My Northwind notes' })).toBeNull()
+    expect(within(menu).queryByRole('link', { name: 'Northwind vault' })).toBeNull()
   })
 })
