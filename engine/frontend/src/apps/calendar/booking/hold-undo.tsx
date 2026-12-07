@@ -9,23 +9,23 @@
  *
  * It is drawn only while the hold runs, so its own first moment is the hold's.
  */
-import { useLayoutEffect, useRef, type Ref } from 'react'
+import { useEffect, useRef, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { UNDO } from './words'
 
 /** Undo takes no press this soon after the hold starts. */
 export const UNDO_GUARD_MS = 400
 
-export function HoldUndo({
-  onUndo,
-  ref,
-}: {
-  onUndo: () => void
-  ref?: Ref<HTMLButtonElement>
-}) {
-  const shownAt = useRef(0)
-  useLayoutEffect(() => {
-    shownAt.current = Date.now()
+export function HoldUndo({ onUndo, ref }: { onUndo: () => void; ref?: Ref<HTMLButtonElement> }) {
+  // A timer, not the clock: it holds whatever the computer's clock does meanwhile.
+  const ready = useRef(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      ready.current = true
+    }, UNDO_GUARD_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
   }, [])
   return (
     <Button
@@ -37,7 +37,7 @@ export function HoldUndo({
         if (event.repeat) event.preventDefault()
       }}
       onClick={() => {
-        if (Date.now() - shownAt.current < UNDO_GUARD_MS) return
+        if (!ready.current) return
         onUndo()
       }}
     >

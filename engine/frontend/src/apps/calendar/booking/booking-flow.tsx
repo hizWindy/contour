@@ -510,7 +510,9 @@ export function BookingFlow({
       {trouble ? <TroubleBox trouble={trouble} /> : null}
       <div
         data-slot="booking-actions"
-        className="sticky bottom-0 -mx-1 flex flex-col gap-3 bg-popover px-1 pt-1 pb-1"
+        // It stays in view while the card scrolls under it, and covers the box's own padding below
+        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`).
+        className="sticky -bottom-(--card-pad-b) -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
       >
         {hold.holding ? (
           <div className="text-ui text-foreground">

@@ -701,7 +701,7 @@ export default function MeetingCard({
         ) : null}
 
         {kind === 'book' ? (
-          <div className="flex flex-col gap-5 px-5 pb-5">
+          <div className="flex flex-col gap-5 px-5 pb-5 [--card-pad-b:1.25rem] [--card-pad-x:1.25rem]">
             {companies.length > 0 && !companyPicked ? (
               <ChoiceList
                 label={whichWords(command.company?.heard ?? '', WHICH_COMPANY)}

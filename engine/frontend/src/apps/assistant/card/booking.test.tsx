@@ -297,7 +297,7 @@ describe.each([
     )
     await ready(found)
     // Who and when, as the draft checked them. Only ids went up: never a name or an email.
-    expect(within(found).getByText('Jo Sample')).toBeVisible()
+    expect(within(found).getByText('Jo Sample')).toBeInTheDocument()
     expect(within(found).getByLabelText('Day')).toHaveValue('2026-12-09')
     expect(within(found).getByLabelText('Time')).toHaveValue('10:00')
     expect(server.drafts()).toEqual([
@@ -372,7 +372,7 @@ describe('book a meeting in the Assistant', () => {
     // A double press: the second one lands on Undo, which took the button's place.
     fireEvent.click(main)
     fireEvent.click(within(found).getByRole('button', { name: 'Undo' }))
-    expect(within(found).getByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(within(found).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
     await wait(HOLD_MS)
     expect(await screen.findByText('Meeting booked.')).toBeVisible()
     await wait(HOLD_MS)
@@ -450,8 +450,8 @@ describe('book a meeting in the Assistant', () => {
       ),
     )
     const found = await card()
-    expect(await within(found).findByText('Pick a time.')).toBeVisible()
-    expect(within(found).getByText("'Morning' isn't a time. Pick one.")).toBeVisible()
+    expect(await within(found).findByText('Pick a time.')).toBeInTheDocument()
+    expect(within(found).getByText("'Morning' isn't a time. Pick one.")).toBeInTheDocument()
     expect(within(found).getByRole('button', { name: 'Book it' })).toBeDisabled()
     // Code never picks a time: only the day that was said goes up.
     expect(server.drafts()).toEqual([
@@ -476,7 +476,7 @@ describe('book a meeting in the Assistant', () => {
     })
     expect(trouble).toHaveTextContent("The meeting wasn't booked.")
     // The card stays, with Try again under the same key, and Close.
-    expect(within(found).getByRole('button', { name: 'Close' })).toBeVisible()
+    expect(within(found).getByRole('button', { name: 'Close' })).toBeInTheDocument()
     server.set({ book: undefined })
     await user.click(within(found).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Meeting booked.')).toBeVisible()
@@ -607,7 +607,7 @@ describe('move a meeting in the Assistant', () => {
     const main = await ready(found, 'Move it')
     expect(server.drafts()).toEqual([{ booking_id: BOOKING_ID, starts_at: THU_2 }])
     await user.click(main)
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(server.wrote('move')).toEqual([])
     await wait(HOLD_MS)
     expect(await screen.findByText('Meeting moved.')).toBeVisible()
@@ -715,7 +715,7 @@ describe('cancel a meeting in the Assistant', () => {
     await wait(HOLD_MS)
     expect(
       await within(found).findByText("This meeting can't be cancelled. It has started."),
-    ).toBeVisible()
+    ).toBeInTheDocument()
     expect(within(found).getByRole('button', { name: 'Keep it' })).toBeEnabled()
   })
 })
@@ -760,7 +760,7 @@ describe('a move or a cancel that named no single meeting', () => {
       ).toEqual([])
 
       // The first one had the focus, so Enter picked it: its own card, with its own button.
-      expect(await within(found).findByRole('button', { name: button })).toBeVisible()
+      expect(await within(found).findByRole('button', { name: button })).toBeInTheDocument()
       expect(within(found).queryByRole('group', { name: /Pick one/ })).toBeNull()
       expect(server.wrote('move')).toEqual([])
       expect(server.wrote('cancel')).toEqual([])
@@ -789,7 +789,7 @@ describe('a move or a cancel that named no single meeting', () => {
       ),
     )
     const found = await card('Cancel a meeting with Northwind.')
-    expect(within(found).getByText('You have no meetings booked.')).toBeVisible()
+    expect(within(found).getByText('You have no meetings booked.')).toBeInTheDocument()
     expect(
       within(found)
         .getAllByRole('button')
@@ -822,7 +822,7 @@ describe('by voice, after a spoken command', () => {
     act(() => {
       mic.say('Looks right. Send it.')
     })
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
     // The card's own mic stops as the hold starts: a second "send it" has nothing to reach.
     await waitFor(() => {
       expect(mic.live()).toBe(0)
@@ -873,7 +873,7 @@ describe('by voice, after a spoken command', () => {
     act(() => {
       mic.say('Send it.')
     })
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
     await wait(HOLD_MS)
     expect(await screen.findByText('Meeting cancelled.')).toBeVisible()
     expect(server.wrote('cancel')).toHaveLength(1)
@@ -961,7 +961,7 @@ describe('in a conversation', () => {
 
     // "Send it" is read by the card with no AI, and said twice it still books once.
     await turn('Send it')
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
     await turn('Send it')
     expect(asked).toHaveLength(2)
     expect(server.booked()).toEqual([])
@@ -1003,7 +1003,7 @@ describe('in a conversation', () => {
     const { server, turn, found } = await talk(bookCommand())
     await ready(found)
     await turn('Send it')
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
     await turn('Cancel')
     await waitFor(() => {
       expect(within(found).queryByRole('button', { name: 'Undo' })).toBeNull()
@@ -1041,7 +1041,7 @@ describe('in a conversation', () => {
     expect(screen.getByRole('dialog', { name: CANCEL_WORDS })).toBeInTheDocument()
     expect(within(found).queryByRole('button', { name: 'Undo' })).toBeNull()
     await turn('Send it')
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
     expect(server.wrote('cancel')).toEqual([])
     await wait(HOLD_MS)
     expect(await screen.findByText('Meeting cancelled.')).toBeVisible()

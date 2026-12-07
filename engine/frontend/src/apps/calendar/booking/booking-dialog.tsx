@@ -98,6 +98,8 @@ export default function BookingDialog({
         returnFocus={returnFocus}
       >
         <div
+          // The sheet's own padding, for the card's button row (`booking-flow.tsx`).
+          className="[--card-pad-b:0.5rem] [--card-pad-x:1rem]"
           onKeyDown={(event) => {
             event.stopPropagation()
           }}
@@ -116,7 +118,7 @@ export default function BookingDialog({
     >
       <DialogContent
         data-slot="booking-dialog"
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto [--card-pad-b:1.5rem] [--card-pad-x:1.5rem] sm:max-w-xl"
         onKeyDown={(event) => {
           event.stopPropagation()
         }}

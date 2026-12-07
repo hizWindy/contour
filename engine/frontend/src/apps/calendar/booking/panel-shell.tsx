@@ -55,7 +55,11 @@ export function PanelShell({
         description={description}
         returnFocus={returnFocus}
       >
-        <div className="pt-2 pb-4" data-slot={`${slot}-panel`}>
+        <div
+          // The sheet's own padding, for a button row that stays in view (`follow-up-panel.tsx`).
+          className="pt-2 [--card-pad-b:0.5rem] [--card-pad-x:1rem]"
+          data-slot={`${slot}-panel`}
+        >
           {children}
         </div>
       </BottomSheet>
@@ -100,7 +104,9 @@ export function PanelShell({
               ) : null}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 [--card-pad-b:1.25rem] [--card-pad-x:1.25rem]">
+            {children}
+          </div>
         </div>
       </SheetContent>
     </Sheet>

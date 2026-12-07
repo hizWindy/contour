@@ -332,7 +332,11 @@ function CardToCheck({
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 flex flex-col gap-3 bg-popover pt-1 pb-1">
+      <div
+        // In view while the card scrolls under it, covering the panel's own padding below and
+        // beside it (`--card-pad-*`, from `panel-shell.tsx`), as the booking card's row does.
+        className="sticky -bottom-(--card-pad-b) -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
+      >
         {hold.holding ? <Countdown ms={holdMs} words={sendingIn} slot="follow-up-hold" /> : null}
         <p role="status" aria-live="polite" className="sr-only">
           {send.isPending ? SENDING_TO_HUBSPOT : ''}

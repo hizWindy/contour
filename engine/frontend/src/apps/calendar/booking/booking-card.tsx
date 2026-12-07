@@ -190,6 +190,7 @@ export function BookingCard({
   const whereId = useId()
   const logId = useId()
   const logHelpId = useId()
+  const logTitleId = useId()
   const [picking, setPicking] = useState(false)
   // A company that isn't in HubSpot was picked: said once, under the search.
   const [notLinked, setNotLinked] = useState<string | null>(null)
@@ -538,23 +539,28 @@ export function BookingCard({
       ) : null}
 
       {moving ? null : (
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <Label htmlFor={logId}>{ALSO_LOG}</Label>
-            <p id={logHelpId} className="text-caption text-muted-foreground">
+        // The whole row is the switch's label, so a fingertip has the row to land on (as Edit
+        // person's "Fill from HubSpot" row does).
+        <label htmlFor={logId} className="flex items-center justify-between gap-4 touch:min-h-11">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span id={logTitleId} className="text-caption leading-snug text-foreground">
+              {ALSO_LOG}
+            </span>
+            <span id={logHelpId} className="text-caption text-muted-foreground">
               {ALSO_LOG_HELP}
-            </p>
-          </div>
+            </span>
+          </span>
           <Switch
             id={logId}
             checked={log}
             disabled={locked}
+            aria-labelledby={logTitleId}
             aria-describedby={logHelpId}
             onCheckedChange={(checked) => {
               onChange({ logToHubspot: checked })
             }}
           />
-        </div>
+        </label>
       )}
     </div>
   )
