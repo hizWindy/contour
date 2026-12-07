@@ -7,6 +7,11 @@ statement finds nothing to change, and the service tells that person why (`state
 approver's own claims are left out by the same statement (`person_id <> :by`), never only by a
 check before it.
 
+**An approver decides what they read.** `updated_at` is the claim's change mark: every write
+here moves it forward (`_moved`), and a receipt change goes through `edit`, so it moves then too.
+An approver's step names each claim with the mark they last read (`Seen`), and the same guarded
+statement compares it: a claim its person changed since is left as it was.
+
 Every read leaves deleted claims out (`deleted_at IS NULL`). A claim is read with its receipt's
 details (type, size, when), never the file: the file's column is loaded only by
 `receipt_store.file`.
@@ -20,7 +25,20 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    DateTime,
+    Select,
+    and_,
+    case,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -29,6 +47,9 @@ from core.auth.models import User
 from core.claim_flags import OPEN_STATUSES, WAIT_DAYS, melbourne_day, waiting_before
 
 EDITABLE_STATUSES: Final = ("sent", "sent_back")  # its person may still change or withdraw it
+MARK_STEP: Final = timedelta(microseconds=1)  # the least a claim's change mark moves
+# A claim's id with the change mark (`updated_at`) an approver last read for it.
+type Seen = tuple[uuid.UUID, datetime]
 PAY_RUN_MAX: Final = 5000  # the most lines one pay run file holds
 PEOPLE_MAX: Final = 200
 
@@ -63,6 +84,8 @@ class State:
     status: str
     person_id: uuid.UUID
     spent_on: date
+    sent_at: datetime
+    updated_at: datetime  # its change mark
 
 
 @dataclass(frozen=True)
@@ -236,12 +259,23 @@ async def states(session: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.U
     if not ids:
         return {}
     found = await session.execute(
-        select(Claim.id, Claim.status, Claim.person_id, Claim.spent_on).where(
-            Claim.id.in_(ids), NOT_DELETED
-        )
+        select(
+            Claim.id,
+            Claim.status,
+            Claim.person_id,
+            Claim.spent_on,
+            Claim.sent_at,
+            Claim.updated_at,
+        ).where(Claim.id.in_(ids), NOT_DELETED)
     )
     return {
-        row.id: State(status=row.status, person_id=row.person_id, spent_on=row.spent_on)
+        row.id: State(
+            status=row.status,
+            person_id=row.person_id,
+            spent_on=row.spent_on,
+            sent_at=row.sent_at,
+            updated_at=row.updated_at,
+        )
         for row in found
     }
 
@@ -328,14 +362,30 @@ async def add(session: AsyncSession, claim: Claim) -> Claim:
     return claim
 
 
+def _moved(now: datetime) -> ColumnElement[datetime]:
+    """A claim's next change mark: now, and always after the mark it had. So two changes never
+    share a mark, even inside one moment or when a server's clock steps back."""
+    return func.greatest(literal(now, DateTime(timezone=True)), Claim.updated_at + MARK_STEP)
+
+
+def _as_read(seen: Sequence[Seen]) -> ColumnElement[bool]:
+    """These claims, each only while its change mark is still the one that was read."""
+    return tuple_(Claim.id, Claim.updated_at).in_(list(seen))
+
+
 async def _step(
-    session: AsyncSession, where: Sequence[ColumnElement[bool]], values: dict[str, Any]
+    session: AsyncSession,
+    where: Sequence[ColumnElement[bool]],
+    values: dict[str, Any],
+    *,
+    now: datetime,
 ) -> list[uuid.UUID]:
-    """One guarded step: the claims that were in the right step change, and their ids come back."""
+    """One guarded step: the claims that were in the right step change, their change mark moves,
+    and their ids come back."""
     found = await session.execute(
         update(Claim)
         .where(NOT_DELETED, *where)
-        .values(**values)
+        .values(**values, updated_at=_moved(now))
         .returning(Claim.id)
         .execution_options(synchronize_session=False)
     )
@@ -343,65 +393,72 @@ async def _step(
 
 
 async def approve(
-    session: AsyncSession, ids: Sequence[uuid.UUID], *, by: uuid.UUID, now: datetime
+    session: AsyncSession, seen: Sequence[Seen], *, by: uuid.UUID, now: datetime
 ) -> list[uuid.UUID]:
-    """Sent claims of other people become Approved. Gives the ones that changed."""
+    """Sent claims of other people become Approved, each only as it was read. Gives the ones
+    that changed."""
+    if not seen:
+        return []
     return await _step(
         session,
-        [Claim.id.in_(ids), Claim.status == "sent", Claim.person_id != by],
-        {"status": "approved", "decided_by": by, "decided_at": now, "updated_at": now},
+        [_as_read(seen), Claim.status == "sent", Claim.person_id != by],
+        {"status": "approved", "decided_by": by, "decided_at": now},
+        now=now,
     )
 
 
 async def undo_approve(
-    session: AsyncSession, ids: Sequence[uuid.UUID], *, by: uuid.UUID, now: datetime
+    session: AsyncSession, seen: Sequence[Seen], *, by: uuid.UUID, now: datetime
 ) -> list[uuid.UUID]:
     """Approved claims that aren't paid go back to Sent, as they were: the time they were sent
-    stays, so the wait is still counted from it."""
+    stays, so the wait is still counted from it. Each only as it was read."""
+    if not seen:
+        return []
     return await _step(
         session,
-        [Claim.id.in_(ids), Claim.status == "approved", Claim.person_id != by],
-        {"status": "sent", "decided_by": None, "decided_at": None, "updated_at": now},
+        [_as_read(seen), Claim.status == "approved", Claim.person_id != by],
+        {"status": "sent", "decided_by": None, "decided_at": None},
+        now=now,
     )
 
 
 async def send_back(
-    session: AsyncSession, claim_id: uuid.UUID, *, by: uuid.UUID, note: str, now: datetime
+    session: AsyncSession, seen: Seen, *, by: uuid.UUID, note: str, now: datetime
 ) -> bool:
-    """A Sent claim of someone else goes back to its person with what needs fixing."""
+    """A Sent claim of someone else goes back to its person with what needs fixing, only as it
+    was read."""
     changed = await _step(
         session,
-        [Claim.id == claim_id, Claim.status == "sent", Claim.person_id != by],
-        {
-            "status": "sent_back",
-            "decided_by": by,
-            "decided_at": now,
-            "send_back_note": note,
-            "updated_at": now,
-        },
+        [_as_read([seen]), Claim.status == "sent", Claim.person_id != by],
+        {"status": "sent_back", "decided_by": by, "decided_at": now, "send_back_note": note},
+        now=now,
     )
     return bool(changed)
 
 
 async def pay(
     session: AsyncSession,
-    ids: Sequence[uuid.UUID],
+    seen: Sequence[Seen],
     *,
     by: uuid.UUID,
     paid_on: date,
     now: datetime,
 ) -> list[uuid.UUID]:
-    """Approved claims of other people become Paid on `paid_on`. A claim whose day of the spend
-    is after the pay date is left: nothing is paid back before it was spent."""
+    """Approved claims of other people become Paid on `paid_on`, each only as it was read. A
+    claim whose day of the spend is after the pay date is left: nothing is paid back before it
+    was spent."""
+    if not seen:
+        return []
     return await _step(
         session,
         [
-            Claim.id.in_(ids),
+            _as_read(seen),
             Claim.status == "approved",
             Claim.person_id != by,
             Claim.spent_on <= paid_on,
         ],
-        {"status": "paid", "paid_on": paid_on, "paid_by": by, "paid_at": now, "updated_at": now},
+        {"status": "paid", "paid_on": paid_on, "paid_by": by, "paid_at": now},
+        now=now,
     )
 
 
@@ -416,7 +473,8 @@ async def withdraw(
             Claim.person_id == person_id,
             Claim.status.in_(EDITABLE_STATUSES),
         ],
-        {"status": "withdrawn", "updated_at": now},
+        {"status": "withdrawn"},
+        now=now,
     )
     return bool(changed)
 
@@ -432,7 +490,8 @@ async def edit(
     """Its own person changes a claim while it is Sent or Sent back. A claim that was sent back
     is sent again by the same statement: it is Sent from now, and the decision goes (the note of
     what needed fixing stays). A Sent claim keeps the time it was sent. `values` may be empty: a
-    new receipt on a sent-back claim sends it again too."""
+    receipt that was added, swapped or taken away comes through here too, so the claim's change
+    mark moves, and a sent-back claim is sent again."""
     changed = await _step(
         session,
         [
@@ -446,7 +505,7 @@ async def edit(
             "sent_at": case((Claim.status == "sent_back", now), else_=Claim.sent_at),
             "decided_by": None,
             "decided_at": None,
-            "updated_at": now,
         },
+        now=now,
     )
     return bool(changed)

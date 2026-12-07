@@ -13,6 +13,9 @@
  *   for a Viewer.
  * - **What a batch left as it was** stays on the page, claim by claim, with why in plain words
  *   (your own claim, already paid, changed by someone else), until it is hidden.
+ * - **What is on screen is what is decided:** each decision names its claim with the change mark
+ *   of the row, or of the panel, the approver is looking at. A claim its person changed since is
+ *   left as it was and read again.
  * - **Flags are words:** "No receipt", "Over the limit" and "Waiting 8 days", each with an icon.
  * - **Download for the pay run:** every approved claim not paid yet, as a CSV file.
  * - **View only:** a Viewer with the tick reads the list and downloads the file, and has no
@@ -26,6 +29,7 @@ import { useSearchParams } from 'react-router'
 import {
   CLAIMS_PAGE,
   fetchPayRun,
+  seenOf,
   useApproverClaims,
   useClaimForm,
   type ApproverClaims,
@@ -138,9 +142,9 @@ function rowLink(id: string | null): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-claim-row="${CSS.escape(id)}"] a`)
 }
 
-/** The picked claims a batch button can change. */
-function withAction(claims: readonly Claim[], action: Claim['actions'][number]): string[] {
-  return claims.filter((claim) => claim.actions.includes(action)).map((claim) => claim.id)
+/** The picked claims a batch button can change, as the list shows them. */
+function withAction(claims: readonly Claim[], action: Claim['actions'][number]): Claim[] {
+  return claims.filter((claim) => claim.actions.includes(action))
 }
 
 function canBatch(claim: Claim): boolean {
@@ -185,7 +189,8 @@ function ApproveClaims() {
     setIds(new Set())
   }
 
-  const [payIds, setPayIds] = useState<readonly string[] | null>(null)
+  // The claims to mark paid, as they were on screen when the question opened.
+  const [paying, setPaying] = useState<readonly Claim[] | null>(null)
   const [sendingBack, setSendingBack] = useState<Claim | null>(null)
   // The claim opened last: its row gets the focus back as the panel closes.
   const [lastClaim, setLastClaim] = useState(address.claim)
@@ -267,7 +272,7 @@ function ApproveClaims() {
                   type="button"
                   disabled={decide.busy}
                   onClick={() => {
-                    decide.approve(toApprove, clearPicked)
+                    decide.approve(toApprove.map(seenOf), clearPicked)
                   }}
                 >
                   {approveWords(toApprove.length)}
@@ -279,7 +284,7 @@ function ApproveClaims() {
                   variant={toApprove.length > 0 ? 'outline' : 'default'}
                   disabled={decide.busy}
                   onClick={() => {
-                    setPayIds(toPay)
+                    setPaying(toPay)
                   }}
                 >
                   {markPaidWords(toPay.length)}
@@ -291,7 +296,7 @@ function ApproveClaims() {
                   variant="outline"
                   disabled={decide.busy}
                   onClick={() => {
-                    decide.undo(toUndo, clearPicked)
+                    decide.undo(toUndo.map(seenOf), clearPicked)
                   }}
                 >
                   {undoApproveWords(toUndo.length)}
@@ -377,7 +382,7 @@ function ApproveClaims() {
                 undo: decide.undo,
                 askSendBack: setSendingBack,
                 askPay: (claim: Claim) => {
-                  setPayIds([claim.id])
+                  setPaying([claim])
                 },
               },
             }
@@ -389,17 +394,17 @@ function ApproveClaims() {
       />
 
       <PayDialog
-        count={payIds?.length ?? 0}
+        count={paying?.length ?? 0}
         busy={decide.busy}
         onPay={(paidOn) => {
-          if (!payIds) return
-          decide.pay(payIds, paidOn, () => {
-            setPayIds(null)
+          if (!paying) return
+          decide.pay(paying.map(seenOf), paidOn, () => {
+            setPaying(null)
             clearPicked()
           })
         }}
         onClose={() => {
-          setPayIds(null)
+          setPaying(null)
         }}
       />
       <SendBackDialog

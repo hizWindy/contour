@@ -23,6 +23,7 @@ import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiProblem } from '@/api/client'
 import {
+  seenOf,
   useClaim,
   useClaimForm,
   usePutReceipt,
@@ -30,6 +31,7 @@ import {
   useWithdrawClaim,
   type Claim,
   type ClaimFormInfo,
+  type ClaimSeen,
 } from '@/api/hooks/finance'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
@@ -105,11 +107,14 @@ import { ReceiptPick } from './receipt-field'
 import { PanelShell } from './shell'
 import { useReadyReceipt } from './use-ready-receipt'
 
-/** What an approver's page gives the panel: its changes, and the two questions it asks. */
+/**
+ * What an approver's page gives the panel: its changes, and the two questions it asks. Each takes
+ * the claim as the panel shows it, so its change mark goes with the decision.
+ */
 export interface PanelDecide {
   busy: boolean
-  approve: (ids: readonly string[]) => void
-  undo: (ids: readonly string[]) => void
+  approve: (claims: readonly ClaimSeen[]) => void
+  undo: (claims: readonly ClaimSeen[]) => void
   askSendBack: (claim: Claim) => void
   askPay: (claim: Claim) => void
 }
@@ -287,7 +292,7 @@ function ClaimBody({
               type="button"
               disabled={decide.busy}
               onClick={() => {
-                decide.approve([claim.id])
+                decide.approve([seenOf(claim)])
               }}
             >
               {APPROVE}
@@ -322,7 +327,7 @@ function ClaimBody({
               variant="outline"
               disabled={decide.busy}
               onClick={() => {
-                decide.undo([claim.id])
+                decide.undo([seenOf(claim)])
               }}
             >
               {UNDO_APPROVE}

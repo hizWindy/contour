@@ -21,6 +21,7 @@ from core.auth.features import effective_features
 from core.auth.models import User
 from core.today_items import TodayAsk, TodayItemOut
 from tests.core.auth_world import World, make_platform_admin
+from tests.finance import helpers
 from tests.finance.helpers import API, APPROVE, NOW, as_person, person, sent, set_claim
 
 pytestmark = pytest.mark.integration
@@ -44,7 +45,7 @@ async def items_of(world: World, user: User | None, now: datetime = NOW) -> list
 
 async def send_back(world: World, login: str, claim_id: str, note: str) -> None:
     async with as_person(world, login) as browser:
-        answer = await browser.post(f"{LIST}/{claim_id}/send-back", json={"note": note})
+        answer = await helpers.send_back(browser, claim_id, note)
         assert answer.status_code == 200, answer.text
 
 
@@ -62,7 +63,7 @@ async def test_an_approver_sees_how_many_claims_wait_without_their_own(
         await browser.post(f"{API}/claims/{gone['id']}/withdraw")
     async with as_person(world, "pat") as browser:
         await sent(browser, what_for="Pat's own")  # never counted for Pat
-        approved = await browser.post(f"{LIST}/approve", json={"ids": [third["id"]]})
+        approved = await helpers.decide(browser, "approve", third["id"])
         assert approved.status_code == 200
     # The oldest was sent at 11:30 pm on 26 November in Melbourne: 8 days on 4 December.
     await set_claim(world, first["id"], sent_at=datetime(2026, 11, 26, 12, 30, tzinfo=UTC))

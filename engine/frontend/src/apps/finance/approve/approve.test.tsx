@@ -8,7 +8,7 @@ import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
-import type { ApproverClaims, Claim } from '@/api/hooks/finance'
+import type { ApproverClaims, Claim, ClaimSeen } from '@/api/hooks/finance'
 import { queryKeys } from '@/api/query'
 import { melbourneDate } from '@/lib/format'
 import { mockApi, type Call } from '@/test/mock-api'
@@ -79,12 +79,23 @@ function asked(calls: Call[]): URLSearchParams {
   return new URLSearchParams(sent(calls, 'GET', LIST).at(-1)?.search ?? '')
 }
 
+/** The claims a decision named, by id: each with the change mark the page read. */
+function seen(call: Call | undefined): ClaimSeen[] {
+  const { claims } = call?.body as { claims: ClaimSeen[] }
+  return claims.toSorted((a, b) => a.id.localeCompare(b.id))
+}
+
+/** The mark of a claim as the list first shows it, and once a decision has changed it. */
+const MARK = toApprove().updated_at
+const NEXT_MARK = '2026-12-05T01:00:00.000002Z'
+
 function approved(over: Partial<Claim> = {}): Claim {
   return toApprove({
     status: 'approved',
     status_word: 'Approved',
     decided_by: PAT,
     decided_at: '2026-12-05T01:00:00Z',
+    updated_at: NEXT_MARK,
     actions: ['undo_approve', 'mark_paid'],
     ...over,
   })
@@ -323,7 +334,11 @@ describe('Claims to approve, the list', () => {
     expect(await screen.findByText('2 claims approved.')).toBeInTheDocument()
     const posts = sent(calls, 'POST', APPROVE)
     expect(posts).toHaveLength(1)
-    expect((posts[0]?.body as { ids: string[] }).ids.toSorted()).toEqual([CLAIM_ID, SECOND_ID])
+    // Each claim goes with the change mark of its row.
+    expect(seen(posts[0])).toEqual([
+      { id: CLAIM_ID, updated_at: MARK },
+      { id: SECOND_ID, updated_at: MARK },
+    ])
     // The lists and Today's items are read again, and nothing stays picked.
     expect(refreshed).toHaveBeenCalledWith({ queryKey: queryKeys.today.items() })
     await waitFor(() => {
@@ -334,9 +349,10 @@ describe('Claims to approve, the list', () => {
     await waitFor(() => {
       expect(sent(calls, 'POST', UNDO)).toHaveLength(1)
     })
-    expect((sent(calls, 'POST', UNDO)[0]?.body as { ids: string[] }).ids.toSorted()).toEqual([
-      CLAIM_ID,
-      SECOND_ID,
+    // Undo names the claims as the approval left them: their new marks.
+    expect(seen(sent(calls, 'POST', UNDO)[0])).toEqual([
+      { id: CLAIM_ID, updated_at: NEXT_MARK },
+      { id: SECOND_ID, updated_at: NEXT_MARK },
     ])
     expect(await screen.findByText('Approval undone for 2 claims.')).toBeInTheDocument()
   })
@@ -364,7 +380,7 @@ describe('Claims to approve, the list', () => {
     expect(within(box!).getByRole('status')).toHaveTextContent('2 claims were left as they were')
     const lines = within(box!).getAllByRole('listitem')
     expect(lines[0]).toHaveTextContent(
-      'Jo Sample, Paint samples: Someone else changed it just now. Look at it again, then decide.',
+      'Jo Sample, Paint samples: It changed after you opened it. Look at it again, then decide.',
     )
     expect(lines[1]).toHaveTextContent('Jo Sample, Site lunch: Its person withdrew it.')
 
@@ -430,9 +446,11 @@ describe('Claims to approve, the list', () => {
     expect(await screen.findByText('2 claims marked paid.')).toBeInTheDocument()
     const posts = sent(calls, 'POST', PAY)
     expect(posts).toHaveLength(1)
-    const body = posts[0]?.body as { ids: string[]; paid_on: string }
-    expect(body.paid_on).toBe('2026-12-01')
-    expect(body.ids.toSorted()).toEqual([CLAIM_ID, SECOND_ID])
+    expect((posts[0]?.body as { paid_on: string }).paid_on).toBe('2026-12-01')
+    expect(seen(posts[0])).toEqual([
+      { id: CLAIM_ID, updated_at: NEXT_MARK },
+      { id: SECOND_ID, updated_at: NEXT_MARK },
+    ])
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Mark 2 claims paid?' })).not.toBeInTheDocument()
     })
@@ -498,7 +516,9 @@ describe('Claims to approve, one claim', () => {
     await user.click(within(panel).getByRole('button', { name: 'Approve' }))
 
     expect(await screen.findByText('1 claim approved.')).toBeInTheDocument()
-    expect(sent(calls, 'POST', APPROVE)[0]?.body).toEqual({ ids: [CLAIM_ID] })
+    expect(sent(calls, 'POST', APPROVE)[0]?.body).toEqual({
+      claims: [{ id: CLAIM_ID, updated_at: MARK }],
+    })
     // The panel shows the new step at once, with what an approved claim can do.
     expect(await within(panel).findByRole('button', { name: 'Mark paid' })).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Undo approve' })).toBeInTheDocument()
@@ -526,7 +546,10 @@ describe('Claims to approve, one claim', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Send it back' }))
 
     expect(await screen.findByText('Claim sent back to Jo Sample.')).toBeInTheDocument()
-    expect(sent(calls, 'POST', path)[0]?.body).toEqual({ note: 'The receipt is cut off.' })
+    expect(sent(calls, 'POST', path)[0]?.body).toEqual({
+      note: 'The receipt is cut off.',
+      updated_at: MARK,
+    })
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Send this claim back?' })).toBeNull()
     })
@@ -583,8 +606,116 @@ describe('Claims to approve, one claim', () => {
 
     await user.click(within(panel).getByRole('button', { name: 'Undo approve' }))
     expect(await screen.findByText('Approval undone for 1 claim.')).toBeInTheDocument()
-    expect(sent(calls, 'POST', UNDO)[0]?.body).toEqual({ ids: [CLAIM_ID] })
+    expect(sent(calls, 'POST', UNDO)[0]?.body).toEqual({
+      claims: [{ id: CLAIM_ID, updated_at: NEXT_MARK }],
+    })
     expect(await within(panel).findByRole('button', { name: 'Approve' })).toBeInTheDocument()
+  })
+
+  it('leaves a claim that changed after it was opened, says why, and shows it as it is now', async () => {
+    // Jo made it A$5,000.00 and took the receipt away after Pat opened it.
+    const now = toApprove({
+      amount: '5000.00',
+      receipt: null,
+      flags: ['no_receipt', 'over_limit'],
+      flag_words: ['No receipt', 'Over the limit'],
+      updated_at: '2026-12-06T00:00:00.000003Z',
+    })
+    let changed = false
+    const one = `/api/v1/finance/claims/${CLAIM_ID}`
+    const { user, calls } = show(
+      {
+        [LIST]: () => Response.json(approverPage([changed ? now : FIRST])),
+        [one]: () => Response.json(changed ? now : FIRST),
+        [APPROVE]: () => {
+          changed = true
+          return Response.json({
+            done: [],
+            skipped: [skipped(CLAIM_ID, 'changed', 'It changed since it was last read.')],
+          })
+        },
+      },
+      `/finance/approve?claim=${CLAIM_ID}`,
+    )
+
+    const panel = await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    expect(panel).toHaveTextContent('A$84.50')
+    await user.click(within(panel).getByRole('button', { name: 'Approve' }))
+
+    // What Pat read went with the click: the mark of the claim at A$84.50.
+    await waitFor(() => {
+      expect(sent(calls, 'POST', APPROVE)).toHaveLength(1)
+    })
+    expect(seen(sent(calls, 'POST', APPROVE)[0])).toEqual([{ id: CLAIM_ID, updated_at: MARK }])
+    // The box says why, as for any other claim a batch left.
+    const box = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-slot="claims-skipped"]')
+      if (!found) throw new Error('no box yet')
+      return found
+    })
+    expect(box).toHaveTextContent('1 claim was left as it was')
+    expect(box).toHaveTextContent(
+      'Jo Sample, Taxi to the Northwind site: It changed after you opened it. Look at it again, then decide.',
+    )
+    expect(screen.queryByText(/approved\.$/)).not.toBeInTheDocument()
+    // The claim is read again: the panel and the row show A$5,000.00 and no receipt.
+    await waitFor(() => {
+      expect(panel).toHaveTextContent('A$5,000.00')
+    })
+    expect(within(panel).getByText('No receipt', { selector: 'p' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(row(CLAIM_ID)).toHaveTextContent('A$5,000.00')
+    })
+
+    // Approve again sends the new mark: what Pat reads now.
+    await user.click(within(panel).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => {
+      expect(sent(calls, 'POST', APPROVE)).toHaveLength(2)
+    })
+    expect(seen(sent(calls, 'POST', APPROVE)[1])).toEqual([
+      { id: CLAIM_ID, updated_at: now.updated_at },
+    ])
+  })
+
+  it('reads the claim again when Send back finds it changed, and says why under the note', async () => {
+    const now = toApprove({ amount: '5000.00', updated_at: '2026-12-06T00:00:00.000003Z' })
+    let changed = false
+    const path = `${LIST}/${CLAIM_ID}/send-back`
+    const { user, calls } = show(
+      {
+        [LIST]: () => Response.json(approverPage([changed ? now : FIRST])),
+        [`/api/v1/finance/claims/${CLAIM_ID}`]: () => Response.json(changed ? now : FIRST),
+        [path]: () => {
+          changed = true
+          return Response.json(
+            {
+              title: 'Nothing was changed',
+              status: 409,
+              code: 'changed',
+              detail: 'It changed since it was last read. Open it again.',
+            },
+            { status: 409 },
+          )
+        },
+      },
+      `/finance/approve?claim=${CLAIM_ID}`,
+    )
+
+    const panel = await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    await user.click(within(panel).getByRole('button', { name: 'Send back' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send this claim back?' })
+    await user.type(within(dialog).getByLabelText('What needs fixing?'), 'Wrong day')
+    await user.click(within(dialog).getByRole('button', { name: 'Send it back' }))
+
+    await waitFor(() => {
+      expect(dialog.querySelector('[data-slot="send-back-problem"]')).toHaveTextContent(
+        "The claim wasn't sent back. It changed after you opened it. Look at it again, then decide.",
+      )
+    })
+    expect(sent(calls, 'POST', path)[0]?.body).toEqual({ note: 'Wrong day', updated_at: MARK })
+    await waitFor(() => {
+      expect(panel).toHaveTextContent('A$5,000.00')
+    })
   })
 
   it('closes the claim back to the same filter', async () => {

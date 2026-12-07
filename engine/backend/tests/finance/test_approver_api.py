@@ -7,6 +7,8 @@
 - the steps: approve, undo, send back, pay, each in the right step only, and a second click
   changes nothing and says why;
 - a claim that was sent back is sent again by its person's fix;
+- an approver decides only what they read: a claim its person changed after the approver opened
+  it is left as it was (`changed`), on approve, send back, mark paid and undo, one or many;
 - the pay run: one line a claim, a total a person, and the totals add up; a cell that could run
   as a formula is made safe.
 
@@ -19,6 +21,7 @@ import io
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from itertools import pairwise
 from typing import Any
 
 import httpx
@@ -33,8 +36,12 @@ from tests.finance.helpers import (
     NOW,
     PNG,
     as_person,
+    as_read,
     claim_row,
+    decide,
+    mark_of,
     person,
+    send_back,
     sent,
     set_claim,
 )
@@ -57,7 +64,7 @@ def problem(answer: httpx.Response) -> dict[str, Any]:
 
 
 async def post(browser: httpx.AsyncClient, what: str, *ids: str, **more: Any) -> httpx.Response:
-    return await browser.post(f"{LIST}/{what}", json={"ids": list(ids), **more})
+    return await decide(browser, what, *ids, **more)
 
 
 def skipped(answer: httpx.Response) -> dict[str, str]:
@@ -93,7 +100,7 @@ async def test_an_approver_cant_approve_send_back_pay_or_undo_their_own_claim(
         body = problem(approve)
         assert body["code"] == "own_claim" and body["title"] == "That's your own claim"
         assert "Another approver" in body["detail"]
-        back = await browser.post(f"{LIST}/{own['id']}/send-back", json={"note": "Fix it"})
+        back = await send_back(browser, own["id"])
         assert back.status_code == 403 and problem(back)["code"] == "own_claim"
         assert await status_of(world, own["id"]) == "sent"
     async with as_person(world, "lee") as browser:  # another approver approves it
@@ -150,7 +157,7 @@ async def test_only_an_approver_who_may_change_things_decides(world: World, boss
             await post(browser, "approve", made["id"]),
             await post(browser, "undo-approve", made["id"]),
             await post(browser, "pay", made["id"]),
-            await browser.post(f"{LIST}/{made['id']}/send-back", json={"note": "Fix it"}),
+            await send_back(browser, made["id"]),
         ):
             assert answer.status_code == 403 and problem(answer)["code"] == "viewer_read_only"
     for login in ("sam", "jo"):
@@ -161,7 +168,7 @@ async def test_only_an_approver_who_may_change_things_decides(world: World, boss
                 await post(browser, "approve", made["id"]),
                 await post(browser, "undo-approve", made["id"]),
                 await post(browser, "pay", made["id"]),
-                await browser.post(f"{LIST}/{made['id']}/send-back", json={"note": "Fix it"}),
+                await send_back(browser, made["id"]),
             ):
                 assert answer.status_code == 403, login
                 assert problem(answer)["code"] == "feature_not_allowed"
@@ -190,7 +197,7 @@ async def test_approve_undo_approve_and_pay_each_only_in_the_right_step(
         again = await post(browser, "approve", one)  # a second click
         assert done(again) == [] and skipped(again) == {one: "already_approved"}
         assert again.json()["skipped"][0]["detail"] == "It was approved already."
-        back = await browser.post(f"{LIST}/{one}/send-back", json={"note": "Fix it"})
+        back = await send_back(browser, one)
         assert back.status_code == 409 and problem(back)["code"] == "already_approved"
 
         # Undo: back to Sent, as it was, and it can be approved again.
@@ -220,7 +227,7 @@ async def test_approve_undo_approve_and_pay_each_only_in_the_right_step(
         # Paid is the end: nothing moves it, and each answer says so.
         for what in ("pay", "undo-approve", "approve"):
             assert skipped(await post(browser, what, one)) == {one: "already_paid"}, what
-        back = await browser.post(f"{LIST}/{one}/send-back", json={"note": "Fix it"})
+        back = await send_back(browser, one)
         assert back.status_code == 409 and problem(back)["code"] == "already_paid"
         assert problem(back)["detail"] == "It was paid already."
     async with as_person(world, "jo") as browser:  # nor can its person change it now
@@ -262,25 +269,30 @@ async def test_a_claim_sent_back_needs_a_note_and_its_fix_sends_it_again(
         made = await sent(browser, file=None)
     one, back_url = made["id"], f"{LIST}/{made['id']}/send-back"
     async with as_person(world, "pat") as browser:
-        for body in ({}, {"note": ""}, {"note": "   "}):
+        mark = {"updated_at": await mark_of(browser, one)}
+        for body in (mark, {"note": "", **mark}, {"note": "   ", **mark}):
             refused = await browser.post(back_url, json=body)
             assert refused.status_code == 422, body
             assert [error["field"] for error in problem(refused)["errors"]] == ["body.note"]
+        # The mark the approver read is needed: a note alone sends nothing back.
+        blind = await browser.post(back_url, json={"note": "Please add the receipt."})
+        assert blind.status_code == 422
+        assert [error["field"] for error in problem(blind)["errors"]] == ["body.updated_at"]
         assert await status_of(world, one) == "sent"
-        back = await browser.post(back_url, json={"note": "Please add the receipt."})
+        back = await send_back(browser, one, "Please add the receipt.")
         assert back.status_code == 200, back.text
         claim = back.json()
         assert (claim["status"], claim["status_word"]) == ("sent_back", "Sent back")
         assert claim["send_back_note"] == "Please add the receipt."
         assert claim["decided_by"] == {"id": str(pat.id), "name": "Pat Sample"}
         assert claim["actions"] == [] and claim["days_waiting"] is None
-        again = await browser.post(back_url, json={"note": "Again"})  # a second click
+        again = await send_back(browser, one, "Again")  # a second click
         assert again.status_code == 409 and problem(again)["code"] == "already_sent_back"
         assert problem(again)["detail"] == "It was sent back already."
         # Sent back, it can't be approved or paid until its person fixes it.
         assert skipped(await post(browser, "approve", one)) == {one: "already_sent_back"}
         assert skipped(await post(browser, "pay", one)) == {one: "already_sent_back"}
-        gone = await browser.post(f"{LIST}/{uuid.uuid4()}/send-back", json={"note": "Fix"})
+        gone = await send_back(browser, str(uuid.uuid4()), "Fix")
         assert gone.status_code == 404 and problem(gone)["code"] == "claim_not_found"
     world.clock.advance(minutes=20)
     async with as_person(world, "jo") as browser:
@@ -305,7 +317,7 @@ async def test_an_edit_of_a_sent_back_claim_sends_it_again_even_with_nothing_cha
         first, second, third = await sent(browser), await sent(browser), await sent(browser)
     async with as_person(world, "pat") as browser:
         for claim in (first, second, third):
-            back = await browser.post(f"{LIST}/{claim['id']}/send-back", json={"note": "Fix it"})
+            back = await send_back(browser, claim["id"])
             assert back.status_code == 200
     world.clock.advance(minutes=5)
     async with as_person(world, "jo") as browser:
@@ -338,7 +350,7 @@ async def test_two_approvers_clicking_at_once_never_both_act(world: World, boss:
         other = (await sent_by(world, "jo"))["id"]
         approve, back = await asyncio.gather(
             post(pat, "approve", other),
-            lee.post(f"{LIST}/{other}/send-back", json={"note": "Fix it"}),
+            send_back(lee, other),
         )
         landed = (len(done(approve)), back.status_code)
         assert landed in ((1, 409), (0, 200)), landed
@@ -361,10 +373,160 @@ async def test_a_batch_takes_100_claims_at_most_and_a_claim_once(world: World, b
         assert (await post(browser, "approve")).status_code == 422  # none
         twice = await post(browser, "approve", made["id"], made["id"])
         assert done(twice) == [made["id"]] and skipped(twice) == {}
+        read = await as_read(browser, made["id"])
         extra = await browser.post(
-            f"{LIST}/approve", json={"ids": [made["id"]], "decided_by": str(uuid.uuid4())}
+            f"{LIST}/approve", json={"claims": read, "decided_by": str(uuid.uuid4())}
         )
-        assert extra.status_code == 422  # nothing but the ids
+        assert extra.status_code == 422  # nothing but the claims
+        # Ids alone, with no mark of what was read, decide nothing.
+        for body in ({"ids": [made["id"]]}, {"claims": [{"id": made["id"]}]}):
+            assert (await browser.post(f"{LIST}/approve", json=body)).status_code == 422, body
+        naive = [{"id": made["id"], "updated_at": "2026-12-04T09:00:00"}]  # no time zone
+        assert (await browser.post(f"{LIST}/approve", json={"claims": naive})).status_code == 422
+
+
+# --- An approver decides what they read ----------------------------------------------------------
+
+
+async def change_amount_and_drop_receipt(world: World, login: str, claim_id: str) -> None:
+    """The claim's own person makes it A$5,000.00 and takes its receipt away."""
+    async with as_person(world, login) as browser:
+        edited = await browser.patch(f"{API}/claims/{claim_id}", json={"amount": "5000.00"})
+        assert edited.status_code == 200, edited.text
+        bare = await browser.delete(f"{API}/claims/{claim_id}/receipt")
+        assert bare.status_code == 200 and bare.json()["receipt"] is None
+
+
+async def test_approve_and_send_back_leave_a_claim_that_changed_after_it_was_read(
+    world: World, boss: User
+) -> None:
+    """Alex opens Sam's claim at A$50.00 with a receipt. Sam makes it A$5,000.00 and takes the
+    receipt away. Alex's Approve, and Alex's Send back, change nothing."""
+    await person(world, "alex", APPROVE)
+    await person(world, "sam")
+    async with as_person(world, "sam") as browser:
+        made = await sent(browser, amount="50.00")
+    one = made["id"]
+    async with as_person(world, "alex") as browser:
+        (read,) = await as_read(browser, one)  # what Alex is looking at
+        assert read["updated_at"] == made["updated_at"]
+    await change_amount_and_drop_receipt(world, "sam", one)
+
+    async with as_person(world, "alex") as browser:
+        approve = await browser.post(f"{LIST}/approve", json={"claims": [read]})
+        assert done(approve) == [] and skipped(approve) == {one: "changed"}
+        assert approve.json()["skipped"][0]["detail"] == (
+            "It changed since it was last read. Open it again."
+        )
+        stale = {"note": "Fix it", "updated_at": read["updated_at"]}
+        back = await browser.post(f"{LIST}/{one}/send-back", json=stale)
+        assert back.status_code == 409 and problem(back)["code"] == "changed"
+        row = await claim_row(world, one)
+        assert (row.status, row.amount_cents, row.decided_by) == ("sent", 500000, None)
+
+        # Alex looks again, sees A$5,000.00 and no receipt, and may then decide.
+        now = (await browser.get(f"{API}/claims/{one}")).json()
+        assert (now["amount"], now["receipt"]) == ("5000.00", None)
+        assert now["flags"] == ["no_receipt", "over_limit"]
+        assert now["updated_at"] != read["updated_at"]
+        assert done(await post(browser, "approve", one)) == [one]
+
+
+async def test_every_change_its_person_makes_moves_the_claims_mark(
+    world: World, boss: User
+) -> None:
+    """The clock stands still here, and the mark still moves each time: an edit, a new receipt,
+    a swapped one, one taken away, and a withdrawal."""
+    await person(world, "jo")
+    async with as_person(world, "jo") as browser:
+        made = await sent(browser, file=None)
+        url = f"{API}/claims/{made['id']}"
+        marks = [made["updated_at"]]
+        for answer in (
+            await browser.patch(url, json={"note": "For the site visit"}),
+            await browser.put(f"{url}/receipt", files={"file": ("a.png", PNG)}),
+            await browser.put(f"{url}/receipt", files={"file": ("b.png", PNG + b"more")}),
+            await browser.delete(f"{url}/receipt"),
+            await browser.post(f"{url}/withdraw"),
+        ):
+            assert answer.status_code == 200, answer.text
+            marks.append(answer.json()["updated_at"])
+        times = [datetime.fromisoformat(mark) for mark in marks]
+        assert len(times) == 6
+        assert all(before < after for before, after in pairwise(times))  # each after the last
+        # Nothing changed: the mark stays, so an approver who read it may still decide.
+        other = await sent(browser)
+        same = await browser.patch(f"{API}/claims/{other['id']}", json={"amount": "27.40"})
+        bare = await sent(browser, file=None)
+        none = await browser.delete(f"{API}/claims/{bare['id']}/receipt")
+        assert same.json()["updated_at"] == other["updated_at"]
+        assert none.json()["updated_at"] == bare["updated_at"]
+
+
+@pytest.mark.parametrize("what", ["pay", "undo-approve"])
+async def test_mark_paid_and_undo_leave_a_claim_that_changed_after_it_was_read(
+    world: World, boss: User, what: str
+) -> None:
+    """Alex sees Sam's claim Approved at A$50.00. Lee undoes the approval, Sam makes it
+    A$5,000.00 with no receipt, and Lee approves it again. Alex's Mark paid, and Alex's Undo,
+    change nothing: the claim on Alex's screen isn't the claim any more."""
+    await person(world, "alex", APPROVE)
+    await person(world, "lee", APPROVE)
+    await person(world, "sam")
+    async with as_person(world, "sam") as browser:
+        made = await sent(browser, amount="50.00")
+    one = made["id"]
+    async with as_person(world, "lee") as browser:
+        assert done(await post(browser, "approve", one)) == [one]
+    async with as_person(world, "alex") as browser:
+        (read,) = await as_read(browser, one)  # Approved, A$50.00, with a receipt
+    async with as_person(world, "lee") as browser:
+        assert done(await post(browser, "undo-approve", one)) == [one]
+    await change_amount_and_drop_receipt(world, "sam", one)
+    async with as_person(world, "lee") as browser:
+        assert done(await post(browser, "approve", one)) == [one]
+
+    async with as_person(world, "alex") as browser:
+        answer = await browser.post(f"{LIST}/{what}", json={"claims": [read]})
+        assert done(answer) == [] and skipped(answer) == {one: "changed"}
+        row = await claim_row(world, one)
+        assert (row.status, row.amount_cents, row.paid_on) == ("approved", 500000, None)
+        assert done(await post(browser, what, one)) == [one]  # read again, it goes through
+
+
+@pytest.mark.parametrize(
+    ("what", "approved_first"),
+    [("approve", False), ("pay", True), ("undo-approve", True)],
+)
+async def test_a_batch_does_the_claims_as_read_and_leaves_the_one_that_changed(
+    world: World, boss: User, what: str, approved_first: bool
+) -> None:
+    await person(world, "alex", APPROVE)
+    await person(world, "lee", APPROVE)
+    await person(world, "sam")
+    async with as_person(world, "sam") as browser:
+        first = (await sent(browser, what_for="Taxi"))["id"]
+        stale = (await sent(browser, what_for="Lunch", amount="50.00"))["id"]
+        last = (await sent(browser, what_for="Parking"))["id"]
+    ids = [first, stale, last]
+    async with as_person(world, "lee") as lee, as_person(world, "alex") as alex:
+        if approved_first:
+            assert done(await post(lee, "approve", *ids)) == ids
+        read = await as_read(alex, *ids)  # the list on Alex's screen
+        if approved_first:
+            assert done(await post(lee, "undo-approve", stale)) == [stale]
+        await change_amount_and_drop_receipt(world, "sam", stale)
+        if approved_first:
+            assert done(await post(lee, "approve", stale)) == [stale]
+
+        answer = await alex.post(f"{LIST}/{what}", json={"claims": read})
+        assert done(answer) == [first, last]
+        assert skipped(answer) == {stale: "changed"}
+    expected = "approved" if approved_first else "sent"
+    row = await claim_row(world, stale)
+    assert (row.status, row.amount_cents, row.paid_on) == (expected, 500000, None)
+    final = {"approve": "approved", "pay": "paid", "undo-approve": "sent"}[what]
+    assert await status_of(world, first) == final and await status_of(world, last) == final
 
 
 # --- Flags and filters ---------------------------------------------------------------------------

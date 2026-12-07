@@ -204,6 +204,8 @@ function out(claim, asker, canDecide) {
     status: claim.status,
     status_word: STATUS_WORDS[claim.status],
     sent_at: claim.sent_at,
+    // The change mark: an approver's decision sends it back.
+    updated_at: claim.updated_at ?? claim.sent_at,
     days_waiting: daysWaiting(claim),
     decided_by: claim.decided_by,
     decided_at: claim.decided_at,
@@ -275,21 +277,29 @@ function kindOf(bytes) {
  */
 function finance(asker, account, claims, canDecide) {
   const sent = []
+  let marks = 0
   const one = (id) => claims.find((claim) => claim.id === id)
   const problem = (route, status, title, detail, code) =>
     route.fulfill({ status, json: { title, status, detail, code, request_id: 'claims-check' } })
-  const batch = (ids, change) => {
+  // Each claim comes with the change mark the page read (`updated_at`), as the real server asks.
+  const batch = (seen, change) => {
     const done = []
     const skipped = []
-    for (const id of ids) {
+    for (const { id, updated_at: mark } of seen) {
       const claim = one(id)
       if (!claim) skipped.push({ id, reason: 'not_found', detail: 'No claim with that id.' })
       else if (claim.person.id === asker.id) {
         skipped.push({ id, reason: 'own_claim', detail: 'It is your own claim.' })
+      } else if (mark !== (claim.updated_at ?? claim.sent_at)) {
+        skipped.push({ id, reason: 'changed', detail: 'It changed since it was last read.' })
       } else {
         const why = change(claim)
         if (why) skipped.push({ id, reason: why, detail: 'It was left as it was.' })
-        else done.push(out(claim, asker, canDecide))
+        else {
+          marks += 1
+          claim.updated_at = new Date(NOW.getTime() + marks).toISOString()
+          done.push(out(claim, asker, canDecide))
+        }
       }
     }
     return { done, skipped }
@@ -414,7 +424,7 @@ function finance(asker, account, claims, canDecide) {
       sent.push({ method, path, body })
       if (path.endsWith('/approve')) {
         return json(
-          batch(body.ids, (claim) => {
+          batch(body.claims, (claim) => {
             if (claim.status !== 'sent') return 'already_approved'
             claim.status = 'approved'
             claim.decided_by = asker
@@ -425,7 +435,7 @@ function finance(asker, account, claims, canDecide) {
       }
       if (path.endsWith('/undo-approve')) {
         return json(
-          batch(body.ids, (claim) => {
+          batch(body.claims, (claim) => {
             if (claim.status !== 'approved') return 'not_approved'
             claim.status = 'sent'
             claim.decided_by = null
@@ -436,7 +446,7 @@ function finance(asker, account, claims, canDecide) {
       }
       if (path.endsWith('/pay')) {
         return json(
-          batch(body.ids, (claim) => {
+          batch(body.claims, (claim) => {
             if (claim.status !== 'approved') return 'not_approved'
             claim.status = 'paid'
             claim.paid_on = body.paid_on ?? TODAY
@@ -968,7 +978,11 @@ async function laptopChecks(browser, dark) {
         .slice(0, 2)
         .map((claim) => claim.id)
       check(
-        approved.length === 1 && [...approved[0].body.ids].sort().join() === [...jos].sort().join(),
+        approved.length === 1 &&
+          approved[0].body.claims
+            .map((claim) => claim.id)
+            .sort()
+            .join() === [...jos].sort().join(),
         `${at}: Enter approves the two claims that aren't mine, in one request`,
       )
     }
@@ -1011,7 +1025,7 @@ async function laptopChecks(browser, dark) {
       await page.getByText('3 claims marked paid.').waitFor({ timeout: 10_000 })
       const paid = service.sent.filter((call) => call.path.endsWith('/pay'))
       check(
-        paid.length === 1 && paid[0].body.paid_on === TODAY && paid[0].body.ids.length === 3,
+        paid.length === 1 && paid[0].body.paid_on === TODAY && paid[0].body.claims.length === 3,
         `${at}: Enter marks the three paid on the pay date, in one request`,
       )
       await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)

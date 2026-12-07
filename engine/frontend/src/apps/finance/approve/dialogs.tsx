@@ -3,6 +3,8 @@
  *
  * - **Send back:** "What needs fixing?" The note is needed, and the claim's person sees it first.
  *   The server's refusal (already approved, your own claim) shows under the note in its own words.
+ *   The note goes with the claim's change mark, as the panel showed it: a claim that changed
+ *   since isn't sent back, and the dialog says to look again.
  * - **Mark paid:** the pay date, today in Melbourne unless changed, and never after today. Contour
  *   pays no one: this only records it. A claim the server leaves as it was (a pay date before the
  *   day of the spend) is listed on the page with why.
@@ -41,6 +43,7 @@ import {
   SEND_BACK_TITLE,
   SEND_BACK_YES,
   SENDING,
+  SKIP_WORDS,
   WHAT_NEEDS_FIXING,
 } from '../words'
 
@@ -140,7 +143,10 @@ function SendBackForm({
       </div>
       {problem ? (
         <p role="alert" data-slot="send-back-problem" className="text-ui text-destructive-ink">
-          {SEND_BACK_FAILED}. {changeDetail(problem) ?? problem.title}
+          {SEND_BACK_FAILED}.{' '}
+          {problem.code === 'changed'
+            ? SKIP_WORDS.changed
+            : (changeDetail(problem) ?? problem.title)}
         </p>
       ) : null}
       <DialogFooter>

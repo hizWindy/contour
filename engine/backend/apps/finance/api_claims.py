@@ -14,6 +14,8 @@
 - `GET /approver/claims`: everyone's claims, with filters and flags.
 - `POST /approver/claims/approve`, `/undo-approve` and `/pay`: up to 100 claims at once.
 - `POST /approver/claims/{id}/send-back`: with a note.
+- Each of those four names a claim with the change mark (`updated_at`) the approver last read:
+  a claim that changed since is left as it was.
 - `GET /approver/pay-run.csv`: the pay run.
 
 A route checks the request and calls `claims.py`, which holds the rules. The two routes that take
@@ -43,9 +45,9 @@ from apps.finance.schemas import (
     ClaimOut,
     ClaimPatch,
     ClaimsOut,
+    ClaimsSeenIn,
     ClaimStatus,
     FlagFilter,
-    IdsIn,
     JobKind,
     JobPicksOut,
     ListOrder,
@@ -112,8 +114,15 @@ LOCKED: Final = (
     "409 once it is Approved (`already_approved`), Paid (`already_paid`) or Withdrawn "
     "(`withdrawn`)."
 )
+SEEN: Final = (
+    "Each claim goes with its `updated_at` as I last read it (the change mark in every claim's "
+    "answer). A claim that changed since then, like a new amount or its receipt taken away, is "
+    "left as it was with the reason `changed`: I decide only what I read. "
+)
 BATCH: Final = (
-    f"Up to {BATCH_MAX} claims. Each claim is changed only if it is still in the right step, "
+    f"Up to {BATCH_MAX} claims, as `claims`: an `id` and an `updated_at` each. "
+    + SEEN
+    + "Each claim is changed only if it is still in the right step, "
     "checked in the same statement, so a second click or a second approver changes nothing. "
     "`done` has the claims that changed; `skipped` has the rest, each with why in plain words "
     "(`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, "
@@ -506,9 +515,9 @@ async def list_claims(
     description="Approves the claims among these that are Sent. " + BATCH,
 )
 async def approve_claims(
-    body: IdsIn, session: SessionDep, settings: SettingsDep, asker: AskerDep, now: NowDep
+    body: ClaimsSeenIn, session: SessionDep, settings: SettingsDep, asker: AskerDep, now: NowDep
 ) -> BatchOut:
-    return await claims.approve(session, body.ids, asker=asker, settings=settings, now=now)
+    return await claims.approve(session, body.claims, asker=asker, settings=settings, now=now)
 
 
 @router.post(
@@ -522,9 +531,9 @@ async def approve_claims(
     ),
 )
 async def undo_approvals(
-    body: IdsIn, session: SessionDep, settings: SettingsDep, asker: AskerDep, now: NowDep
+    body: ClaimsSeenIn, session: SessionDep, settings: SettingsDep, asker: AskerDep, now: NowDep
 ) -> BatchOut:
-    return await claims.undo_approve(session, body.ids, asker=asker, settings=settings, now=now)
+    return await claims.undo_approve(session, body.claims, asker=asker, settings=settings, now=now)
 
 
 @router.post(
@@ -542,7 +551,7 @@ async def pay_claims(
     body: PayIn, session: SessionDep, settings: SettingsDep, asker: AskerDep, now: NowDep
 ) -> BatchOut:
     return await claims.pay(
-        session, body.ids, body.paid_on, asker=asker, settings=settings, now=now
+        session, body.claims, body.paid_on, asker=asker, settings=settings, now=now
     )
 
 
@@ -553,7 +562,10 @@ async def pay_claims(
     summary="Send a claim back",
     description=(
         "Sends a claim that is Sent back to its person with a note of what needs fixing; they "
-        "fix it and it is sent again. 403 `own_claim` for my own claim. 404 `claim_not_found`. "
+        "fix it and it is sent again. It goes with the claim's `updated_at` as I last read it: "
+        "409 `changed` when the claim changed since then, like a new amount or its receipt "
+        "taken away, and nothing is sent back. 403 `own_claim` for my own claim. 404 "
+        "`claim_not_found`. "
         "409 with why in plain words when it isn't Sent any more (`already_approved`, "
         "`already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. "
         "403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve "
@@ -569,7 +581,7 @@ async def send_claim_back(
     now: NowDep,
 ) -> ClaimOut:
     return await claims.send_back(
-        session, claim_id, body.note, asker=asker, settings=settings, now=now
+        session, claim_id, body.note, body.updated_at, asker=asker, settings=settings, now=now
     )
 
 

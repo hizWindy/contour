@@ -34,6 +34,7 @@ from tests.finance.helpers import (
     PNG,
     as_person,
     claim_row,
+    decide,
     fields,
     person,
     receipt_rows,
@@ -99,7 +100,7 @@ async def test_a_viewer_with_no_tick_sends_a_claim_too(world: World, boss: User)
         # A Viewer may not approve, whatever they send.
         for answer in (
             await browser.get(f"{API}/approver/claims"),
-            await browser.post(f"{API}/approver/claims/approve", json={"ids": [made["id"]]}),
+            await decide(browser, "approve", made["id"]),
             await browser.get(f"{API}/approver/pay-run.csv"),
         ):
             assert answer.status_code == 403
@@ -134,9 +135,7 @@ async def test_with_sign_in_off_there_is_no_me_so_no_claim_is_sent(
         assert (await browser.get(f"{API}/claims")).json()["items"] == []
         assert (await browser.get(f"{API}/claims/form")).json()["can_send"] is False
         assert (await browser.get(f"{API}/approver/claims")).status_code == 200
-        approve = await browser.post(
-            f"{API}/approver/claims/approve", json={"ids": [str(uuid.uuid4())]}
-        )
+        approve = await decide(browser, "approve", str(uuid.uuid4()))
         assert approve.status_code == 409 and problem(approve)["code"] == "no_account"
 
 

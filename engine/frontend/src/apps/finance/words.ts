@@ -337,7 +337,7 @@ export const SKIP_WORDS: Readonly<Record<ClaimSkipped['reason'], string>> = {
   withdrawn: 'Its person withdrew it.',
   not_approved: "It isn't approved yet.",
   pay_date_before_claim: 'The pay date is before the day of the spend.',
-  changed: 'Someone else changed it just now. Look at it again, then decide.',
+  changed: 'It changed after you opened it. Look at it again, then decide.',
 }
 
 export function skipWords(skipped: Pick<ClaimSkipped, 'reason' | 'detail'>): string {

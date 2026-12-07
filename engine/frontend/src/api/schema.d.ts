@@ -2415,7 +2415,7 @@ export interface paths {
         put?: never;
         /**
          * Approve claims
-         * @description Approves the claims among these that are Sent. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Approves the claims among these that are Sent. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["approve_claims"];
         delete?: never;
@@ -2435,7 +2435,7 @@ export interface paths {
         put?: never;
         /**
          * Mark claims paid
-         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["pay_claims"];
         delete?: never;
@@ -2455,7 +2455,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an approval
-         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["undo_approvals"];
         delete?: never;
@@ -2475,7 +2475,7 @@ export interface paths {
         put?: never;
         /**
          * Send a claim back
-         * @description Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. It goes with the claim's `updated_at` as I last read it: 409 `changed` when the claim changed since then, like a new amount or its receipt taken away, and nothing is sent back. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["send_claim_back"];
         delete?: never;
@@ -9839,6 +9839,12 @@ export interface components {
              */
             status_word: string;
             /**
+             * Updated At
+             * Format: date-time
+             * @description The claim's change mark. It moves with every change to the claim or its receipt. An approver sends it back with a decision, so they decide what they read: a claim that changed since is left as it was (`changed`)
+             */
+            updated_at: string;
+            /**
              * What For
              * @description The shop, or what it was for
              * @example Taxi to site
@@ -9888,6 +9894,24 @@ export interface components {
             what_for?: string | null;
         };
         /**
+         * ClaimSeenIn
+         * @description One claim to decide, with the change mark the approver last read for it.
+         */
+        ClaimSeenIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description The claim's `updated_at` as I last read it, from the row or the panel I am looking at. A claim that changed since then is skipped as `changed`
+             * @example 2026-12-04T09:00:00Z
+             */
+            updated_at: string;
+        };
+        /**
          * ClaimsOut
          * @description A page of my own claims, the newest first.
          */
@@ -9903,6 +9927,14 @@ export interface components {
              * @description How many claims match in all
              */
             total: number;
+        };
+        /**
+         * ClaimsSeenIn
+         * @description The claims to approve, or to undo the approval of, each as I last read it.
+         */
+        ClaimsSeenIn: {
+            /** Claims */
+            claims: components["schemas"]["ClaimSeenIn"][];
         };
         /** Clash */
         Clash: {
@@ -13787,14 +13819,6 @@ export interface components {
              * @default 0
              */
             owners: number;
-        };
-        /**
-         * IdsIn
-         * @description The claims to approve, or to undo the approval of.
-         */
-        IdsIn: {
-            /** Ids */
-            ids: string[];
         };
         /** ImportResult */
         ImportResult: {
@@ -17720,11 +17744,11 @@ export interface components {
         };
         /**
          * PayIn
-         * @description The claims to mark paid.
+         * @description The claims to mark paid, each as I last read it.
          */
         PayIn: {
-            /** Ids */
-            ids: string[];
+            /** Claims */
+            claims: components["schemas"]["ClaimSeenIn"][];
             /**
              * Paid On
              * @description The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend
@@ -22030,7 +22054,7 @@ export interface components {
         };
         /**
          * SendBackIn
-         * @description What needs fixing.
+         * @description What needs fixing, and the claim's change mark as I last read it.
          */
         SendBackIn: {
             /**
@@ -22038,6 +22062,13 @@ export interface components {
              * @example The receipt is cut off. Please add the whole receipt.
              */
             note: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description The claim's `updated_at` as I last read it. A claim that changed since then stays as it was: 409 `changed`
+             * @example 2026-12-04T09:00:00Z
+             */
+            updated_at: string;
         };
         /** SendBody */
         SendBody: {
@@ -42954,7 +42985,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdsIn"];
+                "application/json": components["schemas"]["ClaimsSeenIn"];
             };
         };
         responses: {
@@ -43200,7 +43231,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdsIn"];
+                "application/json": components["schemas"]["ClaimsSeenIn"];
             };
         };
         responses: {

@@ -9943,6 +9943,12 @@
             "title": "Status Word",
             "type": "string"
           },
+          "updated_at": {
+            "description": "The claim's change mark. It moves with every change to the claim or its receipt. An approver sends it back with a decision, so they decide what they read: a claim that changed since is left as it was (`changed`)",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
           "what_for": {
             "description": "The shop, or what it was for",
             "examples": [
@@ -9966,6 +9972,7 @@
           "status",
           "status_word",
           "sent_at",
+          "updated_at",
           "days_waiting",
           "decided_by",
           "decided_at",
@@ -10111,6 +10118,32 @@
         "title": "ClaimPatch",
         "type": "object"
       },
+      "ClaimSeenIn": {
+        "additionalProperties": false,
+        "description": "One claim to decide, with the change mark the approver last read for it.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "The claim's `updated_at` as I last read it, from the row or the panel I am looking at. A claim that changed since then is skipped as `changed`",
+            "examples": [
+              "2026-12-04T09:00:00Z"
+            ],
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "updated_at"
+        ],
+        "title": "ClaimSeenIn",
+        "type": "object"
+      },
       "ClaimsOut": {
         "description": "A page of my own claims, the newest first.",
         "properties": {
@@ -10142,6 +10175,26 @@
           "offset"
         ],
         "title": "ClaimsOut",
+        "type": "object"
+      },
+      "ClaimsSeenIn": {
+        "additionalProperties": false,
+        "description": "The claims to approve, or to undo the approval of, each as I last read it.",
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimSeenIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Claims",
+            "type": "array"
+          }
+        },
+        "required": [
+          "claims"
+        ],
+        "title": "ClaimsSeenIn",
         "type": "object"
       },
       "Clash": {
@@ -19073,27 +19126,6 @@
         "title": "HubSpotSummary",
         "type": "object"
       },
-      "IdsIn": {
-        "additionalProperties": false,
-        "description": "The claims to approve, or to undo the approval of.",
-        "properties": {
-          "ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "ids"
-        ],
-        "title": "IdsIn",
-        "type": "object"
-      },
       "ImportResult": {
         "properties": {
           "companies": {
@@ -27740,16 +27772,15 @@
       },
       "PayIn": {
         "additionalProperties": false,
-        "description": "The claims to mark paid.",
+        "description": "The claims to mark paid, each as I last read it.",
         "properties": {
-          "ids": {
+          "claims": {
             "items": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/ClaimSeenIn"
             },
             "maxItems": 100,
             "minItems": 1,
-            "title": "Ids",
+            "title": "Claims",
             "type": "array"
           },
           "paid_on": {
@@ -27767,7 +27798,7 @@
           }
         },
         "required": [
-          "ids"
+          "claims"
         ],
         "title": "PayIn",
         "type": "object"
@@ -36874,7 +36905,7 @@
       },
       "SendBackIn": {
         "additionalProperties": false,
-        "description": "What needs fixing.",
+        "description": "What needs fixing, and the claim's change mark as I last read it.",
         "properties": {
           "note": {
             "examples": [
@@ -36885,10 +36916,20 @@
             "pattern": "^[^\\x00]*$",
             "title": "Note",
             "type": "string"
+          },
+          "updated_at": {
+            "description": "The claim's `updated_at` as I last read it. A claim that changed since then stays as it was: 409 `changed`",
+            "examples": [
+              "2026-12-04T09:00:00Z"
+            ],
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
           }
         },
         "required": [
-          "note"
+          "note",
+          "updated_at"
         ],
         "title": "SendBackIn",
         "type": "object"
@@ -67062,13 +67103,13 @@
     },
     "/finance/approver/claims/approve": {
       "post": {
-        "description": "Approves the claims among these that are Sent. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "description": "Approves the claims among these that are Sent. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
         "operationId": "approve_claims",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdsIn"
+                "$ref": "#/components/schemas/ClaimsSeenIn"
               }
             }
           },
@@ -67209,7 +67250,7 @@
     },
     "/finance/approver/claims/pay": {
       "post": {
-        "description": "Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "description": "Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
         "operationId": "pay_claims",
         "requestBody": {
           "content": {
@@ -67356,13 +67397,13 @@
     },
     "/finance/approver/claims/undo-approve": {
       "post": {
-        "description": "Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "description": "Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
         "operationId": "undo_approvals",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdsIn"
+                "$ref": "#/components/schemas/ClaimsSeenIn"
               }
             }
           },
@@ -67503,7 +67544,7 @@
     },
     "/finance/approver/claims/{claim_id}/send-back": {
       "post": {
-        "description": "Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
+        "description": "Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. It goes with the claim's `updated_at` as I last read it: 409 `changed` when the claim changed since then, like a new amount or its receipt taken away, and nothing is sent back. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.",
         "operationId": "send_claim_back",
         "parameters": [
           {
