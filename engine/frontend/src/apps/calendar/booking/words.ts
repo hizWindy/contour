@@ -205,6 +205,9 @@ export function bookSlot(label: string): string {
 export const MEETING_AGREED = 'Meeting agreed'
 export const BOOK_THIS_MEETING = 'Book it'
 export const NOTE_BOOKED = 'Booked'
+/** Outlook hasn't confirmed the note's booking, or refused it: Finish is on the Calendar tab. */
+export const NOTE_NOT_FINISHED = 'Booking not finished'
+export const FINISH_IN_CALENDAR = 'Finish it in Calendar'
 export const NO_TIME_SAID = 'no time said'
 export const NO_DAY_SAID = 'no day said'
 export const OPEN_BRIEF = 'Open the brief'

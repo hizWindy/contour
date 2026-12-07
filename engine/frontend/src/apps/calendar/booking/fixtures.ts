@@ -127,6 +127,7 @@ export function bookingOut(overrides: Partial<Booking> = {}): Booking {
     contact: { id: JO.id, name: JO.name },
     deal_id: null,
     source: 'calendar',
+    source_ref: null,
     hubspot_state: 'done',
     hubspot_meeting_id: '5001',
     meeting_form_id: null,

@@ -133,6 +133,7 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
             place_kind: body.place_kind,
             place: body.place ?? null,
             source: body.source,
+            source_ref: body.source_ref ?? null,
           }),
         201,
       )

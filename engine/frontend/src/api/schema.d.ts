@@ -7942,6 +7942,11 @@ export interface components {
              */
             source: "assistant" | "call_prep" | "call_note" | "calendar";
             /**
+             * Source Ref
+             * @description What it was booked from, when the caller said: the call note's id for a `call_note` booking. A note card reads it to show its meeting as booked on every device
+             */
+            source_ref: string | null;
+            /**
              * Starts At
              * Format: date-time
              * @description UTC

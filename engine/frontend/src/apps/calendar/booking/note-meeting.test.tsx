@@ -15,11 +15,12 @@ import { renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { MELBOURNE } from '../fixtures'
 import { connectingDone } from '../use-connect'
-import { bookingServer, type BookingServer } from './fake-server'
+import { BOOKINGS_PATH, bookingServer, type BookingServer } from './fake-server'
 import { bookingOut, draftOut, NEW_BOOKING_ID } from './fixtures'
-import { forgetNoteBookings } from './note-bookings'
+import { forgetNoteBookings, rememberNoteBooking } from './note-bookings'
 
 const LAZY = 5000
+const OTHER_BOOKING_ID = '0d0d0d0d-1111-2222-3333-444444444444'
 /** The person on the call, with HubSpot's own id (digits). */
 const PERSON = { ...JO, id: '7001' }
 type NoteMeetingData = NonNullable<CallNoteOut['meeting']>
@@ -169,6 +170,90 @@ describe('a meeting agreed on a call', () => {
     const again = await shown()
     expect(within(again).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
     expect(within(again).queryByRole('button', { name: /^Book it/ })).toBeNull()
+  })
+
+  it('shows a note booked on another device as booked: the server says which note', async () => {
+    // Nothing is remembered in this browser. The booking itself carries the note's id.
+    server = bookingServer({
+      features: ['companies.call_logs', 'calendar.book'],
+      bookings: [bookingOut({ source: 'call_note', source_ref: NOTE_ID, status: 'moved' })],
+    })
+    renderCard()
+    const meeting = await shown()
+    expect(await within(meeting).findByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(within(meeting).getByRole('link', { name: 'Open the brief' })).toHaveAttribute(
+      'href',
+      `/calendar?booking=${NEW_BOOKING_ID}`,
+    )
+    expect(within(meeting).queryByRole('button', { name: /^Book it/ })).toBeNull()
+    // Another note's booking, or one from the Calendar tab, isn't this note's.
+    expect(server.sent.filter((call) => call.path === BOOKINGS_PATH)).toHaveLength(1)
+    expect(server.sent.find((call) => call.path === BOOKINGS_PATH)?.search.get('when')).toBe('all')
+  })
+
+  it('believes the server over this browser: a cancelled meeting can be booked again', async () => {
+    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am to 11:00 am' })
+    server = bookingServer({
+      features: ['companies.call_logs', 'calendar.book'],
+      bookings: [
+        bookingOut({
+          source: 'call_note',
+          source_ref: NOTE_ID,
+          status: 'cancelled',
+          cancelled_at: '2026-12-07T23:20:00Z',
+        }),
+        // Someone else's note, and a booking from the Calendar tab: neither is this note's.
+        bookingOut({ id: OTHER_BOOKING_ID, source: 'call_note', source_ref: 'another-note' }),
+      ],
+    })
+    renderCard()
+    const meeting = await shown()
+    expect(
+      await within(meeting).findByRole('button', { name: /^Book it/ }, { timeout: LAZY }),
+    ).toBeVisible()
+    expect(within(meeting).getByRole('heading', { level: 3, name: 'Meeting agreed' })).toBeVisible()
+    expect(within(meeting).queryByRole('link', { name: 'Open the brief' })).toBeNull()
+  })
+
+  it('says a booking that is not finished, and offers no second one', async () => {
+    server = bookingServer({
+      features: ['companies.call_logs', 'calendar.book'],
+      bookings: [
+        bookingOut({
+          source: 'call_note',
+          source_ref: NOTE_ID,
+          status: 'sending',
+          needs_finish: true,
+          hubspot_state: 'waiting',
+        }),
+      ],
+    })
+    renderCard()
+    const meeting = await shown()
+    expect(
+      await within(meeting).findByRole('heading', { level: 3, name: 'Booking not finished' }),
+    ).toBeVisible()
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(within(meeting).getByRole('link', { name: 'Finish it in Calendar' })).toHaveAttribute(
+      'href',
+      '/calendar',
+    )
+    expect(within(meeting).queryByRole('button', { name: /^Book it/ })).toBeNull()
+  })
+
+  it('keeps this browser’s memory while the server’s list has no booking for the note', async () => {
+    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am to 11:00 am' })
+    renderCard()
+    const meeting = await shown()
+    expect(within(meeting).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
+    await waitFor(() => {
+      expect(server.sent.some((call) => call.path === BOOKINGS_PATH)).toBe(true)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(within(meeting).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
   })
 
   it('names what was not said, and sends the rep’s own words for the server to read', async () => {

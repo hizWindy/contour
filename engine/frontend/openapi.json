@@ -6222,6 +6222,18 @@
             "title": "Source",
             "type": "string"
           },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was booked from, when the caller said: the call note's id for a `call_note` booking. A note card reads it to show its meeting as booked on every device",
+            "title": "Source Ref"
+          },
           "starts_at": {
             "description": "UTC",
             "format": "date-time",
@@ -6265,6 +6277,7 @@
           "id",
           "status",
           "source",
+          "source_ref",
           "title",
           "starts_at",
           "ends_at",

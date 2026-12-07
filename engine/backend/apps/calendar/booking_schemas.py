@@ -57,6 +57,13 @@ class BookingOut(OutModel):
         )
     )
     source: Source = Field(description="Where it was booked from")
+    source_ref: str | None = Field(
+        description=(
+            "What it was booked from, when the caller said: the call note's id for a "
+            "`call_note` booking. A note card reads it to show its meeting as booked on "
+            "every device"
+        )
+    )
     title: str
     starts_at: datetime = Field(description="UTC")
     ends_at: datetime = Field(description="UTC")

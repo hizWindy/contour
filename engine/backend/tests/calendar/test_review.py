@@ -353,6 +353,36 @@ async def test_a_contact_known_to_be_with_another_company_is_refused(cal: Cal) -
         assert len((await db.scalars(select(HubSpotContact))).all()) == 5
 
 
+# --- 4. A booking says which note it came from ---------------------------------------------------
+
+
+async def test_a_booking_says_which_call_note_it_came_from(cal: Cal) -> None:
+    """The note card asks "is this note's meeting booked?" on every device. The answer was
+    only in the browser that booked it: the booking, alone and in the list, now carries the
+    note's id (`source_ref`). One booked from the Calendar tab has none."""
+    await cal.person()
+    await seed(cal)
+    note_id = "0f8b2c1e-6f0a-4b7e-9a51-2d3c4b5a6978"
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        made = await booked(browser, source="call_note", source_ref=note_id)
+        assert (made["source"], made["source_ref"]) == ("call_note", note_id)
+        plain = await booked(
+            browser,
+            send_key="card-key-0002",
+            source="calendar",
+            starts_at=iso(START + timedelta(days=1)),
+            ends_at=iso(START + timedelta(days=1, hours=1)),
+        )
+        assert plain["source_ref"] is None
+        one = await browser.get(f"{BOOKINGS}/{made['id']}")
+        assert one.json()["source_ref"] == note_id
+        listed = await browser.get(BOOKINGS, params={"when": "all"})
+        assert listed.status_code == 200, listed.text
+        refs = {item["id"]: item["source_ref"] for item in listed.json()["items"]}
+        assert refs == {made["id"]: note_id, plain["id"]: None}
+
+
 # --- 5. A move HubSpot didn't take still gets its "How did it go?" ------------------------------
 
 
