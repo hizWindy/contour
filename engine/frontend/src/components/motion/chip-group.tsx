@@ -17,11 +17,15 @@
  * and Tab moves between them. In every mode, `value` is the list of picked values (one item at
  * most in `one` and `one-or-none`), so a page keeps one shape of state.
  *
+ * With `hints`, each chip's description also shows in a tooltip (the roles an industry hires, on
+ * Start a run).
+ *
  * With reduced motion the tick simply appears, and nothing presses.
  */
 import { Check, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useRef } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { focusRadio, handleRovingKey } from './roving'
 import { INSTANT, springs } from './springs'
@@ -46,6 +50,11 @@ export interface ChipGroupProps<T extends string = string> {
   'aria-labelledby'?: string
   /** The id of a line that describes the whole group, like an error under it. */
   'aria-describedby'?: string
+  /**
+   * Show each chip's `description` in a tooltip too, when the pointer rests on it or the keyboard
+   * reaches it, as a button's note does (DESIGN.md "Hints"). A tap never opens it.
+   */
+  hints?: boolean
   className?: string
   id?: string
 }
@@ -55,6 +64,7 @@ export function ChipGroup<T extends string = string>({
   value,
   onChange,
   mode = 'many',
+  hints = false,
   className,
   id,
   ...labels
@@ -102,7 +112,7 @@ export function ChipGroup<T extends string = string>({
             ? 0
             : -1
           : undefined
-        return (
+        const chip = (
           <m.button
             key={option.value}
             type="button"
@@ -156,6 +166,16 @@ export function ChipGroup<T extends string = string>({
             {Icon ? <Icon aria-hidden="true" className="size-4" /> : null}
             {option.label}
           </m.button>
+        )
+        if (!hints || !option.description) {
+          return chip
+        }
+        // A short wait, so moving across the chips to pick one doesn't flash every hint.
+        return (
+          <Tooltip key={option.value} delayDuration={600}>
+            <TooltipTrigger asChild>{chip}</TooltipTrigger>
+            <TooltipContent>{option.description}</TooltipContent>
+          </Tooltip>
         )
       })}
     </div>
