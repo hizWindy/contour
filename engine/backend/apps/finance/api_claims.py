@@ -472,7 +472,8 @@ async def read_receipt(claim_id: ClaimId, session: SessionDep, asker: AskerDep) 
         "Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), "
         "`paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) "
         "and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, "
-        "every step is listed. A Viewer with the tick may look. "
+        "every step is listed, and the longest wait first then goes step by step: Sent, "
+        "Approved, Sent back, then the rest. A Viewer with the tick may look. "
         "403 `feature_not_allowed` without the Approve claims tick."
     ),
 )

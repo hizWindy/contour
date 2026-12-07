@@ -587,6 +587,60 @@ async def test_a_batch_does_the_claims_as_read_and_leaves_the_one_that_changed(
 # --- Flags and filters ---------------------------------------------------------------------------
 
 
+async def test_with_no_step_picked_what_waits_comes_before_what_is_finished(
+    world: World, boss: User
+) -> None:
+    await person(world, "pat", APPROVE)
+    await person(world, "jo")
+    async with as_person(world, "jo") as browser:
+        made = {
+            name: await sent(browser, what_for=name)
+            for name in ("Withdrawn", "Paid", "Sent back", "Approved", "Sent old", "Sent new")
+        }
+        assert (
+            await browser.post(f"{API}/claims/{made['Withdrawn']['id']}/withdraw")
+        ).status_code == 200
+    # The finished ones were sent first: by the wait alone they would lead the list.
+    days = {"Withdrawn": 1, "Paid": 2, "Sent back": 3, "Approved": 4, "Sent old": 5}
+    for name, day in days.items():
+        await set_claim(world, made[name]["id"], sent_at=datetime(2026, 11, day, tzinfo=UTC))
+    async with as_person(world, "pat") as browser:
+        approved = await decide(browser, "approve", made["Paid"]["id"], made["Approved"]["id"])
+        assert len(approved.json()["done"]) == 2
+        assert len((await decide(browser, "pay", made["Paid"]["id"])).json()["done"]) == 1
+        assert (await send_back(browser, made["Sent back"]["id"], "Fix it")).status_code == 200
+
+        async def order(**params: Any) -> list[str]:
+            answer = await browser.get(LIST, params=params)
+            assert answer.status_code == 200, answer.text
+            return [item["what_for"] for item in answer.json()["items"]]
+
+        # No step picked: to approve, then to pay, then to fix, each the longest wait first;
+        # then what is finished.
+        assert await order() == [
+            "Sent old",
+            "Sent new",
+            "Approved",
+            "Sent back",
+            "Withdrawn",
+            "Paid",
+        ]
+        # A page starts where the last one ended.
+        assert await order(limit=2, offset=2) == ["Approved", "Sent back"]
+        # A picked step, as a link from Today or Reporting carries, is by the wait alone.
+        assert await order(status=["paid", "sent"]) == ["Paid", "Sent old", "Sent new"]
+        assert await order(status=["sent", "approved"]) == ["Approved", "Sent old", "Sent new"]
+        # The newest first is by the time alone, whatever the step.
+        assert await order(sort="newest") == [
+            "Sent new",
+            "Sent old",
+            "Approved",
+            "Sent back",
+            "Paid",
+            "Withdrawn",
+        ]
+
+
 async def test_the_flags_no_receipt_over_the_limit_and_waiting_8_melbourne_days(
     world: World, boss: User
 ) -> None:

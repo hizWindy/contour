@@ -176,6 +176,29 @@ def conditions(filters: Filters, *, now: datetime, limit_cents: int) -> list[Col
     return found
 
 
+# The whole list ("Claims to approve" with no step picked) starts with what waits for someone:
+# to approve, then to pay, then for its person to fix. What is finished comes after, so a paid
+# claim from weeks ago is never the first row (TBC with Al-khair).
+STEP_ORDER: Final = ("sent", "approved", "sent_back")
+
+
+def _order(filters: Filters) -> tuple[ColumnElement[Any], ...]:
+    """The list's order: the longest wait first, or the newest. With no step picked, the longest
+    wait first goes step by step (`STEP_ORDER`); a picked step, and the newest first, are by the
+    time alone."""
+    if filters.newest_first:
+        return (Claim.sent_at.desc(), Claim.id.desc())
+    by_wait = (Claim.sent_at.asc(), Claim.id.asc())
+    if filters.statuses:
+        return by_wait
+    step = case(
+        {name: place for place, name in enumerate(STEP_ORDER)},
+        value=Claim.status,
+        else_=len(STEP_ORDER),
+    )
+    return (step.asc(), *by_wait)
+
+
 def _with_receipt() -> Select[Claim, Receipt]:
     # populate_existing: a claim read again after a step shows the step, not what was held.
     return (
@@ -248,7 +271,8 @@ async def listed(
     offset: int,
 ) -> tuple[list[Row], int, int]:
     """A page of everyone's claims for an approver, the longest wait first (or the newest), with
-    how many match in all and what they add up to in cents."""
+    how many match in all and what they add up to in cents. With no step picked and the longest
+    wait first, the steps that wait for someone lead (`STEP_ORDER`)."""
     where = conditions(filters, now=now, limit_cents=limit_cents)
     counted = await session.execute(
         select(func.count(), func.coalesce(func.sum(Claim.amount_cents), 0))
@@ -256,13 +280,8 @@ async def listed(
         .where(*where)
     )
     total, cents = counted.one()
-    order = (
-        (Claim.sent_at.desc(), Claim.id.desc())
-        if filters.newest_first
-        else (Claim.sent_at.asc(), Claim.id.asc())
-    )
     found = await session.execute(
-        _with_receipt().where(*where).order_by(*order).limit(limit).offset(offset)
+        _with_receipt().where(*where).order_by(*_order(filters)).limit(limit).offset(offset)
     )
     return _rows(found), int(total), int(cents)
 
