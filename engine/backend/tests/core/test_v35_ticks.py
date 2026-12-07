@@ -366,3 +366,31 @@ async def test_a_new_person_added_with_calendar_only_has_that_tick_only(world: W
         assert (await sams.get("/api/v1/lead-finder/rules")).status_code == 403
         assert (await sams.get("/api/v1/dashboards")).status_code == 403
         assert (await sams.get("/api/v1/companies/assistant/today")).status_code == 403
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("role", ["staff", "viewer"])
+async def test_an_admin_made_staff_or_viewer_keeps_no_tick_the_role_didnt_give(
+    world: World, role: str
+) -> None:
+    """An Admin holds all 20 ticks by role. A role change with no ticks sent (the bare API; the
+    screen sends the role's own) must not leave them the opt-in ones, like approving claims."""
+    await make_platform_admin(world)
+    alex = await a_person(world, "alex", role="admin")
+    async with world.browser() as boss:
+        await sign_in(boss)
+        changed = await boss.patch(f"{PEOPLE}/{alex.id}", json={"role": role})
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["features"] == default_features(role)
+        assert "finance.approve" not in changed.json()["features"]
+
+        # A role change that names its ticks keeps exactly those.
+        back = await boss.patch(f"{PEOPLE}/{alex.id}", json={"role": "admin"})
+        assert len(back.json()["features"]) == 20
+        chosen = await boss.patch(
+            f"{PEOPLE}/{alex.id}", json={"role": role, "features": ["finance.approve"]}
+        )
+        assert chosen.json()["features"] == ["finance.approve"]
+        # And a later save of something else changes no tick.
+        later = await boss.patch(f"{PEOPLE}/{alex.id}", json={"position": "Estimator"})
+        assert later.json()["features"] == ["finance.approve"]

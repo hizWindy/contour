@@ -27,7 +27,7 @@
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 
 from fastapi import Depends, FastAPI, Request
 from starlette.requests import HTTPConnection
@@ -227,6 +227,11 @@ def guards_of(dependant: Any) -> list[tuple[Any, ...]]:
     return found
 
 
+# The marks that decide who may call a route. `open_app` (the project's own door, open to all)
+# and `app_access` (a helper a route may or may not ask) decide nothing by themselves.
+_OWN_GUARDS: Final = frozenset({"open", "feature", "role", "app"})
+
+
 def check_open_projects(app: FastAPI) -> None:
     """The backend won't start while a route of a project with an open page names no guard of its
     own (PLAN-V35 choice 4): `open_page()` says anyone signed in may call it, `need(...)` names
@@ -234,8 +239,8 @@ def check_open_projects(app: FastAPI) -> None:
     be open to everyone signed in."""
     bare: list[str] = []
     for path, methods, dependant in api_route_dependants(app):
-        guards = guards_of(dependant)
-        if guards and all(mark[0] == "open_app" for mark in guards):
+        kinds = {mark[0] for mark in guards_of(dependant)}
+        if "open_app" in kinds and not kinds & _OWN_GUARDS:
             bare.append(f"{'/'.join(sorted(methods)) or 'WS'} {path}")
     if bare:
         raise RuntimeError(

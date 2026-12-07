@@ -598,6 +598,7 @@ async def change_person(
             user.position = clean.position(body.position)
         except ValueError as error:
             raise _invalid("position", str(error)) from None
+    was_admin = is_admin(user.role)
     if "role" in sent and body.role is not None:
         user.role = body.role
     if is_admin(user.role):
@@ -605,6 +606,11 @@ async def change_person(
         user.apps = list(APPS_ORDER)
     elif "features" in sent and body.features is not None:
         user.features = normalize_features(body.features)
+        user.apps = apps_from_features(user.features)
+    elif was_admin:
+        # An Admin holds every tick by role. Leaving that role with no ticks sent must not keep
+        # them all (the opt-in ones too, like approving claims): the new role's own start.
+        user.features = default_features(user.role)
         user.apps = apps_from_features(user.features)
     if "active" in sent and body.active is not None:
         user.active = body.active

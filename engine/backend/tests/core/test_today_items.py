@@ -177,9 +177,7 @@ def test_an_item_as_the_api_sends_it() -> None:
         ({"link": "/" + "x" * 300}, "link"),
         ({"title": ""}, "title"),
         ({"title": "   "}, "title"),
-        ({"title": "t" * 81}, "title"),
         ({"title": "Two\nlines"}, "title"),
-        ({"line": "l" * 141}, "line"),
         ({"line": ""}, "line"),
         ({"button": "b" * 25}, "button"),
         ({"place": "worth_a_call"}, "place"),
@@ -275,7 +273,7 @@ async def test_each_place_holds_at_most_five_from_all_projects_the_heaviest_stay
         project(
             name,
             gives(
-                item("light", "next_up", weight=5, due_at=NOW + hour),  # due soonest, but light
+                item("light", "next_up", weight=5, due_at=NOW + 5 * hour),  # due today, but light
                 item("heavy", "next_up", weight=80 + n),
                 item("mid", "next_up", weight=50 + n, due_at=NOW + (3 - n) * hour),
                 item("wait", "waiting", weight=30),
@@ -285,8 +283,9 @@ async def test_each_place_holds_at_most_five_from_all_projects_the_heaviest_stay
     ]
     found = await gather(session(), specs, ask())
     next_up = [one for one in found if one.place == "next_up"]
-    # 9 were given: the three light ones go, and one more by weight (finance's mid, 50). The five
-    # that stay are then in due order: the mids by time, then the ones with no due time by weight.
+    # 9 were given. The two mids due within 2 hours stay first, then the heaviest: the three
+    # light ones go, and finance's mid (50, due in 3 hours). The five that stay are in due
+    # order: the mids by time, then the ones with no due time by weight.
     assert ids(next_up) == [
         "calendar:mid",
         "ops:mid",
@@ -309,8 +308,8 @@ def test_in_order_is_the_same_whatever_order_it_is_given() -> None:
         shown("ops", item("z", due_at=NOW)),
     ]
     assert (
-        ids(in_order(made))
-        == ids(in_order(made[::-1]))
+        ids(in_order(made, NOW))
+        == ids(in_order(made[::-1], NOW))
         == [
             "ops:z",
             "finance:a",
@@ -318,13 +317,59 @@ def test_in_order_is_the_same_whatever_order_it_is_given() -> None:
             "ops:a",
         ]
     )
-    assert in_order([]) == []
+    assert in_order([], NOW) == []
+
+
+async def test_a_late_item_is_never_cut_by_heavier_ones_with_no_due_time() -> None:
+    late = item("sent_back", weight=10, due_at=NOW - timedelta(days=2))
+    soon = item("statement", weight=10, due_at=NOW + timedelta(hours=2))  # the edge: still soon
+    later = item("later", weight=10, due_at=NOW + timedelta(hours=2, seconds=1))
+    heavy = [item(f"heavy:{n}", weight=90) for n in range(6)]
+    # In one project (5 a project) and across projects (5 a place), the late two stay.
+    found = await gather(session(), [project("finance", gives(*heavy, later, soon, late))], ask())
+    assert ids(found) == [
+        "finance:sent_back",
+        "finance:statement",
+        "finance:heavy:0",
+        "finance:heavy:1",
+        "finance:heavy:2",
+    ]
+    specs = [
+        project("finance", gives(late, soon, later)),
+        project("ops", gives(*heavy[:5])),
+    ]
+    assert ids(await gather(session(), specs, ask())) == [
+        "finance:sent_back",
+        "finance:statement",
+        "ops:heavy:0",
+        "ops:heavy:1",
+        "ops:heavy:2",
+    ]
+
+
+async def test_a_long_title_or_line_is_cut_not_left_out() -> None:
+    name = "Sample Logistics Pty Ltd " * 8
+    long = item("handover", title=f"Hand over {name}".strip(), line=name * 2)
+    (found,) = await gather(session(), [project("ops", gives(long))], ask())
+    assert len(found.title) == 80 and found.title.endswith("…")
+    assert found.title.startswith("Hand over Sample Logistics Pty Ltd")
+    assert found.line is not None and len(found.line) == 140 and found.line.endswith("…")
+    short = item("ok", title="x" * 80)
+    (kept,) = await gather(session(), [project("ops", gives(short))], ask())
+    assert kept.title == "x" * 80  # exactly at the limit: as it is
 
 
 async def test_one_key_twice_shows_once() -> None:
     twice = gives(item("approve", "waiting", count=4), item("approve", "waiting", count=9))
     found = await gather(session(), [project("finance", twice)], ask())
     assert [(one.id, one.count) for one in found] == [("finance:approve", 4)]
+    # Of the two, the one that would stay first is kept: the late one, then the heavier.
+    late = gives(item("fix", weight=90), item("fix", weight=10, due_at=NOW - timedelta(days=1)))
+    found = await gather(session(), [project("finance", late)], ask())
+    assert [(one.id, one.weight) for one in found] == [("finance:fix", 10)]
+    heavier = gives(item("fix", weight=10), item("fix", weight=90))
+    found = await gather(session(), [project("finance", heavier)], ask())
+    assert [(one.id, one.weight) for one in found] == [("finance:fix", 90)]
     # The same key in two projects is two items: the project's name is part of the id.
     both = [project("finance", gives(item("due"))), project("ops", gives(item("due")))]
     assert ids(await gather(session(), both, ask())) == ["finance:due", "ops:due"]

@@ -19,8 +19,10 @@ gets their items on Home's "Needs you today".
   reads. Next up's items come first in the list, then Waiting's.
 - **Kept short** (the plan's Risks: "More on Today"): a project gives at most 5 items
   (`PER_PROJECT`), and Today shows at most 5 in Next up and 5 in Waiting from all projects
-  (`NEXT_UP_MOST`, `WAITING_MOST`, TBC at the look). When there are more, the heaviest stay, then
-  the soonest due. So the weight decides what stays, and the due time decides the order.
+  (`NEXT_UP_MOST`, `WAITING_MOST`, TBC at the look). When there are more, what is late or due
+  within 2 hours stays first, then the heaviest, then the soonest due. So a late item is never
+  cut by ones with no due time, the weight decides the rest, and the due time decides the order.
+  A key given twice counts once: the one that would stay first.
 - **Ticks.** A reader checks the person's ticks itself (`TodayAsk.may`) before it reads. As a
   second check, an item can name the ticks it needs (`TodayItem.needs`): `gather` leaves it out
   for someone with none of them.
@@ -30,7 +32,8 @@ gets their items on Home's "Needs you today".
   out on its own. Each leaves one log line with the project's name and the error's type: never the
   item's words, a person or a company.
 - **The words** (`title`, `line`, `button`) go on screen as they are: plain words, never an email
-  address or a phone number, and a client's name only if the person may see that client.
+  address or a phone number, and a client's name only if the person may see that client. A title
+  or a line that is too long (a long company name) is cut with "…", not left out.
 
 The website draws them (F `apps/assistant/today/`). An item due within 2 hours, or late, is as
 urgent as a meeting that starts soon (`DUE_SOON`, the same 2 hours as Next up's meetings).
@@ -229,8 +232,8 @@ def shown(app: str, item: TodayItem) -> TodayItemOut:
             id=f"{app}:{item.key}",
             app=app,
             kind=item.kind,
-            title=item.title,
-            line=item.line,
+            title=_cut(item.title, TITLE_MAX),
+            line=_cut(item.line, LINE_MAX),
             link=item.link,
             place=item.place,
             due_at=item.due_at,
@@ -244,9 +247,26 @@ def shown(app: str, item: TodayItem) -> TodayItemOut:
         raise BadItem(", ".join(fields) or "item") from None
 
 
-def _heaviest(item: TodayItemOut) -> tuple[int, bool, datetime, str]:
-    """What stays when there are too many: the heaviest, then the soonest due."""
-    return (-item.weight, *_soonest(item)[:2], item.id)
+def _cut[Words: (str, None, str | None)](words: Words, most: int) -> Words:
+    """A title or a line that is too long ends in "…": a long name never drops the whole item."""
+    if isinstance(words, str) and len(words) > most:
+        return words[: most - 1].rstrip() + "…"
+    return words
+
+
+type _Stays = Callable[[TodayItemOut], tuple[bool, int, bool, datetime, str]]
+
+
+def _stays(now: datetime) -> _Stays:
+    """What stays when there are too many: what is late or due within `DUE_SOON` first, then the
+    heaviest, then the soonest due."""
+    soon = now + DUE_SOON
+
+    def key(item: TodayItemOut) -> tuple[bool, int, bool, datetime, str]:
+        urgent = item.due_at is not None and item.due_at <= soon
+        return (not urgent, -item.weight, *_soonest(item)[:2], item.id)
+
+    return key
 
 
 def _soonest(item: TodayItemOut) -> tuple[bool, datetime, int, str]:
@@ -254,12 +274,14 @@ def _soonest(item: TodayItemOut) -> tuple[bool, datetime, int, str]:
     return (item.due_at is None, item.due_at or _NEVER, -item.weight, item.id)
 
 
-def in_order(items: Sequence[TodayItemOut]) -> list[TodayItemOut]:
+def in_order(items: Sequence[TodayItemOut], now: datetime) -> list[TodayItemOut]:
     """Next up's items, then Waiting's, each the soonest due first (see the module text), with at
-    most `NEXT_UP_MOST` and `WAITING_MOST` of them: the heaviest stay."""
+    most `NEXT_UP_MOST` and `WAITING_MOST` of them: what is late or due soon stays first, then the
+    heaviest."""
     ordered: list[TodayItemOut] = []
+    stays = _stays(now)
     for place, most in (("next_up", NEXT_UP_MOST), ("waiting", WAITING_MOST)):
-        here = sorted((item for item in items if item.place == place), key=_heaviest)[:most]
+        here = sorted((item for item in items if item.place == place), key=stays)[:most]
         ordered.extend(sorted(here, key=_soonest))
     return ordered
 
@@ -271,6 +293,7 @@ def _checked(app: str, given: object, ask: TodayAsk) -> list[TodayItemOut]:
         raise BadItem("not a list of items")
     kept: dict[str, TodayItemOut] = {}
     bad: list[str] = []
+    stays = _stays(ask.now)
     for item in given:
         try:
             made = shown(app, item)
@@ -279,13 +302,15 @@ def _checked(app: str, given: object, ask: TodayAsk) -> list[TodayItemOut]:
             continue
         if item.needs and not any(ask.may(tick) for tick in item.needs):
             continue  # not this person's: left out quietly, as a page they can't open
-        kept.setdefault(made.id, made)
+        before = kept.get(made.id)
+        if before is None or stays(made) < stays(before):
+            kept[made.id] = made  # a key given twice counts once: the one that would stay
     if bad:  # one line a project, with what was wrong and never the items' words
         log.warning(
             "today_items_left_out",
             extra={"app": app, "count": len(bad), "error": "; ".join(sorted(set(bad)))},
         )
-    items = sorted(kept.values(), key=_heaviest)
+    items = sorted(kept.values(), key=stays)
     if len(items) > PER_PROJECT:
         log.info("today_items_cut", extra={"app": app, "given": len(items), "kept": PER_PROJECT})
     return items[:PER_PROJECT]
@@ -309,7 +334,7 @@ async def gather(
             found.extend(_checked(name, given, ask))
         except Exception as error:  # a fault in one project never stops Today
             log.warning("today_items_failed", extra={"app": name, "error": type(error).__name__})
-    return in_order(found)
+    return in_order(found, ask.now)
 
 
 async def for_person(

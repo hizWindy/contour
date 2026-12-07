@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from core.api import app as app_module
 from core.api.access import (
+    AppAccessDep,
     SignedInDep,
     check_open_projects,
     guards_of,
@@ -329,12 +330,20 @@ def test_the_backend_wont_start_with_a_bare_route_in_an_open_project(
     router = finance_router()
     router.get("/claims/everyone", response_model=Mine)(route("finance_everyone"))  # no guard
     router.delete("/claims/{claim_id}", response_model=Mine)(route("finance_delete"))
+
+    # Asking for the access helper is not a guard: it refuses nobody until `.check()` is called.
+    def helper_only(auth: SignedInDep, access: AppAccessDep) -> Mine:
+        return Mine(who=auth.user.id if auth is not None else None)
+
+    helper_only.__name__ = "finance_helper_only"
+    router.get("/claims/helper", response_model=Mine)(helper_only)
     with_projects(monkeypatch, project("finance", router, open_to_all=True))
     with pytest.raises(RuntimeError) as told:
         create_app()
     words = str(told.value)
     assert "GET /api/v1/finance/claims/everyone" in words
     assert "DELETE /api/v1/finance/claims/{claim_id}" in words
+    assert "GET /api/v1/finance/claims/helper" in words
     assert "/claims/mine" not in words and "/claims/approve" not in words
 
     # The same routes in a project that isn't open are behind its ticks, so it starts.
