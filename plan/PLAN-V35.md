@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 37 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 38 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -516,8 +516,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - The week view (the person's Outlook events and client meetings), Book a meeting, and a Connect prompt. Home: Book a meeting and a Calendar card. Ctrl+K: Book a meeting.
   - **Done when:** the website tests cover the week, a person who isn't connected, and the new order, and Home's "To be developed" shows Company hub only. Built, waiting for a look.
   - **Done on 7 Dec 2026** (`ec08d47b` the week view, `f9b58853` the rest). Built, waiting for a look.
-- [ ] **T6-10. The check of Part 6.** `flow-trace` on connect, book, move, follow-up and disconnect; `security-check` (tokens, the state check, permissions, what goes to Claude, words in a meeting's title that try to steer the AI); `user-sim` on the booking card by voice and keyboard, call prep, Today and a 390 px phone.
+- [x] **T6-10. The check of Part 6.** `flow-trace` on connect, book, move, follow-up and disconnect; `security-check` (tokens, the state check, permissions, what goes to Claude, words in a meeting's title that try to steer the AI); `user-sim` on the booking card by voice and keyboard, call prep, Today and a 390 px phone.
   - **Done when:** the findings are fixed or in the Log.
+  - **Done on 7 Dec 2026** (`d2c7d8da`): the review found one fault to fix and four worth fixing, with small ones; all are fixed but one small one, a product choice. It is in the Log.
 
 ## Part 7: Extras (on `implement v35 extras` only)
 
@@ -776,3 +777,11 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Found, not fixed (TBC):** a switched-off person's sent-back claim; `/finance/jobs` has no rate limit; the approver's Pay and Send back dialogs have no Back step of their own on a phone; Ops' own job search still lists jobs for an empty word.
   - **Checks:** on the joined code, Finance, Reporting, Today and Ops with the database: 821 passed. Website (Finance, Reporting, the Assistant, Home, Ops, the shell): 3,401 passed. Type check and lint clean.
   - **Not checked here:** the focus fix in a real browser (tests only); `scripts/claims.js` was not run again.
+- 7 Dec 2026, **the fixes from Calendar's review, joined** (`d2c7d8da`): T6-10.
+  - **The fault:** a morning time picked in the booking card's time box booked 12 hours late (06:30 became 6:30 pm). The box's `HH:MM` is now the exact time. A spoken "at 6" is still 6 pm.
+  - **Also fixed:** a follow-up's tasks from someone marked "No HubSpot user" are refused before anything is written (409 `no_hubspot_user`). A send refused because Outlook isn't connected leaves no row, so the same send with new details books the new details. `BookingOut` carries `source_ref`, so a note booked on the phone shows as booked on the laptop. "How did it go?" still comes after a move HubSpot didn't take. A resend looks in Outlook before it posts. The brief says Moved, Held, No-show or Cancelled, never HubSpot's code. A contact we know to be with another company is refused (422 `contact_not_at_company`). An unfinished sign-in is deleted after 10 minutes. On a 390 phone the follow-up's buttons are one row and the place row sits two by two.
+  - **Not fixed, a product choice (TBC):** a booking HubSpot can never take stays under "bookings to finish" until its meeting has ended. A fix would let a rep leave a booking out of HubSpot, which is the admin's setting today.
+  - **Decided in the lane (TBC):** 00:00 from the time box is midnight. The follow-up card has no "For" teammate box, so someone with no HubSpot user must take the tasks off. Someone with no owner picked yet still sends tasks with no owner, as the Assistant does. A note whose booking isn't finished says "Booking not finished" with "Finish it in Calendar". Someone else's note still shows "Book it", because the list holds only my bookings. A `sending` booking sent again with new details is refused (409 `booking_unfinished`).
+  - **Left for later (TBC):** a refused booking answers 503 with no id; `GET /bookings` has no company filter; public holidays; a Teams link; whether Microsoft honours our send key on a repeat.
+  - **Checks:** on the joined code, Calendar's tests with the database: 247 passed. Website (Calendar, the Assistant, Companies, the shell): 3,825 passed. The 390 phone check and `scripts/calendar-booking.js` passed in the lane's browser.
+  - **Not checked here:** real Outlook, HubSpot or speech; Safari or a real phone.
