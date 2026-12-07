@@ -98,15 +98,15 @@ describe('a deal’s tasks (Sales)', () => {
     })
   })
 
-  it('a deal’s follow-up and its hand-over to Ops name the deal in their words', () => {
+  it('a deal’s follow-up and a reminder on a deal name the deal in their words', () => {
     expect(followUpDraft(DEAL_FOLLOW_UP_ROW, 'u-1', THURSDAY)).toMatchObject({
       subject: 'Follow up with Bluegum Sample',
       body: 'Bluegum Sample - Office: Proposal in, no contact for 9 days. Proposal Submitted, A$250K.',
     })
-    const handOver = WON_ROW.actions[0]?.reminder
-    if (!handOver) throw new Error('no hand-over')
-    expect(reminderDraft(WON_ROW, handOver, 'u-1', THURSDAY)).toMatchObject({
-      subject: 'Hand over Sample Freight - Fitout to Ops',
+    // Hand over to Ops is no task any more (PLAN-V35 T4-4): a reminder on a won deal still is.
+    const reminder = { subject: 'Thank Sample Freight', due: '2026-12-04', kind: 'todo' as const }
+    expect(reminderDraft(WON_ROW, reminder, 'u-1', THURSDAY)).toMatchObject({
+      subject: 'Thank Sample Freight',
       kind: 'todo',
       body: 'Sample Freight - Fitout: Won 2 days ago. A$350K.',
     })

@@ -3,9 +3,12 @@
  * button goes where is `actions.ts`; the buttons that only open a page (Call now, Open a deal, Move
  * the date) are links there, so they never come here.
  *
- * - **Draft a follow-up**, **Draft a nudge**, **Send the proposal**, **Set a reminder** and **Hand
- *   over to Ops** open the Assistant's review card with the task drafted (`drafts.ts`). The rep
- *   checks it and sends it, with its 5 second hold and Undo.
+ * - **Draft a follow-up**, **Draft a nudge**, **Send the proposal** and **Set a reminder** open the
+ *   Assistant's review card with the task drafted (`drafts.ts`). The rep checks it and sends it,
+ *   with its 5 second hold and Undo.
+ * - **Hand over to Ops** (PLAN-V35 T4-4) finds the won deal's job, or makes it from the deal, then
+ *   opens it in Ops (`/ops/jobs?job=<id>`). The server makes one job a deal, so a second click
+ *   says "This deal already has a job" and opens that one. Nothing goes to HubSpot.
  * - **Draft the pre-read** starts the meeting's pre-read, as Meetings' "Draft it" does, then opens
  *   its page to check and send. A meeting typed in (no HubSpot id) opens New pre-read on Meetings
  *   with the company filled in.
@@ -24,18 +27,22 @@ import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import type { SignIn } from '@/api/hooks/auth'
 import { useStartMeetingForm } from '@/api/hooks/meetings'
+import { useJobFromDeal } from '@/api/hooks/ops'
 import { queryKeys } from '@/api/query'
 import type { DashboardFunnel, DashboardFunnelStep, DashboardRow } from '@/api/types'
 import { openCard, useOpenCard } from '@/apps/assistant/card/store'
 import { MEETINGS_PATH, type NewPreReadState } from '@/apps/assistant/paths'
 import { preReadHref } from '@/apps/companies/meetings/params'
+import { jobHref } from '@/apps/ops/names'
 import { changeDetail, toastProblem } from '@/lib/problems'
 import { busyKey, DRAFT_ALL, draftRowsOf } from './actions'
 import { cardChanged, startDrafts, stopDrafts, useDraftsRunning } from './draft-queue'
 import { followUpDraft, nudgeDraft, proposalDraft, reminderDraft } from './drafts'
 import type { QuickDrafts } from './quick'
 import {
+  DEAL_HAS_JOB,
   followUpsStart,
+  JOB_ADDED,
   nudgesStart,
   nudgesStopped,
   OPEN_MEETINGS,
@@ -64,6 +71,7 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
   const navigate = useNavigate()
   const client = useQueryClient()
   const start = useStartMeetingForm()
+  const fromDeal = useJobFromDeal()
   const [busy, setBusy] = useState<string | null>(null)
   const running = useDraftsRunning()
   const request = useOpenCard()
@@ -106,6 +114,23 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
     )
   }
 
+  /** The won deal's job, found or made, then opened in Ops. One job a deal, however many clicks. */
+  const handOver = (row: DashboardRow): void => {
+    if (!row.deal_id) return
+    setBusy(busyKey(row, 'hand_over'))
+    fromDeal
+      .mutateAsync(row.deal_id)
+      .then(({ job, made }) => {
+        toast(made ? JOB_ADDED : DEAL_HAS_JOB)
+        // The button stays busy while Ops opens, so a quick second click asks for nothing.
+        void navigate(jobHref(job.id))
+      })
+      .catch((error: unknown) => {
+        setBusy(null)
+        toastProblem(error)
+      })
+  }
+
   const onRow = (row: DashboardRow, key: string): void => {
     const action = row.actions.find((one) => one.action === key)
     if (!action || busy !== null) return
@@ -120,10 +145,12 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
         openCard({ kind: 'draft', draft: proposalDraft(row, by()) })
         return
       case 'set_reminder':
-      case 'hand_over':
         if (action.reminder) {
           openCard({ kind: 'draft', draft: reminderDraft(row, action.reminder, by()) })
         }
+        return
+      case 'hand_over':
+        handOver(row)
         return
       case 'draft_pre_read':
         preRead(row)

@@ -56,7 +56,12 @@ describe('Calendar in the lists', () => {
     expect(menu.indexOf('Calendar')).toBe(menu.indexOf('Lead Finder') - 1)
     const home = HOME_ORDER.map((module) => module.name)
     expect(home.indexOf('Calendar')).toBe(home.indexOf('Assistant') + 1)
-    expect(home.at(-1)).toBe('Calendar')
+    // Home's order (choice 5): ..., the Assistant, Calendar, Ops, Finance.
+    expect(home.slice(home.indexOf('Assistant'), home.indexOf('Assistant') + 3)).toEqual([
+      'Assistant',
+      'Calendar',
+      'Ops',
+    ])
     expect(PHONE_ORDER).not.toContain(CALENDAR_MODULE)
     expect(CALENDAR_MODULE.phoneActions).toBeUndefined()
   })

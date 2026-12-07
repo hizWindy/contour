@@ -238,14 +238,15 @@ describe('the router', () => {
       '/assistant/call-logs',
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
-    // Calendar has one page (PLAN-V35 T6-9), so it is the last of the plain links.
-    expect(links.slice(0, 7)).toEqual([
+    // Calendar and Ops have one page each (PLAN-V35 T6-9, T4-3), so they are the last plain links.
+    expect(links.slice(0, 8)).toEqual([
       '/',
       '/reporting',
       '/companies',
       '/research',
       '/deals',
       '/calendar',
+      '/ops/jobs',
       '/assistant',
     ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))

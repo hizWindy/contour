@@ -24,11 +24,11 @@ export const OLD_DASHBOARDS_PATH = '/dashboards'
 
 /**
  * The modules this website has built a page for (`views.tsx` holds the pages), in the switcher's
- * order. A module drops in as one more key here and one more entry there (Claims, Card coding and
- * Ops come with PLAN-V30 Parts 5 and 6). Any other key shows "not built yet", and is never asked
- * for.
+ * order. A module drops in as one more key here and one more entry there (Ops since PLAN-V35 T4-4;
+ * Claims and Card coding come with PLAN-V35 Parts 2 and 3). Any other key shows "not built yet",
+ * and is never asked for.
  */
-export const BUILT_MODULES: readonly string[] = ['overview', 'bd', 'sales']
+export const BUILT_MODULES: readonly string[] = ['overview', 'bd', 'sales', 'ops']
 
 export function isBuilt(key: string): boolean {
   return BUILT_MODULES.includes(key)
@@ -61,6 +61,19 @@ export function writeScope(search: URLSearchParams, scope: DashboardScope): URLS
   return next
 }
 
+/**
+ * The modules that count the whole team only (PLAN-V35 T4-4: Ops' jobs have a project manager, not
+ * a HubSpot owner). The server refuses Just me for them (`scope_not_offered`), so the page and its
+ * prefetch ask for the whole team, whatever the address says. The address keeps its scope, so the
+ * next report still opens on Just me.
+ */
+const TEAM_ONLY: readonly string[] = ['ops']
+
+/** Whose numbers a module is asked for: the address's, or the whole team for a team-only one. */
+export function scopeFor(key: string, scope: DashboardScope): DashboardScope {
+  return TEAM_ONLY.includes(key) ? 'team' : scope
+}
+
 /** One module's address, in a scope: "/reporting/bd" or "/reporting/bd?scope=me". */
 export function dashboardHref(key: string, scope: DashboardScope = 'team'): string {
   const path = `${REPORTING_PATH}/${encodeURIComponent(key)}`
@@ -72,6 +85,7 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   overview: 'Overview',
   bd: 'BD pipeline',
   sales: 'Sales pipeline',
+  ops: 'Ops',
 }
 
 /** "BD pipeline", or "Report" for a key this website doesn't know: each module is a report. */

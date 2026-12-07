@@ -92,16 +92,17 @@ describe.each([
       ? await screen.findByRole('dialog', { name: 'Menu' })
       : screen.getByRole('navigation', { name: 'Main menu' })
     const links = menuLinks(box)
-    // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home).
-    // Calendar has one page (PLAN-V35 T6-9), so it is a plain link, with the other plain links
-    // and above the Assistant's group (`menu-list.ts`).
-    expect(links.slice(0, 7)).toEqual([
+    // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home). The
+    // projects with one page come first, as plain links, so Calendar (PLAN-V35 T6-9) and Ops
+    // (T4-3) sit with them, above the Assistant's group (`menu-list.ts`).
+    expect(links.slice(0, 8)).toEqual([
       '/',
       '/reporting',
       '/companies',
       '/research',
       '/deals',
       '/calendar',
+      '/ops/jobs',
       '/assistant',
     ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))
@@ -275,6 +276,7 @@ describe('Settings', () => {
       'Deals', // PLAN-V29 T5-5
       'Reporting targets', // PLAN-V30 choice 5, named so by PLAN-V31 T3-1
       'Calendar', // PLAN-V35 T6-2
+      'Ops', // PLAN-V35 T4-4
     ])
   })
 

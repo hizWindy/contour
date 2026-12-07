@@ -16,6 +16,11 @@
  *   own weeks. A stage's bar is its open deals as an outline, with the part that counts in the
  *   forecast solid. The reps are by name, never ranked (PLAN-V31 choice 31), as the server sends
  *   them; a different order from an older server is put right here.
+ * - **A number with words after it** (PLAN-V35 T4-4, the Ops report): "4 of 6", "A$12K in 4
+ *   variations" and "1 done, 4 due" show the number, then the words small beside it, so a card
+ *   never says "4 of 6 of 6". Nothing to count ("None waiting") is said in the server's words.
+ * - **A bar that opens a page** (the Ops report's stages and jobs) keeps the server's order and
+ *   its address, only for someone who may open that page (`linked`).
  * - **The nudges** (PLAN-V31 choice 31) are the server's: the lit number (at most one a page: a
  *   second is let go here), what is left ("4 to go"), "Target hit" (said once, `target-hit.ts`),
  *   and the money at risk on Deals gone quiet.
@@ -25,6 +30,7 @@ import type {
   DashboardBars,
   DashboardFunnel,
   DashboardKpi,
+  DashboardProgress,
   DashboardStages,
 } from '@/api/types'
 import type {
@@ -34,9 +40,11 @@ import type {
   DashValue,
   FunnelStep,
   Kpi,
+  ProgressRow,
   TrendPoint,
 } from '@/components/dashboards'
 import { formatNumber } from '@/lib/format'
+import { appPath } from '@/lib/safe-href'
 import { stageDetail } from './words'
 
 type Unit = DashboardKpi['unit']
@@ -129,6 +137,32 @@ export function trendOf(kpi: Pick<DashboardKpi, 'trend' | 'unit'>): TrendPoint[]
   })
 }
 
+/** A count or money with words after it: "4 of 6", "A$12K in 4 variations", "1 done, 4 due". */
+const NUMBER_THEN_WORDS = /^(A\$[\d.,]+[KMB]?|[\d.,]+)\s+(\S.*)$/
+
+/** Words that start with their number: "4", "4 of 6", "A$12K". "None waiting" doesn't. */
+const STARTS_WITH_NUMBER = /^(A\$)?\d/
+
+/**
+ * The server's words for a count or money, as the card shows them: the number (`words`), what
+ * follows it (`detail`), or, when there is nothing to count and the words say so ("None waiting",
+ * "None this month"), the words alone (`blank`).
+ */
+function saidOf(kpi: Pick<DashboardKpi, 'unit' | 'value' | 'value_text'>): {
+  words: string
+  detail: string | null
+  blank: boolean
+} {
+  const text = kpi.value_text.trim()
+  const plain = { words: kpi.value_text, detail: null, blank: false }
+  if (kpi.value === null || (kpi.unit !== 'count' && kpi.unit !== 'aud')) return plain
+  if (numberOf(kpi.value) === 0 && text !== '' && !STARTS_WITH_NUMBER.test(text)) {
+    return { ...plain, blank: true }
+  }
+  const said = NUMBER_THEN_WORDS.exec(text)
+  return said?.[1] && said[2] ? { words: said[1], detail: said[2], blank: false } : plain
+}
+
 /**
  * One KPI card. A blank target (no target line) shows no target, no pace and no status. With no
  * number, the card says the server's words ("None yet", "No target", "Target reached"). A trend of
@@ -148,11 +182,14 @@ export function kpiOf(kpi: DashboardKpi): Kpi {
         words: kpi.unit === 'aud' ? null : kpi.target_line,
       }
     : null
+  const said = saidOf(kpi)
+  const blank = kpi.value === null || said.blank
   return {
     key: kpi.key,
     name: kpi.name,
-    value: valueOf(kpi.unit, kpi.value, kpi.value_text),
-    blank: kpi.value === null ? kpi.value_text : null,
+    value: blank ? null : valueOf(kpi.unit, kpi.value, said.words),
+    detail: blank ? null : said.detail,
+    blank: blank ? kpi.value_text : null,
     target,
     pace: target ? valueOf(kpi.unit, kpi.pace) : null,
     change: changeOf(kpi),
@@ -172,6 +209,16 @@ export function kpisOf(kpis: readonly DashboardKpi[]): Kpi[] {
   const cards = kpis.map((kpi) => kpiOf(kpi))
   const first = cards.findIndex((card) => card.lit === true)
   return cards.map((card, index) => (card.lit && index !== first ? { ...card, lit: false } : card))
+}
+
+/**
+ * A page's cards whose names open the list behind each number (PLAN-V35 T4-4: the Ops report's
+ * cards open the Jobs list, filtered). Only for someone who may open that page (`linked`).
+ */
+export function linkedKpisOf(kpis: readonly DashboardKpi[], linked: boolean): Kpi[] {
+  const cards = kpisOf(kpis)
+  if (!linked) return cards
+  return cards.map((card, index) => ({ ...card, href: appPath(kpis[index]?.link) }))
 }
 
 /** BD's count of leads waiting for a follow-up: the open loops Do next says in its heading. */
@@ -242,6 +289,53 @@ export function barsOf(chart: DashboardBars): BarRow[] {
         : { kind: 'count', value: numberOf(bar.target), display: countWords(numberOf(bar.target)) },
     highlight: weekly ? index === last : bar.you === true,
   }))
+}
+
+/**
+ * Bars that each open a page (PLAN-V35 T4-4: the Ops report's open jobs by stage), in the server's
+ * order: the stages as a job goes through them. Without `linked` they are plain bars.
+ */
+export function linkBarsOf(chart: DashboardBars, linked: boolean): BarRow[] {
+  return chart.bars.map((bar) => ({
+    key: bar.key,
+    label: bar.label,
+    value: { kind: 'count', value: numberOf(bar.value), display: bar.value_text },
+    marker: null,
+    href: linked ? appPath(bar.link) : null,
+  }))
+}
+
+/** The chart's bars open pages: it has no click lists of its own. */
+export function barsLinked(chart: DashboardBars): boolean {
+  return chart.bars.some((bar) => appPath(bar.link) !== null)
+}
+
+/**
+ * Each job's two shares (PLAN-V35 T4-4: the Ops report's budget used against work done), in the
+ * server's order. A job opens its own page for someone who may open Ops (`linked`).
+ */
+export function progressOf(chart: DashboardProgress, linked: boolean): ProgressRow[] {
+  return chart.bars.map((bar) => ({
+    key: bar.key,
+    label: bar.label,
+    detail: bar.detail?.trim() || null,
+    spent: numberOf(bar.spent_share),
+    spentText: bar.spent_text,
+    done: bar.percent_done,
+    ahead: bar.ahead,
+    overBudget: bar.over_budget,
+    line: bar.line,
+    href: linked ? appPath(bar.link) : null,
+  }))
+}
+
+/**
+ * A chart's "how to read it" for someone who can't open the pages its bars open: the server's
+ * last sentence, "Click a bar to see them in Ops." or "Click a job to open it.", is left out.
+ */
+export function howToReadOf(howToRead: string, linked: boolean): string {
+  if (linked) return howToRead
+  return howToRead.replace(/\s*Click a [^.]*\.\s*$/, '').trim()
 }
 
 /** The bars come with their click lists: each can be picked (servers before 2 Dec sent none). */

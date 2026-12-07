@@ -23,6 +23,7 @@ const MENU = [
   'Assistant',
   'Calendar',
   'Lead Finder',
+  'Ops',
 ]
 
 const names = (search: string, signIn: SignIn = OFF): string[] =>

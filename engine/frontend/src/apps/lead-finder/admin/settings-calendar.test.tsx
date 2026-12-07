@@ -142,7 +142,7 @@ describe.each([
 })
 
 describe('the Calendar group', () => {
-  it('holds the five Calendar settings, and is the last group', () => {
+  it('holds the five Calendar settings, in its own group after Reporting targets', () => {
     expect(CALENDAR_SETTINGS.map((field) => groupOf(field.key))).toEqual([
       'calendar',
       'calendar',
@@ -150,7 +150,9 @@ describe('the Calendar group', () => {
       'calendar',
       'calendar',
     ])
-    expect(GROUPS.at(-1)).toEqual({ value: 'calendar', label: 'Calendar' })
+    const labels = GROUPS.map((group) => group.label)
+    expect(GROUPS).toContainEqual({ value: 'calendar', label: 'Calendar' })
+    expect(labels.indexOf('Calendar')).toBe(labels.indexOf('Reporting targets') + 1)
     // Another project's setting is never pulled in by a name that starts alike.
     expect(groupOf('call_notes_enabled')).toBe('notes')
   })

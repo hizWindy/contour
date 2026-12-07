@@ -31,6 +31,7 @@
  */
 import { ArrowDown, ArrowUp, CircleCheck, Info, Minus, type LucideIcon } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { DashCard } from './dash-card'
@@ -114,7 +115,13 @@ function Value({ kpi, className }: { kpi: Kpi; className?: string }) {
       {kpi.value ? (
         <>
           <DashNumber value={kpi.value} />
-          {anchor ? (
+          {kpi.detail ? (
+            // The server's own words after the number: they say "of 6" themselves.
+            <span data-slot="kpi-detail" className="text-ui font-normal text-muted-foreground">
+              {' '}
+              {kpi.detail}
+            </span>
+          ) : anchor ? (
             <span data-slot="kpi-anchor" className="text-ui font-normal text-muted-foreground">
               {' '}
               {OF} <DashNumber value={anchor} />
@@ -127,6 +134,20 @@ function Value({ kpi, className }: { kpi: Kpi; className?: string }) {
         </span>
       )}
     </p>
+  )
+}
+
+/** The card's name: a link to the list behind its number, when it has one. */
+function Name({ kpi }: { kpi: Kpi }) {
+  if (!kpi.href) return <>{kpi.name}</>
+  return (
+    <Link
+      to={kpi.href}
+      data-slot="kpi-link"
+      className="rounded-sm underline decoration-input underline-offset-4 transition-colors hover:decoration-current"
+    >
+      {kpi.name}
+    </Link>
   )
 }
 
@@ -220,7 +241,7 @@ function CompactKpiCard({ kpi, eyebrow, footer, headingLevel = 3, className }: K
           title={kpi.name}
           className="truncate text-ui font-semibold text-foreground"
         >
-          {kpi.name}
+          <Name kpi={kpi} />
         </Heading>
         {/* The value, and its status at the right (under it, when there is no room). */}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -297,7 +318,7 @@ function FullKpiCard({ kpi, eyebrow, footer, headingLevel = 3, className }: KpiC
             </p>
           ) : null}
           <Heading id={nameId} className="text-ui font-semibold text-balance text-foreground">
-            {kpi.name}
+            <Name kpi={kpi} />
           </Heading>
         </div>
         <Value kpi={kpi} className="col-span-2 row-start-2" />

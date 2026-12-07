@@ -145,6 +145,7 @@ describe('menuList', () => {
       '/research',
       '/deals',
       '/calendar',
+      '/ops/jobs',
     ])
     expect(rows[0]).toEqual({ item: HOME, app: null })
     expect(rows[1]?.app?.id).toBe('dashboards')

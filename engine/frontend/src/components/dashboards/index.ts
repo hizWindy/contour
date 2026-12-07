@@ -46,6 +46,7 @@ export {
   trendSummary,
   valueWords,
 } from './numbers'
+export { ProgressRows, type ProgressRowsProps } from './progress-rows'
 export { QuestionCard, type QuestionCardProps } from './question-card'
 export { ScopeSwitch, type ScopeSwitchProps } from './scope-switch'
 export { isDashStatus, STATUS_META, STATUS_ORDER, statusLabel, type StatusMeta } from './status'

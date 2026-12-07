@@ -16,7 +16,9 @@ import type {
   MeetingFormOut,
 } from '@/api/types'
 import type { Feature } from '@/auth/can'
+import { job } from '@/apps/ops/jobs/fixtures'
 import { BD, BD_ME, OVERVIEW, SALES, SALES_ME } from './fixtures'
+import { OPS } from './ops-fixtures'
 
 const API = '/api/v1'
 
@@ -40,6 +42,10 @@ export const WORDS = {
     detail: 'A star is kept for each person, so it needs sign-in. The first report opens for now.',
   },
   forbidden: { title: 'Not allowed', detail: "You don't have access to BD pipeline." },
+  jobDeleted: {
+    title: "This deal's job was deleted",
+    detail: 'An Admin can bring it back from Show deleted on the Jobs page.',
+  },
 } as const
 
 export interface Sent {
@@ -53,6 +59,8 @@ export interface DashboardServer {
   sent: Sent[]
   /** The star as the server keeps it. */
   star: DashboardKey | null
+  /** The deals that have their job in Ops (`POST /ops/jobs/from-deal/{deal_id}`): one job a deal. */
+  handedOver: string[]
 }
 
 type Answer = DashboardOut | Response | ((scope: DashboardScope) => DashboardOut | Response)
@@ -68,6 +76,8 @@ export interface ServerOptions {
   star?: Response
   /** Reads that never answer, to see the page while they are counted: "bd", or "bd:me". */
   stall?: string[]
+  /** `POST /ops/jobs/from-deal/{deal_id}`'s answer instead of the deal's job. */
+  fromDeal?: Response
 }
 
 export function problem(status: number, title: string, detail: string, code?: string): Response {
@@ -141,11 +151,13 @@ function sample(key: string, scope: DashboardScope): DashboardOut | undefined {
   if (key === 'bd') return scope === 'me' ? BD_ME : BD
   if (key === 'sales') return scope === 'me' ? SALES_ME : SALES
   if (key === 'overview') return { ...OVERVIEW, scope }
+  // Ops counts the whole team only: Just me is refused, as the server does.
+  if (key === 'ops') return scope === 'team' ? OPS : undefined
   return undefined
 }
 
 export function dashboardServer(options: ServerOptions = {}): DashboardServer {
-  const server: DashboardServer = { sent: [], star: null }
+  const server: DashboardServer = { sent: [], star: null, handedOver: [] }
   const listOf = (scope: DashboardScope): DashboardsOut | Response => {
     const list = options.list
     if (!list || list instanceof Response) return list ?? Response.json({})
@@ -189,11 +201,25 @@ export function dashboardServer(options: ServerOptions = {}): DashboardServer {
           return new Promise<Response>(() => undefined)
         }
         const answer = options.modules?.[key] ?? sample(key, scope)
+        if (answer === undefined && key === 'ops') {
+          return problem(409, WORDS.noScope.title, WORDS.noScope.detail, 'scope_not_offered')
+        }
         if (answer === undefined) {
           return problem(404, WORDS.notFound.title, WORDS.notFound.detail, 'dashboard_not_found')
         }
         const out = typeof answer === 'function' ? answer(scope) : answer
         return out instanceof Response ? out : Response.json(out)
+      }
+      if (path.startsWith('/ops/jobs/from-deal/') && request.method === 'POST') {
+        if (options.fromDeal) return options.fromDeal
+        // The deal's job, found or made: a second ask finds the first one's job.
+        const dealId = decodeURIComponent(path.slice('/ops/jobs/from-deal/'.length))
+        const made = !server.handedOver.includes(dealId)
+        if (made) server.handedOver.push(dealId)
+        return Response.json({
+          job: job({ id: `job-${dealId}`, hubspot_deal_id: dealId, source: 'deal' }),
+          made,
+        })
       }
       if (path === '/companies/meetings/forms' && request.method === 'POST') {
         const meetingId = (body as { meeting_id: string }).meeting_id

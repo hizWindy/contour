@@ -262,28 +262,36 @@ describe('a deal’s buttons (Sales)', () => {
     ])
   })
 
-  it('Send the proposal and Hand over to Ops are the page’s to open, in the Assistant', () => {
+  it('Send the proposal is the page’s to open, in the Assistant', () => {
     expect(actionsOf(PROPOSAL_ROW, ALL)[0]).toMatchObject({
       key: 'send_proposal',
       kind: 'draft',
       href: null,
     })
+  })
+
+  it('Hand over to Ops is the page’s to do: it comes with no reminder, and needs a deal', () => {
+    expect(WON_ROW.actions[0]?.reminder).toBeNull()
     expect(actionsOf(WON_ROW, ALL)).toEqual([
       {
         key: 'hand_over',
         label: 'Hand over to Ops',
-        kind: 'remind',
+        kind: 'open',
         busy: false,
         href: null,
         external: false,
       },
     ])
-    // A hand-over the server didn't word can't be drafted.
+    // While the job is found or made, the button is busy.
+    expect(actionsOf(WON_ROW, ALL, busyKey(WON_ROW, 'hand_over'))[0]).toMatchObject({ busy: true })
+    // A job is made from a deal: a row with none has no such button.
+    expect(actionsOf({ ...WON_ROW, deal_id: null }, ALL)).toEqual([])
+    // A reminder the server didn't word still can't be drafted.
     const unworded = {
-      ...WON_ROW,
-      actions: WON_ROW.actions.map((one) => ({ ...one, reminder: null })),
+      ...QUIET_ROW,
+      actions: QUIET_ROW.actions.map((one) => ({ ...one, reminder: null })),
     }
-    expect(actionsOf(unworded, ALL)).toEqual([])
+    expect(actionsOf(unworded, ALL).map((one) => one.key)).not.toContain('set_reminder')
   })
 
   it('names a deal’s row by its deal, says the company when the deal’s name doesn’t, and opens the deal', () => {

@@ -2,7 +2,9 @@
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, AI tasks
  * (PLAN-V31 T1-5), Runs, Why now, Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6:
  * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5), Reporting targets
- * (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1) and Calendar (PLAN-V35 T6-2). A setting the backend adds later and
+ * (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1), Calendar (PLAN-V35 T6-2) and Ops
+ * (PLAN-V35 T4-4: how far back a won deal makes a job, and how long a variation waits before it
+ * needs someone). A setting the backend adds later and
  * nobody placed yet goes under Runs, so it is never hidden, but for an AI task's own settings
  * (below).
  *
@@ -49,6 +51,7 @@ export type GroupId =
   | 'deals'
   | 'dashboards'
   | 'calendar'
+  | 'ops'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -63,6 +66,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'deals', label: 'Deals' },
   { value: 'dashboards', label: 'Reporting targets' },
   { value: 'calendar', label: 'Calendar' },
+  { value: 'ops', label: 'Ops' },
 ]
 
 /**
@@ -204,6 +208,9 @@ const GROUP_OF: Record<string, GroupId> = {
   calendar_travel_minutes: 'calendar',
   calendar_meeting_minutes: 'calendar',
   calendar_log_to_hubspot: 'calendar',
+  // PLAN-V35 T4-4: Ops' two numbers.
+  ops_won_deal_days: 'ops',
+  ops_variation_waiting_days: 'ops',
 }
 
 /**

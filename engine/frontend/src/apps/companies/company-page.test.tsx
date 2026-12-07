@@ -2,12 +2,14 @@
  * A company's own page (PLAN-V10 B5): on a phone "Prep a call" is a bar fixed at the bottom of the
  * screen, and the page keeps room for it, so what the keyboard lands on is never under it (WCAG
  * 2.2 2.4.11). The bar is there from the first frame, greyed out until the company is in, so the
- * page's top doesn't jump (PLAN-V33 T5-4). Made-up names only.
+ * page's top doesn't jump (PLAN-V33 T5-4). Its jobs in Ops show after its deals, only while it
+ * has any (PLAN-V35 T4-4). Made-up names only.
  */
 import type { QueryClient } from '@tanstack/react-query'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import type { JobLines } from '@/api/hooks/ops'
 import { queryKeys } from '@/api/query'
 import type { CallNoteOptions, CompanyDetail } from '@/api/types'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -66,7 +68,8 @@ function notesOn(): CallNoteOptions {
 function mockServer({
   notes,
   companyIn,
-}: { notes?: CallNoteOptions; companyIn?: Promise<void> } = {}): void {
+  jobs,
+}: { notes?: CallNoteOptions; companyIn?: Promise<void>; jobs?: JobLines } = {}): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (request: Request) => {
@@ -76,6 +79,8 @@ function mockServer({
         return Response.json(detail())
       }
       if (path === '/api/v1/companies/call-notes/options' && notes) return Response.json(notes)
+      // The company's jobs in Ops (PLAN-V35 T4-4), when the test gives some.
+      if (path === '/api/v1/client-jobs/by-company/101' && jobs) return Response.json(jobs)
       return Response.json(
         { title: 'Not found', detail: 'Not here.', status: 404, code: 'not_found' },
         { status: 404 },
@@ -117,7 +122,63 @@ function renderPage(route = '/companies/101', queryClient?: QueryClient) {
   )
 }
 
+/** The company's jobs in Ops, as `GET /client-jobs/by-company/{company_id}` answers. */
+function jobsOf(changes: Partial<JobLines> = {}): JobLines {
+  return {
+    jobs: [
+      {
+        id: '3f2b9c1d-0000-4000-8000-000000000001',
+        client_name: 'Sample Logistics Pty Ltd',
+        site_address: 'Level 3, 1 Sample Street, Perth',
+        stage: 'on_site',
+        stage_label: 'On site',
+        done: false,
+        handover_day: '2026-12-10',
+        late: false,
+        days_late: 0,
+        over_budget: false,
+        status_label: 'On time',
+        line: 'On site. Handover due Thu 10 Dec. On time.',
+        link: '/ops/jobs?job=3f2b9c1d-0000-4000-8000-000000000001',
+      },
+    ],
+    total: 1,
+    can_see: true,
+    ...changes,
+  }
+}
+
 describe("a company's own page", () => {
+  it('lists the company’s jobs in Ops after its deals, each open to its job (PLAN-V35 T4-4)', async () => {
+    mockServer({ jobs: jobsOf() })
+    renderPage()
+    const jobs = await screen.findByRole('region', { name: 'Jobs' })
+    expect(jobs).toHaveTextContent('Level 3, 1 Sample Street, Perth')
+    expect(
+      within(jobs).getByRole('link', { name: 'On site. Handover due Thu 10 Dec. On time.' }),
+    ).toHaveAttribute('href', '/ops/jobs?job=3f2b9c1d-0000-4000-8000-000000000001')
+    // Jobs follow Deals: a job is what a won deal became.
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((one) => one.textContent)
+    expect(titles.indexOf('Jobs')).toBe(titles.indexOf('Deals') + 1)
+  })
+
+  it('says nothing about jobs when the company has none, or the server says they can’t be seen', async () => {
+    mockServer({ jobs: jobsOf({ jobs: [], total: 0 }) })
+    const first = renderPage()
+    await screen.findByRole('region', { name: 'Deals' })
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Jobs' })).not.toBeInTheDocument()
+    })
+    first.unmount()
+    mockServer({ jobs: jobsOf({ can_see: false }) })
+    renderPage()
+    await screen.findByRole('region', { name: 'Deals' })
+    // One more turn, so an answer that would draw has drawn.
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(screen.queryByRole('region', { name: 'Jobs' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Handover due/)).not.toBeInTheDocument()
+  })
+
   it('on a phone keeps what the keyboard lands on above "Prep a call" at the bottom', async () => {
     asPhone()
     mockServer()

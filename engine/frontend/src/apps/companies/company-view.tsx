@@ -2,7 +2,8 @@
  * What we know about one company (PLAN-V10 B5), the same in the side panel and on its full page:
  * four boxes (the next lease end, the last talk, the deal and the owner), then About, Growth (Core
  * Signal's saved numbers, PLAN-V30 T1-1, the same part as the lead card's), Offices,
- * Deals, Meetings (PLAN-V17 T3-11: its next and last three, while it has any), People, Call
+ * Deals, Jobs (PLAN-V35 T4-4: its jobs in Ops, only for someone with the Ops tick and only while
+ * it has any), Meetings (PLAN-V17 T3-11: its next and last three, while it has any), People, Call
  * history, News and research, Connections and, for people with the Lead Finder tick, the Lead
  * Finder.
  *
@@ -17,6 +18,7 @@ import {
   Building2,
   CalendarCheck,
   ExternalLink,
+  HardHat,
   Hourglass,
   Link2,
   MapPin,
@@ -47,6 +49,9 @@ import { formatDate, formatM2, formatNumber, melbourneDate } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
 import { websiteHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { JobLineList } from '@/apps/ops/job-lines'
+import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
+import { JOBS } from '@/apps/ops/names'
 import { ResearchLink } from '@/apps/research/research-link'
 import { WAITING_FOR_PEOPLE } from './words'
 import { DealMark, LastTalk, LeaseEnd, NotInHubSpot, StageMark } from './marks'
@@ -349,6 +354,8 @@ export function CompanyView({
 }: CompanyViewProps) {
   const waiting = company.people_status === 'waiting'
   const meetings = company.meetings ?? []
+  // Its jobs in Ops: a job's client is a HubSpot company, so a lead not in HubSpot yet has none.
+  const jobs = useCompanyJobLines(company.source === 'hubspot' ? company.key : null)
   return (
     <div className="flex flex-col gap-5">
       {boxes && company.source === 'lead' ? <NotInHubSpot /> : null}
@@ -391,6 +398,12 @@ export function CompanyView({
           <Quiet>No deals on record.</Quiet>
         )}
       </Section>
+      {/* Nothing at all without the Ops tick, or while the company has no job. */}
+      {jobs ? (
+        <Section id="company-jobs" title={JOBS} icon={HardHat}>
+          <JobLineList lines={jobs} companyId={company.key} />
+        </Section>
+      ) : null}
       {/* None while pre-meeting forms are off or HubSpot's meetings aren't read: no section then. */}
       {meetings.length > 0 ? (
         <Section id="company-meetings" title="Meetings" icon={CalendarCheck}>

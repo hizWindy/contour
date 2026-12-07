@@ -380,7 +380,7 @@ describe('the real projects', () => {
 
   it('show none to a Staff person with no ticks, or with only the new ticks whose tabs are not built', () => {
     expect(visibleModules(NO_TICKS)).toEqual([])
-    expect(visibleModules(signedIn('staff', ['finance.approve', 'ops.jobs']))).toEqual([])
+    expect(visibleModules(signedIn('staff', ['finance.approve']))).toEqual([])
   })
 
   it('show Calendar, and only Calendar, to a Staff person with only its tick', () => {
@@ -392,5 +392,14 @@ describe('the real projects', () => {
     }
     // It brings no quick action to the phone Home.
     expect(visibleModules(signedIn('staff', ['calendar.book']), PHONE_ORDER)).toEqual([])
+  })
+
+  it('show Ops to a Staff person with its tick, and to nobody without it (PLAN-V35 T4-3)', () => {
+    const withOps = visibleModules(signedIn('staff', ['ops.jobs']))
+    expect(withOps.map((module) => module.name)).toEqual(['Ops'])
+    expect(withOps[0]?.pages.map((page) => page.to)).toEqual(['/ops/jobs'])
+    expect(
+      visibleModules(signedIn('staff', ['companies.companies'])).map((module) => module.id),
+    ).not.toContain('ops')
   })
 })

@@ -22,6 +22,7 @@ export function renderAt(path: string, options: ServerOptions = {}) {
       { path: '/reporting/:module', element: <DashboardsPage /> },
       { path: '/assistant/meetings', element: <h1>Meetings</h1> },
       { path: '/assistant/meetings/:formId', element: <h1>Pre-read</h1> },
+      { path: '/ops/jobs', element: <h1>Jobs</h1> },
       { path: '*', element: <h1>Elsewhere</h1> },
     ],
     { initialEntries: [path] },

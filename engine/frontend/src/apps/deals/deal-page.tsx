@@ -10,6 +10,10 @@
  *    stage and its days, the amount, the close date in words and the owner, "Northwind Logistics ·
  *    Proposal for 38 days · A$1.2M · closes 19 Dec, in 15 days · Priya N.". A part with no value
  *    is left out.
+ *    Under it, for someone with the Ops tick, the deal's job in Ops in one line, when it has one
+ *    (PLAN-V35 T4-4, `apps/ops/job-lines.tsx`): "Job in Ops: On site. Handover due Thu 10 Dec. On
+ *    time." A won deal is closed in HubSpot, so this page says "This deal isn't active" for it:
+ *    its job's line shows there too, so a won deal's address still leads to its job.
  * 3. **"Do this week"** (13, `this-week.tsx`): the action and its button, the page's one Navy
  *    button, beside "Where it stands" (`review.tsx`).
  * 4. **The left column** (14), about 60%: Next steps and Ask on the next call (`steps.tsx`), then
@@ -27,8 +31,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Briefcase, CalendarX2 } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { toApiProblem } from '@/api/client'
 import { dealQueryOptions, useDeal, type DealPageQuery } from '@/api/hooks/deals'
 import type { DealLink, DealOut } from '@/api/types'
+import { DealJobLine } from '@/apps/ops/job-lines'
 import { FeatureGuard } from '@/auth/guard'
 import { useNextStepAccess } from '@/components/next-step/access'
 import { companyHref } from '@/components/next-step/steps'
@@ -380,10 +386,15 @@ function DealPageContent() {
             context="This deal couldn't be loaded."
             onRetry={() => void deal.refetch()}
           />
+          {/* A won deal isn't on the Deals tab any more: its job in Ops is where it went. */}
+          {toApiProblem(deal.error).code === 'deal_not_active' ? (
+            <DealJobLine dealId={dealId} />
+          ) : null}
         </>
       ) : data ? (
         <>
           <DealHeader deal={data} today={data.checked_on} />
+          <DealJobLine dealId={dealId} className="-mt-2 px-0.5" />
           {/* Drawn again for each deal, so its review starts fresh. */}
           <DealView key={dealId} deal={data} />
         </>
