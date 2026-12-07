@@ -3,8 +3,9 @@
  * Home's card and Reporting's past weeks say a thing the same way. Plain, sentence case and no em
  * dash; the screen-words test reads them. The wording is Al-khair's to change.
  *
- * The plan's own words are kept as written: "Your weekly report is ready to check", "Send my
- * report" and "Written by AI. Check it before you send it." (the shared AI-made mark).
+ * The plan's own words are kept as written: "Send my report" and "Written by AI. Check it before
+ * you send it." (the shared AI-made mark). Home's "Your weekly report is ready to check" is with
+ * the Home card's other words (`../today/words`).
  */
 import { toApiProblem } from '@/api/client'
 import type { WeeklyAnswer, WeekNumbers } from '@/api/hooks/weekly-reports'
@@ -231,8 +232,3 @@ export function weeksCutWords(shown: number): string {
 
 /** The server's own title for someone who gets no weekly report. */
 export const NOT_FOR_YOU = "Weekly reports aren't set up for you"
-
-// --- Home's card (the plan's words) --------------------------------------------------------------
-
-export const READY_TO_CHECK = 'Your weekly report is ready to check'
-export const CHECK_IT = 'Check it'

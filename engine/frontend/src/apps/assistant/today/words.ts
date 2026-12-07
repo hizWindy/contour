@@ -112,6 +112,9 @@ export function callsWaitingWords(count: number): string {
   return count === 0 ? 'No calls to confirm' : `${pluralise(count, 'call')} to confirm`
 }
 
+/** Home's line while a weekly report waits to be checked and sent (PLAN-V35 T5-2, the plan's words). */
+export const WEEKLY_REPORT_READY = 'Your weekly report is ready to check'
+
 /** "2 need a look", "1 needs a look". */
 export function needLookWords(count: number): string {
   return `${String(count)} ${count === 1 ? 'needs' : 'need'} a look`
