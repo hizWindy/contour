@@ -244,4 +244,42 @@ DATA_TABLES: Final = (
         search=("hubspot_deal_id",),
         newest="created_at",
     ),
+    # PLAN-V35 T5-2: each person's weekly report. The answers are read on the Assistant's Weekly
+    # report page and under Reporting's BD pipeline, so they aren't listed here.
+    DataTable(
+        "companies.weekly_reports",
+        "Weekly reports",
+        GROUP,
+        (
+            C("week_start", "Week of"),
+            C("user_id", "Person id"),
+            C("status", "Status"),
+            C("numbers", "Numbers"),
+            C("ai_written", "Drafted by AI"),
+            C("cost_usd", "Cost (US$)"),
+            C("sent_at", "Sent"),
+            C("nudged_at", "Reminded"),
+            C("error", "Note"),
+        ),
+        search=("status",),
+        newest="week_start",
+    ),
+    # PLAN-V35 T5-3: each person's first calls for a day.
+    DataTable(
+        "companies.call_picks",
+        "First calls",
+        GROUP,
+        (
+            C("day", "Day"),
+            C("user_id", "Person id"),
+            C("status", "Status"),
+            C("picks", "Picks"),
+            C("ai_written", "Picked by AI"),
+            C("cost_usd", "Cost (US$)"),
+            C("finished_at", "Finished"),
+            C("error", "Note"),
+        ),
+        search=("status",),
+        newest="day",
+    ),
 )

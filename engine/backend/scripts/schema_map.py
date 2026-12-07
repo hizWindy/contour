@@ -214,6 +214,22 @@ PURPOSE = {
         "shows again (7 days on). One a person and deal; with sign-in off, nobody signed in has "
         "one of their own."
     ),
+    "companies.weekly_reports": (
+        "One weekly report a person and week (PLAN-V35): code's numbers for the week, the three "
+        "questions, AI's checked draft of the answers, the person's own answers, whether it is "
+        "drafting, ready, failed or sent, the cost, and when it was sent and nudged. Never an "
+        "email or a phone number."
+    ),
+    "companies.call_picks": (
+        "Each person's first calls for a day (PLAN-V35): code's candidates, the three picked "
+        "with why now and a first line, whether AI or code wrote them, and the cost. One a "
+        "person and day, written by the morning job, so Today only reads it."
+    ),
+    "dashboards.notes": (
+        "The AI notes on Reporting (PLAN-V35), written ahead by a job: one a module, kind and "
+        "period, with the facts Claude saw (counts only), its checked lines, code's own lines "
+        "for when AI is off or fails, and the cost. A report only reads it."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",

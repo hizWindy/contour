@@ -90,6 +90,12 @@ CHOICE_KEYS = {
     *(f"effort_{task}" for task in ("deal_review", "prep_web", "prep_script", "meeting_form")),
     *(f"effort_{task}" for task in ("call_notes", "assistant", "account_news", "research")),
     *(f"effort_{task}" for task in ("extract", "why")),
+    # PLAN-V35 T5-1: the AI helpers' two tasks
+    *(
+        f"{what}_{task}"
+        for what in ("model", "effort")
+        for task in ("weekly_report", "first_calls")
+    ),
 }
 AI_TASKS = (
     "deal_review",
@@ -119,8 +125,17 @@ BOOL_KEYS = {  # a switch has no min or max
     "sales_show_value_at_risk",  # PLAN-V31 choice 30
     "bd_show_days_to_first_meeting",
     *(f"think_first_{task}" for task in AI_TASKS),  # PLAN-V31 choice 11
+    # PLAN-V35 choice 38: the five AI helpers, each with its own switch
+    *(f"ai_{helper}_enabled" for helper in ("weekly_report", "first_calls", "what_changed")),
+    *(f"ai_{helper}_enabled" for helper in ("ask_numbers", "leads_worked")),
+    *(f"think_first_{task}" for task in ("weekly_report", "first_calls")),
 }
-TEXT_KEYS = {"bd_team_name"}  # PLAN-V30 choice 5: a HubSpot team's name, or blank
+TEXT_KEYS = {
+    "bd_team_name",  # PLAN-V30 choice 5: a HubSpot team's name, or blank
+    # PLAN-V35 choice 33: the weekly report's three questions, and who gets Monday's email
+    *(f"weekly_report_question_{name}" for name in ("wins", "help", "focus")),
+    "weekly_report_to",
+}
 NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS
 
 

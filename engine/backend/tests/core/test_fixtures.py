@@ -26,6 +26,7 @@ from sse_starlette.sse import AppStatus, EventSourceResponse
 
 from apps.companies.accounts.models import AccountNews, AccountPick, AccountScan
 from apps.companies.deals.models import DealNotNow, DealReview
+from apps.companies.helper_models import CallPicks, WeeklyReport
 from apps.companies.live_voice.models import VoiceSession
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import (
@@ -37,6 +38,7 @@ from apps.companies.tables import (
     ScriptPref,
     ScriptStyle,
 )
+from apps.dashboards.tables import DashboardNote
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
 from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
@@ -277,6 +279,10 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     hubspot_deal_id="9",
                     hidden_until=datetime(2026, 11, 11, tzinfo=UTC),
                 ),
+                # PLAN-V35 T5-1: the AI helpers' saved text
+                WeeklyReport(user_id=person.id, week_start=date(2026, 11, 30), status="ready"),
+                CallPicks(user_id=person.id, day=date(2026, 12, 7)),
+                DashboardNote(module="bd", kind="what_changed", period_start=date(2026, 12, 7)),
                 RunEvent(run_id=run.id, seq=1, type="run_started", data={}),
                 AdminEdit(table_name="lead_finder.leads", row_id="1", action="change"),
                 Lead(
@@ -346,7 +352,7 @@ async def test_every_test_table_is_listed_in_the_guard(engine: AsyncEngine) -> N
             await connection.execute(
                 text(
                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-                    "WHERE table_schema IN ('core', 'lead_finder', 'companies') "
+                    "WHERE table_schema IN ('core', 'lead_finder', 'companies', 'dashboards') "
                     "AND table_type = 'BASE TABLE'"
                 )
             )

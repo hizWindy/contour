@@ -147,6 +147,10 @@ class User(Base):
     # The password the Platform admin made or typed, encrypted (core.auth.shown), for the People
     # tab's Show password. Never the plain text. Cleared by any other change of password.
     shown_password: Mapped[str | None] = mapped_column(Text)
+    # "Gets a weekly report" (PLAN-V35 choice 33, A2): on for everyone, and an admin can switch
+    # one person off in Edit person. The report itself also needs a HubSpot user and the Call
+    # logs tick (apps/companies/weekly_report.py).
+    weekly_report: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
 
 
 class UserSession(Base):
