@@ -14,7 +14,8 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
-from apps.calendar import follow_up
+from apps.calendar import app as calendar_app
+from apps.calendar import connection_store, follow_up
 from core.auth.models import User
 from core.hubspot.client import HubSpotUnavailable
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotMeeting
@@ -39,7 +40,7 @@ from tests.calendar.test_bookings_api import (
     rows,
     seed,
 )
-from tests.calendar.world import Cal
+from tests.calendar.world import API, Cal
 from tests.core.test_hubspot_activities import COMPANY
 
 pytestmark = pytest.mark.integration
@@ -461,3 +462,70 @@ async def test_follow_up_tasks_from_someone_with_no_hubspot_user_are_refused(cal
         sent = await browser.post(send, json=answer)
         assert sent.status_code == 200 and sent.json()["status"] == "done", sent.text
     assert len(fake.notes) == 1 and not fake.tasks
+
+
+# --- 6e. A sign-in nobody finished ---------------------------------------------------------------
+
+
+async def test_a_sign_in_nobody_finished_is_never_connected_and_is_tidied(cal: Cal) -> None:
+    """Jo presses Connect and closes Microsoft's page. The row that held the sign-in isn't a
+    connection: nothing shows as connected and nothing books. Once its 10 minutes are up it
+    is deleted, by the next person's Connect or the next meetings refresh, and Jo can connect
+    as if nothing happened."""
+    jo = await cal.person()
+    pat = await cal.person("pat")
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        started = await browser.post(f"{API}/connect/start")
+        assert started.status_code == 200, started.text
+        row = await cal.row(jo)
+        assert row is not None and row.status == "connecting" and row.state_verifier
+        assert (await browser.get(f"{API}/connection")).json()["state"] == "not_connected"
+        refused = await browser.post(BOOKINGS, json=a_booking())
+        assert (refused.status_code, refused.json()["code"]) == (409, "outlook_not_connected")
+        assert await rows(cal) == [] and cal.fake.count(CREATE) == 0
+    # Still inside its 10 minutes: a tidy leaves it, so a slow sign-in can finish.
+    cal.world.clock.advance(minutes=9)
+    async with cal.factory() as db:
+        await connection_store.tidy_sign_ins(db, cal.world.clock.now)
+        await db.commit()
+    assert await cal.row(jo) is not None
+    # Past them: Pat's own Connect tidies Jo's.
+    cal.world.clock.advance(minutes=2)
+    async with cal.signed_in("pat") as browser:
+        assert (await browser.post(f"{API}/connect/start")).status_code == 200
+    assert await cal.row(jo) is None
+    waiting = await cal.row(pat)
+    assert waiting is not None and waiting.status == "connecting"
+    # And the meetings refresh tidies Pat's, with nobody pressing anything.
+    cal.world.clock.advance(minutes=11)
+    async with cal.factory() as db:
+        await calendar_app.meetings_refreshed(db, cal.world.clock.now)
+        await db.commit()
+    assert await cal.row(pat) is None
+    # Nothing is in Jo's way.
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        assert (await browser.get(f"{API}/connection")).json()["state"] == "connected"
+        assert (await booked(browser))["status"] == "booked"
+
+
+async def test_a_second_sign_in_nobody_finished_leaves_the_connection_and_clears_its_state(
+    cal: Cal,
+) -> None:
+    """A connected person presses Connect again and walks away. The connection stays as it
+    is; the sign-in's saved state (its hash and its locked verifier) goes with the tidy."""
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        assert (await browser.post(f"{API}/connect/start")).status_code == 200
+    row = await cal.row(jo)
+    assert row is not None and row.status == "connected" and row.state_hash
+    cal.world.clock.advance(minutes=11)
+    async with cal.factory() as db:
+        await connection_store.tidy_sign_ins(db, cal.world.clock.now)
+        await db.commit()
+    row = await cal.row(jo)
+    assert row is not None and row.status == "connected" and row.access_token
+    assert (row.state_hash, row.state_browser_hash, row.state_verifier) == (None, None, None)
+    assert row.state_expires_at is None
