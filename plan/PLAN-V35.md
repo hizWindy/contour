@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 15 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 27 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -373,36 +373,42 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
     - An approver can't approve their own claim.
     - The flags are right (no receipt, over the limit, waiting 8 days).
     - The pay run's CSV adds up.
-- [ ] **T2-3. The Finance tab and the Claims page.** (F `apps/finance/`: `module.tsx`, `claims/`; F `modules.ts`.) Choices 4, 5, 12 to 19. The `ui-build` skill.
+- [x] **T2-3. The Finance tab and the Claims page.** (F `apps/finance/`: `module.tsx`, `claims/`; F `modules.ts`.) Choices 4, 5, 12 to 19. The `ui-build` skill.
   - My claims (everyone): New claim as a sheet that opens the camera on a phone, the browser's shrinking (choice 8), and each claim's steps.
   - Claims to approve (approvers): the list, ticks, Approve with Undo, Send back with its note, Mark paid, and the download.
   - **Done when:** the website tests cover sending with and without a receipt, the shrinking, a sent-back claim, and an approver's list, and the words test passes. Built, waiting for a look.
-- [ ] **T2-4. Claims in the other tabs.** (F `apps/finance/module.tsx` `homeActions`, `phoneActions`, `commands`, `homeCards`; `apps/finance/app.py` `today_items`.)
+  - **Done on 7 Dec 2026** (`8fc1c702`). Built, waiting for a look.
+- [x] **T2-4. Claims in the other tabs.** (F `apps/finance/module.tsx` `homeActions`, `phoneActions`, `commands`, `homeCards`; `apps/finance/app.py` `today_items`.)
   - Home: the New claim quick action (DESIGN.md:129), a Finance card (my claims' steps; claims to approve for approvers), and New claim on the phone, after Speak (**TBC at the look:** the phone may fit only three).
   - Ctrl+K: New claim and My claims.
   - Today: "4 claims to approve" for approvers (Waiting), and "Claim sent back: fix it" for the claimant (Next up).
   - **Done when:** tests show each one, and `menu-list`, `home`, `phone-home` and `command-order` tests pass with the new order.
-- [ ] **T2-5. The Claims dashboard.** (`apps/dashboards/`: `modules.py`, `schemas.py`, a new `claims.py`; `apps/finance/dashboard_facts.py`; F `apps/dashboards/params.ts`, `views.tsx`; `tests/dashboards/test_api.py:158` and :174.)
+  - **Done on 7 Dec 2026** (`742e4acf` the backend, `8fc1c702` the website). Built, waiting for a look.
+- [x] **T2-5. The Claims dashboard.** (`apps/dashboards/`: `modules.py`, `schemas.py`, a new `claims.py`; `apps/finance/dashboard_facts.py`; F `apps/dashboards/params.ts`, `views.tsx`; `tests/dashboards/test_api.py:158` and :174.)
   - The question: "Are staff paid back quickly, and is the spending within policy?"
   - KPIs: money waiting (dollars, and how many claims), days to repay (goal 7, a target setting), paid this month, problems to check.
   - Charts: money waiting by age (0 to 2, 3 to 7, 8 or more days); spend by category, this month against last.
   - A click on a number opens Finance's list, filtered. Its Overview card, and its line on Home's Reporting card.
   - **Done when:** tests check each KPI against fixed sample data, the answer line, a person without the tick gets 404, and the Overview shows the card only with the tick. Built, waiting for a look.
+  - **Done on 7 Dec 2026** (`742e4acf` the backend, `8fc1c702` the website). Built, waiting for a look.
 - [ ] **T2-6. The check of Part 2.** The `review-agent` runs `flow-trace` on send, send back, approve and paid; `security-check` (who sees receipts, the upload's checks); and `user-sim` on a phone sending a claim, an approver at 1440 px, and Home and Today.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 3: Card coding
 
-- [ ] **T3-1. The tables.** (`0048_v35_card_coding.py`, `apps/finance/tables.py`.)
+- [x] **T3-1. The tables.** (`0048_v35_card_coding.py`, `apps/finance/tables.py`.)
   - `finance.accounts` (code, name, kind, active), `finance.column_maps` (a file's header and the columns picked), `finance.statements` (month, a label, how many lines, loaded by and at, exported at and in which layout), `finance.card_lines` (date, description, amount, card holder's last 4 digits or name, suggested code, sure or a question with two answers, the code, who coded it, receipt, note, status, and a key that stops a line being loaded twice).
   - **Done when:** as T2-1.
-- [ ] **T3-2. Loading.** (`apps/finance/statements.py`, `accounts.py`, `api_card.py`.) Choices 20 to 22, 25.
+  - **Done on 7 Dec 2026** (`ee7cc786`).
+- [x] **T3-2. Loading.** (`apps/finance/statements.py`, `accounts.py`, `api_card.py`.) Choices 20 to 22, 25.
   - Load the account list (both layouts), load a statement (the first-time column picking, remembered), and skip lines already loaded.
   - Settings: `card_export_format` (Xero) and `card_export_working_day` (5). Activity rows: statements loaded and exported.
   - **Done when** tests with made-up files show: Xero's and MYOB's account lists both read; a new bank's file asks for its columns, and the next file with the same header doesn't; a card number keeps only its last 4 digits; the same line isn't loaded twice; and a Staff user without `finance.card_coding` gets 403.
-- [ ] **T3-3. Claude's suggestions.** (`apps/finance/coding.py`, its AI task row, `AiKind`; the `security-check` skill.) Choice 23.
+  - **Done on 7 Dec 2026** (`ee7cc786`).
+- [x] **T3-3. Claude's suggestions.** (`apps/finance/coding.py`, its AI task row, `AiKind`; the `security-check` skill.) Choice 23.
   - A background job in the Jobs lane, batches of 50, the answer form, and the plain line when it fails.
   - **Done when** tests with the fake Claude show: a "sure" line and a question line; nothing in the request but date, description, amount and the account list; a code that isn't on the list is refused and the line stays "To code"; a failure leaves every line codeable by hand; and the cost lands in the daily limit.
+  - **Done on 7 Dec 2026** (`ee7cc786`). No real Claude run was made, so the suggestions' quality is **TBC**.
 - [ ] **T3-4. The Card coding page.** (F `apps/finance/card/`.) Choices 20 to 25. The `ui-build` skill.
   - The month, Load the card statement (with the column picking), the list with filters (status, account, card holder), Confirm all "sure" codes with Undo, the questions' two buttons, a code picker, Attach a receipt, and Export.
   - Ctrl+K: Load a card statement.
@@ -438,8 +444,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - Today, for a job's project manager: "Handover Thu: Northwind", and "Variation waiting 14 days".
   - **Done when:** as T2-5, plus tests for the Hand over link, the deal and company lines, and the Today items. Built, waiting for a look.
   - **Done on 7 Dec 2026** (`08cfe9c3` the backend, `f66d85fc` the website). Built, waiting for a look.
-- [ ] **T4-5. The check of Part 4.** `flow-trace` on a won deal to a job to the dashboard; `security-check`; `user-sim` on Ops, Deals and Today.
+- [x] **T4-5. The check of Part 4.** `flow-trace` on a won deal to a job to the dashboard; `security-check`; `user-sim` on Ops, Deals and Today.
   - **Done when:** the findings are fixed or in the Log.
+  - **Done on 7 Dec 2026** (`e88ebb4b`): the review's one must-fix and five should-fix faults are fixed, and the rest is in the Log.
 
 ## Part 5: AI on Home and Reporting
 
@@ -447,17 +454,22 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - The number check as one shared function, and the "AI helpers" settings group: five switches (off) and five daily caps.
   - **Done when:** tests show the check throws out a line with a number that isn't a fact, keeps "2 of 4", and a switched-off helper makes no Claude request.
   - **Done on 7 Dec 2026** (`705a33ca`).
-- [ ] **T5-2. The weekly report.** (`apps/companies/weekly_report.py`, its jobs and emails, `api_weekly.py`; F `apps/assistant/weekly/`; F Reporting's BD pipeline; F People's Edit person.) Choice 33.
+- [x] **T5-2. The weekly report.** (`apps/companies/weekly_report.py`, its jobs and emails, `api_weekly.py`; F `apps/assistant/weekly/`; F Reporting's BD pipeline; F People's Edit person.) Choice 33.
   - The Friday draft, the Monday nudge and Levi's Monday email (three jobs, off). The Assistant's "Weekly report" page, Home's "Your weekly report is ready to check" card (late, so nothing jumps), the Friday Today item, past weeks under BD pipeline, and Edit person's "Gets a weekly report" line.
   - **Done when** tests with the fake Claude and the log email show: the draft's numbers come from code; a rep without a HubSpot user gets none; the nudge goes once and only if unsent; Levi's email has numbers and a link, no client name, and only Contour addresses; and an empty `weekly_report_to` sends nothing. Built, waiting for a look.
-- [ ] **T5-3. Who to call today.** (`apps/companies/first_calls.py`, its job; F Today's "First calls" tile, `tile.tsx` `TileName`; F call prep.) Choice 34.
+  - **Done on 7 Dec 2026** (`0cf05e26` the backend, `cd355a4f` the website). Built, waiting for a look.
+- [x] **T5-3. Who to call today.** (`apps/companies/first_calls.py`, its job; F Today's "First calls" tile, `tile.tsx` `TileName`; F call prep.) Choice 34.
   - **Done when** tests show: 3 picks from code's candidates; a company Claude names that isn't a candidate is refused; code's 3 show when Claude fails; one click opens call prep with "Today's first line"; and Today makes no Claude request. Built, waiting for a look.
-- [ ] **T5-4. What changed and why.** (`apps/dashboards/notes.py`, its job; F `components/dashboards/question-card.tsx`.) Choice 35.
+  - **Done on 7 Dec 2026** (`0cf05e26` the backend, `cd355a4f` the website). Built, waiting for a look.
+- [x] **T5-4. What changed and why.** (`apps/dashboards/notes.py`, its job; F `components/dashboards/question-card.tsx`.) Choice 35.
   - **Done when** tests show: the notes sit under the answer line, marked "Written by AI"; their one action is a button the page already has; the answer line is unchanged; and the page makes no Claude request when it opens. Built, waiting for a look.
-- [ ] **T5-5. Ask your numbers.** (`apps/dashboards/ask.py`, the fixed list of questions; the Assistant's `ask_numbers` action in `assistant_schemas.py`, `assistant_form.py` and `assistant_card.py`; F the Assistant bar and Reporting.) Choice 36.
+  - **Done on 7 Dec 2026** (`2bfe8f2b` the backend, `8f600d39` the website). Built, waiting for a look.
+- [x] **T5-5. Ask your numbers.** (`apps/dashboards/ask.py`, the fixed list of questions; the Assistant's `ask_numbers` action in `assistant_schemas.py`, `assistant_form.py` and `assistant_card.py`; F the Assistant bar and Reporting.) Choice 36.
   - **Done when** tests show: each question on the list gives the same number as its dashboard; someone without `dashboards.sales` can't get a sales number; a question off the list says what it can answer; and `PROMPT_VERSION` is raised once with the form-size test passing. Built, waiting for a look.
-- [ ] **T5-6. Leads that worked.** (`apps/dashboards/leads_worked.py`, its monthly job, a `DashboardFacts` reader for `found_by`; F BD pipeline; F Admin → Search log's link.) Choice 37.
+  - **Done on 7 Dec 2026** (`2bfe8f2b` the backend, `8f600d39` the website). Built, waiting for a look.
+- [x] **T5-6. Leads that worked.** (`apps/dashboards/leads_worked.py`, its monthly job, a `DashboardFacts` reader for `found_by`; F BD pipeline; F Admin → Search log's link.) Choice 37.
   - **Done when** tests with made-up leads show the counts by source, sign and industry, "Not enough data yet" before 3 months, and a number check on Claude's lines. Built, waiting for a look.
+  - **Done on 7 Dec 2026** (`2bfe8f2b` the backend, `8f600d39` the website). Built, waiting for a look.
 - [ ] **T5-7. Admin, and the check of Part 5.**
   - AI task rows, `AiKind`s, Activity's spend kinds, Part 5's six schedules (all off) with their estimates, and the settings group, each with plain words.
   - The `review-agent` runs `flow-trace` on each helper, `security-check` (names to Claude, emails, the fixed questions, words in call notes that try to steer the AI) and `user-sim` on Home, Today, Reporting and the Assistant.
@@ -686,4 +698,31 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - Ask your numbers: 10 Claude picks a minute for each person. A spoken question costs two small requests.
     - The caps are daily. A note costs about US$0.015 (**TBC**: no real Claude run was made).
   - **Checks:** the join's commit ran ruff, mypy and the fast tests (all passed; the lane's run was 5,890 passed and 45 skipped). Reporting's and the Assistant's tests with the database: 332 passed.
-
+- 7 Dec 2026, **A usage limit stopped six build agents for a while.** Their work was saved in their folders, and each went on from where it stopped. Nothing was lost.
+- 7 Dec 2026, **T4-5's fixes, joined** (`e88ebb4b`).
+  - **Fixed:** Undo in a toast can be tapped on a phone while a sheet is open (the shared toaster, so every page gets it). A loaded job edited onto another loaded job's client and site answers 422, not 500. A missed handover stays on Today as "Handover was Fri: Northwind" until the job is Done. A$0 is no budget everywhere. A job added as Done is 100% with a handed-over day. Focus stays on the variation's row after a save. The phone's filters are 44px.
+  - **Also:** a variation change and a delete take the job's `version` (409 `job_changed`); restore takes none. The Ops report's cards send a number with its target, not words like "4 of 6". The server leaves the links and the "Click a bar" hint out for a reader without the Jobs tick.
+  - **Decided in the lane (TBC):** a missed handover has no time window; a Done row in the old tool's file with no date keeps no handed-over day; Home's Reporting line for Ops reads "Jobs on time: 4".
+  - **Not fixed:** the Ops report can lag its links by up to 5 minutes, because Reporting keeps each report in memory for 5 minutes and no project can clear it. A core "facts changed" hook would fix it for Claims too: its own step, **TBC**. A switched-off manager's jobs keep the name and reach nobody's Today. A waiting credit nets against the other variations.
+- 7 Dec 2026, **The AI helpers' screens, joined** (`cd355a4f` and `8f600d39`): T5-2 to T5-6's website.
+  - **Decided in the lanes (TBC):** the weekly report sends after one answer and asks once; "Draft it now" shows only for a week with no report; First calls sits beside My week; Ask your numbers is hidden while its helper is off; on one screen the note is cut to two lines and Leads that worked is a tab with tables, not bars; Ctrl+K has no "Ask your numbers".
+  - **The join's own work:** the BD pipeline's tabs are the funnel, the reps, Leads that worked and the weekly reports. Ask your numbers has 26 questions now, with Card coding's four.
+  - **For the backend (TBC):** the weekly reports' list doesn't say whether AI drafting is on; `first_call` rides only on call prep's answer; `NumbersListOut.just_me` has no reason text; `LeadsWorkedOut.link` can't open its tab.
+  - **Checks:** the lanes' whole website suites (5,836 and 6,129 passed), `weekly-report.js`, `today-page.js` and `one-screen.js` in a browser. The first visit is 267 kB gzip, and Reporting's page grew from 56 to 67 kB.
+- 7 Dec 2026, **Claims' screens, joined** (`8fc1c702`): T2-3 and the website half of T2-4 and T2-5.
+  - **Decided in the lane (TBC):** a claim opens in a sheet on a phone and a 576px panel on a laptop; Withdraw and Remove ask first; a half-typed claim survives a close; Ctrl+K has only "New claim"; the icon is a bank; days to repay draws no bar, because fewer is better (`KpiOut` has no field for that, so the website keeps the list by key).
+  - **The join's own work:** Ops and Claims had each made a chart's bar a link; one prop does both now. The menu ends Calendar, the Lead Finder, Ops, Finance. With Finance open to everyone, a person with no ticks sees Finance's My claims and nothing else.
+  - **Checks:** the joined website suite, whole: 6,355 passed. `scripts/claims.js` in a browser (a phone by touch, a laptop by keyboard, light and dark) passed in the lane.
+- 7 Dec 2026, **Card coding's backend, joined** (`ee7cc786`): T3-1 to T3-3 and T3-5's backend half.
+  - **Decided in the lane (TBC):** six tables (exports and receipts added); a month can hold several statements; the export is by month, and exported lines lock until Undo; a missing receipt is counted and never blocks, and a refund needs none; working days are Monday to Friday with no holidays; the report answers 404 without its tick.
+  - **For Al-khair (M3):** the Xero and MYOB export columns are guesses until a real file is seen.
+  - **The join's own work:** migration `0048` sits between claims and Ops, and the schema maps `SCHEMA-0048` to `SCHEMA-0051` were remade. The AI tasks test now also pins Calendar's follow-up row, which the Calendar join had missed (it needs the database, so the commit's fast tests don't run it).
+  - **Checks:** Finance's tests with the database (296 passed), Reporting's and Ops' (736 passed after the fixes), and the lane's fast suite (5,971 passed, 45 skipped).
+- 7 Dec 2026, **Calendar's bookings and the Assistant's commands, joined** (`8542c342` and `00b2edd0`): the backend of T6-4, T6-6, T6-7 and T6-8. Their screens are being built.
+  - **Decided in the lane (TBC):**
+    - An Admin sees and changes only their own bookings. A past time is refused, 8 hours is the most, and a clash never blocks.
+    - The pre-read starts only while pre-meeting forms are on. The follow-up uses call notes' switch and cap, its Today item stays 7 days, and the deal's Next step field isn't written.
+    - A bare hour from 1 to 6 reads as the afternoon, so "6 am" said to Claude can become 6 pm (call notes have the same quirk).
+    - By a command, one booking is taken only when the words named it; "my 2 pm" isn't read for a move, so two bookings with one company always ask. "Next Tuesday morning" gives the day and no time.
+    - The Assistant's sort books nothing: the card is the only confirm. The prompt version is `assistant-8`.
+  - **Not confirmed yet:** no real Microsoft, HubSpot or Claude call was made.
