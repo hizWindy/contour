@@ -10,7 +10,7 @@
  * | Draft a nudge      | the same card: a call to nudge the client about the deal               |
  * | Send the proposal  | the same card: an email task to send the proposal the client asked for |
  * | Set a reminder     | the same card, with the server's reminder                              |
- * | Hand over to Ops   | the same card, with the server's reminder for the won deal             |
+ * | Hand over to Ops   | the won deal's job in Ops, found or made, then the job opens           |
  * | Draft the pre-read | the pre-read's page: its draft, else one started (Meetings' "Draft it") |
  * | Call now           | the company's page with call prep open                                 |
  * | Open a deal        | the deal on the Deals tab, else the company in HubSpot (a new tab)     |
@@ -30,6 +30,11 @@
  * **The buttons that only open a page are next steps** (`components/next-step/`, PLAN-V31 T4-2),
  * shared with the Deals list: Call now is `call_now`, Open a deal is `open` and Move the date is
  * `fix_close_date`, each with the server's words on its button.
+ *
+ * **Hand over to Ops** (PLAN-V35 T4-4) is for a won deal, for someone with the Ops tick who isn't
+ * a Viewer: the server sends it to nobody else. A click finds the deal's job, or makes it from the
+ * deal, and opens it in Ops. A second click makes no second job: it says "This deal already has a
+ * job" and opens it. A row with no deal has no such button.
  *
  * Nothing is sent on its own: each card or page has its own check and send. Pure code, tested
  * without a page (`actions.test.ts`); the clicks themselves are `use-row-actions.ts`.
@@ -67,7 +72,7 @@ const KINDS: Readonly<Record<RowActionKey, DoNextKind>> = {
   draft_nudge: 'draft',
   send_proposal: 'draft',
   set_reminder: 'remind',
-  hand_over: 'remind',
+  hand_over: 'open',
   call_now: 'call',
   open_deal: 'deal',
   move_date: 'open',
@@ -122,8 +127,9 @@ export function actionsOf(
 ): DoNextAction[] {
   return row.actions.flatMap((action) => {
     // A task the server didn't word can't be drafted.
-    const task = action.action === 'set_reminder' || action.action === 'hand_over'
-    if (task && action.reminder === null) return []
+    if (action.action === 'set_reminder' && action.reminder === null) return []
+    // A job is made from a deal: no deal, no button.
+    if (action.action === 'hand_over' && !row.deal_id) return []
     const place = placeOfRow(row, action.action, access)
     if (place === 'left out') return []
     // One that starts a pre-read says AI drafts it; one that opens a draft is a plain link.

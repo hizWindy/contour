@@ -146,6 +146,7 @@ export function BarRows({
               label={rowLabel(row, keyWords)}
               picked={picked === row.key}
               compact={compact}
+              href={onSelect ? null : row.href}
               onToggle={
                 onSelect
                   ? () => {

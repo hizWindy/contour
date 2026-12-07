@@ -86,6 +86,10 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   deal_follow_up: 'Proposals to follow up',
   won_deal: 'Won lately',
   deal: 'Open deals',
+  // The Ops report's jobs (PLAN-V35 T4-4).
+  handover_due: 'Handovers this week',
+  late_job: 'Late jobs',
+  variation_waiting: 'Variations waiting',
   // The Overview's big move (choice 15), in Today's and My accounts' words.
   big_move: JUMP_NOW,
 }
@@ -314,3 +318,23 @@ export const OPEN_MEETINGS = 'Open Meetings'
 
 /** Its lines couldn't be read: "Open" still goes to the tab. */
 export const REPORTING_FAILED = "How each report stands couldn't be loaded right now."
+
+// --- The Ops report (PLAN-V35 T4-4) ---------------------------------------------------------------
+
+/** Do next, when no job needs anyone this week. */
+export const NO_JOBS_NEED_YOU = 'No job needs you this week.'
+
+/** The progress chart lists the 25 jobs whose money is furthest ahead of the work. */
+export function moreJobs(more: number): string {
+  return more === 1 ? "1 more job isn't shown." : `${more.toString()} more jobs aren't shown.`
+}
+
+/** Under Do next's title: where a job's name goes. Without Ops, the names are plain words. */
+export const JOBS_OPEN_IN_OPS = 'A name opens its job in Ops.'
+export const JOBS_ARE_IN_OPS = 'Jobs open in Ops, for people who have it.'
+
+/** Hand over to Ops: the job was made from the deal, and it opens. */
+export const JOB_ADDED = 'Job added to Ops'
+
+/** Hand over to Ops, on a second click: the deal's job is already there, and it opens. */
+export const DEAL_HAS_JOB = 'This deal already has a job'

@@ -37,7 +37,7 @@ export interface ReportChart {
 
 export type ReportList = Pick<
   DoNextListProps,
-  'groups' | 'main' | 'emptyText' | 'onAction' | 'onGroupAction'
+  'groups' | 'main' | 'emptyText' | 'hint' | 'onAction' | 'onGroupAction'
 > & {
   /** What a screen reader hears when a pick changes the list. */
   said: string
@@ -105,6 +105,7 @@ export function ReportLayout({
               groups={list.groups}
               main={list.main}
               emptyText={list.emptyText}
+              hint={list.hint}
               onAction={list.onAction}
               onGroupAction={list.onGroupAction}
               aside={list.aside}
@@ -140,6 +141,7 @@ export function ReportLayout({
           groups={list.groups}
           main={list.main}
           emptyText={list.emptyText}
+          hint={list.hint}
           onAction={list.onAction}
           onGroupAction={list.onGroupAction}
           aside={list.aside}

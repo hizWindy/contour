@@ -9,8 +9,8 @@
  *   meeting since.").
  * - **A nudge** (a deal gone quiet, or past its close date) is a call task too: "Nudge Northwind".
  * - **The proposal** the client asked for is an email task: "Send the proposal to Northwind".
- * - **A reminder**, and **Hand over to Ops** for a deal just won, are the task the server worked out
- *   (`ReminderOut`): its subject, day and kind.
+ * - **A reminder** is the task the server worked out (`ReminderOut`): its subject, day and kind.
+ *   (Hand over to Ops was one until PLAN-V35 T4-4: it now opens the deal's job in Ops.)
  * - **A deal's task** names the deal first in its words ("Northwind - Fitout: No contact for 21
  *   days."), since a company can have more than one deal. The task is on the company: the card
  *   has no box for a deal yet (TBC).
@@ -112,7 +112,7 @@ export function proposalDraft(
   )
 }
 
-/** "Set a reminder" and "Hand over to Ops": the task the server worked out, for the rep to check. */
+/** "Set a reminder": the task the server worked out, for the rep to check. */
 export function reminderDraft(
   row: DashboardRow,
   reminder: DashboardReminder,

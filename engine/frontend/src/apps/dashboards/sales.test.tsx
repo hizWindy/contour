@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { closeCard, openedCard } from '@/apps/assistant/card/store'
 import { asLaptop, asPhone } from '@/test/screen'
 import { stopDrafts } from './draft-queue'
-import { meAs } from './fake-server'
+import { asked, meAs, problem, WORDS } from './fake-server'
 import { listOf, SALES, SALES_MODULE } from './fixtures'
 import { ADMIN, renderAt, shown } from './test-page'
 
@@ -212,7 +212,7 @@ describe('Do next and its buttons', () => {
     )
   })
 
-  it('Draft a nudge, Send the proposal and Hand over to Ops each open a task card, and send nothing', async () => {
+  it('Draft a nudge and Send the proposal each open a task card, and send nothing', async () => {
     const { user, server } = renderAt('/reporting/sales', {
       me: ADMIN,
       list: listOf([SALES_MODULE]),
@@ -232,16 +232,84 @@ describe('Do next and its buttons', () => {
       kind: 'email',
       company: { found: { key: '306', name: 'Sample Systems' } },
     })
-    closeCard()
+    expect(server.sent.filter((one) => one.method !== 'GET')).toEqual([])
+  })
+
+  it('Hand over to Ops makes the won deal’s job and opens it in Ops, with no task card', async () => {
+    const { user, server, router } = renderAt('/reporting/sales', {
+      me: ADMIN,
+      list: listOf([SALES_MODULE]),
+    })
+    await salesShown()
     await user.click(
       screen.getByRole('button', { name: 'Hand over to Ops, Sample Freight - Fitout' }),
     )
-    expect(task()).toMatchObject({
-      subject: 'Hand over Sample Freight - Fitout to Ops',
-      kind: 'todo',
-      body: 'Sample Freight - Fitout: Won 2 days ago. A$350K.',
+    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument()
+    expect(router.state.location.pathname + router.state.location.search).toBe(
+      '/ops/jobs?job=job-d-905',
+    )
+    expect(await screen.findByText('Job added to Ops')).toBeInTheDocument()
+    expect(openedCard()).toBeNull()
+    // One request, to the deal's own route, with nothing in it: the server reads the deal.
+    expect(server.sent.filter((one) => one.method !== 'GET')).toEqual([
+      { method: 'POST', path: '/ops/jobs/from-deal/d-905', search: '', body: null },
+    ])
+  })
+
+  it('a second click makes no second job: it says the deal has one, and opens it', async () => {
+    const { user, server, router } = renderAt('/reporting/sales', {
+      me: ADMIN,
+      list: listOf([SALES_MODULE]),
     })
-    expect(server.sent.filter((one) => one.method !== 'GET')).toEqual([])
+    await salesShown()
+    const handOver = { name: 'Hand over to Ops, Sample Freight - Fitout' }
+    await user.click(screen.getByRole('button', handOver))
+    await screen.findByRole('heading', { name: 'Jobs' })
+    // Back on the report, the won deal is still listed: its button is clicked again.
+    await router.navigate('/reporting/sales')
+    await salesShown()
+    await user.click(await screen.findByRole('button', handOver))
+    expect(await screen.findByText('This deal already has a job')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(router.state.location.pathname + router.state.location.search).toBe(
+        '/ops/jobs?job=job-d-905',
+      )
+    })
+    // The server was asked twice, and holds one job for the deal.
+    expect(asked(server, 'POST', '/ops/jobs/from-deal/d-905')).toHaveLength(2)
+    expect(server.handedOver).toEqual(['d-905'])
+  })
+
+  it('two quick clicks ask once: the button is busy while the job is found', async () => {
+    const { user, server } = renderAt('/reporting/sales', {
+      me: ADMIN,
+      list: listOf([SALES_MODULE]),
+    })
+    await salesShown()
+    await user.dblClick(
+      screen.getByRole('button', { name: 'Hand over to Ops, Sample Freight - Fitout' }),
+    )
+    await screen.findByRole('heading', { name: 'Jobs' })
+    expect(asked(server, 'POST', '/ops/jobs/from-deal/d-905')).toHaveLength(1)
+  })
+
+  it('a deal whose job was deleted says so in the server’s words, and stays on the report', async () => {
+    const { user } = renderAt('/reporting/sales', {
+      me: ADMIN,
+      list: listOf([SALES_MODULE]),
+      fromDeal: problem(409, WORDS.jobDeleted.title, WORDS.jobDeleted.detail, 'job_deleted'),
+    })
+    await salesShown()
+    await user.click(
+      screen.getByRole('button', { name: 'Hand over to Ops, Sample Freight - Fitout' }),
+    )
+    expect(await screen.findByText(WORDS.jobDeleted.title)).toBeInTheDocument()
+    expect(screen.getByText(WORDS.jobDeleted.detail)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Jobs' })).not.toBeInTheDocument()
+    // The button works again: nothing is left busy.
+    expect(
+      screen.getByRole('button', { name: 'Hand over to Ops, Sample Freight - Fitout' }),
+    ).toBeEnabled()
   })
 
   it('leaves out Move the date without the Deals tick, and a deal’s name opens its company', async () => {

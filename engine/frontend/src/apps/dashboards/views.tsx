@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
+import { OpsView } from './ops-view'
 import { OverviewView } from './overview-view'
 import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
@@ -25,7 +26,7 @@ export interface ModuleView {
 
 /** The Overview's cards: one for each other dashboard on the list. */
 function otherModules(list: DashboardsOut | undefined): number {
-  return list ? list.modules.filter((module) => module.key !== 'overview').length : 2
+  return list ? list.modules.filter((module) => module.key !== 'overview').length : 3
 }
 
 export const VIEWS: Readonly<Record<string, ModuleView>> = {
@@ -37,6 +38,8 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
   },
   bd: { draw: (props) => <StandardView {...props} />, scoped: true, cards: () => 4, charts: true },
   sales: { draw: (props) => <SalesView {...props} />, scoped: true, cards: () => 4, charts: true },
+  // The whole team only: its jobs have a project manager, not a HubSpot owner (`params.ts`).
+  ops: { draw: (props) => <OpsView {...props} />, scoped: false, cards: () => 4, charts: true },
 }
 
 /** The module's view, or null when this website hasn't built it. */

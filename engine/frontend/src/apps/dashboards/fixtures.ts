@@ -677,13 +677,8 @@ export const WON_ROW = dealRow(
   deal('d-905', 'Sample Freight - Fitout', 'Closed Won', '350000.00'),
   { id: '305', name: 'Sample Freight' },
   'Won 2 days ago. A$350K.',
-  [
-    action('hand_over', 'Hand over to Ops', {
-      subject: 'Hand over Sample Freight - Fitout to Ops',
-      due: DUE,
-      kind: 'todo',
-    }),
-  ],
+  // The button opens the deal's job in Ops (PLAN-V35 T4-4): the server sends no reminder with it.
+  [action('hand_over', 'Hand over to Ops')],
 )
 
 export const OLD_WON_ROW = dealRow(

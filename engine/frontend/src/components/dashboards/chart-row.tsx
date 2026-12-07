@@ -13,6 +13,7 @@
  */
 import { m } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
+import { Link } from 'react-router'
 import { springs } from '@/components/motion/springs'
 import { useStill } from '@/components/motion/use-still'
 import { cn } from '@/lib/utils'
@@ -22,6 +23,12 @@ export interface ChartRowProps {
   label: string
   /** Picks or lets go of the row. Left out: the row is plain text. */
   onToggle?: (() => void) | null
+  /**
+   * The row opens a page instead (PLAN-V35 T4-4: a stage's jobs, or one job, in Ops). It is then a
+   * link, named by `label`, and `onToggle` isn't used. Leave it out for someone who can't open
+   * that page: the row is then plain words.
+   */
+  href?: string | null
   picked?: boolean
   /** One screen's tighter row. */
   compact?: boolean
@@ -31,6 +38,7 @@ export interface ChartRowProps {
 export function ChartRow({
   label,
   onToggle,
+  href,
   picked = false,
   compact = false,
   children,
@@ -39,6 +47,23 @@ export function ChartRow({
     'flex w-full flex-col rounded-md px-2 text-left',
     compact ? 'gap-0.5 py-1' : 'gap-1.5 py-2',
   )
+  if (href) {
+    return (
+      <li>
+        <Link
+          to={href}
+          aria-label={label}
+          data-slot="chart-row-link"
+          className={cn(
+            look,
+            'transition-colors duration-150 hover:bg-muted/60 focus-visible:-outline-offset-2 touch:min-h-11',
+          )}
+        >
+          {children}
+        </Link>
+      </li>
+    )
+  }
   if (!onToggle) {
     return (
       <li>

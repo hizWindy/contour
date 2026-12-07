@@ -20,7 +20,7 @@ import { dashboardQueryOptions, dashboardsQueryOptions } from '@/api/hooks/dashb
 import { queryKeys } from '@/api/query'
 import { canUse, DASHBOARD_FEATURES } from '@/auth/can'
 import type { PrefetchArgs } from '@/shell/crumbs'
-import { isBuilt, readScope } from './params'
+import { isBuilt, readScope, scopeFor } from './params'
 
 function allowed(client: QueryClient): boolean {
   return canUse(client.getQueryData<SignIn>(queryKeys.auth.me()), ...DASHBOARD_FEATURES)
@@ -36,7 +36,7 @@ export function prefetchDashboard({ client, params, search }: PrefetchArgs): voi
   const scope = readScope(search)
   void client.prefetchQuery(dashboardsQueryOptions(scope))
   if (isBuilt(params.module)) {
-    void client.prefetchQuery(dashboardQueryOptions(params.module, scope))
+    void client.prefetchQuery(dashboardQueryOptions(params.module, scopeFor(params.module, scope)))
   }
 }
 

@@ -98,9 +98,10 @@ describe('Reporting in the website', () => {
 
   it('has a page for each module it calls built, in the switcher’s order, and asks for no other', () => {
     expect(Object.keys(VIEWS)).toEqual([...BUILT_MODULES])
-    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales'])
-    // Each offers Whole team and Just me, so its loading shape keeps the switch's room.
-    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([true, true, true])
+    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales', 'ops'])
+    // Each offers Whole team and Just me, so its loading shape keeps the switch's room. Ops is
+    // the whole team's only (PLAN-V35 T4-4), so it keeps none.
+    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([true, true, true, false])
     // While it is counted, the Overview has a card for each other dashboard listed, and no charts.
     const list = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
     expect(VIEWS.overview?.cards(list)).toBe(2)

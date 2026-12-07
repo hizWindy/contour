@@ -127,6 +127,13 @@ export interface Kpi {
    * 2 quiet deals" on Deals gone quiet (PLAN-V31 choice 30).
    */
   risk?: string | null
+  /**
+   * Words after the number, small and grey: "of 6", "in 4 variations", "done, 4 due" (PLAN-V35
+   * T4-4, the Ops report). With them, the card doesn't add its own "of <target>".
+   */
+  detail?: string | null
+  /** The list behind the number: the card's name is then a link (PLAN-V35 T4-4). */
+  href?: string | null
 }
 
 /** Today's answer to the dashboard's question, written by the server's code (choice 4). */
@@ -170,6 +177,32 @@ export interface BarRow {
   detail?: string | null
   /** Lit in the accent: you, in a team's chart. */
   highlight?: boolean
+  /** The page this bar opens (PLAN-V35 T4-4), for a chart whose bars aren't picked. */
+  href?: string | null
+}
+
+/**
+ * One job on the progress chart (PLAN-V35 T4-4, the Ops report): the share of its budget spent
+ * beside the share of its work done, both from 0 to 100, though the money can pass 100.
+ */
+export interface ProgressRow {
+  key: string
+  label: string
+  /** Under the name, like the site's address. */
+  detail?: string | null
+  /** The share of the budget spent, in per cent. Above 100: over budget. */
+  spent: number
+  /** The money in words: "A$1M of A$1.25M". */
+  spentText: string
+  /** The share of the work done, in per cent. */
+  done: number
+  /** The money runs ahead of the work. */
+  ahead: boolean
+  overBudget: boolean
+  /** The row in one sentence, for a screen reader. */
+  line: string
+  /** The job's own page. Left out for someone who can't open it. */
+  href?: string | null
 }
 
 /** What a "Do next" button does, for its icon: a next step's (`components/next-step/`). */

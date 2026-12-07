@@ -45,7 +45,15 @@ import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
 import { REPORTING_NAME } from './names'
 import { useOneScreen } from './one-screen'
-import { dashboardHref, isBuilt, moduleName, openingOf, readScope, writeScope } from './params'
+import {
+  dashboardHref,
+  isBuilt,
+  moduleName,
+  openingOf,
+  readScope,
+  scopeFor,
+  writeScope,
+} from './params'
 import {
   DashboardSkeleton,
   ListProblem,
@@ -162,7 +170,9 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
   const list = useDashboards(scope)
   const view = viewOf(moduleKey)
   const built = view !== null && isBuilt(moduleKey)
-  const dashboard = useDashboard(built ? moduleKey : null, scope)
+  // A team-only report (Ops) is the whole team's, whatever the address says.
+  const asked = scopeFor(moduleKey, scope)
+  const dashboard = useDashboard(built ? moduleKey : null, asked)
   const onStar = useStar(list.data)
 
   const tabs = tabsOf(list.data)
@@ -229,8 +239,8 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
           )}
         >
           {/* A new module or scope starts the view afresh: no step stays picked. */}
-          <Fragment key={`${moduleKey}:${scope}`}>
-            {view?.draw({ dashboard: dashboard.data, scope })}
+          <Fragment key={`${moduleKey}:${asked}`}>
+            {view?.draw({ dashboard: dashboard.data, scope: asked })}
           </Fragment>
         </div>
       </>
