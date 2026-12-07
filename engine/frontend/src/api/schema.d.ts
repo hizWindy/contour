@@ -8444,6 +8444,12 @@ export interface components {
              */
             error: string | null;
             /**
+             * Saved
+             * @description A sign-in is still saved on this server (its locked tokens), whatever `state` says: true for connected, and for off when the person connected before Calendar was switched off (then `email` and `connected_at` say whose and since when). False for reconnect: Microsoft refused the saved sign-in, so it was deleted. Show Disconnect while it is true: it deletes the saved sign-in for good
+             * @example true
+             */
+            saved?: boolean;
+            /**
              * State
              * @description off: Calendar isn't set up on this server. not_connected: show "Connect Outlook calendar". connected: show "Outlook connected". reconnect: Microsoft refused the saved sign-in, so the person connects again
              * @example connected
@@ -22664,6 +22670,12 @@ export interface components {
              * @description Outlook's id for the event
              */
             id: string;
+            /**
+             * Outlook Link
+             * @description The event's own page in Outlook on the web, as Microsoft sent it: always an https address on one of Outlook's own hosts. null when Microsoft sent none, or anything else
+             * @example https://outlook.office365.com/owa/?itemid=AAMk
+             */
+            outlook_link?: string | null;
             /** Place */
             place: string | null;
             /**

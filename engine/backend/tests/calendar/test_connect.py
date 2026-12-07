@@ -13,7 +13,7 @@ from sqlalchemy import select
 from apps.calendar import lock
 from apps.calendar.tables import Connection
 from core.auth.models import AuditEntry
-from tests.calendar.microsoft_fake import CLIENT_SECRET, TOKEN_KEY
+from tests.calendar.microsoft_fake import CLIENT_SECRET, MS_SETTINGS, TOKEN_KEY
 from tests.calendar.world import API, RETURN, Cal, build_cal
 
 pytestmark = pytest.mark.integration
@@ -269,6 +269,46 @@ async def test_an_admin_can_disconnect_anyone_and_staff_cannot(cal: Cal) -> None
     assert len(last) == 1 and last[0].details["admin_name"] == "Ada Sample"
 
 
+async def test_the_connection_says_whether_a_sign_in_is_still_saved(cal: Cal) -> None:
+    """`saved` is true while tokens are kept here, whatever the state: also after Calendar was
+    switched off, when Disconnect is the only thing left to do."""
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        before = (await browser.get(f"{API}/connection")).json()
+        assert before["state"] == "not_connected" and before["saved"] is False
+        await browser.post(f"{API}/connect/start")  # on the way to Microsoft: nothing saved yet
+        assert (await browser.get(f"{API}/connection")).json()["saved"] is False
+        await cal.connect(browser)
+        mine = (await browser.get(f"{API}/connection")).json()
+        assert mine["state"] == "connected" and mine["saved"] is True
+
+        cal.use(**{**MS_SETTINGS, "ms_client_secret": None})  # a key is taken away
+        off = (await browser.get(f"{API}/connection")).json()
+        assert off["state"] == "off" and off["saved"] is True
+        assert off["email"] == mine["email"] and off["connected_at"] == mine["connected_at"]
+        assert "isn't set up yet" in off["error"]
+        assert await cal.row(jo) is not None
+
+        gone = await browser.delete(f"{API}/connection")  # Disconnect works while it is off
+        assert gone.status_code == 200
+        assert gone.json()["state"] == "off" and gone.json()["saved"] is False
+        assert gone.json()["email"] is None
+    assert await cal.row(jo) is None
+
+
+async def test_a_sign_in_microsoft_refused_is_no_longer_saved(cal: Cal) -> None:
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.world.clock.advance(minutes=58)
+        cal.fake.fail("refresh", "refused")
+        await browser.get(f"{API}/week")
+        mine = (await browser.get(f"{API}/connection")).json()
+    assert mine["state"] == "reconnect" and mine["saved"] is False  # the tokens were deleted
+    row = await cal.row(jo)
+    assert row is not None and row.refresh_token is None
+
+
 async def test_calendar_is_off_until_every_key_is_set(session_factory: object) -> None:
     cal = build_cal(session_factory, calendar_token_key=None)  # type: ignore[arg-type]
     try:
@@ -276,6 +316,7 @@ async def test_calendar_is_off_until_every_key_is_set(session_factory: object) -
         async with cal.signed_in() as browser:
             mine = (await browser.get(f"{API}/connection")).json()
             assert mine["state"] == "off" and "isn't set up yet" in mine["error"]
+            assert mine["saved"] is False
             start = await browser.post(f"{API}/connect/start")
             assert start.status_code == 409 and start.json()["code"] == "calendar_off"
             for path in ("free-times", "week"):

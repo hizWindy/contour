@@ -86,6 +86,7 @@ def _out(status: Status) -> ConnectionOut:
         connected_at=status.connected_at,
         time_zone=status.time_zone,
         error=status.error,
+        saved=status.saved,
     )
 
 
@@ -119,6 +120,7 @@ async def my_connection(
             error=(
                 connect.OFF_WORDS if settings.calendar_missing else needs_sign_in().detail or None
             ),
+            saved=False,
         )
     return _out(await connect.status_for(session, settings, auth.user.id))
 
