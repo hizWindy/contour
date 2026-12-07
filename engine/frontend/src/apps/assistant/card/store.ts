@@ -65,8 +65,15 @@ export function openedCard(): CardRequest | null {
   return current
 }
 
-/** The cards that ask one question and take no turns: a pre-read's, and which deal to open. */
-const ASKS_ONLY: ReadonlySet<AssistantCommand['action']> = new Set(['pre_read', 'open_deal'])
+/**
+ * The cards that ask one question and take no turns: a pre-read's, and which deal to open. A
+ * number's answer (PLAN-V35 T5-5) is the same: it is read, and a pick on it is a tap or a key.
+ */
+const ASKS_ONLY: ReadonlySet<AssistantCommand['action']> = new Set([
+  'pre_read',
+  'open_deal',
+  'ask_numbers',
+])
 
 /**
  * Whether the card open now hears the voice bar's conversation (PLAN-V24 T2-3): a call's, a task's

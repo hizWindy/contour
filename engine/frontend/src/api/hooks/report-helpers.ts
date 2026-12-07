@@ -67,6 +67,23 @@ export function useAskNumbers() {
   })
 }
 
+/**
+ * What goes to the server for one question: only what the person chose. Whose numbers and when
+ * are left out at "Whole team" and "Now", so a typed question's own words can still ask for "my
+ * calls" or "a week ago", and the server's defaults are the same two.
+ */
+export function askBody(
+  what: { question: string } | { text: string },
+  scope: NumbersScope,
+  when: NumbersWhen,
+): NumbersAsk {
+  return {
+    ...what,
+    ...(scope === 'me' ? { scope } : {}),
+    ...(when === 'week_ago' ? { when } : {}),
+  }
+}
+
 /** Leads that worked, under BD pipeline: the saved months, as they are. */
 export function leadsWorkedQueryOptions() {
   return queryOptions({

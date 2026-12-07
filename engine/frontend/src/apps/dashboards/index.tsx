@@ -22,6 +22,9 @@
  *   and Whose numbers share one row, and BD and Sales fill the screen's height and no more
  *   (`report-layout.tsx`). Narrower, each is a row of its own and the page scrolls, as before.
  *
+ * - **Ask your numbers** (PLAN-V35 T5-5, `ask.tsx`): a button in the title's row opens a side
+ *   panel with the fixed questions and a box. Nothing shows while the helper is switched off.
+ *
  * Everything sits on the tab's own ground, soft colour fields and contour lines under frosted cards
  * (`DashboardSurface`, DESIGN.md "Dashboards").
  */
@@ -43,6 +46,7 @@ import {
 import { PageHeader } from '@/components/page-header'
 import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
+import { AskNumbers } from './ask'
 import { REPORTING_NAME } from './names'
 import { useOneScreen } from './one-screen'
 import {
@@ -206,6 +210,9 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
         className={oneScreen ? 'border-b-0' : undefined}
       />
     ) : null
+  // Ask your numbers (PLAN-V35 T5-5): a button in the title's row, so a report stays on one
+  // screen. It comes first in the row, so the tabs and the switch never move when it shows.
+  const ask = <AskNumbers />
   // While the numbers are counted, the switch's room is kept beside the tabs.
   const waitingScope =
     oneScreen && built && !dashboard.data && !dashboard.error && view.scoped ? <ScopeShape /> : null
@@ -264,10 +271,13 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
       actions={
         oneScreen && (switcher || scopeSwitch || waitingScope) ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            {ask}
             {switcher}
             {scopeSwitch ?? waitingScope}
           </div>
-        ) : null
+        ) : (
+          ask
+        )
       }
     >
       {oneScreen ? null : switcher}

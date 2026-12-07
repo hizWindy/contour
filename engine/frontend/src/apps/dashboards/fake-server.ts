@@ -19,6 +19,7 @@ import type { Feature } from '@/auth/can'
 import { job } from '@/apps/ops/jobs/fixtures'
 import { BD, BD_ME, OVERVIEW, SALES, SALES_ME } from './fixtures'
 import { OPS } from './ops-fixtures'
+import { answerFor, LEADS_NOT_ENOUGH, NUMBERS_OFF, type HelperAnswers } from './helper-fixtures'
 
 const API = '/api/v1'
 
@@ -68,6 +69,11 @@ type Answer = DashboardOut | Response | ((scope: DashboardScope) => DashboardOut
 export interface ServerOptions {
   /** Who is signed in: `GET /auth/me`'s answer. Left out: sign-in is off. */
   me?: unknown
+  /**
+   * Reporting's AI helpers (PLAN-V35 T5-5, T5-6): Ask your numbers' list and answers, and Leads
+   * that worked. Left out: Ask your numbers is switched off, and no month is saved yet.
+   */
+  helpers?: HelperAnswers
   /** The list of modules; its star is kept as the server keeps it. */
   list?: DashboardsOut | Response
   /** Each module by its key. Left out: BD, Sales and Overview answer with their samples. */
@@ -182,6 +188,20 @@ export function dashboardServer(options: ServerOptions = {}): DashboardServer {
       server.sent.push({ method: request.method, path, search: url.search, body })
       const scope: DashboardScope = url.searchParams.get('scope') === 'me' ? 'me' : 'team'
       if (path === '/auth/me') return Response.json(options.me ?? SIGN_IN_OFF)
+      // Reporting's AI helpers, before the reports' own paths (`/dashboards/{module}`).
+      if (path === '/dashboards/ask' || path === '/dashboards/bd/leads-worked') {
+        const helpers = options.helpers ?? {}
+        if (path.endsWith('/leads-worked')) {
+          const leads = helpers.leadsWorked ?? LEADS_NOT_ENOUGH
+          return leads instanceof Response ? leads : Response.json(leads)
+        }
+        if (request.method === 'GET') {
+          const list = helpers.list ?? NUMBERS_OFF
+          return list instanceof Response ? list : Response.json(list)
+        }
+        const said = await answerFor(helpers, body)
+        return said instanceof Response ? said : Response.json(said)
+      }
       if (path === '/dashboards') {
         const list = listOf(scope)
         return list instanceof Response ? list : Response.json(list)
