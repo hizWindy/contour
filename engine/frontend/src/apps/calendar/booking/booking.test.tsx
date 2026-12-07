@@ -660,4 +660,21 @@ describe('the booking card on a phone', () => {
     expect(await screen.findByText('Meeting booked.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
   })
+
+  it('lays the four places out two by two, with nothing to swipe to', async () => {
+    // Four places in a row are wider than a phone's card: "Somewhere else" was off its edge.
+    bookingServer()
+    const { user } = renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    const places = within(dialog).getByRole('radiogroup', { name: 'Where' })
+    expect(places).toHaveClass('max-sm:grid', 'max-sm:grid-cols-2', 'max-sm:w-full')
+    expect(places).not.toHaveClass('overflow-x-auto')
+    expect(
+      within(places)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Their office', 'Our office', 'Online', 'Somewhere else'])
+    await user.click(within(places).getByRole('radio', { name: 'Somewhere else' }))
+    expect(within(places).getByRole('radio', { name: 'Somewhere else' })).toBeChecked()
+  })
 })

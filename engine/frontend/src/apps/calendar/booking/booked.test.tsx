@@ -791,4 +791,41 @@ describe('"How did it go?" after a meeting', () => {
     expect(box).toHaveAttribute('data-slot', 'bottom-sheet')
     expect(await within(box).findByRole('button', { name: 'Sort it' })).toBeVisible()
   })
+
+  const footOf = (box: HTMLElement): HTMLElement => {
+    const foot = box.querySelector<HTMLElement>('[data-slot="follow-up-actions"]')
+    if (!foot) throw new Error('No row of buttons')
+    return foot
+  }
+  const namesIn = (row: HTMLElement): (string | null)[] =>
+    within(row)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+
+  it('keeps the card’s buttons to one row on a phone, with "Start again" at the top of the card', async () => {
+    // Three buttons one under the other took a fifth of the screen, over the card.
+    asPhone()
+    const { box, user } = await sorted()
+    const foot = footOf(box)
+    // (The "Enter" hint is in the page and hidden on touch by its style.)
+    expect(namesIn(foot)).toEqual(["Don't ask again", 'Send to HubSpotEnter'])
+    expect(foot).toHaveClass('max-sm:flex-nowrap')
+    expect(foot).not.toHaveClass('max-sm:flex-col-reverse')
+    // "Start again" is still one tap away, above the card's fields, and keeps the answer.
+    const again = within(box).getByRole('button', { name: 'Start again' })
+    expect(foot.contains(again)).toBe(false)
+    await user.click(again)
+    expect(await within(box).findByLabelText('What happened, in your own words')).toHaveValue(
+      ANSWER,
+    )
+    // The answer's own two buttons share a row too.
+    const first = within(box).getByRole('button', { name: 'Sort it' }).parentElement
+    expect(first).toHaveClass('max-sm:flex-nowrap')
+    expect(first).not.toHaveClass('max-sm:flex-col-reverse')
+  })
+
+  it('keeps all three buttons in the card’s foot on a laptop', async () => {
+    const { box } = await sorted()
+    expect(namesIn(footOf(box))).toEqual(['Start again', "Don't ask again", 'Send to HubSpotEnter'])
+  })
 })

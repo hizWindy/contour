@@ -30,7 +30,8 @@
  *    Enter and one booking sent as the Assistant's; a move that named no single meeting, which
  *    lists the choices and sends nothing until one is picked; a cancel with the focus on "Keep
  *    it"; Outlook not connected, with the server's words and no Send; and at 390 by touch, the
- *    card inside the screen with every control at least 44px each way.
+ *    card inside the screen with every control at least 44px each way, and the four places two
+ *    by two with nothing to swipe to.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -71,7 +72,8 @@ function check(ok, words) {
 const server = await createServer({
   root: ROOT,
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 5261, strictPort: false },
+  // PORT picks another port, for a machine where several checks run side by side.
+  server: { host: '127.0.0.1', port: Number(process.env.PORT ?? 5261), strictPort: false },
 })
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5261/'
@@ -1089,22 +1091,27 @@ async function inTheAssistant(browser) {
   )
   await phone.waitForTimeout(700)
   report(`${onPhone}, book`, await measure(phone, '[data-slot=mic-sheet]', true), true)
-  // The four places are one row that scrolls sideways on a phone, with the chosen one in view.
+  // The four places sit two by two on a phone (T6-10): all four inside the card, none to swipe to.
   const places = await phone.evaluate(() => {
     const row = document.querySelector('[data-slot=mic-sheet] [role=radiogroup]')
     const chosen = row?.querySelector('[role=radio][aria-checked=true]')
     if (!row || !chosen) return null
     const frame = row.getBoundingClientRect()
     const rect = chosen.getBoundingClientRect()
+    const all = [...row.querySelectorAll('[role=radio]')].map((radio) =>
+      radio.getBoundingClientRect(),
+    )
     return {
       inView: rect.left >= frame.left - 1 && rect.right <= frame.right + 1,
-      scrolls: row.scrollWidth > row.clientWidth,
+      scrolls: row.scrollWidth > row.clientWidth + 1,
       inside: frame.right <= document.documentElement.clientWidth,
+      allInside: all.every((one) => one.left >= frame.left - 1 && one.right <= frame.right + 1),
+      rows: new Set(all.map((one) => Math.round(one.top))).size,
     }
   })
   check(
-    places !== null && places.inView && places.inside,
-    `${onPhone}: the places row stays inside the card, with the chosen place in view${places?.scrolls ? ' (it scrolls sideways to the last one)' : ''}`,
+    places !== null && places.inView && places.inside && places.allInside && !places.scrolls,
+    `${onPhone}: all four places are inside the card, with nothing to swipe to (${String(places?.rows)} rows)`,
   )
   await shot(phone, 'assistant-book-390')
   const bookIt = small.getByRole('button', { name: /^Book it/ })

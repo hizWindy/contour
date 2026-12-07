@@ -480,6 +480,10 @@ export function BookingCard({
         </h3>
         <Segmented
           aria-labelledby={whereId}
+          // Four places in a row are wider than a phone's card, and the last was off its edge.
+          // Under 640px they sit two by two, each a full 44px, with nothing to swipe to.
+          scroll={false}
+          className="max-sm:grid max-sm:w-full max-sm:grid-cols-2"
           options={PLACES.map((kind) => ({
             value: kind,
             label: PLACE_WORDS[kind],
