@@ -25,6 +25,7 @@ const RUN_CAP: SettingField = {
   value: '20.00',
   overridden: false,
   editable: true,
+  nullable: false,
 }
 
 /** The backend's five (`core/prefs/service.py`), at their defaults. */
