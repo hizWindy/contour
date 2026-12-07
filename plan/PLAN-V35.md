@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 36 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 37 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -391,8 +391,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - A click on a number opens Finance's list, filtered. Its Overview card, and its line on Home's Reporting card.
   - **Done when:** tests check each KPI against fixed sample data, the answer line, a person without the tick gets 404, and the Overview shows the card only with the tick. Built, waiting for a look.
   - **Done on 7 Dec 2026** (`742e4acf` the backend, `8fc1c702` the website). Built, waiting for a look.
-- [ ] **T2-6. The check of Part 2.** The `review-agent` runs `flow-trace` on send, send back, approve and paid; `security-check` (who sees receipts, the upload's checks); and `user-sim` on a phone sending a claim, an approver at 1440 px, and Home and Today.
+- [x] **T2-6. The check of Part 2.** The `review-agent` runs `flow-trace` on send, send back, approve and paid; `security-check` (who sees receipts, the upload's checks); and `user-sim` on a phone sending a claim, an approver at 1440 px, and Home and Today.
   - **Done when:** the findings are fixed or in the Log.
+  - **Done on 7 Dec 2026** (`ebbeb957`): the review found two faults to fix and three worth fixing, with small ones; all 12 points are fixed. What is left is in the Log.
 
 ## Part 3: Card coding
 
@@ -768,3 +769,10 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Not fixed:** point 14, count a meeting by the time it was booked. `core.hubspot_meetings` doesn't keep that time yet, so it needs a new synced column (its own step).
   - **Decided in the lane (TBC):** "a few", "many" and "most" still pass the number check. A first name alone reaches Claude as typed. On a screen under 860 px high the short line shows. A Viewer's typed question answers "not on the list". A person may type 50 questions a Melbourne day, counted in memory. First calls' "Run now" may ask Claude once more.
   - **Checks:** on the joined code, the companies, Reporting and AI notes tests the join touched, with the database: 641 passed. Website (Companies, Reporting, the Assistant, Home, shared parts): 3,225 passed. Type check and lint clean.
+- 7 Dec 2026, **the fixes from Claims' review, joined** (`ebbeb957`): T2-6.
+  - **Fixed:** all 12 points. An approver's Approve, Undo, Paid and Send back now carry the claim's change mark, so a claim someone changed in between is skipped as "changed" and read again. Today says "32 claims to approve" once, and Home reads the same count. A pay date before the day the claim was sent is refused. The same claim sent twice within 10 minutes answers with the first one. The job list needs 2 letters. A reader without the approve tick gets no links or "Click" hints on the Claims report. After a decision the focus lands on the next sensible place.
+  - **Routes changed:** the approver's `approve`, `undo-approve` and `pay` take `claims: [{id, updated_at}]`; `send-back` takes `updated_at` and can answer 409 `changed`; `ClaimOut.updated_at` and `ApproverClaimsOut.to_approve` are new; `POST /finance/claims` answers 200 for a repeat.
+  - **Decided in the lane (TBC):** with no step picked, the approver's list goes Sent, Approved, Sent back, then the rest. A repeat must match every saved field, so one receipt split across two jobs still makes two claims; a claim with no receipt is never a repeat. Waiting buttons keep the focus.
+  - **Found, not fixed (TBC):** a switched-off person's sent-back claim; `/finance/jobs` has no rate limit; the approver's Pay and Send back dialogs have no Back step of their own on a phone; Ops' own job search still lists jobs for an empty word.
+  - **Checks:** on the joined code, Finance, Reporting, Today and Ops with the database: 821 passed. Website (Finance, Reporting, the Assistant, Home, Ops, the shell): 3,401 passed. Type check and lint clean.
+  - **Not checked here:** the focus fix in a real browser (tests only); `scripts/claims.js` was not run again.
