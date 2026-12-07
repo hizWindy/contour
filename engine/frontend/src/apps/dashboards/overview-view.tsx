@@ -9,6 +9,9 @@
  *    headline number as that dashboard shows it (status, target, trend), named by the dashboard
  *    over it, its answer line as its one line of why, and a link that opens it in the same scope.
  *
+ * Under the answer, what changed since last week (PLAN-V35 T5-4, `report-note.tsx`): one line for
+ * each report this person may see that has a saved note, named by its report.
+ *
  * Its "Needs you today" moved to Home, Core Signal's newest big move with it (PLAN-V31 T3-2 and
  * T3-3): Home is "my day", and Reporting is "how are we doing". Each dashboard keeps its own Do
  * next. No charts. With no other dashboard open to this person, the answer and the notices say
@@ -17,10 +20,14 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { KpiCard, KpiGrid, QuestionCard } from '@/components/dashboards'
+import { useNextStepAccess } from '@/components/next-step/access'
 import { answerOf, kpisOf } from './map'
+import { noteButtonOf } from './note'
 import { dashboardHref } from './params'
+import { ReportNote } from './report-note'
 import type { ViewProps } from './standard-view'
 import { useTargetHitOnce } from './target-hit'
+import { useRowActions } from './use-row-actions'
 import { useModuleTitle } from './use-view'
 import { countedWords, openModuleWords } from './words'
 
@@ -46,6 +53,12 @@ export function OverviewView({ dashboard, scope }: ViewProps) {
   const cards = dashboard.kpis
   // Each dashboard's headline, with at most one lit across them, and "Target hit" said once.
   const shown = sayOnce(kpisOf(cards))
+  // What changed (PLAN-V35 T5-4): one line for each report this person may see, each opening its
+  // report. Its one button is a row's own that the server still lists here, clicked the same way.
+  const access = useNextStepAccess()
+  const actions = useRowActions(null)
+  const note = dashboard.note ?? null
+  const noteButton = noteButtonOf(note, dashboard.do_next, access, actions.busy)
 
   return (
     <>
@@ -54,6 +67,20 @@ export function OverviewView({ dashboard, scope }: ViewProps) {
         answer={answerOf(dashboard.answer)}
         asOf={countedWords(dashboard.counted_at)}
         notes={dashboard.notices}
+        note={
+          note ? (
+            <ReportNote
+              note={note}
+              button={noteButton}
+              onAction={actions.onRow}
+              reportOf={(module) => ({
+                title: titleOf(module),
+                href: dashboardHref(module, scope),
+              })}
+              compact={false}
+            />
+          ) : null
+        }
       />
       {cards.length > 0 ? (
         <KpiGrid>

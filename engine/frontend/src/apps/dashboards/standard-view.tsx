@@ -24,6 +24,9 @@
  * side chart is a tab beside the funnel, and Do next shows its top 3 rows with "See all 8". Opening
  * the other chart's tab lets a pick go.
  *
+ * A module can add parts of its own after the server's charts (`extra`): the BD pipeline adds
+ * everyone's past weekly reports (`team-weeks.tsx`, PLAN-V35 T5-2).
+ *
  * Each button goes to a flow the website already has (`actions.ts`, `use-row-actions.ts`), and
  * nothing is sent on its own.
  */
@@ -45,9 +48,11 @@ import {
 import { useNextStepAccess } from '@/components/next-step/access'
 import { doNextGroups, DRAFT_ALL, listGroup, stepGroup } from './actions'
 import { answerOf, barsOf, barsPickable, isWeekly, kpisOf, stepsOf, waitingCount } from './map'
+import { noteButtonOf } from './note'
 import { quickActionsOf } from './quick'
 import { QuickActions } from './quick-actions'
 import { ReportLayout, type ReportChart } from './report-layout'
+import { ReportNote } from './report-note'
 import { useTargetHitOnce } from './target-hit'
 import { useRowActions } from './use-row-actions'
 import { usePick } from './use-view'
@@ -70,6 +75,16 @@ export interface ViewProps {
   dashboard: DashboardOut
   scope: DashboardScope
 }
+
+export interface StandardViewProps extends ViewProps {
+  /**
+   * More parts in the charts' place, after the server's charts, like the BD pipeline's past weekly
+   * reports (PLAN-V35 T5-2): a tab on one screen, a card under the charts otherwise.
+   */
+  extra?: readonly ReportChart[]
+}
+
+const NO_EXTRA: readonly ReportChart[] = []
 
 /** The part of a chart that is picked: a funnel's step, or a bar of the side chart. */
 interface Picked {
@@ -155,7 +170,7 @@ function Bars({
   )
 }
 
-export function StandardView({ dashboard, scope }: ViewProps) {
+export function StandardView({ dashboard, scope, extra = NO_EXTRA }: StandardViewProps) {
   const access = useNextStepAccess()
   const funnel = dashboard.charts.find(isFunnel) ?? null
   const bars = dashboard.charts.find(isBars) ?? null
@@ -207,6 +222,9 @@ export function StandardView({ dashboard, scope }: ViewProps) {
   const [head] = groups
   const main = step && head?.bulk ? head.key : null
   const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
+  // What changed (PLAN-V35 T5-4): its one button is a Do next row's own, clicked the same way.
+  const note = dashboard.note ?? null
+  const noteButton = noteButtonOf(note, dashboard.do_next, access, actions.busy)
 
   // The charts in the server's order, the funnel first. A kind this website doesn't know yet is
   // left out, never a crash.
@@ -261,6 +279,7 @@ export function StandardView({ dashboard, scope }: ViewProps) {
         answer: answerOf(dashboard.answer),
         asOf: countedWords(dashboard.counted_at),
         notes: dashboard.notices,
+        note: note ? <ReportNote note={note} button={noteButton} onAction={actions.onRow} /> : null,
       }}
       quick={
         <QuickActions
@@ -272,7 +291,7 @@ export function StandardView({ dashboard, scope }: ViewProps) {
         />
       }
       kpis={sayOnce(kpisOf(dashboard.kpis))}
-      charts={charts}
+      charts={extra.length > 0 ? [...charts, ...extra] : charts}
       list={{
         groups,
         main,

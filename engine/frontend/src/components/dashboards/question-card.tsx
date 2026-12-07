@@ -14,6 +14,10 @@
  * one small line under them (a note too long for it ends with "..." and shows whole on hover), and
  * the report's quick actions sit at its right (`actions`). "This report answers" is said to a
  * screen reader only.
+ *
+ * **A note under the answer** (`note`, PLAN-V35 T5-4): what changed since last week, when the
+ * report has one. The page draws it; this card only gives it its place, under the answer line and
+ * above the counted time. The answer line itself never changes with it.
  */
 import { Info } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
@@ -34,6 +38,8 @@ export interface QuestionCardProps {
   compact?: boolean
   /** The report's quick actions, at the strip's right (or under the answer, when narrow). */
   actions?: ReactNode
+  /** What changed, under the answer line (PLAN-V35 T5-4). Nothing: no room is kept for it. */
+  note?: ReactNode
   className?: string
 }
 
@@ -85,6 +91,7 @@ export function QuestionCard({
   notes,
   compact = false,
   actions,
+  note,
   className,
 }: QuestionCardProps) {
   const questionId = useId()
@@ -112,6 +119,7 @@ export function QuestionCard({
           </div>
           {actions ? <div className="shrink-0">{actions}</div> : null}
         </div>
+        {note}
         {asOf || shownNotes.length > 0 ? (
           <div className="flex items-start gap-x-4 px-(--card-spacing)">
             {asOf ? <p className="shrink-0 text-caption text-muted-foreground">{asOf}</p> : null}
@@ -138,6 +146,7 @@ export function QuestionCard({
         <Answer verdict={verdict} sentence={answer.sentence} />
       </p>
       {actions ? <div className="px-6">{actions}</div> : null}
+      {note}
       {asOf || shownNotes.length > 0 ? (
         <div className="flex flex-col gap-1 px-6">
           {asOf ? <p className="text-caption text-muted-foreground">{asOf}</p> : null}
