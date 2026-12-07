@@ -1495,6 +1495,183 @@ async def seed_dashboards_sample(now: datetime) -> str:
     return said
 
 
+# --- The AI helpers' made-up rows (PLAN-V35 T5-7) -------------------------------------------------
+
+# Each account's three first calls today: (company id, name, the reason's kind, code's reason,
+# why now, the first line). The companies are the Dashboards' made-up leads above.
+HELPER_CALLS: dict[str, tuple[tuple[str, str, str, str, str, str], ...]] = {
+    PAT: (
+        (
+            "990000204",
+            "Sample Engineering",
+            "late_task",
+            "A task is late: it was due yesterday.",
+            "You promised their pre-read before the meeting, and it is still a draft.",
+            "I wanted to send through the notes for our meeting and check the time still suits.",
+        ),
+        (
+            "990000202",
+            "Sample Dental Group",
+            "deal",
+            "An open deal: nobody has talked to them for a while.",
+            "Two calls and no meeting yet, so a third call keeps it moving.",
+            "I wanted to follow up on our last call and see if a short meeting would help.",
+        ),
+        (
+            "990000207",
+            "Sample Accounting",
+            "account_pick",
+            "On your Worth a call list this month.",
+            "They are on your Worth a call list and you spoke to them not long ago.",
+            "I wanted to check in on how the office plans are coming along.",
+        ),
+    ),
+    JO: (
+        (
+            "990000201",
+            "Sample Builders",
+            "new_lead",
+            "A new lead: it was sent to HubSpot not long ago.",
+            "A new lead that nobody has rung yet.",
+            "I saw your team is growing and wanted to introduce myself.",
+        ),
+        (
+            "990000206",
+            "Sample Media House",
+            "late_task",
+            "A task is late: it was due yesterday.",
+            "You left a message about their office plans and owe a follow-up.",
+            "I left a message the other day and wanted to pick that up with you.",
+        ),
+        (
+            "990000203",
+            "Sample Studio Co",
+            "deal",
+            "An open deal: nobody has talked to them for a while.",
+            "You met them and there is no deal yet, so now is the time to ask.",
+            "I wanted to hear what you thought after our meeting.",
+        ),
+    ),
+}
+# Each of the three answers, as AI drafted it: (key, the lines).
+HELPER_DRAFT = (
+    ("wins", ("I booked a first meeting with Sample Engineering.", "Sample Accounting rang back.")),
+    ("help", ("I need a price guide for Sample Dental Group before I ring them again.",)),
+    ("focus", ("Send Sample Engineering their pre-read.", "Follow up Sample Dental Group.")),
+)
+HELPER_NUMBERS = ((6, 2, 1, 1), (9, 1, 2, 0), (4, 1, 0, 1))  # the newest week first
+
+
+async def add_sample_helpers(session: Any, now: datetime) -> str:
+    """The AI helpers' made-up rows in the e2e database, for the demo Admin (with --auth) and for
+    Jo Sample's account: three weekly reports each (the demo Admin's newest is ready to check,
+    the rest are sent) and today's three first calls. Written afresh on every start. No Claude
+    request: every word here is made up."""
+    from typing import cast
+
+    from sqlalchemy import delete, select
+
+    from apps.companies.first_calls import Candidate, Kind, Pick, Reason, as_json
+    from apps.companies.helper_models import CallPicks, WeeklyReport
+    from apps.companies.weekly_jobs import draft_week
+    from apps.companies.weekly_report import questions_of
+    from apps.companies.weekly_week import WeekNumbers
+    from apps.dashboards.words import melbourne_day
+    from core.auth.models import User
+    from core.prefs.service import effective_settings
+
+    people = (
+        await session.scalars(select(User).where(User.email.in_([DEMO_EMAIL, DASH_REP[0]])))
+    ).all()
+    ids = [user.id for user in people]
+    await session.execute(delete(WeeklyReport).where(WeeklyReport.user_id.in_(ids)))
+    await session.execute(delete(CallPicks).where(CallPicks.user_id.in_(ids)))
+    questions = questions_of(await effective_settings(session))
+    answers = [{"key": key, "text": "\n".join(lines)} for key, lines in HELPER_DRAFT]
+    draft = [{"key": key, "lines": list(lines)} for key, lines in HELPER_DRAFT]
+    newest = draft_week(now)  # the week Friday's job drafts: the one Today asks about
+    today = melbourne_day(now)
+    reports = 0
+    for user in people:
+        week = newest
+        for place, numbers in enumerate(HELPER_NUMBERS):
+            # The demo Admin's newest report waits for a look. Every other one is sent.
+            waiting = place == 0 and user.email == DEMO_EMAIL
+            sent_at = None if waiting else min(now, week.ends_at + timedelta(hours=10))
+            session.add(
+                WeeklyReport(
+                    user_id=user.id,
+                    week_start=week.start,
+                    status="ready" if waiting else "sent",
+                    trigger="job",
+                    stage=2,
+                    numbers=WeekNumbers(*numbers).as_json(),
+                    counted_at=now,
+                    questions=questions,
+                    facts={"sample": True},
+                    draft=draft,
+                    answers=answers,
+                    ai_written=True,
+                    drafted_at=now - timedelta(hours=1),
+                    sent_at=sent_at,
+                )
+            )
+            reports += 1
+            week = week.previous()
+        calls = HELPER_CALLS.get(user.hubspot_owner_id or "", ())
+        candidates = [
+            Candidate(
+                key=key,
+                name=name,
+                score=40 - 5 * place,
+                reasons=(Reason(kind=cast(Kind, kind), text=reason, plain=reason),),
+            )
+            for place, (key, name, kind, reason, _, _) in enumerate(calls)
+        ]
+        picks = [
+            Pick(
+                key=key,
+                name=name,
+                why_now=why,
+                first_line=line,
+                reasons=(reason,),
+                kinds=(cast(Kind, kind),),
+                ai_written=True,
+            )
+            for key, name, kind, reason, why, line in calls
+        ]
+        if picks:
+            session.add(
+                CallPicks(
+                    user_id=user.id,
+                    day=today,
+                    status="ready",
+                    candidates=as_json(candidates),
+                    picks=as_json(picks),
+                    facts={"sample": True, "candidates": len(candidates)},
+                    ai_written=True,
+                    finished_at=now,
+                )
+            )
+    await session.commit()
+    return (
+        f"Added the AI helpers' made-up rows: {reports} weekly reports and today's first calls "
+        f"for {len(people)} {'person' if len(people) == 1 else 'people'}."
+    )
+
+
+async def seed_ai_helpers(now: datetime) -> str:
+    """Adds the AI helpers' made-up rows to the e2e database (after the demo Admin, if any)."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_helpers(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -1572,6 +1749,8 @@ def main(argv: list[str] | None = None) -> int:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)
         print(f"Sign in with the password: {password}", file=sys.stderr)  # a throwaway one
+    helpers = asyncio.run(seed_ai_helpers(datetime.now(UTC)), loop_factory=loop_factory())
+    print(helpers, file=sys.stderr)
     app = build_app(fake_claude(date.today()))
     print(f"Fake backend on http://127.0.0.1:8000 (database {DATABASE}).", file=sys.stderr)
     asyncio.run(serve(app), loop_factory=loop_factory())
