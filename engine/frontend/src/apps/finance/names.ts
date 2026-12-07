@@ -25,3 +25,9 @@ export const CLAIMS_TO_APPROVE = 'Claims to approve'
 export const APPROVE_PURPOSE =
   'Approve claims, send one back with a note, and mark them paid. Contour pays no one: this keeps the record.'
 export const OPEN_FINANCE = 'Open My claims'
+
+/** Card coding (PLAN-V35 T3-4): the page's name, what it is for, and what Ctrl+K also finds it by. */
+export const CARD_CODING = 'Card coding'
+export const CARD_PURPOSE =
+  'Load the company card statement, give each line an account, and export the month for Xero or MYOB.'
+export const CARD_KEYWORDS = ['finance', 'credit card', 'card statement', 'account codes', 'xero', 'myob']

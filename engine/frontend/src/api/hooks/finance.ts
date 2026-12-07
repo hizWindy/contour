@@ -64,6 +64,8 @@ export const financeKeys = {
   approver: () => ['finance', 'claims', 'approver'] as const,
   approverList: (query: ApproverQuery) => ['finance', 'claims', 'approver', query] as const,
   claim: (id: string) => ['finance', 'claims', 'one', id] as const,
+  /** Card coding (Part 3): its own keys are built on this one, in `./finance-card`. */
+  card: () => ['finance', 'card'] as const,
 }
 
 /** The categories, the limits and whether a claim can be sent. It changes rarely. */
