@@ -24,7 +24,13 @@
  * 6. on a phone (390 by 844), by touch: the card, the brief and the follow-up are sheets from the
  *    bottom, nothing sideways or cut off, every control at least 44px each way; a tap on Undo
  *    after a moment sends nothing; "Book it" books once; and a toast takes a tap while a sheet is
- *    open, without closing the sheet.
+ *    open, without closing the sheet;
+ * 7. the Assistant's meeting card, from a command typed into the voice bar (V, then "Type
+ *    instead"): at 1440 by keyboard, a booking with the focus on the card, the hold, a double
+ *    Enter and one booking sent as the Assistant's; a move that named no single meeting, which
+ *    lists the choices and sends nothing until one is picked; a cancel with the focus on "Keep
+ *    it"; Outlook not connected, with the server's words and no Send; and at 390 by touch, the
+ *    card inside the screen with every control at least 44px each way.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -71,6 +77,7 @@ await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5261/'
 const fx = await server.ssrLoadModule('/src/apps/calendar/fixtures.ts')
 const bx = await server.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
+const cardFx = await server.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
 
 const ME = {
   auth_required: true,
@@ -87,6 +94,51 @@ const ME = {
   session: null,
   platform_admin_name: 'Pat Sample',
   first_sign_in: false,
+}
+
+/** Someone who also sees the Assistant, for the voice bar. */
+const ME_WITH_ASSISTANT = {
+  ...ME,
+  user: {
+    ...ME.user,
+    features: ['calendar.book', 'companies.meetings', 'companies.call_logs', 'companies.companies'],
+  },
+}
+
+/** What the command step answers: only the parts the meeting card reads. */
+function commandOut(action, readBack, booking = {}, more = {}) {
+  return {
+    action,
+    read_back: readBack,
+    company: null,
+    person: null,
+    meeting: null,
+    note_text: null,
+    task: null,
+    email: null,
+    open: null,
+    change: null,
+    unsure: null,
+    booking: {
+      state: 'connected',
+      company_id: null,
+      contact_id: null,
+      who: null,
+      day: null,
+      day_words: '',
+      time: null,
+      time_words: '',
+      starts_at: null,
+      time_zone: 'Australia/Melbourne',
+      minutes: null,
+      place_kind: null,
+      place: null,
+      found: null,
+      choices: [],
+      ...booking,
+    },
+    ...more,
+  }
 }
 
 const CLASH = [
@@ -112,6 +164,10 @@ function newState() {
     byKey: new Map(),
     wrote: [],
     draft: null,
+    /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
+    me: null,
+    options: cardFx.options(),
+    command: null,
   }
 }
 
@@ -146,7 +202,12 @@ function answerWith(state) {
         body = null
       }
     }
-    if (path === '/auth/me') return json(ME)
+    if (path === '/auth/me') return json(state.me ?? ME)
+    if (path === '/companies/call-notes/options') return json(state.options)
+    if (path === '/companies/assistant/command' && method === 'POST') {
+      state.wrote.push({ what: 'command', body })
+      return state.command ? json(state.command) : missing()
+    }
     if (path === '/calendar/connection') return json(fx.connectionOut())
     if (path === '/calendar/week') {
       const start = url.searchParams.get('start')
@@ -224,8 +285,13 @@ function answerWith(state) {
   }
 }
 
-async function newPage(browser, size, { dark = false, phone = false, still = false, state } = {}) {
+async function newPage(
+  browser,
+  size,
+  { dark = false, phone = false, still = false, mic = false, state } = {},
+) {
   const page = await browser.newPage({
+    permissions: mic ? ['microphone'] : [],
     ...MELBOURNE,
     viewport: size,
     colorScheme: dark ? 'dark' : 'light',
@@ -260,6 +326,10 @@ function measure(page, root, taps) {
         const style = getComputedStyle(element)
         // Words kept for a screen reader only (a 1px box) are not cut off.
         if (style.position === 'absolute' && rect.width <= 1 && rect.height <= 1) continue
+        // A row that scrolls sideways on purpose (a segmented control on a phone, DESIGN.md
+        // "Touch"): what is past its edge is a swipe away, not cut off.
+        const row = element.closest('[role=radiogroup]')
+        if (row && row !== element && getComputedStyle(row).overflowX === 'auto') continue
         const clips = ['hidden', 'clip'].includes(style.overflowX)
         const truncates = style.textOverflow === 'ellipsis' || element.closest('[title]')
         if (rect.right > width + 1 || rect.left < -1)
@@ -791,12 +861,276 @@ async function byTouch(browser) {
   await panel.close()
 }
 
-const browser = await chromium.launch()
+/** A meeting the Assistant can name: the week's Northwind meeting, and one more. */
+const HIT = {
+  id: bx.BOOKING_ID,
+  title: 'Contour and Northwind',
+  when_label: 'Tue 8 Dec, 10:00 am',
+  starts_at: bx.NORTHWIND_BOOKING.starts_at,
+  ends_at: bx.NORTHWIND_BOOKING.ends_at,
+  time_zone: 'Australia/Melbourne',
+  company_id: bx.COMPANY.id,
+  company_name: bx.COMPANY.name,
+  contact_id: bx.JO.id,
+  contact_name: bx.JO.name,
+  place: 'Level 3, 1 Sample Street',
+  place_kind: 'their_office',
+}
+const OTHER_HIT = {
+  ...HIT,
+  id: bx.PAST_BOOKING_ID,
+  title: 'Contour and Sample Logistics Pty Ltd',
+  when_label: 'Fri 11 Dec, 9:30 am',
+  company_id: '9002',
+  company_name: 'Sample Logistics Pty Ltd',
+  contact_name: 'Pat Sample',
+  place: null,
+  place_kind: 'online',
+}
+const BOOK_WORDS = 'Book a meeting with Jo Sample at Northwind on Wed 9 Dec at 10:00 am.'
+
+/** Types a command into the voice bar: V (or the top bar's button), "Type instead", Enter. */
+async function typeCommand(page, words, touch = false) {
+  if (touch)
+    await page
+      .getByRole('button', { name: /^Speak/ })
+      .first()
+      .tap()
+  else await page.keyboard.press('v')
+  const typeInstead = page.getByRole('button', { name: 'Type instead' })
+  await typeInstead.waitFor({ timeout: 30_000 })
+  if (touch) await typeInstead.tap()
+  else await typeInstead.click()
+  const box = page.getByRole('textbox', { name: 'Type what to do' })
+  await box.waitFor()
+  await box.fill(words)
+  await box.press('Enter')
+}
+
+/** The Assistant's meeting card, from a typed command. */
+async function inTheAssistant(browser) {
+  const at = "the Assistant's card at 1440"
+  const state = newState()
+  state.me = ME_WITH_ASSISTANT
+  const page = await newPage(browser, LAPTOP, { state, mic: true })
+  await openCalendar(page)
+  await page.waitForTimeout(1000)
+
+  // --- Book ---------------------------------------------------------------------------------------
+  state.command = commandOut('book_meeting', BOOK_WORDS, {
+    company_id: bx.COMPANY.id,
+    contact_id: bx.JO.id,
+    day: '2026-12-09',
+    day_words: 'Wednesday',
+    time: '10:00',
+    time_words: '10',
+    starts_at: bx.WED_10,
+    place_kind: 'their_office',
+  })
+  await typeCommand(page, 'Meeting with Jo at Northwind Wednesday 10 at their office')
+  const card = page.getByRole('dialog', { name: BOOK_WORDS })
+  await card.getByRole('button', { name: /^Book it/ }).waitFor({ timeout: 30_000 })
+  await page.waitForFunction(
+    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
+  )
+  await page.waitForTimeout(700)
+  check(
+    (await focused(page)) === 'the card',
+    `${at}: a typed command opens the card, with the focus on it (${await focused(page)})`,
+  )
+  check(
+    (await card.getByText('Jo Sample').first().isVisible()) &&
+      (await card.getByLabel('Time').inputValue()) === '10:00',
+    `${at}: the card says who and when, as the words gave them`,
+  )
+  report(`${at}, book`, await measure(page, '[data-slot=mic-sheet]', false), false)
+  await shot(page, 'assistant-book-1440')
+  await page.keyboard.press('Enter')
+  await card.getByRole('button', { name: 'Undo' }).waitFor()
+  check((await focused(page)) === 'Undo', `${at}: Enter starts the hold, with the focus on Undo`)
+  await page.keyboard.press('Enter')
+  check(
+    await card.getByRole('button', { name: 'Undo' }).isVisible(),
+    `${at}: a second Enter at once changes nothing`,
+  )
+  await toastOf(page, 'Meeting booked.').waitFor({ timeout: HOLD })
+  await card.waitFor({ state: 'hidden' })
+  const booked = state.wrote.filter((one) => one.what === 'book')
+  check(
+    booked.length === 1 && booked[0].body.source === 'assistant',
+    `${at}: one booking is sent, as the Assistant's (${booked.length.toString()})`,
+  )
+
+  // --- A move that named no single meeting ----------------------------------------------------------
+  state.command = commandOut(
+    'move_meeting',
+    'Move a meeting to Thu 10 Dec at 2:00 pm.',
+    {
+      day: '2026-12-10',
+      time: '14:00',
+      starts_at: bx.THU_2,
+      choices: [HIT, OTHER_HIT],
+    },
+    { unsure: 'You have 2 meetings booked. Pick one.' },
+  )
+  await page.waitForTimeout(600)
+  await typeCommand(page, 'Move my meeting to Thursday at 2')
+  const moving = page.getByRole('dialog', { name: 'Move a meeting to Thu 10 Dec at 2:00 pm.' })
+  const list = moving.getByRole('group', { name: 'You have 2 meetings booked. Pick one.' })
+  await list.waitFor({ timeout: 30_000 })
+  await page.waitForTimeout(700)
+  check(
+    (await list.getByRole('button').count()) === 2 &&
+      (await moving.getByRole('button', { name: /^Move it/ }).count()) === 0,
+    `${at}: a move that named no single meeting lists both, with no Send`,
+  )
+  check(
+    (await focused(page)).startsWith('Contour and Northwind'),
+    `${at}: the focus is on the first choice (${await focused(page)})`,
+  )
+  await shot(page, 'assistant-move-which-1440')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await moving.getByRole('button', { name: /^Move it/ }).waitFor({ timeout: 30_000 })
+  await page.waitForFunction(
+    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
+  )
+  check(
+    count(state, 'move') === 0 && (await focused(page)) === 'the card',
+    `${at}: the pick sends nothing, and opens that meeting's card with the focus on it`,
+  )
+  await page.keyboard.press('Enter')
+  await moving.getByRole('button', { name: 'Undo' }).waitFor()
+  await toastOf(page, 'Meeting moved.').waitFor({ timeout: HOLD })
+  const moved = state.wrote.filter((one) => one.what === 'move')
+  check(
+    moved.length === 1 &&
+      moved[0].id === bx.PAST_BOOKING_ID &&
+      moved[0].body.starts_at === bx.THU_2,
+    `${at}: the one picked is the one moved, once`,
+  )
+
+  // --- A cancel -----------------------------------------------------------------------------------
+  state.command = commandOut(
+    'cancel_meeting',
+    'Cancel Contour and Northwind, Tue 8 Dec, 10:00 am.',
+    {
+      company_id: bx.COMPANY.id,
+      found: HIT,
+    },
+  )
+  await page.waitForTimeout(600)
+  await typeCommand(page, 'Cancel my Northwind meeting')
+  const cancelling = page.getByRole('dialog', { name: /^Cancel Contour and Northwind/ })
+  await cancelling.getByRole('button', { name: 'Cancel the meeting' }).waitFor({ timeout: 30_000 })
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Keep it')
+  check(true, `${at}: a cancel opens with the focus on "Keep it"`)
+  // The card fades in, and Enter does nothing in its first half second.
+  await page.waitForTimeout(700)
+  report(`${at}, cancel`, await measure(page, '[data-slot=mic-sheet]', false), false)
+  await shot(page, 'assistant-cancel-1440')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await cancelling.getByRole('button', { name: 'Undo' }).waitFor()
+  await page.keyboard.press('Escape')
+  await cancelling.getByRole('button', { name: 'Cancel the meeting' }).waitFor()
+  await page.waitForTimeout(5500)
+  check(
+    count(state, 'cancel') === 0 && (await cancelling.isVisible()),
+    `${at}: Esc in the hold cancels nothing, and the card stays`,
+  )
+  await page.keyboard.press('Escape')
+  await cancelling.waitFor({ state: 'hidden' })
+
+  // --- Outlook not connected ----------------------------------------------------------------------
+  const words = 'Connect your Outlook calendar first, on the Calendar tab.'
+  state.command = commandOut('book_meeting', words, { state: 'not_connected' })
+  await page.waitForTimeout(600)
+  await typeCommand(page, 'Meeting with Jo at Northwind tomorrow at 10')
+  const stopped = page.getByRole('dialog', { name: words })
+  await stopped.getByRole('button', { name: 'Close' }).waitFor({ timeout: 30_000 })
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Close')
+  await page.waitForTimeout(700)
+  check(
+    (await stopped.getByRole('button', { name: /^Book it/ }).count()) === 0 &&
+      (await stopped.getByRole('button', { name: 'Open Calendar' }).isVisible()),
+    `${at}: with Outlook not connected it says the server's words, with Close and no Send`,
+  )
+  await shot(page, 'assistant-not-connected-1440')
+  await page.keyboard.press('Escape')
+  await stopped.waitFor({ state: 'hidden' })
+  check(
+    state.wrote.filter((one) => one.what === 'book').length === 1,
+    `${at}: nothing more was booked`,
+  )
+  await page.close()
+
+  // --- On a phone ---------------------------------------------------------------------------------
+  const onPhone = "the Assistant's card on a phone"
+  const phoneState = newState()
+  phoneState.me = ME_WITH_ASSISTANT
+  phoneState.command = state.command = commandOut('book_meeting', BOOK_WORDS, {
+    company_id: bx.COMPANY.id,
+    contact_id: bx.JO.id,
+    day: '2026-12-09',
+    time: '10:00',
+    starts_at: bx.WED_10,
+    place_kind: 'their_office',
+  })
+  const phone = await newPage(browser, PHONE, { phone: true, state: phoneState, mic: true })
+  await phone.goto(`${base}calendar`)
+  await phone.getByRole('heading', { level: 1, name: 'Calendar' }).waitFor({ timeout: 30_000 })
+  await phone.waitForTimeout(1000)
+  await typeCommand(phone, 'Meeting with Jo at Northwind Wednesday 10', true)
+  const small = phone.getByRole('dialog', { name: BOOK_WORDS })
+  await small.getByRole('button', { name: /^Book it/ }).waitFor({ timeout: 30_000 })
+  await phone.waitForFunction(
+    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
+  )
+  await phone.waitForTimeout(700)
+  report(`${onPhone}, book`, await measure(phone, '[data-slot=mic-sheet]', true), true)
+  // The four places are one row that scrolls sideways on a phone, with the chosen one in view.
+  const places = await phone.evaluate(() => {
+    const row = document.querySelector('[data-slot=mic-sheet] [role=radiogroup]')
+    const chosen = row?.querySelector('[role=radio][aria-checked=true]')
+    if (!row || !chosen) return null
+    const frame = row.getBoundingClientRect()
+    const rect = chosen.getBoundingClientRect()
+    return {
+      inView: rect.left >= frame.left - 1 && rect.right <= frame.right + 1,
+      scrolls: row.scrollWidth > row.clientWidth,
+      inside: frame.right <= document.documentElement.clientWidth,
+    }
+  })
+  check(
+    places !== null && places.inView && places.inside,
+    `${onPhone}: the places row stays inside the card, with the chosen place in view${places?.scrolls ? ' (it scrolls sideways to the last one)' : ''}`,
+  )
+  await shot(phone, 'assistant-book-390')
+  const bookIt = small.getByRole('button', { name: /^Book it/ })
+  await bookIt.tap()
+  const undo = small.getByRole('button', { name: 'Undo' })
+  await undo.waitFor()
+  await phone.waitForTimeout(600)
+  await undo.tap()
+  await bookIt.waitFor()
+  await phone.waitForTimeout(5500)
+  check(count(phoneState, 'book') === 0, `${onPhone}: a tap on Undo sends nothing`)
+  await small.getByRole('button', { name: 'Cancel' }).tap()
+  await small.waitFor({ state: 'hidden' })
+  await phone.close()
+}
+
+const browser = await chromium.launch({
+  // The voice bar asks for a mic as it opens: a made-up one, with no prompt. Nothing is recorded.
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+})
 try {
   await byKeyboard(browser)
   await inDark(browser)
   await standingStill(browser)
   await byTouch(browser)
+  await inTheAssistant(browser)
 } finally {
   await browser.close()
   await server.close()

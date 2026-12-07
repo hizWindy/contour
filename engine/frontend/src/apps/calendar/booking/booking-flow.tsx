@@ -511,8 +511,9 @@ export function BookingFlow({
       <div
         data-slot="booking-actions"
         // It stays in view while the card scrolls under it, and covers the box's own padding below
-        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`).
-        className="sticky -bottom-(--card-pad-b) -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
+        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). It is above the card's
+        // own raised parts (a segmented control's words).
+        className="sticky -bottom-(--card-pad-b) z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
       >
         {hold.holding ? (
           <div className="text-ui text-foreground">
