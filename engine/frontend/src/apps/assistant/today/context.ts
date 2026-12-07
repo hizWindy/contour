@@ -25,6 +25,7 @@ import {
   callsToConfirmWords,
   dealLine,
   dueWords,
+  FIRST_CALLS,
   itemDueWords,
   itemTitleWords,
   KIND_WORDS,
@@ -56,6 +57,7 @@ export function contextOf(row: TodayRow): TodayContext | null {
     case 'calls':
     case 'count':
     case 'item':
+    case 'first_call':
       return null
   }
 }
@@ -194,6 +196,14 @@ export function nextUpSays(item: NextUpItem, day: string, now: Date): NextUpSays
       return { ...base, eyebrow: row.deal.why, title: row.deal.company.name, sub: row.deal.name }
     case 'count':
       return { ...base, title: String(row.count) }
+    case 'first_call':
+      // A first call lives in its own tile (PLAN-V35 T5-3), never in Next up: said in full anyway.
+      return {
+        ...base,
+        eyebrow: FIRST_CALLS,
+        title: row.call.company.name,
+        sub: row.call.why_now.trim() || null,
+      }
     case 'item': {
       // Another project's item (PLAN-V35 T1-4): its own words, and when it is due.
       const { item } = row

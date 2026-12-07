@@ -236,6 +236,7 @@ describe('the router', () => {
       '/assistant/tasks',
       '/assistant/meetings',
       '/assistant/call-logs',
+      '/assistant/weekly-report', // PLAN-V35 T5-2
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
     // Calendar and Ops have one page each (PLAN-V35 T6-9, T4-3), so they are the last plain links.

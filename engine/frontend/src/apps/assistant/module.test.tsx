@@ -21,7 +21,7 @@ import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { ASSISTANT } from './module'
 import { movedTo, OLD_PATHS } from './old-addresses'
-import { CALL_LOGS_PATH, MEETINGS_PATH, TASKS_PATH, TODAY_PATH } from './paths'
+import { CALL_LOGS_PATH, MEETINGS_PATH, TASKS_PATH, TODAY_PATH, WEEKLY_REPORT_PATH } from './paths'
 
 // Pages and late parts load lazily. A busy test run can take more than a second to load one.
 const LAZY = 5000
@@ -131,7 +131,7 @@ describe('the menu, for each set of ticks (choice 4)', () => {
     [
       'Call logs alone',
       ['companies.call_logs'],
-      { companies: false, assistant: ['Today', 'Tasks', 'Call logs'] },
+      { companies: false, assistant: ['Today', 'Tasks', 'Call logs', 'Weekly report'] },
     ],
     [
       'Meetings alone',
@@ -148,7 +148,10 @@ describe('the menu, for each set of ticks (choice 4)', () => {
     [
       'Companies, Call logs and Meetings',
       ['companies.companies', 'companies.call_logs', 'companies.meetings'],
-      { companies: true, assistant: ['Today', 'Tasks', 'Meetings', 'Call logs'] },
+      {
+        companies: true,
+        assistant: ['Today', 'Tasks', 'Meetings', 'Call logs', 'Weekly report'],
+      },
     ],
   ])('with %s', async (_, features, shows) => {
     asLaptop()
@@ -197,6 +200,7 @@ describe('the menu, for each set of ticks (choice 4)', () => {
       TASKS_PATH,
       MEETINGS_PATH,
       CALL_LOGS_PATH,
+      WEEKLY_REPORT_PATH,
     ])
   })
 })
@@ -345,6 +349,8 @@ describe('Ctrl+K (choice 2: found by the old words)', () => {
       'Tasks',
       'Meetings',
       'Call logs',
+      // The weekly report's page (PLAN-V35 T5-2), with the Call logs tick.
+      'Weekly report',
       'Log a call',
       'Calls to confirm',
       // The review card, empty (PLAN-V23 T4-3).
@@ -375,6 +381,8 @@ describe('Ctrl+K (choice 2: found by the old words)', () => {
     ['assistant', ['Today', 'Tasks', 'Meetings', 'Call logs']],
     ['to do', ['Today', 'Tasks']],
     ['overdue', ['Tasks']],
+    ['weekly report', ['Weekly report']],
+    ['my week', ['Weekly report']],
   ])('finds by "%s"', async (typed, found) => {
     const { menu, user } = await openCtrlK()
     // The entries come once the switches are known.

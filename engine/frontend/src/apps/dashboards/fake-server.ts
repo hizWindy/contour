@@ -15,6 +15,7 @@ import type {
   DashboardsOut,
   MeetingFormOut,
 } from '@/api/types'
+import type { TeamWeeks } from '@/api/hooks/weekly-reports'
 import type { Feature } from '@/auth/can'
 import { job } from '@/apps/ops/jobs/fixtures'
 import { BD, BD_ME, OVERVIEW, SALES, SALES_ME } from './fixtures'
@@ -78,6 +79,11 @@ export interface ServerOptions {
   stall?: string[]
   /** `POST /ops/jobs/from-deal/{deal_id}`'s answer instead of the deal's job. */
   fromDeal?: Response
+  /**
+   * Everyone's past weekly reports under the BD pipeline (PLAN-V35 T5-2), for the number of weeks
+   * asked for. Left out: no week has a report yet.
+   */
+  weeks?: TeamWeeks | Response | ((limit: number) => TeamWeeks | Response)
 }
 
 export function problem(status: number, title: string, detail: string, code?: string): Response {
@@ -193,6 +199,14 @@ export function dashboardServer(options: ServerOptions = {}): DashboardServer {
         const list = listOf('team')
         const opens = list instanceof Response ? module : list.opens
         return Response.json({ star: module, opens })
+      }
+      if (path === '/dashboards/bd/weekly-reports') {
+        const limit = Number(url.searchParams.get('limit') ?? '4')
+        const weeks =
+          typeof options.weeks === 'function'
+            ? options.weeks(limit)
+            : (options.weeks ?? { weeks: [], total: 0, limit, offset: 0 })
+        return weeks instanceof Response ? weeks : Response.json(weeks)
       }
       if (path.startsWith('/dashboards/')) {
         const key = decodeURIComponent(path.slice('/dashboards/'.length))

@@ -97,6 +97,7 @@ const ASSISTANT_PAGES = [
   '/assistant/tasks',
   '/assistant/meetings',
   '/assistant/call-logs',
+  '/assistant/weekly-report',
 ]
 
 function hrefs(box: HTMLElement): string[] {
@@ -167,6 +168,7 @@ describe('menuList', () => {
       '/assistant',
       '/assistant/tasks',
       '/assistant/call-logs',
+      '/assistant/weekly-report',
     ])
     expect(admin).toBeNull()
   })

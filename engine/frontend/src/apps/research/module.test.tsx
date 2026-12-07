@@ -267,6 +267,7 @@ describe('Settings', () => {
       'Money',
       'Claude',
       'AI tasks', // PLAN-V31 T1-5
+      'AI helpers', // PLAN-V35 T5-1
       'Runs',
       'Why now',
       'Call prep',

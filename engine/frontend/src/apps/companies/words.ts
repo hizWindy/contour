@@ -24,6 +24,13 @@ export const NO_PEOPLE =
 export const PREP_OFF =
   'Call scripts are switched off. The facts from HubSpot still show. An admin can switch them on.'
 
+// Today's first line (PLAN-V35 T5-3): on Today's First calls tile, and in call prep.
+
+export const TODAYS_FIRST_LINE = "Today's first line"
+/** Call prep's part for a first call our own rules picked: it has no line to say. */
+export const FIRST_CALL_TODAY = 'One of your first calls today'
+export const WHY_TODAY = 'Why today'
+
 /**
  * A prep written before the company's fresh research report (PLAN-V29 T3-4). With Research again
  * there to press, it says what pressing it does (TBC).

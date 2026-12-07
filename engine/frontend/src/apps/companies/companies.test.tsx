@@ -481,6 +481,56 @@ describe('the prep box and the call prep', () => {
     expect(await screen.findByText('(08) 9000 0000')).toBeInTheDocument()
   })
 
+  it("shows Today's first line when the company is one of my first calls today (PLAN-V35 T5-3)", async () => {
+    mockApi({
+      prep: prep({
+        first_call: {
+          first_line: 'Jason, I said I would come back on the Perth quote, and I have it here.',
+          why_now: 'The quote has waited since 2 Nov, and the Perth lease ends in June.',
+          ai_written: true,
+        },
+      }),
+    })
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
+    const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
+    const part = within(await within(modal).findByRole('region', { name: "Today's first line" }))
+    expect(
+      part.getByText('Jason, I said I would come back on the Perth quote, and I have it here.'),
+    ).toBeInTheDocument()
+    expect(
+      part.getByText('The quote has waited since 2 Nov, and the Perth lease ends in June.', {
+        exact: false,
+      }),
+    ).toBeInTheDocument()
+    expect(part.getByText('Written by AI. Check it before you use it.')).toBeInTheDocument()
+    // It sits in the card's scroll, after the quick look and before the last call.
+    const look = within(modal).getByRole('region', { name: 'Quick look' })
+    const line = within(modal).getByRole('region', { name: "Today's first line" })
+    const last = within(modal).getByText('Last time we talked')
+    expect(look.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(line.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([
+    ['null', { first_call: null }],
+    ['not sent', {}],
+  ])("shows no first line when it isn't one of today's first calls (%s)", async (_name, change) => {
+    mockApi({ prep: prep(change) })
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
+    const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
+    // The script is in, so the prep's answer has come.
+    await within(modal).findByText('Are you planning to renew or move?')
+    expect(within(modal).queryByRole('region', { name: "Today's first line" })).toBeNull()
+    expect(within(modal).queryByText(/first calls? today/i)).toBeNull()
+    expect(modal.querySelector('[data-slot="todays-first-line"]')).toBeNull()
+  })
+
   it('shows the AI working piece while call prep writes its script, with the free script already there', async () => {
     mockApi({ prep: prep({ status: 'searching', stage: 2, script: null, sources: [] }) })
     const { user } = renderCompanies()

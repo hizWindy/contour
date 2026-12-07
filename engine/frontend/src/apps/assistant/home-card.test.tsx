@@ -33,6 +33,21 @@ const VIEWER: SignIn = {
   },
 }
 
+/** Today's item for a weekly report to check and send (PLAN-V35 T5-2), as the server gives it. */
+const REPORT_ITEM: NonNullable<Today['items']>[number] = {
+  id: 'companies:weekly_report:2026-11-16',
+  app: 'companies',
+  kind: 'weekly_report',
+  title: 'Check and send your weekly report',
+  line: 'This week: 12 calls, 2 first meetings, 1 pre-read sent, 3 deals moved',
+  link: '/assistant/weekly-report',
+  button: 'Check it',
+  count: null,
+  due_at: null,
+  place: 'next_up',
+  weight: 60,
+}
+
 function openCard({
   answer = today(),
   signIn = { state: 'off' },
@@ -60,6 +75,33 @@ afterEach(() => {
 })
 
 describe("Home's Assistant card", () => {
+  it('says the weekly report is ready to check, first, while Today has its item', async () => {
+    openCard({ answer: today({ items: [REPORT_ITEM] }) })
+    const found = await card()
+    const row = await found.findByRole('link', { name: 'Your weekly report is ready to check' })
+    expect(row).toHaveAttribute('href', '/assistant/weekly-report')
+    // First of the rows, after the card's own "Open".
+    expect(found.getAllByRole('link')[1]).toBe(row)
+  })
+
+  it('has no weekly report line with no item', async () => {
+    openCard()
+    const found = await card()
+    await found.findByText('3 calls to confirm')
+    expect(found.queryByText('Your weekly report is ready to check')).toBeNull()
+  })
+
+  it('has no weekly report line without the Call logs tick, which its page needs', async () => {
+    const meetingsOnly: SignIn = {
+      ...VIEWER,
+      user: { ...VIEWER.user, role: 'staff', features: ['companies.meetings'] },
+    }
+    openCard({ answer: today({ items: [REPORT_ITEM] }), signIn: meetingsOnly })
+    const found = await card()
+    await found.findByText('1 meeting today')
+    expect(found.queryByText('Your weekly report is ready to check')).toBeNull()
+  })
+
   it("counts today's work, each opening where it is, from Today's own answer (never fresh)", async () => {
     const { calls } = openCard()
     const found = await card()

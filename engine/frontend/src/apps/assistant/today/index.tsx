@@ -68,6 +68,7 @@ import { ACCOUNTS_HREF, TODAY_PICKS } from '@/apps/research/params'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { ErrorState } from '@/components/error-state'
+import { prepHref } from '@/components/next-step/steps'
 import { PageHeader } from '@/components/page-header'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -88,6 +89,7 @@ import { showOnScreen } from '../voice/on-screen'
 import { useVKeyOn } from '../voice/v-switch'
 import { ADD_TASK, EMAIL_THE_TEAM, SEE_ALL_TASKS, TODAY } from '../words'
 import { nextUpSays } from './context'
+import { FirstCallsTile } from './first-calls'
 import { MyWeekTile } from './my-week'
 import { NEXT_UP_QUIET, NextUpTile } from './next-up'
 import { bringBackToday, putOffToday, useNotNowToday } from './not-now-today'
@@ -97,6 +99,8 @@ import {
   companyOf,
   dayMeetings,
   dealHref,
+  firstCallRows,
+  firstCallsOf,
   isNextUpRow,
   itemHref,
   moveHref,
@@ -138,6 +142,7 @@ import {
   OPEN_THE_DEAL,
   OPEN_THE_PRE_READ,
   OPEN_THE_TASK,
+  PREP_A_CALL,
   putOffWords,
   SYNC_TASKS_NOTE,
   TODAY_FAILED,
@@ -183,10 +188,11 @@ function focusRow(id: string): boolean {
 /**
  * Where each tile sits, by the tiles there are (written out whole, so Tailwind finds each class).
  * Two columns from 576px of room, and the bento's six from 896px: Next up four wide with Your day
- * two wide beside it; the small tiles two a row under Next up; Worth a call wide and last. A tile
- * that isn't there leaves no hole.
+ * two wide beside it; the small tiles two a row under Next up; First calls, when the morning's
+ * picks are there, then Worth a call, wide and last. A tile that isn't there leaves no hole: with
+ * no First calls, every tile sits exactly where it did before.
  */
-function layoutOf(yourDay: boolean, small: number, worth: boolean) {
+function layoutOf(yourDay: boolean, small: number, worth: boolean, calls = false) {
   const next = yourDay
     ? '@xl/today:col-span-2 @4xl/today:col-span-4'
     : '@xl/today:col-span-2 @4xl/today:col-span-6'
@@ -202,8 +208,8 @@ function layoutOf(yourDay: boolean, small: number, worth: boolean) {
   const smallAt = (index: number): string => {
     if (yourDay) {
       if (small === 1) return '@4xl/today:col-span-4'
-      // The third sits beside Worth a call, or takes the row when there is none.
-      if (index === 2 && !worth) return '@4xl/today:col-span-4'
+      // The third sits beside First calls or Worth a call, or takes the row when there is neither.
+      if (index === 2 && !worth && !calls) return '@4xl/today:col-span-4'
       return '@4xl/today:col-span-2'
     }
     const odd = small % 2 === 1 && index === small - 1 ? '@xl/today:col-span-2' : ''
@@ -215,11 +221,11 @@ function layoutOf(yourDay: boolean, small: number, worth: boolean) {
           : '@4xl/today:col-span-6'
     return cn(odd, six)
   }
-  const last =
-    yourDay && small === 3
-      ? '@xl/today:col-span-2 @4xl/today:col-span-4'
-      : '@xl/today:col-span-2 @4xl/today:col-span-6'
-  return { next, day, smallAt, worth: last }
+  const whole = '@xl/today:col-span-2 @4xl/today:col-span-6'
+  // The tile right after the small ones: beside the third of them, else the whole row.
+  const after = yourDay && small === 3 ? '@xl/today:col-span-2 @4xl/today:col-span-4' : whole
+  // First calls (PLAN-V35 T5-3) takes that place when it is there, and Worth a call the next row.
+  return { next, day, smallAt, calls: after, worth: calls ? whole : after }
 }
 
 const GRID = 'grid grid-cols-1 gap-6 @xl/today:grid-cols-2 @4xl/today:grid-cols-6'
@@ -325,6 +331,8 @@ function TodayTiles({
   const now = useMinute()
   const canCompanies = useCan('companies.companies')
   const canDraft = useCanWrite('companies.meetings')
+  // Call prep opens for the Call prep tick, and not for a Viewer (as the server checks it).
+  const canPrep = useCanWrite('companies.call_prep')
   const canLogCalls = useCanWrite('companies.call_logs')
   const callsOn = useCallNoteOptions(canLogCalls).data?.enabled === true
   const logOn = canLogCalls && callsOn
@@ -357,6 +365,7 @@ function TodayTiles({
     picks,
     tasksShown: phone ? 0 : TASKS_SHOWN,
     phone,
+    day,
   })
   const ids = rows.map((row) => row.id)
   const active = rows.find((row) => row.id === activeId)
@@ -583,6 +592,14 @@ function TodayTiles({
       }
       case 'item':
         return itemAct(row.item)
+      case 'first_call': {
+        // The company's call prep, for whoever may prep a call; else its page.
+        if (!canCompanies) return null
+        const { key } = row.call.company
+        return canPrep
+          ? { label: PREP_A_CALL, to: prepHref(key) }
+          : { label: OPEN, to: companyHref(key) }
+      }
     }
   }
 
@@ -642,6 +659,9 @@ function TodayTiles({
   const tasks = tasksForToday(today)
   const waiting = waitingRows(today, onTile)
   const worth = worthRows(today, picks)
+  // Who to call today (PLAN-V35 T5-3): null, and no tile at all, when none were picked.
+  const firstCalls = firstCallsOf(today, day)
+  const callRows = firstCallRows(today, day)
   const week = today.my_week ?? null
   const clearDay = nothingToday(today)
 
@@ -649,7 +669,7 @@ function TodayTiles({
   const showTasks = sees(today, 'tasks')
   const showWaiting = seesWaiting(today, onTile)
   const smallCount = [showTasks, showWaiting, week !== null].filter(Boolean).length
-  const layout = layoutOf(showDay, smallCount, worth.length > 0)
+  const layout = layoutOf(showDay, smallCount, worth.length > 0, callRows.length > 0)
   // Next up's task, for Done (choice 22): never for a Viewer, who can't change HubSpot.
   const nextTask = next?.then === 'done' && next.row.kind === 'task' ? next.row.task : null
 
@@ -759,19 +779,31 @@ function TodayTiles({
     })
   }
 
+  const logOf = (row: TodayRow): (() => void) | null => {
+    const company = companyOf(row)
+    return company && logOn
+      ? () => {
+          logWith(company, row.id)
+        }
+      : null
+  }
+
+  const firstCallsTile = firstCalls ? (
+    <FirstCallsTile
+      className={phone ? undefined : layout.calls}
+      calls={firstCalls}
+      rows={callRows}
+      rowProps={rowProps}
+      logOf={logOf}
+    />
+  ) : null
+
   const worthTile = (
     <WorthTile
       className={phone ? undefined : layout.worth}
       rows={worth}
       rowProps={rowProps}
-      logOf={(row) => {
-        const company = companyOf(row)
-        return company && logOn
-          ? () => {
-              logWith(company, row.id)
-            }
-          : null
-      }}
+      logOf={logOf}
       seeAll={canResearch ? ACCOUNTS_HREF : null}
     />
   )
@@ -798,6 +830,7 @@ function TodayTiles({
             </div>
           ) : null}
           {yourDay}
+          {firstCallsTile}
           {worthTile}
         </div>
       ) : (
@@ -810,6 +843,7 @@ function TodayTiles({
                 {node(undefined)}
               </div>
             ))}
+            {firstCallsTile}
             {worthTile}
           </div>
         </div>

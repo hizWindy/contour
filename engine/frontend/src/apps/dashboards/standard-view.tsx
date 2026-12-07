@@ -24,6 +24,9 @@
  * side chart is a tab beside the funnel, and Do next shows its top 3 rows with "See all 8". Opening
  * the other chart's tab lets a pick go.
  *
+ * A module can add parts of its own after the server's charts (`extra`): the BD pipeline adds
+ * everyone's past weekly reports (`team-weeks.tsx`, PLAN-V35 T5-2).
+ *
  * Each button goes to a flow the website already has (`actions.ts`, `use-row-actions.ts`), and
  * nothing is sent on its own.
  */
@@ -70,6 +73,16 @@ export interface ViewProps {
   dashboard: DashboardOut
   scope: DashboardScope
 }
+
+export interface StandardViewProps extends ViewProps {
+  /**
+   * More parts in the charts' place, after the server's charts, like the BD pipeline's past weekly
+   * reports (PLAN-V35 T5-2): a tab on one screen, a card under the charts otherwise.
+   */
+  extra?: readonly ReportChart[]
+}
+
+const NO_EXTRA: readonly ReportChart[] = []
 
 /** The part of a chart that is picked: a funnel's step, or a bar of the side chart. */
 interface Picked {
@@ -155,7 +168,7 @@ function Bars({
   )
 }
 
-export function StandardView({ dashboard, scope }: ViewProps) {
+export function StandardView({ dashboard, scope, extra = NO_EXTRA }: StandardViewProps) {
   const access = useNextStepAccess()
   const funnel = dashboard.charts.find(isFunnel) ?? null
   const bars = dashboard.charts.find(isBars) ?? null
@@ -272,7 +285,7 @@ export function StandardView({ dashboard, scope }: ViewProps) {
         />
       }
       kpis={sayOnce(kpisOf(dashboard.kpis))}
-      charts={charts}
+      charts={extra.length > 0 ? [...charts, ...extra] : charts}
       list={{
         groups,
         main,

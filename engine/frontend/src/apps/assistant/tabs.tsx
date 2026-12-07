@@ -1,18 +1,22 @@
 /**
- * The Assistant's four pages as tabs at the top, on a phone (PLAN-V33 T4-5, choice 26): Today,
- * Tasks, Meetings and Call logs, those this person may see, in the menu's order.
+ * The Assistant's pages as tabs at the top, on a phone (PLAN-V33 T4-5, choice 26): Today, Tasks,
+ * Meetings, Call logs and Weekly report (PLAN-V35 T5-2), those this person may see, in the menu's
+ * order.
  *
- * - **Only on a phone** (under 640px, `PHONE`), and only on the four pages themselves: a pre-read's
+ * - **Only on a phone** (under 640px, `PHONE`), and only on the pages themselves: a pre-read's
  *   own page keeps its own top. A laptop has the side menu.
  * - **Links, not a tab list:** each page has its own address, so Back works and a page can be
  *   shared, as Admin's tabs are. The page you are on is marked for a screen reader
  *   (`aria-current`), and the accent's underline slides to it (the motion kit's `TabIndicator`;
  *   with reduced motion it just moves).
- * - **One row, equal widths,** each at least 44px tall, so a thumb finds each one. Words only: four
- *   names with their icons wouldn't fit 390px.
- * - **Drawn once for the four pages** (the Assistant's route holds it), so it stays put while a
- *   page's code comes, and the underline slides from tab to tab.
+ * - **One row,** each tab at least 44px tall and as wide as its name, with the room left shared
+ *   evenly, so no name is cut: the five names fit 390px (TBC; four tabs had equal widths). Should
+ *   they ever not fit (bigger text), the row scrolls sideways inside itself, and the page you
+ *   are on is brought into view. Words only: the names with their icons wouldn't fit 390px.
+ * - **Drawn once for the pages** (the Assistant's route holds it), so it stays put while a page's
+ *   code comes, and the underline slides from tab to tab.
  */
+import { useEffect, useRef } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { TabIndicator } from '@/components/motion/tab-indicator'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
@@ -37,12 +41,23 @@ export function AssistantTabs({ pages, app }: TabsProps) {
   const { pathname } = useLocation()
   const shown = useVisiblePages(pages, app)
   const here = bare(pathname)
-  if (!phone || shown.length < 2 || !shown.some((page) => page.to === here)) return null
+  const row = useRef<HTMLElement>(null)
+  const drawn = phone && shown.length >= 2 && shown.some((page) => page.to === here)
+  // A row that had to scroll sideways (bigger text) keeps the page you are on in view.
+  useEffect(() => {
+    if (!drawn) return
+    const current = row.current?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (typeof current?.scrollIntoView === 'function') {
+      current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [drawn, here])
+  if (!drawn) return null
   return (
     <nav
+      ref={row}
       aria-label={ASSISTANT_NAME}
       data-slot="assistant-tabs"
-      className="-mx-4 -mt-2 flex border-b px-2"
+      className="-mx-4 -mt-2 no-scrollbar flex overflow-x-auto border-b px-2"
     >
       {shown.map((page) => {
         // The page itself, with or without its last slash: "/assistant/" is Today.
@@ -54,13 +69,13 @@ export function AssistantTabs({ pages, app }: TabsProps) {
             aria-current={active ? 'page' : undefined}
             className={cn(
               // The focus ring is drawn just inside, so the row's edge never clips it.
-              'relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-ui whitespace-nowrap transition-colors duration-150 focus-visible:outline-offset-[-2px]',
+              'relative flex min-h-11 shrink-0 grow items-center justify-center px-2 text-ui whitespace-nowrap transition-colors duration-150 focus-visible:outline-offset-[-2px]',
               active
                 ? 'font-semibold text-foreground'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            <span className="truncate">{page.label}</span>
+            {page.label}
             <TabIndicator group="assistant-tabs" active={active} />
           </Link>
         )

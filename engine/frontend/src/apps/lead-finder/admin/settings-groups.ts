@@ -1,10 +1,10 @@
 /**
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, AI tasks
- * (PLAN-V31 T1-5), Runs, Why now, Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6:
- * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5), Reporting targets
- * (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1), Calendar (PLAN-V35 T6-2) and Ops
- * (PLAN-V35 T4-4: how far back a won deal makes a job, and how long a variation waits before it
- * needs someone). A setting the backend adds later and
+ * (PLAN-V31 T1-5), AI helpers (PLAN-V35 Part 5), Runs, Why now, Call prep, Research (PLAN-V29
+ * T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics), Call notes, Deals (PLAN-V29
+ * T5-5), Reporting targets (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1), Calendar
+ * (PLAN-V35 T6-2) and Ops (PLAN-V35 T4-4: how far back a won deal makes a job, and how long a
+ * variation waits before it needs someone). A setting the backend adds later and
  * nobody placed yet goes under Runs, so it is never hidden, but for an AI task's own settings
  * (below).
  *
@@ -16,6 +16,9 @@
  * so is Core Signal's monthly tracking's share of the month's credits (PLAN-V30 T2-3), beside the
  * share of the run cap for discovery. Sources holds the newsletters' switch beside the lease
  * list's (PLAN-V34 choices 20 and 23), and their daily limit is in Money too.
+ * AI helpers (PLAN-V35 choice 38) holds the five helpers' switches (the weekly report, who to call
+ * today, what changed and why, ask your numbers, leads that worked), each beside its cap for one
+ * day, the weekly report's three questions and who gets Monday's email. All start off.
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
  * is reused. Reporting targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
@@ -42,6 +45,7 @@ export type GroupId =
   | 'money'
   | 'claude'
   | 'ai_tasks'
+  | 'ai_helpers'
   | 'runs'
   | 'why'
   | 'prep'
@@ -57,6 +61,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
   { value: 'claude', label: 'Claude' },
   { value: 'ai_tasks', label: AI_TASKS },
+  { value: 'ai_helpers', label: 'AI helpers' },
   { value: 'runs', label: 'Runs' },
   { value: 'why', label: 'Why now' },
   { value: 'prep', label: 'Call prep' },
@@ -84,6 +89,9 @@ const AI_TASK_KEYS: readonly string[] = [
     'call_notes',
     'assistant',
     'account_news',
+    // PLAN-V35 Part 5: the weekly report's draft and the morning's first calls.
+    'weekly_report',
+    'first_calls',
   ].flatMap((task) => [
     `model_${task}`,
     `effort_${task}`,
@@ -186,6 +194,23 @@ const GROUP_OF: Record<string, GroupId> = {
   deal_review_reuse_days: 'deals',
   deal_reviews_ahead_cap_usd: 'money', // PLAN-V31 T1-4: the morning deal reviews' own cap
   deal_reviews_ahead_at_once: 'deals',
+  // PLAN-V35 choice 38: the AI helpers. Each one's switch sits with its cap for one day (0 asks
+  // Claude nothing), then the weekly report's three questions and who gets Monday's email. Their
+  // caps are here and not in Money, so a helper's two settings read together (TBC).
+  ai_weekly_report_enabled: 'ai_helpers',
+  ai_weekly_report_cap_usd: 'ai_helpers',
+  ai_first_calls_enabled: 'ai_helpers',
+  ai_first_calls_cap_usd: 'ai_helpers',
+  ai_what_changed_enabled: 'ai_helpers',
+  ai_what_changed_cap_usd: 'ai_helpers',
+  ai_ask_numbers_enabled: 'ai_helpers',
+  ai_ask_numbers_cap_usd: 'ai_helpers',
+  ai_leads_worked_enabled: 'ai_helpers',
+  ai_leads_worked_cap_usd: 'ai_helpers',
+  weekly_report_question_wins: 'ai_helpers',
+  weekly_report_question_help: 'ai_helpers',
+  weekly_report_question_focus: 'ai_helpers',
+  weekly_report_to: 'ai_helpers',
   // PLAN-V30 choice 5: Reporting's targets, each TBC with Levi (L2). The BD team's name is the
   // first text setting: a normal text box.
   bd_team_name: 'dashboards',

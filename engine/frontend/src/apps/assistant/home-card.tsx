@@ -7,6 +7,8 @@
  * - **The counts** come from Today's own answer (`GET /today`), the server's 5-minute copy of the
  *   tasks: Home never asks HubSpot again (never `fresh`), and Today opens with them at once. Only
  *   the parts this person sees (`parts`).
+ * - **The weekly report** (PLAN-V35 T5-2): "Your weekly report is ready to check", first, while
+ *   Today has its item (Friday's, and Monday's for one not sent). It opens the report's page.
  * - **Tasks that can't show:** the server's sentence, in a quiet line, where the count would be.
  * - **Speak:** "Press V to speak" on a laptop, and a Speak button on a touch screen. Not for a
  *   Viewer, who has no V (choice 18).
@@ -23,6 +25,7 @@ import {
   CalendarCheck,
   ChevronRight,
   ClipboardCheck,
+  FilePenLine,
   Headset,
   ListTodo,
   Mic,
@@ -33,14 +36,14 @@ import { Link } from 'react-router'
 import { useToday } from '@/api/hooks/assistant'
 import type { Today } from '@/api/types'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
-import { useIsViewer } from '@/auth/can'
+import { useCan, useIsViewer } from '@/auth/can'
 import { Reveal } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
 import { TONE_CLASSES } from '@/shell/tone'
-import { TODAY_PATH } from './paths'
+import { TODAY_PATH, WEEKLY_REPORT_PATH } from './paths'
 import { sees } from './today/rows'
 import {
   callsWaitingWords,
@@ -53,6 +56,7 @@ import {
   SPEAK,
   tasksDueWords,
   TO_SPEAK,
+  WEEKLY_REPORT_READY,
 } from './today/words'
 import { openVoiceBar } from './voice/store'
 import { useVKeyOn } from './voice/v-switch'
@@ -100,6 +104,10 @@ function Counts({ today }: { today: Today }) {
   const overdue = due.filter((task) => task.overdue).length
   const meetings = today.meetings.filter((meeting) => meeting.day === 'today').length
   const sentence = today.tasks_state === 'ok' ? null : today.tasks_sentence?.trim() || null
+  // Today's own item says a report waits to be checked and sent (the server's rule, not ours).
+  // Its page is behind the Call logs tick.
+  const reports = useCan('companies.call_logs')
+  const report = reports && (today.items ?? []).some((item) => item.kind === 'weekly_report')
   return (
     <>
       {sees(today, 'tasks') && sentence ? (
@@ -108,6 +116,9 @@ function Counts({ today }: { today: Today }) {
         </p>
       ) : null}
       <ul className="flex flex-col divide-y border-y">
+        {report ? (
+          <CountRow to={WEEKLY_REPORT_PATH} icon={FilePenLine} words={WEEKLY_REPORT_READY} />
+        ) : null}
         {sees(today, 'tasks') && today.tasks_state === 'ok' ? (
           <CountRow
             to={TODAY_PATH}

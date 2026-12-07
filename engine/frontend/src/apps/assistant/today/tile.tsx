@@ -12,7 +12,15 @@ import type { ReactNode } from 'react'
 import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
-export type TileName = 'next-up' | 'your-day' | 'tasks' | 'waiting' | 'my-week' | 'worth'
+export type TileName =
+  | 'next-up'
+  | 'your-day'
+  | 'tasks'
+  | 'waiting'
+  | 'my-week'
+  // Who to call today (PLAN-V35 T5-3): only when the morning's picks came with Today's answer.
+  | 'first-calls'
+  | 'worth'
 
 export function Tile({
   name,
