@@ -5,37 +5,19 @@
  *
  * **Quiet, always.** The pages show nothing at all about jobs, no heading and no empty words,
  * while the answer is on its way, when there are no jobs, when the read fails, and for someone
- * without the Ops tick: they aren't asked for (`useCan`), and the server answers `can_see: false`
- * to anyone else. A page never waits for it and never shows an error for it.
+ * without the Ops tick: they aren't asked for (`use-job-lines.ts`), and the server answers
+ * `can_see: false` to anyone else. A page never waits for it and never shows an error for it.
  *
  * Late and over budget are said in the line's words, with an icon beside it, never colour alone.
  */
 import { HardHat, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
-import { useCompanyJobs, useDealJobs, type JobLine, type JobLines } from '@/api/hooks/ops'
-import { useCan } from '@/auth/can'
+import type { JobLine, JobLines } from '@/api/hooks/ops'
 import { appPath } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { jobsHref } from './jobs/params'
 import { JOB_IN_OPS, moreJobsInOps } from './jobs/words'
-
-/** The jobs to show: none unless the server says this person may see them. */
-function shown(answer: JobLines | undefined): JobLines | null {
-  if (!answer?.can_see || answer.jobs.length === 0) return null
-  return answer
-}
-
-/** A won deal's job, or null: nothing to show (see the top of this file). */
-export function useDealJobLines(dealId: string): JobLines | null {
-  const can = useCan('ops.jobs')
-  return shown(useDealJobs(dealId, can).data)
-}
-
-/** A HubSpot company's jobs, or null. A company not in HubSpot yet has none: it isn't asked for. */
-export function useCompanyJobLines(companyId: string | null): JobLines | null {
-  const can = useCan('ops.jobs')
-  return shown(useCompanyJobs(companyId ?? '', can && companyId !== null).data)
-}
+import { useDealJobLines } from './use-job-lines'
 
 /** The line's words, as a link to the job when its address is one of ours. */
 function LineLink({ job, className }: { job: JobLine; className?: string }) {

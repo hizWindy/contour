@@ -8,7 +8,8 @@ import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { JobLine, JobLines } from '@/api/hooks/ops'
 import { renderWithProviders } from '@/test/render'
-import { DealJobLine, JobLineList, useCompanyJobLines } from './job-lines'
+import { DealJobLine, JobLineList } from './job-lines'
+import { useCompanyJobLines } from './use-job-lines'
 
 const JOB_ID = '3f2b9c1d-0000-4000-8000-000000000001'
 
