@@ -23,7 +23,8 @@ no clock, no Claude. It runs in a thread.
   2026-11-03, with or without a time after.
 - **Money** (`parse_cents`) is dollars and cents, kept as whole cents with its sign: "-27.40",
   "(27.40)", "$1,234.50", "27.40-". Never a float. A number that isn't dollars and cents, like
-  "27,40" or "27.405", is not read at all: a guess could be wrong by a hundred times.
+  "27,40" or "27.405", is not read at all: a guess could be wrong by a hundred times. Nor is
+  one with two signs, like "--27.40" or "(27.40)-".
 """
 
 import csv
@@ -187,19 +188,18 @@ def parse_cents(text: str) -> int | None:
     if not cleaned:
         return None
     negative = False
+    signs = 0  # one sign at most: "--27.40" is not an amount, and never +27.40
     if cleaned.startswith("(") and cleaned.endswith(")"):
-        negative, cleaned = True, cleaned[1:-1]
+        negative, signs, cleaned = True, signs + 1, cleaned[1:-1]
     if cleaned.endswith("-"):
-        negative, cleaned = not negative, cleaned[:-1]
-    if cleaned.startswith("-"):
-        negative, cleaned = not negative, cleaned[1:]
-    elif cleaned.startswith("+"):
-        cleaned = cleaned[1:]
+        negative, signs, cleaned = True, signs + 1, cleaned[:-1]
+    if cleaned.startswith(("-", "+")):
+        negative, signs, cleaned = negative or cleaned[0] == "-", signs + 1, cleaned[1:]
     for mark in ("AUD", "A$", "$"):
         cleaned = cleaned.removeprefix(mark)
     if cleaned.startswith("-"):  # "$-27.40"
-        negative, cleaned = not negative, cleaned[1:]
-    if not _NUMBER.fullmatch(cleaned):
+        negative, signs, cleaned = True, signs + 1, cleaned[1:]
+    if signs > 1 or not _NUMBER.fullmatch(cleaned):
         return None
     cents = int((Decimal(cleaned.replace(",", "")) * 100).to_integral_value())
     return -cents if negative else cents

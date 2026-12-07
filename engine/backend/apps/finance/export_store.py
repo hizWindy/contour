@@ -2,7 +2,9 @@
 
 An export takes a month's Coded lines and marks them Exported, pointing at it. The lines are
 held while it does (`FOR UPDATE`), so two exports at once never take the same line: the second
-finds none left. The caller commits.
+finds none left. The month's statements are held first, as a delete holds its statement first
+(`statement_store.remove`): an export and a delete at the same moment go one after the other,
+and the second sees what the first did. The caller commits.
 """
 
 import uuid
@@ -28,7 +30,14 @@ class FileLine:
 
 
 async def take_coded(session: AsyncSession, month: date) -> list[tuple[uuid.UUID, int]]:
-    """The month's Coded lines, held until the caller commits: (id, cents)."""
+    """The month's Coded lines, held until the caller commits: (id, cents). The month's
+    statements are held first, in the order of their ids."""
+    await session.execute(
+        select(CardStatement.id)
+        .where(CardStatement.month == month)
+        .order_by(CardStatement.id)
+        .with_for_update()
+    )
     found = await session.execute(
         select(CardLine.id, CardLine.amount_cents)
         .join(CardStatement, CardStatement.id == CardLine.statement_id)

@@ -178,6 +178,15 @@ def test_an_amount_is_read_as_whole_cents(written: str, cents: int) -> None:
     assert parse_cents(written) == cents
 
 
+@pytest.mark.parametrize(
+    "written",
+    ["--27.40", "-27.40-", "(-27.40)", "(27.40)-", "-$-27.40", "+-27.40", "-+27.40", "$--27.40"],
+)
+def test_an_amount_with_two_signs_is_refused_never_read_as_above_zero(written: str) -> None:
+    """The T3-6 review: "--27.40" was read as +27.40."""
+    assert parse_cents(written) is None
+
+
 @pytest.mark.parametrize("written", ["27,40", "27.405", "abc", "", "27.40 CR", "1e3"])
 def test_an_amount_that_isnt_clear_is_refused_never_guessed(written: str) -> None:
     assert parse_cents(written) is None
@@ -355,6 +364,35 @@ def test_an_odd_card_number_in_a_column_name_or_a_problem_is_cut(written: str, l
     with pytest.raises(CsvError) as refused:
         statements.check_columns(sheet.header, {"date": written})
     assert written not in str(refused.value) and f"**** {last}" in str(refused.value)
+
+
+@pytest.mark.parametrize("written", ["03/11/0026", "03/11/1926", "1999-12-31", "3-Nov-1926"])
+def test_a_day_before_the_year_2000_is_listed_not_loaded(written: str) -> None:
+    """The T3-6 review: the years 0026 and 1926 loaded."""
+    sheet = sheet_of(f"Date,Narrative,Amount\n{written},SAMPLE SHOP,5.00\n")
+    columns = statements.guess_columns(sheet)
+    lines, problems = statements.parse_lines(sheet, columns, "positive", TODAY)
+    assert lines == []
+    assert "before the year 2000" in problems[0].reason
+
+
+def test_a_formula_behind_a_character_nobody_sees_cant_run_in_either_export() -> None:
+    for layout in ("xero", "myob"):
+        rows = cells_of(
+            card_export.file_bytes(
+                layout,
+                [
+                    a_line("\u200b=1+1", 2740, note="\ufeff+note", card_holder="\u200b@jo"),
+                    a_line("SAMPLE REFUND", -4015),
+                ],
+            )
+        )
+        for cell in rows[1]:
+            shown = cell.lstrip("\u200b\ufeff ")
+            assert not shown.startswith(("=", "+", "@")), (layout, cell)
+        assert "'\u200b=1+1" in " ".join(rows[1])
+    xero = cells_of(card_export.file_bytes("xero", [a_line("SAMPLE TAXI", 2740)]))
+    assert xero[1][1] == "-27.40" and Decimal(xero[1][1]) == Decimal("-27.40")  # still a number
 
 
 # --- The account list ----------------------------------------------------------------------------

@@ -142,7 +142,8 @@ STATEMENT_FILE: Final = (
     "guess. A card number in any cell is cut to its last 4 digits before anything is kept or "
     "shown. 413 `csv_too_large` for a bigger file (refused before it is read in). 422 "
     "`csv_unreadable` with why in plain words for an empty file or one that isn't a CSV. 422 "
-    "`csv_columns` for a column that isn't in the file, or one used twice."
+    "`csv_columns` for a column that isn't in the file, or one used twice. 422 "
+    "`month_not_started` for a `month` after this month in Melbourne."
 )
 VERSION: Final = (
     "Send the line's `version` as it was read. 409 `line_changed` when someone changed the "
@@ -326,11 +327,14 @@ async def card_statement_preview(
     spends_are: SpendsForm = None,
     month: MonthForm = None,
 ) -> CardStatementPreviewOut:
+    picked = statements.statement_month(month, now)
     data = await _csv(file, STATEMENT_MAX_BYTES, statements.too_big())
     chosen = statements.columns_of(columns)
     sheet = await statements.sheet_of(data)
-    found = await statements.read(session, sheet, columns=chosen, spends_are=spends_are, now=now)
-    return statements.preview_of(found, statements.month_of(month) if month else None)
+    found = await statements.read(
+        session, sheet, columns=chosen, spends_are=spends_are, now=now, month=picked
+    )
+    return statements.preview_of(found, picked)
 
 
 @statement_uploads.post(
@@ -371,14 +375,17 @@ async def card_statement_load(
         ),
     ] = None,
 ) -> CardLoadOut:
+    picked = statements.statement_month(month, now)
     data = await _csv(file, STATEMENT_MAX_BYTES, statements.too_big())
     chosen = statements.columns_of(columns)
     sheet = await statements.sheet_of(data)
-    found = await statements.read(session, sheet, columns=chosen, spends_are=spends_are, now=now)
+    found = await statements.read(
+        session, sheet, columns=chosen, spends_are=spends_are, now=now, month=picked
+    )
     done = await statements.load(
         session,
         found,
-        month=statements.month_of(month) if month else None,
+        month=picked,
         label=label,
         actor=actor,
         now=now,

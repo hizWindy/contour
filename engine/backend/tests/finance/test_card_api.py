@@ -21,6 +21,8 @@ import csv
 import io
 import json
 import logging
+import uuid
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -28,7 +30,10 @@ import httpx
 import pytest
 from sqlalchemy import text
 
+from apps.finance import card_export, export_store, statement_store, statements
 from apps.finance.card_csv import ACCOUNTS_MAX_BYTES, STATEMENT_MAX_BYTES
+from apps.finance.statements import Actor
+from core.api.errors import Problem
 from core.auth.models import User
 from tests.core.auth_world import World, make_platform_admin
 from tests.finance.card_helpers import (
@@ -55,6 +60,7 @@ from tests.finance.helpers import JPEG, NOW, PAGE, PDF, as_person, person
 pytestmark = pytest.mark.integration
 
 NOTHING = "00000000-0000-4000-8000-000000000000"
+NOVEMBER = date(2026, 11, 1)
 # A made-up bank whose column names say nothing.
 OTHER_BANK = (
     "Posted,Ref,What,Out\n03/11/2026,A1,SAMPLE TAXI MELBOURNE,27.40\n"
@@ -503,6 +509,64 @@ async def test_rows_that_cant_be_read_are_listed_and_the_rest_load(
         assert "after today" in done["problems"][1]["reason"]
 
 
+@pytest.mark.parametrize("month", ["2027-01", "2031-01", "2099-12"])
+async def test_a_month_that_hasnt_started_is_refused(world: World, boss: User, month: str) -> None:
+    """The T3-6 review: November's lines loaded as "January 2031", and Reporting followed it.
+    It is Friday 4 December 2026 in Melbourne."""
+    await person(world, "jo", TICK)
+    async with as_person(world, "jo") as browser:
+        for answer in (await preview(browser, month=month), await load(browser, month=month)):
+            body = problem(answer, 422, "month_not_started")
+            assert body["detail"] == (
+                "A statement's month can't be after this month, December 2026. Pick this "
+                "month or an earlier one."
+            )
+            assert body["errors"] == [{"field": "body.month", "message": body["detail"]}]
+        assert await count(world, "statements") == 0
+        # This month is fine, and so is an earlier one.
+        assert (await preview(browser, month="2026-12")).status_code == 200
+        assert (await load(browser, month="2026-12")).status_code == 201
+
+
+async def test_this_month_is_melbournes_not_londons(world: World, boss: User) -> None:
+    await person(world, "jo", TICK)
+    world.clock.now = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)  # 11 pm on 30 November there
+    async with as_person(world, "jo") as browser:
+        problem(await preview(browser, month="2026-12"), 422, "month_not_started")
+        world.clock.now = datetime(2026, 11, 30, 13, 0, tzinfo=UTC)  # midnight: 1 December
+        assert (await preview(browser, month="2026-12")).status_code == 200
+
+
+async def test_a_line_dated_years_from_its_statements_month_is_listed_not_loaded(
+    world: World, boss: User
+) -> None:
+    """A wrong year, like 2023 for 2026: more than 24 months from the statement's month."""
+    await person(world, "jo", TICK)
+    mixed = (
+        STATEMENT
+        + "03/11/2023,,WRONG YEAR,5.00\n"  # three years before
+        + "01/11/2024,,TWO YEARS BEFORE,6.00\n"  # 24 months before: still loads
+        + "31/10/2024,,A DAY MORE,7.00\n"
+    )
+    async with as_person(world, "jo") as browser:
+        seen = (await preview(browser, mixed)).json()
+        assert (seen["ready"], seen["problems_total"], seen["month"]) == (
+            LINES + 1,
+            2,
+            "2026-11-01",
+        )
+        assert [item["row"] for item in seen["problems"]] == [7, 9]
+        assert seen["problems"][0]["reason"] == (
+            "The date 03/11/2023 is more than 2 years from November 2026. Check its year."
+        )
+        done = await loaded(browser, mixed)
+        assert (done["loaded"], done["problems_total"]) == (LINES + 1, 2)
+        # With the month given, the lines are measured from it.
+        old = "Date,Narrative,Amount\n03/11/2023,OLD SHOP,5.00\n04/11/2026,NEW SHOP,6.00\n"
+        given = (await preview(browser, old, month="2023-11")).json()
+        assert (given["ready"], [item["row"] for item in given["problems"]]) == (1, [3])
+
+
 async def test_the_month_can_be_given_and_a_month_can_have_two_statements(
     world: World, boss: User
 ) -> None:
@@ -874,6 +938,66 @@ async def test_two_exports_at_once_make_one(world: World, boss: User) -> None:
         first, second = await asyncio.gather(export(jo), export(pat))
         assert sorted([first.status_code, second.status_code]) == [201, 409]
     assert await count(world, "card_exports") == 1
+
+
+async def coded_november(browser: httpx.AsyncClient) -> uuid.UUID:
+    """The November statement with every line coded. Its id."""
+    done = await set_scene(browser)
+    for item in (await lines(browser, month="2026-11"))["items"]:
+        assert (await code(browser, item, "6-1200")).status_code == 200
+    return uuid.UUID(done["statement"]["id"])
+
+
+async def test_a_delete_that_starts_while_an_export_is_saved_deletes_nothing(
+    world: World, boss: User
+) -> None:
+    """The T3-6 review: the delete waited for the export, then deleted the exported lines, and
+    the export stayed with a file of column names only."""
+    await person(world, "jo", TICK)
+    async with as_person(world, "jo") as browser:
+        statement_id = await coded_november(browser)
+        async with world.factory() as exporting, world.factory() as deleting:
+            taken = await export_store.take_coded(exporting, NOVEMBER)
+            await export_store.add(
+                exporting,
+                month=NOVEMBER,
+                layout="xero",
+                line_ids=[line_id for line_id, _ in taken],
+                total_cents=sum(cents for _, cents in taken),
+                by=None,
+                now=NOW,
+            )
+            delete = asyncio.create_task(statements.delete(deleting, statement_id))
+            await asyncio.sleep(0.3)
+            assert not delete.done()  # it waits for the export
+            await exporting.commit()
+            with pytest.raises(Problem) as refused:
+                await asyncio.wait_for(delete, 10)
+            assert (refused.value.status, refused.value.code) == (409, "statement_exported")
+        after = await lines(browser, month="2026-11")
+        assert after["counts"] == {"to_code": 0, "coded": 0, "exported": LINES}
+        (made,) = (await browser.get(f"{CARD}/exports")).json()["items"]
+        assert len(cells_of(await browser.get(made["url"]))) == LINES + 1  # every line is in it
+
+
+async def test_an_export_that_starts_while_a_delete_is_saved_exports_nothing(
+    world: World, boss: User
+) -> None:
+    await person(world, "jo", TICK)
+    async with as_person(world, "jo") as browser:
+        statement_id = await coded_november(browser)
+        async with world.factory() as deleting, world.factory() as exporting:
+            assert await statement_store.remove(deleting, statement_id)
+            export_ = asyncio.create_task(
+                card_export.make(exporting, NOVEMBER, "xero", actor=Actor(user_id=None), now=NOW)
+            )
+            await asyncio.sleep(0.3)
+            assert not export_.done()  # it waits for the delete
+            await deleting.commit()
+            with pytest.raises(Problem) as refused:
+                await asyncio.wait_for(export_, 10)
+            assert (refused.value.status, refused.value.code) == (409, "nothing_to_export")
+    assert await count(world, "card_exports") == 0 and await count(world, "card_lines") == 0
 
 
 async def test_an_export_can_be_undone_once(world: World, boss: User) -> None:
