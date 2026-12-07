@@ -21,9 +21,22 @@
  *
  * Times are the person's Outlook time zone's. When that isn't the browser's clock, the page says
  * which zone it is. A Viewer may look, but can't connect: connecting changes something.
+ *
+ * Booking (PLAN-V35 T6-4, T6-7 and T6-8), each part loaded only when it is opened (`booking/`):
+ *
+ * - **"Book a meeting"** is the page's one Navy button, for someone connected who may change
+ *   things. It opens the booking card, and so does the address `?book=1` (Home's quick action and
+ *   Ctrl+K). Not connected, the Connect prompt is the page's next step instead.
+ * - **A booked event** has Brief, Move and Cancel (`event-box.tsx`). Move opens the booking card
+ *   on that booking; Cancel asks once. The focus goes back to the event after.
+ * - **`?booking=<id>`** opens the brief before a meeting, and **`?follow_up=<id>`** opens "How did
+ *   it go?": Today's two items link here. Closing one cleans the address, so a reload doesn't
+ *   open it again.
+ * - **Bookings to finish** (Outlook never confirmed, or HubSpot's half is missing) sit above the
+ *   week until they are done.
  */
-import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
+import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   useCalendarWeek,
@@ -39,8 +52,13 @@ import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { toastProblem } from '@/lib/problems'
 import { useMinute } from '@/lib/use-minute'
+import { eventButton, EventActionsContext, type EventActions } from './booking/event-actions'
+import { BookingDialog, BriefPanel, CancelDialog, FollowUpPanel } from './booking/late'
+import type { BookingStart } from './booking/start'
+import { UnfinishedBookings } from './booking/unfinished'
+import { warmBooking } from './booking/warm'
 import { ConnectButton } from './connect'
-import { WEEK_PARAM, weekFrom } from './params'
+import { bookingIdFrom, BRIEF_PARAM, FOLLOW_UP_PARAM, WEEK_PARAM, weekFrom } from './params'
 import { ReturnNote } from './return-note'
 import {
   addDays,
@@ -58,7 +76,10 @@ import {
 import { useReturnWords } from './use-return-words'
 import { WeekView } from './week'
 import {
+  BOOK_A_MEETING,
+  BOOK_PARAM,
   CALENDAR,
+  CALENDAR_PATH,
   CHANGE_WEEK,
   checkedWords,
   CONNECT_TITLE,
@@ -174,15 +195,191 @@ function Calendar() {
     })
   }
 
-  const header = <PageHeader title={CALENDAR} icon={CalendarDays} description={PAGE_DESCRIPTION} />
+  // --- Booking: the card, a booked event's Move and Cancel, the brief and "How did it go?" -------
+  const canWrite = useCanWrite('calendar.book')
+  const bookButton = useRef<HTMLButtonElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  // The event whose Move or Cancel was pressed last, or null when it came from the brief or the
+  // page's own button: where the focus goes back to.
+  const lastEvent = useRef<string | null>(null)
+  // The card opened from a booked event (a move): which booking, and which event gets the focus.
+  const [moving, setMoving] = useState<{ bookingId: string; eventId: string | null } | null>(null)
+  const [cancelling, setCancelling] = useState<{
+    bookingId: string
+    eventId: string | null
+  } | null>(null)
+  const booking = allowed && canWrite && params.get(BOOK_PARAM) !== null
+  const briefId = allowed ? bookingIdFrom(params, BRIEF_PARAM) : null
+  const followUpId = allowed ? bookingIdFrom(params, FOLLOW_UP_PARAM) : null
+  const setParam = (name: string, value: string | null): void => {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (value === null) next.delete(name)
+        else next.set(name, value)
+        return next
+      },
+      { replace: true },
+    )
+  }
+  // One start per opening, so the card keeps its key, fields and draft while the page redraws.
+  const start = useMemo<BookingStart | null>(
+    () =>
+      moving
+        ? { source: 'calendar', bookingId: moving.bookingId }
+        : booking
+          ? { source: 'calendar' }
+          : null,
+    [moving, booking],
+  )
+  // A part's code is asked for the first time it is opened, and it stays for its closing.
+  const [wanted, setWanted] = useState({
+    card: false,
+    cancel: false,
+    brief: false,
+    followUp: false,
+  })
+  const want = {
+    card: wanted.card || start !== null,
+    cancel: wanted.cancel || cancelling !== null,
+    brief: wanted.brief || briefId !== null,
+    followUp: wanted.followUp || followUpId !== null,
+  }
+  if (
+    want.card !== wanted.card ||
+    want.cancel !== wanted.cancel ||
+    want.brief !== wanted.brief ||
+    want.followUp !== wanted.followUp
+  ) {
+    setWanted(want)
+  }
+  const actions = useMemo<EventActions>(
+    () => ({
+      canWrite,
+      now: now.getTime(),
+      briefHref: (bookingId) => {
+        const next = new URLSearchParams(params)
+        next.delete(BOOK_PARAM)
+        next.delete(FOLLOW_UP_PARAM)
+        next.set(BRIEF_PARAM, bookingId)
+        return `${CALENDAR_PATH}?${next.toString()}`
+      },
+      move: (bookingId, eventId) => {
+        lastEvent.current = eventId
+        setMoving({ bookingId, eventId })
+      },
+      cancel: (bookingId, eventId) => {
+        lastEvent.current = eventId
+        setCancelling({ bookingId, eventId })
+      },
+    }),
+    [canWrite, now, params],
+  )
+  // Where the focus goes after a box closes: the event it was about, else the page's own button,
+  // else the week's heading (Today's link opened it, so nothing on this page did).
+  // The event is read as the box closes, from the last Move or Cancel: by then the page's own
+  // state has already let go of it.
+  const focusOnPage = useCallback(
+    (): HTMLElement | null => bookButton.current ?? heading.current,
+    [],
+  )
+  const focusOnEvent = useCallback(
+    (): HTMLElement | null =>
+      (lastEvent.current ? eventButton(lastEvent.current) : null) ??
+      bookButton.current ??
+      heading.current,
+    [],
+  )
+  // Keyed, and under the same parent on every branch below, so an open card stays the same card
+  // (its fields, its key, the focus) when the page goes from loading to a week, or to Connect.
+  const overlays = (
+    <Suspense key="overlays" fallback={null}>
+      {want.card ? (
+        <BookingDialog
+          start={start}
+          onCalendar
+          returnFocus={focusOnEvent}
+          onClose={() => {
+            if (moving) setMoving(null)
+            else setParam(BOOK_PARAM, null)
+          }}
+        />
+      ) : null}
+      {want.cancel ? (
+        <CancelDialog
+          bookingId={cancelling?.bookingId ?? null}
+          returnFocus={focusOnEvent}
+          onClose={() => {
+            setCancelling(null)
+          }}
+        />
+      ) : null}
+      {want.brief ? (
+        <BriefPanel
+          bookingId={briefId}
+          returnFocus={focusOnPage}
+          onClose={() => {
+            setParam(BRIEF_PARAM, null)
+          }}
+          onMove={(booked) => {
+            setParam(BRIEF_PARAM, null)
+            lastEvent.current = null
+            setMoving({ bookingId: booked.id, eventId: null })
+          }}
+          onCancel={(booked) => {
+            setParam(BRIEF_PARAM, null)
+            lastEvent.current = null
+            setCancelling({ bookingId: booked.id, eventId: null })
+          }}
+        />
+      ) : null}
+      {want.followUp ? (
+        <FollowUpPanel
+          bookingId={followUpId}
+          returnFocus={focusOnPage}
+          onClose={() => {
+            setParam(FOLLOW_UP_PARAM, null)
+          }}
+        />
+      ) : null}
+    </Suspense>
+  )
+
+  // The page's one Navy button, kept from the first paint so nothing moves when the week comes.
+  const showBook = canWrite && (state === undefined || state === 'connected')
+  const header = (
+    <PageHeader
+      title={CALENDAR}
+      icon={CalendarDays}
+      description={PAGE_DESCRIPTION}
+      actions={
+        showBook ? (
+          <Button
+            ref={bookButton}
+            type="button"
+            onPointerEnter={warmBooking}
+            onFocus={warmBooking}
+            onClick={() => {
+              lastEvent.current = null
+              setParam(BOOK_PARAM, '1')
+            }}
+          >
+            <CalendarPlus aria-hidden="true" />
+            {BOOK_A_MEETING}
+          </Button>
+        ) : undefined
+      }
+    />
+  )
 
   if (state !== undefined && state !== 'connected') {
     return (
-      <>
+      <EventActionsContext value={actions}>
         {header}
         {note}
         <NoWeek state={state} words={data?.error ?? known?.error ?? null} />
-      </>
+        {overlays}
+      </EventActionsContext>
     )
   }
 
@@ -224,15 +421,18 @@ function Calendar() {
   }
 
   return (
-    <>
+    <EventActionsContext value={actions}>
       {header}
       {note}
+      <UnfinishedBookings enabled={allowed && state === 'connected'} canWrite={canWrite} />
       <section aria-labelledby="calendar-week" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h2
+            ref={heading}
+            tabIndex={-1}
             id="calendar-week"
             aria-live="polite"
-            className="text-section font-semibold text-foreground tabular-nums"
+            className="rounded-sm text-section font-semibold text-foreground tabular-nums"
           >
             {label}
           </h2>
@@ -300,7 +500,8 @@ function Calendar() {
         )}
         {body}
       </section>
-    </>
+      {overlays}
+    </EventActionsContext>
   )
 }
 

@@ -1,0 +1,561 @@
+/**
+ * The booking card's body (PLAN-V35 T6-4, choices 42 and 44): who, when, where, the title and the
+ * invite's text, as the server's draft checked them, with what is still missing in plain words.
+ * It shows and changes; it books nothing. What books is around it: Calendar's own flow
+ * (`booking-flow.tsx`), and later the Assistant's review card.
+ *
+ * - **Who:** the guest from our copy of HubSpot, with their email (only the draft carries it, and
+ *   it is never sent back). With nobody picked, the company's people to pick from. With no company
+ *   yet, a search for one.
+ * - **When:** a day, a time and a length. The server reads them in the person's own Outlook time
+ *   zone, so this file does no time zone sums. A clash is said, with what it clashes with, and
+ *   never stops the booking. The best three free times sit under it, one press each.
+ * - **Where:** their office (the company's address, which can be changed), our office, online or
+ *   somewhere else.
+ * - **The invite's text** is the server's, read only: the title, where, and one fixed line.
+ *   Private notes have no field.
+ * - **A problem sits by its part:** "Jo Sample has no email in HubSpot" under Who, "That time has
+ *   passed" under When. Each is the server's own sentence.
+ * - **While the next draft is on its way** the last one stays on screen and a line says the
+ *   calendar is being checked.
+ */
+import { CalendarClock, ChevronsUpDown, TriangleAlert } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import type {
+  BookingDraft,
+  BookingDraftProblem,
+  BookingGuest,
+  Clash,
+  FreeTimes,
+  PlaceKind,
+} from '@/api/hooks/bookings'
+import { CompanySearch } from '@/apps/companies/company-search'
+import { Segmented } from '@/components/motion/segmented'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
+import { ConnectButton } from '../connect'
+import { browserZone, rangeWords, safeZone, sameClock, wallTime, zoneWords } from '../time'
+import { zoneNote } from '../words'
+import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
+import {
+  ADDRESS,
+  ADDRESS_HELP,
+  ALSO_LOG,
+  ALSO_LOG_HELP,
+  CHANGE,
+  CHANGE_COMPANY,
+  CHANGE_PERSON,
+  CHECKING,
+  CLASH_NOTE,
+  CLASH_TITLE,
+  COMPANY,
+  DAY,
+  FREE_TIMES_FAILED,
+  INVITE,
+  INVITE_NOTE,
+  LENGTH,
+  LENGTHS,
+  lengthWords,
+  LOADING_FREE_TIMES,
+  NO_COMPANY_YET,
+  NO_EMAIL,
+  NO_FREE_TIMES,
+  NO_GUEST,
+  NO_PEOPLE,
+  NO_TITLE_ON_RECORD,
+  NOT_LINKED,
+  OTHER_PLACE,
+  OUTSIDE_HOURS_NOTE,
+  PICK_A_FREE_TIME,
+  PICK_COMPANY,
+  PICK_PERSON,
+  PLACE_WORDS,
+  TIME,
+  TITLE,
+  TITLE_HELP,
+  TRAVEL_ONLY,
+  WHEN,
+  WHERE,
+  WHICH_COMPANY,
+  WHO,
+} from './words'
+
+/** 16px text on a touch screen, so an iPhone doesn't zoom in on focus. */
+const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
+
+const PLACES: readonly PlaceKind[] = ['their_office', 'our_office', 'online', 'other']
+
+/** Which part of the card a problem belongs to. Anything else is said at the top. */
+const WHO_CODES = new Set(['contact_not_found', 'contact_unclear', 'guest_no_email'])
+const WHEN_CODES = new Set([
+  'day_missing',
+  'day_unreadable',
+  'time_missing',
+  'time_unreadable',
+  'in_past',
+])
+const CONNECT_CODES = new Set(['outlook_not_connected', 'outlook_reconnect'])
+
+function Problems({ problems }: { problems: readonly BookingDraftProblem[] }) {
+  if (problems.length === 0) return null
+  return (
+    <ul data-slot="booking-problems" className="flex flex-col gap-1">
+      {problems.map((problem) => (
+        <li key={problem.code} className="flex items-start gap-2 text-ui text-review-ink">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 break-words">{problem.words}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h3 id={id} className="text-ui font-semibold text-foreground">
+        {title}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+/** One person the invite can go to: a name, a job title and their email, or that none is known. */
+function GuestLines({ guest }: { guest: BookingGuest }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="font-semibold break-words text-foreground">{guest.name}</span>
+      <span className="text-caption break-words text-muted-foreground">
+        {guest.job_title?.trim() || NO_TITLE_ON_RECORD}
+        {' · '}
+        {guest.has_email && guest.email ? guest.email : NO_EMAIL}
+      </span>
+    </span>
+  )
+}
+
+/** When a clash is, in the person's own zone: "10:30 to 11:30 am". */
+function clashWhen(clash: Clash, zone: string): string {
+  const from = wallTime(clash.starts_at, zone)
+  const to = wallTime(clash.ends_at, zone)
+  if (!from || !to) return ''
+  // An end on a later day is said as the day's end; a clash is about one day's time.
+  return rangeWords(from.minutes, to.day === from.day ? to.minutes : 24 * 60)
+}
+
+export interface BookingCardProps {
+  /** The server's draft, or undefined while the first one is on its way. */
+  draft: BookingDraft | undefined
+  /** The next draft is on its way: the one shown is the last. */
+  checking: boolean
+  fields: BookingFields
+  onChange: (changes: Partial<BookingFields>) => void
+  /** My free times, to pick from. Left out: none are offered. */
+  freeTimes?: { data: FreeTimes | undefined; loading: boolean; failed: boolean }
+  /** A move: the people stay as they are, and HubSpot's switch isn't offered. */
+  moving?: boolean
+  /** Nothing can be changed: it is being sent, or it was. */
+  locked?: boolean
+}
+
+export function BookingCard({
+  draft,
+  checking,
+  fields,
+  onChange,
+  freeTimes,
+  moving = false,
+  locked = false,
+}: BookingCardProps) {
+  const dayId = useId()
+  const timeId = useId()
+  const lengthId = useId()
+  const placeId = useId()
+  const placeHelpId = useId()
+  const titleId = useId()
+  const titleHelpId = useId()
+  const whereId = useId()
+  const logId = useId()
+  const logHelpId = useId()
+  const [picking, setPicking] = useState(false)
+  // A company that isn't in HubSpot was picked: said once, under the search.
+  const [notLinked, setNotLinked] = useState<string | null>(null)
+
+  const zone = safeZone(draft?.time_zone)
+  const wall = draft?.starts_at ? wallTime(draft.starts_at, zone) : null
+  const day = isDay(fields.day) ? fields.day : (wall?.day ?? '')
+  const time = isClock(fields.time) ? fields.time : wall ? clockOf(wall.minutes) : ''
+  const minutes = fields.minutes ?? draft?.minutes ?? 60
+  const lengths = LENGTHS.includes(minutes) ? LENGTHS : [...LENGTHS, minutes].sort((a, b) => a - b)
+  const placeKind = fields.placeKind ?? draft?.place_kind ?? 'their_office'
+  const place = fields.place ?? draft?.place ?? ''
+  const title = fields.title ?? draft?.title ?? ''
+  const log = fields.logToHubspot ?? draft?.log_to_hubspot ?? true
+
+  const problems = draft?.problems ?? []
+  const whoProblems = problems.filter((problem) => WHO_CODES.has(problem.code))
+  const whenProblems = problems.filter((problem) => WHEN_CODES.has(problem.code))
+  const topProblems = problems.filter(
+    (problem) => !WHO_CODES.has(problem.code) && !WHEN_CODES.has(problem.code),
+  )
+  const mustConnect = problems.some((problem) => CONNECT_CODES.has(problem.code))
+
+  const companyName = draft?.company?.name ?? fields.companyName
+  const hasCompany = Boolean(draft?.company ?? fields.companyId)
+  const guest = draft?.contact ?? null
+  const choices = draft?.contact_choices ?? []
+  const ownClock = !draft?.starts_at || sameClock(zone, browserZone(), [draft.starts_at])
+  const slots = freeTimes?.data?.state === 'connected' ? freeTimes.data.slots : []
+
+  const setDay = (value: string): void => {
+    onChange({ startsAt: null, day: value || null, time: time || fields.time })
+  }
+  const setTime = (value: string): void => {
+    onChange({ startsAt: null, day: day || fields.day, time: value || null })
+  }
+
+  return (
+    <div data-slot="booking-card" className="flex flex-col gap-5 text-ui">
+      {topProblems.length > 0 ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-review bg-review-soft p-3">
+          <Problems problems={topProblems} />
+          {mustConnect ? (
+            <div>
+              <ConnectButton variant="outline" size="sm" />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <Part title={WHO}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-muted-foreground">{COMPANY}</span>
+          <span className="min-w-0 font-semibold break-words text-foreground">
+            {companyName ?? NO_COMPANY_YET}
+          </span>
+          {moving || locked ? null : (
+            <Popover open={picking} onOpenChange={setPicking}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={hasCompany ? CHANGE_COMPANY : undefined}
+                >
+                  {hasCompany ? CHANGE : PICK_COMPANY}
+                  <ChevronsUpDown aria-hidden="true" className="text-muted-foreground" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] gap-0 p-0">
+                <CompanySearch
+                  label={WHICH_COMPANY}
+                  onPick={(match) => {
+                    setPicking(false)
+                    const id = hubspotIdOf(match.key)
+                    if (id === null) {
+                      setNotLinked(match.name)
+                      return
+                    }
+                    setNotLinked(null)
+                    onChange({ companyId: id, companyName: match.name, contactId: null, who: null })
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
+        {notLinked ? (
+          <p role="status" className="text-review-ink">
+            {NOT_LINKED(notLinked)}
+          </p>
+        ) : null}
+        {guest ? (
+          <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2">
+            <GuestLines guest={guest} />
+            {moving || locked ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={CHANGE_PERSON}
+                onClick={() => {
+                  onChange({ contactId: null, who: null })
+                }}
+              >
+                {CHANGE}
+              </Button>
+            )}
+          </div>
+        ) : choices.length > 0 && !locked ? (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-caption text-muted-foreground">{PICK_PERSON}</p>
+            <ul aria-label={PICK_PERSON} className="flex flex-col rounded-lg border bg-card">
+              {choices.map((choice) => (
+                <li key={choice.id} className="border-b last:border-b-0">
+                  <button
+                    type="button"
+                    className="flex w-full items-center px-3 py-2 text-left transition-colors hover:bg-muted touch:min-h-11"
+                    onClick={() => {
+                      onChange({ contactId: choice.id, who: null })
+                    }}
+                  >
+                    <GuestLines guest={choice} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : draft && hasCompany && !moving ? (
+          <p className="text-muted-foreground">{NO_PEOPLE}</p>
+        ) : null}
+        <Problems problems={whoProblems} />
+        {draft && !guest && whoProblems.length === 0 ? (
+          <p data-slot="no-guest" className="text-muted-foreground">
+            {NO_GUEST}
+          </p>
+        ) : null}
+      </Part>
+
+      <Part title={WHEN}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={dayId}>{DAY}</Label>
+            <Input
+              id={dayId}
+              type="date"
+              value={day}
+              disabled={locked}
+              className={cn(TOUCH_TEXT, 'tabular-nums')}
+              onChange={(event) => {
+                setDay(event.target.value)
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={timeId}>{TIME}</Label>
+            <Input
+              id={timeId}
+              type="time"
+              step={300}
+              value={time}
+              disabled={locked}
+              className={cn(TOUCH_TEXT, 'tabular-nums')}
+              onChange={(event) => {
+                setTime(event.target.value)
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={lengthId}>{LENGTH}</Label>
+            <Select
+              value={String(minutes)}
+              disabled={locked}
+              onValueChange={(value) => {
+                onChange({ minutes: Number(value) })
+              }}
+            >
+              <SelectTrigger id={lengthId} className="w-full">
+                <SelectValue>{lengthWords(minutes)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {lengths.map((length) => (
+                  <SelectItem key={length} value={String(length)}>
+                    {lengthWords(length)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <p
+          role="status"
+          data-slot="booking-when"
+          className="flex min-h-5 flex-wrap items-center gap-x-2 text-foreground tabular-nums"
+        >
+          {draft?.when_label ? (
+            <>
+              <CalendarClock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <span className="font-semibold">{draft.when_label}</span>
+              <span className="text-muted-foreground">{lengthWords(draft.minutes)}</span>
+            </>
+          ) : null}
+          {checking ? <span className="text-muted-foreground">{CHECKING}</span> : null}
+        </p>
+        {ownClock || !draft?.starts_at ? null : (
+          <p className="text-caption text-muted-foreground">
+            {zoneNote(zoneWords(zone, draft.starts_at))}
+          </p>
+        )}
+        <Problems problems={whenProblems} />
+        {draft && draft.clashes.length > 0 ? (
+          <div
+            data-slot="booking-clash"
+            className="flex flex-col gap-1 rounded-lg border border-review bg-review-soft p-3 text-review-ink"
+          >
+            <p className="flex items-start gap-2">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <span className="font-semibold">{CLASH_TITLE}</span> {CLASH_NOTE}
+              </span>
+            </p>
+            <ul className="flex flex-col gap-0.5 pl-6">
+              {draft.clashes.map((clash) => (
+                <li key={`${clash.starts_at}|${clash.title}`} className="break-words">
+                  {clash.title}, {clashWhen(clash, zone)}
+                  {clash.travel ? ` (${TRAVEL_ONLY})` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {draft?.outside_hours ? (
+          <p className="text-muted-foreground">{OUTSIDE_HOURS_NOTE}</p>
+        ) : null}
+        {freeTimes && !locked ? (
+          <div data-slot="booking-free-times" className="flex flex-col gap-1.5">
+            <p className="text-caption text-muted-foreground">{PICK_A_FREE_TIME}</p>
+            {freeTimes.loading ? (
+              <p role="status" className="text-muted-foreground">
+                {LOADING_FREE_TIMES}
+              </p>
+            ) : freeTimes.failed ? (
+              <p role="status" className="text-muted-foreground">
+                {FREE_TIMES_FAILED}
+              </p>
+            ) : slots.length === 0 ? (
+              <p className="text-muted-foreground">{freeTimes.data?.error ?? NO_FREE_TIMES}</p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {slots.map((slot) => (
+                  <li key={slot.starts_at}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-pressed={
+                        draft?.starts_at !== null &&
+                        draft?.starts_at !== undefined &&
+                        Date.parse(draft.starts_at) === Date.parse(slot.starts_at)
+                      }
+                      className="tabular-nums aria-pressed:border-primary aria-pressed:bg-selected touch:h-11"
+                      onClick={() => {
+                        onChange({ startsAt: slot.starts_at, day: null, time: null })
+                      }}
+                    >
+                      {slot.label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </Part>
+
+      <section aria-labelledby={whereId} className="flex flex-col gap-2">
+        <h3 id={whereId} className="text-ui font-semibold text-foreground">
+          {WHERE}
+        </h3>
+        <Segmented
+          aria-labelledby={whereId}
+          options={PLACES.map((kind) => ({
+            value: kind,
+            label: PLACE_WORDS[kind],
+            disabled: locked,
+          }))}
+          value={placeKind}
+          onChange={(kind) => {
+            // Another kind of place starts from its own words: an office's address isn't a link.
+            onChange({ placeKind: kind, place: null })
+          }}
+        />
+        {placeKind === 'their_office' || placeKind === 'other' ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={placeId}>{placeKind === 'other' ? OTHER_PLACE : ADDRESS}</Label>
+            <Input
+              id={placeId}
+              value={place}
+              maxLength={500}
+              autoComplete="off"
+              disabled={locked}
+              aria-describedby={placeKind === 'their_office' ? placeHelpId : undefined}
+              className={TOUCH_TEXT}
+              onChange={(event) => {
+                onChange({ place: event.target.value })
+              }}
+            />
+            {placeKind === 'their_office' ? (
+              <p id={placeHelpId} className="text-caption text-muted-foreground">
+                {ADDRESS_HELP}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={titleId}>{TITLE}</Label>
+        <Input
+          id={titleId}
+          value={title}
+          maxLength={300}
+          autoComplete="off"
+          disabled={locked}
+          aria-describedby={titleHelpId}
+          className={TOUCH_TEXT}
+          onChange={(event) => {
+            onChange({ title: event.target.value })
+          }}
+        />
+        <p id={titleHelpId} className="text-caption text-muted-foreground">
+          {TITLE_HELP}
+        </p>
+      </div>
+
+      {draft?.invite_text ? (
+        <Part title={INVITE}>
+          <p
+            data-slot="booking-invite"
+            className="rounded-lg border bg-muted/40 px-3 py-2 break-words whitespace-pre-line text-foreground"
+          >
+            {draft.invite_text}
+          </p>
+          <p className="text-caption text-muted-foreground">{INVITE_NOTE}</p>
+        </Part>
+      ) : null}
+
+      {moving ? null : (
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <Label htmlFor={logId}>{ALSO_LOG}</Label>
+            <p id={logHelpId} className="text-caption text-muted-foreground">
+              {ALSO_LOG_HELP}
+            </p>
+          </div>
+          <Switch
+            id={logId}
+            checked={log}
+            disabled={locked}
+            aria-describedby={logHelpId}
+            onCheckedChange={(checked) => {
+              onChange({ logToHubspot: checked })
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

@@ -80,6 +80,8 @@ function pageLinkOf(event: MouseEvent): HTMLAnchorElement | null {
  *   another page (a link, or `useLeaveSheet()`), it goes to the page itself, where "Skip to the
  *   page" puts it (`MAIN_ID`), so Tab starts from the new page's top, not from the button that
  *   opened the sheet, like the Menu at the foot of a phone page.
+ * - **A toast stays usable over it** (PLAN-V35 T6-4): a press on a toast's Undo or link does what
+ *   it says and leaves the sheet open (a toast takes presses over any sheet, `index.css`).
  * - **Motion:** it rises 40px and fades in over 250ms, and goes in 150ms, as every sheet does. With
  *   reduced motion it is simply there, with no slide (`data-still`).
  * - **Its size:** the phone's width, at most 85% of its height (the rest scrolls inside), with 10px
@@ -168,6 +170,13 @@ export function BottomSheet({
           }
           const target = before && canTakeFocus(before) ? before : (returnFocus?.() ?? null)
           target?.focus()
+        }}
+        // A press on a toast (its Undo, its link) is not a tap outside: the sheet stays.
+        onInteractOutside={(event) => {
+          const target = event.detail.originalEvent.target
+          if (target instanceof Element && target.closest('[data-sonner-toaster]') !== null) {
+            event.preventDefault()
+          }
         }}
         onClickCapture={onClickCapture}
       >

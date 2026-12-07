@@ -25,7 +25,7 @@ import { isTyping } from '@/lib/is-typing'
 import { useAfterActive } from '@/lib/use-after'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
-import { AllDayBox, EventBox, MarkLine } from './event-box'
+import { AllDayBox, BookedActions, EventBox, MarkLine } from './event-box'
 import { pieceWords } from './event-words'
 import { dayLists, eventCount, layoutWeek, type PlacedPiece, type WeekLayout } from './layout'
 import { MARKS, marksOf, type MarkId } from './marks'
@@ -321,6 +321,8 @@ function ListRow({ when, event }: { when: string; event: CalendarEvent }) {
           <span className="text-caption break-words text-muted-foreground">{event.place}</span>
         ) : null}
         <MarkLine event={event} />
+        {/* The list has no small card, so a booked meeting's buttons sit in its row. */}
+        <BookedActions event={event} className="pt-1" />
       </span>
     </li>
   )

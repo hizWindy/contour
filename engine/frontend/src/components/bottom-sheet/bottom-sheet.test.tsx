@@ -1,6 +1,7 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { StrictMode, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAIN_ID } from '@/shell/in-frame'
 import { renderWithProviders } from '@/test/render'
@@ -230,6 +231,28 @@ describe('a sheet from the bottom: what closes it', () => {
     })
     expect(history.back).toHaveBeenCalledTimes(1)
     expect(where()).toHaveTextContent('/')
+  })
+
+  it('stays open when a toast is pressed, and the toast does what it says', async () => {
+    // PLAN-V35 T6-4: a toast's Undo is not a tap outside. (That a toast takes presses over a
+    // sheet at all is CSS, checked in a real browser: scripts/calendar-booking.js.)
+    const { user } = renderWithProviders(<Page />)
+    await openSheet(user)
+    const undo = vi.fn()
+    act(() => {
+      toast('Removed.', { action: { label: 'Undo', onClick: undo } })
+    })
+    const button = await screen.findByRole('button', { name: 'Undo', hidden: true })
+    expect(button.closest('[data-sonner-toaster]')).not.toBeNull()
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+    expect(undo).toHaveBeenCalledTimes(1)
+    // Long enough for a close to have shown.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(sheet()).toBeInTheDocument()
+    toast.dismiss()
   })
 
   it('closes with its own close button, and when the page closes it', async () => {
