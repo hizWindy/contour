@@ -25,7 +25,11 @@
  * then that number has no target line and no status. Its two switches (PLAN-V31 choice 30) show or
  * hide Sales' value at risk and BD's days to first meeting, each TBC with Levi too.
  * Finance (PLAN-V35 T2-5) holds the claim limit in A$ (a claim over it is flagged "Over the
- * limit") and the Claims report's goal for days to repay, each TBC in the side-by-side week.
+ * limit") and the Claims report's goal for days to repay, each TBC in the side-by-side week. It
+ * also holds Card coding's four (PLAN-V35 T3-5): the export's layout (Xero or MYOB), the working
+ * day a month is due on, and the AI suggestions' switch beside their limit for one day, so
+ * whoever sets Card coding up finds them in one place (TBC at Al-khair's look: the switch could
+ * sit with AI helpers instead). The task's own model and effort are a row of AI tasks.
  *
  * Calendar (PLAN-V35 T6-2, choices 41 and 42) holds what the free times and the booking card
  * start from: when the working day starts and ends (24-hour times like 08:30, in each person's own
@@ -96,6 +100,8 @@ const AI_TASK_KEYS: readonly string[] = [
     // PLAN-V35 Part 5: the weekly report's draft and the morning's first calls.
     'weekly_report',
     'first_calls',
+    // PLAN-V35 T3-3: Finance's code suggestions for a card statement.
+    'card_coding',
   ].flatMap((task) => [
     `model_${task}`,
     `effort_${task}`,
@@ -243,6 +249,11 @@ const GROUP_OF: Record<string, GroupId> = {
   // Finance (PLAN-V35 T2-5): the claim limit a claim is flagged over, and Claims' days-to-repay goal.
   claim_limit_aud: 'finance',
   claims_days_to_repay_target: 'finance',
+  // Card coding (PLAN-V35 T3-5): the export, the due day, and the AI suggestions with their limit.
+  card_export_format: 'finance',
+  card_export_working_day: 'finance',
+  ai_card_coding_enabled: 'finance',
+  ai_card_coding_cap_usd: 'finance',
 }
 
 /**
@@ -262,6 +273,8 @@ const CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> =
     standard: 'Standard: the four searches a run uses',
     deep: 'Deep: a short loop of questions (a test)',
   },
+  // PLAN-V35 T3-5: the layout Card coding's export offers first.
+  card_export_format: { xero: 'Xero', myob: 'MYOB' },
 }
 
 export function choiceWords(key: string, choice: string): string {

@@ -1,7 +1,7 @@
 /**
- * The Finance card on Home (PLAN-V35 T2-4): my newest claims with the step each is at, and for an
- * approver, how many claims wait for one. It shows to everyone who sees Finance, which is anyone
- * signed in.
+ * The Finance card on Home (PLAN-V35 T2-4, T3-5): my newest claims with the step each is at, for
+ * an approver how many claims wait for one, and for someone who codes the card what the oldest
+ * open month still needs. It shows to everyone who sees Finance, which is anyone signed in.
  *
  * The frame is in the first visit; the lines and the requests they make load late
  * (`home-lines.tsx`), and keep their room while they come, so no other card moves.

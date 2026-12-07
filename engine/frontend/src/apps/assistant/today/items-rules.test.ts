@@ -4,10 +4,12 @@
  * link's guard, Not now, the phone Home's count and line, and each item's words. Made-up names
  * only: the project "sample", Sample Logistics Pty Ltd, Vitera Pty Ltd, Northwind Pty Ltd.
  */
+import { CreditCard } from 'lucide-react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Today } from '@/api/types'
+import { readCard } from '@/apps/finance/card/address'
 import { THREE_PICKS } from '@/apps/research/test-accounts'
-import { lineOf, needsYouLines, thingsLine } from '../needs-you-lines'
+import { ITEM_ICON, itemIcon, lineOf, needsYouLines, thingsLine } from '../needs-you-lines'
 import { itemDue, nextUpSays } from './context'
 import { item, meeting, step, task, TEST_DAY, TEST_NOW, today, waitingItem } from './fixtures'
 import { putOffToday } from './not-now-today'
@@ -403,6 +405,27 @@ describe("an item's words", () => {
     expect(many.count).toBe(4)
   })
 
+  it("doesn't say a number twice when the project's title already has it", () => {
+    // Finance's titles carry their own number, and send the count too (PLAN-V35 T2-5, T3-5).
+    const [claims, card, other] = itemsAsNextUp([
+      waitingItem({ id: 'claims', title: '4 claims to approve', count: 4 }),
+      waitingItem({
+        id: 'card',
+        kind: 'card_statement',
+        title: 'Card statement: 1,037 lines to code, due Tue',
+        count: 1037,
+      }),
+      // Another number in the title isn't the count: "14" isn't "4".
+      waitingItem({ id: 'other', title: 'Jobs due by 14 Dec', count: 4 }),
+    ])
+    if (!claims || !card || !other) throw new Error('no item')
+    expect(nextUpSays(claims, TEST_DAY, TEST_NOW).title).toBe('4 claims to approve')
+    expect(nextUpSays(card, TEST_DAY, TEST_NOW).title).toBe(
+      'Card statement: 1,037 lines to code, due Tue',
+    )
+    expect(nextUpSays(other, TEST_DAY, TEST_NOW).title).toBe('4 Jobs due by 14 Dec')
+  })
+
   it("is a row of Home's Needs you today, to its own page", () => {
     const day = today({
       parts: [],
@@ -419,6 +442,34 @@ describe("an item's words", () => {
         { text: 'Overdue, due today, 8:30 am', late: true },
       ],
     })
+  })
+
+  it("opens Card coding on the month and the step the card statement's item names", () => {
+    // PLAN-V35 T3-5: the link is the server's own, and the page reads the same filter from it.
+    const link = '/finance/card?month=2026-11&status=to_code'
+    const card = waitingItem({
+      id: 'finance:card_statement:2026-11',
+      app: 'finance',
+      kind: 'card_statement',
+      title: 'Card statement: 12 lines to code, due Tue',
+      line: '3 coded and ready to export',
+      link,
+      count: 12,
+      button: 'Code',
+    })
+    const [row] = itemsAsNextUp([card])
+    if (!row) throw new Error('no item')
+    expect(lineOf(row.row, TEST_DAY, false, TEST_NOW)).toMatchObject({
+      to: link,
+      title: 'Card statement: 12 lines to code, due Tue',
+    })
+    expect(readCard(new URLSearchParams(link.split('?')[1]))).toMatchObject({
+      month: '2026-11',
+      statuses: ['to_code'],
+    })
+    // Its own icon, not the plain bell.
+    expect(itemIcon(card)).toBe(CreditCard)
+    expect(itemIcon(waitingItem())).toBe(ITEM_ICON)
   })
 
   it('stays on Today when its link is not a page of this app', () => {

@@ -94,7 +94,7 @@ describe('the first visit', () => {
     ])
   })
 
-  it("has Finance's menu entry and card frame, and none of its pages or hooks (PLAN-V35 T2-3)", () => {
+  it("has Finance's menu entry and card frame, and none of its pages or hooks (PLAN-V35 T2-3, T3-4)", () => {
     const files = [...graph.keys()].map(slashes)
     expect(files).toContain('apps/finance/module.tsx')
     expect(files).toContain('apps/finance/names.ts')
@@ -109,6 +109,12 @@ describe('the first visit', () => {
       'apps/finance/prefetch.ts',
       'apps/finance/address.ts',
       'apps/finance/words.ts',
+      // Card coding (T3-4): its page, its hooks, its words and its report all load late.
+      'api/hooks/finance-card.ts',
+      'apps/finance/card/index.tsx',
+      'apps/finance/card/address.ts',
+      'apps/finance/card/words.ts',
+      'apps/dashboards/card-coding-view.tsx',
     ]) {
       expect(files, late).not.toContain(late)
     }

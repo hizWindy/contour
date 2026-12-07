@@ -1,13 +1,15 @@
 /**
- * Finance as a module (PLAN-V35 T2-3 and T2-4): last in the menu, My claims open to anyone signed
- * in, Claims to approve behind its tick, its addresses, its Home card, the "New claim" quick
- * action, its Ctrl+K entry, its status line and its prefetches. Made-up names only.
+ * Finance as a module (PLAN-V35 T2-3, T2-4, T3-4 and T3-5): last in the menu, My claims open to
+ * anyone signed in, Claims to approve and Card coding each behind its tick, its addresses, its
+ * Home card (with the card's month for someone who codes it), the "New claim" quick action, its
+ * Ctrl+K entries, its status line and its prefetches. Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { Suspense } from 'react'
 import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
+import type { CardMonth } from '@/api/hooks/finance-card'
 import { queryKeys } from '@/api/query'
 import { Command, CommandList } from '@/components/ui/command'
 import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
@@ -32,7 +34,7 @@ import { FinanceHomeCard } from './home-card'
 import { NewClaimAction } from './home-action'
 import { FinanceCommands } from './links'
 import { FINANCE_MODULE } from './module'
-import { prefetchApprove, prefetchFinanceHome, prefetchMyClaims } from './prefetch'
+import { prefetchApprove, prefetchCard, prefetchFinanceHome, prefetchMyClaims } from './prefetch'
 import FinanceSummary from './summary'
 
 const LAZY = 5000
@@ -41,8 +43,30 @@ const TO_APPROVE = '/api/v1/finance/approver/claims'
 const FORM_PATH = '/api/v1/finance/claims/form'
 
 const STAFF = signedIn('staff')
+const CODER = signedIn('staff', ['finance.card_coding'], PAT)
+const CARD_MONTHS = '/api/v1/finance/card/months'
+const CARD_FORM = '/api/v1/finance/card/form'
+const CARD_LINES = '/api/v1/finance/card/lines'
 const APPROVER = signedIn('admin', ['finance.approve'], PAT)
 const OFF: SignIn = { state: 'off' }
+
+/** A card statement month as the server lists it, with these lines to code and coded. */
+function cardMonth(month: string, toCode: number, coded: number): CardMonth {
+  const names: Record<string, string> = { '09': 'September', '10': 'October', '11': 'November' }
+  return {
+    month: `${month}-01`,
+    month_label: `${names[month.slice(5)] ?? ''} ${month.slice(0, 4)}`,
+    opens_on: `${month}-01`,
+    due_on: '2026-12-07',
+    overdue: false,
+    done: toCode === 0 && coded === 0,
+    statements: 1,
+    lines: toCode + coded + 2,
+    counts: { to_code: toCode, coded, exported: 2 },
+    missing_receipts: 0,
+    total: '100.00',
+  }
+}
 
 function asked(calls: Call[], path: string): string[] {
   return calls.filter((call) => call.path === path).map((call) => call.search)
@@ -78,6 +102,7 @@ describe('Finance in the website', () => {
     ).toEqual([
       ['/finance/claims', 'My claims', true, undefined],
       ['/finance/approve', 'Claims to approve', false, ['finance.approve']],
+      ['/finance/card', 'Card coding', false, ['finance.card_coding']],
     ])
   })
 
@@ -93,13 +118,19 @@ describe('Finance in the website', () => {
       'My claims',
       'Claims to approve',
     ])
-    expect(pagesFor(APPROVER)).toEqual(['My claims', 'Claims to approve'])
+    // An Admin has every tick.
+    expect(pagesFor(APPROVER)).toEqual(['My claims', 'Claims to approve', 'Card coding'])
+    expect(pagesFor(CODER)).toEqual(['My claims', 'Card coding'])
+    expect(pagesFor(signedIn('viewer', ['finance.card_coding']))).toEqual([
+      'My claims',
+      'Card coding',
+    ])
     // A backend that doesn't run Finance names no open page: a person with no tick sees none.
     expect(pagesFor(signedIn('staff', [], PAT, []))).toEqual([])
   })
 
   it('has an address for each page, and its own address opens My claims', () => {
-    for (const path of ['/finance', '/finance/claims', '/finance/approve']) {
+    for (const path of ['/finance', '/finance/claims', '/finance/approve', '/finance/card']) {
       const matched = matchRoutes(routes, path)
       expect(matched?.at(-1)?.pathname.replace(/\/$/, '')).toBe(path)
     }
@@ -131,6 +162,14 @@ describe('Finance in the website', () => {
 
       await router.navigate('/finance/approve')
       expect(await screen.findByText('Not open to you', {}, { timeout: LAZY })).toBeInTheDocument()
+      // Card coding is kept from them the same way, and isn't in the menu.
+      expect(within(menu).queryByRole('link', { name: 'Card coding' })).toBeNull()
+      await router.navigate('/finance/card')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/finance/card')
+      })
+      expect(await screen.findByText('Not open to you', {}, { timeout: LAZY })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Card coding', level: 1 })).toBeNull()
     },
     LAZY * 3,
   )
@@ -194,6 +233,49 @@ describe("Finance's card on Home", () => {
     expect(document.querySelector('[data-slot="home-claims-to-approve"]')).toBeNull()
   })
 
+  it('tells someone who codes the card what the oldest open month still needs', async () => {
+    const { calls } = openCard(CODER, {
+      [MINE]: myPage([]),
+      [CARD_MONTHS]: {
+        items: [cardMonth('2026-11', 6, 4), cardMonth('2026-10', 0, 3), cardMonth('2026-09', 0, 0)],
+      },
+    })
+
+    const card = within(await screen.findByRole('region', { name: 'Finance' }))
+    // October is the oldest month that isn't closed: every line is coded, so it waits for its export.
+    const line = await card.findByRole('link', { name: 'October 2026: 3 card lines to export' })
+    expect(line).toHaveAttribute('href', '/finance/card?month=2026-10&status=coded')
+    expect(asked(calls, CARD_MONTHS)).toHaveLength(1)
+    // No Approve claims tick: that list is never asked for.
+    expect(asked(calls, TO_APPROVE)).toEqual([])
+  })
+
+  it('says how many card lines are left to code, and nothing once every month is closed', async () => {
+    const first = openCard(CODER, {
+      [MINE]: myPage([]),
+      [CARD_MONTHS]: { items: [cardMonth('2026-11', 1, 4)] },
+    })
+    const card = within(await screen.findByRole('region', { name: 'Finance' }))
+    expect(
+      await card.findByRole('link', { name: 'November 2026: 1 card line to code' }),
+    ).toHaveAttribute('href', '/finance/card?month=2026-11&status=to_code')
+    first.unmount()
+
+    openCard(CODER, { [MINE]: myPage([]), [CARD_MONTHS]: { items: [cardMonth('2026-11', 0, 0)] } })
+    const closed = within(await screen.findByRole('region', { name: 'Finance' }))
+    await closed.findByText('No claims yet.')
+    expect(document.querySelector('[data-slot="home-card-lines"]')).toBeNull()
+  })
+
+  it('asks for no card month without the Card coding tick', async () => {
+    const { calls } = openCard(STAFF, { [MINE]: myPage([claim()]) })
+
+    const card = within(await screen.findByRole('region', { name: 'Finance' }))
+    await card.findByRole('link', { name: /Taxi to the Northwind site/ })
+    expect(asked(calls, CARD_MONTHS)).toEqual([])
+    expect(document.querySelector('[data-slot="home-card-lines"]')).toBeNull()
+  })
+
   it('says claims need an account where sign-in is off, and asks nothing', async () => {
     const { calls } = openCard(OFF, { [MINE]: myPage([claim()]) })
 
@@ -241,6 +323,35 @@ describe('Finance around the app', () => {
 
     menu(OFF)
     expect(screen.queryByRole('option', { name: 'New claim' })).not.toBeInTheDocument()
+  })
+
+  it('adds "Load a card statement" to Ctrl+K for someone who codes the card, never a Viewer', async () => {
+    const go = vi.fn()
+    const menu = (signIn: SignIn) =>
+      renderWithProviders(
+        <Command>
+          <CommandList>
+            <FinanceCommands go={go} run={vi.fn()} />
+          </CommandList>
+        </Command>,
+        { queryClient: withSignIn(signIn) },
+      )
+
+    const first = menu(CODER)
+    await first.user.click(screen.getByRole('option', { name: 'Load a card statement' }))
+    expect(go).toHaveBeenCalledWith('/finance/card?load=statement')
+    // "New claim" is still there for them.
+    expect(screen.getByRole('option', { name: 'New claim' })).toBeInTheDocument()
+    first.unmount()
+
+    const staff = menu(STAFF)
+    expect(screen.queryByRole('option', { name: 'Load a card statement' })).toBeNull()
+    staff.unmount()
+
+    // A Viewer with the tick reads the page, and can load nothing.
+    menu(signedIn('viewer', ['finance.card_coding']))
+    expect(screen.queryByRole('option', { name: 'Load a card statement' })).toBeNull()
+    expect(screen.getByRole('option', { name: 'New claim' })).toBeInTheDocument()
   })
 
   it('says on the phone Home what waits for me, and for an approver what waits to approve', async () => {
@@ -305,9 +416,59 @@ describe('Finance around the app', () => {
     expect(new URLSearchParams(asked(calls, TO_APPROVE)[0]).get('age')).toBe('8+')
 
     prefetchFinanceHome(withSignIn(APPROVER))
+    // An Admin has every tick: my claims, the claims that wait, and the card's months.
     await waitFor(() => {
-      expect(calls).toHaveLength(5)
+      expect(calls).toHaveLength(6)
     })
     expect(asked(calls, TO_APPROVE).at(-1)).toBe('?status=sent&limit=1&offset=0')
+    expect(asked(calls, CARD_MONTHS)).toHaveLength(1)
+  })
+
+  it('reads Card coding ahead only with its tick, with the same requests as the page', async () => {
+    const calls = mockApi({
+      [CARD_FORM]: {},
+      [CARD_MONTHS]: { items: [] },
+      [CARD_LINES]: { items: [] },
+      [MINE]: myPage([]),
+    })
+    const args = (signIn: SignIn, search: string) => ({
+      client: withSignIn(signIn),
+      params: {},
+      search: new URLSearchParams(search),
+    })
+
+    prefetchCard(args(OFF, 'month=2026-11'))
+    prefetchCard(args(STAFF, 'month=2026-11'))
+    await Promise.resolve()
+    expect(calls).toHaveLength(0)
+
+    // With no month in the address the page shows the newest one, known once the months are in.
+    prefetchCard(args(CODER, ''))
+    await waitFor(() => {
+      expect(calls).toHaveLength(2)
+    })
+    expect(asked(calls, CARD_LINES)).toEqual([])
+
+    prefetchCard(args(CODER, 'month=2026-11&status=to_code&receipt=missing'))
+    await waitFor(() => {
+      expect(asked(calls, CARD_LINES)).toHaveLength(1)
+    })
+    const query = new URLSearchParams(asked(calls, CARD_LINES)[0])
+    expect(query.get('month')).toBe('2026-11')
+    expect(query.getAll('status')).toEqual(['to_code'])
+    expect(query.get('receipt')).toBe('missing')
+    expect(query.get('limit')).toBe('50')
+
+    // Home's card asks for the months, for the tick only.
+    const before = asked(calls, CARD_MONTHS).length
+    prefetchFinanceHome(withSignIn(STAFF))
+    await waitFor(() => {
+      expect(asked(calls, MINE)).toHaveLength(1)
+    })
+    expect(asked(calls, CARD_MONTHS)).toHaveLength(before)
+    prefetchFinanceHome(withSignIn(CODER))
+    await waitFor(() => {
+      expect(asked(calls, CARD_MONTHS)).toHaveLength(before + 1)
+    })
   })
 })
