@@ -38,6 +38,8 @@ from core.today_items import TodayItemOut
 # unclear (PLAN-V23 choice 4): the words are too unclear to make a command. The bar stops before
 # the card, with the words in `read_back`. research (PLAN-V27 T4-1): "Research Northwind".
 # open_deal (PLAN-V29 T5-6): "What's next on the Northwind deal?" opens the deal.
+# book_meeting, move_meeting and cancel_meeting (PLAN-V35 T6-4): "Meeting with Jo at Northwind,
+# Tuesday 10" fills the booking card. Calendar's own routes book, move and cancel.
 AssistantAction = Literal[
     "pre_read",
     "log_call",
@@ -47,6 +49,9 @@ AssistantAction = Literal[
     "research",
     "open_deal",
     "ask_numbers",
+    "book_meeting",
+    "move_meeting",
+    "cancel_meeting",
     "change",
     "send",
     "cancel",
@@ -62,7 +67,11 @@ CommandSource = Literal["mic", "typed"]
 # Change and Undo. likely: the card suggests the first choice, with its reason; Enter, "yes" or a
 # tap takes it. unsure: up to 3 choices, plus Search.
 Level = Literal["sure", "likely", "unsure"]
-CardAction = Literal["pre_read", "log_call", "task", "email"]
+# The three meeting cards (PLAN-V35 T6-4) are review cards too: "send it" and "make it 3 pm" work
+# on them as on the others.
+CardAction = Literal[
+    "pre_read", "log_call", "task", "email", "book_meeting", "move_meeting", "cancel_meeting"
+]
 
 COMMAND_MAX_CHARS = 2_000  # the longest command (choice 18): longer is 422 command_too_long
 RESEARCH_NAME_MAX_CHARS = 120  # a research's name at the edge; the run allows 80 once cleaned
@@ -381,9 +390,19 @@ class AssistantOpen(Out):
 
 
 class AssistantChange(Out):
+    # Added in PLAN-V35: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("time"))
+
     box: str = Field(description="One of the card's boxes, spelled as the card sent it")
     value: str = Field(description="The new value, as said")
     day: date | None = Field(description="The value as a day, when it reads as one")
+    time: str | None = Field(
+        None,
+        description="The value as a time of day, HH:MM on the 24-hour clock, when a time was "
+        "said, like 'make it 3 pm' on a meeting's card (PLAN-V35 T6-4). None: no time said",
+        examples=["15:00"],
+        json_schema_extra=no_default_in_types,
+    )
 
 
 # --- Research (PLAN-V27 Part 4, choices 17 to 20) ------------------------------------------------
@@ -594,6 +613,111 @@ class AssistantDeal(Out):
     )
 
 
+# Whether this person can book now (PLAN-V35 T6-4). connected: yes. not_connected: they haven't
+# connected their Outlook calendar. reconnect: Microsoft refused the saved sign-in. off: Calendar
+# isn't set up, or isn't part of this server. no_access: no "Book meetings in Outlook" tick.
+# failed: Calendar couldn't be read just now.
+AssistantBookingState = Literal[
+    "connected", "not_connected", "reconnect", "off", "no_access", "failed"
+]
+AssistantPlace = Literal["their_office", "our_office", "online", "other"]
+
+
+class AssistantBookingHit(Out):
+    """One of my own upcoming meetings booked here, as a move or a cancel may mean it. By its
+    title, its time, its place and names: never the guest's email."""
+
+    id: uuid.UUID = Field(description="The booking: `booking_id` for Calendar's draft and routes")
+    title: str
+    starts_at: datetime = Field(description="UTC")
+    ends_at: datetime = Field(description="UTC")
+    time_zone: str = Field(
+        description="The zone it was booked in", examples=["Australia/Melbourne"]
+    )
+    when_label: str = Field(
+        description="The start in that zone, ready to show", examples=["Tue 8 Dec, 10:00 am"]
+    )
+    place_kind: AssistantPlace
+    place: str | None = Field(description="The address, or a few words")
+    company_id: str | None = Field(description="Its company in HubSpot")
+    company_name: str | None
+    contact_id: str | None = Field(description="Its guest in HubSpot")
+    contact_name: str | None
+
+
+class AssistantBooking(Out):
+    """What a command to book, move or cancel a meeting found (PLAN-V35 T6-4), named as
+    Calendar's draft (`POST /calendar/bookings/draft`) takes it. Nothing is booked, moved or
+    cancelled here: the review card is the confirm, and it calls Calendar's own routes.
+
+    The day and the time are read by code in my own time zone (from my Outlook calendar, else
+    Melbourne's). Code never picks a day or a time that wasn't said: a part that is missing or
+    can't be read is null, and the command's `unsure` says what to pick."""
+
+    state: AssistantBookingState = Field(
+        description="connected: go on to the draft. Anything else: nothing can be booked now, "
+        "the command's `read_back` says why in plain words, and every other part here is empty"
+    )
+    company_id: str | None = Field(
+        description="The company's HubSpot id, once one company is found (the command's "
+        "`company`). None: not found yet, or a lead that isn't in HubSpot",
+        examples=["201"],
+    )
+    contact_id: str | None = Field(
+        description="The guest's HubSpot contact id, once one person is found (the command's "
+        "`person`). Their email is read by Calendar's draft, never here",
+        examples=["301"],
+    )
+    who: str | None = Field(
+        description="The person's name as heard, while there is no `contact_id`: the draft "
+        "looks them up among the company's people",
+        examples=["Jo"],
+    )
+    day: date | None = Field(
+        description="The day that was said. For a move, the new day. For a cancel, the day "
+        "of the meeting meant. None: no day was said, or code couldn't read it"
+    )
+    day_words: str = Field(description="The rep's own words for the day, like Tuesday")
+    time: str | None = Field(
+        description="The time of day that was said, HH:MM on the 24-hour clock in `time_zone`. "
+        "For a move, the new time. None: no clock time was said ('morning' isn't one). Code "
+        "never picks one",
+        examples=["14:00"],
+    )
+    time_words: str = Field(description="The rep's own words for the time, like at 2 or morning")
+    starts_at: datetime | None = Field(
+        description="The start in UTC, once both the day and the time are known. For a move "
+        "with only one of them said it is null: the draft keeps the booking's own other half"
+    )
+    time_zone: str = Field(
+        description="The time zone the day and the time are in: my own, from my Outlook "
+        "calendar, else Melbourne's",
+        examples=["Australia/Perth"],
+    )
+    minutes: int | None = Field(
+        description="The length in minutes, when one was said (15 minutes to 8 hours). None: "
+        "the draft uses the Calendar setting, or a moved booking's own length"
+    )
+    place_kind: AssistantPlace | None = Field(
+        description="Where, when it was said. None: the draft uses their office, or a moved "
+        "booking's own place"
+    )
+    place: str | None = Field(
+        description="For `other`: the address or the place as said. None otherwise: the draft "
+        "reads their office's address from our copy of HubSpot"
+    )
+    found: AssistantBookingHit | None = Field(
+        description="For a move or a cancel: the one booking of mine the words mean. None "
+        "when several fit or none does: code never picks between two. Always None for "
+        "book_meeting"
+    )
+    choices: list[AssistantBookingHit] = Field(
+        description="For a move or a cancel with no `found`: my upcoming bookings to pick "
+        "from, the soonest first, at most 5. With a company found, its own; when it has none "
+        "(or no company was found), my other ones"
+    )
+
+
 class AssistantCommand(Out):
     """What a command would do. Nothing is written or sent: the review card does that."""
 
@@ -601,7 +725,14 @@ class AssistantCommand(Out):
     # them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "call_type", "outcome", "quick", "follow_up_day", "research", "deal", "numbers"
+            "call_type",
+            "outcome",
+            "quick",
+            "follow_up_day",
+            "research",
+            "deal",
+            "numbers",
+            "booking",
         )
     )
 
@@ -612,9 +743,10 @@ class AssistantCommand(Out):
         "bar's text line"
     )
     company: AssistantCompany | None = Field(
-        description="For a pre-read, a call, a task, a company page, or an email that names one"
+        description="For a pre-read, a call, a task, a meeting to book, move or cancel, a "
+        "company page, or an email that names one"
     )
-    person: AssistantPerson | None = Field(description="For a call")
+    person: AssistantPerson | None = Field(description="For a call, and a meeting's guest")
     meeting: AssistantMeeting | None = Field(description="For a pre-read")
     note_text: str | None = Field(
         description="For a call: the note, word for word as said, without the command words at "
@@ -669,6 +801,13 @@ class AssistantCommand(Out):
         None,
         description="For ask_numbers (PLAN-V35 T5-5): Reporting's answer, as its own route "
         "gives it. Its `text` is the read-back too. None for other actions",
+        json_schema_extra=no_default_in_types,
+    )
+    booking: AssistantBooking | None = Field(
+        None,
+        description="For book_meeting, move_meeting and cancel_meeting (PLAN-V35 T6-4): what "
+        "Calendar's draft needs, and for a move or a cancel which booking. The company is in "
+        "`company` and the guest in `person`. None for other actions",
         json_schema_extra=no_default_in_types,
     )
 

@@ -5,7 +5,8 @@
 - someone without the Sales pipeline tick gets no Sales number this way either;
 - a question off the list, and the helper switched off, come back in plain words on the same
   card, never as an error;
-- the prompt lists the action, and its version was raised once.
+- the prompt lists the action (its version, `assistant-7`, has since been raised by the next
+  action: `test_assistant_bookings.py` pins the one in use).
 
 Every name is made up, and both Claudes are fakes: no request leaves the test.
 """
@@ -39,11 +40,11 @@ WITH_BD = (*COMPANIES, "dashboards.bd")
 QUESTION = "How many calls have we made?"
 
 
-def test_the_prompt_knows_the_action_and_its_version_was_raised_once() -> None:
-    assert PROMPT_VERSION == "assistant-7"
+def test_the_prompt_knows_the_action_and_the_form_stays_small() -> None:
+    assert int(PROMPT_VERSION.removeprefix("assistant-")) >= 7  # raised to 7 for this action
     assert "- ask_numbers: a question about the team's or the rep's own numbers" in SYSTEM
     assert "Never answer it yourself." in SYSTEM
-    size = form_size(CommandAnswer)  # the form didn't grow: the action is one more word
+    size = form_size(CommandAnswer)
     assert size.within_limits, size
     assert (size.union_fields, size.optional_fields) == (0, 0)
     # The website's types leave the new field optional, as the other late ones are.

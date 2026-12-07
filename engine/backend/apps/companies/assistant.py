@@ -16,6 +16,9 @@ words. The route is in api_assistant.py.
   and a name, or research alone: code settles it from what we know (assistant_research.py).
 - **"What's next on the Northwind deal?"** (PLAN-V29 T5-6) needs no request either when the words
   are plainly that: code opens the deal from our copy (assistant_deals.py).
+- **"Meeting with Jo at Northwind, Tuesday 10"** (PLAN-V35 T6-4) fills the booking card
+  (assistant_bookings.py), and so do a move and a cancel. Nothing is booked here: the card is
+  the confirm, and the website then calls Calendar's own routes.
 - **Limits:** 2,000 characters a command; 20 commands a minute a person (kept in memory, so they
   start again when the backend restarts, TBC); and 15 seconds for Claude's answer (TBC: M2
   measures it). On an open card, a plain "send it" or "cancel" needs no request.
@@ -70,7 +73,9 @@ log = logging.getLogger(__name__)
 
 APP = "companies"
 STEP = "assistant:command"
-PROMPT_VERSION = "assistant-7"  # PLAN-V35 T5-5: ask_numbers (assistant-6: open my tasks)
+# assistant-8 (PLAN-V35 T6-4): book, move and cancel a meeting, with a time, a length and a
+# place in the form. assistant-7: ask_numbers. assistant-6: open my tasks.
+PROMPT_VERSION = "assistant-8"
 # A short sort into one of a few actions, so the lowest effort, quick and cheap: `effort_assistant`
 # (low), with `model_assistant` (blank: `model_notes`), its row in Admin's AI tasks (PLAN-V31
 # choice 11). M2 checks it gets at least 18 of 20 right; if not, medium is next (TBC).

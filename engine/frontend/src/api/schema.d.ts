@@ -660,7 +660,7 @@ export interface paths {
         put?: never;
         /**
          * Read a command
-         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
+         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length and the place, named as POST /calendar/bookings/draft takes them, and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
          */
         post: operations["read_assistant_command"];
         delete?: never;
@@ -5308,6 +5308,159 @@ export interface components {
             suburbs: string[];
         };
         /**
+         * AssistantBooking
+         * @description What a command to book, move or cancel a meeting found (PLAN-V35 T6-4), named as
+         *     Calendar's draft (`POST /calendar/bookings/draft`) takes it. Nothing is booked, moved or
+         *     cancelled here: the review card is the confirm, and it calls Calendar's own routes.
+         *
+         *     The day and the time are read by code in my own time zone (from my Outlook calendar, else
+         *     Melbourne's). Code never picks a day or a time that wasn't said: a part that is missing or
+         *     can't be read is null, and the command's `unsure` says what to pick.
+         */
+        AssistantBooking: {
+            /**
+             * Choices
+             * @description For a move or a cancel with no `found`: my upcoming bookings to pick from, the soonest first, at most 5. With a company found, its own; when it has none (or no company was found), my other ones
+             */
+            choices: components["schemas"]["AssistantBookingHit"][];
+            /**
+             * Company Id
+             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot
+             * @example 201
+             */
+            company_id: string | null;
+            /**
+             * Contact Id
+             * @description The guest's HubSpot contact id, once one person is found (the command's `person`). Their email is read by Calendar's draft, never here
+             * @example 301
+             */
+            contact_id: string | null;
+            /**
+             * Day
+             * @description The day that was said. For a move, the new day. For a cancel, the day of the meeting meant. None: no day was said, or code couldn't read it
+             */
+            day: string | null;
+            /**
+             * Day Words
+             * @description The rep's own words for the day, like Tuesday
+             */
+            day_words: string;
+            /** @description For a move or a cancel: the one booking of mine the words mean. None when several fit or none does: code never picks between two. Always None for book_meeting */
+            found: components["schemas"]["AssistantBookingHit"] | null;
+            /**
+             * Minutes
+             * @description The length in minutes, when one was said (15 minutes to 8 hours). None: the draft uses the Calendar setting, or a moved booking's own length
+             */
+            minutes: number | null;
+            /**
+             * Place
+             * @description For `other`: the address or the place as said. None otherwise: the draft reads their office's address from our copy of HubSpot
+             */
+            place: string | null;
+            /**
+             * Place Kind
+             * @description Where, when it was said. None: the draft uses their office, or a moved booking's own place
+             */
+            place_kind: ("their_office" | "our_office" | "online" | "other") | null;
+            /**
+             * Starts At
+             * @description The start in UTC, once both the day and the time are known. For a move with only one of them said it is null: the draft keeps the booking's own other half
+             */
+            starts_at: string | null;
+            /**
+             * State
+             * @description connected: go on to the draft. Anything else: nothing can be booked now, the command's `read_back` says why in plain words, and every other part here is empty
+             * @enum {string}
+             */
+            state: "connected" | "not_connected" | "reconnect" | "off" | "no_access" | "failed";
+            /**
+             * Time
+             * @description The time of day that was said, HH:MM on the 24-hour clock in `time_zone`. For a move, the new time. None: no clock time was said ('morning' isn't one). Code never picks one
+             * @example 14:00
+             */
+            time: string | null;
+            /**
+             * Time Words
+             * @description The rep's own words for the time, like at 2 or morning
+             */
+            time_words: string;
+            /**
+             * Time Zone
+             * @description The time zone the day and the time are in: my own, from my Outlook calendar, else Melbourne's
+             * @example Australia/Perth
+             */
+            time_zone: string;
+            /**
+             * Who
+             * @description The person's name as heard, while there is no `contact_id`: the draft looks them up among the company's people
+             * @example Jo
+             */
+            who: string | null;
+        };
+        /**
+         * AssistantBookingHit
+         * @description One of my own upcoming meetings booked here, as a move or a cancel may mean it. By its
+         *     title, its time, its place and names: never the guest's email.
+         */
+        AssistantBookingHit: {
+            /**
+             * Company Id
+             * @description Its company in HubSpot
+             */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /**
+             * Contact Id
+             * @description Its guest in HubSpot
+             */
+            contact_id: string | null;
+            /** Contact Name */
+            contact_name: string | null;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description The booking: `booking_id` for Calendar's draft and routes
+             */
+            id: string;
+            /**
+             * Place
+             * @description The address, or a few words
+             */
+            place: string | null;
+            /**
+             * Place Kind
+             * @enum {string}
+             */
+            place_kind: "their_office" | "our_office" | "online" | "other";
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC
+             */
+            starts_at: string;
+            /**
+             * Time Zone
+             * @description The zone it was booked in
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+            /** Title */
+            title: string;
+            /**
+             * When Label
+             * @description The start in that zone, ready to show
+             * @example Tue 8 Dec, 10:00 am
+             */
+            when_label: string;
+        };
+        /**
          * AssistantCardIn
          * @description The review card that is open, while the rep speaks a change to it.
          */
@@ -5317,7 +5470,7 @@ export interface components {
              * @description What the card is for
              * @enum {string}
              */
-            action: "pre_read" | "log_call" | "task" | "email";
+            action: "pre_read" | "log_call" | "task" | "email" | "book_meeting" | "move_meeting" | "cancel_meeting";
             /**
              * Boxes
              * @description The names of its boxes, like subject or due: letters, digits, spaces, _ and -, up to 40 characters each. Claude gets them, and a change names one of them
@@ -5341,6 +5494,12 @@ export interface components {
              * @description The value as a day, when it reads as one
              */
             day: string | null;
+            /**
+             * Time
+             * @description The value as a time of day, HH:MM on the 24-hour clock, when a time was said, like 'make it 3 pm' on a meeting's card (PLAN-V35 T6-4). None: no time said
+             * @example 15:00
+             */
+            time?: string | null;
             /**
              * Value
              * @description The new value, as said
@@ -5385,14 +5544,16 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "pre_read" | "log_call" | "task" | "email" | "open" | "research" | "open_deal" | "ask_numbers" | "change" | "send" | "cancel" | "unknown" | "unclear";
+            action: "pre_read" | "log_call" | "task" | "email" | "open" | "research" | "open_deal" | "ask_numbers" | "book_meeting" | "move_meeting" | "cancel_meeting" | "change" | "send" | "cancel" | "unknown" | "unclear";
+            /** @description For book_meeting, move_meeting and cancel_meeting (PLAN-V35 T6-4): what Calendar's draft needs, and for a move or a cancel which booking. The company is in `company` and the guest in `person`. None for other actions */
+            booking?: components["schemas"]["AssistantBooking"] | null;
             /**
              * Call Type
              * @description For a call: HubSpot's call type, Prospecting Call unless the command words said another, like 'log a follow-up call' (PLAN-V25 T3-1). None for other actions
              */
             call_type?: ("Prospecting Call" | "Follow Up Call" | "Agent/Networking Phone Call") | null;
             change: components["schemas"]["AssistantChange"] | null;
-            /** @description For a pre-read, a call, a task, a company page, or an email that names one */
+            /** @description For a pre-read, a call, a task, a meeting to book, move or cancel, a company page, or an email that names one */
             company: components["schemas"]["AssistantCompany"] | null;
             /** @description For open_deal (PLAN-V29 T5-6): the deal to open, or the choices. None for other actions */
             deal?: components["schemas"]["AssistantDeal"] | null;
@@ -5417,7 +5578,7 @@ export interface components {
              * @description For a call that is only an outcome, like 'No answer, Jo Sample': that outcome. None when the words say more, or no outcome (the sort reads it from the note)
              */
             outcome?: ("Connected" | "No answer" | "Left voicemail" | "Left live message" | "Busy" | "Wrong number") | null;
-            /** @description For a call */
+            /** @description For a call, and a meeting's guest */
             person: components["schemas"]["AssistantPerson"] | null;
             /**
              * Quick
@@ -5703,7 +5864,7 @@ export interface components {
              * Action
              * @description What the last card was for
              */
-            action?: ("pre_read" | "log_call" | "task" | "email") | null;
+            action?: ("pre_read" | "log_call" | "task" | "email" | "book_meeting" | "move_meeting" | "cancel_meeting") | null;
             /**
              * Company Heard
              * @description The company's name as heard last turn. Claude gets it, scrubbed
