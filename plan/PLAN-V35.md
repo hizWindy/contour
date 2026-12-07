@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 13 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 15 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -427,15 +427,17 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - Activity rows: jobs added and stages changed.
   - **Done when** tests show: a won deal makes one job and a second run makes none; a Whales Pipeline deal makes none; a stage change is kept in the history; on time and over budget follow choice 28; and a Viewer can look but not change.
   - **Done on 7 Dec 2026** (`ecc71697`). The daily job is off until an Admin turns it on in Schedules.
-- [ ] **T4-3. The Ops tab.** (F `apps/ops/`: `module.tsx`, `jobs/`; F `modules.ts`.) The `ui-build` skill.
+- [x] **T4-3. The Ops tab.** (F `apps/ops/`: `module.tsx`, `jobs/`; F `modules.ts`.) The `ui-build` skill.
   - The Jobs list (client, site, project manager, stage, handover date, budget, spent, % done, variations waiting, on time or late), with filters (stage, project manager, late, over budget), a "This week" box (handovers due, late jobs, the oldest variations), and a job's sheet.
   - Ctrl+K: Jobs and Add a job.
   - **Done when:** the website tests cover the list, the filters, a stage change and a variation, and the words test passes. Built, waiting for a look.
-- [ ] **T4-4. The Ops dashboard, and Ops in the other tabs.** (`apps/dashboards/` `ops.py`, `actions.py`; `apps/ops/dashboard_facts.py`, `today_items`; F Deals' deal page, F the company page.)
+  - **Done on 7 Dec 2026** (`f66d85fc`). Built, waiting for a look.
+- [x] **T4-4. The Ops dashboard, and Ops in the other tabs.** (`apps/dashboards/` `ops.py`, `actions.py`; `apps/ops/dashboard_facts.py`, `today_items`; F Deals' deal page, F the company page.)
   - The question: "Are our jobs on time and on budget, and what needs us this week?" KPIs: jobs on time (out of all live jobs), jobs over budget, variations waiting (dollars and how many), handovers this month. Charts: jobs by stage; budget used against work done, for each job.
   - Sales' "Hand over to Ops" opens the deal's job (or makes it). A won deal's page shows its job's stage and handover. A company page shows its jobs.
   - Today, for a job's project manager: "Handover Thu: Northwind", and "Variation waiting 14 days".
   - **Done when:** as T2-5, plus tests for the Hand over link, the deal and company lines, and the Today items. Built, waiting for a look.
+  - **Done on 7 Dec 2026** (`08cfe9c3` the backend, `f66d85fc` the website). Built, waiting for a look.
 - [ ] **T4-5. The check of Part 4.** `flow-trace` on a won deal to a job to the dashboard; `security-check`; `user-sim` on Ops, Deals and Today.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -665,3 +667,12 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **For Al-khair's look (A1 again):** the side menu draws Calendar above the Assistant's group, by the menu's existing rule for one-page projects.
   - **Checks:** the whole website suite on the joined branch: 5,888 tests passed in 347 files; lint and types clean. The lane's Chromium script (`scripts/calendar-week.js`): 149 checks at 1440, 1280 and 390 px, light and dark, by keyboard. Calendar loads late (18 kB gzip); the first visit is 266 kB gzip.
   - **Not checked:** a real backend, a real Microsoft sign-in, another browser.
+- 7 Dec 2026, **Ops' screens, joined** (`f66d85fc`): T4-3 and the website half of T4-4.
+  - **Decided in the lane (TBC):**
+    - The menu says "Ops" and the page's title is "Jobs". Home has no quick action for Ops.
+    - A stage move acts at once, with Undo. Anyone but an Admin is asked before a delete.
+    - The Ops report's links are off for someone without the Jobs tick. The report asks for the whole team, even at `?scope=me`.
+    - A won deal's page shows its job's line; a company's page lists its jobs.
+  - **The join's own work:** the menu, Home and Admin settings list Calendar and then Ops, in the plan's order (choice 5), and the tests pin that order.
+  - **Checks:** the lane's website suite (5,836 passed), `scripts/ops-jobs.js` in a browser with the fake backend (passed), and the joined suite (6,043 passed; one timing test passed on a second run). The first visit is 264 kB gzip, and Jobs adds 49 kB.
+  - **Not checked here:** the deal's and the company's job lines in a browser, dark mode all the way, reduced motion, and a real backend.
