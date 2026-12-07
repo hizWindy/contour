@@ -20117,7 +20117,7 @@ export interface components {
             status: "done" | "failed" | "uncertain" | "skipped";
             /**
              * Step
-             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34); book, move or cancel (a meeting booked in Outlook from Contour HQ, added to HubSpot, moved or marked cancelled, PLAN-V35)
+             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34); book, move, cancel or outcome (a meeting booked in Outlook from Contour HQ, added to HubSpot, moved, marked cancelled, or marked as held or a no-show once it has been, PLAN-V35)
              * @example task:1
              */
             step: string;

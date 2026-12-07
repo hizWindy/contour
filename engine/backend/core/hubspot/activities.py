@@ -17,7 +17,8 @@ link to a HubSpot owner, or None, and HubSpot then shows the call as unassigned)
    isn't what the rep saw (`seen`; None means the rep saw the field empty). The request is kept
    in the plan, so the write sends exactly what was previewed. It works while writing is off.
 2. **Write** (`apply_activity`), after a person confirms: `call`, `fields`, `task:1`, `task:2`
-   ..., `note`, `book`, `move` or `cancel`, `meeting`, in that order, each saved as it lands.
+   ..., `note`, `book`, `move`, `cancel` or `outcome`, `meeting`, in that order, each saved as
+   it lands.
    A failed step never stops the
    others (each record is separate), and the write's status comes from all of them. Applying a
    partial or uncertain write again redoes only the steps that aren't done. The note is the
@@ -90,6 +91,11 @@ link to a HubSpot owner, or None, and HubSpot then shows the call as unassigned)
      change that timed out is read again: there is done, not there is failed. A cancel sets
      HubSpot's outcome to cancelled; the meeting is never deleted. Only the times, the place
      and the outcome are ever sent: never the notes or the text.
+   - `outcome` (T6-8) says how a meeting went once it has been: held (COMPLETED) or a no-show.
+     It is a change like the others: the meeting is read first, and only its outcome is sent.
+   - **Our copy at once:** each of these that lands goes into `core.hubspot_meetings` in the
+     same step (`_save_meeting_copy`), so Meetings, Today and the pre-read see the meeting
+     before the next refresh. Only a meeting inside the window our copy keeps is added.
    HubSpot's field names are the ones the meetings copy reads (PLAN-V17 T1-2); writing them is
    **TBC** until the laptop's probe and one made-up meeting (PLAN-V35 A5).
 
@@ -117,6 +123,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import get_settings
+from core.hubspot import meetings as meetings_copy
 from core.hubspot.client import (
     Filter,
     HubSpot,
@@ -201,7 +208,9 @@ MEETING_BREAK = "<p><br></p>"
 BOOK = "book"  # a new meeting (PLAN-V35 T6-1)
 MOVE = "move"  # a meeting moved to another time
 CANCEL = "cancel"  # a meeting marked cancelled
-RUN_AGAIN = frozenset({"fields", MEETING, MOVE, CANCEL})
+OUTCOME = "outcome"  # how a meeting went, once it has been (PLAN-V35 T6-8)
+MEETING_CHANGES = (MOVE, CANCEL, OUTCOME)
+RUN_AGAIN = frozenset({"fields", MEETING, *MEETING_CHANGES})
 # A meeting's fields a booking writes, by HubSpot's names (the ones the meetings copy reads).
 MEETING_TITLE = "hs_meeting_title"
 MEETING_START = "hs_meeting_start_time"
@@ -212,6 +221,7 @@ MEETING_OUTCOME = "hs_meeting_outcome"
 MEETING_BOOKED = "SCHEDULED"  # HubSpot's outcomes (TBC at the laptop)
 MEETING_MOVED = "RESCHEDULED"
 MEETING_CANCELLED = "CANCELED"
+MeetingOutcome = Literal["COMPLETED", "NO_SHOW"]  # how a meeting went (TBC at the laptop)
 MEETING_MOMENTS = frozenset({"hs_timestamp", MEETING_START, MEETING_END})
 LOOKS = 3  # a create that timed out is looked for this many times,
 LOOK_GAP_SECONDS = 15.0  # this far apart: about 30 seconds in all, as HubSpot's search lags
@@ -277,6 +287,7 @@ MEETING_EMPTY_DETAIL = "The note has no text to add to the meeting."
 BOOKED_DETAIL = "Added the meeting."
 MOVED_DETAIL = "Moved the meeting."
 CANCELLED_DETAIL = "Marked the meeting cancelled."
+OUTCOME_DETAIL = "Saved how the meeting went."
 CHANGE_THERE_DETAIL = "HubSpot already has this, so nothing was sent."
 CHANGE_GONE_DETAIL = "This meeting isn't in HubSpot. It may have been deleted there."
 CHANGE_UNREAD_DETAIL = (
@@ -389,15 +400,19 @@ class MeetingBookIn(BaseModel):
 
 
 class MeetingChangeIn(BaseModel):
-    """A change to a meeting HubSpot has (PLAN-V35 T6-1): moved to another time, or cancelled."""
+    """A change to a meeting HubSpot has (PLAN-V35 T6-1): moved to another time, or cancelled.
+    Or, once it has been (T6-8), how it went: its outcome only."""
 
     model_config = ConfigDict(frozen=True)
 
     meeting_id: str = Field(min_length=1, max_length=64, description="The meeting in HubSpot")
-    kind: Literal["move", "cancel"]
+    kind: Literal["move", "cancel", "outcome"]
     start: datetime | None = Field(None, description="A move: the new start, with its time zone")
     end: datetime | None = None
     place: str | None = Field(None, max_length=500, description="A move: the new place, if any")
+    outcome: MeetingOutcome | None = Field(
+        None, description="An outcome: HubSpot's value for how the meeting went"
+    )
 
     @model_validator(mode="after")
     def _a_move_has_times(self) -> "MeetingChangeIn":
@@ -406,6 +421,8 @@ class MeetingChangeIn(BaseModel):
                 raise ValueError("a move needs the new start and end")
             if _utc(self.end) <= _utc(self.start):
                 raise ValueError("a meeting ends after it starts")
+        if (self.kind == "outcome") != (self.outcome is not None):
+            raise ValueError("an outcome change, and only that, says how the meeting went")
         return self
 
 
@@ -832,6 +849,9 @@ def _booking_words(request: ActivityRequest) -> str | None:
         parts.append(f"Moves the meeting to {_time_words(change.start)}.")
     elif change is not None and change.kind == "cancel":
         parts.append("Marks the meeting cancelled.")
+    elif change is not None and change.kind == "outcome":
+        went = "as a no-show" if change.outcome == "NO_SHOW" else "as held"
+        parts.append(f"Marks the meeting {went}.")
     return " ".join(parts) or None
 
 
@@ -1093,7 +1113,7 @@ async def _write_steps(session: AsyncSession, hubspot: HubSpot, run: _Run, pause
             result = await _fields_step(session, hubspot, run)
         elif name == MEETING:
             result = await _meeting_step(session, hubspot, run)
-        elif name in (MOVE, CANCEL):
+        elif name in MEETING_CHANGES:
             result = await _meeting_change_step(session, hubspot, run, name)
         else:
             result, record = await _create_step(session, hubspot, run, name, before, pause)
@@ -1112,6 +1132,8 @@ async def _write_steps(session: AsyncSession, hubspot: HubSpot, run: _Run, pause
             await _save_call_copy(session, run, record)
         elif name == "fields":
             await refresh_copy(session, hubspot, run.company_id)
+        elif name == BOOK or name in MEETING_CHANGES:
+            await _save_meeting_copy(session, run, name, result, record)
 
 
 def _call_landed(run: _Run) -> bool:
@@ -1458,7 +1480,10 @@ async def _meeting_step(session: AsyncSession, hubspot: HubSpot, run: _Run) -> S
 
 
 def _change_values(change: MeetingChangeIn) -> dict[str, str]:
-    """What a move or a cancel sets on the meeting: the times, the place and the outcome only."""
+    """What a move, a cancel or an outcome sets on the meeting: the times, the place and the
+    outcome only."""
+    if change.kind == "outcome" and change.outcome is not None:
+        return {MEETING_OUTCOME: change.outcome}
     if change.kind == "cancel" or change.start is None or change.end is None:
         return {MEETING_OUTCOME: MEETING_CANCELLED}
     at = _ms(change.start)
@@ -1501,15 +1526,16 @@ def _has(found: HubSpotObject, wanted: Mapping[str, str]) -> bool:
 async def _meeting_change_step(
     session: AsyncSession, hubspot: HubSpot, run: _Run, name: str
 ) -> StepResult:
-    """A meeting moved or cancelled (PLAN-V35 T6-1). It reads the meeting first: one that
-    already holds the change is done, and nothing is sent, so running it again changes nothing
-    twice. Only the times, the place and the outcome are sent."""
+    """A meeting moved or cancelled (PLAN-V35 T6-1), or its outcome once it has been (T6-8).
+    It reads the meeting first: one that already holds the change is done, and nothing is sent,
+    so running it again changes nothing twice. Only the times, the place and the outcome are
+    sent."""
     change = run.request.change
     if change is None:
         return StepResult(step=name, status="skipped", detail=NOTHING_DETAIL)
     meeting_id = change.meeting_id.strip()
     wanted = _change_values(change)
-    done = CANCELLED_DETAIL if name == CANCEL else MOVED_DETAIL
+    done = {CANCEL: CANCELLED_DETAIL, OUTCOME: OUTCOME_DETAIL}.get(name, MOVED_DETAIL)
     try:
         found = await hubspot.get_object("meetings", meeting_id, properties=list(wanted))
     except HubSpotError as error:
@@ -1620,6 +1646,56 @@ async def _save_call_copy(session: AsyncSession, run: _Run, record: HubSpotObjec
     except Exception as error:
         log.warning(
             "hubspot_call_copy_failed",
+            extra={"write_id": str(run.write_id), "error": type(error).__name__},
+        )
+        with contextlib.suppress(Exception):
+            await session.rollback()
+
+
+async def _save_meeting_copy(
+    session: AsyncSession,
+    run: _Run,
+    name: str,
+    result: StepResult,
+    record: HubSpotObject | None,
+) -> None:
+    """A meeting we booked, moved, cancelled or closed goes into our copy at once (PLAN-V35
+    T6-4), so Meetings, Today and the pre-read see it before the next refresh, which then
+    writes HubSpot's own values over it. A failure is logged (its kind only) and never fails
+    the write."""
+    request = run.request
+    try:
+        if name == BOOK and request.book is not None and result.hubspot_id:
+            book = request.book
+            await meetings_copy.keep_booked(
+                session,
+                meeting_id=result.hubspot_id,
+                company_id=run.company_id,
+                contact_id=request.contact_id,
+                owner_id=request.owner_id,
+                title=book.title,
+                starts_at=_utc(book.start),
+                ends_at=_utc(book.end),
+                place=book.place,
+                outcome=MEETING_BOOKED,
+                url=record.url if record is not None else None,
+                now=run.clock(),
+            )
+        elif request.change is not None and name == request.change.kind:
+            change = request.change
+            moved = name == MOVE and change.start is not None and change.end is not None
+            await meetings_copy.keep_changed(
+                session,
+                change.meeting_id.strip(),
+                outcome=_change_values(change)[MEETING_OUTCOME],
+                starts_at=_utc(change.start) if moved and change.start else None,
+                ends_at=_utc(change.end) if moved and change.end else None,
+                place=change.place if moved else None,
+            )
+        await session.commit()
+    except Exception as error:
+        log.warning(
+            "hubspot_meeting_copy_failed",
             extra={"write_id": str(run.write_id), "error": type(error).__name__},
         )
         with contextlib.suppress(Exception):

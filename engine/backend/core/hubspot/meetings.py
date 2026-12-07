@@ -56,6 +56,7 @@ from sqlalchemy import (
     or_,
     select,
     tuple_,
+    update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -414,6 +415,82 @@ def meeting_of(
 def window(now: datetime) -> tuple[datetime, datetime]:
     """The meetings our copy keeps start in [start, end)."""
     return now - timedelta(days=DAYS_BACK), now + timedelta(days=DAYS_AHEAD)
+
+
+# --- Our copy at once, after our own write (PLAN-V35 T6-4) --------------------------------------
+# A meeting booked, moved or cancelled from Contour HQ goes into our copy in the same step as
+# the HubSpot write, so Meetings, Today and the pre-read see it before the next refresh. The
+# refresh still decides in the end: it writes HubSpot's own values over these.
+
+
+async def keep_booked(
+    session: AsyncSession,
+    *,
+    meeting_id: str,
+    company_id: str,
+    contact_id: str | None,
+    owner_id: str | None,
+    title: str,
+    starts_at: datetime,
+    ends_at: datetime,
+    place: str | None,
+    outcome: str,
+    url: str | None,
+    now: datetime,
+) -> bool:
+    """Adds a meeting we just made in HubSpot to our copy. True when it was added: not one
+    outside the window our copy keeps (a full read would only remove it again), and not one the
+    refresh brought first. The caller commits."""
+    first, last = window(now)
+    if not first <= starts_at < last:
+        return False
+    meeting = Meeting(
+        id=meeting_id,
+        company_id=_id(company_id),
+        contact_ids=_ids([contact_id]),
+        owner_id=_id(owner_id),
+        title=_line(title, TITLE_CHARS) or UNTITLED,
+        starts_at=starts_at,
+        ends_at=ends_at if ends_at >= starts_at else None,
+        where=where_of(None, place),
+        location=_line(place, LOCATION_CHARS),
+        outcome=outcome[:OUTCOME_CHARS],
+        hubspot_url=url,
+    )
+    added = await session.execute(
+        insert(HubSpotMeeting)
+        .values(_values(meeting, None))
+        .on_conflict_do_nothing(index_elements=[HubSpotMeeting.hubspot_id])
+        .returning(HubSpotMeeting.hubspot_id)
+    )
+    return added.first() is not None
+
+
+async def keep_changed(
+    session: AsyncSession,
+    meeting_id: str,
+    *,
+    outcome: str,
+    starts_at: datetime | None = None,
+    ends_at: datetime | None = None,
+    place: str | None = None,
+) -> bool:
+    """Changes a meeting in our copy as we just changed it in HubSpot: its outcome, and for a
+    move its times (and its place, when a new one was sent). True when our copy has the
+    meeting. The caller commits."""
+    values: dict[str, Any] = {"outcome": outcome[:OUTCOME_CHARS], "imported_at": func.now()}
+    if starts_at is not None and ends_at is not None:
+        values |= {"starts_at": starts_at, "ends_at": ends_at}
+        if place:
+            values |= {"where": where_of(None, place), "location": _line(place, LOCATION_CHARS)}
+    changed = await session.execute(
+        update(HubSpotMeeting)
+        .where(HubSpotMeeting.hubspot_id == meeting_id)
+        .values(values)
+        .returning(HubSpotMeeting.hubspot_id)
+        .execution_options(synchronize_session=False)
+    )
+    return changed.first() is not None
 
 
 # --- The reads: our copy only -------------------------------------------------------------------

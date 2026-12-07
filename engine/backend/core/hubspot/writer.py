@@ -72,7 +72,7 @@ StepName = Literal["company", "note", "list"]  # the Lead Finder's steps
 # cancelled (PLAN-V35 T6-1): book, move, cancel.
 STEP_NAME = (
     r"^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link"
-    r"|book|move|cancel)$"
+    r"|book|move|cancel|outcome)$"
 )
 StepStatus = Literal["done", "failed", "uncertain", "skipped"]
 WriteStatus = Literal["previewed", "writing", "done", "partial", "failed", "uncertain"]
@@ -224,9 +224,9 @@ class StepResult(BaseModel):
             "the call is in HubSpot); status (a task ticked done or opened again); due (a task "
             "moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); "
             "contact (a new contact, linked to its company) or link (a contact HubSpot had, "
-            "linked to the company: Already in HubSpot, PLAN-V34); book, move or cancel (a "
-            "meeting booked in Outlook from Contour HQ, added to HubSpot, moved or marked "
-            "cancelled, PLAN-V35)"
+            "linked to the company: Already in HubSpot, PLAN-V34); book, move, cancel or outcome "
+            "(a meeting booked in Outlook from Contour HQ, added to HubSpot, moved, marked "
+            "cancelled, or marked as held or a no-show once it has been, PLAN-V35)"
         ),
         examples=["task:1"],
     )
