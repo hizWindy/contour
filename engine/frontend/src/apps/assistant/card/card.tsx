@@ -185,6 +185,8 @@ import {
   type CardDraft,
   type CompanyFind,
 } from './draft'
+import { MeetingCardLate } from './booking-late'
+import { isMeetingAction } from './booking-said'
 import { pickByVoice, yesOrNo } from './choose'
 import type { CompanyVoice, ShownChoice } from './company'
 import { useCompanyFind } from './find'
@@ -1891,11 +1893,28 @@ export default function ReviewCard(props: ReviewCardProps) {
   const research = request.kind === 'command' && request.command.action === 'research'
   // PLAN-V29 T5-6: which deal to open, when the command isn't sure.
   const deal = request.kind === 'command' && request.command.action === 'open_deal'
+  // PLAN-V35 T6-4: a meeting to book, move or cancel has Calendar's booking card, loaded late.
+  const meeting = request.kind === 'command' && isMeetingAction(request.command.action)
   // PLAN-V35 T5-5: a number's answer, to read. Nothing is sent from it.
   const numbers = request.kind === 'command' && request.command.action === 'ask_numbers'
   useEffect(() => {
-    if (!preRead && !research && !deal && !numbers && first === null) onClose()
-  }, [preRead, research, deal, numbers, first, onClose])
+    if (!preRead && !research && !deal && !numbers && !meeting && first === null) onClose()
+  }, [preRead, research, deal, numbers, meeting, first, onClose])
+  if (request.kind === 'command' && meeting) {
+    return (
+      <MeetingCardLate
+        command={request.command}
+        source={request.source === 'mic' ? 'mic' : 'typed'}
+        open={props.open}
+        onClose={onClose}
+        env={props.env}
+        makeTool={props.makeTool}
+        times={props.times}
+        conversation={props.conversation ?? null}
+        pill={props.pill ?? null}
+      />
+    )
+  }
   if (request.kind === 'command' && preRead) {
     return <PreReadCard command={request.command} open={props.open} onClose={onClose} />
   }

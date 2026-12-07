@@ -309,6 +309,13 @@
     }
   }
 
+  /* A toast takes presses while a dialog or a sheet is open (PLAN-V35 T6-4). A box that blocks the
+     page turns presses off on <body>, and a toast is outside the box, so its Undo did nothing
+     there. A toast that is leaving or hidden in the stack still takes none (Sonner's own rule). */
+  [data-sonner-toast][data-visible='true'] {
+    pointer-events: auto;
+  }
+
   /* A visible 2px ring in the accent, with a 2px gap, on everything you can tab to. */
   :focus-visible {
     outline: var(--focus-width) solid var(--ring);

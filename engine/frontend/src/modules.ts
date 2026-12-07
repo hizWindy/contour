@@ -66,7 +66,7 @@ export const MODULES: readonly AppModule[] = [
  * Companies, Reporting, Research, Deals, the Assistant, Calendar, Ops, Finance. So Calendar is
  * right after ASSISTANT (Part 6, T6-9: its card is the last of the cards here), then Ops (Part 4),
  * then Finance last (Part 2). The quick actions follow the same order: New claim and Book a
- * meeting come after the ones here (Book a meeting waits for the booking card, T6-4).
+ * meeting (T6-4) come after the ones here.
  */
 export const HOME_ORDER: readonly AppModule[] = [
   LEAD_FINDER,

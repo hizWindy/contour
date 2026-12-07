@@ -357,6 +357,14 @@ function placeOf(words: readonly string[], count: number): number | null {
 }
 
 /**
+ * The place said among `count` choices, for a card with a list of its own (which meeting to move,
+ * PLAN-V35 T6-4): "the second one" is 1. Null: no place was said, or there is no such choice.
+ */
+export function placeAmong(said: string, count: number): number | null {
+  return placeOf(wordsIn(said), count)
+}
+
+/**
  * Words that make a change, not a name: a short turn with one of them goes to the command step
  * ("make it Monday", "Friday").
  */

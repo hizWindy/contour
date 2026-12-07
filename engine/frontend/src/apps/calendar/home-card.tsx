@@ -9,7 +9,7 @@
  *   three rows (`home-shape.ts`), still, and grey only after 200ms.
  * - **No colour of its own:** its tile is Stone, as on the menu.
  *
- * "Book a meeting" isn't on Home yet: it comes with the booking card (T6-4), as a quick action.
+ * "Book a meeting" is among Home's quick actions (`book-action.tsx`, T6-4), not on this card.
  */
 import { ArrowRight, CalendarDays } from 'lucide-react'
 import { lazy, Suspense, type ComponentType } from 'react'

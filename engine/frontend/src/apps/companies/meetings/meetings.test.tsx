@@ -743,6 +743,25 @@ describe('whose meetings', () => {
     expect(screen.queryByText('Jo Sample')).toBeNull()
   })
 
+  it('marks a meeting booked in Contour’s Calendar "Booked here", and no other', async () => {
+    // PLAN-V35 T6-7: the server says which (`booked_here`); a meeting from HubSpot alone has none.
+    mockServer({
+      upcoming: upcoming().map((item) => ({
+        ...item,
+        booked_here: item.company_name === 'Sample Logistics Pty Ltd',
+      })),
+    })
+    renderMeetings()
+    await screen.findByRole('list', { name: 'Today' })
+    const marks = [...document.querySelectorAll('[data-slot=booked-here]')]
+    expect(marks.map((mark) => mark.textContent)).toEqual(marks.map(() => 'Booked here'))
+    expect(marks.length).toBeGreaterThan(0)
+    for (const mark of marks) {
+      expect(mark.closest('[data-slot=meeting-row]')).toHaveTextContent('Sample Logistics Pty Ltd')
+    }
+    expect(row('Sample Energy Pty Ltd').querySelector('[data-slot=booked-here]')).toBeNull()
+  })
+
   it('My meetings and My team go in the address and to the server, and All takes them out', async () => {
     const server = mockServer()
     const { user, router } = renderMeetings()

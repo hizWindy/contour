@@ -80,6 +80,10 @@ const KIND_ICONS: Readonly<Record<TodayTask['kind'], LucideIcon>> = {
 export const ITEM_ICONS: Readonly<Record<string, LucideIcon | undefined>> = {
   // The weekly report to check and send (PLAN-V35 T5-2): its page's own icon.
   weekly_report: FilePenLine,
+  // Calendar's two (PLAN-V35 T6-7 and T6-8): the brief before a meeting booked here, with the
+  // week view's own mark, and "How did it go?" after it.
+  meeting_brief: CalendarCheck,
+  meeting_follow_up: ClipboardCheck,
 }
 
 /**

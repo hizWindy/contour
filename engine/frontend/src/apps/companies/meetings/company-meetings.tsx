@@ -5,13 +5,16 @@
  * name, the team's too (a company's meetings may be anyone's).
  *
  * A record is a long read, so these are links, not buttons that act: the work is on Meetings and
- * on the pre-read. Each says whose meeting it is, when the server knows. The server sends none
- * while pre-meeting forms are off, while HubSpot's meetings aren't read yet, and for a company
- * that isn't in HubSpot: the record then shows no Meetings section at all, as before.
+ * on the pre-read. Each says whose meeting it is, when the server knows, and "Booked here" when it
+ * was booked in Contour's Calendar (PLAN-V35 T6-9), so a company's next booked meeting shows on
+ * its record. The server sends none while pre-meeting forms are off, while HubSpot's meetings
+ * aren't read yet, and for a company that isn't in HubSpot: the record then shows no Meetings
+ * section at all, as before.
  */
 import { useId } from 'react'
 import { Link } from 'react-router'
 import type { MeetingItem } from '@/api/types'
+import { BOOKED_HERE } from '@/apps/calendar/words'
 import { Button } from '@/components/ui/button'
 import { meetingsHref, preReadHref } from './params'
 import { StatusLine } from './row-parts'
@@ -42,7 +45,12 @@ function MeetingLine({
   const status = rowStatus(item, past)
   const when = meetingDay(meeting.starts_at, today)
   const title = meeting.title.trim()
-  const facts = [when, whereWords(meeting), item.owner_name?.trim() || null]
+  const facts = [
+    when,
+    whereWords(meeting),
+    item.owner_name?.trim() || null,
+    item.booked_here ? BOOKED_HERE : null,
+  ]
     .filter(Boolean)
     .join(' · ')
   const href = item.form

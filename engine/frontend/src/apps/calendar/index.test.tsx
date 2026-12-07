@@ -568,9 +568,18 @@ describe('the Calendar tab on a laptop', () => {
     expect(within(card).getByText('Level 3, 1 Sample Street')).toBeInTheDocument()
     expect(within(card).getByText('Booked here')).toBeInTheDocument()
     expect(card).toHaveTextContent('Booked here for Northwind. A client meeting booked in Contour.')
-    // Nothing in it does anything yet: Book, Move and Cancel come with the booking card.
-    expect(within(card).queryByRole('button')).toBeNull()
-    expect(within(card).queryByRole('link')).toBeNull()
+    // A meeting booked here has its brief, and Move and Cancel while it is still to come
+    // (`booking/booked.test.tsx`).
+    expect(
+      within(card)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Brief: Northwind fit-out meeting'])
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Move: Northwind fit-out meeting', 'Cancel meeting: Northwind fit-out meeting'])
 
     // J and K wait while a card is open.
     await user.keyboard('j')

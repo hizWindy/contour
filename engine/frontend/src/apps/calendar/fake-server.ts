@@ -1,7 +1,8 @@
 /**
  * A fake backend for Calendar's tests (PLAN-V35 Part 6). It answers as the routes do
  * (`apps/calendar/api_connect.py`, `api_times.py`), keeps what changes between requests (a
- * disconnect), and records every request, so a test can check what was sent and how often.
+ * disconnect), and records every request, so a test can check what was sent and how often. The
+ * bookings' routes are in `booking/fake-server.ts`, which builds on this one.
  * Made-up names only (`fixtures.ts`).
  *
  *     const server = calendarServer({ week: weekOut() })
@@ -21,6 +22,8 @@ export interface Sent {
   method: string
   path: string
   search: URLSearchParams
+  /** What a write carried, read as JSON. Undefined for a read. */
+  body?: unknown
 }
 
 export type Role = 'staff' | 'viewer' | 'admin' | 'platform_admin'
@@ -41,6 +44,11 @@ export interface CalendarServerOptions {
   disconnectPerson?: () => Response
   /** What my own Disconnect answers, instead of my connection, now not connected. */
   disconnect?: () => Response
+  /**
+   * More routes, asked before this file's own, like the bookings' (`booking/fake-server.ts`).
+   * Undefined: not one of theirs.
+   */
+  routes?: (call: Sent) => Response | undefined | Promise<Response | undefined>
 }
 
 export interface CalendarServer {
@@ -84,8 +92,17 @@ export function calendarServer(options: CalendarServerOptions = {}): CalendarSer
       const url = new URL(request.url)
       const { pathname: path, searchParams: search } = url
       const method = request.method
-      sent.push({ method, path, search })
+      const call: Sent = { method, path, search }
+      if (method !== 'GET' && method !== 'DELETE') {
+        call.body = await request
+          .clone()
+          .json()
+          .catch(() => undefined)
+      }
+      sent.push(call)
       await Promise.resolve()
+      const other = await state.routes?.(call)
+      if (other) return other
 
       if (path === '/api/v1/auth/me') {
         const role = state.role === undefined ? 'staff' : state.role

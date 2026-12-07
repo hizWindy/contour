@@ -334,6 +334,27 @@ describe("a company's record", () => {
     )
   })
 
+  it('says which meeting was booked in Contour’s Calendar', () => {
+    // PLAN-V35 T6-9: a company shows its next booked meeting, marked "Booked here".
+    const booked = item('m6', {
+      meeting: { title: 'Fit-out meeting', starts_at: '2026-11-19T00:00:00Z' },
+      group: 'tomorrow',
+      booked_here: true,
+    })
+    const other = item('m7', {
+      meeting: { title: 'Site visit', starts_at: '2026-11-24T04:00:00Z', where: 'in_person' },
+      group: 'later',
+    })
+    renderWithProviders(<CompanyView company={company([booked, other])} today="2026-11-18" />)
+    const coming = within(
+      within(screen.getByRole('region', { name: 'Meetings' })).getByRole('list', {
+        name: 'Coming up',
+      }),
+    )
+    expect(coming.getByText('Tomorrow, 11:00 am · Teams · Booked here')).toBeInTheDocument()
+    expect(coming.getAllByText(/Booked here/)).toHaveLength(1)
+  })
+
   it('has no Meetings section while it has none: forms off, or meetings not read yet', () => {
     renderWithProviders(<CompanyView company={company([])} today="2026-11-18" />)
     expect(screen.queryByRole('region', { name: 'Meetings' })).toBeNull()

@@ -19,16 +19,19 @@
  *   "You" mark, and the others name their owner, as our copy of HubSpot names them (`owner_name`,
  *   T3-11). Nothing shows when the server doesn't know. My meetings are all the rep's, so they say
  *   nothing about it.
+ * - **Booked here** (PLAN-V35 T6-7): a meeting booked in Contour's Calendar carries a small
+ *   "Booked here" mark, the same calendar with a tick as in the week view (`booked_here`).
  * - **A meeting that comes with a read of HubSpot** (Sync) fades and rises 4px once (`fresh`). No
  *   other row ever moves.
  *
  * Each button's name ends with the meeting ("Draft it: Sample Logistics Pty Ltd, 10:00 am") for a
  * screen reader, which hears many such buttons in a list.
  */
-import { MapPin, UserRound, Video } from 'lucide-react'
+import { CalendarCheck, MapPin, UserRound, Video } from 'lucide-react'
 import { m } from 'motion/react'
 import type { ReactNode } from 'react'
 import type { MeetingItem, MeetingWho } from '@/api/types'
+import { BOOKED_HERE } from '@/apps/calendar/words'
 import { springs, useStill } from '@/components/motion'
 import { cn } from '@/lib/utils'
 import { RowAction, StatusLine } from './row-parts'
@@ -131,12 +134,18 @@ export function MeetingRow({
             {meeting.title}
           </p>
         ) : null}
-        {where || owner ? (
+        {where || owner || item.booked_here ? (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
             {where ? (
               <span className="flex items-center gap-1.5">
                 <WhereIcon aria-hidden="true" className="size-3.5 shrink-0" />
                 {where}
+              </span>
+            ) : null}
+            {item.booked_here ? (
+              <span data-slot="booked-here" className="flex items-center gap-1.5">
+                <CalendarCheck aria-hidden="true" className="size-3.5 shrink-0" />
+                {BOOKED_HERE}
               </span>
             ) : null}
             {owner ? (

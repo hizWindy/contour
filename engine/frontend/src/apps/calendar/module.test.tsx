@@ -9,6 +9,7 @@ import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
+import { Command, CommandList } from '@/components/ui/command'
 import { HOME_ORDER, MODULES, PHONE_ORDER, PLANNED } from '@/modules'
 import { routes } from '@/router'
 import { byBestMatch } from '@/shell/command-order'
@@ -16,6 +17,8 @@ import { visibleModules } from '@/shell/visible-modules'
 import { SAMPLE_USER } from '@/test/fake-auth'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
+import { bookingServer } from './booking/fake-server'
+import CalendarCommands from './commands'
 import { calendarServer, CONNECTION_PATH, sentTo, WEEK_PATH } from './fake-server'
 import { NEXT_MONDAY, NOT_CONNECTED, noWeek, NOW } from './fixtures'
 import { CALENDAR_MODULE } from './module'
@@ -80,10 +83,12 @@ describe('Calendar in the lists', () => {
     expect(matchRoutes(routes, '/calendar')?.at(-1)?.route.path).toBe('calendar')
   })
 
-  it('brings no "Book a meeting" yet: no quick action and no Ctrl+K entry of its own', () => {
-    // They come with the booking card (T6-4): a button that does nothing is never drawn.
-    expect(CALENDAR_MODULE.homeActions).toBeUndefined()
-    expect(CALENDAR_MODULE.commands).toBeUndefined()
+  it('brings "Book a meeting": a quick action on Home and a late Ctrl+K entry, for who may book', () => {
+    // PLAN-V35 T6-4 and T6-9: both open the tab with the booking card open. Never for a Viewer.
+    expect(CALENDAR_MODULE.homeActions).toEqual([
+      expect.objectContaining({ id: 'book-meeting', features: ['calendar.book'], write: true }),
+    ])
+    expect(CALENDAR_MODULE.commands).toBeDefined()
   })
 
   it('shows with its tick only: each role may have it, an Admin has every tick', () => {
@@ -100,6 +105,36 @@ describe('Calendar in the lists', () => {
       expect(byBestMatch(MODULES, { state: 'off' }, typed)[0]?.name).toBe('Calendar')
     },
   )
+})
+
+describe('"Book a meeting" in Ctrl+K', () => {
+  function renderCommands(signIn: SignIn) {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), signIn)
+    const go = vi.fn()
+    const result = renderWithProviders(
+      <Command>
+        <CommandList>
+          <CalendarCommands go={go} run={vi.fn()} />
+        </CommandList>
+      </Command>,
+      { queryClient },
+    )
+    return { ...result, go }
+  }
+
+  it('opens the Calendar tab with the booking card open', async () => {
+    const { user, go } = renderCommands(person('staff', ['calendar.book']))
+    await user.click(screen.getByRole('option', { name: 'Book a meeting' }))
+    expect(go).toHaveBeenCalledWith('/calendar?book=1')
+  })
+
+  it('is not there for a Viewer, or without the Calendar tick', () => {
+    renderCommands(person('viewer', ['calendar.book']))
+    expect(screen.queryByRole('option', { name: 'Book a meeting' })).toBeNull()
+    renderCommands(person('staff', ['companies.companies']))
+    expect(screen.queryByRole('option', { name: 'Book a meeting' })).toBeNull()
+  })
 })
 
 describe('what Calendar asks for ahead', () => {
@@ -185,6 +220,32 @@ describe('Calendar in the whole app', () => {
       await screen.findByRole('button', { name: /^Northwind fit-out meeting/ }, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(link).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('has "Book a meeting" among Home’s quick actions, and it opens the booking card', async () => {
+    const server = bookingServer()
+    const { user } = renderAt('/')
+    await screen.findByRole('heading', { level: 1, name: GREETING }, { timeout: LAZY })
+    const actions = await screen.findByRole('region', { name: 'Quick actions' }, { timeout: LAZY })
+    const book = within(actions).getByRole('link', { name: 'Book a meeting' })
+    expect(book).toHaveAttribute('href', '/calendar?book=1')
+
+    await user.click(book)
+    const dialog = await screen.findByRole('dialog', { name: 'Book a meeting' }, { timeout: LAZY })
+    expect(
+      await within(dialog).findByRole('button', { name: 'Book it' }, { timeout: LAZY }),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(server.drafts()).toHaveLength(1)
+    })
+  })
+
+  it('keeps "Book a meeting" off Home for a Viewer', async () => {
+    calendarServer({ role: 'viewer' })
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1, name: GREETING }, { timeout: LAZY })
+    await screen.findByRole('region', { name: 'Calendar' }, { timeout: LAZY })
+    expect(screen.queryByRole('link', { name: 'Book a meeting' })).toBeNull()
   })
 
   it('opens the tab on the Connect prompt for someone not connected, with no grid first', async () => {
