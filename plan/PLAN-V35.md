@@ -676,3 +676,14 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **The join's own work:** the menu, Home and Admin settings list Calendar and then Ops, in the plan's order (choice 5), and the tests pin that order.
   - **Checks:** the lane's website suite (5,836 passed), `scripts/ops-jobs.js` in a browser with the fake backend (passed), and the joined suite (6,043 passed; one timing test passed on a second run). The first visit is 264 kB gzip, and Jobs adds 49 kB.
   - **Not checked here:** the deal's and the company's job lines in a browser, dark mode all the way, reduced motion, and a real backend.
+- 7 Dec 2026, **T4-5, the check of Part 4** (the `review-agent`: `flow-trace`, `security-check`, and `user-sim` with 4 people at 3 widths). Access and security came back clean. One must-fix (Undo in the toast can't be tapped on a phone while a sheet is open) and five should-fix faults are being fixed in the lane; the step is ticked when they are joined.
+- 7 Dec 2026, **The AI helpers' second half, joined** (`2bfe8f2b`): the backend of T5-4, T5-5 and T5-6. Every helper and job still starts off.
+  - **What it does:** a Monday job saves one note for a report and a week, and the report reads the saved note with no AI request. Ask your numbers has 21 fixed questions, and Claude picks only the question, the scope and the period. Leads that worked is a monthly note by source, sign and industry.
+  - **Decided in the lane (TBC):**
+    - Leads that worked counts a meeting or a deal within 4 weeks, not 60 days, because our copy of HubSpot's meetings holds 90 days. For Levi to confirm.
+    - A group under 5 leads says "too small". Ranking needs 3 saved months.
+    - Notes are for BD pipeline and Sales pipeline only, and Overview gathers them. Whole team, this week. Notes for Claims and Ops are not built.
+    - Ask your numbers: 10 Claude picks a minute for each person. A spoken question costs two small requests.
+    - The caps are daily. A note costs about US$0.015 (**TBC**: no real Claude run was made).
+  - **Checks:** the join's commit ran ruff, mypy and the fast tests (all passed; the lane's run was 5,890 passed and 45 skipped). Reporting's and the Assistant's tests with the database: 332 passed.
+
