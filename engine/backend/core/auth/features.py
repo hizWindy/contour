@@ -1,6 +1,7 @@
-"""Roles and feature ticks (`features`): the four roles, the role ladder, and the thirteen
-ticks across Lead Finder, Relationships and Dashboards: eight from PLAN-V19 (T1-3 and T1-4),
-Research and Deals from PLAN-V29 (choice 2), and the three dashboards from PLAN-V30 (choice 2).
+"""Roles and feature ticks (`features`): the four roles, the role ladder, and the twenty ticks
+across the Lead Finder, Relationships, the Dashboards, Finance, Ops and Calendar: eight from
+PLAN-V19 (T1-3 and T1-4), Research and Deals from PLAN-V29 (choice 2), the three dashboards from
+PLAN-V30 (choice 2), and seven from PLAN-V35 (choice 2).
 
 Research (`companies.research`, which also opens My accounts) and Deals (`companies.deals`) are
 ticked by hand: no role starts with them, and an old `apps` list never brings them. An Admin has
@@ -10,9 +11,13 @@ Levi). A Viewer with Research may read reports, never start one (the routes' `wr
 The Dashboards' ticks (PLAN-V30 T3-1) are one for each module: Overview (`dashboards.overview`),
 BD pipeline (`dashboards.bd`) and Sales pipeline (`dashboards.sales`), in their own group,
 `dashboards`. They are ticked by hand too (`OPT_IN_FEATURES`): Admins have them, Staff and Viewers
-only once a Platform admin ticks them (TBC with Levi, L3). Overview and Sales pipeline open
-nothing until their modules are built (T4-2, T4-3); Claims, Card coding and Ops get their ticks
-with their modules (Parts 5 and 6).
+only once a Platform admin ticks them (TBC with Levi, L3).
+
+PLAN-V35's seven (T1-1, choice 2) are ticked by hand too, so they need no data migration: Finance's
+`finance.approve` and `finance.card_coding`, Ops' `ops.jobs`, Calendar's `calendar.book`, and three
+more dashboards, Claims (`dashboards.claims`), Card coding (`dashboards.card_coding`) and Ops
+(`dashboards.ops`). The ticks are here before their projects are built: a tick whose project or
+module isn't loaded opens nothing, and nothing here needs the project's folder.
 
 Everything here is pure data and helpers with zero imports from any app module.
 """
@@ -48,6 +53,13 @@ Feature = Literal[
     "dashboards.overview",
     "dashboards.bd",
     "dashboards.sales",
+    "dashboards.claims",
+    "dashboards.card_coding",
+    "dashboards.ops",
+    "finance.approve",
+    "finance.card_coding",
+    "ops.jobs",
+    "calendar.book",
 ]
 
 FEATURES: tuple[Feature, ...] = (
@@ -64,6 +76,13 @@ FEATURES: tuple[Feature, ...] = (
     "dashboards.overview",
     "dashboards.bd",
     "dashboards.sales",
+    "dashboards.claims",
+    "dashboards.card_coding",
+    "dashboards.ops",
+    "finance.approve",
+    "finance.card_coding",
+    "ops.jobs",
+    "calendar.book",
 )
 
 FEATURE_SET: frozenset[str] = frozenset(FEATURES)
@@ -82,16 +101,40 @@ FEATURE_LABELS: dict[str, str] = {
     "dashboards.overview": "Overview",
     "dashboards.bd": "BD pipeline",
     "dashboards.sales": "Sales pipeline",
+    "dashboards.claims": "Claims",
+    "dashboards.card_coding": "Card coding",
+    "dashboards.ops": "Ops",
+    "finance.approve": "Approve claims and mark them paid",
+    "finance.card_coding": "Code the card statement",
+    "ops.jobs": "See and update jobs",
+    "calendar.book": "Book meetings in Outlook",
 }
 
-APPS_ORDER: tuple[str, ...] = ("lead_finder", "companies", "dashboards")
+# Every project that has ticks, in the order `apps` lists them. Finance, Ops and Calendar
+# (PLAN-V35) are named here before their folders exist: nothing here loads a project.
+APPS_ORDER: tuple[str, ...] = (
+    "lead_finder",
+    "companies",
+    "dashboards",
+    "finance",
+    "ops",
+    "calendar",
+)
 
-# The Dashboards' modules, each behind its own tick (PLAN-V30 T3-1).
+# The Dashboards' modules, each behind its own tick (PLAN-V30 T3-1), in the modules' order.
+# Claims, Card coding and Ops (PLAN-V35) open nothing until their modules are built.
 DASHBOARD_FEATURES: tuple[Feature, ...] = (
     "dashboards.overview",
     "dashboards.bd",
     "dashboards.sales",
+    "dashboards.claims",
+    "dashboards.card_coding",
+    "dashboards.ops",
 )
+
+FINANCE_FEATURES: tuple[Feature, ...] = ("finance.approve", "finance.card_coding")
+OPS_FEATURES: tuple[Feature, ...] = ("ops.jobs",)
+CALENDAR_FEATURES: tuple[Feature, ...] = ("calendar.book",)
 
 APP_FEATURES: dict[str, tuple[Feature, ...]] = {
     "lead_finder": (
@@ -109,19 +152,27 @@ APP_FEATURES: dict[str, tuple[Feature, ...]] = {
         "companies.deals",
     ),
     "dashboards": DASHBOARD_FEATURES,
+    "finance": FINANCE_FEATURES,
+    "ops": OPS_FEATURES,
+    "calendar": CALENDAR_FEATURES,
 }
 
 # PLAN-V29 choice 2: the ticks a Platform admin gives one person at a time. No role starts with
 # them (`ROLE_DEFAULT_FEATURES`), and an old `apps` list never brings them (`features_from_apps`).
-# PLAN-V30 choice 2 adds the three dashboards (TBC with Levi, L3).
+# PLAN-V30 choice 2 adds the three dashboards (TBC with Levi, L3). PLAN-V35 choice 2 adds three
+# more dashboards and every tick of Finance, Ops and Calendar.
 OPT_IN_FEATURES: tuple[Feature, ...] = (
     "companies.research",
     "companies.deals",
     *DASHBOARD_FEATURES,
+    *FINANCE_FEATURES,
+    *OPS_FEATURES,
+    *CALENDAR_FEATURES,
 )
 
 # Starting ticks for each role (PLAN-V19 Question 2 and Contract 1). Staff and Viewers keep the
-# same starting ticks after PLAN-V29 and PLAN-V30: never Research, Deals or a dashboard.
+# same starting ticks after PLAN-V29, PLAN-V30 and PLAN-V35: never Research, Deals, a dashboard,
+# or a tick of Finance, Ops or Calendar.
 ROLE_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "platform_admin": FEATURES,
     "admin": FEATURES,

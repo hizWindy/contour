@@ -12673,7 +12673,7 @@ export interface components {
              * Features
              * @description Ticks for this account. Left out: the role's starting ticks, or the Call logs tick only for No HubSpot user.
              */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
             /**
              * Hubspot Owner Id
              * @description Their HubSpot user: an active owner's id from GET /hubspot/owners. A new person needs this or `no_hubspot_user` (422 `hubspot_choice_missing` for neither)
@@ -12791,7 +12791,7 @@ export interface components {
              */
             days?: number | null;
             /** Features */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
             /**
              * Live Voice
              * @description Live voice (paid by the minute) for this person (PLAN-V28 choice 16): true or false. It works only while the server has live voice on, and with the Call logs or the Meetings tick. A change applies to their next talk

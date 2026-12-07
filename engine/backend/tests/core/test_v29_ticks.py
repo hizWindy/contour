@@ -49,6 +49,19 @@ OLD_EIGHT: tuple[Feature, ...] = (
 NEW_TWO: tuple[Feature, ...] = ("companies.research", "companies.deals")
 # PLAN-V30 T3-1: the three dashboards came after, opt-in the same way.
 DASHBOARDS: tuple[Feature, ...] = ("dashboards.overview", "dashboards.bd", "dashboards.sales")
+# PLAN-V35 T1-1: three more dashboards, then Finance's, Ops' and Calendar's ticks, opt-in too
+# (tests/core/test_v35_ticks.py).
+V35_DASHBOARDS: tuple[Feature, ...] = (
+    "dashboards.claims",
+    "dashboards.card_coding",
+    "dashboards.ops",
+)
+V35_PROJECTS: tuple[Feature, ...] = (
+    "finance.approve",
+    "finance.card_coding",
+    "ops.jobs",
+    "calendar.book",
+)
 STAFF_BEFORE = [feature for feature in OLD_EIGHT if feature != "lead_finder.rules"]
 VIEWER_BEFORE = [
     "lead_finder.results",
@@ -89,8 +102,9 @@ async def refused(guard: Any, auth: AuthContext) -> Problem | None:
 
 
 def test_the_ten_ticks_are_the_eight_old_ones_then_research_and_deals() -> None:
-    assert (*OLD_EIGHT, *NEW_TWO, *DASHBOARDS) == FEATURES  # then PLAN-V30's dashboards
-    assert (*NEW_TWO, *DASHBOARDS) == OPT_IN_FEATURES
+    # then PLAN-V30's dashboards, and PLAN-V35's seven
+    assert (*OLD_EIGHT, *NEW_TWO, *DASHBOARDS, *V35_DASHBOARDS, *V35_PROJECTS) == FEATURES
+    assert (*NEW_TWO, *DASHBOARDS, *V35_DASHBOARDS, *V35_PROJECTS) == OPT_IN_FEATURES
     assert APP_FEATURES["companies"][-2:] == NEW_TWO  # Companies' ticks, as the plan says
     assert (FEATURE_LABELS["companies.research"], FEATURE_LABELS["companies.deals"]) == (
         "Research",
@@ -105,7 +119,8 @@ def test_staff_and_viewers_start_without_them_and_admins_have_both() -> None:
     assert list(ROLE_DEFAULT_FEATURES["admin"]) == list(FEATURES)
     for role in ("admin", "platform_admin"):
         owned = effective_features(role, [])
-        assert set(NEW_TWO) <= set(owned) and len(owned) == 13  # with PLAN-V30's three
+        # with PLAN-V30's three and PLAN-V35's seven
+        assert set(NEW_TWO) <= set(owned) and len(owned) == 20
     for role in ("staff", "viewer"):
         assert not set(NEW_TWO) & set(effective_features(role, default_features(role)))
 

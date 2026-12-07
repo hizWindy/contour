@@ -16,6 +16,8 @@
   Dashboards (PLAN-V30) have no runs and no searches, so their ticks never open those lists.
 - A project whose ticks are each one of its parts, like the Dashboards' modules, is refused by its
   own name ("You don't have access to Reporting."), never by its first part's.
+- **Finance, Ops and Calendar** (PLAN-V35 T1-1) have their titles and ticks here before their
+  folders exist. A project that isn't loaded has no routes, and its ticks open nothing.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -45,19 +47,28 @@ APP_TITLES = {
     "lead_finder": "Lead Finder",
     "companies": "Relationships",
     "dashboards": "Reporting",  # PLAN-V31 choice 22: the name people see
+    "finance": "Finance",  # PLAN-V35 choice 9: the tabs are Finance, Ops and Calendar
+    "ops": "Ops",
+    "calendar": "Calendar",
 }
 
 # Which tick grants basic project access via `AppAccessDep` (`run` / `search`). The Dashboards
-# have no runs or searches: none of their ticks opens those lists (PLAN-V30).
+# have no runs or searches: none of their ticks opens those lists (PLAN-V30). Nor have Finance,
+# Ops and Calendar (PLAN-V35).
 APP_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "lead_finder": ("lead_finder.results",),
     "companies": ("companies.companies",),
     "dashboards": (),
+    "finance": (),
+    "ops": (),
+    "calendar": (),
 }
 
 # Projects refused by their own name: each tick opens one part, so naming the first part would
-# send someone to ask for the wrong one (PLAN-V30: the Dashboards' modules).
-REFUSED_BY_NAME: frozenset[str] = frozenset({"dashboards"})
+# send someone to ask for the wrong one (PLAN-V30: the Dashboards' modules). Finance, Ops and
+# Calendar (PLAN-V35) too: their ticks' labels say what a person may do ("See and update jobs"),
+# so "You don't have access to Ops." reads right where the tick's own label wouldn't.
+REFUSED_BY_NAME: frozenset[str] = frozenset({"dashboards", "finance", "ops", "calendar"})
 
 
 def feature_not_allowed(feature: str, platform_admin_name: str | None = None) -> Problem:

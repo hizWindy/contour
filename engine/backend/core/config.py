@@ -362,7 +362,9 @@ class Settings(BaseSettings):
     langgraph_schema: str = "langgraph"  # Postgres schema for the run checkpoints
 
     # Projects to load, by folder name in apps/
-    # companies: PLAN-V10. dashboards: PLAN-V30.
+    # companies: PLAN-V10. dashboards: PLAN-V30. PLAN-V35 adds "finance", "ops" and "calendar"
+    # here, in that order after "dashboards", each with its own folder (its lane adds the name).
+    # Their ticks and titles are in core already (core/auth/features.py, core/api/access.py).
     apps: list[str] = ["lead_finder", "companies", "dashboards"]
 
     # --- API (env-only) ----------------------------------------------------------------

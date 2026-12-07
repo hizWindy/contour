@@ -194,6 +194,11 @@ class ResetPasswordIn(BaseModel):
     )
 
 
+# The most ticks one request may list: twice the twenty there are (PLAN-V35 choice 2), so a list
+# with repeats still fits, and a huge one is refused before it is read.
+FEATURES_MAX = 40
+
+
 def _dedupe_features(value: list[Feature]) -> list[Feature]:
     return [f for f in FEATURES if f in value]
 
@@ -208,7 +213,7 @@ class PersonIn(BaseModel):
     role: AssignableRole = "staff"
     features: list[Feature] | None = Field(
         None,
-        max_length=20,
+        max_length=FEATURES_MAX,
         description=(
             "Ticks for this account. Left out: the role's starting ticks, or the Call logs tick "
             "only for No HubSpot user."
@@ -260,7 +265,7 @@ class PersonPatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    features: list[Feature] | None = Field(None, max_length=20)
+    features: list[Feature] | None = Field(None, max_length=FEATURES_MAX)
     name: SafeText | None = Field(
         None,
         max_length=120,

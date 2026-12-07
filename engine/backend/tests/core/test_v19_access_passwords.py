@@ -599,7 +599,9 @@ async def test_self_service_password_change_ends_other_sessions_and_throttles_wr
     assert len(sessions) >= 3
     assert sum(1 for s in sessions if s.ended_at is None) == 2  # laptop + check_login
     assert sum(1 for s in sessions if s.ended_at is not None) >= 1  # phone was ended
-    assert set(APPS_ORDER) == {"lead_finder", "companies", "dashboards"} and ALL_EIGHT
+    # PLAN-V35 T1-1 names Finance, Ops and Calendar before their folders exist.
+    assert APPS_ORDER == ("lead_finder", "companies", "dashboards", "finance", "ops", "calendar")
+    assert ALL_EIGHT
 
 
 @pytest.mark.integration

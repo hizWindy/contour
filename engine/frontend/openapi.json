@@ -20347,11 +20347,18 @@
                     "companies.deals",
                     "dashboards.overview",
                     "dashboards.bd",
-                    "dashboards.sales"
+                    "dashboards.sales",
+                    "dashboards.claims",
+                    "dashboards.card_coding",
+                    "dashboards.ops",
+                    "finance.approve",
+                    "finance.card_coding",
+                    "ops.jobs",
+                    "calendar.book"
                   ],
                   "type": "string"
                 },
-                "maxItems": 20,
+                "maxItems": 40,
                 "type": "array"
               },
               {
@@ -20657,11 +20664,18 @@
                     "companies.deals",
                     "dashboards.overview",
                     "dashboards.bd",
-                    "dashboards.sales"
+                    "dashboards.sales",
+                    "dashboards.claims",
+                    "dashboards.card_coding",
+                    "dashboards.ops",
+                    "finance.approve",
+                    "finance.card_coding",
+                    "ops.jobs",
+                    "calendar.book"
                   ],
                   "type": "string"
                 },
-                "maxItems": 20,
+                "maxItems": 40,
                 "type": "array"
               },
               {

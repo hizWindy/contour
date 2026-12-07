@@ -3,8 +3,10 @@ place, scopes, and how it is counted.
 
 - **The order:** Overview first, then BD pipeline, then Sales pipeline (`ORDER`, choice 2).
 - **Only built modules are listed** (`MODULES`): Overview (T4-3), BD pipeline (T4-1) and Sales
-  pipeline (T4-2). Claims, Card coding and Ops join with Parts 5 and 6, each with a `ModuleSpec`
-  like `BD` and its own new tick. A tick whose module isn't built opens nothing yet.
+  pipeline (T4-2). Claims, Card coding and Ops join with PLAN-V35's Parts 2 to 4, each with a
+  `ModuleSpec` like `BD`. Their ticks are in core already (`dashboards.claims`,
+  `dashboards.card_coding`, `dashboards.ops`, PLAN-V35 T1-1): a tick whose module isn't built
+  opens nothing yet.
 - **Building one** (`ModuleSpec.build`, with a `BuildContext`): the module reads its facts, the
   read ends (no database connection is held while counting), and the numbers are counted in a
   thread. The answer is the same for everyone in a scope, so it is kept for 5 minutes
@@ -190,8 +192,8 @@ def find(key: str, modules: Sequence[ModuleSpec]) -> ModuleSpec | None:
 
 def check_modules(modules: Sequence[ModuleSpec] = MODULES) -> None:
     """The backend won't start with two modules of one key, a module behind another project's
-    tick, or one that uses a setting `Settings` doesn't have. (Two modules may share a tick:
-    Claims and Card coding will share `dashboards.finance`, Part 5.)"""
+    tick, or one that uses a setting `Settings` doesn't have. (Two modules may share a tick,
+    though each has its own now: PLAN-V35 gave Claims and Card coding one each.)"""
     keys = [module.key for module in modules]
     if len(set(keys)) != len(keys):
         raise RuntimeError("Two dashboard modules share a key")

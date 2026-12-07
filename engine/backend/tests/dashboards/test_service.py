@@ -92,9 +92,15 @@ def keys(modules: list[ModuleSpec]) -> list[str]:
 
 
 def test_each_tick_shows_only_its_own_module() -> None:
+    built = {module.key for module in ALL_THREE}
     for feature in DASHBOARD_FEATURES:
         key = feature.removeprefix("dashboards.")
-        assert keys(service.visible(person("staff", [feature]), ALL_THREE)) == [key]
+        # PLAN-V35 T1-1: Claims, Card coding and Ops have their ticks before their modules are
+        # built, and a tick whose module isn't built opens nothing.
+        expected = [key] if key in built else []
+        assert keys(service.visible(person("staff", [feature]), ALL_THREE)) == expected
+    assert built == {"overview", "bd", "sales"}
+    assert len(DASHBOARD_FEATURES) == 6
 
 
 def test_a_person_with_no_dashboards_tick_sees_no_module() -> None:
