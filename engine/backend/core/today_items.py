@@ -292,15 +292,15 @@ async def gather(
     project whose reader fails is left out with one log line, and the rest still shows."""
     found: list[TodayItemOut] = []
     for spec in specs:
-        reader = spec.today_items
-        if reader is None or not _APP.fullmatch(spec.name):
+        # Read with defaults: a project that says nothing about Today adds nothing.
+        reader: TodayReader | None = getattr(spec, "today_items", None)
+        name = getattr(spec, "name", None)
+        if reader is None or not isinstance(name, str) or not _APP.fullmatch(name):
             continue
         try:
             async with session.begin_nested():  # a failed read never spoils the next one
                 given = await reader(session, ask)
-            found.extend(_checked(spec.name, given, ask))
+            found.extend(_checked(name, given, ask))
         except Exception as error:  # a fault in one project never stops Today
-            log.warning(
-                "today_items_failed", extra={"app": spec.name, "error": type(error).__name__}
-            )
+            log.warning("today_items_failed", extra={"app": name, "error": type(error).__name__})
     return in_order(found)

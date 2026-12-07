@@ -14,6 +14,7 @@ Made-up people only (Pat Sample).
 
 import uuid
 from collections.abc import Sequence
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -265,6 +266,18 @@ async def test_with_no_open_project_loaded_the_list_is_empty(session_factory: An
     async with plain.browser() as client:
         assert (await sign_in(client)).json()["open_apps"] == []
         assert (await me(client)).json()["open_apps"] == []
+
+
+@pytest.mark.integration
+async def test_signing_in_still_works_when_a_project_says_nothing_about_it(world: World) -> None:
+    """Some tests, and any later stand-in, load a project that is not a whole `AppSpec`."""
+    await make_platform_admin(world)
+    world.app.state.apps = [SimpleNamespace(jobs=()), *world.app.state.apps]
+    async with world.browser() as client:
+        signed = await sign_in(client)
+        assert signed.status_code == 200, signed.text
+        assert signed.json()["open_apps"] == ["finance"]
+        assert (await me(client)).json()["open_apps"] == ["finance"]
 
 
 # --- The start-up check --------------------------------------------------------------------------

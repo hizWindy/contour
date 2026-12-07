@@ -538,7 +538,8 @@ def open_apps_of(request: Request) -> list[str]:
     """The loaded projects that have a page with no tick (`AppSpec.open_to_all`, PLAN-V35 choice
     4), so the website shows their tab to everyone signed in."""
     specs = getattr(request.app.state, "apps", [])
-    return [spec.name for spec in specs if spec.open_to_all]
+    # Read with a default: signing in must never fail over a project that doesn't say.
+    return [spec.name for spec in specs if getattr(spec, "open_to_all", False)]
 
 
 def live_voice_for(settings: Settings, user: User | None) -> bool:

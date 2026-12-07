@@ -18,6 +18,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -437,6 +438,17 @@ async def test_a_project_with_a_name_that_isnt_a_plain_word_is_never_asked() -> 
     points = Savepoints()
     odd = replace(project("finance", gives(item("due"))), name="Finance: claims")
     assert await gather(session(points), [odd], ask()) == []
+    assert points.began == 0
+
+
+async def test_a_project_that_says_nothing_about_today_adds_nothing() -> None:
+    """Some tests, and any later stand-in, load a project that is not a whole `AppSpec`."""
+    points = Savepoints()
+    specs = cast(
+        Sequence[AppSpec],
+        [SimpleNamespace(jobs=()), SimpleNamespace(today_items=gives(item("due")))],
+    )
+    assert await gather(session(points), specs, ask()) == []
     assert points.began == 0
 
 
