@@ -126,6 +126,24 @@ async def mine(
     return rows, int(await session.scalar(count) or 0)
 
 
+async def upcoming_own(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    now: datetime,
+    *,
+    company_id: str | None = None,
+    limit: int,
+) -> list[Booking]:
+    """This person's own live bookings that haven't ended, the soonest first: the ones a move
+    or a cancel can change. With a `company_id`, only that company's."""
+    query = select(Booking).where(
+        Booking.user_id == user_id, Booking.status.in_(LIVE), Booking.ends_at > now
+    )
+    if company_id is not None:
+        query = query.where(Booking.hubspot_company_id == company_id)
+    return list(await session.scalars(query.order_by(Booking.starts_at, Booking.id).limit(limit)))
+
+
 async def for_company(
     session: AsyncSession, company_id: str, *, after: datetime, limit: int = 5
 ) -> list[Booking]:

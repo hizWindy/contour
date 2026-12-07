@@ -123,6 +123,7 @@ SEPARATORS: Final = " \t\r\n,;:-"
 # --- The words: what wasn't clear, in plain words ------------------------------------------------
 
 TEAM_DOWN = "The team list couldn't be loaded right now. Try again in a moment."
+NO_COMPANY = "No company was named. Pick the company."
 NOT_LINKED_ME = "Your account isn't linked to a HubSpot owner yet. Pick yourself from the list."
 
 
@@ -892,6 +893,37 @@ async def find_person_anywhere(
     if ranked.level == "likely":
         return person, person_at_line(ranked.choices[0], ranked.reason)
     return person, which(words)
+
+
+# --- The company and the person together (a call, and a meeting's guest) -------------------------
+
+
+def person_first(company: AssistantCompany, person: AssistantPerson) -> bool:
+    """A person named with no company said (PLAN-V25 choice 8) is searched for everywhere when
+    there is no company, or when the one on screen doesn't have them. A company said still wins
+    (T2-1)."""
+    if company.heard or not person.heard or means_same(person.heard, SAME_PERSON):
+        return False
+    return company.found is None or (person.found is None and not person.choices)
+
+
+async def find_company_and_person(
+    session: AsyncSession, said_company: str, said_person: str, ctx: Context
+) -> tuple[AssistantCompany, str | None, AssistantPerson, str | None]:
+    """The company and the person a call or a meeting names, each with its line when it isn't
+    clear: the company (else the one on screen), then the person among its people. A person
+    named with no company is looked for everywhere, and then comes first (PLAN-V25 T2-1): each
+    choice brings its company."""
+    screen = await on_screen(session, ctx)
+    company, company_line = await find_company(session, said_company, screen.company, ctx)
+    person, person_line = await find_person_at(session, said_person, company, ctx.last)
+    if person_first(company, person):
+        anywhere, anywhere_line = await find_person_anywhere(session, said_person, ctx)
+        if anywhere.choices or company.found is None:
+            # Found elsewhere, or no company at all: the person comes first.
+            company = AssistantCompany(heard="", from_page=False, found=None, choices=[])
+            person, person_line, company_line = anywhere, anywhere_line, None
+    return company, company_line, person, person_line
 
 
 # --- The meeting ---------------------------------------------------------------------------------

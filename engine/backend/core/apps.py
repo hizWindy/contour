@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from core.job_lines import JobLines
     from core.job_picks import JobPicks
     from core.number_questions import NumbersAsker
+    from core.own_bookings import OwnBookings
     from core.person_zone import PersonZone
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
@@ -185,6 +186,10 @@ class AppSpec:
     # Reporting's Ask your numbers, so the Assistant offers it without importing the project. It
     # checks the asker's own ticks, and always answers in plain words.
     number_questions: "NumbersAsker | None" = None
+    # PLAN-V35 T6-4: whether a person can book a meeting now, and their own upcoming booked
+    # meetings (core/own_bookings.py), so the Assistant fills its book, move and cancel cards
+    # without importing the project. Calendar gives it, from its own tables: no Outlook request.
+    own_bookings: "OwnBookings | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

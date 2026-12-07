@@ -9,8 +9,9 @@ aren't set, every route answers in plain words that Calendar isn't set up.
 
 It never imports another project, and none imports it. The core's hooks join them: the
 pre-read starts through `meeting_booked`, Meetings' "Booked here" mark reads `booked_here`,
-"How did it go?" is marked after each meetings refresh through `meetings_refreshed`, and a call
-note reads the rep's time zone through `person_zone`.
+"How did it go?" is marked after each meetings refresh through `meetings_refreshed`, a call
+note reads the rep's time zone through `person_zone`, and the Assistant's book, move and cancel
+cards read whether a person can book and their own bookings through `own_bookings`.
 
 - `router`: the routes behind the "Book meetings in Outlook" tick (and an Admin's Disconnect).
 - `public_router`: the one route Microsoft sends the browser back to. It has no session, checks
@@ -29,6 +30,7 @@ from apps.calendar import (
     booking_store,
     connection_store,
     follow_up,
+    own_bookings,
     today,
 )
 from apps.calendar.ai_tasks import SPEND_KINDS, TASKS
@@ -89,4 +91,5 @@ APP = AppSpec(
     booked_here=booking_store.by_hubspot_meetings,  # Meetings' "Booked here" mark
     meetings_refreshed=follow_up.mark_due,  # with the 15-minute meetings refresh
     person_zone=person_zone,
+    own_bookings=own_bookings.DESK,  # the Assistant's book, move and cancel cards (T6-4)
 )
