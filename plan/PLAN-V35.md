@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 38 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 39 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -422,8 +422,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - Today, for people with `finance.card_coding`: "Card statement: 37 lines to code, due Tue" from the 1st working day until it's exported.
   - **Done when:** as T2-5, plus the Today item's dates. Built, waiting for a look.
   - **Done on 7 Dec 2026** (`ee7cc786` backend, `8fd6d478` website). Built, waiting for a look.
-- [ ] **T3-6. The check of Part 3.** `flow-trace` on load, code and export; `security-check` (card numbers, what goes to Claude, the CSV's cells can't run as formulas in Excel); `user-sim` at 1440 px and by keyboard.
+- [x] **T3-6. The check of Part 3.** `flow-trace` on load, code and export; `security-check` (card numbers, what goes to Claude, the CSV's cells can't run as formulas in Excel); `user-sim` at 1440 px and by keyboard.
   - **Done when:** the findings are fixed or in the Log.
+  - **Done on 7 Dec 2026** (`a6a83bde`): the review found one fault to fix and eight worth fixing, with small ones; all are fixed but the toast's Tab loop, which is in the Log.
 
 ## Part 4: Ops
 
@@ -785,3 +786,10 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Left for later (TBC):** a refused booking answers 503 with no id; `GET /bookings` has no company filter; public holidays; a Teams link; whether Microsoft honours our send key on a repeat.
   - **Checks:** on the joined code, Calendar's tests with the database: 247 passed. Website (Calendar, the Assistant, Companies, the shell): 3,825 passed. The 390 phone check and `scripts/calendar-booking.js` passed in the lane's browser.
   - **Not checked here:** real Outlook, HubSpot or speech; Safari or a real phone.
+- 7 Dec 2026, **the fixes from Card coding's review, joined** (`a6a83bde`): T3-6.
+  - **The fault:** a card number written with dots, slashes, underscores or spaced dashes (like `4000.1111.2222.3333`), or 20 digits long, was saved, shown and exported whole. Now 13 or more digits with up to three marks between two digits are cut to the last 4, on save, in every export cell and before Claude.
+  - **Also fixed:** "The suggestions are in." shows only for a run that finished. "Spend by account" says "2 lines", not "2 claims". A row of "Waiting on you" says its number once. A reader without the Card coding tick gets no link or "Click a bar" on the report or the Overview's card. The focus no longer falls off the page in six places. A delete can't race an export. Claude's question with a link or markup is swapped for code's own. A month that hasn't started is refused (422 `month_not_started`). An unsaved note is kept for the visit. A line Claude couldn't place is asked about once a day. `--27.40` and years like 0026 are left out with a reason. An unseen character before `=` in a CSV cell is cut. Every Card coding card has its target line.
+  - **Not fixed:** with an Undo toast on screen, Tab goes row, toast, Undo, and back to the row (Shift+Tab leaves). It is the toast library's own behaviour, on every page with a toast, and older than this plan. A fix for every page touches the focus traps of the dialogs and the bottom sheet, so it is its own step (**TBC**). Card coding's own Undo no longer pulls the focus away.
+  - **Decided in the lane (TBC):** a real day like 03/11/2026 is kept, and a long reference number is cut too. A row's date must be from 2000 on and within 24 months of the statement's month. A question over 240 characters, or naming a site not in the line's words, is swapped. A note's draft is kept for the visit, not through a refresh. A failed suggestion run has no toast; the row says why.
+  - **Checks:** in the lane, Finance and Reporting with the database: 747 passed; the website's Finance, Reporting and Today tests: 1,048 passed; `scripts/card-coding.js` in a browser: 162 checks passed. On the joined code: type check, lint and mypy clean; the whole suites are in the next entry.
+  - **Not checked here:** a real Claude, a real bank file, a real Xero or MYOB import; the toast on Claims, Ops and Calendar by keyboard.
