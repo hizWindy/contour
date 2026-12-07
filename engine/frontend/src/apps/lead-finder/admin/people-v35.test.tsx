@@ -327,14 +327,15 @@ describe.each([
       expect(patches(calls)).toEqual([])
     })
 
-    it('draws nothing yet where the weekly report and Outlook lines will go', async () => {
+    it('has the weekly report line (T5-2), and nothing yet where the Outlook line will go', async () => {
       width()
       servePeople([JO])
       const { user } = renderWithProviders(<AdminPeopleTab />)
       await user.click(await screen.findByRole('button', { name: 'Edit Jo Sample' }))
       const sheet = await screen.findByRole('dialog')
 
-      expect(within(sheet).queryByText(/weekly report/i)).not.toBeInTheDocument()
+      // T5-2's line is built (`people-weekly-report.test.tsx`).
+      expect(within(sheet).getByRole('switch', { name: /Gets a weekly report/ })).toBeChecked()
       expect(within(sheet).queryByText(/Outlook calendar/i)).not.toBeInTheDocument()
       expect(within(sheet).queryByRole('button', { name: /Disconnect/ })).not.toBeInTheDocument()
     })
