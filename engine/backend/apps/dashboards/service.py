@@ -10,8 +10,9 @@
 - **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
   403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
   buttons this person may use (`actions.for_person`), the links into Ops' Jobs only for someone
-  who can open Jobs (`ops.for_reader`: the Ops tick), and their own bar marked on the BD reps
-  chart (`marked_for`: their account's HubSpot user; no owner id is sent for it).
+  who can open Jobs (`ops.for_reader`: the Ops tick), the links into Finance's claims only for
+  an approver (`claims.for_reader`: the Approve claims tick), and their own bar marked on the
+  BD reps chart (`marked_for`: their account's HubSpot user; no owner id is sent for it).
 - **The Overview** (`counted`) gathers the other modules this person may see, each through the
   same memory, so its own memory is kept for each set of modules, with their settings. Its big
   move (choice 15) is a lead's only with that project's tick (`projects_of`, as Today has them),
@@ -35,7 +36,7 @@ from typing import Final, cast, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import actions, notes, ops
+from apps.dashboards import actions, claims, notes, ops
 from apps.dashboards.bd import REPS_KEY
 from apps.dashboards.cache import DashboardCache
 from apps.dashboards.modules import (
@@ -380,6 +381,7 @@ async def read_dashboard(
     fitted = ops.for_reader(
         actions.for_person(dashboard, access.auth), opens=can_feature(access.auth, ops.JOBS_TICK)
     )
+    fitted = claims.for_reader(fitted, opens=can_feature(access.auth, claims.APPROVE_TICK))
     mine = marked_for(fitted, my_owner(access))
     # This week's saved note, read after the 5-minute memory and the person's own buttons.
     return await notes.with_note(mine, session=session, scope=scope, now=now, visible=seen)
