@@ -1,6 +1,8 @@
 """Tells the core about the Companies page (PLAN-V10): its name, endpoints, schema and HubSpot
 needs. Its rows from other projects come through their `company_leads` hook."""
 
+from dataclasses import replace
+
 from fastapi import FastAPI
 
 from apps.companies.accounts.job import stop_account_scan
@@ -18,6 +20,8 @@ from apps.companies.deals.fills import check_fills
 from apps.companies.deals.playbook import load_playbook
 from apps.companies.deals.review import ReviewRunner
 from apps.companies.editables import EDITABLES
+from apps.companies.first_calls_job import JOBS as FIRST_CALLS_JOBS
+from apps.companies.first_calls_job import stop_first_calls
 from apps.companies.jobs import JOBS
 from apps.companies.live_voice.messages import CONTRACT as LIVE_VOICE_MESSAGES
 from apps.companies.live_voice.service import stop_live_voice
@@ -27,6 +31,10 @@ from apps.companies.note_fields import check_note_fields
 from apps.companies.notes import NoteSorter
 from apps.companies.prep import PrepRunner
 from apps.companies.research.service import run_finished as fill_research_reports
+from apps.companies.weekly_jobs import JOBS as WEEKLY_JOBS
+from apps.companies.weekly_jobs import stop_weekly_jobs
+from apps.companies.weekly_report import stop_weekly_reports
+from apps.companies.weekly_service import team_weeks, weekly_today_items
 from core.apps import AppSpec
 from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
 from core.hubspot.needs import HubSpotNeeds, WritePart
@@ -103,6 +111,19 @@ async def stop_deal_reviews(app: FastAPI) -> None:
             await runner.stop()
 
 
+async def stop_ai_helpers(app: FastAPI) -> None:
+    """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
+    and a draft being written fails in plain words, with its spend kept on its row. The first
+    calls job stops too: the list it was on keeps code's three."""
+    try:
+        await stop_weekly_jobs(app)
+    finally:
+        try:
+            await stop_weekly_reports(app)
+        finally:
+            await stop_first_calls(app)
+
+
 async def stop_background(app: FastAPI) -> None:
     """What runs in the background stops when the backend does: the preps, the deal reviews, the
     sorts, the sending, the pre-reads, live voice's talks (kept as dropped, so the browser can
@@ -126,7 +147,10 @@ async def stop_background(app: FastAPI) -> None:
                         try:
                             await stop_live_voice(app)
                         finally:
-                            await stop_account_scan(app)
+                            try:
+                                await stop_account_scan(app)
+                            finally:
+                                await stop_ai_helpers(app)
 
 
 def check_rules() -> None:
@@ -153,16 +177,21 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     editables=EDITABLES,  # calls not yet sent (PLAN-V26 T4-3)
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
-    jobs=JOBS,  # the morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29)
+    # The morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29), and the AI helpers'
+    # jobs (PLAN-V35 Part 5), all off until switched on
+    jobs=(*JOBS, *WEEKLY_JOBS, *FIRST_CALLS_JOBS),
     on_shutdown=stop_background,  # running preps, reviews and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
     run_finished=fill_research_reports,
     # The calls logged in Contour and the pre-reads, for the Dashboards (PLAN-V30 T3-1)
-    dashboard_facts=DASHBOARD_FACTS,
+    # and everyone's weekly reports, for the past weeks under BD pipeline (PLAN-V35 T5-2)
+    dashboard_facts=replace(DASHBOARD_FACTS, weekly_reports=team_weeks),
     coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
     ai_tasks=AI_TASKS,  # its rows in Admin's AI tasks (PLAN-V31 choice 11)
     ai_checks=AI_CHECKS,  # the deal review and call prep in `engine ai-check` (PLAN-V31 T1-6)
     # Its deal reviews, preps, pre-reads, call notes and research, for the top bar (PLAN-V31)
     ai_work=AI_WORK,
+    # Friday's "Check and send your weekly report" in Today (PLAN-V35 T5-2), through the hook
+    today_items=weekly_today_items,
 )

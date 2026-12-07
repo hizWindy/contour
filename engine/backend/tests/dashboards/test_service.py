@@ -250,7 +250,12 @@ def test_every_dashboards_route_has_its_access_guard() -> None:
         ("GET", "/api/v1/dashboards"),
         ("GET", "/api/v1/dashboards/{module}"),
         ("PUT", "/api/v1/dashboards/star"),
+        ("GET", "/api/v1/dashboards/bd/weekly-reports"),  # PLAN-V35 T5-2
     }
+    # Everyone's weekly reports name their one tick themselves: BD pipeline's.
+    weekly = found.pop(("GET", "/api/v1/dashboards/bd/weekly-reports"))
+    assert ("app", "dashboards") in weekly
+    assert ("feature", ("dashboards.bd",), False) in weekly
     for guards in found.values():
         assert ("app", "dashboards") in guards
         assert ("app_access",) in guards

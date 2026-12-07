@@ -189,6 +189,13 @@ ROUTES = [
     ("GET", f"{API}/calendar/free-times"),
     ("GET", f"{API}/calendar/week"),
     ("POST", f"{API}/calendar/clash"),
+    # The weekly report (PLAN-V35 T5-2): a rep's own, and everyone's weeks under BD pipeline.
+    ("GET", f"{API}/companies/weekly-reports"),
+    ("POST", f"{API}/companies/weekly-reports/draft"),
+    ("GET", f"{API}/companies/weekly-reports/{{report_id}}"),
+    ("PATCH", f"{API}/companies/weekly-reports/{{report_id}}"),
+    ("POST", f"{API}/companies/weekly-reports/{{report_id}}/send"),
+    ("GET", f"{API}/dashboards/bd/weekly-reports"),
     ("POST", f"{API}/auth/login"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),

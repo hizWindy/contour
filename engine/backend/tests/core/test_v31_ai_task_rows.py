@@ -44,6 +44,8 @@ KEYS = [
     "call_notes",
     "assistant",
     "account_news",
+    "weekly_report",  # PLAN-V35 T5-1: the AI helpers' two rows
+    "first_calls",
     "discover",
     "research",
     "extract",
@@ -120,6 +122,9 @@ def test_with_no_row_setting_changed_each_task_sends_what_it_sent_before(
         "call_notes": (settings.model_notes, "medium"),
         "assistant": (settings.model_notes, "low"),
         "account_news": (prep, settings.claude_effort),
+        # PLAN-V35: new tasks, on their own model and effort from the start
+        "weekly_report": (SONNET, "medium"),
+        "first_calls": (SONNET, "low"),
         "discover": (settings.model_for("discover"), settings.claude_effort_discover),
         "research": (settings.model_for("search"), research),
         "extract": (settings.model_for("extract"), research),
@@ -356,8 +361,8 @@ async def test_the_rows_show_their_settings_defaults_and_the_last_30_days(
     rows = rows_of(body)
     assert sorted(rows) == sorted(KEYS)
     # Each project's rows in its own order, the projects as the server lists them
-    assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:7]
-    assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[7:]
+    assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:9]
+    assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[9:]
     review = rows["deal_review"]
     assert (review["name"], review["group"], review["steps"]) == (
         "Deal review",

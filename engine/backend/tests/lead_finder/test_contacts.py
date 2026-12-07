@@ -213,7 +213,7 @@ async def every_row(world: World) -> str:
             await session.execute(
                 text(
                     "SELECT table_schema, table_name FROM information_schema.tables "
-                    "WHERE table_schema IN ('core', 'lead_finder', 'companies') "
+                    "WHERE table_schema IN ('core', 'lead_finder', 'companies', 'dashboards') "
                     "AND table_type = 'BASE TABLE'"
                 )
             )

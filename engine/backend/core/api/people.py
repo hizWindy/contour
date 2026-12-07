@@ -86,7 +86,7 @@ class PersonOut(OutModel):
     # type-checks.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "hubspot", "lock", "live_voice", "expires_at", "password_shown"
+            "hubspot", "lock", "live_voice", "expires_at", "password_shown", "weekly_report"
         )
     )
 
@@ -120,6 +120,15 @@ class PersonOut(OutModel):
         description=(
             "Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone "
             "to start. It works only while the server has live voice on, and with V's tick"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    weekly_report: bool = Field(
+        True,
+        description=(
+            "'Gets a weekly report' (PLAN-V35 T5-2): on for everyone to start. A weekly report "
+            "is made only for a person who also has a HubSpot user and the Call logs tick, so "
+            "the switch alone doesn't give one"
         ),
         json_schema_extra=no_default_in_types,
     )
@@ -296,6 +305,14 @@ class PersonPatch(BaseModel):
             "Meetings tick. A change applies to their next talk"
         ),
     )
+    weekly_report: bool | None = Field(
+        None,
+        description=(
+            "'Gets a weekly report' for this person (PLAN-V35 T5-2): true or false. Off: no "
+            "report is drafted for them, no reminder goes, and they aren't in Monday's email. "
+            "Reports they already have stay"
+        ),
+    )
 
     @field_validator("features")
     @classmethod
@@ -359,6 +376,7 @@ def _out_fields(
         "hubspot": owners.hubspot_user(user),
         "lock": lock,
         "live_voice": bool(user.live_voice),
+        "weekly_report": bool(user.weekly_report),
         "expires_at": user.expires_at,
         "password_shown": user.shown_password is not None,
     }
@@ -546,7 +564,8 @@ async def add_person(
         "A merge patch: only the fields sent change. `days` sets how long the account lasts from "
         "now, and null takes the end away (not for your own account or the Platform admin's). "
         "`live_voice` (PLAN-V28) turns the paid live "
-        "voice on or off for this person; the sign-in log keeps who changed it. Platform admin "
+        "voice on or off for this person; the sign-in log keeps who changed it. "
+        "`weekly_report` (PLAN-V35) switches 'Gets a weekly report' on or off. Platform admin "
         "only (403 `platform_admin_only`)."
     ),
 )
@@ -618,6 +637,8 @@ async def change_person(
             await sessions.end_for_user(session, user.id, now)
     if "live_voice" in sent and body.live_voice is not None:
         user.live_voice = body.live_voice  # a paid service: the log keeps who turned it on
+    if "weekly_report" in sent and body.weekly_report is not None:
+        user.weekly_report = body.weekly_report
     audit.add_entry(
         session,
         "account_changed",
@@ -628,6 +649,7 @@ async def change_person(
             "features": list(user.features or []),
             "apps": list(user.apps or []),
             "live_voice": bool(user.live_voice),
+            "weekly_report": bool(user.weekly_report),
             "expires_at": user.expires_at.isoformat() if user.expires_at else None,
             **renamed,
             **_made_by(admin, request),

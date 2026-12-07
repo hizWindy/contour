@@ -91,6 +91,32 @@ ACCOUNT_NEWS = AITask(
     think_first="think_first_account_news",
     max_tokens="max_tokens_account_news",
 )
+# PLAN-V35 Part 5: two AI helpers. Both are small, text-only requests with no web search, so
+# they start on the cheaper model (choice 35) and follow the call notes' model when blank.
+WEEKLY_REPORT = AITask(
+    app=APP,
+    key="weekly_report",
+    name="Weekly report",
+    about="Drafts a rep's answers to the weekly report's three questions, from their week of "
+    "call notes and meetings. The numbers are counted by code.",
+    steps=("weekly_report",),
+    model=("model_weekly_report", "model_notes"),
+    effort=("effort_weekly_report",),
+    think_first="think_first_weekly_report",
+    max_tokens="max_tokens_weekly_report",
+)
+FIRST_CALLS = AITask(
+    app=APP,
+    key="first_calls",
+    name="First calls",
+    about="Picks each rep's three first calls of the day from code's list, with why now and a "
+    "first line.",
+    steps=("first_calls",),
+    model=("model_first_calls", "model_notes"),
+    effort=("effort_first_calls",),
+    think_first="think_first_first_calls",
+    max_tokens="max_tokens_first_calls",
+)
 
 TASKS: tuple[AITask, ...] = (
     DEAL_REVIEW,
@@ -100,4 +126,6 @@ TASKS: tuple[AITask, ...] = (
     CALL_NOTES,
     ASSISTANT,
     ACCOUNT_NEWS,
+    WEEKLY_REPORT,
+    FIRST_CALLS,
 )

@@ -27,9 +27,10 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from apps.companies import meeting_form, notes, prep
+from apps.companies import meeting_form, notes, prep, weekly_report
 from apps.companies.deals import review
 from apps.companies.deals.models import DealReview
+from apps.companies.helper_models import WeeklyReport
 from apps.companies.meeting_store import FORM_STEPS, form_stage
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import CallNote, MeetingForm, Prep
@@ -391,6 +392,56 @@ async def research(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     return _kept(items)
 
 
+async def weekly_reports(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The weekly report drafts the person started with "Draft it now", running now or ended
+    since `ask.since` (PLAN-V35 T5-2). Never Friday's job's. The subject is the week."""
+    if ask.user_id is None:
+        return []  # sign-in is off: nobody has a weekly report
+    running = _running(ask.app, "weekly_report_runner")
+    rows = await session.execute(
+        select(
+            WeeklyReport.id,
+            WeeklyReport.week_start,
+            WeeklyReport.status,
+            WeeklyReport.stage,
+            WeeklyReport.error,
+            WeeklyReport.created_at,
+            WeeklyReport.draft_started_at,
+            WeeklyReport.drafted_at,
+        )
+        .where(
+            WeeklyReport.trigger == "person",
+            WeeklyReport.made_by == ask.user_id,
+            or_(WeeklyReport.status == "drafting", WeeklyReport.drafted_at >= ask.since),
+        )
+        .order_by(WeeklyReport.week_start.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        started = row.draft_started_at or row.created_at
+        subject = f"the week of {row.week_start.day} {row.week_start.strftime('%B')}"
+        task = _Task("weekly_report", row.id, subject, started, weekly_report.PAGE_LINK)
+        steps = weekly_report.STEPS
+        if row.status == "drafting":
+            stuck = _stuck_at(running(row.id), started, weekly_report.STUCK_MINUTES, ask.now)
+            items.append(
+                task.running(row.stage, steps)
+                if stuck is None
+                else task.ended(
+                    ask, "failed", stuck, stage=row.stage, steps=steps, error=weekly_report.STUCK
+                )
+            )
+        else:
+            status: AiStatus = "failed" if row.status == "failed" else "ready"
+            items.append(
+                task.ended(
+                    ask, status, row.drafted_at, stage=row.stage, steps=steps, error=row.error
+                )
+            )
+    return _kept(items)
+
+
 AI_WORK: Final = (
     AiWorkPart(kind="deal_review", ticks=("companies.deals",), read=deal_reviews),
     AiWorkPart(kind="call_prep", ticks=("companies.call_prep",), read=call_preps),
@@ -402,4 +453,5 @@ AI_WORK: Final = (
         ticks=(RESEARCH_TICK, "lead_finder.results", "lead_finder.start_run"),
         read=research,
     ),
+    AiWorkPart(kind="weekly_report", ticks=("companies.call_logs",), read=weekly_reports),
 )

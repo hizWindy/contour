@@ -1051,14 +1051,56 @@ class TodayWeek(Out):
     )
 
 
+FirstCallKind = Literal["late_task", "deal", "account_pick", "new_lead"]
+
+
+class TodayFirstCall(Out):
+    """One of my three first calls today (PLAN-V35 T5-3)."""
+
+    company: TodayCompany = Field(
+        description="The company to call. Its key opens it on the Companies page, and call prep"
+    )
+    why_now: str = Field(
+        description="Why this call matters today, in plain words: AI's, when it passed our "
+        "checks, else code's own reasons",
+        examples=["A task is late: it was due 2 Nov."],
+    )
+    first_line: str | None = Field(
+        description="A first line to say when the call starts, written by AI. null: picked by "
+        "our own rules, or AI's line didn't pass the checks"
+    )
+    reasons: list[str] = Field(
+        description="What code found, in plain words: a late task, a deal that needs a nudge, a "
+        "Worth a call reason, a new lead. Always code's"
+    )
+    kinds: list[FirstCallKind] = Field(
+        description="Where the reasons are from: late_task, deal, account_pick (Worth a call), "
+        "new_lead (a lead sent to HubSpot)"
+    )
+    ai_written: bool = Field(description="True when why now or the first line is AI's")
+
+
+class TodayFirstCalls(Out):
+    """My first calls today, as they were saved this morning. Free: no Claude request."""
+
+    day: date = Field(description="The day they are for, Melbourne time")
+    picks: list[TodayFirstCall] = Field(description="Up to 3, the best call first")
+    ai_written: bool = Field(description="True when AI chose them and wrote their words")
+    note: str | None = Field(
+        description="One plain line when they are picked by our own rules, saying why (AI is "
+        "switched off, it reached its limit, or it couldn't answer). null: AI chose them"
+    )
+    made_at: datetime = Field(description="When they were picked")
+
+
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1 and PLAN-V35 T1-4: the
-    # API always sends them, and the website's types leave them optional.
+    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1 and PLAN-V35 T1-4 and
+    # T5-3: the API always sends them, and the website's types leave them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week", "items"
+            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week", "items", "first_calls"
         )
     )
 
@@ -1127,6 +1169,15 @@ class Today(Out):
         "in each place, and 5 from one project: the heaviest stay. A project that can't be read "
         "is left out. It has no part of its own in `parts`: show them when there are some. "
         "Empty: no project added anything",
+        json_schema_extra=no_default_in_types,
+    )
+    first_calls: TodayFirstCalls | None = Field(
+        None,
+        description="PLAN-V35 T5-3: my three first calls today, for the First calls tile, read "
+        "from what the morning job saved (weekdays at 6:50): opening Today never asks AI. null: "
+        "none were picked for me today (the job is off, it is the weekend, I am not on its "
+        "list, sign-in is off, or it found nobody to call). It has no part of its own in "
+        "`parts`: show the tile when it isn't null",
         json_schema_extra=no_default_in_types,
     )
     quiet_days: int = Field(description="The days without contact that make a deal quiet")

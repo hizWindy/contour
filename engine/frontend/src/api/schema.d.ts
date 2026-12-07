@@ -1793,6 +1793,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/weekly-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My weekly reports, this week first
+         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft. `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["list_my_weekly_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/weekly-reports/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft it now
+         * @description Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only fills answers the person left empty. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["draft_my_weekly_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/weekly-reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of my weekly reports
+         * @description One report of the signed-in person's own, as it is now: the page reads it every 2 seconds while `status` is `drafting`. 404 `weekly_report_not_found` for an id that isn't theirs. Free. Behind the Call logs tick; a Viewer may read it.
+         */
+        get: operations["read_my_weekly_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit my answers
+         * @description Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An email address or a phone number typed in is blanked. 409 `weekly_report_sent` once it is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        patch: operations["edit_my_weekly_report"];
+        trace?: never;
+    };
+    "/companies/weekly-reports/{report_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send my report
+         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["send_my_weekly_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{key}": {
         parameters: {
             query?: never;
@@ -1885,6 +1969,26 @@ export interface paths {
          * @description The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, then Claims, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.
          */
         get: operations["list_dashboards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboards/bd/weekly-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everyone's weekly reports, by week
+         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
+         */
+        get: operations["list_team_weekly_reports"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3768,7 +3872,7 @@ export interface paths {
         head?: never;
         /**
          * Change a person's name, username, ticks, position, role, days or sign-in
-         * @description A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. Platform admin only (403 `platform_admin_only`).
+         * @description A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. `weekly_report` (PLAN-V35) switches 'Gets a weekly report' on or off. Platform admin only (403 `platform_admin_only`).
          */
         patch: operations["change_person"];
         trace?: never;
@@ -4795,7 +4899,7 @@ export interface components {
              * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -14854,6 +14958,11 @@ export interface components {
             starting_password: string;
             /** Username */
             username: string | null;
+            /**
+             * Weekly Report
+             * @description 'Gets a weekly report' (PLAN-V35 T5-2): on for everyone to start. A weekly report is made only for a person who also has a HubSpot user and the Call logs tick, so the switch alone doesn't give one
+             */
+            weekly_report?: boolean;
         };
         /** PersonHit */
         PersonHit: {
@@ -14988,6 +15097,11 @@ export interface components {
             role: "platform_admin" | "admin" | "staff" | "viewer";
             /** Username */
             username: string | null;
+            /**
+             * Weekly Report
+             * @description 'Gets a weekly report' (PLAN-V35 T5-2): on for everyone to start. A weekly report is made only for a person who also has a HubSpot user and the Call logs tick, so the switch alone doesn't give one
+             */
+            weekly_report?: boolean;
         };
         /**
          * PersonPatch
@@ -15022,6 +15136,11 @@ export interface components {
              * @description Lower case, no @, not taken (409 `username_taken`). null or empty: no username, so they sign in with their email
              */
             username?: string | null;
+            /**
+             * Weekly Report
+             * @description 'Gets a weekly report' for this person (PLAN-V35 T5-2): true or false. Off: no report is drafted for them, no reminder goes, and they aren't in Monday's email. Reports they already have stay
+             */
+            weekly_report?: boolean | null;
         };
         /**
          * PersonPick
@@ -15295,6 +15414,28 @@ export interface components {
             /** Staff */
             staff: number | null;
         };
+        /**
+         * PrepFirstCall
+         * @description Today's first line for this company (PLAN-V35 T5-3): it is one of the three first calls
+         *     picked for the person asking, this morning.
+         */
+        PrepFirstCall: {
+            /**
+             * Ai Written
+             * @description True when the words are AI's
+             */
+            ai_written: boolean;
+            /**
+             * First Line
+             * @description Today's first line: what to say when the call starts, written by AI this morning. null: the company was picked by our own rules, so there is no line
+             */
+            first_line: string | null;
+            /**
+             * Why Now
+             * @description Why this call matters today, in plain words
+             */
+            why_now: string;
+        };
         /** PrepOut */
         PrepOut: {
             /** Company Key */
@@ -15313,6 +15454,8 @@ export interface components {
             error: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** @description PLAN-V35 T5-3: set when this company is one of my three first calls today, with Today's first line. Read from what the morning job saved: no Claude request. It is the asker's own, whoever made the prep. null: it isn't one of my first calls today */
+            first_call?: components["schemas"]["PrepFirstCall"] | null;
             /**
              * Id
              * Format: uuid
@@ -20368,6 +20511,18 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** TeamAnswerOut */
+        TeamAnswerOut: {
+            /**
+             * Key
+             * @description wins, help (where I need help) or focus (next week)
+             */
+            key: string;
+            /** Question */
+            question: string;
+            /** Text */
+            text: string;
+        };
         /**
          * TeamEmail
          * @description The team email as it goes (a preview), or as it went (a send).
@@ -20463,6 +20618,46 @@ export interface components {
              */
             owner_id: string;
         };
+        /**
+         * TeamNumbersOut
+         * @description Code's four numbers for one rep's week. Never written by AI.
+         */
+        TeamNumbersOut: {
+            /** Calls */
+            calls: number;
+            /** Deals Moved */
+            deals_moved: number;
+            /** First Meetings */
+            first_meetings: number;
+            /** Pre Reads Sent */
+            pre_reads_sent: number;
+        };
+        /**
+         * TeamReportOut
+         * @description One person's weekly report in a week.
+         */
+        TeamReportOut: {
+            /**
+             * Answers
+             * @description The three answers once it is sent. Empty before: a draft is its writer's
+             */
+            answers: components["schemas"]["TeamAnswerOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            numbers: components["schemas"]["TeamNumbersOut"];
+            /**
+             * Person
+             * @description The person's name
+             */
+            person: string;
+            /** Sent */
+            sent: boolean;
+            /** Sent At */
+            sent_at: string | null;
+        };
         /** TeamToneIn */
         TeamToneIn: {
             /**
@@ -20470,6 +20665,53 @@ export interface components {
              * @enum {string}
              */
             tone: "friendly" | "direct" | "consultative" | "formal";
+        };
+        /** TeamWeekOut */
+        TeamWeekOut: {
+            /**
+             * People
+             * @description How many people have a report for the week
+             */
+            people: number;
+            /**
+             * Reports
+             * @description By the person's name
+             */
+            reports: components["schemas"]["TeamReportOut"][];
+            /**
+             * Sent
+             * @description How many of them sent it
+             */
+            sent: number;
+            /**
+             * Week End
+             * Format: date
+             * @description The week's Sunday
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday (Melbourne time)
+             */
+            week_start: string;
+        };
+        /**
+         * TeamWeeksOut
+         * @description Everyone's weekly reports by week, the newest week first.
+         */
+        TeamWeeksOut: {
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description How many weeks have a report
+             */
+            total: number;
+            /** Weeks */
+            weeks: components["schemas"]["TeamWeekOut"][];
         };
         /**
          * TestItem
@@ -20696,6 +20938,8 @@ export interface components {
              * @description More such deals beyond the ones listed (50 at most)
              */
             deals_more: number;
+            /** @description PLAN-V35 T5-3: my three first calls today, for the First calls tile, read from what the morning job saved (weekdays at 6:50): opening Today never asks AI. null: none were picked for me today (the job is off, it is the weekend, I am not on its list, sign-in is off, or it found nobody to call). It has no part of its own in `parts`: show the tile when it isn't null */
+            first_calls?: components["schemas"]["TodayFirstCalls"] | null;
             /**
              * Items
              * @description PLAN-V35 T1-4: what the other projects add to Today, like Finance's claims to approve (core/today_items.py), by fixed rules, with no AI and no HubSpot request. Each says where it goes (`place`): Next up's items first, then Waiting on you's, each the soonest due first, one with no due time after those, then the heaviest. At most 5 in each place, and 5 from one project: the heaviest stay. A project that can't be read is left out. It has no part of its own in `parts`: show them when there are some. Empty: no project added anything
@@ -20933,6 +21177,73 @@ export interface components {
              * @description The check in words, like 'Not contacted for 3 months: the CFO'
              */
             words: string;
+        };
+        /**
+         * TodayFirstCall
+         * @description One of my three first calls today (PLAN-V35 T5-3).
+         */
+        TodayFirstCall: {
+            /**
+             * Ai Written
+             * @description True when why now or the first line is AI's
+             */
+            ai_written: boolean;
+            /** @description The company to call. Its key opens it on the Companies page, and call prep */
+            company: components["schemas"]["TodayCompany"];
+            /**
+             * First Line
+             * @description A first line to say when the call starts, written by AI. null: picked by our own rules, or AI's line didn't pass the checks
+             */
+            first_line: string | null;
+            /**
+             * Kinds
+             * @description Where the reasons are from: late_task, deal, account_pick (Worth a call), new_lead (a lead sent to HubSpot)
+             */
+            kinds: ("late_task" | "deal" | "account_pick" | "new_lead")[];
+            /**
+             * Reasons
+             * @description What code found, in plain words: a late task, a deal that needs a nudge, a Worth a call reason, a new lead. Always code's
+             */
+            reasons: string[];
+            /**
+             * Why Now
+             * @description Why this call matters today, in plain words: AI's, when it passed our checks, else code's own reasons
+             * @example A task is late: it was due 2 Nov.
+             */
+            why_now: string;
+        };
+        /**
+         * TodayFirstCalls
+         * @description My first calls today, as they were saved this morning. Free: no Claude request.
+         */
+        TodayFirstCalls: {
+            /**
+             * Ai Written
+             * @description True when AI chose them and wrote their words
+             */
+            ai_written: boolean;
+            /**
+             * Day
+             * Format: date
+             * @description The day they are for, Melbourne time
+             */
+            day: string;
+            /**
+             * Made At
+             * Format: date-time
+             * @description When they were picked
+             */
+            made_at: string;
+            /**
+             * Note
+             * @description One plain line when they are picked by our own rules, saying why (AI is switched off, it reached its limit, or it couldn't answer). null: AI chose them
+             */
+            note: string | null;
+            /**
+             * Picks
+             * @description Up to 3, the best call first
+             */
+            picks: components["schemas"]["TodayFirstCall"][];
         };
         /**
          * TodayItemOut
@@ -22398,6 +22709,32 @@ export interface components {
             /** Stage Label */
             stage_label: string;
         };
+        /**
+         * WeekNumbersOut
+         * @description Code's four numbers for one rep's week. Never written by AI.
+         */
+        WeekNumbersOut: {
+            /**
+             * Calls
+             * @description Calls made, each once (HubSpot's and Contour's)
+             */
+            calls: number;
+            /**
+             * Deals Moved
+             * @description Their active deals that entered a new stage
+             */
+            deals_moved: number;
+            /**
+             * First Meetings
+             * @description First meetings with new leads
+             */
+            first_meetings: number;
+            /**
+             * Pre Reads Sent
+             * @description Pre-reads this person sent
+             */
+            pre_reads_sent: number;
+        };
         /** WeekOut */
         WeekOut: {
             /**
@@ -22471,6 +22808,185 @@ export interface components {
              * Format: date
              */
             sent_on: string;
+        };
+        /** WeeklyAnswerIn */
+        WeeklyAnswerIn: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "wins" | "help" | "focus";
+            /** Text */
+            text: string;
+        };
+        /** WeeklyAnswerOut */
+        WeeklyAnswerOut: {
+            /**
+             * Ai Lines
+             * @description AI's checked lines for this answer, as they came. Empty when AI wrote none
+             */
+            ai_lines: string[];
+            /**
+             * Key
+             * @description wins, help (where I need help) or focus (next week)
+             * @enum {string}
+             */
+            key: "wins" | "help" | "focus";
+            /**
+             * Question
+             * @description The question, as Admin has it
+             */
+            question: string;
+            /**
+             * Text
+             * @description The answer as it stands: AI's draft, then the rep's edits
+             */
+            text: string;
+        };
+        /** WeeklyDraftIn */
+        WeeklyDraftIn: {
+            /**
+             * Week Start
+             * @description The week's Monday: this week (the default) or last week
+             */
+            week_start?: string | null;
+        };
+        /**
+         * WeeklyEditIn
+         * @description The answers to change. One left out stays as it is.
+         */
+        WeeklyEditIn: {
+            /** Answers */
+            answers: components["schemas"]["WeeklyAnswerIn"][];
+        };
+        /**
+         * WeeklyReportOut
+         * @description One person's weekly report for one week.
+         */
+        WeeklyReportOut: {
+            /**
+             * Ai Written
+             * @description AI wrote part of it: show 'Written by AI. Check it before you send it.'
+             */
+            ai_written: boolean;
+            /**
+             * Answers
+             * @description The three answers, in their order
+             */
+            answers: components["schemas"]["WeeklyAnswerOut"][];
+            /**
+             * Can Draft
+             * @description 'Draft it now' would start an AI draft: it isn't sent and has no AI text
+             */
+            can_draft: boolean;
+            /**
+             * Can Edit
+             * @description The answers can be changed: it isn't sent or drafting
+             */
+            can_edit: boolean;
+            /**
+             * Can Send
+             * @description 'Send my report' would send it now
+             */
+            can_send: boolean;
+            /**
+             * Counted At
+             * @description When the numbers were last counted
+             */
+            counted_at: string | null;
+            /** Drafted At */
+            drafted_at: string | null;
+            /** Edited At */
+            edited_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Note
+             * @description One plain line on why there is no AI text (AI is off, its limit is reached, nothing to read, or Claude failed). None when AI wrote it
+             */
+            note: string | null;
+            /**
+             * Nudged At
+             * @description When Monday's reminder went, if it did
+             */
+            nudged_at: string | null;
+            numbers: components["schemas"]["WeekNumbersOut"];
+            /** Sent At */
+            sent_at: string | null;
+            /**
+             * Stage
+             * @description While drafting: how many of its `steps` are done
+             */
+            stage: number;
+            /**
+             * Status
+             * @description `drafting`: being written, read it again every 2 seconds. `ready`: to check and send. `failed`: AI couldn't write, the rep can still write and send. `sent`
+             * @enum {string}
+             */
+            status: "drafting" | "ready" | "failed" | "sent";
+            /**
+             * Steps
+             * @description Its steps: counting the week, writing the draft
+             */
+            steps: number;
+            /**
+             * Week End
+             * Format: date
+             * @description The week's Sunday
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday (Melbourne time)
+             */
+            week_start: string;
+        };
+        /**
+         * WeeklyReportsOut
+         * @description A person's own weekly reports: this week first, then the weeks before it.
+         */
+        WeeklyReportsOut: {
+            /**
+             * Can Draft
+             * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it has no AI text and isn't sent
+             */
+            can_draft: boolean;
+            /**
+             * Gets Report
+             * @description This person gets a weekly report
+             */
+            gets_report: boolean;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Reports
+             * @description The newest week first
+             */
+            reports: components["schemas"]["WeeklyReportOut"][];
+            /** Total */
+            total: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description This week's Monday (Melbourne time)
+             */
+            week_start: string;
+            /**
+             * Why Not
+             * @description Why not, in plain words. None when they get one
+             */
+            why_not: string | null;
         };
         /** WhatChanged */
         WhatChanged: {
@@ -35131,6 +35647,630 @@ export interface operations {
             };
         };
     };
+    list_my_weekly_reports: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyReportsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    draft_my_weekly_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklyDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Nothing to draft: as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_my_weekly_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The report's id */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    edit_my_weekly_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The report's id */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklyEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_my_weekly_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The report's id */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_company: {
         parameters: {
             query?: never;
@@ -35629,6 +36769,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_team_weekly_reports: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamWeeksOut"];
                 };
             };
             /** @description The request can't be understood */

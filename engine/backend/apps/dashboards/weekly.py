@@ -1,0 +1,118 @@
+"""Everyone's weekly reports under BD pipeline (PLAN-V35 T5-2, choice 33): each week with a
+report, the newest first, with each person's numbers, whether they sent it, and the three answers
+of the ones that are sent.
+
+Reporting never imports a project: the Companies project hands the weeks over through core's
+hook (`core/dashboard_facts.py`, `weekly_reports`). It reads saved rows only: no Claude and no
+HubSpot when the page opens. Behind the BD pipeline tick.
+"""
+
+import uuid
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
+from typing import Final
+
+from pydantic import Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.api.models import OutModel
+from core.apps import AppSpec
+from core.dashboard_facts import WeeklyReportRecord
+
+WEEKS: Final = 4
+WEEKS_MAX: Final = 26
+
+
+class TeamNumbersOut(OutModel):
+    """Code's four numbers for one rep's week. Never written by AI."""
+
+    calls: int
+    first_meetings: int
+    pre_reads_sent: int
+    deals_moved: int
+
+
+class TeamAnswerOut(OutModel):
+    key: str = Field(description="wins, help (where I need help) or focus (next week)")
+    question: str
+    text: str
+
+
+class TeamReportOut(OutModel):
+    """One person's weekly report in a week."""
+
+    id: uuid.UUID
+    person: str = Field(description="The person's name")
+    sent: bool
+    sent_at: datetime | None
+    numbers: TeamNumbersOut
+    answers: list[TeamAnswerOut] = Field(
+        description="The three answers once it is sent. Empty before: a draft is its writer's"
+    )
+
+
+class TeamWeekOut(OutModel):
+    week_start: date = Field(description="The week's Monday (Melbourne time)")
+    week_end: date = Field(description="The week's Sunday")
+    people: int = Field(description="How many people have a report for the week")
+    sent: int = Field(description="How many of them sent it")
+    reports: list[TeamReportOut] = Field(description="By the person's name")
+
+
+class TeamWeeksOut(OutModel):
+    """Everyone's weekly reports by week, the newest week first."""
+
+    weeks: list[TeamWeekOut]
+    total: int = Field(description="How many weeks have a report")
+    limit: int
+    offset: int
+
+
+def _report(record: WeeklyReportRecord) -> TeamReportOut:
+    return TeamReportOut(
+        id=uuid.UUID(record.id),
+        person=record.person,
+        sent=record.sent_at is not None,
+        sent_at=record.sent_at,
+        numbers=TeamNumbersOut(
+            calls=record.calls,
+            first_meetings=record.first_meetings,
+            pre_reads_sent=record.pre_reads_sent,
+            deals_moved=record.deals_moved,
+        ),
+        answers=[
+            TeamAnswerOut(key=answer.key, question=answer.question, text=answer.text)
+            for answer in record.answers
+        ],
+    )
+
+
+async def team_weeks(
+    session: AsyncSession, specs: Sequence[AppSpec], *, now: datetime, limit: int, offset: int
+) -> TeamWeeksOut:
+    """The weeks from the project that keeps weekly reports. With none loaded, no weeks."""
+    for spec in specs:
+        hook = spec.dashboard_facts
+        reader = hook.weekly_reports if hook is not None else None
+        if reader is None:
+            continue
+        page = await reader(session, now, limit, offset)
+        by_week: dict[date, list[TeamReportOut]] = {week: [] for week in page.weeks}
+        for record in page.reports:
+            by_week.setdefault(record.week_start, []).append(_report(record))
+        return TeamWeeksOut(
+            weeks=[
+                TeamWeekOut(
+                    week_start=week,
+                    week_end=week + timedelta(days=6),
+                    people=len(reports),
+                    sent=sum(report.sent for report in reports),
+                    reports=reports,
+                )
+                for week, reports in by_week.items()
+            ],
+            total=page.total,
+            limit=limit,
+            offset=offset,
+        )
+    return TeamWeeksOut(weeks=[], total=0, limit=limit, offset=offset)

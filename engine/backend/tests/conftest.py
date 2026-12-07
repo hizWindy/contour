@@ -100,6 +100,9 @@ TEST_TABLES = (
     "ops.jobs",
     "calendar.bookings",  # PLAN-V35 T6-1
     "calendar.connections",
+    "dashboards.notes",  # PLAN-V35 T5-1
+    "companies.weekly_reports",  # PLAN-V35 T5-2
+    "companies.call_picks",  # PLAN-V35 T5-3
     "companies.account_scans",  # PLAN-V29 T4-1
     "companies.account_news",
     "companies.account_picks",

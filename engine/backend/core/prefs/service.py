@@ -707,6 +707,104 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "think_first_why": ("Why now: Think first", THINK_FIRST_WORDS),
     "max_tokens_why": ("Why now: output limit", OUTPUT_LIMIT_WORDS),
+    # PLAN-V35 choice 38: the AI helpers. Each has a switch (off to start) and a cap for one day.
+    "ai_weekly_report_enabled": (
+        "AI drafts the weekly report",
+        "Lets Claude draft each rep's answers to the three questions from their week of call "
+        "notes and meetings. The numbers are always counted by code. About 2 to 3 US cents a "
+        "report (estimate). Off: the report still has its numbers, and the rep types the answers.",
+    ),
+    "ai_weekly_report_cap_usd": (
+        "Weekly report: AI limit for one day (US$)",
+        "The most the weekly report's drafts may cost in one day, from midnight in Melbourne. At "
+        "the limit, a report keeps its numbers and the rep types the answers. It also counts in "
+        "the cap for one day. US$1 to start, TBC.",
+    ),
+    "ai_first_calls_enabled": (
+        "AI picks the first calls",
+        "Lets Claude pick 3 of each rep's companies to call first each morning, with why now and "
+        "a first line to say. About 1 to 1.5 US cents a rep a day (estimate). Off: Today shows "
+        "the top 3 by code's own rules.",
+    ),
+    "ai_first_calls_cap_usd": (
+        "First calls: AI limit for one day (US$)",
+        "The most the morning's first calls may cost in one day, from midnight in Melbourne. At "
+        "the limit, the rest of the reps get code's top 3. It also counts in the cap for one day. "
+        "US$0.50 to start, TBC.",
+    ),
+    "ai_what_changed_enabled": (
+        "AI writes what changed",
+        "Lets Claude write 2 or 3 lines under each report's answer line each Monday: what moved "
+        "since last week, why, and one thing to do. About 1.5 US cents a note (estimate). Off: "
+        "the reports show code's answer line only.",
+    ),
+    "ai_what_changed_cap_usd": (
+        "What changed: AI limit for one day (US$)",
+        "The most the reports' notes may cost in one day, from midnight in Melbourne. It also "
+        "counts in the cap for one day. US$0.50 to start, TBC.",
+    ),
+    "ai_ask_numbers_enabled": (
+        "Ask your numbers is on",
+        "Lets people ask a question about their numbers from Home and Reporting. Claude only "
+        "picks a question from a fixed list; code counts the answer with the asker's own access. "
+        "About 2 to 4 US cents a question (estimate).",
+    ),
+    "ai_ask_numbers_cap_usd": (
+        "Ask your numbers: AI limit for one day (US$)",
+        "The most everyone's questions may cost in one day, from midnight in Melbourne. It also "
+        "counts in the cap for one day. US$1 to start, TBC.",
+    ),
+    "ai_leads_worked_enabled": (
+        "AI writes leads that worked",
+        "Lets Claude write 3 lines each month on which leads turned into first meetings, from "
+        "code's own counts, and what the Lead Finder should look for more. A few US cents a "
+        "month (estimate).",
+    ),
+    "ai_leads_worked_cap_usd": (
+        "Leads that worked: AI limit for one day (US$)",
+        "The most the monthly note may cost in one day, from midnight in Melbourne. It also "
+        "counts in the cap for one day. US$0.50 to start, TBC.",
+    ),
+    "weekly_report_question_wins": (
+        "Weekly report: first question",
+        "The first of the three questions each rep answers in their weekly report. A report keeps "
+        "the questions it was drafted with.",
+    ),
+    "weekly_report_question_help": (
+        "Weekly report: second question",
+        "The second of the three questions each rep answers in their weekly report.",
+    ),
+    "weekly_report_question_focus": (
+        "Weekly report: third question",
+        "The third of the three questions each rep answers in their weekly report.",
+    ),
+    "weekly_report_to": (
+        "Weekly report: who gets Monday's email",
+        "The Contour addresses that get Monday's email with each rep's numbers, who has sent "
+        "their report, and a link. A comma between addresses. Empty: no email is sent. The email "
+        "names no client.",
+    ),
+    "model_weekly_report": (
+        "Weekly report: model",
+        "The Claude model that drafts a rep's weekly report. Empty: the model for call notes.",
+    ),
+    "effort_weekly_report": (
+        "Weekly report: effort",
+        "How hard Claude thinks when it drafts a weekly report. Higher costs more and takes "
+        "longer.",
+    ),
+    "think_first_weekly_report": ("Weekly report: Think first", THINK_FIRST_WORDS),
+    "max_tokens_weekly_report": ("Weekly report: output limit", OUTPUT_LIMIT_WORDS),
+    "model_first_calls": (
+        "First calls: model",
+        "The Claude model that picks each rep's first calls. Empty: the model for call notes.",
+    ),
+    "effort_first_calls": (
+        "First calls: effort",
+        "How hard Claude thinks when it picks the first calls. Higher costs more and takes longer.",
+    ),
+    "think_first_first_calls": ("First calls: Think first", THINK_FIRST_WORDS),
+    "max_tokens_first_calls": ("First calls: output limit", OUTPUT_LIMIT_WORDS),
     "hubspot_names_to_claude_ok": (
         "HubSpot names may go to Claude",
         "The data approval from Levi. While it is off, no HubSpot company name is sent to "

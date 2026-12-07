@@ -714,3 +714,60 @@ async def test_the_sample_fortnight_gives_a_week_view_and_three_free_times() -> 
     found = [slot.start.astimezone(zone).strftime("%a %H:%M") for slot in slots]
     # Tuesday 10:00 is the client meeting across town, so Tuesday's best is mid-afternoon.
     assert found == ["Mon 10:00", "Tue 14:00", "Wed 10:00"]
+
+
+# --- The AI helpers' made-up rows (PLAN-V35 T5-7) ------------------------------------------------
+
+
+@pytest.mark.integration
+async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_calls(
+    session: AsyncSession,
+) -> None:
+    """With --auth, the demo Admin has a weekly report ready to check, two sent ones and today's
+    three first calls, and Jo Sample's three sent reports fill everyone's weeks. All made up."""
+    from apps.companies.first_calls import picks_today
+    from apps.companies.helper_models import CallPicks, WeeklyReport
+    from apps.companies.weekly_jobs import draft_week
+    from apps.companies.weekly_service import team_weeks, weekly_today_items
+    from core.auth.models import User
+    from core.today_items import TodayAsk
+    from tests.e2e.serve import (
+        HELPER_CALLS,
+        add_sample_dashboards,
+        add_sample_helpers,
+        make_demo_admin,
+    )
+
+    await add_sample_dashboards(session, DASH_NOW)  # Jo Sample's account
+    await make_demo_admin(demo_password())
+    said = await add_sample_helpers(session, DASH_NOW)
+    again = await add_sample_helpers(session, DASH_NOW)  # each start writes them afresh
+    assert said == again
+    assert said == (
+        "Added the AI helpers' made-up rows: 6 weekly reports and today's first calls for 2 people."
+    )
+    demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    assert demo is not None
+    mine = (
+        await session.scalars(
+            select(WeeklyReport)
+            .where(WeeklyReport.user_id == demo.id)
+            .order_by(WeeklyReport.week_start.desc())
+        )
+    ).all()
+    assert [row.status for row in mine] == ["ready", "sent", "sent"]
+    assert mine[0].week_start == draft_week(DASH_NOW).start and mine[0].ai_written
+    # Today asks the demo Admin to check it.
+    ask = TodayAsk(user=demo, now=DASH_NOW, may=lambda tick: True)
+    assert [item.kind for item in await weekly_today_items(session, ask)] == ["weekly_report"]
+    # Everyone's weeks: three weeks, two people each.
+    weeks = await team_weeks(session, DASH_NOW, 10, 0)
+    assert weeks.total == 3
+    # Today's first calls, three for each, with a first line. Names start with "Sample".
+    found = await picks_today(session, demo.id, DASH_NOW)
+    assert found is not None and found.ai_written and len(found.picks) == 3
+    assert all(pick.first_line and pick.name.startswith("Sample") for pick in found.picks)
+    assert await session.scalar(select(func.count()).select_from(CallPicks)) == 2
+    assert all(
+        name.startswith("Sample") for calls in HELPER_CALLS.values() for _, name, *_ in calls
+    )

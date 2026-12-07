@@ -1,0 +1,257 @@
+"""The database code for `companies.weekly_reports` (PLAN-V35 T5-2): one row a person and week.
+
+Every change that could race is one statement, so two jobs at once, or a job and a click, never
+draft or send the same report twice:
+
+- `add_drafting` inserts the week's row, or does nothing when it is there already;
+- `claim_for_draft` takes an unsent report with no AI text for a new draft, once;
+- `mark_sent` and `mark_nudged` each change a row once, and say whether this call did.
+"""
+
+import uuid
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
+from typing import Final
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.companies.helper_models import WeeklyReport
+from core.auth.models import User
+
+UNSENT: Final = ("ready", "failed")  # drafted, and waiting for the rep
+
+
+async def by_id(session: AsyncSession, report_id: uuid.UUID) -> WeeklyReport | None:
+    return await session.get(WeeklyReport, report_id)
+
+
+async def of_week(
+    session: AsyncSession, user_id: uuid.UUID, week_start: date
+) -> WeeklyReport | None:
+    return await session.scalar(
+        select(WeeklyReport).where(
+            WeeklyReport.user_id == user_id, WeeklyReport.week_start == week_start
+        )
+    )
+
+
+async def add_drafting(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    week_start: date,
+    trigger: str,
+    made_by: uuid.UUID | None,
+) -> uuid.UUID | None:
+    """A new report for the week, saved as `drafting`. None when the person already has one for
+    that week: the unique index lets one in. The caller commits."""
+    found: uuid.UUID | None = await session.scalar(
+        insert(WeeklyReport)
+        .values(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            week_start=week_start,
+            status="drafting",
+            trigger=trigger,
+            made_by=made_by,
+            draft_started_at=func.now(),
+        )
+        .on_conflict_do_nothing(index_elements=["user_id", "week_start"])
+        .returning(WeeklyReport.id)
+    )
+    return found
+
+
+async def claim_for_draft(
+    session: AsyncSession, report_id: uuid.UUID, *, trigger: str, made_by: uuid.UUID | None
+) -> bool:
+    """Takes an unsent report that has no AI text for a new draft. True when this call took it:
+    a second call finds it `drafting` and takes nothing. The caller commits."""
+    taken = await session.scalar(
+        update(WeeklyReport)
+        .where(
+            WeeklyReport.id == report_id,
+            WeeklyReport.status.in_(UNSENT),
+            WeeklyReport.ai_written.is_(False),
+        )
+        .values(
+            status="drafting",
+            stage=0,
+            error=None,
+            trigger=trigger,
+            made_by=made_by,
+            draft_started_at=func.now(),
+            updated_at=func.now(),
+        )
+        .returning(WeeklyReport.id)
+    )
+    return taken is not None
+
+
+async def fail_stuck(
+    session: AsyncSession, report_id: uuid.UUID, *, before: datetime, why: str
+) -> bool:
+    """Fails a draft nothing has touched since `before` (a restart left it running). True when
+    this call failed it. The caller commits."""
+    failed = await session.scalar(
+        update(WeeklyReport)
+        .where(
+            WeeklyReport.id == report_id,
+            WeeklyReport.status == "drafting",
+            WeeklyReport.updated_at < before,
+        )
+        .values(status="failed", error=why, updated_at=func.now())
+        .returning(WeeklyReport.id)
+    )
+    return failed is not None
+
+
+async def mark_sent(session: AsyncSession, report_id: uuid.UUID, now: datetime) -> bool:
+    """Sends an unsent report. True when this call sent it: a second click changes nothing. The
+    caller commits."""
+    sent = await session.scalar(
+        update(WeeklyReport)
+        .where(WeeklyReport.id == report_id, WeeklyReport.status.in_(UNSENT))
+        .values(status="sent", sent_at=now, updated_at=func.now())
+        .returning(WeeklyReport.id)
+    )
+    return sent is not None
+
+
+async def mark_nudged(session: AsyncSession, report_id: uuid.UUID, now: datetime) -> bool:
+    """Marks Monday's reminder as gone for an unsent report. True when this call marked it, so
+    the reminder goes once. The caller commits."""
+    nudged = await session.scalar(
+        update(WeeklyReport)
+        .where(
+            WeeklyReport.id == report_id,
+            WeeklyReport.status.in_(UNSENT),
+            WeeklyReport.nudged_at.is_(None),
+        )
+        .values(nudged_at=now, updated_at=func.now())
+        .returning(WeeklyReport.id)
+    )
+    return nudged is not None
+
+
+async def mine(
+    session: AsyncSession, user_id: uuid.UUID, *, limit: int, offset: int
+) -> tuple[list[WeeklyReport], int]:
+    """A person's own reports, the newest week first, and how many there are in all."""
+    total = await session.scalar(
+        select(func.count()).select_from(WeeklyReport).where(WeeklyReport.user_id == user_id)
+    )
+    rows = await session.scalars(
+        select(WeeklyReport)
+        .where(WeeklyReport.user_id == user_id)
+        .order_by(WeeklyReport.week_start.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows), total or 0
+
+
+async def newest_unsent(
+    session: AsyncSession, user_id: uuid.UUID, *, since: date
+) -> WeeklyReport | None:
+    """The person's newest drafted report that isn't sent, from the week of `since` on."""
+    return await session.scalar(
+        select(WeeklyReport)
+        .where(
+            WeeklyReport.user_id == user_id,
+            WeeklyReport.status.in_(UNSENT),
+            WeeklyReport.week_start >= since,
+        )
+        .order_by(WeeklyReport.week_start.desc())
+        .limit(1)
+    )
+
+
+async def of_everyone(session: AsyncSession, week_start: date) -> list[tuple[WeeklyReport, User]]:
+    """Every person's report for one week, with the person, by name."""
+    rows = await session.execute(
+        select(WeeklyReport, User)
+        .join(User, User.id == WeeklyReport.user_id)
+        .where(WeeklyReport.week_start == week_start)
+        .order_by(func.lower(User.name), User.id)
+    )
+    return [(report, user) for report, user in rows.all()]
+
+
+async def weeks_page(
+    session: AsyncSession, *, before: date, limit: int, offset: int
+) -> tuple[list[date], int]:
+    """The weeks before `before` that have a report, the newest first, and how many there are."""
+    weeks = (
+        select(WeeklyReport.week_start)
+        .where(WeeklyReport.week_start < before)
+        .group_by(WeeklyReport.week_start)
+    )
+    total = await session.scalar(select(func.count()).select_from(weeks.subquery()))
+    rows = await session.scalars(
+        weeks.order_by(WeeklyReport.week_start.desc()).limit(limit).offset(offset)
+    )
+    return list(rows), total or 0
+
+
+async def of_weeks(session: AsyncSession, weeks: Sequence[date]) -> list[tuple[WeeklyReport, str]]:
+    """Every report of these weeks with its person's name: the newest week first, then by name."""
+    if not weeks:
+        return []
+    rows = await session.execute(
+        select(WeeklyReport, User.name)
+        .join(User, User.id == WeeklyReport.user_id)
+        .where(WeeklyReport.week_start.in_(list(weeks)))
+        .order_by(WeeklyReport.week_start.desc(), func.lower(User.name), User.id)
+    )
+    return [(report, name) for report, name in rows.all()]
+
+
+async def to_recount(
+    session: AsyncSession, week_start: date, week_end: datetime
+) -> list[WeeklyReport]:
+    """The week's reports whose numbers were counted before the week ended."""
+    rows = await session.scalars(
+        select(WeeklyReport).where(
+            WeeklyReport.week_start == week_start,
+            WeeklyReport.status != "drafting",
+            (WeeklyReport.counted_at.is_(None)) | (WeeklyReport.counted_at < week_end),
+        )
+    )
+    return list(rows)
+
+
+async def save_answers(
+    session: AsyncSession, report_id: uuid.UUID, answers: list[dict[str, str]], now: datetime
+) -> bool:
+    """Saves the rep's answers on an unsent report. True when this call saved them: a report that
+    is sent, or being drafted, takes no edit. The caller commits."""
+    saved = await session.scalar(
+        update(WeeklyReport)
+        .where(WeeklyReport.id == report_id, WeeklyReport.status.in_(UNSENT))
+        .values(answers=answers, edited_at=now, updated_at=func.now())
+        .returning(WeeklyReport.id)
+    )
+    return saved is not None
+
+
+async def people_with_hubspot_user(session: AsyncSession) -> list[User]:
+    """The accounts that can sign in, have a HubSpot user and whose weekly report isn't switched
+    off, by name. The Call logs tick is the caller's check (`weekly_report.gets_report`)."""
+    rows = await session.scalars(
+        select(User)
+        .where(
+            User.active.is_(True),
+            User.weekly_report.is_(True),
+            User.hubspot_owner_id.is_not(None),
+            User.no_hubspot_user.is_(False),
+        )
+        .order_by(func.lower(User.name), User.id)
+    )
+    return list(rows)
+
+
+def stuck_before(now: datetime, minutes: int) -> datetime:
+    return now - timedelta(minutes=minutes)

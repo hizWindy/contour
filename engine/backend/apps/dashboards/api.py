@@ -14,13 +14,14 @@ The logic is in
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 
-from apps.dashboards import service
+from apps.dashboards import service, weekly
 from apps.dashboards.cache import DashboardCache
 from apps.dashboards.schemas import DashboardOut, DashboardsOut, Scope, StarIn, StarOut
-from core.api.access import AppAccessDep
+from core.api.access import AppAccessDep, need
 from core.api.deps import SessionDep, SettingsDep
+from core.api.models import OFFSET_MAX
 from core.api.signin import NowDep
 
 router = APIRouter()
@@ -150,4 +151,30 @@ async def read_dashboard(
         now=now,
         scope=scope,
         cache=cache_of(request),
+    )
+
+
+@router.get(
+    "/bd/weekly-reports",
+    response_model=weekly.TeamWeeksOut,
+    dependencies=[Depends(need("dashboards.bd"))],
+    summary="Everyone's weekly reports, by week",
+    description=(
+        "For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, "
+        "the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. "
+        "Each week lists each person's name, code's four numbers (calls, first meetings, "
+        "pre-reads sent, deals moved) and whether they sent it. A report's answers show only "
+        "once it is sent; before that `answers` is empty. Free: saved rows only, never Claude "
+        "or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick."
+    ),
+)
+async def list_team_weekly_reports(
+    request: Request,
+    session: SessionDep,
+    now: NowDep,
+    limit: Annotated[int, Query(ge=1, le=weekly.WEEKS_MAX)] = weekly.WEEKS,
+    offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
+) -> weekly.TeamWeeksOut:
+    return await weekly.team_weeks(
+        session, request.app.state.apps, now=now, limit=limit, offset=offset
     )

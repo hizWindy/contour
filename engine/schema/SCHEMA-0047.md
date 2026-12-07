@@ -2,7 +2,7 @@
 
 Migration `0047_v35_claims`, the newest one applied to the database `leadfinder`.
 
-- **Tables:** 55 in 4 schemas (`core`, `lead_finder`, `companies`, `finance`).
+- **Tables:** 59 in 5 schemas (`core`, `lead_finder`, `langgraph`, `companies`, `finance`).
 - **Links:** 41 foreign keys and 19 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
@@ -12,10 +12,6 @@ Migration `0047_v35_claims`, the newest one applied to the database `leadfinder`
 - New table `finance.categories` (5 columns).
 - New table `finance.claims` (22 columns).
 - New table `finance.receipts` (7 columns).
-- Removed table `langgraph.checkpoint_blobs`.
-- Removed table `langgraph.checkpoint_migrations`.
-- Removed table `langgraph.checkpoint_writes`.
-- Removed table `langgraph.checkpoints`.
 
 ## Diagram
 
@@ -1966,6 +1962,73 @@ Signal Hire's company record, saved so a company is paid for once a month.
 **Indexes**
 
 - `ix_signalhire_details_slug`: btree (slug)
+
+## Tables in langgraph
+
+LangGraph's own checkpoint tables. LangGraph creates and updates them, not our migrations.
+
+### langgraph.checkpoint_blobs
+
+Large values that belong to a checkpoint.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `channel` | text | no | PK |  |
+| `version` | text | no | PK |  |
+| `type` | text | no |  |  |
+| `blob` | bytea | yes |  |  |
+
+**Indexes**
+
+- `checkpoint_blobs_thread_id_idx`: btree (thread_id)
+
+### langgraph.checkpoint_migrations
+
+The version of LangGraph's own tables.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `v` | integer | no | PK |  |
+
+### langgraph.checkpoint_writes
+
+The pending writes of a checkpoint step.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `checkpoint_id` | text | no | PK |  |
+| `task_id` | text | no | PK |  |
+| `idx` | integer | no | PK |  |
+| `channel` | text | no |  |  |
+| `type` | text | yes |  |  |
+| `blob` | bytea | no |  |  |
+| `task_path` | text | no |  |  |
+
+**Indexes**
+
+- `checkpoint_writes_thread_id_idx`: btree (thread_id)
+
+### langgraph.checkpoints
+
+A saved point in a run's graph, so a stopped run can continue.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `checkpoint_id` | text | no | PK |  |
+| `parent_checkpoint_id` | text | yes |  |  |
+| `type` | text | yes |  |  |
+| `checkpoint` | jsonb | no |  |  |
+| `metadata` | jsonb | no |  |  |
+
+**Indexes**
+
+- `checkpoints_thread_id_idx`: btree (thread_id)
 
 ## Tables in companies
 

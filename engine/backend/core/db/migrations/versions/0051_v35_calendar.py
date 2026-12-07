@@ -20,7 +20,7 @@ Going down drops both tables and the schema: every connection (people connect ag
 booking's record here are lost; the events in Outlook and the meetings in HubSpot stay.
 
 Revision ID: 0051_v35_calendar
-Revises: 0049_v35_ops
+Revises: 0050_v35_ai_helpers
 Create Date: 2026-12-07
 """
 
@@ -32,7 +32,7 @@ from sqlalchemy.dialects import postgresql
 
 revision: str = "0051_v35_calendar"
 # In lane C. The join points this at the lane before it (0050_v35_ai_helpers).
-down_revision: str | Sequence[str] | None = "0049_v35_ops"
+down_revision: str | Sequence[str] | None = "0050_v35_ai_helpers"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

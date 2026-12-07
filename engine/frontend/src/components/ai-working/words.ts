@@ -221,6 +221,8 @@ export const AI_WORK_NAMES = {
   call_notes: 'Call note',
   research: 'Research report',
   lead_finder_run: 'Lead Finder run',
+  // A rep's own "Draft it now" (PLAN-V35 T5-2). Its verb and steps come with its page.
+  weekly_report: 'Weekly report',
 } as const
 
 /** The server's kinds of AI work. */

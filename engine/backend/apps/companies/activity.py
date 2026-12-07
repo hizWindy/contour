@@ -21,6 +21,8 @@ ASSISTANT: Final = "The Assistant"
 PRE_READS: Final = "Pre-reads"
 ACCOUNT_NEWS: Final = "My accounts' news checks"  # PLAN-V29 T4-1, from Run now
 DEAL_REVIEWS: Final = "Deal reviews"  # PLAN-V29 T5-3
+WEEKLY_REPORTS: Final = "Weekly reports"  # PLAN-V35 Part 5: the AI helpers
+FIRST_CALLS: Final = "First calls"
 
 SPEND_KINDS: Final = {
     "prep:web": PREPS,
@@ -30,6 +32,8 @@ SPEND_KINDS: Final = {
     meeting_form.STEP: PRE_READS,
     account_news.STEP: ACCOUNT_NEWS,
     review.STEP: DEAL_REVIEWS,
+    "weekly_report": WEEKLY_REPORTS,
+    "first_calls": FIRST_CALLS,
 }
 
 CALL_STATES: Final = {

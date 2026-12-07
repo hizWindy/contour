@@ -237,6 +237,30 @@ EDITABLE_KEYS: Final[list[str]] = [
     "effort_why",
     "think_first_why",
     "max_tokens_why",
+    # The AI helpers (PLAN-V35 choice 38): each one's switch and its cap for one day, the weekly
+    # report's three questions and who gets Monday's email, and the two new AI task rows
+    "ai_weekly_report_enabled",
+    "ai_weekly_report_cap_usd",
+    "ai_first_calls_enabled",
+    "ai_first_calls_cap_usd",
+    "ai_what_changed_enabled",
+    "ai_what_changed_cap_usd",
+    "ai_ask_numbers_enabled",
+    "ai_ask_numbers_cap_usd",
+    "ai_leads_worked_enabled",
+    "ai_leads_worked_cap_usd",
+    "weekly_report_question_wins",
+    "weekly_report_question_help",
+    "weekly_report_question_focus",
+    "weekly_report_to",
+    "model_weekly_report",
+    "effort_weekly_report",
+    "think_first_weekly_report",
+    "max_tokens_weekly_report",
+    "model_first_calls",
+    "effort_first_calls",
+    "think_first_first_calls",
+    "max_tokens_first_calls",
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -261,6 +285,12 @@ CEILINGS: Final[dict[str, str]] = {
     "claude_runs_concurrency": "hard_concurrency",
     "claude_jobs_concurrency": "hard_concurrency",
     "live_voice_month_cap_usd": "hard_live_voice_month_cap_usd",  # PLAN-V28 choice 18
+    # The AI helpers' caps for one day (PLAN-V35 choice 38)
+    "ai_weekly_report_cap_usd": "hard_daily_cap_usd",
+    "ai_first_calls_cap_usd": "hard_daily_cap_usd",
+    "ai_what_changed_cap_usd": "hard_daily_cap_usd",
+    "ai_ask_numbers_cap_usd": "hard_daily_cap_usd",
+    "ai_leads_worked_cap_usd": "hard_daily_cap_usd",
 }
 
 # Live voice (PLAN-V28): Google's two services, and the model, locked by name (choice 4). A new
@@ -823,6 +853,47 @@ class Settings(BaseSettings):
     # Levi, W4: one per call, none, or one a day).
     notify_owner_calls: StrictBool = True
 
+    # --- The AI helpers (PLAN-V35 Part 5, choices 31 to 38; core/ai_notes.py). Five small tasks
+    # whose text Claude writes ahead and code checks and saves: no page asks Claude when it opens.
+    # Each has a switch, off until Al-khair switches it on, and a cap for one Melbourne day, inside
+    # the daily limit. The caps are small, from the plan's "What it costs" (all estimates, TBC):
+    # about 2 to 3 US cents a weekly report, 1 to 1.5 a morning call list, 1.5 a Reporting note
+    # and 2 to 4 a question, for about 10 people. 0 as a cap: the helper asks Claude nothing.
+    ai_weekly_report_enabled: StrictBool = False
+    ai_weekly_report_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_first_calls_enabled: StrictBool = False
+    ai_first_calls_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    ai_what_changed_enabled: StrictBool = False
+    ai_what_changed_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    ai_ask_numbers_enabled: StrictBool = False
+    ai_ask_numbers_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_leads_worked_enabled: StrictBool = False
+    ai_leads_worked_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    # The weekly report's three questions (choice 33), as the rep reads them. A report keeps the
+    # questions it was drafted with.
+    weekly_report_question_wins: str = Field(
+        "What were your wins this week?", min_length=3, max_length=200
+    )
+    weekly_report_question_help: str = Field(
+        "Where do you need help?", min_length=3, max_length=200
+    )
+    weekly_report_question_focus: str = Field(
+        "What is your focus next week?", min_length=3, max_length=200
+    )
+    # Who gets Monday's email with the team's numbers (A2, set at M3): Contour addresses, with a
+    # comma between them. Blank, as it starts: nothing is sent.
+    weekly_report_to: str | None = Field(None, max_length=300)
+    # Their rows in Admin's AI tasks. Blank model: model_notes. Efforts fixed here, like the
+    # Assistant's.
+    model_weekly_report: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_weekly_report: ClaudeEffort = "medium"
+    think_first_weekly_report: StrictBool = True
+    max_tokens_weekly_report: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_first_calls: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_first_calls: ClaudeEffort = "low"
+    think_first_first_calls: StrictBool = True
+    max_tokens_first_calls: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+
     # --- AI tasks (PLAN-V31 choice 11): Admin's AI tasks, one row for each kind of request to
     # Claude (core/ai_tasks.py; each project lists its own rows). Each row has its own four
     # settings, so a change to one task changes no other:
@@ -1025,6 +1096,14 @@ class Settings(BaseSettings):
         "think_first_research",
         "think_first_extract",
         "think_first_why",
+        # PLAN-V35 choice 38: the AI helpers' switches, and their two AI task rows
+        "ai_weekly_report_enabled",
+        "ai_first_calls_enabled",
+        "ai_what_changed_enabled",
+        "ai_ask_numbers_enabled",
+        "ai_leads_worked_enabled",
+        "think_first_weekly_report",
+        "think_first_first_calls",
         mode="before",
     )
     @classmethod
@@ -1133,6 +1212,28 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_is_none(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
+
+    @field_validator("weekly_report_to")
+    @classmethod
+    def _weekly_report_addresses(cls, value: str | None) -> str | None:
+        """Plain addresses with a comma between them, each once, or blank. Whether each is a
+        Contour address is checked when the email goes (`only_internal`)."""
+        if value is None or not value.strip():
+            return None
+        parts = [part.strip() for part in re.split(r"[,;\s]+", value) if part.strip()]
+        for address in parts:
+            if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", address):
+                raise ValueError("Give email addresses with a comma between them.")
+        return ", ".join(dict.fromkeys(parts))
+
+    @field_validator(
+        "weekly_report_question_wins",
+        "weekly_report_question_help",
+        "weekly_report_question_focus",
+    )
+    @classmethod
+    def _one_line_question(cls, value: str) -> str:
+        return " ".join(value.split())
 
     @field_validator("trusted_proxies")
     @classmethod

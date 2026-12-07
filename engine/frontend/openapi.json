@@ -759,7 +759,8 @@
               "pre_read",
               "call_notes",
               "research",
-              "lead_finder_run"
+              "lead_finder_run",
+              "weekly_report"
             ],
             "title": "Kind",
             "type": "string"
@@ -23288,6 +23289,11 @@
               }
             ],
             "title": "Username"
+          },
+          "weekly_report": {
+            "description": "'Gets a weekly report' (PLAN-V35 T5-2): on for everyone to start. A weekly report is made only for a person who also has a HubSpot user and the Call logs tick, so the switch alone doesn't give one",
+            "title": "Weekly Report",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23657,6 +23663,11 @@
               }
             ],
             "title": "Username"
+          },
+          "weekly_report": {
+            "description": "'Gets a weekly report' (PLAN-V35 T5-2): on for everyone to start. A weekly report is made only for a person who also has a HubSpot user and the Call logs tick, so the switch alone doesn't give one",
+            "title": "Weekly Report",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23810,6 +23821,18 @@
             ],
             "description": "Lower case, no @, not taken (409 `username_taken`). null or empty: no username, so they sign in with their email",
             "title": "Username"
+          },
+          "weekly_report": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'Gets a weekly report' for this person (PLAN-V35 T5-2): true or false. Off: no report is drafted for them, no reminder goes, and they aren't in Monday's email. Reports they already have stay",
+            "title": "Weekly Report"
           }
         },
         "title": "PersonPatch",
@@ -24406,6 +24429,40 @@
         "title": "PrepFacts",
         "type": "object"
       },
+      "PrepFirstCall": {
+        "description": "Today's first line for this company (PLAN-V35 T5-3): it is one of the three first calls\npicked for the person asking, this morning.",
+        "properties": {
+          "ai_written": {
+            "description": "True when the words are AI's",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "first_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Today's first line: what to say when the call starts, written by AI this morning. null: the company was picked by our own rules, so there is no line",
+            "title": "First Line"
+          },
+          "why_now": {
+            "description": "Why this call matters today, in plain words",
+            "title": "Why Now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_line",
+          "why_now",
+          "ai_written"
+        ],
+        "title": "PrepFirstCall",
+        "type": "object"
+      },
       "PrepOut": {
         "properties": {
           "company_key": {
@@ -24444,6 +24501,17 @@
               }
             ],
             "title": "Finished At"
+          },
+          "first_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepFirstCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V35 T5-3: set when this company is one of my three first calls today, with Today's first line. Read from what the morning job saved: no Claude request. It is the asker's own, whoever made the prep. null: it isn't one of my first calls today"
           },
           "id": {
             "format": "uuid",
@@ -34891,6 +34959,30 @@
         "title": "TbcNote",
         "type": "object"
       },
+      "TeamAnswerOut": {
+        "properties": {
+          "key": {
+            "description": "wins, help (where I need help) or focus (next week)",
+            "title": "Key",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "question",
+          "text"
+        ],
+        "title": "TeamAnswerOut",
+        "type": "object"
+      },
       "TeamEmail": {
         "description": "The team email as it goes (a preview), or as it went (a send).",
         "properties": {
@@ -35056,6 +35148,87 @@
         "title": "TeamMember",
         "type": "object"
       },
+      "TeamNumbersOut": {
+        "description": "Code's four numbers for one rep's week. Never written by AI.",
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "deals_moved": {
+            "title": "Deals Moved",
+            "type": "integer"
+          },
+          "first_meetings": {
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "pre_reads_sent": {
+            "title": "Pre Reads Sent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "first_meetings",
+          "pre_reads_sent",
+          "deals_moved"
+        ],
+        "title": "TeamNumbersOut",
+        "type": "object"
+      },
+      "TeamReportOut": {
+        "description": "One person's weekly report in a week.",
+        "properties": {
+          "answers": {
+            "description": "The three answers once it is sent. Empty before: a draft is its writer's",
+            "items": {
+              "$ref": "#/components/schemas/TeamAnswerOut"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "numbers": {
+            "$ref": "#/components/schemas/TeamNumbersOut"
+          },
+          "person": {
+            "description": "The person's name",
+            "title": "Person",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "sent",
+          "sent_at",
+          "numbers",
+          "answers"
+        ],
+        "title": "TeamReportOut",
+        "type": "object"
+      },
       "TeamToneIn": {
         "properties": {
           "tone": {
@@ -35073,6 +35246,82 @@
           "tone"
         ],
         "title": "TeamToneIn",
+        "type": "object"
+      },
+      "TeamWeekOut": {
+        "properties": {
+          "people": {
+            "description": "How many people have a report for the week",
+            "title": "People",
+            "type": "integer"
+          },
+          "reports": {
+            "description": "By the person's name",
+            "items": {
+              "$ref": "#/components/schemas/TeamReportOut"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "sent": {
+            "description": "How many of them sent it",
+            "title": "Sent",
+            "type": "integer"
+          },
+          "week_end": {
+            "description": "The week's Sunday",
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "The week's Monday (Melbourne time)",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "week_end",
+          "people",
+          "sent",
+          "reports"
+        ],
+        "title": "TeamWeekOut",
+        "type": "object"
+      },
+      "TeamWeeksOut": {
+        "description": "Everyone's weekly reports by week, the newest week first.",
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many weeks have a report",
+            "title": "Total",
+            "type": "integer"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/TeamWeekOut"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weeks",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "TeamWeeksOut",
         "type": "object"
       },
       "TestItem": {
@@ -35553,6 +35802,17 @@
             "description": "More such deals beyond the ones listed (50 at most)",
             "title": "Deals More",
             "type": "integer"
+          },
+          "first_calls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayFirstCalls"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V35 T5-3: my three first calls today, for the First calls tile, read from what the morning job saved (weekdays at 6:50): opening Today never asks AI. null: none were picked for me today (the job is off, it is the weekend, I am not on its list, sign-in is off, or it found nobody to call). It has no part of its own in `parts`: show the tile when it isn't null"
           },
           "items": {
             "description": "PLAN-V35 T1-4: what the other projects add to Today, like Finance's claims to approve (core/today_items.py), by fixed rules, with no AI and no HubSpot request. Each says where it goes (`place`): Next up's items first, then Waiting on you's, each the soonest due first, one with no due time after those, then the heaviest. At most 5 in each place, and 5 from one project: the heaviest stay. A project that can't be read is left out. It has no part of its own in `parts`: show them when there are some. Empty: no project added anything",
@@ -36083,6 +36343,123 @@
           "hubspot_url"
         ],
         "title": "TodayDealStep",
+        "type": "object"
+      },
+      "TodayFirstCall": {
+        "description": "One of my three first calls today (PLAN-V35 T5-3).",
+        "properties": {
+          "ai_written": {
+            "description": "True when why now or the first line is AI's",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany",
+            "description": "The company to call. Its key opens it on the Companies page, and call prep"
+          },
+          "first_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A first line to say when the call starts, written by AI. null: picked by our own rules, or AI's line didn't pass the checks",
+            "title": "First Line"
+          },
+          "kinds": {
+            "description": "Where the reasons are from: late_task, deal, account_pick (Worth a call), new_lead (a lead sent to HubSpot)",
+            "items": {
+              "enum": [
+                "late_task",
+                "deal",
+                "account_pick",
+                "new_lead"
+              ],
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "reasons": {
+            "description": "What code found, in plain words: a late task, a deal that needs a nudge, a Worth a call reason, a new lead. Always code's",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "why_now": {
+            "description": "Why this call matters today, in plain words: AI's, when it passed our checks, else code's own reasons",
+            "examples": [
+              "A task is late: it was due 2 Nov."
+            ],
+            "title": "Why Now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "why_now",
+          "first_line",
+          "reasons",
+          "kinds",
+          "ai_written"
+        ],
+        "title": "TodayFirstCall",
+        "type": "object"
+      },
+      "TodayFirstCalls": {
+        "description": "My first calls today, as they were saved this morning. Free: no Claude request.",
+        "properties": {
+          "ai_written": {
+            "description": "True when AI chose them and wrote their words",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "day": {
+            "description": "The day they are for, Melbourne time",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "made_at": {
+            "description": "When they were picked",
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain line when they are picked by our own rules, saying why (AI is switched off, it reached its limit, or it couldn't answer). null: AI chose them",
+            "title": "Note"
+          },
+          "picks": {
+            "description": "Up to 3, the best call first",
+            "items": {
+              "$ref": "#/components/schemas/TodayFirstCall"
+            },
+            "title": "Picks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "picks",
+          "ai_written",
+          "note",
+          "made_at"
+        ],
+        "title": "TodayFirstCalls",
         "type": "object"
       },
       "TodayItemOut": {
@@ -38951,6 +39328,39 @@
         "title": "WeekJob",
         "type": "object"
       },
+      "WeekNumbersOut": {
+        "description": "Code's four numbers for one rep's week. Never written by AI.",
+        "properties": {
+          "calls": {
+            "description": "Calls made, each once (HubSpot's and Contour's)",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "deals_moved": {
+            "description": "Their active deals that entered a new stage",
+            "title": "Deals Moved",
+            "type": "integer"
+          },
+          "first_meetings": {
+            "description": "First meetings with new leads",
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "pre_reads_sent": {
+            "description": "Pre-reads this person sent",
+            "title": "Pre Reads Sent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "first_meetings",
+          "pre_reads_sent",
+          "deals_moved"
+        ],
+        "title": "WeekNumbersOut",
+        "type": "object"
+      },
       "WeekOut": {
         "properties": {
           "day_end": {
@@ -39082,6 +39492,353 @@
           "line"
         ],
         "title": "WeekVariation",
+        "type": "object"
+      },
+      "WeeklyAnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "enum": [
+              "wins",
+              "help",
+              "focus"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4000,
+            "pattern": "^[^\\x00]*$",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "title": "WeeklyAnswerIn",
+        "type": "object"
+      },
+      "WeeklyAnswerOut": {
+        "properties": {
+          "ai_lines": {
+            "description": "AI's checked lines for this answer, as they came. Empty when AI wrote none",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Lines",
+            "type": "array"
+          },
+          "key": {
+            "description": "wins, help (where I need help) or focus (next week)",
+            "enum": [
+              "wins",
+              "help",
+              "focus"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "question": {
+            "description": "The question, as Admin has it",
+            "title": "Question",
+            "type": "string"
+          },
+          "text": {
+            "description": "The answer as it stands: AI's draft, then the rep's edits",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "question",
+          "text",
+          "ai_lines"
+        ],
+        "title": "WeeklyAnswerOut",
+        "type": "object"
+      },
+      "WeeklyDraftIn": {
+        "additionalProperties": false,
+        "properties": {
+          "week_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The week's Monday: this week (the default) or last week",
+            "title": "Week Start"
+          }
+        },
+        "title": "WeeklyDraftIn",
+        "type": "object"
+      },
+      "WeeklyEditIn": {
+        "additionalProperties": false,
+        "description": "The answers to change. One left out stays as it is.",
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/WeeklyAnswerIn"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Answers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "title": "WeeklyEditIn",
+        "type": "object"
+      },
+      "WeeklyReportOut": {
+        "description": "One person's weekly report for one week.",
+        "properties": {
+          "ai_written": {
+            "description": "AI wrote part of it: show 'Written by AI. Check it before you send it.'",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "answers": {
+            "description": "The three answers, in their order",
+            "items": {
+              "$ref": "#/components/schemas/WeeklyAnswerOut"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "can_draft": {
+            "description": "'Draft it now' would start an AI draft: it isn't sent and has no AI text",
+            "title": "Can Draft",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "description": "The answers can be changed: it isn't sent or drafting",
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_send": {
+            "description": "'Send my report' would send it now",
+            "title": "Can Send",
+            "type": "boolean"
+          },
+          "counted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the numbers were last counted",
+            "title": "Counted At"
+          },
+          "drafted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drafted At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain line on why there is no AI text (AI is off, its limit is reached, nothing to read, or Claude failed). None when AI wrote it",
+            "title": "Note"
+          },
+          "nudged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Monday's reminder went, if it did",
+            "title": "Nudged At"
+          },
+          "numbers": {
+            "$ref": "#/components/schemas/WeekNumbersOut"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "stage": {
+            "description": "While drafting: how many of its `steps` are done",
+            "title": "Stage",
+            "type": "integer"
+          },
+          "status": {
+            "description": "`drafting`: being written, read it again every 2 seconds. `ready`: to check and send. `failed`: AI couldn't write, the rep can still write and send. `sent`",
+            "enum": [
+              "drafting",
+              "ready",
+              "failed",
+              "sent"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Its steps: counting the week, writing the draft",
+            "title": "Steps",
+            "type": "integer"
+          },
+          "week_end": {
+            "description": "The week's Sunday",
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "The week's Monday (Melbourne time)",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "week_start",
+          "week_end",
+          "status",
+          "stage",
+          "steps",
+          "numbers",
+          "counted_at",
+          "answers",
+          "ai_written",
+          "note",
+          "can_edit",
+          "can_send",
+          "can_draft",
+          "drafted_at",
+          "edited_at",
+          "sent_at",
+          "nudged_at"
+        ],
+        "title": "WeeklyReportOut",
+        "type": "object"
+      },
+      "WeeklyReportsOut": {
+        "description": "A person's own weekly reports: this week first, then the weeks before it.",
+        "properties": {
+          "can_draft": {
+            "description": "'Draft it now' would start this week's draft: there is no report for this week yet, or it has no AI text and isn't sent",
+            "title": "Can Draft",
+            "type": "boolean"
+          },
+          "gets_report": {
+            "description": "This person gets a weekly report",
+            "title": "Gets Report",
+            "type": "boolean"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "reports": {
+            "description": "The newest week first",
+            "items": {
+              "$ref": "#/components/schemas/WeeklyReportOut"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "This week's Monday (Melbourne time)",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, in plain words. None when they get one",
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "week_start",
+          "week_end",
+          "gets_report",
+          "why_not",
+          "can_draft",
+          "reports",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "WeeklyReportsOut",
         "type": "object"
       },
       "WhatChanged": {
@@ -55736,6 +56493,787 @@
         ]
       }
     },
+    "/companies/weekly-reports": {
+      "get": {
+        "description": "The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft. `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.",
+        "operationId": "list_my_weekly_reports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 52,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReportsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My weekly reports, this week first",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/weekly-reports/draft": {
+      "post": {
+        "description": "Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only fills answers the person left empty. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "draft_my_weekly_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeeklyDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReportOut"
+                }
+              }
+            },
+            "description": "Nothing to draft: as it is"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Draft it now",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/weekly-reports/{report_id}": {
+      "get": {
+        "description": "One report of the signed-in person's own, as it is now: the page reads it every 2 seconds while `status` is `drafting`. 404 `weekly_report_not_found` for an id that isn't theirs. Free. Behind the Call logs tick; a Viewer may read it.",
+        "operationId": "read_my_weekly_report",
+        "parameters": [
+          {
+            "description": "The report's id",
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "description": "The report's id",
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One of my weekly reports",
+        "tags": [
+          "Companies"
+        ]
+      },
+      "patch": {
+        "description": "Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An email address or a phone number typed in is blanked. 409 `weekly_report_sent` once it is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "edit_my_weekly_report",
+        "parameters": [
+          {
+            "description": "The report's id",
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "description": "The report's id",
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeeklyEditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Edit my answers",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/weekly-reports/{report_id}/send": {
+      "post": {
+        "description": "Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "send_my_weekly_report",
+        "parameters": [
+          {
+            "description": "The report's id",
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "description": "The report's id",
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send my report",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
     "/companies/{key}": {
       "get": {
         "description": "What it does, its offices, deals and owner, the last talk, saved notes under 30 days old from any project, and (with HubSpot's contacts and calls) its people and calls. The Lead Finder section comes only with the Lead Finder tick. `meetings`: its next three client meetings and its last three, while Meetings are on and HubSpot's meetings are read. 404 `company_not_found` when there is no such company, or it isn't open to this account.",
@@ -56491,6 +58029,169 @@
           }
         ],
         "summary": "The dashboards open to me",
+        "tags": [
+          "Reporting"
+        ]
+      }
+    },
+    "/dashboards/bd/weekly-reports": {
+      "get": {
+        "description": "For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.",
+        "operationId": "list_team_weekly_reports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "maximum": 26,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamWeeksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Everyone's weekly reports, by week",
         "tags": [
           "Reporting"
         ]
@@ -75374,7 +77075,7 @@
     },
     "/people/{user_id}": {
       "patch": {
-        "description": "A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. Platform admin only (403 `platform_admin_only`).",
+        "description": "A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. `weekly_report` (PLAN-V35) switches 'Gets a weekly report' on or off. Platform admin only (403 `platform_admin_only`).",
         "operationId": "change_person",
         "parameters": [
           {

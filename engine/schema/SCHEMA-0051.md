@@ -2,12 +2,12 @@
 
 Migration `0051_v35_calendar`, the newest one applied to the database `leadfinder`.
 
-- **Tables:** 61 in 6 schemas (`core`, `lead_finder`, `calendar`, `companies`, `finance`, `ops`).
-- **Links:** 51 foreign keys and 19 soft links.
+- **Tables:** 68 in 8 schemas (`core`, `lead_finder`, `langgraph`, `calendar`, `companies`, `dashboards`, `finance`, `ops`).
+- **Links:** 54 foreign keys and 19 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
-## Changes since 0049
+## Changes since 0050
 
 - New table `calendar.bookings` (30 columns).
 - New table `calendar.connections` (17 columns).
@@ -66,6 +66,9 @@ erDiagram
     ops_jobs ||--o{ ops_job_changes : "job_id"
     core_users |o--o{ ops_job_changes : "changed_by"
     core_users |o--o{ ops_csv_layouts : "saved_by"
+    core_users ||--o{ companies_weekly_reports : "user_id"
+    core_users |o--o{ companies_weekly_reports : "made_by"
+    core_users ||--o{ companies_call_picks : "user_id"
     core_users |o--o{ calendar_bookings : "user_id"
     core_users ||--o{ calendar_connections : "user_id"
     core_hubspot_companies |o..o{ lead_finder_leads : "hubspot_id (soft)"
@@ -570,6 +573,7 @@ erDiagram
         boolean live_voice
         timestamptz expires_at
         text shown_password
+        boolean weekly_report
     }
     lead_finder_coresignal_details {
         varchar domain PK
@@ -762,6 +766,20 @@ erDiagram
         varchar company_heard
         integer stage
     }
+    companies_call_picks {
+        uuid id PK
+        uuid user_id FK
+        date day
+        varchar status
+        jsonb candidates
+        jsonb picks
+        jsonb facts
+        boolean ai_written
+        numeric cost_usd
+        text error
+        timestamptz created_at
+        timestamptz finished_at
+    }
     companies_deal_not_now {
         uuid id PK
         uuid user_id FK
@@ -923,6 +941,47 @@ erDiagram
         integer tool_calls
         integer reconnects
         numeric cost_usd
+    }
+    companies_weekly_reports {
+        uuid id PK
+        uuid user_id FK
+        date week_start
+        varchar status
+        varchar trigger
+        integer stage
+        jsonb numbers
+        timestamptz counted_at
+        jsonb questions
+        jsonb facts
+        jsonb draft
+        jsonb answers
+        boolean ai_written
+        numeric cost_usd
+        text error
+        uuid made_by FK
+        timestamptz nudged_at
+        timestamptz edited_at
+        timestamptz sent_at
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz draft_started_at
+        timestamptz drafted_at
+    }
+    dashboards_notes {
+        uuid id PK
+        varchar module
+        varchar kind
+        date period_start
+        varchar status
+        jsonb facts
+        jsonb lines
+        jsonb code_lines
+        jsonb extra
+        boolean ai_written
+        numeric cost_usd
+        text error
+        timestamptz created_at
+        timestamptz finished_at
     }
     finance_categories {
         varchar key PK
@@ -1928,6 +1987,7 @@ The people who may sign in: the login names, the password's argon2id hash, and t
 | `live_voice` | boolean | no |  |  |
 | `expires_at` | timestamptz | yes |  |  |
 | `shown_password` | text | yes |  |  |
+| `weekly_report` | boolean | no |  |  |
 
 **Indexes**
 
@@ -2074,6 +2134,73 @@ Signal Hire's company record, saved so a company is paid for once a month.
 **Indexes**
 
 - `ix_signalhire_details_slug`: btree (slug)
+
+## Tables in langgraph
+
+LangGraph's own checkpoint tables. LangGraph creates and updates them, not our migrations.
+
+### langgraph.checkpoint_blobs
+
+Large values that belong to a checkpoint.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `channel` | text | no | PK |  |
+| `version` | text | no | PK |  |
+| `type` | text | no |  |  |
+| `blob` | bytea | yes |  |  |
+
+**Indexes**
+
+- `checkpoint_blobs_thread_id_idx`: btree (thread_id)
+
+### langgraph.checkpoint_migrations
+
+The version of LangGraph's own tables.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `v` | integer | no | PK |  |
+
+### langgraph.checkpoint_writes
+
+The pending writes of a checkpoint step.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `checkpoint_id` | text | no | PK |  |
+| `task_id` | text | no | PK |  |
+| `idx` | integer | no | PK |  |
+| `channel` | text | no |  |  |
+| `type` | text | yes |  |  |
+| `blob` | bytea | no |  |  |
+| `task_path` | text | no |  |  |
+
+**Indexes**
+
+- `checkpoint_writes_thread_id_idx`: btree (thread_id)
+
+### langgraph.checkpoints
+
+A saved point in a run's graph, so a stopped run can continue.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `checkpoint_id` | text | no | PK |  |
+| `parent_checkpoint_id` | text | yes |  |  |
+| `type` | text | yes |  |  |
+| `checkpoint` | jsonb | no |  |  |
+| `metadata` | jsonb | no |  |  |
+
+**Indexes**
+
+- `checkpoints_thread_id_idx`: btree (thread_id)
 
 ## Tables in calendar
 
@@ -2305,6 +2432,36 @@ My accounts' monthly scan (PLAN-V29), one row a month: running, done, stopped or
 - `ck_call_notes_sorted_by`: (((sorted_by) = ANY ((ARRAY['ai', 'person']))))
 - `ck_call_notes_source`: (((source) = ANY ((ARRAY['mic', 'typed', 'transcript']))))
 - `ck_call_notes_status`: (((status) = ANY ((ARRAY['needs_company', 'sorting', 'to_confirm', 'sending', 'logged', 'partial', 'failed', 'uncertain']))))
+
+### companies.call_picks
+
+Each person's first calls for a day (PLAN-V35): code's candidates, the three picked with why now and a first line, whether AI or code wrote them, and the cost. One a person and day, written by the morning job, so Today only reads it.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `user_id` | uuid | no | FK -> core.users.id (cascade) |  |
+| `day` | date | no |  |  |
+| `status` | varchar(16) | no |  |  |
+| `candidates` | jsonb | no |  |  |
+| `picks` | jsonb | no |  |  |
+| `facts` | jsonb | no |  |  |
+| `ai_written` | boolean | no |  |  |
+| `cost_usd` | numeric(12,6) | no |  |  |
+| `error` | text | yes |  |  |
+| `created_at` | timestamptz | no |  |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+**Indexes**
+
+- `ux_call_picks_person_day`: unique btree (user_id, day)
+
+**Checks**
+
+- `ck_call_picks_cost`: ((cost_usd >= (0)))
+- `ck_call_picks_error`: ((((status) <> 'failed') OR (error IS NOT NULL)))
+- `ck_call_picks_finished_at`: ((((status) = 'drafting') = (finished_at IS NULL)))
+- `ck_call_picks_status`: (((status) = ANY ((ARRAY['drafting', 'ready', 'failed']))))
 
 ### companies.deal_not_now
 
@@ -2635,6 +2792,88 @@ One row for each live voice talk (PLAN-V28): who, when, its status and why it en
 - `ck_voice_sessions_handle_cleared`: ((((status) <> 'ended') OR (resume_handle IS NULL)))
 - `ck_voice_sessions_service`: (((service) = ANY ((ARRAY['gemini_api', 'agent_platform']))))
 - `ck_voice_sessions_status`: (((status) = ANY ((ARRAY['ready', 'open', 'dropped', 'ended']))))
+
+### companies.weekly_reports
+
+One weekly report a person and week (PLAN-V35): code's numbers for the week, the three questions, AI's checked draft of the answers, the person's own answers, whether it is drafting, ready, failed or sent, the cost, and when it was sent and nudged. Never an email or a phone number.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `user_id` | uuid | no | FK -> core.users.id (cascade) |  |
+| `week_start` | date | no |  |  |
+| `status` | varchar(16) | no |  |  |
+| `trigger` | varchar(8) | no |  |  |
+| `stage` | integer | no |  |  |
+| `numbers` | jsonb | no |  |  |
+| `counted_at` | timestamptz | yes |  |  |
+| `questions` | jsonb | no |  |  |
+| `facts` | jsonb | no |  |  |
+| `draft` | jsonb | yes |  |  |
+| `answers` | jsonb | no |  |  |
+| `ai_written` | boolean | no |  |  |
+| `cost_usd` | numeric(12,6) | no |  |  |
+| `error` | text | yes |  |  |
+| `made_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `nudged_at` | timestamptz | yes |  |  |
+| `edited_at` | timestamptz | yes |  |  |
+| `sent_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+| `draft_started_at` | timestamptz | yes |  |  |
+| `drafted_at` | timestamptz | yes |  |  |
+
+**Indexes**
+
+- `ix_weekly_reports_week`: btree (week_start, status)
+- `ux_weekly_reports_person_week`: unique btree (user_id, week_start)
+
+**Checks**
+
+- `ck_weekly_reports_cost`: ((cost_usd >= (0)))
+- `ck_weekly_reports_error`: ((((status) <> 'failed') OR (error IS NOT NULL)))
+- `ck_weekly_reports_sent_at`: ((((status) = 'sent') = (sent_at IS NOT NULL)))
+- `ck_weekly_reports_status`: (((status) = ANY ((ARRAY['drafting', 'ready', 'failed', 'sent']))))
+- `ck_weekly_reports_trigger`: (((trigger) = ANY ((ARRAY['job', 'person']))))
+- `ck_weekly_reports_week_start`: ((EXTRACT(isodow FROM week_start) = (1)))
+
+## Tables in dashboards
+
+
+
+### dashboards.notes
+
+The AI notes on Reporting (PLAN-V35), written ahead by a job: one a module, kind and period, with the facts Claude saw (counts only), its checked lines, code's own lines for when AI is off or fails, and the cost. A report only reads it.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `module` | varchar(32) | no |  |  |
+| `kind` | varchar(32) | no |  |  |
+| `period_start` | date | no |  |  |
+| `status` | varchar(16) | no |  |  |
+| `facts` | jsonb | no |  |  |
+| `lines` | jsonb | yes |  |  |
+| `code_lines` | jsonb | no |  |  |
+| `extra` | jsonb | no |  |  |
+| `ai_written` | boolean | no |  |  |
+| `cost_usd` | numeric(12,6) | no |  |  |
+| `error` | text | yes |  |  |
+| `created_at` | timestamptz | no |  |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+**Indexes**
+
+- `ux_notes_module_kind_period`: unique btree (module, kind, period_start)
+
+**Checks**
+
+- `ck_notes_cost`: ((cost_usd >= (0)))
+- `ck_notes_error`: ((((status) <> 'failed') OR (error IS NOT NULL)))
+- `ck_notes_finished_at`: ((((status) = 'drafting') = (finished_at IS NULL)))
+- `ck_notes_kind`: (((kind) = ANY ((ARRAY['what_changed', 'leads_worked']))))
+- `ck_notes_module`: ((btrim((module)) <> ''))
+- `ck_notes_status`: (((status) = ANY ((ARRAY['drafting', 'ready', 'failed']))))
 
 ## Tables in finance
 
