@@ -51,6 +51,8 @@ KEYS = [
     "extract",
     "why",
 ]
+FINANCE_KEY = "card_coding"  # the whole app has Finance's row too
+CALENDAR_KEY = "meeting_follow_up"  # and Calendar's
 SONNET, OPUS, HAIKU = "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"
 API = "/api/v1/ai/tasks"
 THINK_WORDS = (
@@ -366,10 +368,18 @@ async def test_the_rows_show_their_settings_defaults_and_the_last_30_days(
         HAIKU,
         "low",
     )
-    assert sorted(rows) == sorted([*KEYS, *reporting])
+    # Calendar's one row: sorting the answer to "How did it go?" (PLAN-V35 T6-8).
+    assert [key for key, row in rows.items() if row["group"] == "Calendar"] == [CALENDAR_KEY]
+    assert sorted(rows) == sorted([*KEYS, *reporting, FINANCE_KEY, CALENDAR_KEY])
     # Each project's rows in its own order, the projects as the server lists them
     assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:9]
     assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[9:]
+    # Finance's one row: Card coding's suggested codes (PLAN-V35 T3-3), on Sonnet at low effort
+    assert [key for key, row in rows.items() if row["group"] == "Finance"] == [FINANCE_KEY]
+    coding = rows[FINANCE_KEY]
+    assert (coding["name"], coding["steps"]) == ("Card coding", ["card_coding"])
+    assert (coding["model"]["value"], coding["effort"]["value"]) == (SONNET, "low")
+    assert coding["model"]["setting"] == "model_card_coding"
     review = rows["deal_review"]
     assert (review["name"], review["group"], review["steps"]) == (
         "Deal review",

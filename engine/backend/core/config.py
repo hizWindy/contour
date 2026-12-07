@@ -69,6 +69,7 @@ ClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]
 # The mic's voice to text tool (PLAN-V18): a free model on the device (PLAN-V24), the
 # browser's own speech service, or no mic.
 VoiceTool = Literal["browser_model", "browser_service", "typing"]
+CardExportFormat = Literal["xero", "myob"]  # PLAN-V35 choice 24
 MODEL_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeModel)
 EFFORT_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeEffort)
 # An AI task's own output limit (PLAN-V31 choice 11): blank follows the effort, else 1,000 up to
@@ -185,6 +186,16 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Finance (PLAN-V35 choices 17 and 37): the claim limit, and the Claims report's goal
     "claim_limit_aud",
     "claims_days_to_repay_target",
+    # Card coding (PLAN-V35 Part 3, choices 23 to 25): the export's layout and due day, Claude's
+    # switch and its cap for one day, and its row in Admin's AI tasks
+    "card_export_format",
+    "card_export_working_day",
+    "ai_card_coding_enabled",
+    "ai_card_coding_cap_usd",
+    "model_card_coding",
+    "effort_card_coding",
+    "think_first_card_coding",
+    "max_tokens_card_coding",
     # Ops (PLAN-V35 Part 4)
     "ops_won_deal_days",
     "ops_variation_waiting_days",
@@ -309,6 +320,7 @@ CEILINGS: Final[dict[str, str]] = {
     "ai_what_changed_cap_usd": "hard_daily_cap_usd",
     "ai_ask_numbers_cap_usd": "hard_daily_cap_usd",
     "ai_leads_worked_cap_usd": "hard_daily_cap_usd",
+    "ai_card_coding_cap_usd": "hard_daily_cap_usd",  # PLAN-V35 choice 23
 }
 
 # Live voice (PLAN-V28): Google's two services, and the model, locked by name (choice 4). A new
@@ -1031,6 +1043,24 @@ class Settings(BaseSettings):
     # claim. Blank: no target line and no status on the card. 7 to start, TBC.
     claims_days_to_repay_target: int | None = Field(7, ge=1, le=90)
 
+    # --- Card coding (PLAN-V35 Part 3). -----------------------------------------------------------
+    # The layout the export starts on (choice 24): Xero's or MYOB's. Both are built; the page can
+    # make either.
+    card_export_format: CardExportFormat = "xero"
+    # A month's card statement is due on this working day (Monday to Friday) of the next month
+    # (choice 25). The 5th to start, TBC in the side-by-side week. Public holidays aren't known.
+    card_export_working_day: int = Field(5, ge=1, le=20)
+    # Claude suggests an account code for each card line (choice 23). Off until Al-khair switches
+    # it on; code's own rule (the same merchant as before) works either way. The cap is for one
+    # Melbourne day, inside the daily limit: about US$0.25 a statement of 200 lines (estimate).
+    ai_card_coding_enabled: StrictBool = False
+    ai_card_coding_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    # Its row in Admin's AI tasks. Blank model: the main model.
+    model_card_coding: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_card_coding: ClaudeEffort = "low"
+    think_first_card_coding: StrictBool = True
+    max_tokens_card_coding: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+
     # --- Ops (PLAN-V35 Part 4). Both TBC in the side-by-side week. -----------------------------
     # "Jobs from won deals" makes a job for each Sales Pipeline deal won in the last this many
     # days that has none, so the first run doesn't fill Ops with years of old deals (choice 26).
@@ -1148,6 +1178,8 @@ class Settings(BaseSettings):
         "think_first_ask_numbers",
         "think_first_leads_worked",
         "think_first_meeting_follow_up",
+        "ai_card_coding_enabled",  # PLAN-V35 choice 23
+        "think_first_card_coding",
         mode="before",
     )
     @classmethod

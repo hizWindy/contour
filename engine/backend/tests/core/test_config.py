@@ -82,6 +82,9 @@ CHOICE_KEYS = {
     "claude_effort_research",
     "voice_tool",  # PLAN-V18
     "assistant_research_style",  # PLAN-V27 Part 5
+    "card_export_format",  # PLAN-V35 choice 24
+    "model_card_coding",  # PLAN-V35 choice 23: Card coding's AI task row
+    "effort_card_coding",
     "model_deep",
     # PLAN-V31 choice 11: each AI task's own model and effort (the pre-read's model was env-only)
     "model_meeting_form",
@@ -143,6 +146,8 @@ BOOL_KEYS = {  # a switch has no min or max
         for task in ("weekly_report", "first_calls", "what_changed", "ask_numbers", "leads_worked")
     ),
     "think_first_meeting_follow_up",  # PLAN-V35 T6-8
+    "ai_card_coding_enabled",  # PLAN-V35 choice 23
+    "think_first_card_coding",
 }
 TEXT_KEYS = {
     "bd_team_name",  # PLAN-V30 choice 5: a HubSpot team's name, or blank

@@ -40,7 +40,7 @@ from core.api.models import OutModel, no_default_in_types, optional_in_types
 
 # The built modules (PLAN-V30 choice 2). Claims and Ops joined with PLAN-V35's Parts 2 and 4; Card
 # coding joins with its Part 3.
-ModuleKey = Literal["overview", "bd", "sales", "claims", "ops"]
+ModuleKey = Literal["overview", "bd", "sales", "claims", "card_coding", "ops"]
 # Whole team, or just me (choice 23).
 Scope = Literal["team", "me"]
 # A KPI's status (choice 4). Amber only for behind and needs_you.
@@ -64,7 +64,8 @@ ActionKey = Literal[
 ]
 # Why a row is on a list. BD's are about companies; Sales' (from late_deal on) about deals;
 # big_move is Core Signal's "Jump on this now" on the Overview (choice 15); claim is a claim to
-# approve, on Claims (PLAN-V35 T2-5); the last three are the Ops report's, about jobs (T4-4).
+# approve, on Claims (PLAN-V35 T2-5); card_month is a card statement month that isn't closed, on
+# Card coding (T3-5); the last three are the Ops report's, about jobs (T4-4).
 RowKind = Literal[
     "call",
     "follow_up",
@@ -80,6 +81,7 @@ RowKind = Literal[
     "met",
     "big_move",
     "claim",
+    "card_month",
     "handover_due",
     "late_job",
     "variation_waiting",
@@ -397,7 +399,10 @@ class RowOut(OutModel):
             "now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The "
             "Ops report's jobs, each opening the job's own page (`company.link`), with no "
             "button: handover_due: an open job's handover is in the next 7 days. late_job: an "
-            "open job that is late. variation_waiting: a variation still waits for the client"
+            "open job that is late. variation_waiting: a variation still waits for the client. "
+            "card_month: on Card coding, a card statement month that isn't fully exported; "
+            "`company` holds its name and, as `link`, Finance's Card coding page on that month. "
+            "No button, and only for someone with Finance's Code the card statement tick"
         )
     )
     company: CompanyRef

@@ -55,7 +55,7 @@ def pick(question: str, scope: str = "team", when: str = "now") -> NumbersPick:
 def test_the_list_is_each_reports_own_question_and_one_for_each_of_its_numbers() -> None:
     ask.check_questions()
     keys = [question.key for question in ask.QUESTIONS]
-    assert len(keys) == len(set(keys)) == 21
+    assert len(keys) == len(set(keys)) == 26
     assert keys[:6] == [
         "overview.answer",
         "bd.answer",
@@ -70,7 +70,14 @@ def test_the_list_is_each_reports_own_question_and_one_for_each_of_its_numbers()
     numbers = {module.key: 0 for module in MODULES}
     for question in ask.QUESTIONS:
         numbers[question.module] += question.kpi is not None
-    assert numbers == {"overview": 0, "bd": 4, "sales": 4, "claims": 4, "ops": 4}
+    assert numbers == {
+        "overview": 0,
+        "bd": 4,
+        "sales": 4,
+        "claims": 4,
+        "card_coding": 4,
+        "ops": 4,
+    }
     for question in ask.QUESTIONS:
         assert question.words.endswith("?") and "Dashboard" not in question.words
 
@@ -286,7 +293,7 @@ async def test_a_question_off_the_list_says_what_it_can_answer(
     answer = await asked(world, text="Which company is our biggest client?")
     assert answer["status"] == "not_on_list"
     assert answer["text"] == "I can't answer that yet. Pick one of the questions I can answer."
-    assert len(answer["can_answer"]) == 21 and answer["ai_picked"] is False
+    assert len(answer["can_answer"]) == 26 and answer["ai_picked"] is False
     assert answer["can_answer"][2] == {
         "key": "bd.first_meetings",
         "words": "How many first meetings have we booked?",
@@ -403,7 +410,7 @@ async def test_over_its_cap_a_new_question_isnt_read_but_one_from_the_list_still
     await on(world)
     await spend(world, "ask_numbers", "99", NOW)
     limited = await asked(world, text="Did we book many meetings lately?")
-    assert limited["status"] == "limit" and len(limited["can_answer"]) == 21
+    assert limited["status"] == "limit" and len(limited["can_answer"]) == 26
     assert limited["text"].startswith("I can't read a new question until tomorrow")
     assert claude.asked == []
     by_key = await asked(world, question="bd.calls_made")
@@ -444,7 +451,7 @@ async def test_a_claude_fault_a_slow_answer_and_one_off_the_form_answer_in_plain
     claude.pause = 0.5
     slow = await asked(world, text="Did we book many meetings lately?")
     assert (slow["status"], slow["text"]) == ("failed", ask.TOO_SLOW)
-    assert all(len(answer["can_answer"]) == 21 for answer in (down, odd, slow))
+    assert all(len(answer["can_answer"]) == 26 for answer in (down, odd, slow))
 
 
 @pytest.mark.integration

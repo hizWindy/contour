@@ -2,8 +2,8 @@
 
 Migration `0050_v35_ai_helpers`, the newest one applied to the database `leadfinder`.
 
-- **Tables:** 66 in 7 schemas (`core`, `lead_finder`, `langgraph`, `companies`, `dashboards`, `finance`, `ops`).
-- **Links:** 52 foreign keys and 19 soft links.
+- **Tables:** 72 in 7 schemas (`core`, `lead_finder`, `langgraph`, `companies`, `dashboards`, `finance`, `ops`).
+- **Links:** 65 foreign keys and 19 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
@@ -60,6 +60,19 @@ erDiagram
     core_users |o--o{ finance_claims : "paid_by"
     finance_categories ||--o{ finance_claims : "category"
     finance_claims ||--o{ finance_receipts : "claim_id"
+    core_users |o--o{ finance_card_exports : "made_by"
+    core_users |o--o{ finance_column_maps : "saved_by"
+    core_users |o--o{ finance_statements : "loaded_by"
+    core_users |o--o{ finance_statements : "suggest_by"
+    finance_accounts |o--o{ finance_card_lines : "account_code"
+    finance_accounts |o--o{ finance_card_lines : "answer_a_code"
+    finance_accounts |o--o{ finance_card_lines : "answer_b_code"
+    core_users |o--o{ finance_card_lines : "coded_by"
+    finance_card_exports |o--o{ finance_card_lines : "export_id"
+    finance_statements ||--o{ finance_card_lines : "statement_id"
+    finance_accounts |o--o{ finance_card_lines : "suggested_code"
+    core_users |o--o{ finance_card_receipts : "added_by"
+    finance_card_lines ||--o{ finance_card_receipts : "line_id"
     core_users |o--o{ ops_jobs : "manager_id"
     core_users |o--o{ ops_jobs : "created_by"
     core_users |o--o{ ops_jobs : "deleted_by"
@@ -932,6 +945,58 @@ erDiagram
         timestamptz created_at
         timestamptz finished_at
     }
+    finance_accounts {
+        varchar code PK
+        varchar name
+        varchar kind
+        boolean active
+        timestamptz updated_at
+    }
+    finance_card_exports {
+        uuid id PK
+        date month
+        varchar format
+        integer line_count
+        bigint total_cents
+        uuid made_by FK
+        timestamptz made_at
+    }
+    finance_card_lines {
+        uuid id PK
+        uuid statement_id FK
+        integer row
+        date spent_on
+        varchar description
+        integer amount_cents
+        varchar card_holder
+        varchar merchant_key
+        varchar line_key
+        varchar suggestion
+        varchar suggested_by
+        varchar suggested_code FK
+        varchar question
+        varchar answer_a_code FK
+        varchar answer_b_code FK
+        varchar account_code FK
+        uuid coded_by FK
+        timestamptz coded_at
+        text note
+        varchar status
+        uuid export_id FK
+        integer version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    finance_card_receipts {
+        uuid id PK
+        uuid line_id FK
+        bytea content
+        varchar content_type
+        integer size_bytes
+        varchar sha256
+        uuid added_by FK
+        timestamptz created_at
+    }
     finance_categories {
         varchar key PK
         varchar name
@@ -963,6 +1028,13 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    finance_column_maps {
+        varchar header_hash PK
+        jsonb columns
+        varchar spend_sign
+        uuid saved_by FK
+        timestamptz saved_at
+    }
     finance_receipts {
         uuid id PK
         uuid claim_id FK
@@ -970,6 +1042,23 @@ erDiagram
         varchar content_type
         integer size_bytes
         varchar sha256
+        timestamptz created_at
+    }
+    finance_statements {
+        uuid id PK
+        date month
+        varchar label
+        integer line_count
+        uuid loaded_by FK
+        timestamptz loaded_at
+        timestamptz exported_at
+        varchar export_format
+        varchar suggest_status
+        uuid suggest_by FK
+        timestamptz suggest_started_at
+        timestamptz suggest_finished_at
+        text suggest_note
+        numeric suggest_cost_usd
         timestamptz created_at
     }
     ops_csv_layouts {
@@ -2737,7 +2826,128 @@ The AI notes on Reporting (PLAN-V35), written ahead by a job: one a module, kind
 
 ## Tables in finance
 
-Finance only: claims, their receipts and their categories.
+Finance only: claims, their receipts and their categories; and card coding: the account list, card statements, their lines, receipts and exports.
+
+### finance.accounts
+
+Contour's account list, the chart of accounts (PLAN-V35 Part 3): each account's code, name and kind, loaded from a file exported from Xero or MYOB. A load that no longer has an account switches it off; none is deleted, because card lines point at it.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `code` | varchar(20) | no | PK |  |
+| `name` | varchar(150) | no |  |  |
+| `kind` | varchar(60) | yes |  |  |
+| `active` | boolean | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+
+**Checks**
+
+- `ck_accounts_code`: ((((code) <> '') AND ((code) = btrim((code)))))
+- `ck_accounts_name`: ((btrim((name)) <> ''))
+
+### finance.card_exports
+
+One export of a month's coded card lines, in Xero's or MYOB's layout (PLAN-V35): how many lines, their total, who made it and when. Its lines point at it, so the same export always gives the same file.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `month` | date | no |  |  |
+| `format` | varchar(8) | no |  |  |
+| `line_count` | integer | no |  |  |
+| `total_cents` | bigint | no |  |  |
+| `made_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `made_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_card_exports_month`: btree (month)
+
+**Checks**
+
+- `ck_card_exports_format`: (((format) = ANY ((ARRAY['xero', 'myob']))))
+- `ck_card_exports_line_count`: ((line_count > 0))
+- `ck_card_exports_month`: ((month = (date_trunc('month', (month)))))
+
+### finance.card_lines
+
+One line of a card statement (PLAN-V35): the day, the description, the amount in whole cents, the card holder as a card's last 4 digits or a name, a suggestion (sure with a code, or a question with two answers) from Claude or from code's own rule, the account it is coded to with who and when, a note, and its step: to_code, coded or exported.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `statement_id` | uuid | no | FK -> finance.statements.id (cascade) |  |
+| `row` | integer | no |  |  |
+| `spent_on` | date | no |  |  |
+| `description` | varchar(300) | no |  |  |
+| `amount_cents` | integer | no |  | Whole cents. A spend is above zero, a refund below. |
+| `card_holder` | varchar(80) | yes |  | A card's last 4 digits, or a name. Never a card number. |
+| `merchant_key` | varchar(120) | no |  |  |
+| `line_key` | varchar(64) | no |  | Unique: the same line of a statement never loads twice. |
+| `suggestion` | varchar(8) | yes |  |  |
+| `suggested_by` | varchar(4) | yes |  |  |
+| `suggested_code` | varchar(20) | yes | FK -> finance.accounts.code (restrict) |  |
+| `question` | varchar(240) | yes |  |  |
+| `answer_a_code` | varchar(20) | yes | FK -> finance.accounts.code (restrict) |  |
+| `answer_b_code` | varchar(20) | yes | FK -> finance.accounts.code (restrict) |  |
+| `account_code` | varchar(20) | yes | FK -> finance.accounts.code (restrict) |  |
+| `coded_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `coded_at` | timestamptz | yes |  |  |
+| `note` | text | yes |  |  |
+| `status` | varchar(8) | no |  |  |
+| `export_id` | uuid | yes | FK -> finance.card_exports.id (restrict) |  |
+| `version` | integer | no |  | Goes up with every change: an old copy can't overwrite. |
+| `created_at` | timestamptz | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_card_lines_export`: btree (export_id) WHERE (export_id IS NOT NULL)
+- `ix_card_lines_merchant_coded`: btree (merchant_key, coded_at DESC) WHERE (account_code IS NOT NULL)
+- `ix_card_lines_statement_row`: btree (statement_id, "row")
+- `ix_card_lines_status`: btree (status)
+- `uq_card_lines_line_key`: unique btree (line_key)
+
+**Checks**
+
+- `ck_card_lines_amount`: (((amount_cents <> 0) AND ((amount_cents >= '-100000000') AND (amount_cents <= 100000000))))
+- `ck_card_lines_coded`: (((((status) = 'to_code') = (account_code IS NULL)) AND ((account_code IS NULL) = (coded_at IS NULL))))
+- `ck_card_lines_description`: ((btrim((description)) <> ''))
+- `ck_card_lines_exported`: ((((status) = 'exported') = (export_id IS NOT NULL)))
+- `ck_card_lines_line_key`: (((line_key) ~ '^[0-9a-f]{64}$'))
+- `ck_card_lines_question`: ((((NOT ((suggestion) IS DISTINCT FROM 'question')) = (question IS NOT NULL)) AND ((question IS NULL) = (answer_a_code IS NULL)) AND ((question IS NULL) = (answer_b_code IS NULL)) AND ((question IS NULL) OR ((answer_a_code) <> (answer_b_code)))))
+- `ck_card_lines_row`: (("row" >= 1))
+- `ck_card_lines_status`: (((status) = ANY ((ARRAY['to_code', 'coded', 'exported']))))
+- `ck_card_lines_suggested_by`: (((suggested_by IS NULL) OR ((suggested_by) = ANY ((ARRAY['ai', 'rule'])))))
+- `ck_card_lines_suggestion`: (((suggestion IS NULL) OR ((suggestion) = ANY ((ARRAY['sure', 'question'])))))
+- `ck_card_lines_sure`: ((((suggestion IS NULL) = (suggested_by IS NULL)) AND ((NOT ((suggestion) IS DISTINCT FROM 'sure')) = (suggested_code IS NOT NULL))))
+- `ck_card_lines_version`: ((version >= 1))
+
+### finance.card_receipts
+
+A card line's receipt, the file itself (PLAN-V35): a JPEG, PNG or PDF of 2 MB at most, one a line. Only people with the Card coding tick can open one.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `line_id` | uuid | no | FK -> finance.card_lines.id (cascade) |  |
+| `content` | bytea | no |  |  |
+| `content_type` | varchar(32) | no |  |  |
+| `size_bytes` | integer | no |  |  |
+| `sha256` | varchar(64) | no |  |  |
+| `added_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `created_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_card_receipts_sha256`: btree (sha256)
+- `uq_card_receipts_line_id`: unique btree (line_id)
+
+**Checks**
+
+- `ck_card_receipts_content_type`: (((content_type) = ANY ((ARRAY['image/jpeg', 'image/png', 'application/pdf']))))
+- `ck_card_receipts_sha256`: (((sha256) ~ '^[0-9a-f]{64}$'))
+- `ck_card_receipts_size`: ((((size_bytes >= 1) AND (size_bytes <= 2097152)) AND (size_bytes = octet_length(content))))
 
 ### finance.categories
 
@@ -2809,6 +3019,23 @@ One row for each claim (PLAN-V35): who it is for, the day of the spend, what for
 - `ck_claims_status`: (((status) = ANY ((ARRAY['sent', 'approved', 'paid', 'sent_back', 'withdrawn']))))
 - `ck_claims_what_for`: ((btrim((what_for)) <> ''))
 
+### finance.column_maps
+
+Which column of a bank's card statement file is the date, the description, the amount and the card holder, and whether a spend is above or below zero there (PLAN-V35). Kept by the header's hash, so next month's file loads in one step.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `header_hash` | varchar(64) | no | PK |  |
+| `columns` | jsonb | no |  |  |
+| `spend_sign` | varchar(8) | no |  |  |
+| `saved_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `saved_at` | timestamptz | no |  |  |
+
+**Checks**
+
+- `ck_column_maps_header_hash`: (((header_hash) ~ '^[0-9a-f]{64}$'))
+- `ck_column_maps_spend_sign`: (((spend_sign) = ANY ((ARRAY['positive', 'negative']))))
+
 ### finance.receipts
 
 A claim's receipt, the file itself (PLAN-V35): a JPEG, PNG or PDF of 2 MB at most, its size and the SHA-256 of its bytes, to spot the same receipt twice. One a claim, in its own table so listing claims never loads a file. Only the claimant and the approvers can open one.
@@ -2833,6 +3060,42 @@ A claim's receipt, the file itself (PLAN-V35): a JPEG, PNG or PDF of 2 MB at mos
 - `ck_receipts_content_type`: (((content_type) = ANY ((ARRAY['image/jpeg', 'image/png', 'application/pdf']))))
 - `ck_receipts_sha256`: (((sha256) ~ '^[0-9a-f]{64}$'))
 - `ck_receipts_size`: ((((size_bytes >= 1) AND (size_bytes <= 2097152)) AND (size_bytes = octet_length(content))))
+
+### finance.statements
+
+One loaded card statement file (PLAN-V35): its month, a label, how many lines it brought, who loaded it and when, its last export, and where Claude's suggestions stand (running, ready or failed, with one plain line and the cost). The file isn't kept.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `month` | date | no |  | The statement's month, as the month's first day. |
+| `label` | varchar(120) | no |  |  |
+| `line_count` | integer | no |  |  |
+| `loaded_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `loaded_at` | timestamptz | no |  |  |
+| `exported_at` | timestamptz | yes |  |  |
+| `export_format` | varchar(8) | yes |  |  |
+| `suggest_status` | varchar(8) | yes |  |  |
+| `suggest_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `suggest_started_at` | timestamptz | yes |  |  |
+| `suggest_finished_at` | timestamptz | yes |  |  |
+| `suggest_note` | text | yes |  |  |
+| `suggest_cost_usd` | numeric(10,6) | no |  |  |
+| `created_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_statements_month`: btree (month)
+
+**Checks**
+
+- `ck_statements_export_format`: (((export_format IS NULL) OR ((export_format) = ANY ((ARRAY['xero', 'myob'])))))
+- `ck_statements_exported`: (((exported_at IS NULL) = (export_format IS NULL)))
+- `ck_statements_label`: ((btrim((label)) <> ''))
+- `ck_statements_line_count`: ((line_count >= 0))
+- `ck_statements_month`: ((month = (date_trunc('month', (month)))))
+- `ck_statements_suggest_cost`: ((suggest_cost_usd >= (0)))
+- `ck_statements_suggest_status`: (((suggest_status IS NULL) OR ((suggest_status) = ANY ((ARRAY['running', 'ready', 'failed'])))))
 
 ## Tables in ops
 

@@ -66,6 +66,12 @@ It is for clicking through the website (and for browser checks) without the real
   a small fake Claude (`HelperClaude`) picks first meetings, calls or won this quarter by a word
   in the question, and says "not on the list" for anything else. It also writes the two notes
   when their jobs are started by hand, in words that hold no number.
+- Card coding (PLAN-V35 T3-5) gets two made-up statements at start (`add_sample_card`), loaded
+  through Finance's own code: an account list of six, the month before last (four lines, coded
+  and exported) and last month's ten lines: four coded (one a refund, two with a receipt), one
+  suggested by the same merchant as before, two suggested by "Claude", one with a question and
+  two with no suggestion. So the Card coding page, Reporting's Card coding report and Today's
+  item show numbers. Pat coded them and holds both Card coding ticks. No Claude is asked.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -121,6 +127,10 @@ WIPED_TABLES = (
     "calendar.bookings",  # PLAN-V35 Part 6
     "calendar.connections",
     "finance.claims",  # PLAN-V35 T2-5 (their receipts go with them)
+    "finance.statements",  # PLAN-V35 T3-1: card coding (their lines and receipts go with them)
+    "finance.card_exports",
+    "finance.column_maps",
+    "finance.accounts",
 )
 
 
@@ -1989,7 +1999,12 @@ async def add_sample_claims(session: Any, now: datetime) -> str:
         role="staff",
         password=f"Sample-{secrets.token_urlsafe(24)}",  # nobody signs in as Pat
         now=now,
-        features=["finance.approve", "dashboards.claims"],
+        features=[
+            "finance.approve",
+            "finance.card_coding",
+            "dashboards.claims",
+            "dashboards.card_coding",
+        ],
     )
     jo, demo = await account(DASH_REP[0]), await account(DEMO_EMAIL)
     if jo is None:
@@ -2040,6 +2055,155 @@ async def seed_claims_sample(now: datetime) -> str:
     try:
         async with get_sessionmaker()() as session:
             said = await add_sample_claims(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
+# --- Card coding's made-up statements (PLAN-V35 T3-5) ---------------------------------------------
+
+# The account list, as Xero writes it.
+CARD_ACCOUNTS = (
+    "*Code,*Name,*Type,*Tax Code,Description\n"
+    "6-1100,Office supplies,Expense,GST on Expenses,\n"
+    "6-1200,Travel,Expense,GST on Expenses,Taxis and flights\n"
+    "6-1300,Client meals,Expense,GST on Expenses,\n"
+    "6-1310,Staff meals,Expense,GST on Expenses,\n"
+    "6-1400,Tools and materials,Expense,GST on Expenses,\n"
+    "6-1900,Software,Expense,GST on Expenses,\n"
+)
+CARD_NUMBERS = ("4111 1111 1111 1234", "4111 1111 1111 5678")  # made up; only "**** 1234" is kept
+# The month before last: (day of the month, the bank's words, dollars, which card, the account).
+# All four were coded and exported, so last month's same merchants get code's own suggestion.
+CARD_BEFORE: tuple[tuple[int, str, str, int, str], ...] = (
+    (4, "SAMPLE SOFTWARE PTY LTD", "99.00", 0, "6-1900"),
+    (11, "SAMPLE TAXI MELBOURNE", "31.80", 0, "6-1200"),
+    (18, "SAMPLE HARDWARE 0042", "112.00", 1, "6-1400"),
+    (25, "SAMPLE COURIER 0311", "45.00", 0, "6-1100"),
+)
+# Last month: (day, the bank's words, dollars, which card, what happened to it, a receipt).
+# `rule` keeps code's own suggestion, `confirm` takes it, `code:` is an account picked by hand,
+# `ai:` is Claude's sure suggestion, `ask` is Claude's question, and `none` has no suggestion.
+CARD_LINES: tuple[tuple[int, str, str, int, str, bool], ...] = (
+    (3, "SAMPLE TAXI MELBOURNE", "27.40", 0, "confirm", False),
+    (5, "NORTHWIND CAFE CARLTON", "18.00", 0, "ask", False),
+    (8, "SAMPLE HARDWARE 0042", "240.15", 1, "confirm", True),
+    (9, "SAMPLE HARDWARE 0042 REFUND", "-40.15", 1, "code:6-1400", False),
+    (12, "SAMPLE SOFTWARE PTY LTD", "99.00", 0, "rule", False),
+    (14, "SAMPLE AIRLINE MEL-SYD", "389.00", 1, "ai:6-1200", False),
+    (15, "SAMPLE PARKING CBD", "24.00", 1, "ai:6-1200", False),
+    (19, "SAMPLE FLORIST RICHMOND", "60.00", 0, "none", False),
+    (22, "SAMPLE PRINT SHOP", "132.50", 0, "none", False),
+    (26, "SAMPLE STATIONERY 0007", "58.00", 1, "code:6-1100", True),
+)
+CARD_QUESTION = ("Was a client there?", "6-1300", "6-1310")  # the cafe: client meals or staff
+
+
+def card_file(month: date, rows: Any) -> bytes:
+    """A month's made-up lines as a bank's file: the day, the whole card number, words, amount."""
+    lines = ["Date,Card Number,Narrative,Amount"]
+    for day, words, dollars, card, *_ in rows:
+        lines.append(f"{month.replace(day=day):%d/%m/%Y},{CARD_NUMBERS[card]},{words},{dollars}")
+    return ("\n".join(lines) + "\n").encode()
+
+
+async def add_sample_card(session: Any, now: datetime) -> str:
+    """Card coding's made-up month in the e2e database, loaded through Finance's own code: an
+    account list, the month before last (coded and exported) and last month's statement with
+    lines coded, suggested (by the same merchant as before, and by Claude, one as a question)
+    and with no suggestion yet, a refund and two receipts. So the Card coding page, Reporting's
+    Card coding report and Today's item show something. Pat coded them, when Pat has an account
+    (the claims sample makes it). Written afresh on every start."""
+    from sqlalchemy import delete, select
+
+    from apps.dashboards.words import melbourne_day
+    from apps.finance import accounts, card_export, files, line_store, statement_store, statements
+    from apps.finance.tables import (
+        CardAccount,
+        CardColumnMap,
+        CardExport,
+        CardLine,
+        CardStatement,
+    )
+    from core.auth.models import User
+    from core.working_days import previous_month
+
+    for table in (CardLine, CardExport, CardStatement, CardColumnMap, CardAccount):
+        await session.execute(delete(table))  # a line's receipt goes with its line
+    pat_id = await session.scalar(select(User.id).where(User.email == CLAIMS_APPROVER[0]))
+    actor = statements.Actor(user_id=pat_id)
+    await accounts.load(session, accounts.read_file(CARD_ACCOUNTS.encode()), now)
+
+    async def load(month: date, rows: Any, at: datetime) -> dict[str, Any]:
+        """Loads the month's file as one statement. Its lines, by the bank's words."""
+        sheet = statements.read_file(card_file(month, rows))
+        found = await statements.read(session, sheet, columns=None, spends_are="positive", now=at)
+        done = await statements.load(session, found, month=month, label=None, actor=actor, now=at)
+        await line_store.suggest_by_rule(session, done.statement_id, at)
+        lines = await session.scalars(
+            select(CardLine).where(CardLine.statement_id == done.statement_id)
+        )
+        return {line.description: line for line in lines}
+
+    async def code(line: Any, account: str, at: datetime) -> None:
+        values = {"status": "coded", "account_code": account, "coded_by": pat_id, "coded_at": at}
+        if not await line_store.change(session, line.id, line.version, values, at):
+            raise SystemExit("The card sample couldn't code one of its own lines.")
+
+    last = previous_month(melbourne_day(now))
+    before = previous_month(last)
+    old_day = now - timedelta(days=30)
+    old = await load(before, CARD_BEFORE, old_day)
+    for _, words, _, _, account in CARD_BEFORE:
+        await code(old[words], account, old_day)
+    await session.flush()
+    await card_export.make(session, before, "xero", actor=actor, now=old_day + timedelta(hours=2))
+
+    loaded_at, asked_at = now - timedelta(hours=3), now - timedelta(hours=2)
+    fresh = await load(last, CARD_LINES, loaded_at)
+    statement_id = next(iter(fresh.values())).statement_id
+    upload = files.checked(sample_receipt())
+    question, answer_a, answer_b = CARD_QUESTION
+    for _, words, _, _, step, receipt in CARD_LINES:
+        line = fresh[words]
+        if step == "confirm":
+            if not await line_store.confirm(session, line.id, line.version, by=pat_id, now=now):
+                raise SystemExit("The card sample's own rule didn't suggest an account.")
+        elif step.startswith("code:"):
+            await code(line, step.removeprefix("code:"), now)
+        elif step.startswith("ai:"):
+            sure = {"suggestion": "sure", "suggested_code": step.removeprefix("ai:")}
+            await line_store.set_suggestion(session, line.id, sure, asked_at)
+        elif step == "ask":
+            asked = {
+                "suggestion": "question",
+                "question": question,
+                "answer_a_code": answer_a,
+                "answer_b_code": answer_b,
+            }
+            await line_store.set_suggestion(session, line.id, asked, asked_at)
+        if receipt:
+            await line_store.put_receipt(session, line.id, upload, by=pat_id, now=now)
+    # Claude's run, as a finished one that cost nothing (nothing was asked).
+    await statement_store.start_suggesting(session, statement_id, by=pat_id, now=asked_at)
+    await statement_store.end_suggesting(
+        session, statement_id, status="ready", note=None, now=asked_at + timedelta(seconds=40)
+    )
+    await session.commit()
+    return (
+        f"Added a made-up card statement for {last:%B %Y} ({len(CARD_LINES)} lines) and "
+        f"{before:%B}'s, exported ({len(CARD_BEFORE)} lines), with {CARD_ACCOUNTS.count('6-')} "
+        "accounts (all fake)."
+    )
+
+
+async def seed_card_sample(now: datetime) -> str:
+    """Adds Card coding's made-up statements to the e2e database."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_card(session, now)
     finally:
         await get_engine().dispose()
     return said
@@ -2527,6 +2691,9 @@ def main(argv: list[str] | None = None) -> int:
     # After the demo Admin, so it has claims of its own.
     claims = asyncio.run(seed_claims_sample(datetime.now(UTC)), loop_factory=loop_factory())
     print(claims, file=sys.stderr)
+    # After the claims sample, whose Pat coded the lines.
+    card = asyncio.run(seed_card_sample(datetime.now(UTC)), loop_factory=loop_factory())
+    print(card, file=sys.stderr)
     helpers = asyncio.run(seed_ai_helpers(datetime.now(UTC)), loop_factory=loop_factory())
     print(helpers, file=sys.stderr)
     notes = asyncio.run(seed_report_helpers(datetime.now(UTC)), loop_factory=loop_factory())

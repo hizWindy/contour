@@ -452,10 +452,17 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     # As the fake backend starts: Sample Freight's big moves (the Core Signal sample) too.
     await add_hubspot_growth(session, DASH_NOW)
     overview = await read("overview")
-    # Claims' and Ops' cards too (PLAN-V35 T2-5, T4-4): sign-in is off, so every page is open.
-    # No job here yet, so Ops has no line under Needs you.
-    assert [card.module for card in overview.kpis] == ["bd", "sales", "claims", "ops"]
-    assert overview.kpis[3].value_text == "No open jobs"
+    # Claims', Card coding's and Ops' cards too (PLAN-V35 T2-5, T3-5, T4-4): sign-in is off, so
+    # every page is open. No job here yet, so Ops has no line under Needs you.
+    assert [card.module for card in overview.kpis] == [
+        "bd",
+        "sales",
+        "claims",
+        "card_coding",
+        "ops",
+    ]
+    assert overview.kpis[3].value_text == "No statement"
+    assert overview.kpis[4].value_text == "No open jobs"
     assert [(row.module, row.kind) for row in overview.do_next] == [
         ("bd", "pre_read"),
         ("sales", "late_deal"),
@@ -673,6 +680,148 @@ async def test_the_claims_sample_fills_finance_and_the_claims_report(session: As
     assert len(DEMO_CLAIMS) == 2
     fix = await claim_store.sent_back_to(session, demo.id, limit=5)
     assert [claim.what_for for claim in fix] == ["Team lunch"]
+
+
+@pytest.mark.integration
+async def test_the_card_sample_fills_card_coding_its_report_and_today(
+    session: AsyncSession,
+) -> None:
+    """PLAN-V35 T3-5: the fake backend's made-up card statements, as Finance's Card coding page,
+    Reporting's Card coding report and Today read them. Loaded through Finance's own code, so
+    every row holds the tables' checks. Written afresh on every start."""
+    from decimal import Decimal
+
+    from apps.dashboards import service as dashboards
+    from apps.dashboards.cache import DashboardCache
+    from apps.finance import statement_store, today
+    from apps.finance.tables import (
+        CardAccount,
+        CardExport,
+        CardLine,
+        CardReceipt,
+        CardStatement,
+    )
+    from core.api.access import AppAccess
+    from core.apps import load_apps
+    from core.prefs.service import effective_settings
+    from tests.e2e.serve import (
+        CARD_BEFORE,
+        CARD_LINES,
+        add_sample_card,
+        add_sample_claims,
+        add_sample_dashboards,
+    )
+
+    async def count(table: Any) -> int:
+        return int(await session.scalar(select(func.count()).select_from(table)) or 0)
+
+    alone = await add_sample_card(session, DASH_NOW)  # with no Pat yet: nobody is recorded
+    assert alone == (
+        "Added a made-up card statement for November 2026 (10 lines) and October's, exported "
+        "(4 lines), with 6 accounts (all fake)."
+    )
+    assert await session.scalar(select(func.count(CardLine.coded_by))) == 0
+    await add_sample_dashboards(session, DASH_NOW)  # Jo's account, for the claims sample
+    await add_sample_claims(session, DASH_NOW)  # Pat's account
+    assert await add_sample_card(session, DASH_NOW) == alone  # each start writes them afresh
+    assert await count(CardAccount) == 6
+    assert await count(CardStatement) == 2
+    assert await count(CardExport) == 1
+    assert await count(CardLine) == len(CARD_LINES) + len(CARD_BEFORE) == 14
+    assert await count(CardReceipt) == 2
+    assert await session.scalar(select(func.count(CardLine.coded_by))) == 8  # 4 and 4, by Pat
+
+    # No card number is kept whole: only its last four digits.
+    holders = set(await session.scalars(select(CardLine.card_holder)))
+    assert holders == {"**** 1234", "**** 5678"}
+    november, october = date(2026, 11, 1), date(2026, 10, 1)
+    months = await statement_store.month_stats(session, months=[october, november])
+    assert (months[october].lines, months[october].exported) == (4, 4)
+    found = months[november]
+    # Coded: the taxi, the hardware, its refund and the stationery. Nine spends, two receipts.
+    assert (found.to_code, found.coded, found.exported, found.missing_receipts) == (6, 4, 0, 7)
+    lines = {
+        line.description: line
+        for line in await session.scalars(
+            select(CardLine)
+            .join(CardStatement, CardStatement.id == CardLine.statement_id)
+            .where(CardStatement.month == november)
+        )
+    }
+    suggested = {
+        words: (line.suggestion, line.suggested_by, line.suggested_code)
+        for words, line in lines.items()
+        if line.status == "to_code"
+    }
+    assert suggested == {
+        "NORTHWIND CAFE CARLTON": ("question", "ai", None),
+        "SAMPLE SOFTWARE PTY LTD": ("sure", "rule", "6-1900"),  # October's was coded to it
+        "SAMPLE AIRLINE MEL-SYD": ("sure", "ai", "6-1200"),
+        "SAMPLE PARKING CBD": ("sure", "ai", "6-1200"),
+        "SAMPLE FLORIST RICHMOND": (None, None, None),
+        "SAMPLE PRINT SHOP": (None, None, None),
+    }
+    cafe = lines["NORTHWIND CAFE CARLTON"]
+    assert (cafe.question, cafe.answer_a_code, cafe.answer_b_code) == (
+        "Was a client there?",
+        "6-1300",
+        "6-1310",
+    )
+    assert lines["SAMPLE HARDWARE 0042 REFUND"].amount_cents == -4015  # a refund is below zero
+    statement = await session.get(CardStatement, cafe.statement_id)
+    assert statement is not None
+    assert (statement.suggest_status, statement.suggest_cost_usd) == ("ready", Decimal(0))
+
+    report = await dashboards.read_dashboard(
+        "card_coding",
+        access=AppAccess(auth=None, every=("dashboards",)),  # sign-in is off
+        session=session,
+        specs=load_apps(["lead_finder", "companies", "dashboards", "finance"]),
+        settings=await effective_settings(session),
+        now=DASH_NOW,
+        scope="team",
+        cache=DashboardCache(),
+    )
+    # 9 pm on Wed 2 Dec in Melbourne. November is due on December's 5th working day: Mon 7 Dec.
+    assert [(card.key, card.value_text, card.status) for card in report.kpis] == [
+        ("lines_to_code", "6 of 10", "on_track"),
+        ("lines_to_export", "4", None),
+        ("missing_receipts", "7", "needs_you"),
+        ("export_due", "Mon 7 Dec", None),
+    ]
+    assert report.kpis[3].note == "Due in 5 days."
+    assert report.answer.line == (
+        "Mostly. November 2026: 6 of 10 lines are left to code. 4 are ready to export. 7 receipts "
+        "are missing. It is due Mon 7 Dec."
+    )
+    steps, spend = report.charts
+    assert steps.kind == "bars"
+    assert spend.kind == "bars"
+    assert [(bar.label, bar.value_text) for bar in steps.bars] == [
+        ("To code", "6"),
+        ("Coded", "4"),
+        ("Exported", "0"),
+    ]
+    # November's coded lines beside October's: the hardware less its refund is A$200.
+    assert [(bar.label, bar.value_text, bar.previous_text) for bar in spend.bars] == [
+        ("Tools and materials (6-1400)", "A$200", "A$112"),
+        ("Office supplies (6-1100)", "A$58", "A$45"),
+        ("Travel (6-1200)", "A$27", "A$32"),
+        ("Software (6-1900)", "A$0", "A$99"),
+    ]
+    assert [(row.kind, row.company.name, row.line) for row in report.do_next] == [
+        (
+            "card_month",
+            "November 2026 card statement",
+            "6 lines to code, 4 ready to export, 7 receipts missing. Due Mon 7 Dec.",
+        )
+    ]
+    assert report.notices == []  # October is closed
+
+    (item,) = await today.card_items(session, DASH_NOW)
+    assert item.title == "Card statement: 6 lines to code, due Mon"
+    assert item.link == "/finance/card?month=2026-11&status=to_code"
+    assert item.line == "November 2026. 4 coded and ready to export. 7 receipts missing."
 
 
 # --- Calendar (PLAN-V35 Part 6) -------------------------------------------------------------------

@@ -267,7 +267,14 @@ async def test_the_overview_shows_the_claims_card_only_with_its_tick(
     async with as_person(world, "alkhair") as browser:  # an admin: four modules, with Claims
         listed_all = (await browser.get(API)).json()["modules"]
         everything = (await browser.get(f"{API}/overview")).json()
-    assert [module["key"] for module in listed_all] == ["overview", "bd", "sales", "claims", "ops"]
+    assert [module["key"] for module in listed_all] == [
+        "overview",
+        "bd",
+        "sales",
+        "claims",
+        "card_coding",
+        "ops",
+    ]
     assert "claims" in [card["module"] for card in everything["kpis"]]
     assert ("claims", "claim") in [(row["module"], row["kind"]) for row in everything["do_next"]]
     # Just me leaves Claims out of the Overview: it has the whole team only.

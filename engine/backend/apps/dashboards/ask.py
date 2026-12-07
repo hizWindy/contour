@@ -160,6 +160,22 @@ NUMBERS: Final[tuple[Question, ...]] = (
         "How many claims have a problem to check?",
         "problems to check",
     ),
+    _number(
+        "card_coding",
+        "lines_to_code",
+        "How many card lines are left to code?",
+        "lines left to code",
+    ),
+    _number(
+        "card_coding",
+        "lines_to_export",
+        "How many card lines are ready to export?",
+        "ready to export",
+    ),
+    _number(
+        "card_coding", "missing_receipts", "How many card receipts are missing?", "missing receipts"
+    ),
+    _number("card_coding", "export_due", "When is the card export due?", "export due"),
     _number("ops", "jobs_on_time", "How many jobs are on time?", "jobs on time"),
     _number("ops", "jobs_over_budget", "How many jobs are over budget?", "jobs over budget"),
     _number("ops", "variations_waiting", "How many variations are waiting?", "variations waiting"),

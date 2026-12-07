@@ -37,6 +37,11 @@ only the buttons they may use (`for_person`): a row keeps its place with fewer b
 and Reporting changes nothing. It is one person's name and amount, so only someone who may
 approve that claim gets the row: the Approve claims tick, not a Viewer, and never the claim's own
 person (`may_approve`). Anyone else's Do next is without it, on Claims and on the Overview.
+
+**A card statement month's row** (Card coding's Do next, PLAN-V35 T3-5) has no button either: it
+opens that month on Finance's Card coding page, which needs Finance's "Code the card statement"
+tick. So only someone with that tick gets the row (`may_code`): for anyone else it would only
+lead to a refusal. A Viewer with the tick keeps it, as the page lets them look.
 """
 
 from dataclasses import dataclass
@@ -74,6 +79,8 @@ LABELS: Final[dict[ActionKey, str]] = {
 ASSISTANT: Final[tuple[Feature, ...]] = ("companies.call_logs", "companies.meetings")
 APPROVE_CLAIMS: Final[Feature] = "finance.approve"
 CLAIM: Final = "claim"  # a row about a claim to approve (Claims, PLAN-V35 T2-5)
+CODE_CARD: Final[Feature] = "finance.card_coding"
+CARD_MONTH: Final = "card_month"  # a row about a month's card statement (Card coding, T3-5)
 
 
 @dataclass(frozen=True)
@@ -159,9 +166,21 @@ def may_approve(auth: AuthContext | None, row: RowOut) -> bool:
     return row.person_id != auth.user.id
 
 
+def may_code(auth: AuthContext | None) -> bool:
+    """This person may open Finance's Card coding page (PLAN-V35 T3-5): the Code the card
+    statement tick. Everyone may while sign-in is off."""
+    return can_feature(auth, CODE_CARD)
+
+
 def _mine(rows: list[RowOut], auth: AuthContext | None) -> list[RowOut]:
-    """The rows without the claims this person can't approve."""
-    return [row for row in rows if row.kind != CLAIM or may_approve(auth, row)]
+    """The rows without the claims this person can't approve, and without the card statement
+    months when they can't open Card coding."""
+    return [
+        row
+        for row in rows
+        if (row.kind != CLAIM or may_approve(auth, row))
+        and (row.kind != CARD_MONTH or may_code(auth))
+    ]
 
 
 def for_person(dashboard: DashboardOut, auth: AuthContext | None) -> DashboardOut:

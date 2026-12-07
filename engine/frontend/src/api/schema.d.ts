@@ -2504,6 +2504,386 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/finance/card/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The account list
+         * @description The accounts, by code. `q` matches a code or a name. `active=true` gives only the ones that can be picked: use it for the account picker. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/accounts/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load the account list
+         * @description Loads the file as the account list: new accounts are added, changed ones updated, and an account the file no longer has is switched off, never deleted, so lines coded to it keep it. Loading the same file again changes nothing. 422 `no_accounts` for a file with no account that can be read: nothing changes. The file is the account list as Xero or MYOB exports it, as CSV (`multipart/form-data`, field `file`): a code column and a name column at least, 1 MB and 2,000 rows at most. 413 `csv_too_large` for a bigger one (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file, one that isn't a CSV, or one with no code and name columns. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_accounts_load"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/accounts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an account list file
+         * @description What loading this file would do: how many accounts are new, changed, the same and switched off, the rows that can't be read with why, and the first 20 accounts. Nothing is saved. The file is the account list as Xero or MYOB exports it, as CSV (`multipart/form-data`, field `file`): a code column and a name column at least, 1 MB and 2,000 rows at most. 413 `csv_too_large` for a bigger one (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file, one that isn't a CSV, or one with no code and name columns. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_accounts_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The exports made
+         * @description The exports, the newest first, each with its lines, its total and its file. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_exports"];
+        put?: never;
+        /**
+         * Export a month's coded lines
+         * @description Makes an export of every Coded line of the month, for Xero or MYOB (`layout`; left out: the one in Admin's settings), and marks those lines Exported so they aren't exported twice. Lines still To code stay behind for a later export. The file comes from `url`, and the same export always gives the same file. Nothing is sent to the accounts: Finance imports the file. 409 `nothing_to_export` when no line of the month is Coded, so a second click makes no second export. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_export_make"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/exports/{export_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An export's file, as CSV
+         * @description The export's lines in its layout, one line a card line, in a fixed order. Xero: Date, Amount (a spend below zero), Payee, Description, Reference, Account Code. MYOB: Date, Memo, Account Number, Debit Amount, Credit Amount. Money is exact, like -27.40. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads, is never cached, and is the same file every time. 404 `export_not_found`. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_export_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/exports/{export_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an export
+         * @description Takes the export's lines back to Coded, so they can change and be exported again, and removes the export. For an import that went wrong. 404 `export_not_found` for one that was undone already, so a second click changes nothing. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_export_undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the Card coding page needs
+         * @description Whether I may change things, how many accounts can be picked (0: load the account list first), the export's layout and due day, the file limits, and whether Claude may be asked for suggestions now, with why not in one plain line. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Card lines
+         * @description The lines that match, the oldest day first (`sort=newest` turns it round, `sort=biggest` puts the biggest amount first), each with its suggestion, its account, its receipt and what I may do with it. The filters add up (all must hold): `month` (the statement's month, YYYY-MM), `statement`, `status` (may repeat), `account` (the code it is coded to), `card_holder`, `suggestion` (`sure`, `question` or `none`), `receipt` (`missing`: a spend with none, or `attached`) and `q` (words in the description). With `total`, `amount_total` and `confirmable` for everything that matches, not only this page; `counts` and `card_holders` are for the month or statement asked, whatever the other filters. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_lines_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/lines/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm suggested codes
+         * @description Codes each of these lines to its own sure suggestion: 'Confirm 42 codes'. The account is the one the line holds, never one the browser sent. A line with a question, with no suggestion, or whose suggested account was switched off is skipped. Up to 200 lines, each with the `version` that was read. A line changes only if it is still as it was read, checked in the same statement, so a second click or a second person changes nothing. `done` has the lines that changed; `skipped` has the rest, each with why in plain words (`not_found`, `changed`, `already_coded`, `exported`, `not_sure`, `account_off`, `not_coded`). 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_lines_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/lines/uncode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take lines back to To code
+         * @description Takes the lines among these that are Coded back to To code: the Undo of a confirm. Each keeps its suggestion. Up to 200 lines, each with the `version` that was read. A line changes only if it is still as it was read, checked in the same statement, so a second click or a second person changes nothing. `done` has the lines that changed; `skipped` has the rest, each with why in plain words (`not_found`, `changed`, `already_coded`, `exported`, `not_sure`, `account_off`, `not_coded`). 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_lines_uncode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/lines/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One card line
+         * @description One line as it is now. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_line"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Code a line, or change its note
+         * @description Only the fields sent change. `account_code`: the line is Coded to that account (a pick by hand, or one of its question's two answers); sent empty, the line goes back to To code. `note`: sent empty, the note goes; an email address or a phone number in it is hidden. 422 `account_not_found` for a code that isn't on the account list, 422 `account_off` for one that was switched off. Send the line's `version` as it was read. 409 `line_changed` when someone changed the line since: nothing changes, so read it again. 409 `line_exported` once an export took it. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        patch: operations["card_line_change"];
+        trace?: never;
+    };
+    "/finance/card/lines/{line_id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A line's receipt, the file
+         * @description The receipt itself, only for people with the tick. It comes with the type that was stored, `X-Content-Type-Options: nosniff`, no caching (`Cache-Control: no-store`), and a `Content-Disposition` with a name the server made: a photo shows in the page, a PDF downloads. 404 `card_line_not_found`, or `receipt_not_found` for a line with none. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_line_receipt"];
+        /**
+         * Add or swap a line's receipt
+         * @description Keeps this file as the line's receipt, in place of the one it had. An Exported line takes one too. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        put: operations["card_line_receipt_put"];
+        post?: never;
+        /**
+         * Take a line's receipt away
+         * @description Removes the line's receipt; a spend is then Missing receipt. A line with none stays as it is. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        delete: operations["card_line_receipt_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The months that have a card statement
+         * @description The newest 24 months that have a statement, each with its lines counted by step, its missing receipts, its total, the day it is due and whether it is overdue. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_months"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The loaded card statements
+         * @description The loaded statements, the newest month first, each with its lines counted by step and where its suggestions stand. A month can have more than one: each loaded file is one. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_statements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/statements/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load a card statement
+         * @description Loads the file's lines that can be read and aren't loaded yet, as one statement, and remembers which column is which for this header. The file itself isn't kept. A line that is loaded already is skipped, so the same file never loads twice: 409 `nothing_new` when every line is loaded already. 422 `csv_columns` while the date, the description or the amount has no column. Each new line then gets, as a suggestion, the account its merchant got last time; and Claude is asked for the rest in the background, only while AI suggestions are on and within their limit (`ai_started`). The file is the bank's CSV (`multipart/form-data`, field `file`), 5 MB and 5,000 rows at most, with `columns` (JSON: which column is which), `spends_are` and `month` beside it if they are picked. With no `columns`, the choice remembered for this header is used, else a guess. A card number in any cell is cut to its last 4 digits before anything is kept or shown. 413 `csv_too_large` for a bigger file (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file or one that isn't a CSV. 422 `csv_columns` for a column that isn't in the file, or one used twice. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_statement_load"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/statements/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a card statement file
+         * @description What loading this file would do: which column is which, how many lines would load, how many are loaded already, the rows that can't be read with why, and the first 20 lines. `needs_columns` is true while the date, the description or the amount has no column: ask, then preview again with `columns`. Nothing is saved. The file is the bank's CSV (`multipart/form-data`, field `file`), 5 MB and 5,000 rows at most, with `columns` (JSON: which column is which), `spends_are` and `month` beside it if they are picked. With no `columns`, the choice remembered for this header is used, else a guess. A card number in any cell is cut to its last 4 digits before anything is kept or shown. 413 `csv_too_large` for a bigger file (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file or one that isn't a CSV. 422 `csv_columns` for a column that isn't in the file, or one used twice. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_statement_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/statements/{statement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One card statement
+         * @description One statement, with its lines counted by step and where its suggestions stand (`suggest.status`: ask again every few seconds while it is `running`). 404 `statement_not_found`. 403 `feature_not_allowed` without the Code the card statement tick.
+         */
+        get: operations["card_statement"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a statement loaded by mistake
+         * @description Deletes the statement with its lines and their receipts, so the right file can be loaded. Only while none of its lines is exported: 409 `statement_exported` after that (undo the export first). 404 `statement_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        delete: operations["card_statement_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/card/statements/{statement_id}/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest codes for a statement's lines
+         * @description Starts the suggestions for the lines that are To code and have none, in the background: first the account each merchant got last time, then Claude for the rest, only while AI suggestions are on and within their limit. With AI off, only the first half runs, and `suggest.note` says so. Claude gets each line's date, description and amount and the account list: never a card holder or a card number. A second click while it runs starts nothing. Nothing is coded: a person confirms each suggestion. 404 `statement_not_found`. 409 `accounts_missing` before the account list is loaded. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["card_statement_suggest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/finance/claims": {
         parameters: {
             query?: never;
@@ -5147,7 +5527,7 @@ export interface components {
              * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -6637,6 +7017,83 @@ export interface components {
              */
             message: string;
         };
+        /** Body_card_accounts_load */
+        Body_card_accounts_load: {
+            /**
+             * File
+             * @description The CSV file
+             */
+            file: string;
+        };
+        /** Body_card_accounts_preview */
+        Body_card_accounts_preview: {
+            /**
+             * File
+             * @description The CSV file
+             */
+            file: string;
+        };
+        /** Body_card_line_receipt_put */
+        Body_card_line_receipt_put: {
+            /**
+             * File
+             * @description The receipt: a JPEG, a PNG or a PDF of 2 MB at most
+             */
+            file: string;
+        };
+        /** Body_card_statement_load */
+        Body_card_statement_load: {
+            /**
+             * Columns
+             * @description Which column is which, as JSON: `date`, `description`, `amount` and, if the file has one, `card_holder`, each with a column name from `header`
+             * @example {"date": "Date", "description": "Narrative", "amount": "Amount"}
+             */
+            columns?: string | null;
+            /**
+             * File
+             * @description The CSV file
+             */
+            file: string;
+            /**
+             * Label
+             * @description A name for it. Left out: like 'November 2026 card statement'
+             */
+            label?: string | null;
+            /**
+             * Month
+             * @description The statement's month. Left out: the month most of its lines are in
+             */
+            month?: string | null;
+            /**
+             * Spends Are
+             * @description How this file writes a spend: positive (above zero) or negative
+             */
+            spends_are?: ("positive" | "negative") | null;
+        };
+        /** Body_card_statement_preview */
+        Body_card_statement_preview: {
+            /**
+             * Columns
+             * @description Which column is which, as JSON: `date`, `description`, `amount` and, if the file has one, `card_holder`, each with a column name from `header`
+             * @example {"date": "Date", "description": "Narrative", "amount": "Amount"}
+             */
+            columns?: string | null;
+            /**
+             * File
+             * @description The CSV file
+             */
+            file: string;
+            /**
+             * Month
+             * @description The statement's month. Left out: the month most of its lines are in
+             */
+            month?: string | null;
+            /**
+             * Spends Are
+             * @description How this file writes a spend: positive (above zero) or negative
+             */
+            spends_are?: ("positive" | "negative") | null;
+        };
         /** Body_import_export */
         Body_import_export: {
             /** File */
@@ -8047,6 +8504,899 @@ export interface components {
              * @enum {string}
              */
             type: "cap_reached";
+        };
+        /**
+         * CardAccountOut
+         * @description One account of the account list.
+         */
+        CardAccountOut: {
+            /**
+             * Active
+             * @description It can be picked for a line. A line keeps one that was switched off
+             */
+            active: boolean;
+            /**
+             * Code
+             * @example 6-1200
+             */
+            code: string;
+            /**
+             * Kind
+             * @description What the file says it is, like Expense
+             * @example Expense
+             */
+            kind: string | null;
+            /**
+             * Name
+             * @example Travel
+             */
+            name: string;
+        };
+        /**
+         * CardAccountsLoadOut
+         * @description What loading the account list did.
+         */
+        CardAccountsLoadOut: {
+            /**
+             * Active Total
+             * @description How many accounts can be picked now
+             */
+            active_total: number;
+            /** Changed */
+            changed: number;
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "xero" | "myob" | "other";
+            /** New */
+            new: number;
+            /** Problems */
+            problems: components["schemas"]["CardFileProblem"][];
+            /** Problems Total */
+            problems_total: number;
+            /** Switched Off */
+            switched_off: number;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /**
+         * CardAccountsOut
+         * @description A page of the account list, by code.
+         */
+        CardAccountsOut: {
+            /**
+             * Active Total
+             * @description How many accounts can be picked, whatever the filter
+             */
+            active_total: number;
+            /** Items */
+            items: components["schemas"]["CardAccountOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description How many accounts match in all
+             */
+            total: number;
+        };
+        /**
+         * CardAccountsPreviewOut
+         * @description What loading this account list would do. Nothing is saved.
+         */
+        CardAccountsPreviewOut: {
+            /**
+             * Changed
+             * @description Accounts whose name, kind or on and off would change
+             */
+            changed: number;
+            /**
+             * Layout
+             * @description Whose export it looks like: xero, myob, or other (a code and a name column)
+             * @enum {string}
+             */
+            layout: "xero" | "myob" | "other";
+            /**
+             * New
+             * @description Accounts we don't have yet
+             */
+            new: number;
+            /**
+             * Problems
+             * @description Rows that can't be read (200 at most)
+             */
+            problems: components["schemas"]["CardFileProblem"][];
+            /** Problems Total */
+            problems_total: number;
+            /**
+             * Rows
+             * @description How many rows the file has, without its column names
+             */
+            rows: number;
+            /**
+             * Sample
+             * @description The first 20 accounts as they would be
+             */
+            sample: components["schemas"]["CardAccountOut"][];
+            /**
+             * Switched Off
+             * @description Accounts that can be picked today and couldn't after: the file no longer has them, or marks them inactive. Lines that use them keep them
+             */
+            switched_off: number;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /**
+         * CardBatchOut
+         * @description What a batch did: the lines it changed, and the ones it left with why. Two people
+         *     clicking at once never both act: the second finds its lines under `skipped`.
+         */
+        CardBatchOut: {
+            /**
+             * Done
+             * @description The lines that changed, as they are now
+             */
+            done: components["schemas"]["CardLineOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["CardSkippedOut"][];
+        };
+        /**
+         * CardCountsOut
+         * @description How many lines are at each step.
+         */
+        CardCountsOut: {
+            /**
+             * Coded
+             * @description Coded and not exported yet: ready to export
+             */
+            coded: number;
+            /** Exported */
+            exported: number;
+            /** To Code */
+            to_code: number;
+        };
+        /**
+         * CardExportIn
+         * @description Which month to export, and in which layout.
+         */
+        CardExportIn: {
+            /**
+             * Layout
+             * @description Left out: the layout set in Admin's settings
+             */
+            layout?: ("xero" | "myob") | null;
+            /**
+             * Month
+             * @example 2026-11
+             */
+            month: string;
+        };
+        /**
+         * CardExportOut
+         * @description One export of a month's coded lines.
+         */
+        CardExportOut: {
+            /**
+             * File Name
+             * @example card-coding-2026-11-xero-3f2b9c1d.csv
+             */
+            file_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Layout
+             * @enum {string}
+             */
+            layout: "xero" | "myob";
+            /** Line Count */
+            line_count: number;
+            /**
+             * Made At
+             * Format: date-time
+             */
+            made_at: string;
+            made_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Month Label */
+            month_label: string;
+            /**
+             * Total
+             * @description Spends less refunds of its lines, in A$
+             */
+            total: string;
+            /**
+             * Url
+             * @description The API path that gives the file. The same export always gives the same file
+             */
+            url: string;
+        };
+        /**
+         * CardExportsOut
+         * @description A page of exports, the newest first.
+         */
+        CardExportsOut: {
+            /** Items */
+            items: components["schemas"]["CardExportOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * CardFileProblem
+         * @description A row of a file that can't be read, and why in plain words.
+         */
+        CardFileProblem: {
+            /**
+             * Reason
+             * @example The amount '12,5' isn't dollars and cents, like 27.40.
+             */
+            reason: string;
+            /**
+             * Row
+             * @description The row's number in the file. The first row is 1
+             */
+            row: number;
+        };
+        /**
+         * CardFormOut
+         * @description What the Card coding page needs before it opens.
+         */
+        CardFormOut: {
+            /**
+             * Accounts Active
+             * @description How many accounts can be picked. 0: load the account list first
+             */
+            accounts_active: number;
+            /**
+             * Accounts Max Bytes
+             * @description The biggest account list file: 1 MB
+             */
+            accounts_max_bytes: number;
+            /**
+             * Ai Note
+             * @description Why not, in one plain line. Empty while it may
+             */
+            ai_note: string | null;
+            /**
+             * Ai On
+             * @description Claude may be asked for suggestions now
+             */
+            ai_on: boolean;
+            /**
+             * Can Code
+             * @description I may load, code and export. False: I can only look (a Viewer)
+             */
+            can_code: boolean;
+            /**
+             * Export Layout
+             * @description The layout the export starts on
+             * @enum {string}
+             */
+            export_layout: "xero" | "myob";
+            /**
+             * Export Working Day
+             * @description A month is due on this working day of the next month
+             * @example 5
+             */
+            export_working_day: number;
+            /**
+             * Receipt Max Bytes
+             * @description The biggest receipt: 2 MB
+             */
+            receipt_max_bytes: number;
+            /** Receipt Types */
+            receipt_types: string[];
+            /**
+             * Statement Max Bytes
+             * @description The biggest statement file: 5 MB
+             */
+            statement_max_bytes: number;
+        };
+        /**
+         * CardLineOut
+         * @description One card line.
+         */
+        CardLineOut: {
+            /** @description The account it is coded to */
+            account: components["schemas"]["CardAccountOut"] | null;
+            /**
+             * Actions
+             * @description What I may do now. code: pick or change its account, or its note. confirm: take its sure suggestion. uncode: back to To code. receipt: add, swap or remove its receipt. None for a Viewer; an exported line takes a receipt only
+             */
+            actions: ("code" | "confirm" | "uncode" | "receipt")[];
+            /**
+             * Amount
+             * @description A spend above zero, a refund below
+             * @example 27.40
+             */
+            amount: string;
+            /**
+             * Card Holder
+             * @description A card's last 4 digits, or a name
+             * @example **** 1234
+             */
+            card_holder: string | null;
+            /** Coded At */
+            coded_at: string | null;
+            coded_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Description
+             * @example SAMPLE TAXI MELBOURNE
+             */
+            description: string;
+            /**
+             * Export Id
+             * @description The export it went out in
+             */
+            export_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Missing Receipt
+             * @description A spend with no receipt. A refund needs none
+             */
+            missing_receipt: boolean;
+            /**
+             * Month
+             * Format: date
+             * @description Its statement's month, as its first day
+             */
+            month: string;
+            /** Note */
+            note: string | null;
+            receipt: components["schemas"]["CardReceiptOut"] | null;
+            /**
+             * Refund
+             * @description Money that came back: the amount is below zero
+             */
+            refund: boolean;
+            /**
+             * Row
+             * @description Its row in the file
+             */
+            row: number;
+            /**
+             * Spent On
+             * Format: date
+             */
+            spent_on: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "to_code" | "coded" | "exported";
+            /**
+             * Status Word
+             * @example To code
+             */
+            status_word: string;
+            suggestion: components["schemas"]["CardSuggestionOut"] | null;
+            /**
+             * Version
+             * @description Send it back with a change. It goes up every time the line changes
+             */
+            version: number;
+        };
+        /**
+         * CardLinePatch
+         * @description A change to one line. Only the fields sent change.
+         */
+        CardLinePatch: {
+            /**
+             * Account Code
+             * @description An account that can be picked. Sent empty: the line goes back to To code
+             * @example 6-1200
+             */
+            account_code?: string | null;
+            /**
+             * Note
+             * @description An empty note takes the note away
+             */
+            note?: string | null;
+            /**
+             * Version
+             * @description The line's version as I read it
+             */
+            version: number;
+        };
+        /**
+         * CardLineRef
+         * @description A line and the version I read.
+         */
+        CardLineRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * CardLinesIn
+         * @description The lines to confirm, or to take back to To code.
+         */
+        CardLinesIn: {
+            /** Lines */
+            lines: components["schemas"]["CardLineRef"][];
+        };
+        /**
+         * CardLinesOut
+         * @description A page of card lines.
+         */
+        CardLinesOut: {
+            /**
+             * Amount Total
+             * @description Spends less refunds of every line that matches
+             */
+            amount_total: string;
+            /** Can Code */
+            can_code: boolean;
+            /**
+             * Card Holders
+             * @description The card holders in the month or statement asked, for the filter (50 at most)
+             */
+            card_holders: string[];
+            /**
+             * Confirmable
+             * @description How many lines that match are To code with a sure suggestion whose account can still be picked: what 'Confirm 42 codes' would take
+             */
+            confirmable: number;
+            /** @description Lines at each step for the month or statement asked, whatever the filters */
+            counts: components["schemas"]["CardCountsOut"];
+            /** Items */
+            items: components["schemas"]["CardLineOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description How many lines match the filters in all
+             */
+            total: number;
+        };
+        /**
+         * CardLoadOut
+         * @description What loading a card statement did.
+         */
+        CardLoadOut: {
+            /**
+             * Ai Started
+             * @description Claude is being asked for the rest, in the background
+             */
+            ai_started: boolean;
+            /**
+             * Already Loaded
+             * @description Lines skipped: they were loaded before
+             */
+            already_loaded: number;
+            /**
+             * Loaded
+             * @description Lines loaded
+             */
+            loaded: number;
+            /** Problems */
+            problems: components["schemas"]["CardFileProblem"][];
+            /** Problems Total */
+            problems_total: number;
+            statement: components["schemas"]["CardStatementOut"];
+            /**
+             * Suggested By Rule
+             * @description Lines that got the code their merchant got last time, as a suggestion
+             */
+            suggested_by_rule: number;
+        };
+        /**
+         * CardMonthOut
+         * @description One month's card statements, added up.
+         */
+        CardMonthOut: {
+            counts: components["schemas"]["CardCountsOut"];
+            /**
+             * Done
+             * @description Every line of the month is exported
+             */
+            done: boolean;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Lines */
+            lines: number;
+            /** Missing Receipts */
+            missing_receipts: number;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /**
+             * Month Label
+             * @example November 2026
+             */
+            month_label: string;
+            /**
+             * Opens On
+             * Format: date
+             * @description The 1st working day of the next month
+             */
+            opens_on: string;
+            /** Overdue */
+            overdue: boolean;
+            /**
+             * Statements
+             * @description How many files were loaded for the month
+             */
+            statements: number;
+            /** Total */
+            total: string;
+        };
+        /**
+         * CardMonthsOut
+         * @description The months that have a statement, the newest first.
+         */
+        CardMonthsOut: {
+            /** Items */
+            items: components["schemas"]["CardMonthOut"][];
+        };
+        /**
+         * CardPreviewLine
+         * @description One row of a statement file as the line it would load as.
+         */
+        CardPreviewLine: {
+            /**
+             * Already Loaded
+             * @description This line is loaded already, so it would be skipped
+             */
+            already_loaded: boolean;
+            /**
+             * Amount
+             * @description A spend above zero, a refund below
+             * @example 27.40
+             */
+            amount: string;
+            /**
+             * Card Holder
+             * @description A card's last 4 digits, or a name. Never a whole card number
+             * @example **** 1234
+             */
+            card_holder: string | null;
+            /**
+             * Description
+             * @example SAMPLE TAXI MELBOURNE
+             */
+            description: string;
+            /** Row */
+            row: number;
+            /**
+             * Spent On
+             * Format: date
+             */
+            spent_on: string;
+        };
+        /**
+         * CardReceiptOut
+         * @description A card line's receipt: what it is, never the file. The file comes from `url`.
+         */
+        CardReceiptOut: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "image/jpeg" | "image/png" | "application/pdf";
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Url
+             * @example /api/v1/finance/card/lines/3f2b9c1d-0000-4000-8000-000000000000/receipt
+             */
+            url: string;
+        };
+        /**
+         * CardSkippedOut
+         * @description A line a batch left as it was, and why in plain words.
+         */
+        CardSkippedOut: {
+            /**
+             * Detail
+             * @example Someone changed it just now. Open it again.
+             */
+            detail: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "not_found" | "changed" | "already_coded" | "exported" | "not_sure" | "account_off" | "not_coded";
+        };
+        /**
+         * CardStatementOut
+         * @description One loaded card statement.
+         */
+        CardStatementOut: {
+            /**
+             * Can Delete
+             * @description It can be deleted: none of its lines is exported, and I may change things
+             */
+            can_delete: boolean;
+            counts: components["schemas"]["CardCountsOut"];
+            /**
+             * Done
+             * @description Every line is exported
+             */
+            done: boolean;
+            /**
+             * Due On
+             * Format: date
+             * @description When its month is due: a working day of the next month
+             */
+            due_on: string;
+            /** Export Layout */
+            export_layout: ("xero" | "myob") | null;
+            /**
+             * Exported At
+             * @description The last export that took its lines
+             */
+            exported_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Label
+             * @example November 2026 card statement
+             */
+            label: string;
+            /**
+             * Line Count
+             * @description How many lines it brought
+             */
+            line_count: number;
+            /**
+             * Loaded At
+             * Format: date-time
+             */
+            loaded_at: string;
+            loaded_by: components["schemas"]["PersonRef"] | null;
+            /**
+             * Missing Receipts
+             * @description Spends with no receipt attached
+             */
+            missing_receipts: number;
+            /**
+             * Month
+             * Format: date
+             * @description The statement's month, as its first day
+             */
+            month: string;
+            /**
+             * Month Label
+             * @example November 2026
+             */
+            month_label: string;
+            /**
+             * Overdue
+             * @description It is past its due day and still has lines not exported
+             */
+            overdue: boolean;
+            suggest: components["schemas"]["CardSuggestOut"];
+            /**
+             * Total
+             * @description Spends less refunds, in A$
+             */
+            total: string;
+        };
+        /**
+         * CardStatementPreviewOut
+         * @description What loading this card statement would do. Nothing is saved.
+         */
+        CardStatementPreviewOut: {
+            /**
+             * Already Loaded
+             * @description Lines that are loaded already and would be skipped
+             */
+            already_loaded: number;
+            /**
+             * Columns
+             * @description Which column is which, as used for this preview: the ones sent, else the ones remembered for this header, else a guess
+             * @example {
+             *       "amount": "Amount",
+             *       "date": "Date",
+             *       "description": "Narrative"
+             *     }
+             */
+            columns: {
+                [key: string]: string;
+            };
+            /**
+             * First Day
+             * @description The earliest day among the lines that would load
+             */
+            first_day: string | null;
+            /**
+             * Has Header
+             * @description False: the file has no row of column names, so they are Column 1, Column 2 and so on
+             */
+            has_header: boolean;
+            /**
+             * Header
+             * @description The file's column names, to pick from
+             */
+            header: string[];
+            /** Last Day */
+            last_day: string | null;
+            /**
+             * Month
+             * @description The statement's month as its first day: the one sent, else the month most of the new lines are in. Empty while nothing would load
+             */
+            month: string | null;
+            /**
+             * Month Label
+             * @example November 2026
+             */
+            month_label: string | null;
+            /**
+             * Needs Columns
+             * @description True while the date, the description or the amount has no column: ask which column is which, then preview again. Nothing can load until then
+             */
+            needs_columns: boolean;
+            /**
+             * Problems
+             * @description Rows that can't be read (200 at most)
+             */
+            problems: components["schemas"]["CardFileProblem"][];
+            /** Problems Total */
+            problems_total: number;
+            /**
+             * Ready
+             * @description Lines that would load
+             */
+            ready: number;
+            /**
+             * Remembered
+             * @description The columns were remembered from an earlier load of the same header
+             */
+            remembered: boolean;
+            /**
+             * Rows
+             * @description How many rows the file has, without its column names
+             */
+            rows: number;
+            /**
+             * Sample
+             * @description The first 20 rows as lines
+             */
+            sample: components["schemas"]["CardPreviewLine"][];
+            /**
+             * Sample Raw
+             * @description The first 5 rows as the file has them, to help pick the columns. Any card number shows its last 4 digits only
+             */
+            sample_raw: string[][];
+            /**
+             * Spends Are
+             * @description How this file writes a spend: above zero (positive) or below (negative). The one sent, else the one remembered, else a guess from what most rows are
+             * @enum {string}
+             */
+            spends_are: "positive" | "negative";
+            /**
+             * Total
+             * @description Spends less refunds of the lines that would load, in A$
+             */
+            total: string;
+        };
+        /**
+         * CardStatementsOut
+         * @description A page of loaded statements, the newest month first.
+         */
+        CardStatementsOut: {
+            /** Items */
+            items: components["schemas"]["CardStatementOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * CardSuggestOut
+         * @description Where the code suggestions for a statement stand.
+         */
+        CardSuggestOut: {
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Note
+             * @description One plain line: why Claude wasn't asked, or why it stopped
+             * @example AI suggestions are switched off. An admin can switch them on in Admin.
+             */
+            note: string | null;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @description none: Claude was never asked. running: it is being asked now. ready: done. failed: it stopped; the lines stay To code and can be coded by hand
+             * @enum {string}
+             */
+            status: "none" | "running" | "ready" | "failed";
+        };
+        /**
+         * CardSuggestionOut
+         * @description A line's suggestion: sure with one account, or one question with two answers.
+         */
+        CardSuggestionOut: {
+            /** @description The account, when it is sure */
+            account: components["schemas"]["CardAccountOut"] | null;
+            /**
+             * Answers
+             * @description The two one-click answers to the question, each an account. Empty when sure
+             */
+            answers: components["schemas"]["CardAccountOut"][];
+            /**
+             * By
+             * @description ai: Claude. rule: code's own rule, the code this merchant got last time
+             * @enum {string}
+             */
+            by: "ai" | "rule";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sure" | "question";
+            /**
+             * Question
+             * @description The one question, when it isn't sure
+             * @example Was a client there?
+             */
+            question: string | null;
+        };
+        /**
+         * CardUndoOut
+         * @description What undoing an export did.
+         */
+        CardUndoOut: {
+            /**
+             * Lines
+             * @description How many lines are Coded again and can change
+             */
+            lines: number;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
         };
         /** CategoryOut */
         CategoryOut: {
@@ -9904,7 +11254,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales" | "claims" | "ops";
+            key: "overview" | "bd" | "sales" | "claims" | "card_coding" | "ops";
             /**
              * Kpis
              * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
@@ -9968,7 +11318,7 @@ export interface components {
              * Opens
              * @description The module the tab opens on: the star if it is in the list, else the first
              */
-            opens: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            opens: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Scope
              * @description The scope the statuses above were worked out for
@@ -9979,7 +11329,7 @@ export interface components {
              * Star
              * @description The module this person starred, while it is in the list. Empty: none
              */
-            star: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            star: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
         };
         /** DataColumnOut */
         DataColumnOut: {
@@ -13272,7 +14622,7 @@ export interface components {
              * Module
              * @description On the Overview: the module this card is the headline KPI of, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module?: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Name
              * @example First meetings booked
@@ -15458,7 +16808,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales" | "claims" | "ops";
+            key: "overview" | "bd" | "sales" | "claims" | "card_coding" | "ops";
             /**
              * Question
              * @example Are we booking enough first meetings, and where do leads stall?
@@ -17664,7 +19014,7 @@ export interface components {
              * Module
              * @description On the Overview: the report the row comes from. Empty on its own page
              */
-            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Row Key
              * @description The `key` of the Do next row whose button it is: the note's button does what that row's button does
@@ -17681,7 +19031,7 @@ export interface components {
              * Module
              * @description On the Overview: the report the line is about, to open it. Empty on a report's own page
              */
-            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Text
              * @example First meetings booked rose from 10 to 12 since last week.
@@ -19125,10 +20475,10 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client. card_month: on Card coding, a card statement month that isn't fully exported; `company` holds its name and, as `link`, Finance's Card coding page on that month. No button, and only for someone with Finance's Code the card statement tick
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "claim" | "handover_due" | "late_job" | "variation_waiting";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "claim" | "card_month" | "handover_due" | "late_job" | "variation_waiting";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.
@@ -19143,7 +20493,7 @@ export interface components {
              * Module
              * @description On the Overview's Needs you today: the module the row comes from, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module?: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Owner
              * @description Its HubSpot owner's name
@@ -21523,14 +22873,14 @@ export interface components {
              * @description Empty: no star, so the first module opens
              * @example bd
              */
-            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
         };
         /** StarOut */
         StarOut: {
             /** Opens */
-            opens: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            opens: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /** Star */
-            star: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            star: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
         };
         /** StepResult */
         StepResult: {
@@ -41945,6 +43295,2854 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_accounts: {
+        parameters: {
+            query?: {
+                /** @description A code or a name */
+                q?: string;
+                /** @description Only on, or only off */
+                active?: boolean | null;
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardAccountsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_accounts_load: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_card_accounts_load"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardAccountsLoadOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_accounts_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_card_accounts_preview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardAccountsPreviewOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_exports: {
+        parameters: {
+            query?: {
+                /** @description Only this statement month */
+                month?: string | null;
+                /** @description How many a page */
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardExportsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_export_make: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardExportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardExportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_export_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The export's id */
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_export_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The export's id */
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardUndoOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardFormOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_lines_list: {
+        parameters: {
+            query?: {
+                /** @description Only this statement month */
+                month?: string | null;
+                /** @description Only this statement */
+                statement?: string | null;
+                /** @description Only these steps. It may repeat */
+                status?: ("to_code" | "coded" | "exported")[] | null;
+                /** @description Only lines coded to this account, by code */
+                account?: string | null;
+                /** @description Only this card holder, as `card_holders` has it */
+                card_holder?: string | null;
+                /** @description Only lines with this kind of suggestion */
+                suggestion?: ("sure" | "question" | "none") | null;
+                /** @description missing: a spend with no receipt */
+                receipt?: ("missing" | "attached") | null;
+                /** @description Words in the description */
+                q?: string;
+                /** @description oldest, newest or biggest */
+                sort?: "oldest" | "newest" | "biggest";
+                /** @description How many a page */
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardLinesOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_lines_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardLinesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBatchOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_lines_uncode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardLinesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBatchOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_line: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The card line's id */
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardLineOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_line_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The card line's id */
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardLinePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardLineOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_line_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The card line's id */
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_line_receipt_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The card line's id */
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_card_line_receipt_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardLineOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_line_receipt_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The card line's id */
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardLineOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_months: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardMonthsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_statements: {
+        parameters: {
+            query?: {
+                /** @description Only this statement month */
+                month?: string | null;
+                /** @description How many a page */
+                limit?: number;
+                /** @description How many to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardStatementsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_statement_load: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_card_statement_load"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardLoadOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_statement_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_card_statement_preview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardStatementPreviewOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The statement's id */
+                statement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardStatementOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_statement_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The statement's id */
+                statement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    card_statement_suggest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The statement's id */
+                statement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardStatementOut"];
                 };
             };
             /** @description The request can't be understood */
