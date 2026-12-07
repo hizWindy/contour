@@ -6,22 +6,27 @@
  *   clock) or "Meeting at 10:00 am".
  * - **The big words:** the task's subject, the meeting's company, the deal step's action, the calls
  *   to confirm, the pre-read's company, or the company worth a call.
+ * - **Another project's item** (PLAN-V35 T1-4): when it is due over the big words (Ochre with
+ *   its clock once late), its title (its number first when it stands for more than one), and its
+ *   line under it. It has no context of its own.
  * - **Its context:** the last contact and what was said ("Last contact 3 weeks ago: 'Send the
  *   floor plan.'"), then the deal's value and stage ("A$250,000, Proposal"). When the last contact
  *   (an email, a meeting) is newer than the last call with a note, each has its own line, so the
  *   note is never dated by a contact it wasn't part of (TBC).
  */
-import type { TodayContext } from '@/api/types'
+import type { TodayContext, TodayItem } from '@/api/types'
 import { agoWords } from '@/apps/companies/dates'
 import { dayText } from '@/apps/companies/meetings/words'
 import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { formatTime, melbourneDate } from '@/lib/format'
 import { formatMoney, parseMoney } from '@/lib/money'
-import { meetingNow, type NextUpItem, type TodayRow } from './rows'
+import { itemLate, meetingNow, type NextUpItem, type TodayRow } from './rows'
 import {
   callsToConfirmWords,
   dealLine,
   dueWords,
+  itemDueWords,
+  itemTitleWords,
   KIND_WORDS,
   lastCallLine,
   lastContactLine,
@@ -50,6 +55,7 @@ export function contextOf(row: TodayRow): TodayContext | null {
       return row.move.context ?? null
     case 'calls':
     case 'count':
+    case 'item':
       return null
   }
 }
@@ -88,6 +94,25 @@ export function contextLines(
   const deal = dealLineOf(context)
   if (deal) lines.push(deal)
   return lines
+}
+
+/**
+ * When another project's item is due, in Melbourne time: "Due today, 4:00 pm", "Due Thu 10 Dec",
+ * or "Overdue, due today, 9:00 am" once its time has passed. Null with no due time.
+ */
+export function itemDue(
+  item: Pick<TodayItem, 'due_at'>,
+  day: string,
+  now: Date = new Date(),
+): string | null {
+  if (!item.due_at) return null
+  const dueDay = melbourneDate(item.due_at)
+  if (!dueDay) return null
+  return itemDueWords(
+    dueDay === day ? null : dayText(dueDay, day),
+    formatTime(item.due_at),
+    itemLate(item, now),
+  )
 }
 
 /** What Next up says about its item. */
@@ -169,5 +194,16 @@ export function nextUpSays(item: NextUpItem, day: string, now: Date): NextUpSays
       return { ...base, eyebrow: row.deal.why, title: row.deal.company.name, sub: row.deal.name }
     case 'count':
       return { ...base, title: String(row.count) }
+    case 'item': {
+      // Another project's item (PLAN-V35 T1-4): its own words, and when it is due.
+      const { item } = row
+      return {
+        ...base,
+        eyebrow: itemDue(item, day, now),
+        late: itemLate(item, now),
+        title: itemTitleWords(item.title, item.count),
+        sub: item.line?.trim() || null,
+      }
+    }
   }
 }

@@ -369,6 +369,9 @@ export type TodayMove = Schemas['TodayMove']
 export type TodayContext = Schemas['TodayContext']
 export type TodaySince = Schemas['TodaySince']
 export type TodayWeek = Schemas['TodayWeek']
+/** PLAN-V35 T1-4: what another project adds to Today, and the same list for anyone signed in. */
+export type TodayItem = Schemas['TodayItemOut']
+export type TodayItems = Schemas['TodayItemsOut']
 export type DealNotNowOut = Schemas['DealNotNowOut']
 
 // The Tasks page (PLAN-V33 T3-2 and T3-3): one view's open tasks in five groups and Done lately,

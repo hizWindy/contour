@@ -15,6 +15,9 @@
  *   tall and opens the project. A status line that can't load leaves the name and the arrow.
  * - **Runs and cost,** for the Platform admin, as on a laptop. "To be developed" is in the Menu at
  *   the bottom of the page.
+ * - **Needs you today without Today** (PLAN-V35 T1-4): someone who can't open Today gets the same
+ *   big number and sheet from what their projects add to it (`AppModule.phoneTodayOpen`), last,
+ *   only when there is an item (TBC at the look: its place).
  *
  * The top row (the account menu, "Contour" and search) is the top bar's (`top-bar.tsx`). The parts
  * fade and rise once, one after another, as a laptop's cards do; with reduced motion they are
@@ -30,7 +33,7 @@ import { Reveal } from '@/components/motion'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { PHONE_ORDER } from '@/modules'
-import { phoneActionsFor, workRows, type WorkRow } from './home-data'
+import { openTodayFor, phoneActionsFor, workRows, type WorkRow } from './home-data'
 import { RunsCostCard } from './home-cost'
 import { QUICK_ACTIONS, YOUR_WORK } from './home-words'
 import { useMenuList } from './menu-list'
@@ -232,9 +235,23 @@ export function PhoneHome({ modules }: { modules: readonly AppModule[] }) {
     { key: 'your-work', node: <YourWork /> },
     ...(showRunsCost ? [{ key: 'runs-cost', node: <RunsCostCard /> }] : []),
   ]
-  return parts.map(({ key, node }, index) => (
-    <Reveal key={key} index={index} className="min-w-0">
-      {node}
-    </Reveal>
-  ))
+  // "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): last, and no place taken
+  // until it has an item, so its coming moves nothing. It brings its own fade.
+  const open = openTodayFor(me, PHONE_ORDER).flatMap(({ id, phoneTodayOpen: Open }) =>
+    Open ? [{ key: `today-open-${id}`, node: <Open /> }] : [],
+  )
+  return (
+    <>
+      {parts.map(({ key, node }, index) => (
+        <Reveal key={key} index={index} className="min-w-0">
+          {node}
+        </Reveal>
+      ))}
+      {open.map(({ key, node }) => (
+        <div key={key} className="min-w-0 empty:hidden">
+          <Suspense fallback={null}>{node}</Suspense>
+        </div>
+      ))}
+    </>
+  )
 }

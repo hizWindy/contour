@@ -32,6 +32,7 @@ from core.api import auth as auth_routes
 from core.api import schedules as schedule_routes
 from core.api import settings as settings_routes
 from core.api import sources as source_routes
+from core.api import today as today_routes
 from core.api.access import check_open_projects, open_app, require_app
 from core.api.errors import PROBLEM_RESPONSES, add_error_handlers
 from core.api.guard import SessionGuard, document_sign_in
@@ -261,6 +262,7 @@ def create_app() -> FastAPI:
     api.include_router(data_edits.router)  # its edit screens (PLAN-V26 T4-3)
     api.include_router(activity.router)  # one person's Activity page (PLAN-V26 Part 3)
     api.include_router(ai_work.router)  # my AI work, for the top bar (PLAN-V31 T2-4)
+    api.include_router(today_routes.router)  # my Today items, for Home (PLAN-V35 T1-4)
     app.include_router(api)
     _check_operation_ids(app)
     check_open_projects(app)  # no route of an open project is left without its own guard

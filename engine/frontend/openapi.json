@@ -32783,6 +32783,25 @@
         "title": "TodayItemOut",
         "type": "object"
       },
+      "TodayItemsOut": {
+        "description": "What the projects add to Today for the person who asks.",
+        "properties": {
+          "items": {
+            "description": "Next up's items first, then Waiting on you's, each the soonest due first, then the heaviest: the same list, in the same order, as `items` in Today's answer. At most 5 for Next up and 5 for Waiting on you. Empty when no project has anything for this person",
+            "items": {
+              "$ref": "#/components/schemas/TodayItemOut"
+            },
+            "maxItems": 10,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TodayItemsOut",
+        "type": "object"
+      },
       "TodayLastCall": {
         "description": "A company's newest call with a note, from our HubSpot copy (PLAN-V33 T4-1).",
         "properties": {
@@ -70016,6 +70035,173 @@
         "summary": "Lift a pause",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/today/items": {
+      "get": {
+        "description": "What the projects add to Today for the signed-in person, like Finance's claims to approve or an Ops handover: the same list as `items` in `GET /companies/assistant/today`, for people who can't open Today (it needs the Call logs or the Meetings tick). Anyone signed in may ask, a Viewer too, with or without a tick: each project gives only what this person may see, and nothing for a tick they don't have. With sign-in off, what Today shows then. A project that can't be read is left out, and the rest still shows. Free: it reads our own tables only, with no Claude and no HubSpot request.",
+        "operationId": "my_today_items",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "app": "ops",
+                      "button": "Open job",
+                      "count": 1,
+                      "due_at": "2026-12-09T22:00:00Z",
+                      "id": "ops:handover:4c1d",
+                      "kind": "handover",
+                      "line": "Level 3 fit-out, 9:00 am",
+                      "link": "/ops/jobs/4c1d",
+                      "place": "next_up",
+                      "title": "Handover Thu: Northwind",
+                      "weight": 60
+                    },
+                    {
+                      "app": "finance",
+                      "button": "Approve",
+                      "count": 4,
+                      "due_at": "2026-12-11T06:00:00Z",
+                      "id": "finance:claims_to_approve",
+                      "kind": "claims_to_approve",
+                      "line": "The oldest has waited 8 days",
+                      "link": "/finance/approve",
+                      "place": "waiting",
+                      "title": "Claims to approve",
+                      "weight": 70
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TodayItemsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My Today items from every project, for Home's Needs you today",
+        "tags": [
+          "today"
         ]
       }
     }

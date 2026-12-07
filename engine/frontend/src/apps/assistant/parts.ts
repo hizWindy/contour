@@ -14,6 +14,9 @@
  * switch is off. Each is drawn inside a `Suspense`, with no fallback but for the rows of "Needs you
  * today" and the phone Home's big number, which keep their room (`needs-you.tsx`), and the phone
  * Home's quick actions' icons, whose squares are there without them (PLAN-V33 T5-2).
+ *
+ * One part is for a person who doesn't see the Assistant (PLAN-V35 T1-4): "Needs you today" with
+ * their projects' items (`needs-you-open.tsx`). It is downloaded only when they have an item.
  */
 import { lazy, type ComponentType } from 'react'
 import type { CommandsProps, OnlyWhileProps } from '@/shell/nav'
@@ -22,6 +25,7 @@ export const loadAssistantLinks = () => import('./links')
 export const loadHomeCard = () => import('./home-card')
 export const loadNeedsYou = () => import('./needs-you-rows')
 export const loadNeedsYouPhone = () => import('./needs-you-phone')
+export const loadNeedsYouOpen = () => import('./needs-you-open')
 
 type Links = Awaited<ReturnType<typeof loadAssistantLinks>>
 
@@ -65,6 +69,10 @@ export const NeedsYouRows = late(loadNeedsYou, (rows) => rows.NeedsYouRows)
 // The phone Home's "Needs you today" (PLAN-V33 T5-2): its big number, its line and its sheet. Its
 // frame is in the first visit, with the laptop's.
 export const NeedsYouPhoneBody = late(loadNeedsYouPhone, (body) => body.NeedsYouPhoneBody)
+// "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): their projects' items, as
+// a laptop's card and as a phone's. Downloaded only once there is an item to show.
+export const NeedsYouOpenCard = late(loadNeedsYouOpen, (open) => open.NeedsYouOpenCard)
+export const NeedsYouOpenPhoneCard = late(loadNeedsYouOpen, (open) => open.NeedsYouOpenPhoneCard)
 // The phone Home's quick actions' icons (PLAN-V33 T5-2): the mic and the notebook load with the
 // links, so the squares are in the first visit and their icons are not.
 export const SpeakIcon = late<Links, { className?: string }>(

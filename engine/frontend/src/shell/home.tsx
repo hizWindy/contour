@@ -10,6 +10,10 @@
  *   (`AppModule.homeToday`), two columns wide on a laptop. Beside it, **the quick actions** each
  *   project brings (`AppModule.homeActions`): "Start a run" and "Find a company", only the ones
  *   this person may use. With no Today, the quick actions take the whole row.
+ * - **Needs you today without Today** (PLAN-V35 T1-4): someone who can't open Today (no Call logs
+ *   or Meetings tick) still gets what their projects add to it, like Finance's claims to approve
+ *   (`AppModule.homeTodayOpen`). It comes late, after the other cards, only when there is an item:
+ *   with none, Home is as it was, and its coming moves no card (TBC at the look: its place).
  * - **The order** is Home's own (`HOME_ORDER` in src/modules.ts), not the menu's: the Lead Finder,
  *   Companies, Reporting, then the rest.
  * - **The cards** come from the projects. A project with its own Home cards (`homeCards`) shows
@@ -41,7 +45,7 @@ import { Card } from '@/components/ui/card'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { HOME_ORDER, PLANNED } from '@/modules'
-import { canSeeAction } from './home-data'
+import { canSeeAction, openTodayFor } from './home-data'
 import { RunsCostCard } from './home-cost'
 import { firstName, greetingWord, longDate, QUICK_ACTIONS } from './home-words'
 import { PhoneHome } from './phone-home'
@@ -200,8 +204,13 @@ interface Placed {
  * its plain card) in Home's order (`HOME_ORDER`), then Runs and cost, then the cards that come late
  * (`HomeCard.late`), so their coming moves none of the others. The wide card leads whatever the
  * order, so the narrow cards stack beside it: Companies', then Reporting's (PLAN-V31 choice 25).
+ * Last of all, "Needs you today" for someone who can't open Today (`open`, PLAN-V35 T1-4).
  */
-function placeCards(modules: readonly AppModule[], showRunsCost: boolean): Placed[] {
+function placeCards(
+  modules: readonly AppModule[],
+  showRunsCost: boolean,
+  open: readonly AppModule[] = [],
+): Placed[] {
   const placed: Placed[] = modules.flatMap((app) =>
     app.homeCards && app.homeCards.length > 0
       ? app.homeCards.map(({ id, component: Component, wide, late }: HomeCard) => ({
@@ -216,7 +225,14 @@ function placeCards(modules: readonly AppModule[], showRunsCost: boolean): Place
     ...placed.filter((card) => !card.late && card.wide),
     ...placed.filter((card) => !card.late && !card.wide),
   ]
-  const late = placed.filter((card) => card.late)
+  const late = [
+    ...placed.filter((card) => card.late),
+    // "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): nothing until it has an
+    // item, so it comes last, like the other late cards.
+    ...open.flatMap(({ id, homeTodayOpen: Open }) =>
+      Open ? [{ key: `today-open-${id}`, wide: false, late: true, node: <Open /> }] : [],
+    ),
+  ]
   return modules.length > 0 && showRunsCost
     ? [...steady, { key: 'runs-cost', wide: false, late: false, node: <RunsCostCard /> }, ...late]
     : [...steady, ...late]
@@ -281,7 +297,8 @@ const DAY_PARTS = 2
 
 function Cards({ modules, first }: { modules: readonly AppModule[]; first: number }) {
   const showRunsCost = useIsPlatformAdmin()
-  const placed = placeCards(modules, showRunsCost)
+  const open = openTodayFor(useMe().data, HOME_ORDER)
+  const placed = placeCards(modules, showRunsCost, open)
   // A wide card is two rows tall only when two narrow cards, always there, can stand beside it.
   const tall = placed.filter((card) => !card.wide && !card.late).length >= 2
   return (

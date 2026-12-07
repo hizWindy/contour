@@ -133,6 +133,13 @@ export const queryKeys = {
      */
     aiTasks: () => ['settings', 'ai-tasks'] as const,
   },
+  today: {
+    /**
+     * What the projects add to Today for me (PLAN-V35 T1-4): Home's read for someone who can't
+     * open Today. Today's own answer holds the same items, under Companies' key.
+     */
+    items: () => ['today', 'items'] as const,
+  },
   schedules: {
     all: ['schedules'] as const,
     /** The Lead Finder's city schedules as one plan, and the round so far (PLAN-V13 T1-3). */

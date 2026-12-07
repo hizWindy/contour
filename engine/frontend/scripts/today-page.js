@@ -20,7 +20,10 @@
  *    link-button and tab at least 44px each way, and a task as a sheet from the bottom;
  * 3. on smaller phones (375 by 667 and 360 by 740), and with a long task first in Next up at all
  *    three phone sizes: Next up's main button above the Speak bar without a scroll, its title in
- *    two lines at most, and nothing sideways or cut off.
+ *    two lines at most, and nothing sideways or cut off;
+ * 4. with what a made-up project adds to Today (PLAN-V35 T1-4), at 1440 by 900 and on a phone: its
+ *    late item leads Next up with its own word on the main button, its waiting item is a row of
+ *    Waiting on you with its button, and nothing is sideways, cut off or under 44px.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width in light, and in dark. Nothing is sent anywhere: an API call it doesn't
@@ -199,6 +202,56 @@ function longTitleDay() {
       ...day.tasks,
     ],
   }
+}
+
+/**
+ * The busy day with no overdue task, and what a made-up project adds (PLAN-V35 T1-4): a late item,
+ * which leads Next up, one with no due time, and one that waits on me.
+ */
+function itemsDay() {
+  const day = busyDay()
+  return {
+    ...day,
+    tasks: day.tasks.filter((task) => task.group !== 'overdue'),
+    items: [
+      fx.item({ due_at: '2026-11-18T21:30:00Z', button: 'Fix it' }),
+      fx.item({
+        id: 'sample:report',
+        kind: 'weekly_report',
+        title: 'Send the weekly report',
+        line: 'For the week to Fri 13 Nov',
+        link: '/sample/report',
+      }),
+      fx.waitingItem(),
+    ],
+  }
+}
+
+/** What the items' checks read off the page: Next up's item, and the waiting item's row. */
+function itemsOnPage(page) {
+  return page.evaluate(() => {
+    const next = document.querySelector('[data-slot=next-up-item]')
+    const row = document.querySelector('[data-tile=waiting] [data-row^="item:"]')
+    return {
+      kind: next?.getAttribute('data-kind') ?? null,
+      main: next?.querySelector('[data-next-up-main]')?.textContent ?? null,
+      waiting: row?.textContent ?? null,
+      button: row?.querySelector('a[data-slot=button]')?.getAttribute('href') ?? null,
+    }
+  })
+}
+
+/** The items' checks, at `at`. */
+async function itemsShow(page, at) {
+  const seen = await itemsOnPage(page)
+  check(
+    seen.kind === 'item' && (seen.main ?? '').startsWith('Fix it'),
+    `${at}: the project's late item leads Next up, with its own word (${seen.main ?? 'none'})`,
+  )
+  check(
+    (seen.waiting ?? '').includes('Claims to approve') && seen.button === '/sample/approve',
+    `${at}: its waiting item is a row of Waiting on you, with its button (${seen.button ?? 'none'})`,
+  )
 }
 
 /** A day whose "Then:" holds a task: for the phone's sheet. */
@@ -443,7 +496,7 @@ async function laptopAt(browser, size) {
 }
 
 /** A phone's first screen, at this size: Next up's main button above Speak, and its title. */
-async function phoneAt(browser, size, day, name) {
+async function phoneAt(browser, size, day, name, more = null) {
   const sized = `${size.width.toString()}x${size.height.toString()}`
   const at = `on a phone at ${sized}, ${name}`
   const page = await browser.newPage({
@@ -455,13 +508,14 @@ async function phoneAt(browser, size, day, name) {
   await page.route('**/api/v1/**', answerWith(day))
   await open(page)
   await nextUpShows(page, at)
+  if (more) await more(page, at)
   const lines = await titleLines(page)
   check(
     lines !== null && lines >= 1 && lines <= 2,
     `${at}: Next up's title is 2 lines at most (${lines === null ? 'none' : lines.toString()})`,
   )
   report(at, await measure(page, '#page', true), true)
-  await shot(page, `today-${sized}-${name.replace(/\s+/g, '-')}`, false)
+  await shot(page, `today-${sized}-${name.replace(/[^a-z0-9]+/gi, '-')}`, more !== null)
   await page.close()
 }
 
@@ -521,6 +575,17 @@ try {
   for (const size of [PHONE, ...SMALL_PHONES]) {
     await phoneAt(browser, size, longTitleDay(), 'a long task')
   }
+
+  // What a made-up project adds to Today (PLAN-V35 T1-4): on a laptop, then on a phone.
+  const itemsPage = await browser.newPage({ ...MELBOURNE, viewport: LAPTOP })
+  await itemsPage.route('**/api/v1/**', answerWith(itemsDay()))
+  await open(itemsPage)
+  await itemsShow(itemsPage, "at 1440x900, a project's items")
+  await nextUpShows(itemsPage, "at 1440x900, a project's items")
+  report("at 1440x900, a project's items", await measure(itemsPage, '#page', false), false)
+  await shot(itemsPage, 'today-1440x900-items')
+  await itemsPage.close()
+  await phoneAt(browser, PHONE, itemsDay(), "a project's items", itemsShow)
 
   // A task as a sheet, from "Then:".
   const sheetPage = await browser.newPage({

@@ -8,7 +8,9 @@ projects in place of Finance, Ops and Calendar (theirs come with their lanes):
   no HubSpot request at all;
 - a project whose read raises, or breaks its database read, is left out with one log line, and
   Today still answers with the others' items and every part after them;
-- each reader is told who asks, and an item that names a tick shows only with it.
+- each reader is told who asks, and an item that names a tick shows only with it;
+- `GET /api/v1/today/items`, for people who can't open Today, gives the same items in the same
+  order.
 
 Made-up companies and people only (Sample Logistics Pty Ltd, Northwind, Jo Sample).
 """
@@ -37,6 +39,7 @@ from tests.core.hubspot_fake import FakeHubSpot
 pytestmark = pytest.mark.integration
 # START is 8 pm on Wednesday 4 Nov 2026 in Melbourne (09:00 UTC). Mia Sample is HubSpot owner o1.
 HOUR = timedelta(hours=1)
+ITEMS = "/api/v1/today/items"  # the same items, for anyone signed in (`core/api/today.py`)
 
 
 @pytest.fixture
@@ -408,3 +411,48 @@ async def test_with_sign_in_off_the_readers_get_nobody(
     assert found["items"] == []
     assert (seen[0].user, seen[0].user_id, seen[0].viewer) == (None, None, False)
     assert seen[0].may("finance.approve")  # with sign-in off every tick is open, as on every route
+
+
+# --- The same items for people who can't open Today ----------------------------------------------
+
+
+async def test_the_core_route_gives_the_same_items_as_today(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    """`GET /api/v1/today/items` is for anyone signed in (Home's "Needs you today" for someone
+    without the Call logs or the Meetings tick). For someone who can open both, it is Today's
+    `items`, item for item, in the same order."""
+    add_projects(world, project("finance", finance_items), project("calendar", calendar_reader()))
+    features = [*COMPANIES, "finance.approve"]
+    async with signed_in(world, "mia", owner="o1", features=features) as (client, mia):
+        await a_day(world, mia)
+        from_today = (await today(client))["items"]
+        response = await client.get(ITEMS)
+        assert response.status_code == 200, response.text
+        assert response.json() == {"items": from_today}
+        assert len(from_today) == 5 and from_today[0]["id"] == "calendar:how_did_it_go:9201"
+        # HubSpot was asked for Today's tasks only: the items' own route asks it nothing.
+        asked = list(hubspot.calls)
+        assert (await client.get(ITEMS)).json() == {"items": from_today}
+        assert hubspot.calls == asked
+
+    # Someone with the Assistant's ticks and not Finance's gets fewer items, the same in both.
+    async with signed_in(world, "pat", owner=None) as (client, _):
+        from_today = (await today(client))["items"]
+        assert (await client.get(ITEMS)).json() == {"items": from_today}
+        assert [item["id"] for item in from_today] == [
+            "calendar:how_did_it_go:9201",
+            "calendar:brief:9202",
+            "finance:claim_sent_back:7f3a",
+            "calendar:variations",
+        ]
+
+    # A broken project is left out of both.
+    async def raises(db: AsyncSession, who: TodayAsk) -> Sequence[TodayItem]:
+        raise RuntimeError("no")
+
+    add_projects(world, project("ops", raises))
+    async with signed_in(world, "lee", owner=None) as (client, _):
+        from_today = (await today(client))["items"]
+        assert len(from_today) == 4
+        assert (await client.get(ITEMS)).json() == {"items": from_today}

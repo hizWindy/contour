@@ -7,6 +7,7 @@ import type {
   TodayContext,
   TodayDeal,
   TodayDealStep,
+  TodayItem,
   TodayMeeting,
   TodayMove,
   TodaySince,
@@ -122,6 +123,44 @@ export function move(change: Partial<TodayMove> = {}): TodayMove {
     found_at: '2026-11-17T20:00:00Z',
     ...change,
   }
+}
+
+/**
+ * What another project adds to Today (PLAN-V35 T1-4), from a made-up project, "sample": a claim
+ * sent back to fix, for Next up, with no due time. Its id is the server's: the project, a colon,
+ * then the project's own key.
+ */
+export function item(change: Partial<TodayItem> = {}): TodayItem {
+  return {
+    id: 'sample:claim_sent_back:7f3a',
+    app: 'sample',
+    kind: 'claim_sent_back',
+    title: 'Fix the claim sent back',
+    line: 'Add the receipt for the taxi',
+    link: '/sample/claims/7f3a',
+    place: 'next_up',
+    due_at: null,
+    weight: 50,
+    count: null,
+    button: null,
+    ...change,
+  }
+}
+
+/** One that waits on me: 4 claims to approve, with the project's own word on its button. */
+export function waitingItem(change: Partial<TodayItem> = {}): TodayItem {
+  return item({
+    id: 'sample:claims_to_approve',
+    kind: 'claims_to_approve',
+    title: 'Claims to approve',
+    line: 'The oldest has waited 8 days',
+    link: '/sample/approve',
+    place: 'waiting',
+    weight: 70,
+    count: 4,
+    button: 'Approve',
+    ...change,
+  })
 }
 
 /** A full day: a task in each group, a meeting today and tomorrow, calls waiting, and a deal. */

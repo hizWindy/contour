@@ -1,7 +1,8 @@
 /**
  * Home's choices in plain code, with no screen, so each rule can be tested on its own: which quick
- * actions show (a laptop's, PLAN-V31 T3-2, and a phone's, PLAN-V33 T5-2), and where each row of
- * the phone Home's "Your work" goes.
+ * actions show (a laptop's, PLAN-V31 T3-2, and a phone's, PLAN-V33 T5-2), where each row of the
+ * phone Home's "Your work" goes, and who gets "Needs you today" without the Assistant (PLAN-V35
+ * T1-4).
  */
 import type { SignIn } from '@/api/hooks/auth'
 import { canUse, canWrite, type Feature } from '@/auth/can'
@@ -41,6 +42,25 @@ export function phoneActionsFor(
     const standIn = all.find((one) => one.open && one.action.inPlaceOf === action.id)
     return standIn ? [standIn.action] : []
   })
+}
+
+/**
+ * The projects that bring "Needs you today" for someone who can't see them (PLAN-V35 T1-4:
+ * `AppModule.homeTodayOpen`, the Assistant's card of the other projects' Today items). Only for
+ * someone signed in who sees a project but not this one. Whoever sees it has its own
+ * `homeToday`, with the same items inside Today's answer; with sign-in off everyone does.
+ */
+export function openTodayFor(
+  signIn: SignIn | undefined,
+  order: readonly AppModule[],
+): readonly AppModule[] {
+  if (signIn?.state !== 'signed_in') return []
+  const shown = new Set(visibleModules(signIn, order))
+  if (shown.size === 0) return []
+  return order.filter(
+    (app) =>
+      !shown.has(app) && (app.homeTodayOpen !== undefined || app.phoneTodayOpen !== undefined),
+  )
 }
 
 /** A row of the phone Home's "Your work": a project, and the page its row opens. */
