@@ -463,6 +463,19 @@ TEXT: dict[str, tuple[str, str]] = {
         "over the first meetings of the last 90 days. It shows from 5 leads. On to start, TBC "
         "with Levi.",
     ),
+    # PLAN-V35 Part 2: Finance.
+    "claim_limit_aud": (
+        "Claims: the claim limit (A$)",
+        "A claim for more than this is flagged Over the limit, so the approver looks at it "
+        "before approving. It can still be approved. A claim of exactly the limit isn't flagged. "
+        "A$500 to start, TBC.",
+    ),
+    "claims_days_to_repay_target": (
+        "Claims goal: days to repay",
+        "Staff should be paid back within this many days of sending a claim. The Claims report "
+        "shows the median for the claims paid in the last 30 days against it. Blank: no target "
+        "line and no status on the card. 7 days to start, TBC.",
+    ),
     "live_voice_month_cap_usd": (
         "Live voice: monthly limit (US$)",
         "The most every live voice talk together may cost in a month (Melbourne months). At the "

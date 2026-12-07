@@ -166,6 +166,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
     "sales_show_value_at_risk",
     "bd_show_days_to_first_meeting",
+    # Finance (PLAN-V35 choices 17 and 37): the claim limit, and the Claims report's goal
+    "claim_limit_aud",
+    "claims_days_to_repay_target",
     # Admin's AI tasks (PLAN-V31 choice 11): each task's own model, effort, Think first and output
     # limit. The rows reuse the older settings that belong to one task only (model_discover,
     # claude_effort_discover, model_search, model_extract and model_why), and the pre-read's model.
@@ -881,6 +884,15 @@ class Settings(BaseSettings):
     # first meeting, a note under the funnel. Off: the number is left out.
     sales_show_value_at_risk: StrictBool = True
     bd_show_days_to_first_meeting: StrictBool = True
+
+    # --- Finance (PLAN-V35 Part 2). ---------------------------------------------------------------
+    # A claim for more than this, in A$, is flagged "Over the limit" for the approver (choice 17).
+    # A claim of exactly the limit isn't. A$500 to start, TBC in the side-by-side week. Its
+    # ceiling is the `le` here: a typo of A$50,000 for A$500 still saves, A$5,000,000 doesn't.
+    claim_limit_aud: Decimal = Field(Decimal("500"), ge=Decimal("0"), le=Decimal("100000"))
+    # The Claims report's goal (T2-5): staff are paid back within this many days of sending a
+    # claim. Blank: no target line and no status on the card. 7 to start, TBC.
+    claims_days_to_repay_target: int | None = Field(7, ge=1, le=90)
 
     # --- Live voice (PLAN-V28). Off until Levi's OK and Al-khair's switch. ----------------------
     # Gemini 3.8 Live talks with the rep; our server carries the sound, so the key never leaves

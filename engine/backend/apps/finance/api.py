@@ -1,14 +1,16 @@
 """Finance's routes, under /api/v1/finance (PLAN-V35 Parts 2 and 3).
 
-Finance has a page that needs no tick ("My claims", choice 4), so every route names its own guard:
-`open_page()` for one anyone signed in may call, on their own claims only, or
-`need("finance.approve")` for an approver's (`core/api/access.py`). The backend won't start while
-a route names neither.
+Finance is a project with an open page (`AppSpec.open_to_all`, choice 4): anyone signed in
+reaches this router, and every route names its own guard, `open_page()` or `need(...)`. The
+backend won't start while one names neither.
 
-Each part of Finance has its own router, joined here: claims in `api_claims.py`, and card coding
-in `api_card.py` with Part 3.
+- Claims (`api_claims.py`, T2-2).
+- Card coding (`api_card.py`, T3-2) joins here next.
 """
 
 from fastapi import APIRouter
 
+from apps.finance import api_claims
+
 router = APIRouter()
+router.include_router(api_claims.router)

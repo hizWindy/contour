@@ -5,8 +5,10 @@ choice 4). Each route then names its own guard (`api.py`). It uses no Claude and
 request: a claim's client job is picked from our copy of HubSpot's companies.
 """
 
+from apps.finance.activity import ACTIVITY
 from apps.finance.api import router
 from apps.finance.data_tables import DATA_TABLES
+from apps.finance.editables import EDITABLES
 from core.apps import AppSpec
 
 
@@ -24,4 +26,6 @@ APP = AppSpec(
     tables_module="apps.finance.tables",
     open_to_all=True,  # "My claims" needs no tick (choice 4): every route names its own guard
     data_tables=DATA_TABLES,  # Admin's Data tab: categories, claims, and receipts without files
+    editables=EDITABLES,  # the Data tab may rename a category or switch it off
+    activity=ACTIVITY,  # a person's Activity page: claims sent, approved and marked paid
 )
