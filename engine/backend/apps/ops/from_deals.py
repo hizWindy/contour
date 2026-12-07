@@ -145,11 +145,12 @@ async def undated_deals(session: AsyncSession) -> int:
 
 def budget_of(amount: Decimal | None) -> int | None:
     """A deal's amount as a budget in whole cents. None when HubSpot has no amount, or one a
-    budget can't be (below zero, or past the most a job keeps)."""
+    budget can't be: zero (a deal with no amount typed yet is no budget, `rules.has_budget`),
+    below zero, or past the most a job keeps."""
     if amount is None:
         return None
     cents = int((amount * 100).to_integral_value(rounding=ROUND_HALF_UP))
-    return cents if 0 <= cents <= CENTS_MAX else None
+    return cents if 0 < cents <= CENTS_MAX else None
 
 
 def client_of(deal: WonDeal) -> str:

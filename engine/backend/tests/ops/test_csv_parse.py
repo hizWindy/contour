@@ -82,7 +82,7 @@ def test_each_row_is_a_job_or_a_reason() -> None:
     assert second.manager_name is None
     assert second.expected_handover is None
     assert second.spent_cents == 47_100_050
-    assert second.percent_done == 1
+    assert second.percent_done == 100  # a Done row is fully done, whatever its cell says
     assert [(problem.row, problem.reason) for problem in problems] == [
         (5, "The row has no client."),
         (

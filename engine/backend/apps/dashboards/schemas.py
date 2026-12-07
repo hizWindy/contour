@@ -282,7 +282,8 @@ class KpiOut(OutModel):
         description=(
             "The page of this app that lists what the number counts, with the same filter, like "
             "Finance's list of claims not paid yet or the Jobs list's late jobs (the Claims and "
-            "Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no list"
+            "Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no "
+            "list, or it is the Jobs list and this reader can't open it (no Ops tick)"
         ),
         examples=["/finance/approve?status=sent&status=approved"],
     )
@@ -340,7 +341,9 @@ class CompanyRef(OutModel):
         description=(
             "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the "
             "Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own "
-            "page, /ops/jobs?job=<id>. Empty for a HubSpot company on any other row"
+            "page, /ops/jobs?job=<id>, for a reader who can open Jobs (anyone else gets no "
+            "`link` and no `hubspot_id`: the name opens nothing). Empty for a HubSpot company "
+            "on any other row"
         ),
         examples=["/leads/3f2b9c1d-0000-4000-8000-000000000000"],
     )
@@ -532,7 +535,7 @@ class BarOut(OutModel):
             "The page of this app that lists what the bar counts, with the same filter, like the "
             "Jobs list at that stage (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A "
             "click on the bar opens it, and it has no `rows`. Empty: the bar's own click list, "
-            "or none"
+            "or none, or it is the Jobs list and this reader can't open it (no Ops tick)"
         ),
         examples=["/finance/approve?status=sent&status=approved&age=8%2B"],
     )
@@ -700,7 +703,10 @@ class ProgressBar(OutModel):
         description="The bar in words, ready to show",
         examples=["54% of the budget spent, 60% of the work done"],
     )
-    link: str = Field(description="The job's own page", examples=["/ops/jobs?job=3f2b9c1d"])
+    link: str | None = Field(
+        description="The job's own page. Empty for a reader who can't open Jobs (no Ops tick)",
+        examples=["/ops/jobs?job=3f2b9c1d"],
+    )
 
 
 class ProgressChart(OutModel):

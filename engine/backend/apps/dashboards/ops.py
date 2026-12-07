@@ -6,19 +6,29 @@ comes with Ops' own word on whether it is late or over budget, so this report an
 never disagree. Nothing here reads HubSpot or asks Claude, and nothing here writes: every number,
 bar and row is a link into Ops, where the work is done.
 
-- **Jobs on time** (the headline): the open jobs that aren't late, out of all open jobs. Its
-  target is all of them, so it is On track with none late, Watch while fewer than 15% are late,
-  and Behind past that, by the rule every report uses (`metrics.status_of`). With no open job
-  there is nothing to judge.
+- **A card's number is a number.** `value_text` is the number alone ("4", "A$12K"), as on every
+  other report, so the website never splits words. "Out of how many" is the card's `target`
+  (the card then shows "4 of 6" itself, as BD's first meetings does), and what else there is to
+  say goes in its `target_line` or its `note`.
+- **Jobs on time** (the headline): the open jobs that aren't late (`value`), out of all open
+  jobs (`target`). Its target is all of them, so it is On track with none late, Watch while
+  fewer than 15% are late, and Behind past that, by the rule every report uses
+  (`metrics.status_of`). With no open job there is nothing to judge: no number and no target.
 - **Jobs over budget**: the open jobs that have spent more than their budget with the approved
   variations. A problem count: none is On track, one or more is Needs you.
 - **Variations waiting**: the dollars in variations sent to a client and not approved or
-  declined yet, and how many. Needs you once the oldest has waited the days set in Admin
+  declined yet (`value`), with how many and how long the oldest has waited in its `note`, as
+  Claims' Money waiting does. Needs you once the oldest has waited the days set in Admin
   (`ops_variation_waiting_days`, 14), as Today says it; On track before that.
-- **Handovers this month**: the jobs handed over this month (the day each moved to Done, kept
-  with the stage history) and the open jobs with a handover date this month still to come:
-  "2 done, 3 due". A plain count: it has no target and no status.
+- **Handovers this month**: the jobs handed over this month (`value`: the day each moved to
+  Done, kept with the stage history), out of those and the open jobs with a handover date this
+  month still to come (`target`, with "5 this month: 2 done, 3 due" as its line). It has no
+  status: part way through a month, some still to come is not behind (TBC).
 - **Each card's `link`** opens the Jobs list with the same filter as the number.
+- **Only someone who can open Jobs gets a way in** (`for_reader`): the report is counted once
+  for everyone, then a reader without the Ops tick (`ops.jobs`) gets the same numbers with no
+  `link` on a card, a bar, a job or a row, and without each chart's "Click ..." sentence. The
+  Overview's Ops card and row are fitted the same way.
 - **No 8-week trend:** Ops keeps how a job stands now, not how it stood each week, so the cards'
   trends are empty (TBC: a weekly count could be kept later).
 - **The main chart** (`bars`): open jobs by stage, in the stages' order. A click on a bar opens
@@ -50,6 +60,7 @@ from apps.dashboards.schemas import (
     AnswerOut,
     BarOut,
     BarsChart,
+    Chart,
     CompanyRef,
     DashboardOut,
     KpiOut,
@@ -83,13 +94,20 @@ ONE_PLACE: Final = Decimal("0.1")
 CENTS: Final = Decimal(100)
 
 JOBS: Final = "/ops/jobs"  # the Jobs list on the website: its filters are the list route's own
+JOBS_TICK: Final = "ops.jobs"  # who can open the Jobs list, and so gets the links into it
+STAGES_KEY: Final = "jobs_by_stage"
 STAGES_TITLE: Final = "Open jobs by stage"
-STAGES_HOW: Final = "Each bar is the open jobs at that stage. Click a bar to see them in Ops."
+# How to read a chart, then how to open what it shows: the second is only for someone who can.
+STAGES_READ: Final = "Each bar is the open jobs at that stage."
+STAGES_HOW: Final = f"{STAGES_READ} Click a bar to see them in Ops."
+PROGRESS_KEY: Final = "budget_against_work"
 PROGRESS_TITLE: Final = "Budget used against work done"
-PROGRESS_HOW: Final = (
+PROGRESS_READ: Final = (
     "Each job has two bars: the share of its budget spent, and the share of the work done. "
-    "Where the money runs ahead of the work, look at the job. Click a job to open it."
+    "Where the money runs ahead of the work, look at the job."
 )
+PROGRESS_HOW: Final = f"{PROGRESS_READ} Click a job to open it."
+READ_ONLY_HOW: Final = {STAGES_KEY: STAGES_READ, PROGRESS_KEY: PROGRESS_READ}
 NO_READER: Final = "Ops isn't switched on here, so there are no jobs to count."
 NO_JOBS_LINE: Final = "No open jobs yet. A job comes from a won deal, or add one in Ops."
 
@@ -216,7 +234,7 @@ def on_time_card(facts: JobFacts) -> KpiOut:
         "Open jobs still expected by their agreed handover date",
         unit="count",
         value=value,
-        value_text=f"{on_time} of {len(live)}" if live else "No open jobs",
+        value_text=count_text(on_time) if live else "No open jobs",
         target=target,
         target_line=(
             f"All {len(live)} open {plural(len(live), 'job', 'jobs')} on time" if live else None
@@ -262,13 +280,14 @@ def variations_card(facts: JobFacts, settings: Settings) -> KpiOut:
         "Sent to the client, and not approved or declined yet",
         unit="aud",
         value=dollars(total),
-        value_text=(
-            f"{money_text(dollars(total))} in {count} {plural(count, 'variation', 'variations')}"
-            if waiting
-            else "None waiting"
-        ),
+        value_text=money_text(dollars(total)),
         status=status,
-        note=f"The oldest has waited {days_words(max(oldest, 0))}." if waiting else None,
+        note=(
+            f"{count} {plural(count, 'variation', 'variations')}. The oldest has waited "
+            f"{days_words(max(oldest, 0))}."
+            if waiting
+            else "No variation is waiting."
+        ),
         link=jobs_link(variations_waiting="true"),
     )
 
@@ -280,21 +299,26 @@ def handovers_card(facts: JobFacts) -> KpiOut:
     overdue = sum(
         1 for job in due if job.handover_day is not None and job.handover_day < facts.today
     )
+    every = done + len(due)
+    if overdue:
+        note: str | None = (
+            f"{overdue} of those due {plural(overdue, 'is', 'are')} past "
+            f"{plural(overdue, 'its', 'their')} date."
+        )
+    else:
+        note = None if every else "No handover is done or due this month."
     return card(
         "handovers_month",
         "Handovers this month",
-        "Jobs handed over this month, and open jobs with a handover date this month",
+        "Jobs handed over this month, out of those and the open jobs due this month",
         unit="count",
         period=f"{first:%B %Y}",
         value=Decimal(done),
-        value_text=f"{done} done, {len(due)} due" if done or due else "None this month",
+        value_text=count_text(done),
+        target=Decimal(every) if every else None,
+        target_line=f"{every} this month: {done} done, {len(due)} due" if every else None,
         status=None,
-        note=(
-            f"{overdue} of those due {plural(overdue, 'is', 'are')} past "
-            f"{plural(overdue, 'its', 'their')} date."
-            if overdue
-            else None
-        ),
+        note=note,
         link=jobs_link(handover_from=first.isoformat(), handover_to=last.isoformat()),
     )
 
@@ -319,7 +343,7 @@ def stages_chart(facts: JobFacts) -> BarsChart:
         for count in [sum(1 for job in live if job.stage == key)]
     ]
     return BarsChart(
-        key="jobs_by_stage",
+        key=STAGES_KEY,
         title=STAGES_TITLE,
         how_to_read=STAGES_HOW,
         bars=bars,
@@ -364,7 +388,7 @@ def progress_chart(facts: JobFacts) -> ProgressChart:
         for job, share in shares[:ROWS_MAX]
     ]
     return ProgressChart(
-        key="budget_against_work",
+        key=PROGRESS_KEY,
         title=PROGRESS_TITLE,
         how_to_read=PROGRESS_HOW,
         bars=bars,
@@ -451,6 +475,49 @@ def do_next(facts: JobFacts) -> list[RowOut]:
         [variation_row(job, variation, facts.today) for job, variation in waiting_of(facts)],
     ]
     return in_turn(lists, DO_NEXT_MAX, same=lambda found: found.key)
+
+
+# --- Who gets the links --------------------------------------------------------------------------
+
+
+def opens_jobs(link: str | None) -> bool:
+    """This address opens the Jobs list or one job."""
+    return link is not None and (link == JOBS or link.startswith(f"{JOBS}?"))
+
+
+def _plain_row(found: RowOut) -> RowOut:
+    """A job's row whose name opens nothing: neither the job nor its client's page."""
+    if not opens_jobs(found.company.link):
+        return found
+    company = found.company.model_copy(update={"link": None, "hubspot_id": ""})
+    return found.model_copy(update={"company": company})
+
+
+def _plain_chart(chart: Chart) -> Chart:
+    """An Ops chart whose bars open nothing, read without its "Click ..." sentence."""
+    if not isinstance(chart, (BarsChart, ProgressChart)) or chart.key not in READ_ONLY_HOW:
+        return chart
+    bars = [bar.model_copy(update={"link": None}) for bar in chart.bars]
+    return chart.model_copy(update={"bars": bars, "how_to_read": READ_ONLY_HOW[chart.key]})
+
+
+def for_reader(dashboard: DashboardOut, *, opens: bool) -> DashboardOut:
+    """The report as this reader gets it. `opens`: they can open Jobs (the `ops.jobs` tick, or
+    sign-in is off), so everything stays. Anyone else gets the same numbers with nothing that
+    opens Ops (see the module text). It fits the Overview too, which shows the Ops report's
+    headline card and first row. A report with no way into Ops comes back as it is."""
+    if opens:
+        return dashboard
+    return dashboard.model_copy(
+        update={
+            "kpis": [
+                found.model_copy(update={"link": None}) if opens_jobs(found.link) else found
+                for found in dashboard.kpis
+            ],
+            "charts": [_plain_chart(chart) for chart in dashboard.charts],
+            "do_next": [_plain_row(found) for found in dashboard.do_next],
+        }
+    )
 
 
 # --- The answer, the notices, and the whole report ----------------------------------------------

@@ -64,6 +64,11 @@ function pageLinkOf(event: MouseEvent): HTMLAnchorElement | null {
   return link
 }
 
+/** Whether a tap or the focus landed in the toasts (Sonner's own mark), not on the page. */
+function inToast(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-sonner-toaster]') !== null
+}
+
 /**
  * A panel that comes up from the bottom of a phone (PLAN-V33 T5-3, choice 35), like the Menu,
  * "Needs you today" and "Find a company". It is the shared `Sheet`, from the bottom, with:
@@ -168,6 +173,10 @@ export function BottomSheet({
           }
           const target = before && canTakeFocus(before) ? before : (returnFocus?.() ?? null)
           target?.focus()
+        }}
+        // A tap on a toast (its Undo) is for the toast: the sheet stays open under it.
+        onInteractOutside={(event) => {
+          if (inToast(event.target)) event.preventDefault()
         }}
         onClickCapture={onClickCapture}
       >

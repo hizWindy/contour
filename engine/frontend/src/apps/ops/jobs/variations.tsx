@@ -8,11 +8,17 @@
  *   decided one, which is the way to take a wrong click back. An approved amount joins the
  *   budget at once, so "Over budget" follows it.
  * - **A waiting variation says how long:** "Waiting 14 days", with a clock, in Ochre.
- * - A variation's own change carries no version: the server keeps none for them. It answers the
- *   whole job as it stands, which the panel then shows.
+ * - **Every change sends the job's version,** as an edit and a stage move do: a variation is part
+ *   of its job. If someone else changed the job first, nothing is saved, the form closes, and the
+ *   panel reads the job again and says so (409 `job_changed`). A change that is saved answers the
+ *   whole job as it stands, with its next version, which the panel then shows.
+ * - **The focus stays in the section.** A saved or decided variation takes the form or the button
+ *   that had the focus away, so the focus goes to the variation's row (a new one's too), and to
+ *   "Add a variation" when there is no row to take it (Cancel on a new one, or the job was read
+ *   again). A keyboard or a screen reader goes on from there, not from the top of the page.
  */
 import { Check, Clock, Plus, X } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import {
   useAddVariation,
@@ -53,6 +59,9 @@ import {
 /** The server's limit on the words (`Description`). */
 const DESCRIPTION_MAX = 1000
 
+/** Where the focus goes when no row can take it: the "Add a variation" button. */
+const TO_ADD = 'add'
+
 interface FormProps {
   job: Job
   /** The variation being edited, or none for a new one. */
@@ -60,7 +69,8 @@ interface FormProps {
   today: string
   onProblem: (error: unknown) => Promise<Errors | null>
   onSaved: () => void
-  onClose: () => void
+  /** Closes the form. `focus`: the variation whose row takes the focus, or `TO_ADD`. */
+  onClose: (focus: string) => void
 }
 
 function VariationForm({ job, variation, today, onProblem, onSaved, onClose }: FormProps) {
@@ -71,6 +81,8 @@ function VariationForm({ job, variation, today, onProblem, onSaved, onClose }: F
   const [sentOn, setSentOn] = useState(variation?.sent_on ?? today)
   const [errors, setErrors] = useState<Errors>({})
   const saving = add.isPending || edit.isPending
+  /** Where the focus goes when the form closes with nothing saved. */
+  const back = variation?.id ?? TO_ADD
 
   const submit = (event: FormEvent): void => {
     event.preventDefault()
@@ -87,31 +99,38 @@ function VariationForm({ job, variation, today, onProblem, onSaved, onClose }: F
       return
     }
     const cents = read.value
-    const send = async (): Promise<void> => {
+    /** Saves, and answers the variation whose row takes the focus (the new one, when added). */
+    const send = async (): Promise<string> => {
       if (!variation) {
-        await add.mutateAsync({
+        const saved = await add.mutateAsync({
+          version: job.version,
           description: description.trim(),
           amount_cents: cents,
           sent_on: sentOn,
         })
-        return
+        const had = new Set(job.variations.map((one) => one.id))
+        return saved.variations.find((one) => !had.has(one.id))?.id ?? TO_ADD
       }
-      const body: VariationEdit = {}
-      if (description.trim() !== variation.description) body.description = description.trim()
-      if (cents !== variation.amount_cents) body.amount_cents = cents
-      if (sentOn !== variation.sent_on) body.sent_on = sentOn
-      if (Object.keys(body).length > 0) {
-        await edit.mutateAsync({ variationId: variation.id, body })
+      const changes: Omit<VariationEdit, 'version'> = {}
+      if (description.trim() !== variation.description) changes.description = description.trim()
+      if (cents !== variation.amount_cents) changes.amount_cents = cents
+      if (sentOn !== variation.sent_on) changes.sent_on = sentOn
+      if (Object.keys(changes).length > 0) {
+        await edit.mutateAsync({
+          variationId: variation.id,
+          body: { ...changes, version: job.version },
+        })
       }
+      return variation.id
     }
     send().then(
-      () => {
+      (focus) => {
         onSaved()
-        onClose()
+        onClose(focus)
       },
       (error: unknown) => {
         void onProblem(error).then((shown) => {
-          if (shown === null) onClose()
+          if (shown === null) onClose(back)
           else setErrors(shown)
         })
       },
@@ -151,7 +170,9 @@ function VariationForm({ job, variation, today, onProblem, onSaved, onClose }: F
       <FormButtons
         saving={saving}
         saveLabel={variation ? undefined : SAVE_VARIATION}
-        onCancel={onClose}
+        onCancel={() => {
+          onClose(back)
+        }}
       />
     </form>
   )
@@ -200,13 +221,47 @@ export function VariationsSection({
   const decide = useDecideVariation(job.id)
   /** The variation whose form is open, `new` for a new one, or none. */
   const [open, setOpen] = useState<string | null>(null)
+  const section = useRef<HTMLElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  /** What takes the focus once a form has closed: a variation's row, or `TO_ADD`. */
+  const focusNext = useRef<string | null>(null)
+
+  const rowOf = (id: string): HTMLElement | null =>
+    Array.from(section.current?.querySelectorAll<HTMLElement>('[data-variation]') ?? []).find(
+      (row) => row.dataset.variation === id,
+    ) ?? null
+
+  // After each draw: once the form is gone, the row it was for takes the focus the form had. A
+  // new variation's row is drawn a moment later, when the job's new copy arrives: the Add button
+  // holds the focus until then, and gives it to the row only if nothing else took it meanwhile.
+  useEffect(() => {
+    const next = focusNext.current
+    if (next === null) return
+    if (open !== null) {
+      focusNext.current = null // another form opened: the focus is in it now
+      return
+    }
+    const button = addButton.current
+    const active = document.activeElement
+    const row = next === TO_ADD ? null : rowOf(next)
+    if (row) {
+      focusNext.current = null
+      if (active === button || active === document.body || active === null) row.focus()
+      return
+    }
+    if (next === TO_ADD) focusNext.current = null
+    if (active === document.body || active === null) button?.focus()
+  })
 
   const say = (variation: JobVariation, status: JobVariation['status']): void => {
     if (decide.isPending) return
     decide.mutate(
-      { variationId: variation.id, body: { status } },
+      { variationId: variation.id, body: { version: job.version, status } },
       {
         onSuccess: () => {
+          // The button that was pressed goes with the old status: its row takes the focus now,
+          // before the buttons change under it.
+          rowOf(variation.id)?.focus()
           onSaved()
           toast(decidedWords(status))
         },
@@ -217,16 +272,18 @@ export function VariationsSection({
     )
   }
 
-  const close = (): void => {
+  const close = (focus: string): void => {
+    focusNext.current = focus
     setOpen(null)
   }
 
   return (
-    <section aria-label={VARIATIONS} className="flex flex-col gap-2">
+    <section ref={section} aria-label={VARIATIONS} className="flex flex-col gap-2">
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h3 className="text-ui font-semibold">{VARIATIONS}</h3>
         {canChange && open !== 'new' ? (
           <Button
+            ref={addButton}
             type="button"
             variant="ghost"
             size="sm"
@@ -272,7 +329,9 @@ export function VariationsSection({
               <li
                 key={variation.id}
                 data-variation={variation.id}
-                className="flex flex-col gap-2 p-3 text-ui"
+                // It takes the focus after a save or a decision, never by Tab.
+                tabIndex={-1}
+                className="flex flex-col gap-2 p-3 text-ui focus-visible:-outline-offset-2"
               >
                 <div className="flex items-start justify-between gap-3">
                   <span className="min-w-0 break-words">{variation.description}</span>

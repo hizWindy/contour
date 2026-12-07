@@ -5,10 +5,11 @@
  *
  * - **Free reads** of our own tables: the stages, who can be a project manager, the list, the
  *   "This week" box, one job, and the quiet lines a deal's page and a company's page show.
- * - **A change to the job itself** (its facts, its stage) sends the job's `version` as this page
- *   read it. The server refuses a change made from an older copy (409 `job_changed`), so two
- *   people never undo each other. A variation's own change, a delete and a restore take no version:
- *   the server's models for them have none.
+ * - **Every change to a job that is there sends the job's `version`** as this page read it: its
+ *   facts, its stage, a variation added, changed or decided (in the body), and a delete (in the
+ *   address, `?version=`). The server refuses a change made from an older copy (409
+ *   `job_changed`), so two people never undo each other. Only a restore sends none: nothing else
+ *   can change a deleted job, and the server gives back a job that is live already as it is.
  * - **Every change answers the whole job as it stands,** so its panel shows it at once, and the
  *   lists and the box are read again. A change that can clear one of Today's items (a move to
  *   Done, a variation decided, a new project manager, a delete) asks Today again too.
@@ -283,17 +284,23 @@ export async function moveJobBack(
   return job
 }
 
+/** Deletes the job as this page read it: a job someone else changed since is not deleted. */
 export function useDeleteJob() {
   const client = useQueryClient()
-  return useMutation<Job, ApiProblem, string>({
-    mutationFn: async (jobId) =>
-      unwrap(await api.DELETE('/ops/jobs/{job_id}', { params: { path: { job_id: jobId } } })),
+  return useMutation<Job, ApiProblem, Pick<Job, 'id' | 'version'>>({
+    mutationFn: async ({ id, version }) =>
+      unwrap(
+        await api.DELETE('/ops/jobs/{job_id}', {
+          params: { path: { job_id: id }, query: { version } },
+        }),
+      ),
     onSuccess: (job) => {
       jobChanged(client, job)
     },
   })
 }
 
+/** Brings a deleted job back. It sends no version: nothing else can change a deleted job. */
 export function useRestoreJob() {
   const client = useQueryClient()
   return useMutation<Job, ApiProblem, string>({

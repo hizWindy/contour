@@ -9,8 +9,11 @@ handover day. Pure code: no database, no clock of its own, so the same job alway
   against today. A job past its agreed date that isn't Done is late whatever its expected date
   says: an expected date nobody moved must not keep it "On time". TBC at Al-khair's look.
 - **Over budget** (`is_over_budget`): spent is more than the budget with the approved variations
-  added (a credit lowers it). A job with no budget is never over. TBC: the plan's choice 28 says
-  "more than the budget"; an approved variation is money the client agreed to, so it counts.
+  added (a credit lowers it). TBC: the plan's choice 28 says "more than the budget"; an approved
+  variation is money the client agreed to, so it counts.
+- **No budget** (`has_budget`): a budget that is empty or A$0 is no budget, so the job is never
+  over budget and has no budget to hold its spending against. The list, its filter, "This week",
+  Reporting and the other tabs' lines all go by this one rule (and `job_store` says it in SQL).
 - **The handover day** (`handover_day`): the day a Done job was handed over, else the expected
   handover, else the agreed one. Today, "This week" and Reporting's "Handovers this month" go by
   it.
@@ -24,6 +27,7 @@ from core.bd_counts import melbourne_day as melbourne_day
 
 Stage = Literal["design_approvals", "ordering", "on_site", "handover", "done"]
 Source = Literal["deal", "hand", "csv"]
+CSV_SOURCE: Final = "csv"  # a job loaded from the old tool's file
 VariationStatus = Literal["waiting", "approved", "declined"]
 
 STAGES: Final[tuple[Stage, ...]] = get_args(Stage)
@@ -69,9 +73,16 @@ def days_late(stage: str, agreed: date | None, expected: date | None, today: dat
     return (latest - agreed).days
 
 
+def has_budget(budget_cents: int | None) -> bool:
+    """The job has a budget to be held against: one above zero. Empty and A$0 are no budget."""
+    return budget_cents is not None and budget_cents > 0
+
+
 def budget_with_variations(budget_cents: int | None, approved_cents: int) -> int | None:
-    """The budget with the approved variations added. None: no budget yet."""
-    return None if budget_cents is None else budget_cents + approved_cents
+    """The budget with the approved variations added. None: no budget yet (empty, or A$0)."""
+    if budget_cents is None or budget_cents <= 0:
+        return None
+    return budget_cents + approved_cents
 
 
 def is_over_budget(budget_cents: int | None, approved_cents: int, spent_cents: int) -> bool:

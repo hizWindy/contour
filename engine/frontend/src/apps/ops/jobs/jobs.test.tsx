@@ -1,14 +1,15 @@
 /**
  * The Jobs page (PLAN-V35 T4-3), against the fake backend: the list and its marks, the filters in
  * the address, each state (loading, the two empties, an error, no access), a job's panel (a stage
- * move with Undo, a move to Done, an edit, a variation, the history), someone else's change (409),
- * a Viewer, delete and restore, an Admin's deleted jobs, Add a job and the old tool's file. Made-up
- * names only.
+ * move with Undo, a move to Done, an edit, a variation, the history), someone else's change (409:
+ * a stage move, a form, a variation and a delete all carry the job's version), a Viewer, delete
+ * and restore, an Admin's deleted jobs, Add a job and the old tool's file. Made-up names only.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/api/client'
 import { jobCsvForm } from '@/api/hooks/ops'
 import { queryKeys } from '@/api/query'
 import { renderWithProviders } from '@/test/render'
@@ -256,6 +257,18 @@ describe('filters in the address', () => {
     })
     // One request for the whole word, not one a key.
     expect(lists(server).filter((search) => search.has('q'))).toHaveLength(1)
+  })
+
+  it('makes the Project manager and Order filters 44px tall on a touch screen', async () => {
+    opsServer()
+    renderJobs()
+    await jobsList()
+    // 32px with a mouse; 44px where a finger taps, not the small pick list's own 40px.
+    for (const name of ['Project manager', 'Order']) {
+      const filter = screen.getByRole('combobox', { name })
+      expect(filter).toHaveClass('touch:data-[size=sm]:h-11')
+      expect(filter).not.toHaveClass('touch:data-[size=sm]:h-10')
+    }
   })
 
   it('names a filter that has no control, with a way out', async () => {
@@ -595,7 +608,7 @@ describe("a job's panel", () => {
       within(dialog).getByRole('button', { name: 'Approved: Extra meeting room on level 4' }),
     )
     expect(await screen.findByText('Variation approved.')).toBeInTheDocument()
-    expect(sentTo(server, 'POST', decide)[0]?.body).toEqual({ status: 'approved' })
+    expect(sentTo(server, 'POST', decide)[0]?.body).toEqual({ version: 3, status: 'approved' })
     expect(queryClient.getQueryState(queryKeys.today.items())?.isInvalidated).toBe(true)
     // The approved amount joins the budget.
     const money = within(dialog).getByRole('region', { name: 'Money' })
@@ -606,9 +619,81 @@ describe("a job's panel", () => {
         name: 'Back to waiting: Extra meeting room on level 4',
       }),
     )
+    // The decision raised the job's version, and the next change carries the new one.
     await waitFor(() => {
-      expect(sentTo(server, 'POST', decide)[1]?.body).toEqual({ status: 'waiting' })
+      expect(sentTo(server, 'POST', decide)[1]?.body).toEqual({ version: 4, status: 'waiting' })
     })
+    await waitFor(() => {
+      expect(jobOn(server, NORTHWIND_ID).version).toBe(5)
+    })
+  })
+
+  it('saves no decision made from an old copy, says so, and shows the newest', async () => {
+    const server = opsServer()
+    const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    const decide = `${JOBS_API}/${NORTHWIND_ID}/variations/${VARIATION_ID}/decide`
+    // Someone else saves a change to the job while this panel is open.
+    server.jobs = server.jobs.map((job) =>
+      job.id === NORTHWIND_ID ? { ...job, spent_cents: 105_000_000, version: 4 } : job,
+    )
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Approved: Extra meeting room on level 4' }),
+    )
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Someone else changed this job')
+    expect(alert).toHaveTextContent(
+      'Your change was not saved. The job now shows their change. Check it, then make yours again.',
+    )
+    // The old version went once, was refused, and nothing was decided.
+    expect(sentTo(server, 'POST', decide).map((one) => one.body)).toEqual([
+      { version: 3, status: 'approved' },
+    ])
+    expect(screen.queryByText('Variation approved.')).toBeNull()
+    expect(jobOn(server, NORTHWIND_ID).variations[0]?.status).toBe('waiting')
+    // The panel shows their change, and the same click now carries the new version.
+    expect(await within(dialog).findByText('A$1,050,000')).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Approved: Extra meeting room on level 4' }),
+    )
+    expect(await screen.findByText('Variation approved.')).toBeInTheDocument()
+    expect(sentTo(server, 'POST', decide)[1]?.body).toEqual({ version: 4, status: 'approved' })
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  it('changes a variation: only what changed, with the job’s version', async () => {
+    const server = opsServer()
+    const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    const one = `${JOBS_API}/${NORTHWIND_ID}/variations/${VARIATION_ID}`
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit: Extra meeting room on level 4' }),
+    )
+    let form = within(dialog).getByRole('form', { name: 'Edit the variation' })
+    // Nothing changed: nothing is sent, and the form closes.
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('form', { name: 'Edit the variation' })).toBeNull()
+    })
+    expect(sentTo(server, 'PATCH', one)).toHaveLength(0)
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit: Extra meeting room on level 4' }),
+    )
+    form = within(dialog).getByRole('form', { name: 'Edit the variation' })
+    const amount = within(form).getByLabelText('Amount')
+    await user.clear(amount)
+    await user.type(amount, '15,000')
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'PATCH', one).map((sent) => sent.body)).toEqual([
+        { amount_cents: 1_500_000, version: 3 },
+      ])
+    })
+    expect(await within(dialog).findByText('A$15,000')).toBeInTheDocument()
+    // The version is the job's: it never lands on the variation.
+    expect(jobOn(server, NORTHWIND_ID).version).toBe(4)
+    expect(jobOn(server, NORTHWIND_ID).variations[0]).not.toHaveProperty('version')
   })
 
   it('adds a variation, a credit with a minus, sent today unless changed', async () => {
@@ -629,10 +714,102 @@ describe("a job's panel", () => {
     await waitFor(() => {
       expect(
         sentTo(server, 'POST', `${JOBS_API}/${NORTHWIND_ID}/variations`).map((one) => one.body),
-      ).toEqual([{ description: 'Carpet not needed', amount_cents: -500_000, sent_on: TODAY }])
+      ).toEqual([
+        { version: 3, description: 'Carpet not needed', amount_cents: -500_000, sent_on: TODAY },
+      ])
     })
     expect(await within(dialog).findByText('-A$5,000')).toBeInTheDocument()
     expect(within(dialog).getByText('credit')).toBeInTheDocument()
+  })
+
+  it('keeps the focus in Variations after a decision, a save and Cancel', async () => {
+    opsServer()
+    const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    const rowOf = (words: string): HTMLElement => {
+      const row = within(dialog).getByText(words).closest('li')
+      expect(row).not.toBeNull()
+      return row as HTMLElement
+    }
+    // A decision takes the button that was pressed away: its row has the focus, not the page.
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Approved: Extra meeting room on level 4' }),
+    )
+    await within(dialog).findByRole('button', {
+      name: 'Back to waiting: Extra meeting room on level 4',
+    })
+    expect(rowOf('Extra meeting room on level 4')).toHaveFocus()
+
+    // A saved edit closes its form: the row again.
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit: Extra meeting room on level 4' }),
+    )
+    const edit = within(dialog).getByRole('form', { name: 'Edit the variation' })
+    const amount = within(edit).getByLabelText('Amount')
+    await user.clear(amount)
+    await user.type(amount, '15,000')
+    await user.click(within(edit).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('form', { name: 'Edit the variation' })).toBeNull()
+    })
+    expect(within(rowOf('Extra meeting room on level 4')).getByText('A$15,000')).toBeVisible()
+    expect(rowOf('Extra meeting room on level 4')).toHaveFocus()
+    // Cancel on an edit: the row. Cancel on a new one: "Add a variation", as no row is its own.
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit: Extra meeting room on level 4' }),
+    )
+    await user.click(
+      within(within(dialog).getByRole('form', { name: 'Edit the variation' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+    expect(rowOf('Extra meeting room on level 4')).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Add a variation' }))
+    await user.click(
+      within(within(dialog).getByRole('form', { name: 'Add a variation' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+    expect(within(dialog).getByRole('button', { name: 'Add a variation' })).toHaveFocus()
+
+    // A new variation: its own new row.
+    await user.click(within(dialog).getByRole('button', { name: 'Add a variation' }))
+    const add = within(dialog).getByRole('form', { name: 'Add a variation' })
+    await user.type(within(add).getByLabelText('What changes'), 'Carpet not needed')
+    await user.type(within(add).getByLabelText('Amount'), '-5,000')
+    await user.click(within(add).getByRole('button', { name: 'Add the variation' }))
+    expect(await within(dialog).findByText('-A$5,000')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(rowOf('Carpet not needed')).toHaveFocus()
+    })
+    // A row takes the focus only this way: Tab never stops on it.
+    expect(rowOf('Carpet not needed')).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('adds no variation from an old copy: the form closes, and the panel says why', async () => {
+    const server = opsServer()
+    const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    await user.click(within(dialog).getByRole('button', { name: 'Add a variation' }))
+    const form = within(dialog).getByRole('form', { name: 'Add a variation' })
+    await user.type(within(form).getByLabelText('What changes'), 'Carpet not needed')
+    await user.type(within(form).getByLabelText('Amount'), '-5,000')
+    server.jobs = server.jobs.map((job) =>
+      job.id === NORTHWIND_ID ? { ...job, spent_cents: 105_000_000, version: 4 } : job,
+    )
+    await user.click(within(form).getByRole('button', { name: 'Add the variation' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Someone else changed this job',
+    )
+    expect(within(dialog).queryByRole('form', { name: 'Add a variation' })).toBeNull()
+    expect(sentTo(server, 'POST', `${JOBS_API}/${NORTHWIND_ID}/variations`)).toHaveLength(1)
+    // Nothing was added, so no row is its own: the focus is on "Add a variation".
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Add a variation' })).toHaveFocus()
+    })
+    expect(jobOn(server, NORTHWIND_ID).variations).toHaveLength(NORTHWIND.variations.length)
+    expect(within(dialog).queryByText('-A$5,000')).toBeNull()
+    expect(await within(dialog).findByText('A$1,050,000')).toBeInTheDocument()
   })
 
   it('says a job is gone when its link is old', async () => {
@@ -686,7 +863,10 @@ describe('delete and restore', () => {
     const dialog = await panel()
     await user.click(within(dialog).getByRole('button', { name: 'Delete the job' }))
     expect(await screen.findByText('Job deleted.')).toBeInTheDocument()
-    expect(sentTo(server, 'DELETE', `${JOBS_API}/${NORTHWIND_ID}`)).toHaveLength(1)
+    // The delete carries the job's version, in the address.
+    expect(
+      sentTo(server, 'DELETE', `${JOBS_API}/${NORTHWIND_ID}`).map((one) => one.search.toString()),
+    ).toEqual(['version=3'])
     await waitFor(() => {
       expect(router.state.location.search).toBe('')
     })
@@ -695,10 +875,57 @@ describe('delete and restore', () => {
     })
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(await screen.findByText('Job restored.')).toBeInTheDocument()
-    expect(sentTo(server, 'POST', `${JOBS_API}/${NORTHWIND_ID}/restore`)).toHaveLength(1)
+    // A restore sends no version: nothing else can change a deleted job.
+    const restores = sentTo(server, 'POST', `${JOBS_API}/${NORTHWIND_ID}/restore`)
+    expect(restores.map((one) => [one.body, one.search.toString()])).toEqual([[null, '']])
     await waitFor(async () => {
       expect(names(await jobsList())).toContain('Northwind')
     })
+  })
+
+  it('deletes no job someone else changed first: it says so, and the job stays', async () => {
+    const server = opsServer({ signIn: 'admin' })
+    const { user, router } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    server.jobs = server.jobs.map((job) =>
+      job.id === NORTHWIND_ID
+        ? { ...job, stage: 'handover', stage_label: 'Handover', version: 4 }
+        : job,
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Delete the job' }))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Someone else changed this job')
+    expect(alert).toHaveTextContent(
+      'Your change was not saved. The job now shows their change. Check it, then make yours again.',
+    )
+    expect(screen.queryByText('Job deleted.')).toBeNull()
+    expect(jobOn(server, NORTHWIND_ID).deleted_at).toBeNull()
+    // The panel stays open on the job, now with their change.
+    expect(router.state.location.search).toBe(`?job=${NORTHWIND_ID}`)
+    expect(await within(dialog).findByRole('button', { name: 'Move to Done' })).toBeInTheDocument()
+    // Having seen it, a second Delete carries the new version and goes through.
+    await user.click(within(dialog).getByRole('button', { name: 'Delete the job' }))
+    expect(await screen.findByText('Job deleted.')).toBeInTheDocument()
+    expect(
+      sentTo(server, 'DELETE', `${JOBS_API}/${NORTHWIND_ID}`).map((one) => one.search.toString()),
+    ).toEqual(['version=3', 'version=4'])
+    expect(jobOn(server, NORTHWIND_ID).deleted_at).not.toBeNull()
+  })
+
+  it('says the same after the "Delete this job?" question, for someone who is not an Admin', async () => {
+    const server = opsServer({ signIn: 'staff' })
+    const { user } = renderJobs(`/ops/jobs?job=${NORTHWIND_ID}`)
+    const dialog = await panel()
+    await user.click(within(dialog).getByRole('button', { name: 'Delete the job' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete this job?' })
+    server.jobs = server.jobs.map((job) =>
+      job.id === NORTHWIND_ID ? { ...job, spent_cents: 105_000_000, version: 4 } : job,
+    )
+    await user.click(within(ask).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else changed this job')
+    expect(screen.queryByText('Job deleted.')).toBeNull()
+    expect(jobOn(server, NORTHWIND_ID).deleted_at).toBeNull()
+    expect(screen.queryByRole('alertdialog', { name: 'Delete this job?' })).toBeNull()
   })
 
   it('asks anyone else first, as only an Admin can bring a job back', async () => {
@@ -711,7 +938,9 @@ describe('delete and restore', () => {
     expect(sentTo(server, 'DELETE', `${JOBS_API}/${NORTHWIND_ID}`)).toHaveLength(0)
     await user.click(within(ask).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Job deleted.')).toBeInTheDocument()
-    expect(sentTo(server, 'DELETE', `${JOBS_API}/${NORTHWIND_ID}`)).toHaveLength(1)
+    expect(
+      sentTo(server, 'DELETE', `${JOBS_API}/${NORTHWIND_ID}`).map((one) => one.search.toString()),
+    ).toEqual(['version=3'])
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 
@@ -756,6 +985,25 @@ describe('delete and restore', () => {
 })
 
 describe('Add a job', () => {
+  it('has a test server that follows the backend on a Done job and a budget of A$0', async () => {
+    opsServer()
+    const { data } = await api.POST('/ops/jobs', {
+      body: {
+        client_name: 'Sample Dental',
+        site_address: '',
+        stage: 'done',
+        budget_cents: 0,
+        spent_cents: 500,
+        percent_done: 40,
+        note: '',
+      },
+    })
+    // Added as Done: all the work done and handed over today, as a move to Done makes a job.
+    expect(data).toMatchObject({ stage: 'done', percent_done: 100, handed_over_on: TODAY })
+    // A$0 is no budget, as an empty one: never over, whatever is spent.
+    expect(data).toMatchObject({ over_budget: false, budget_with_variations_cents: null })
+  })
+
   it('ties the job to the HubSpot company picked, then opens its panel', async () => {
     const server = opsServer()
     const { user, router } = renderJobs('/ops/jobs?add=1')

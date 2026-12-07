@@ -132,11 +132,6 @@ export interface Kpi {
    * 2 quiet deals" on Deals gone quiet (PLAN-V31 choice 30).
    */
   risk?: string | null
-  /**
-   * Words after the number, small and grey: "of 6", "in 4 variations", "done, 4 due" (PLAN-V35
-   * T4-4, the Ops report). With them, the card doesn't add its own "of <target>".
-   */
-  detail?: string | null
   /** The list behind the number: the card's name is then a link (PLAN-V35 T4-4). */
   href?: string | null
 }

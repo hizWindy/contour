@@ -197,7 +197,7 @@ async def test_the_filters_list_what_they_say(world: World, boss: User) -> None:
     jobs = await seed_for_filters(world)
     jo = jobs["Northwind"].manager_id
     async with as_person(world, "jones") as browser:
-        await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}")
+        await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}?version=1")
         # Open jobs first, the soonest handover first; jobs with no date last; Done at the end.
         assert await names(browser) == [
             "Sample Freight",
@@ -278,11 +278,15 @@ WRITES = [
     ("post", "/jobs/from-deal/901", None),
     ("patch", "/jobs/{job}", {"version": 1, "note": "A note"}),
     ("post", "/jobs/{job}/stage", {"version": 1, "stage": "ordering"}),
-    ("delete", "/jobs/{job}", None),
+    ("delete", "/jobs/{job}?version=1", None),
     ("post", "/jobs/{job}/restore", None),
-    ("post", "/jobs/{job}/variations", {"description": "A wall", "amount_cents": 100}),
-    ("patch", "/jobs/{job}/variations/{variation}", {"amount_cents": 200}),
-    ("post", "/jobs/{job}/variations/{variation}/decide", {"status": "approved"}),
+    (
+        "post",
+        "/jobs/{job}/variations",
+        {"version": 1, "description": "A wall", "amount_cents": 100},
+    ),
+    ("patch", "/jobs/{job}/variations/{variation}", {"version": 1, "amount_cents": 200}),
+    ("post", "/jobs/{job}/variations/{variation}/decide", {"version": 1, "status": "approved"}),
 ]
 READS = ["/stages", "/managers", "/clients?q=north", "/jobs", "/jobs/this-week", "/jobs/{job}"]
 CSV = {"file": ("jobs.csv", b"Client\nSample Freight\n", "text/csv")}
@@ -386,12 +390,27 @@ async def test_a_job_is_added_by_hand_with_a_typed_or_a_picked_client(
             "301",
         )
 
-        # A job added as Done takes its handover date, and never a day after today.
+        # A job added as Done is what a move to Done makes it: all the work done, and handed
+        # over on its handover date, never a day after today.
         done = await browser.post(
             f"{API}/jobs",
             json={"client_name": "Sample Legal", "stage": "done", "agreed_handover": "2026-12-01"},
         )
-        assert done.json()["handed_over_on"] == "2026-11-04"
+        assert (done.json()["handed_over_on"], done.json()["percent_done"]) == ("2026-11-04", 100)
+        earlier = await browser.post(
+            f"{API}/jobs",
+            json={"client_name": "Sample Vets", "stage": "done", "agreed_handover": "2026-10-30"},
+        )
+        assert earlier.json()["handed_over_on"] == "2026-10-30"
+        # With no date at all it is today (Melbourne), so "Handovers this month" counts it.
+        bare = await browser.post(
+            f"{API}/jobs", json={"client_name": "Sample Dental", "stage": "done"}
+        )
+        assert bare.status_code == 201, bare.text
+        assert (bare.json()["handed_over_on"], bare.json()["percent_done"]) == ("2026-11-04", 100)
+        assert bare.json()["handover_day"] == "2026-11-04"
+        handed = await names(browser, "?handover_from=2026-11-01&handover_to=2026-11-30")
+        assert sorted(handed) == ["Sample Dental", "Sample Legal"]
 
         cases: list[tuple[dict[str, Any], str]] = [
             ({}, "body"),
@@ -411,7 +430,7 @@ async def test_a_job_is_added_by_hand_with_a_typed_or_a_picked_client(
             answer = await browser.post(f"{API}/jobs", json=sent)
             assert answer.status_code == 422, (sent, answer.text)
             assert field in [error["field"] for error in answer.json()["errors"]], sent
-    assert len(await all_rows(world, Job)) == 3
+    assert len(await all_rows(world, Job)) == 5
 
 
 async def test_a_viewer_or_someone_without_the_tick_cant_be_the_project_manager(
@@ -644,6 +663,7 @@ async def test_variations_are_added_edited_and_decided(world: World, boss: User)
         added = await browser.post(
             f"{url}/variations",
             json={
+                "version": 1,
                 "description": " A new wall ",
                 "amount_cents": 2_000_000,
                 "sent_on": "2026-10-21",
@@ -653,7 +673,7 @@ async def test_variations_are_added_edited_and_decided(world: World, boss: User)
         body = added.json()
         assert (body["variations_waiting"], body["variations_waiting_cents"]) == (1, 2_000_000)
         assert (body["oldest_variation_sent_on"], body["over_budget"]) == ("2026-10-21", True)
-        assert body["version"] == 1  # a variation isn't a change to the job's own fields
+        assert body["version"] == 2  # a variation is part of its job: the job's version goes up
         wall = body["variations"][0]
         assert (wall["description"], wall["status"], wall["status_label"]) == (
             "A new wall",
@@ -663,23 +683,25 @@ async def test_variations_are_added_edited_and_decided(world: World, boss: User)
         assert (wall["days_waiting"], wall["decided_on"]) == (14, None)
 
         credit = await browser.post(
-            f"{url}/variations", json={"description": "Fewer desks", "amount_cents": -500_000}
+            f"{url}/variations",
+            json={"version": 2, "description": "Fewer desks", "amount_cents": -500_000},
         )
         assert credit.json()["variations"][0]["sent_on"] == "2026-11-04"  # today, in Melbourne
         desks = credit.json()["variations"][0]["id"]
 
         edited = await browser.patch(
-            f"{url}/variations/{wall['id']}", json={"amount_cents": 1_000_000}
+            f"{url}/variations/{wall['id']}", json={"version": 3, "amount_cents": 1_000_000}
         )
-        assert edited.json()["variations_waiting_cents"] == 500_000
+        assert (edited.json()["variations_waiting_cents"], edited.json()["version"]) == (500_000, 4)
 
         # Approved: it lifts the budget the job is held against, and the job is back in budget.
         approved = await browser.post(
             f"{url}/variations/{wall['id']}/decide",
-            json={"status": "approved", "decided_on": "2026-11-02"},
+            json={"version": 4, "status": "approved", "decided_on": "2026-11-02"},
         )
         body = approved.json()
         assert approved.status_code == 200, approved.text
+        assert body["version"] == 5
         assert (body["approved_variations_cents"], body["budget_with_variations_cents"]) == (
             1_000_000,
             101_000_000,
@@ -693,16 +715,17 @@ async def test_variations_are_added_edited_and_decided(world: World, boss: User)
         )
 
         declined = await browser.post(
-            f"{url}/variations/{desks}/decide", json={"status": "declined"}
+            f"{url}/variations/{desks}/decide", json={"version": 5, "status": "declined"}
         )
         assert declined.json()["variations_waiting"] == 0
         assert declined.json()["approved_variations_cents"] == 1_000_000
 
         # A decision can be taken back.
         back = await browser.post(
-            f"{url}/variations/{wall['id']}/decide", json={"status": "waiting"}
+            f"{url}/variations/{wall['id']}/decide", json={"version": 6, "status": "waiting"}
         )
         assert (back.json()["variations_waiting"], back.json()["over_budget"]) == (1, True)
+        assert back.json()["version"] == 7
 
         refusals: list[tuple[str, str, dict[str, Any], str]] = [
             ("post", f"{url}/variations", {"description": "", "amount_cents": 1}, "description"),
@@ -735,19 +758,113 @@ async def test_variations_are_added_edited_and_decided(world: World, boss: User)
             ("post", f"{url}/variations/{wall['id']}/decide", {"status": "maybe"}, "status"),
         ]
         for method, path, sent, field in refusals:
-            answer = await browser.request(method, path, json=sent)
+            answer = await browser.request(method, path, json={"version": 7, **sent})
             assert answer.status_code == 422, (sent, answer.text)
             assert f"body.{field}" in [error["field"] for error in answer.json()["errors"]], sent
+        # Nothing refused changed the job.
+        assert (await browser.get(url)).json()["version"] == 7
 
         # A variation opens only under its own job.
         wrong = await browser.patch(
-            f"{API}/jobs/{other.id}/variations/{wall['id']}", json={"amount_cents": 1}
+            f"{API}/jobs/{other.id}/variations/{wall['id']}",
+            json={"version": 1, "amount_cents": 1},
         )
         assert (wrong.status_code, wrong.json()["code"]) == (404, "variation_not_found")
         gone = await browser.post(
-            f"{API}/jobs/{uuid.uuid4()}/variations", json={"description": "X", "amount_cents": 1}
+            f"{API}/jobs/{uuid.uuid4()}/variations",
+            json={"version": 1, "description": "X", "amount_cents": 1},
         )
         assert (gone.status_code, gone.json()["code"]) == (404, "job_not_found")
+
+
+async def test_a_variation_change_or_a_delete_from_an_old_copy_is_refused(
+    world: World, boss: User
+) -> None:
+    """Jo has the job open (version 1). Pat saves a note first. Nothing Jo then sends from the
+    old copy is saved: not a new variation, not a change or a decision on one, not a delete."""
+    await person(world, "jones", ["ops.jobs"])
+    await person(world, "patty", ["ops.jobs"])
+    await person(world, "adams", [], role="admin")
+    northwind = job("Northwind", stage="on_site", budget_cents=100_000_000)
+    await add(world, northwind)
+    waiting = variation(northwind.id, 2_000_000, date(2026, 10, 21))
+    await add(world, waiting)
+    url = f"{API}/jobs/{northwind.id}"
+    one = f"{url}/variations/{waiting.id}"
+    async with as_person(world, "patty") as other:
+        saved = await other.patch(url, json={"version": 1, "note": "Second floor first"})
+        assert saved.json()["version"] == 2
+    async with as_person(world, "jones") as browser:
+        stale = [
+            await browser.post(
+                f"{url}/variations", json={"version": 1, "description": "X", "amount_cents": 1}
+            ),
+            await browser.patch(one, json={"version": 1, "amount_cents": 1}),
+            await browser.post(f"{one}/decide", json={"version": 1, "status": "approved"}),
+            await browser.delete(f"{url}?version=1"),
+        ]
+        for answer in stale:
+            assert answer.status_code == 409, answer.text
+            assert answer.headers["content-type"].startswith("application/problem+json")
+            assert (answer.json()["code"], answer.json()["title"], answer.json()["detail"]) == (
+                "job_changed",
+                "This job changed while you had it open",
+                "Someone else saved a change to it. Open the job again to see it, then make "
+                "your change.",
+            )
+        kept = (await browser.get(url)).json()
+        assert (kept["version"], kept["deleted_at"], kept["note"]) == (
+            2,
+            None,
+            "Second floor first",
+        )
+        assert [(item["amount_cents"], item["status"]) for item in kept["variations"]] == [
+            (2_000_000, "waiting")
+        ]
+
+        # No version at all is refused too, with the field named.
+        for method, path, sent, field in (
+            ("post", f"{url}/variations", {"description": "X", "amount_cents": 1}, "body.version"),
+            ("patch", one, {"amount_cents": 1}, "body.version"),
+            ("post", f"{one}/decide", {"status": "approved"}, "body.version"),
+            ("delete", url, None, "query.version"),
+            ("delete", f"{url}?version=0", None, "query.version"),
+        ):
+            answer = await browser.request(method, path, json=sent)
+            assert answer.status_code == 422, (method, path, answer.text)
+            assert [error["field"] for error in answer.json()["errors"]] == [field], (method, path)
+
+        # With the version as it stands, each change is saved and raises it by one.
+        approved = await browser.post(f"{one}/decide", json={"version": 2, "status": "approved"})
+        assert (approved.status_code, approved.json()["version"]) == (200, 3)
+        # The same decision or the same values again change nothing: no new version.
+        same = await browser.post(
+            f"{one}/decide", json={"version": 3, "status": "approved", "decided_on": "2026-11-04"}
+        )
+        assert (same.status_code, same.json()["version"]) == (200, 3)
+        same = await browser.patch(one, json={"version": 3, "amount_cents": 2_000_000})
+        assert (same.status_code, same.json()["version"]) == (200, 3)
+        # Pat still holds version 2, from before the decision: refused.
+        async with as_person(world, "patty") as other:
+            late = await other.patch(one, json={"version": 2, "amount_cents": 5})
+            assert (late.status_code, late.json()["code"]) == (409, "job_changed")
+            assert (await other.delete(f"{url}?version=2")).status_code == 409
+        deleted = await browser.delete(f"{url}?version=3")
+        assert (deleted.status_code, deleted.json()["version"]) == (200, 4)
+        assert deleted.json()["deleted_at"] is not None
+
+    # Bringing it back takes no version: nothing else can change a deleted job. A second
+    # "bring back" gives the job as it is, and never undoes what was saved since.
+    world.clock.advance(minutes=5)
+    async with as_person(world, "adams") as admin:
+        restored = await admin.post(f"{url}/restore")
+        assert (restored.status_code, restored.json()["version"]) == (200, 5)
+        edited = await admin.patch(url, json={"version": 5, "note": "Back on"})
+        assert edited.json()["version"] == 6
+        again = await admin.post(f"{url}/restore")
+        assert (again.status_code, again.json()["version"]) == (200, 6)
+        assert (again.json()["note"], again.json()["deleted_at"]) == ("Back on", None)
+        assert [line["line"] for line in again.json()["history"]] == ["Brought back", "Deleted"]
 
 
 # --- Deleting -------------------------------------------------------------------------------------
@@ -762,7 +879,7 @@ async def test_a_deleted_job_is_kept_and_only_an_admin_sees_it_or_brings_it_back
     await add(world, northwind)
     url = f"{API}/jobs/{northwind.id}"
     async with as_person(world, "jones") as browser:
-        deleted = await browser.delete(url)
+        deleted = await browser.delete(f"{url}?version=1")
         assert deleted.status_code == 200, deleted.text
         assert deleted.json()["deleted_at"] == "2026-11-04T09:00:00Z"
         assert await names(browser) == []
@@ -770,8 +887,10 @@ async def test_a_deleted_job_is_kept_and_only_an_admin_sees_it_or_brings_it_back
             await browser.get(url),
             await browser.patch(url, json={"version": 2, "note": "X"}),
             await browser.post(f"{url}/stage", json={"version": 2, "stage": "done"}),
-            await browser.delete(url),
-            await browser.post(f"{url}/variations", json={"description": "X", "amount_cents": 1}),
+            await browser.delete(f"{url}?version=2"),
+            await browser.post(
+                f"{url}/variations", json={"version": 2, "description": "X", "amount_cents": 1}
+            ),
         ):
             assert (answer.status_code, answer.json()["code"]) == (404, "job_not_found")
         hidden = await browser.get(f"{API}/jobs?include_deleted=true")
@@ -806,7 +925,7 @@ async def test_this_week_lists_handovers_late_jobs_and_the_oldest_variations(
         variation(jobs["Sample Vets"].id, 100, date(2026, 9, 1)),
     )
     async with as_person(world, "jones") as browser:
-        await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}")
+        await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}?version=1")
         answer = await browser.get(f"{API}/jobs/this-week")
         assert answer.status_code == 200, answer.text
         body = answer.json()

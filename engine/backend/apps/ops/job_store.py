@@ -8,14 +8,15 @@ a filter and a row's own flags never disagree. A test keeps the two the same.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Final, Literal
 
 from sqlalchemy import ColumnElement, Select, and_, case, func, not_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.ops import variation_store
-from apps.ops.rules import DONE, STAGES
+from apps.ops.rules import CSV_SOURCE, DONE, STAGES
 from apps.ops.tables import Job
 from core.auth.models import User
 
@@ -111,7 +112,10 @@ def _records(today: date, filters: JobFilters) -> tuple[Select[Any], Any]:
         query = query.where(late if filters.late else not_(late))
     if filters.over_budget is not None:
         # `rules.is_over_budget`, in SQL: spent is more than the budget with approved variations.
-        over = and_(Job.budget_cents.is_not(None), Job.spent_cents > Job.budget_cents + approved)
+        # No budget (empty, or A$0: `rules.has_budget`) is never over.
+        over = and_(
+            func.coalesce(Job.budget_cents, 0) > 0, Job.spent_cents > Job.budget_cents + approved
+        )
         query = query.where(over if filters.over_budget else not_(over))
     if filters.variations_waiting is not None:
         query = query.where(waiting > 0 if filters.variations_waiting else waiting == 0)
@@ -178,6 +182,21 @@ async def find(
     return [_record(row) for row in rows.all()], int(total or 0)
 
 
+async def missed_handovers(
+    session: AsyncSession, manager_id: uuid.UUID, today: date, *, limit: int
+) -> list[JobRecord]:
+    """This project manager's open jobs whose handover day has passed, the most recently missed
+    first. However long ago: a job leaves this list when it is Done, or gets a later day."""
+    query, _ = _records(
+        today,
+        JobFilters(open=True, manager_id=manager_id, handover_to=today - timedelta(days=1)),
+    )
+    rows = await session.execute(
+        query.order_by(handover_day_sql().desc(), func.lower(Job.client_name), Job.id).limit(limit)
+    )
+    return [_record(row) for row in rows.all()]
+
+
 async def get(
     session: AsyncSession, job_id: uuid.UUID, today: date, *, include_deleted: bool = False
 ) -> JobRecord | None:
@@ -213,6 +232,35 @@ def tidy_key(client_name: str, site_address: str) -> tuple[str, str]:
     """How a client and site compare: lower case, with no spaces around. The database's own index
     for the old tool's file compares the same way (`uq_jobs_csv_client_site`)."""
     return client_name.strip().lower(), site_address.strip().lower()
+
+
+CSV_PAIR_INDEX: Final = "uq_jobs_csv_client_site"  # the index's name in `tables.py`
+
+
+async def csv_twin(
+    session: AsyncSession, job_id: uuid.UUID, client_name: str, site_address: str
+) -> bool:
+    """Whether another job from the old tool's file, deleted or not, has this client and site.
+    The database compares them here, the way its index does (`uq_jobs_csv_client_site`)."""
+    with session.no_autoflush:  # the job itself may hold the new words, not saved yet
+        found = await session.scalar(
+            select(Job.id)
+            .where(
+                Job.source == CSV_SOURCE,
+                Job.id != job_id,
+                func.lower(Job.client_name) == func.lower(client_name),
+                func.lower(func.btrim(Job.site_address)) == func.lower(func.btrim(site_address)),
+            )
+            .limit(1)
+        )
+    return found is not None
+
+
+def is_csv_pair_clash(error: IntegrityError) -> bool:
+    """Whether the database refused a write because two jobs from the old tool's file would
+    have the same client and site. Any other refusal is a bug, not a clash."""
+    diag = getattr(error.orig, "diag", None)
+    return str(getattr(diag, "constraint_name", "") or "") == CSV_PAIR_INDEX
 
 
 async def client_sites(session: AsyncSession) -> set[tuple[str, str]]:

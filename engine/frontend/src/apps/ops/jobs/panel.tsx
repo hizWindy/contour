@@ -11,7 +11,8 @@
  *
  * Rules:
  * - **Someone else changed the job first** (409 `job_changed`): the change is not saved, the panel
- *   reads the job again and says so in plain words, until the person says "Got it" or saves.
+ *   reads the job again and says so in plain words, until the person says "Got it" or saves. A
+ *   delete goes the same way: the job is not deleted, and the person sees what changed first.
  * - **A Viewer, or anyone looking at a deleted job, reads only:** no Edit, no stage move, no
  *   decide buttons, and one quiet line that says why.
  * - **Delete:** an Admin deletes at once, with Undo (they can restore). Anyone else is asked
@@ -153,23 +154,29 @@ function Body({ job, stages, managers, today, canWrite, admin, onClose }: BodyPr
 
   const deleteNow = (): void => {
     if (remove.isPending) return
-    remove.mutateAsync(job.id).then(() => {
-      onClose()
-      // Only an Admin can bring a job back, so only an Admin gets Undo.
-      toast(
-        JOB_DELETED,
-        admin
-          ? {
-              action: {
-                label: UNDO,
-                onClick: () => {
-                  bringBack(JOB_RESTORED)
+    remove.mutateAsync({ id: job.id, version: job.version }).then(
+      () => {
+        onClose()
+        // Only an Admin can bring a job back, so only an Admin gets Undo.
+        toast(
+          JOB_DELETED,
+          admin
+            ? {
+                action: {
+                  label: UNDO,
+                  onClick: () => {
+                    bringBack(JOB_RESTORED)
+                  },
                 },
-              },
-            }
-          : undefined,
-      )
-    }, toastProblem)
+              }
+            : undefined,
+        )
+      },
+      (error: unknown) => {
+        // Someone else changed it first: not deleted, read again, and said so. Else a toast.
+        void onProblem(error)
+      },
+    )
   }
 
   return (
