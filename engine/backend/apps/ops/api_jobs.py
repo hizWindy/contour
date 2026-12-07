@@ -21,20 +21,20 @@ from apps.ops import csv_load, from_deals, jobs
 from apps.ops.job_store import JobFilters, Sort
 from apps.ops.rules import STAGE_LABELS, STAGES, Stage, is_open
 from apps.ops.schemas import (
-    ClientsOut,
-    CsvLoadOut,
-    CsvPreviewOut,
-    DecisionIn,
     FromDealOut,
+    JobClientsOut,
+    JobCsvLoadOut,
+    JobCsvPreviewOut,
     JobEdit,
     JobIn,
     JobOut,
+    JobPeopleOut,
     JobsOut,
-    PeopleOut,
-    StageIn,
-    StageOut,
-    StagesOut,
+    JobStageIn,
+    JobStageOut,
+    JobStagesOut,
     ThisWeekOut,
+    VariationDecisionIn,
     VariationEdit,
     VariationIn,
 )
@@ -82,7 +82,7 @@ def admins_only() -> Problem:
 
 @router.get(
     "/stages",
-    response_model=StagesOut,
+    response_model=JobStagesOut,
     summary="The stages a job moves through",
     description=(
         "Design and approvals, Ordering, On site, Handover and Done, in that order, each with "
@@ -91,17 +91,18 @@ def admins_only() -> Problem:
     ),
     dependencies=[READ],
 )
-async def list_stages() -> StagesOut:
-    return StagesOut(
+async def list_stages() -> JobStagesOut:
+    return JobStagesOut(
         stages=[
-            StageOut(key=stage, label=STAGE_LABELS[stage], open=is_open(stage)) for stage in STAGES
+            JobStageOut(key=stage, label=STAGE_LABELS[stage], open=is_open(stage))
+            for stage in STAGES
         ]
     )
 
 
 @router.get(
     "/managers",
-    response_model=PeopleOut,
+    response_model=JobPeopleOut,
     summary="Who can be a job's project manager",
     description=(
         "Every active account with the Ops tick that isn't a Viewer (Admins have every tick), by "
@@ -109,13 +110,13 @@ async def list_stages() -> StagesOut:
     ),
     dependencies=[READ],
 )
-async def list_managers(session: SessionDep) -> PeopleOut:
+async def list_managers(session: SessionDep) -> JobPeopleOut:
     return await jobs.managers(session)
 
 
 @router.get(
     "/clients",
-    response_model=ClientsOut,
+    response_model=JobClientsOut,
     summary="Find a client in our HubSpot copy, to add a job by hand",
     description=(
         "The companies whose name holds the word: names that start with it first, then A to Z, "
@@ -127,7 +128,7 @@ async def list_managers(session: SessionDep) -> PeopleOut:
 async def find_clients(
     session: SessionDep,
     q: Annotated[str, Query(max_length=WORD_MAX, description="A word in the company's name")] = "",
-) -> ClientsOut:
+) -> JobClientsOut:
     return await jobs.clients(session, q)
 
 
@@ -296,7 +297,7 @@ CSV_ERRORS: Final = (
 
 @router.post(
     "/jobs/csv/preview",
-    response_model=CsvPreviewOut,
+    response_model=JobCsvPreviewOut,
     summary="Preview the old tool's jobs from a CSV file",
     description=(
         CSV_FORM
@@ -313,14 +314,14 @@ async def preview_csv(
     session: SessionDep,
     file: UploadFile,
     columns: Annotated[str | None, Form(max_length=4000)] = None,
-) -> CsvPreviewOut:
+) -> JobCsvPreviewOut:
     sheet = await _sheet(file)
     return csv_load.preview_of(await csv_load.read(session, sheet, _columns(columns)))
 
 
 @router.post(
     "/jobs/csv/load",
-    response_model=CsvLoadOut,
+    response_model=JobCsvLoadOut,
     summary="Load the old tool's jobs from a CSV file",
     description=(
         CSV_FORM
@@ -337,7 +338,7 @@ async def load_csv(
     now: NowDep,
     file: UploadFile,
     columns: Annotated[str | None, Form(max_length=4000)] = None,
-) -> CsvLoadOut:
+) -> JobCsvLoadOut:
     sheet = await _sheet(file)
     found = await csv_load.read(session, sheet, _columns(columns))
     return await csv_load.load(session, found, actor_of(auth), now)
@@ -418,7 +419,7 @@ async def edit_job(
     dependencies=[WRITE],
 )
 async def change_stage(
-    session: SessionDep, auth: SignedInDep, now: NowDep, job_id: JobId, body: StageIn
+    session: SessionDep, auth: SignedInDep, now: NowDep, job_id: JobId, body: JobStageIn
 ) -> JobOut:
     return await jobs.change_stage(session, job_id, body, actor_of(auth), now)
 
@@ -501,6 +502,10 @@ async def edit_variation(
     dependencies=[WRITE],
 )
 async def decide_variation(
-    session: SessionDep, now: NowDep, job_id: JobId, variation_id: VariationId, body: DecisionIn
+    session: SessionDep,
+    now: NowDep,
+    job_id: JobId,
+    variation_id: VariationId,
+    body: VariationDecisionIn,
 ) -> JobOut:
     return await jobs.decide_variation(session, job_id, variation_id, body, now)

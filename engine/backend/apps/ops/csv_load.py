@@ -45,11 +45,11 @@ from apps.ops.jobs import Actor, handed_over_for, managers
 from apps.ops.rules import FIRST_STAGE, STAGE_LABELS, Stage, stage_label, today_of
 from apps.ops.schemas import (
     CsvField,
-    CsvLoadOut,
-    CsvPreviewOut,
-    CsvProblem,
-    CsvRow,
-    PersonOut,
+    JobCsvLoadOut,
+    JobCsvPreviewOut,
+    JobCsvProblem,
+    JobCsvRow,
+    JobPersonOut,
 )
 from apps.ops.tables import CENTS_MAX, NAME_MAX, NOTE_MAX, SITE_MAX, Job
 from core.api.errors import Problem
@@ -360,12 +360,12 @@ def parse_row(number: int, cells: Mapping[CsvField, str]) -> Parsed:
 
 def parse_rows(
     sheet: Sheet, columns: Mapping[CsvField, str]
-) -> tuple[list[Parsed], list[CsvProblem]]:
+) -> tuple[list[Parsed], list[JobCsvProblem]]:
     """Every row as a job, and the rows that can't be read with their reasons."""
     places = {name: place for place, name in enumerate(sheet.header)}
     picked = {field: places[name] for field, name in columns.items() if name in places}
     parsed: list[Parsed] = []
-    problems: list[CsvProblem] = []
+    problems: list[JobCsvProblem] = []
     for number, cells in sheet.rows:
         values = {
             field: cells[place] if place < len(cells) else "" for field, place in picked.items()
@@ -373,7 +373,7 @@ def parse_rows(
         try:
             parsed.append(parse_row(number, values))
         except RowError as error:
-            problems.append(CsvProblem(row=number, reason=str(error)))
+            problems.append(JobCsvProblem(row=number, reason=str(error)))
     return parsed, problems
 
 
@@ -389,8 +389,8 @@ class Read:
     remembered: bool
     new: list[Parsed]  # rows that would load
     already: list[Parsed]  # rows whose job is there, or that repeat an earlier row
-    problems: list[CsvProblem]
-    people: dict[str, PersonOut]  # who can be a project manager, by lower-case name
+    problems: list[JobCsvProblem]
+    people: dict[str, JobPersonOut]  # who can be a project manager, by lower-case name
 
 
 def bad_file(words: str) -> Problem:
@@ -432,8 +432,8 @@ async def read(session: AsyncSession, sheet: Sheet, given: Mapping[str, str] | N
     return Read(sheet, columns, remembered, new, already, problems, people)
 
 
-def _row_out(row: Parsed, people: Mapping[str, PersonOut], *, already: bool) -> CsvRow:
-    return CsvRow(
+def _row_out(row: Parsed, people: Mapping[str, JobPersonOut], *, already: bool) -> JobCsvRow:
+    return JobCsvRow(
         row=row.row,
         client_name=row.client_name,
         site_address=row.site_address,
@@ -450,13 +450,13 @@ def _row_out(row: Parsed, people: Mapping[str, PersonOut], *, already: bool) -> 
     )
 
 
-def preview_of(found: Read) -> CsvPreviewOut:
+def preview_of(found: Read) -> JobCsvPreviewOut:
     """What the file would load. Nothing is saved."""
     rows = sorted(
         [(row, False) for row in found.new] + [(row, True) for row in found.already],
         key=lambda pair: pair[0].row,
     )
-    return CsvPreviewOut(
+    return JobCsvPreviewOut(
         header=list(found.sheet.header),
         columns=dict(found.columns),
         remembered=found.remembered,
@@ -472,7 +472,7 @@ def preview_of(found: Read) -> CsvPreviewOut:
     )
 
 
-async def load(session: AsyncSession, found: Read, actor: Actor, now: datetime) -> CsvLoadOut:
+async def load(session: AsyncSession, found: Read, actor: Actor, now: datetime) -> JobCsvLoadOut:
     """Loads the rows that can be read, keeps the choice of columns for this header, and says
     what was left out. 422 while no column is picked for the client."""
     if "client" not in found.columns:
@@ -519,7 +519,7 @@ async def load(session: AsyncSession, found: Read, actor: Actor, now: datetime) 
     kept = {str(field): column for field, column in found.columns.items()}
     await layout_store.save(session, found.sheet.header_hash, kept, by=actor.user_id, at=now)
     await session.commit()
-    return CsvLoadOut(
+    return JobCsvLoadOut(
         loaded=loaded,
         already_loaded=len(found.already) + raced,
         problems=found.problems[:PROBLEMS_SHOWN],

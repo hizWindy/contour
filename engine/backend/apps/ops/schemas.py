@@ -48,7 +48,7 @@ Version = Annotated[
 ]
 
 
-class StageOut(OutModel):
+class JobStageOut(OutModel):
     """One stage a job moves through."""
 
     key: Stage
@@ -56,24 +56,24 @@ class StageOut(OutModel):
     open: bool = Field(description="A job at this stage is still open. False for Done only")
 
 
-class StagesOut(OutModel):
-    stages: list[StageOut] = Field(description="In the order a job moves through them")
+class JobStagesOut(OutModel):
+    stages: list[JobStageOut] = Field(description="In the order a job moves through them")
 
 
-class PersonOut(OutModel):
+class JobPersonOut(OutModel):
     """An account, by name: never an email address."""
 
     id: uuid.UUID
     name: str = Field(examples=["Jo Sample"])
 
 
-class PeopleOut(OutModel):
-    people: list[PersonOut] = Field(
+class JobPeopleOut(OutModel):
+    people: list[JobPersonOut] = Field(
         description="Who can be a project manager: everyone with the Ops tick who isn't a Viewer"
     )
 
 
-class ClientOut(OutModel):
+class JobClientOut(OutModel):
     """A HubSpot company from our copy, to pick as a job's client."""
 
     hubspot_company_id: str = Field(examples=["301"])
@@ -81,8 +81,8 @@ class ClientOut(OutModel):
     city: str | None = Field(examples=["Melbourne"])
 
 
-class ClientsOut(OutModel):
-    clients: list[ClientOut] = Field(description="At most 20, names that start with it first")
+class JobClientsOut(OutModel):
+    clients: list[JobClientOut] = Field(description="At most 20, names that start with it first")
 
 
 class JobRow(OutModel):
@@ -96,7 +96,7 @@ class JobRow(OutModel):
     hubspot_deal_id: str | None = Field(description="The won deal it came from. Empty: none")
     deal_name: str | None = Field(examples=["Northwind - Fitout"])
     site_address: str = Field(examples=["Level 3, 1 Sample Street, Melbourne"])
-    manager: PersonOut | None = Field(description="The project manager. Empty: nobody yet")
+    manager: JobPersonOut | None = Field(description="The project manager. Empty: nobody yet")
     stage: Stage
     stage_label: str = Field(examples=["On site"])
     start_on: date | None
@@ -172,12 +172,12 @@ class VariationOut(OutModel):
     updated_at: datetime
 
 
-class ChangeOut(OutModel):
+class JobChangeOut(OutModel):
     """One line of a job's history."""
 
     id: uuid.UUID
     at: datetime
-    by: PersonOut | None = Field(
+    by: JobPersonOut | None = Field(
         description="Who changed it. Empty: the daily job, or an account that is gone"
     )
     field: str = Field(
@@ -199,7 +199,7 @@ class JobOut(JobRow):
 
     note: str
     variations: list[VariationOut] = Field(description="The newest sent first")
-    history: list[ChangeOut] = Field(description="The newest first, at most 200")
+    history: list[JobChangeOut] = Field(description="The newest first, at most 200")
 
 
 class JobIn(BaseModel):
@@ -258,7 +258,7 @@ class JobEdit(BaseModel):
     note: Note | None = None
 
 
-class StageIn(BaseModel):
+class JobStageIn(BaseModel):
     """A job's move to another stage."""
 
     model_config = ConfigDict(extra="forbid")
@@ -274,7 +274,7 @@ class StageIn(BaseModel):
     )
 
 
-class VersionIn(BaseModel):
+class JobVersionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Version
@@ -300,7 +300,7 @@ class VariationEdit(BaseModel):
     sent_on: date | None = None
 
 
-class DecisionIn(BaseModel):
+class VariationDecisionIn(BaseModel):
     """What the client said about a variation."""
 
     model_config = ConfigDict(extra="forbid")
@@ -320,7 +320,7 @@ class WeekJob(OutModel):
     id: uuid.UUID
     client_name: str
     site_address: str
-    manager: PersonOut | None
+    manager: JobPersonOut | None
     stage: Stage
     stage_label: str
     handover_day: date | None
@@ -378,14 +378,14 @@ CsvField = Literal[
 ]
 
 
-class CsvProblem(OutModel):
+class JobCsvProblem(OutModel):
     """A row of the file that can't be loaded, and why."""
 
     row: int = Field(description="The row's number in the file: the header is row 1")
     reason: str = Field(examples=["The agreed handover '31/02/2027' isn't a date."])
 
 
-class CsvRow(OutModel):
+class JobCsvRow(OutModel):
     """A row of the file as it would load."""
 
     row: int
@@ -393,7 +393,7 @@ class CsvRow(OutModel):
     site_address: str
     stage: Stage
     stage_label: str
-    manager: PersonOut | None
+    manager: JobPersonOut | None
     start_on: date | None
     agreed_handover: date | None
     expected_handover: date | None
@@ -405,7 +405,7 @@ class CsvRow(OutModel):
     )
 
 
-class CsvPreviewOut(OutModel):
+class JobCsvPreviewOut(OutModel):
     """What the file would load, before anything is saved."""
 
     header: list[str] = Field(description="The file's column names, in order")
@@ -424,15 +424,15 @@ class CsvPreviewOut(OutModel):
     rows: int = Field(description="Rows in the file, the header not counted")
     ready: int = Field(description="Rows that would load as new jobs")
     already_loaded: int = Field(description="Rows whose job is there already")
-    problems: list[CsvProblem] = Field(description="Rows that can't be read, at most 200")
+    problems: list[JobCsvProblem] = Field(description="Rows that can't be read, at most 200")
     problems_total: int
-    sample: list[CsvRow] = Field(description="The first 20 rows that can be read")
+    sample: list[JobCsvRow] = Field(description="The first 20 rows that can be read")
 
 
-class CsvLoadOut(OutModel):
+class JobCsvLoadOut(OutModel):
     """What the load did. The rows that could be read are loaded; the others are listed."""
 
     loaded: int = Field(description="New jobs made")
     already_loaded: int = Field(description="Rows left out: their job was there already")
-    problems: list[CsvProblem] = Field(description="Rows that couldn't be read, at most 200")
+    problems: list[JobCsvProblem] = Field(description="Rows that couldn't be read, at most 200")
     problems_total: int

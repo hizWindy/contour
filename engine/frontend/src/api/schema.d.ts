@@ -6426,45 +6426,6 @@ export interface components {
              */
             type: "cap_reached";
         };
-        /**
-         * ChangeOut
-         * @description One line of a job's history.
-         */
-        ChangeOut: {
-            /**
-             * At
-             * Format: date-time
-             */
-            at: string;
-            /** @description Who changed it. Empty: the daily job, or an account that is gone */
-            by: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
-            /**
-             * Field
-             * @description created, stage, agreed_handover, expected_handover, budget_cents, manager, deleted or restored
-             */
-            field: string;
-            /**
-             * From Value
-             * @description The value before, as saved
-             */
-            from_value: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Line
-             * @description The change in plain words, ready to show
-             * @example Stage: Ordering to On site
-             */
-            line: string;
-            /**
-             * To Value
-             * @description The value after, as saved
-             */
-            to_value: string | null;
-        };
         /** ChangePasswordIn */
         ChangePasswordIn: {
             /** Current */
@@ -6557,35 +6518,6 @@ export interface components {
             priority: number;
             /** Secondary */
             secondary: number;
-        };
-        /**
-         * ClientOut
-         * @description A HubSpot company from our copy, to pick as a job's client.
-         */
-        ClientOut: {
-            /**
-             * City
-             * @example Melbourne
-             */
-            city: string | null;
-            /**
-             * Hubspot Company Id
-             * @example 301
-             */
-            hubspot_company_id: string;
-            /**
-             * Name
-             * @example Northwind
-             */
-            name: string;
-        };
-        /** ClientsOut */
-        ClientsOut: {
-            /**
-             * Clients
-             * @description At most 20, names that start with it first
-             */
-            clients: components["schemas"]["ClientOut"][];
         };
         /** CompaniesLimit */
         CompaniesLimit: {
@@ -7755,137 +7687,6 @@ export interface components {
             triggers: components["schemas"]["Triggers"];
         };
         /**
-         * CsvLoadOut
-         * @description What the load did. The rows that could be read are loaded; the others are listed.
-         */
-        CsvLoadOut: {
-            /**
-             * Already Loaded
-             * @description Rows left out: their job was there already
-             */
-            already_loaded: number;
-            /**
-             * Loaded
-             * @description New jobs made
-             */
-            loaded: number;
-            /**
-             * Problems
-             * @description Rows that couldn't be read, at most 200
-             */
-            problems: components["schemas"]["CsvProblem"][];
-            /** Problems Total */
-            problems_total: number;
-        };
-        /**
-         * CsvPreviewOut
-         * @description What the file would load, before anything is saved.
-         */
-        CsvPreviewOut: {
-            /**
-             * Already Loaded
-             * @description Rows whose job is there already
-             */
-            already_loaded: number;
-            /**
-             * Columns
-             * @description Which column is which, as it would be used: my choice, else the one remembered for this header, else a guess from the column names. Keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note
-             */
-            columns: {
-                [key: string]: string;
-            };
-            /**
-             * Header
-             * @description The file's column names, in order
-             */
-            header: string[];
-            /**
-             * Needs Columns
-             * @description No column is picked for the client yet: ask which column is which
-             */
-            needs_columns: boolean;
-            /**
-             * Problems
-             * @description Rows that can't be read, at most 200
-             */
-            problems: components["schemas"]["CsvProblem"][];
-            /** Problems Total */
-            problems_total: number;
-            /**
-             * Ready
-             * @description Rows that would load as new jobs
-             */
-            ready: number;
-            /**
-             * Remembered
-             * @description The choice was kept from an earlier load of this header
-             */
-            remembered: boolean;
-            /**
-             * Rows
-             * @description Rows in the file, the header not counted
-             */
-            rows: number;
-            /**
-             * Sample
-             * @description The first 20 rows that can be read
-             */
-            sample: components["schemas"]["CsvRow"][];
-        };
-        /**
-         * CsvProblem
-         * @description A row of the file that can't be loaded, and why.
-         */
-        CsvProblem: {
-            /**
-             * Reason
-             * @example The agreed handover '31/02/2027' isn't a date.
-             */
-            reason: string;
-            /**
-             * Row
-             * @description The row's number in the file: the header is row 1
-             */
-            row: number;
-        };
-        /**
-         * CsvRow
-         * @description A row of the file as it would load.
-         */
-        CsvRow: {
-            /** Agreed Handover */
-            agreed_handover: string | null;
-            /**
-             * Already Loaded
-             * @description A job with the same client and site is there already: it won't load again
-             */
-            already_loaded: boolean;
-            /** Budget Cents */
-            budget_cents: number | null;
-            /** Client Name */
-            client_name: string;
-            /** Expected Handover */
-            expected_handover: string | null;
-            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
-            /** Percent Done */
-            percent_done: number;
-            /** Row */
-            row: number;
-            /** Site Address */
-            site_address: string;
-            /** Spent Cents */
-            spent_cents: number;
-            /**
-             * Stage
-             * @enum {string}
-             */
-            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
-            /** Stage Label */
-            stage_label: string;
-            /** Start On */
-            start_on: string | null;
-        };
-        /**
          * CurrentReport
          * @description What we already have on one company, free: what we know of it, its current report, a
          *     research going now, and what a new one costs.
@@ -8909,23 +8710,6 @@ export interface components {
             stage_entered?: string | null;
             /** @description The most important flag, if any */
             top_flag: components["schemas"]["DealFlag"] | null;
-        };
-        /**
-         * DecisionIn
-         * @description What the client said about a variation.
-         */
-        DecisionIn: {
-            /**
-             * Decided On
-             * @description The day it was decided. Left out: today, in Melbourne. Not for waiting
-             */
-            decided_on?: string | null;
-            /**
-             * Status
-             * @description approved or declined. waiting takes a decision back
-             * @enum {string}
-             */
-            status: "waiting" | "approved" | "declined";
         };
         /**
          * DecisionMaker
@@ -10559,6 +10343,205 @@ export interface components {
             label: string;
         };
         /**
+         * JobChangeOut
+         * @description One line of a job's history.
+         */
+        JobChangeOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** @description Who changed it. Empty: the daily job, or an account that is gone */
+            by: components["schemas"]["JobPersonOut"] | null;
+            /**
+             * Field
+             * @description created, stage, agreed_handover, expected_handover, budget_cents, manager, deleted or restored
+             */
+            field: string;
+            /**
+             * From Value
+             * @description The value before, as saved
+             */
+            from_value: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Line
+             * @description The change in plain words, ready to show
+             * @example Stage: Ordering to On site
+             */
+            line: string;
+            /**
+             * To Value
+             * @description The value after, as saved
+             */
+            to_value: string | null;
+        };
+        /**
+         * JobClientOut
+         * @description A HubSpot company from our copy, to pick as a job's client.
+         */
+        JobClientOut: {
+            /**
+             * City
+             * @example Melbourne
+             */
+            city: string | null;
+            /**
+             * Hubspot Company Id
+             * @example 301
+             */
+            hubspot_company_id: string;
+            /**
+             * Name
+             * @example Northwind
+             */
+            name: string;
+        };
+        /** JobClientsOut */
+        JobClientsOut: {
+            /**
+             * Clients
+             * @description At most 20, names that start with it first
+             */
+            clients: components["schemas"]["JobClientOut"][];
+        };
+        /**
+         * JobCsvLoadOut
+         * @description What the load did. The rows that could be read are loaded; the others are listed.
+         */
+        JobCsvLoadOut: {
+            /**
+             * Already Loaded
+             * @description Rows left out: their job was there already
+             */
+            already_loaded: number;
+            /**
+             * Loaded
+             * @description New jobs made
+             */
+            loaded: number;
+            /**
+             * Problems
+             * @description Rows that couldn't be read, at most 200
+             */
+            problems: components["schemas"]["JobCsvProblem"][];
+            /** Problems Total */
+            problems_total: number;
+        };
+        /**
+         * JobCsvPreviewOut
+         * @description What the file would load, before anything is saved.
+         */
+        JobCsvPreviewOut: {
+            /**
+             * Already Loaded
+             * @description Rows whose job is there already
+             */
+            already_loaded: number;
+            /**
+             * Columns
+             * @description Which column is which, as it would be used: my choice, else the one remembered for this header, else a guess from the column names. Keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note
+             */
+            columns: {
+                [key: string]: string;
+            };
+            /**
+             * Header
+             * @description The file's column names, in order
+             */
+            header: string[];
+            /**
+             * Needs Columns
+             * @description No column is picked for the client yet: ask which column is which
+             */
+            needs_columns: boolean;
+            /**
+             * Problems
+             * @description Rows that can't be read, at most 200
+             */
+            problems: components["schemas"]["JobCsvProblem"][];
+            /** Problems Total */
+            problems_total: number;
+            /**
+             * Ready
+             * @description Rows that would load as new jobs
+             */
+            ready: number;
+            /**
+             * Remembered
+             * @description The choice was kept from an earlier load of this header
+             */
+            remembered: boolean;
+            /**
+             * Rows
+             * @description Rows in the file, the header not counted
+             */
+            rows: number;
+            /**
+             * Sample
+             * @description The first 20 rows that can be read
+             */
+            sample: components["schemas"]["JobCsvRow"][];
+        };
+        /**
+         * JobCsvProblem
+         * @description A row of the file that can't be loaded, and why.
+         */
+        JobCsvProblem: {
+            /**
+             * Reason
+             * @example The agreed handover '31/02/2027' isn't a date.
+             */
+            reason: string;
+            /**
+             * Row
+             * @description The row's number in the file: the header is row 1
+             */
+            row: number;
+        };
+        /**
+         * JobCsvRow
+         * @description A row of the file as it would load.
+         */
+        JobCsvRow: {
+            /** Agreed Handover */
+            agreed_handover: string | null;
+            /**
+             * Already Loaded
+             * @description A job with the same client and site is there already: it won't load again
+             */
+            already_loaded: boolean;
+            /** Budget Cents */
+            budget_cents: number | null;
+            /** Client Name */
+            client_name: string;
+            /** Expected Handover */
+            expected_handover: string | null;
+            manager: components["schemas"]["JobPersonOut"] | null;
+            /** Percent Done */
+            percent_done: number;
+            /** Row */
+            row: number;
+            /** Site Address */
+            site_address: string;
+            /** Spent Cents */
+            spent_cents: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /** Stage Label */
+            stage_label: string;
+            /** Start On */
+            start_on: string | null;
+        };
+        /**
          * JobEdit
          * @description A change to a job. Only the fields sent change. The stage has its own route.
          */
@@ -10805,7 +10788,7 @@ export interface components {
              * History
              * @description The newest first, at most 200
              */
-            history: components["schemas"]["ChangeOut"][];
+            history: components["schemas"]["JobChangeOut"][];
             /**
              * Hubspot Company Id
              * @description The client's id in our HubSpot copy. Empty: the client was typed
@@ -10827,7 +10810,7 @@ export interface components {
              */
             late: boolean;
             /** @description The project manager. Empty: nobody yet */
-            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            manager: components["schemas"]["JobPersonOut"] | null;
             /** Note */
             note: string;
             /**
@@ -10909,6 +10892,30 @@ export interface components {
              * @description Goes up by one at every change. Send it back with a change
              */
             version: number;
+        };
+        /** JobPeopleOut */
+        JobPeopleOut: {
+            /**
+             * People
+             * @description Who can be a project manager: everyone with the Ops tick who isn't a Viewer
+             */
+            people: components["schemas"]["JobPersonOut"][];
+        };
+        /**
+         * JobPersonOut
+         * @description An account, by name: never an email address.
+         */
+        JobPersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
         };
         /**
          * JobRow
@@ -10996,7 +11003,7 @@ export interface components {
              */
             late: boolean;
             /** @description The project manager. Empty: nobody yet */
-            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            manager: components["schemas"]["JobPersonOut"] | null;
             /**
              * Oldest Variation Sent On
              * @description The day the oldest waiting variation was sent. Empty: none waits
@@ -11071,6 +11078,57 @@ export interface components {
              * @description Goes up by one at every change. Send it back with a change
              */
             version: number;
+        };
+        /**
+         * JobStageIn
+         * @description A job's move to another stage.
+         */
+        JobStageIn: {
+            /**
+             * Handed Over On
+             * @description With `done` only: the day it was handed over. Left out: today, in Melbourne. Never after today
+             */
+            handed_over_on?: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /**
+             * Version
+             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
+             */
+            version: number;
+        };
+        /**
+         * JobStageOut
+         * @description One stage a job moves through.
+         */
+        JobStageOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /**
+             * Label
+             * @description The words on screen
+             * @example Design and approvals
+             */
+            label: string;
+            /**
+             * Open
+             * @description A job at this stage is still open. False for Done only
+             */
+            open: boolean;
+        };
+        /** JobStagesOut */
+        JobStagesOut: {
+            /**
+             * Stages
+             * @description In the order a job moves through them
+             */
+            stages: components["schemas"]["JobStageOut"][];
         };
         /** JobsOut */
         JobsOut: {
@@ -13685,14 +13743,6 @@ export interface components {
             /** Points */
             points: number;
         };
-        /** PeopleOut */
-        PeopleOut: {
-            /**
-             * People
-             * @description Who can be a project manager: everyone with the Ops tick who isn't a Viewer
-             */
-            people: components["schemas"]["apps__ops__schemas__PersonOut"][];
-        };
         /** PersonAnswersReceived */
         PersonAnswersReceived: {
             /**
@@ -13844,6 +13894,77 @@ export interface components {
             role: "admin" | "staff" | "viewer";
             /** Username */
             username?: string | null;
+        };
+        /** PersonOut */
+        PersonOut: {
+            /**
+             * Active
+             * @description false: this account can't sign in
+             */
+            active: boolean;
+            /**
+             * Apps
+             * @description The projects this person may use, filled from features
+             */
+            apps: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * @description When the account's days end (7 Dec 2026): from then it can't sign in. null: no end
+             */
+            expires_at?: string | null;
+            /**
+             * Features
+             * @description The feature ticks enabled on this account
+             */
+            features: string[];
+            /**
+             * Hubspot
+             * @description Their HubSpot user (PLAN-V23). linked: their HubSpot user is set, so their calls and tasks land under it. none: marked No HubSpot user, so their calls go to HubSpot with no owner, signed in the call's text, and they get no HubSpot tasks. not_set: nobody has picked yet
+             * @enum {string}
+             */
+            hubspot?: "linked" | "none" | "not_set";
+            /** @description Who this person is in HubSpot: the calls they log land under this owner. null: no link, so HubSpot shows their calls as unassigned */
+            hubspot_owner: components["schemas"]["HubSpotOwnerLink"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Signed In At */
+            last_signed_in_at: string | null;
+            /**
+             * Live Voice
+             * @description Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone to start. It works only while the server has live voice on, and with V's tick
+             */
+            live_voice?: boolean;
+            /** @description Too many wrong passwords in a row locked this account (PLAN-V26). null: not locked */
+            lock?: components["schemas"]["LockOut"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Password Shown
+             * @description Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept
+             */
+            password_shown?: boolean;
+            /**
+             * Position
+             * @description Optional job title, like Sales Director
+             */
+            position: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "platform_admin" | "admin" | "staff" | "viewer";
+            /** Username */
+            username: string | null;
         };
         /**
          * PersonPatch
@@ -18613,49 +18734,6 @@ export interface components {
             what: "calls" | "news_items";
         };
         /**
-         * StageIn
-         * @description A job's move to another stage.
-         */
-        StageIn: {
-            /**
-             * Handed Over On
-             * @description With `done` only: the day it was handed over. Left out: today, in Melbourne. Never after today
-             */
-            handed_over_on?: string | null;
-            /**
-             * Stage
-             * @enum {string}
-             */
-            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
-            /**
-             * Version
-             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
-             */
-            version: number;
-        };
-        /**
-         * StageOut
-         * @description One stage a job moves through.
-         */
-        StageOut: {
-            /**
-             * Key
-             * @enum {string}
-             */
-            key: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
-            /**
-             * Label
-             * @description The words on screen
-             * @example Design and approvals
-             */
-            label: string;
-            /**
-             * Open
-             * @description A job at this stage is still open. False for Done only
-             */
-            open: boolean;
-        };
-        /**
          * StageSlice
          * @description One HubSpot stage inside a bar.
          */
@@ -18719,14 +18797,6 @@ export interface components {
             value: string;
             /** Value Text */
             value_text: string;
-        };
-        /** StagesOut */
-        StagesOut: {
-            /**
-             * Stages
-             * @description In the order a job moves through them
-             */
-            stages: components["schemas"]["StageOut"][];
         };
         /**
          * StarIn
@@ -20473,6 +20543,23 @@ export interface components {
             type: string;
         };
         /**
+         * VariationDecisionIn
+         * @description What the client said about a variation.
+         */
+        VariationDecisionIn: {
+            /**
+             * Decided On
+             * @description The day it was decided. Left out: today, in Melbourne. Not for waiting
+             */
+            decided_on?: string | null;
+            /**
+             * Status
+             * @description approved or declined. waiting takes a decision back
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "declined";
+        };
+        /**
          * VariationEdit
          * @description A change to a variation's words, amount or sent day. Only the fields sent change.
          */
@@ -21105,7 +21192,7 @@ export interface components {
              * @example Handover Thu 10 Dec
              */
             line: string;
-            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            manager: components["schemas"]["JobPersonOut"] | null;
             /** Site Address */
             site_address: string;
             /**
@@ -21431,93 +21518,6 @@ export interface components {
             tasks?: string[];
             /** Warnings */
             warnings?: string[];
-        };
-        /**
-         * PersonOut
-         * @description An account, by name: never an email address.
-         */
-        apps__ops__schemas__PersonOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Name
-             * @example Jo Sample
-             */
-            name: string;
-        };
-        /** PersonOut */
-        core__api__people__PersonOut: {
-            /**
-             * Active
-             * @description false: this account can't sign in
-             */
-            active: boolean;
-            /**
-             * Apps
-             * @description The projects this person may use, filled from features
-             */
-            apps: string[];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Email */
-            email: string;
-            /**
-             * Expires At
-             * @description When the account's days end (7 Dec 2026): from then it can't sign in. null: no end
-             */
-            expires_at?: string | null;
-            /**
-             * Features
-             * @description The feature ticks enabled on this account
-             */
-            features: string[];
-            /**
-             * Hubspot
-             * @description Their HubSpot user (PLAN-V23). linked: their HubSpot user is set, so their calls and tasks land under it. none: marked No HubSpot user, so their calls go to HubSpot with no owner, signed in the call's text, and they get no HubSpot tasks. not_set: nobody has picked yet
-             * @enum {string}
-             */
-            hubspot?: "linked" | "none" | "not_set";
-            /** @description Who this person is in HubSpot: the calls they log land under this owner. null: no link, so HubSpot shows their calls as unassigned */
-            hubspot_owner: components["schemas"]["HubSpotOwnerLink"] | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last Signed In At */
-            last_signed_in_at: string | null;
-            /**
-             * Live Voice
-             * @description Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone to start. It works only while the server has live voice on, and with V's tick
-             */
-            live_voice?: boolean;
-            /** @description Too many wrong passwords in a row locked this account (PLAN-V26). null: not locked */
-            lock?: components["schemas"]["LockOut"] | null;
-            /** Name */
-            name: string;
-            /**
-             * Password Shown
-             * @description Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept
-             */
-            password_shown?: boolean;
-            /**
-             * Position
-             * @description Optional job title, like Sales Director
-             */
-            position: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "platform_admin" | "admin" | "staff" | "viewer";
-            /** Username */
-            username: string | null;
         };
     };
     responses: never;
@@ -41844,7 +41844,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClientsOut"];
+                    "application/json": components["schemas"]["JobClientsOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -42238,7 +42238,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CsvLoadOut"];
+                    "application/json": components["schemas"]["JobCsvLoadOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -42361,7 +42361,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CsvPreviewOut"];
+                    "application/json": components["schemas"]["JobCsvPreviewOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -43210,7 +43210,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StageIn"];
+                "application/json": components["schemas"]["JobStageIn"];
             };
         };
         responses: {
@@ -43592,7 +43592,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionIn"];
+                "application/json": components["schemas"]["VariationDecisionIn"];
             };
         };
         responses: {
@@ -43721,7 +43721,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PeopleOut"];
+                    "application/json": components["schemas"]["JobPeopleOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -43840,7 +43840,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StagesOut"];
+                    "application/json": components["schemas"]["JobStagesOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -43959,7 +43959,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["core__api__people__PersonOut"][];
+                    "application/json": components["schemas"]["PersonOut"][];
                 };
             };
             /** @description The request can't be understood */
@@ -44328,7 +44328,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["core__api__people__PersonOut"];
+                    "application/json": components["schemas"]["PersonOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -45319,7 +45319,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["core__api__people__PersonOut"];
+                    "application/json": components["schemas"]["PersonOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -45807,7 +45807,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["core__api__people__PersonOut"];
+                    "application/json": components["schemas"]["PersonOut"];
                 };
             };
             /** @description The request can't be understood */

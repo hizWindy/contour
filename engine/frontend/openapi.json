@@ -5233,80 +5233,6 @@
         "title": "CapReachedEvent",
         "type": "object"
       },
-      "ChangeOut": {
-        "description": "One line of a job's history.",
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "title": "At",
-            "type": "string"
-          },
-          "by": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/apps__ops__schemas__PersonOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who changed it. Empty: the daily job, or an account that is gone"
-          },
-          "field": {
-            "description": "created, stage, agreed_handover, expected_handover, budget_cents, manager, deleted or restored",
-            "title": "Field",
-            "type": "string"
-          },
-          "from_value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The value before, as saved",
-            "title": "From Value"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "line": {
-            "description": "The change in plain words, ready to show",
-            "examples": [
-              "Stage: Ordering to On site"
-            ],
-            "title": "Line",
-            "type": "string"
-          },
-          "to_value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The value after, as saved",
-            "title": "To Value"
-          }
-        },
-        "required": [
-          "id",
-          "at",
-          "by",
-          "field",
-          "from_value",
-          "to_value",
-          "line"
-        ],
-        "title": "ChangeOut",
-        "type": "object"
-      },
       "ChangePasswordIn": {
         "additionalProperties": false,
         "properties": {
@@ -5501,63 +5427,6 @@
           "other"
         ],
         "title": "CityPoints",
-        "type": "object"
-      },
-      "ClientOut": {
-        "description": "A HubSpot company from our copy, to pick as a job's client.",
-        "properties": {
-          "city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Melbourne"
-            ],
-            "title": "City"
-          },
-          "hubspot_company_id": {
-            "examples": [
-              "301"
-            ],
-            "title": "Hubspot Company Id",
-            "type": "string"
-          },
-          "name": {
-            "examples": [
-              "Northwind"
-            ],
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "hubspot_company_id",
-          "name",
-          "city"
-        ],
-        "title": "ClientOut",
-        "type": "object"
-      },
-      "ClientsOut": {
-        "properties": {
-          "clients": {
-            "description": "At most 20, names that start with it first",
-            "items": {
-              "$ref": "#/components/schemas/ClientOut"
-            },
-            "title": "Clients",
-            "type": "array"
-          }
-        },
-        "required": [
-          "clients"
-        ],
-        "title": "ClientsOut",
         "type": "object"
       },
       "CompaniesLimit": {
@@ -8456,263 +8325,6 @@
         "title": "Criteria",
         "type": "object"
       },
-      "CsvLoadOut": {
-        "description": "What the load did. The rows that could be read are loaded; the others are listed.",
-        "properties": {
-          "already_loaded": {
-            "description": "Rows left out: their job was there already",
-            "title": "Already Loaded",
-            "type": "integer"
-          },
-          "loaded": {
-            "description": "New jobs made",
-            "title": "Loaded",
-            "type": "integer"
-          },
-          "problems": {
-            "description": "Rows that couldn't be read, at most 200",
-            "items": {
-              "$ref": "#/components/schemas/CsvProblem"
-            },
-            "title": "Problems",
-            "type": "array"
-          },
-          "problems_total": {
-            "title": "Problems Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "loaded",
-          "already_loaded",
-          "problems",
-          "problems_total"
-        ],
-        "title": "CsvLoadOut",
-        "type": "object"
-      },
-      "CsvPreviewOut": {
-        "description": "What the file would load, before anything is saved.",
-        "properties": {
-          "already_loaded": {
-            "description": "Rows whose job is there already",
-            "title": "Already Loaded",
-            "type": "integer"
-          },
-          "columns": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Which column is which, as it would be used: my choice, else the one remembered for this header, else a guess from the column names. Keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note",
-            "title": "Columns",
-            "type": "object"
-          },
-          "header": {
-            "description": "The file's column names, in order",
-            "items": {
-              "type": "string"
-            },
-            "title": "Header",
-            "type": "array"
-          },
-          "needs_columns": {
-            "description": "No column is picked for the client yet: ask which column is which",
-            "title": "Needs Columns",
-            "type": "boolean"
-          },
-          "problems": {
-            "description": "Rows that can't be read, at most 200",
-            "items": {
-              "$ref": "#/components/schemas/CsvProblem"
-            },
-            "title": "Problems",
-            "type": "array"
-          },
-          "problems_total": {
-            "title": "Problems Total",
-            "type": "integer"
-          },
-          "ready": {
-            "description": "Rows that would load as new jobs",
-            "title": "Ready",
-            "type": "integer"
-          },
-          "remembered": {
-            "description": "The choice was kept from an earlier load of this header",
-            "title": "Remembered",
-            "type": "boolean"
-          },
-          "rows": {
-            "description": "Rows in the file, the header not counted",
-            "title": "Rows",
-            "type": "integer"
-          },
-          "sample": {
-            "description": "The first 20 rows that can be read",
-            "items": {
-              "$ref": "#/components/schemas/CsvRow"
-            },
-            "title": "Sample",
-            "type": "array"
-          }
-        },
-        "required": [
-          "header",
-          "columns",
-          "remembered",
-          "needs_columns",
-          "rows",
-          "ready",
-          "already_loaded",
-          "problems",
-          "problems_total",
-          "sample"
-        ],
-        "title": "CsvPreviewOut",
-        "type": "object"
-      },
-      "CsvProblem": {
-        "description": "A row of the file that can't be loaded, and why.",
-        "properties": {
-          "reason": {
-            "examples": [
-              "The agreed handover '31/02/2027' isn't a date."
-            ],
-            "title": "Reason",
-            "type": "string"
-          },
-          "row": {
-            "description": "The row's number in the file: the header is row 1",
-            "title": "Row",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "row",
-          "reason"
-        ],
-        "title": "CsvProblem",
-        "type": "object"
-      },
-      "CsvRow": {
-        "description": "A row of the file as it would load.",
-        "properties": {
-          "agreed_handover": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Agreed Handover"
-          },
-          "already_loaded": {
-            "description": "A job with the same client and site is there already: it won't load again",
-            "title": "Already Loaded",
-            "type": "boolean"
-          },
-          "budget_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Budget Cents"
-          },
-          "client_name": {
-            "title": "Client Name",
-            "type": "string"
-          },
-          "expected_handover": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Handover"
-          },
-          "manager": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/apps__ops__schemas__PersonOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "percent_done": {
-            "title": "Percent Done",
-            "type": "integer"
-          },
-          "row": {
-            "title": "Row",
-            "type": "integer"
-          },
-          "site_address": {
-            "title": "Site Address",
-            "type": "string"
-          },
-          "spent_cents": {
-            "title": "Spent Cents",
-            "type": "integer"
-          },
-          "stage": {
-            "enum": [
-              "design_approvals",
-              "ordering",
-              "on_site",
-              "handover",
-              "done"
-            ],
-            "title": "Stage",
-            "type": "string"
-          },
-          "stage_label": {
-            "title": "Stage Label",
-            "type": "string"
-          },
-          "start_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Start On"
-          }
-        },
-        "required": [
-          "row",
-          "client_name",
-          "site_address",
-          "stage",
-          "stage_label",
-          "manager",
-          "start_on",
-          "agreed_handover",
-          "expected_handover",
-          "budget_cents",
-          "spent_cents",
-          "percent_done",
-          "already_loaded"
-        ],
-        "title": "CsvRow",
-        "type": "object"
-      },
       "CurrentReport": {
         "description": "What we already have on one company, free: what we know of it, its current report, a\nresearch going now, and what a new one costs.",
         "properties": {
@@ -11111,40 +10723,6 @@
           "hubspot_url"
         ],
         "title": "DealRow",
-        "type": "object"
-      },
-      "DecisionIn": {
-        "additionalProperties": false,
-        "description": "What the client said about a variation.",
-        "properties": {
-          "decided_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The day it was decided. Left out: today, in Melbourne. Not for waiting",
-            "title": "Decided On"
-          },
-          "status": {
-            "description": "approved or declined. waiting takes a decision back",
-            "enum": [
-              "waiting",
-              "approved",
-              "declined"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "DecisionIn",
         "type": "object"
       },
       "DecisionMaker": {
@@ -14672,6 +14250,394 @@
         "title": "Item",
         "type": "object"
       },
+      "JobChangeOut": {
+        "description": "One line of a job's history.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who changed it. Empty: the daily job, or an account that is gone"
+          },
+          "field": {
+            "description": "created, stage, agreed_handover, expected_handover, budget_cents, manager, deleted or restored",
+            "title": "Field",
+            "type": "string"
+          },
+          "from_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value before, as saved",
+            "title": "From Value"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "description": "The change in plain words, ready to show",
+            "examples": [
+              "Stage: Ordering to On site"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "to_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value after, as saved",
+            "title": "To Value"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "by",
+          "field",
+          "from_value",
+          "to_value",
+          "line"
+        ],
+        "title": "JobChangeOut",
+        "type": "object"
+      },
+      "JobClientOut": {
+        "description": "A HubSpot company from our copy, to pick as a job's client.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Melbourne"
+            ],
+            "title": "City"
+          },
+          "hubspot_company_id": {
+            "examples": [
+              "301"
+            ],
+            "title": "Hubspot Company Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hubspot_company_id",
+          "name",
+          "city"
+        ],
+        "title": "JobClientOut",
+        "type": "object"
+      },
+      "JobClientsOut": {
+        "properties": {
+          "clients": {
+            "description": "At most 20, names that start with it first",
+            "items": {
+              "$ref": "#/components/schemas/JobClientOut"
+            },
+            "title": "Clients",
+            "type": "array"
+          }
+        },
+        "required": [
+          "clients"
+        ],
+        "title": "JobClientsOut",
+        "type": "object"
+      },
+      "JobCsvLoadOut": {
+        "description": "What the load did. The rows that could be read are loaded; the others are listed.",
+        "properties": {
+          "already_loaded": {
+            "description": "Rows left out: their job was there already",
+            "title": "Already Loaded",
+            "type": "integer"
+          },
+          "loaded": {
+            "description": "New jobs made",
+            "title": "Loaded",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "Rows that couldn't be read, at most 200",
+            "items": {
+              "$ref": "#/components/schemas/JobCsvProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "loaded",
+          "already_loaded",
+          "problems",
+          "problems_total"
+        ],
+        "title": "JobCsvLoadOut",
+        "type": "object"
+      },
+      "JobCsvPreviewOut": {
+        "description": "What the file would load, before anything is saved.",
+        "properties": {
+          "already_loaded": {
+            "description": "Rows whose job is there already",
+            "title": "Already Loaded",
+            "type": "integer"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Which column is which, as it would be used: my choice, else the one remembered for this header, else a guess from the column names. Keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note",
+            "title": "Columns",
+            "type": "object"
+          },
+          "header": {
+            "description": "The file's column names, in order",
+            "items": {
+              "type": "string"
+            },
+            "title": "Header",
+            "type": "array"
+          },
+          "needs_columns": {
+            "description": "No column is picked for the client yet: ask which column is which",
+            "title": "Needs Columns",
+            "type": "boolean"
+          },
+          "problems": {
+            "description": "Rows that can't be read, at most 200",
+            "items": {
+              "$ref": "#/components/schemas/JobCsvProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Rows that would load as new jobs",
+            "title": "Ready",
+            "type": "integer"
+          },
+          "remembered": {
+            "description": "The choice was kept from an earlier load of this header",
+            "title": "Remembered",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "Rows in the file, the header not counted",
+            "title": "Rows",
+            "type": "integer"
+          },
+          "sample": {
+            "description": "The first 20 rows that can be read",
+            "items": {
+              "$ref": "#/components/schemas/JobCsvRow"
+            },
+            "title": "Sample",
+            "type": "array"
+          }
+        },
+        "required": [
+          "header",
+          "columns",
+          "remembered",
+          "needs_columns",
+          "rows",
+          "ready",
+          "already_loaded",
+          "problems",
+          "problems_total",
+          "sample"
+        ],
+        "title": "JobCsvPreviewOut",
+        "type": "object"
+      },
+      "JobCsvProblem": {
+        "description": "A row of the file that can't be loaded, and why.",
+        "properties": {
+          "reason": {
+            "examples": [
+              "The agreed handover '31/02/2027' isn't a date."
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "row": {
+            "description": "The row's number in the file: the header is row 1",
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "reason"
+        ],
+        "title": "JobCsvProblem",
+        "type": "object"
+      },
+      "JobCsvRow": {
+        "description": "A row of the file as it would load.",
+        "properties": {
+          "agreed_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Handover"
+          },
+          "already_loaded": {
+            "description": "A job with the same client and site is there already: it won't load again",
+            "title": "Already Loaded",
+            "type": "boolean"
+          },
+          "budget_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Cents"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "expected_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Handover"
+          },
+          "manager": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent_done": {
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "site_address": {
+            "title": "Site Address",
+            "type": "string"
+          },
+          "spent_cents": {
+            "title": "Spent Cents",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "start_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start On"
+          }
+        },
+        "required": [
+          "row",
+          "client_name",
+          "site_address",
+          "stage",
+          "stage_label",
+          "manager",
+          "start_on",
+          "agreed_handover",
+          "expected_handover",
+          "budget_cents",
+          "spent_cents",
+          "percent_done",
+          "already_loaded"
+        ],
+        "title": "JobCsvRow",
+        "type": "object"
+      },
       "JobEdit": {
         "additionalProperties": false,
         "description": "A change to a job. Only the fields sent change. The stage has its own route.",
@@ -15239,7 +15205,7 @@
           "history": {
             "description": "The newest first, at most 200",
             "items": {
-              "$ref": "#/components/schemas/ChangeOut"
+              "$ref": "#/components/schemas/JobChangeOut"
             },
             "title": "History",
             "type": "array"
@@ -15281,7 +15247,7 @@
           "manager": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/apps__ops__schemas__PersonOut"
+                "$ref": "#/components/schemas/JobPersonOut"
               },
               {
                 "type": "null"
@@ -15450,6 +15416,46 @@
         "title": "JobOut",
         "type": "object"
       },
+      "JobPeopleOut": {
+        "properties": {
+          "people": {
+            "description": "Who can be a project manager: everyone with the Ops tick who isn't a Viewer",
+            "items": {
+              "$ref": "#/components/schemas/JobPersonOut"
+            },
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "title": "JobPeopleOut",
+        "type": "object"
+      },
+      "JobPersonOut": {
+        "description": "An account, by name: never an email address.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "JobPersonOut",
+        "type": "object"
+      },
       "JobRow": {
         "description": "A job as the Jobs list shows it.",
         "properties": {
@@ -15615,7 +15621,7 @@
           "manager": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/apps__ops__schemas__PersonOut"
+                "$ref": "#/components/schemas/JobPersonOut"
               },
               {
                 "type": "null"
@@ -15767,6 +15773,102 @@
           "deleted_at"
         ],
         "title": "JobRow",
+        "type": "object"
+      },
+      "JobStageIn": {
+        "additionalProperties": false,
+        "description": "A job's move to another stage.",
+        "properties": {
+          "handed_over_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `done` only: the day it was handed over. Left out: today, in Melbourne. Never after today",
+            "title": "Handed Over On"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "version": {
+            "description": "The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "stage"
+        ],
+        "title": "JobStageIn",
+        "type": "object"
+      },
+      "JobStageOut": {
+        "description": "One stage a job moves through.",
+        "properties": {
+          "key": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The words on screen",
+            "examples": [
+              "Design and approvals"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "open": {
+            "description": "A job at this stage is still open. False for Done only",
+            "title": "Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "open"
+        ],
+        "title": "JobStageOut",
+        "type": "object"
+      },
+      "JobStagesOut": {
+        "properties": {
+          "stages": {
+            "description": "In the order a job moves through them",
+            "items": {
+              "$ref": "#/components/schemas/JobStageOut"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stages"
+        ],
+        "title": "JobStagesOut",
         "type": "object"
       },
       "JobsOut": {
@@ -21752,23 +21854,6 @@
         "title": "PartRule",
         "type": "object"
       },
-      "PeopleOut": {
-        "properties": {
-          "people": {
-            "description": "Who can be a project manager: everyone with the Ops tick who isn't a Viewer",
-            "items": {
-              "$ref": "#/components/schemas/apps__ops__schemas__PersonOut"
-            },
-            "title": "People",
-            "type": "array"
-          }
-        },
-        "required": [
-          "people"
-        ],
-        "title": "PeopleOut",
-        "type": "object"
-      },
       "PersonAnswersReceived": {
         "properties": {
           "people": {
@@ -22161,6 +22246,165 @@
           "email"
         ],
         "title": "PersonIn",
+        "type": "object"
+      },
+      "PersonOut": {
+        "properties": {
+          "active": {
+            "description": "false: this account can't sign in",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "apps": {
+            "description": "The projects this person may use, filled from features",
+            "items": {
+              "type": "string"
+            },
+            "title": "Apps",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the account's days end (7 Dec 2026): from then it can't sign in. null: no end",
+            "title": "Expires At"
+          },
+          "features": {
+            "description": "The feature ticks enabled on this account",
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "hubspot": {
+            "description": "Their HubSpot user (PLAN-V23). linked: their HubSpot user is set, so their calls and tasks land under it. none: marked No HubSpot user, so their calls go to HubSpot with no owner, signed in the call's text, and they get no HubSpot tasks. not_set: nobody has picked yet",
+            "enum": [
+              "linked",
+              "none",
+              "not_set"
+            ],
+            "title": "Hubspot",
+            "type": "string"
+          },
+          "hubspot_owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HubSpotOwnerLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who this person is in HubSpot: the calls they log land under this owner. null: no link, so HubSpot shows their calls as unassigned"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_signed_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Signed In At"
+          },
+          "live_voice": {
+            "description": "Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone to start. It works only while the server has live voice on, and with V's tick",
+            "title": "Live Voice",
+            "type": "boolean"
+          },
+          "lock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Too many wrong passwords in a row locked this account (PLAN-V26). null: not locked"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "password_shown": {
+            "description": "Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept",
+            "title": "Password Shown",
+            "type": "boolean"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional job title, like Sales Director",
+            "title": "Position"
+          },
+          "role": {
+            "enum": [
+              "platform_admin",
+              "admin",
+              "staff",
+              "viewer"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "username",
+          "position",
+          "role",
+          "apps",
+          "features",
+          "active",
+          "created_at",
+          "last_signed_in_at",
+          "hubspot_owner"
+        ],
+        "title": "PersonOut",
         "type": "object"
       },
       "PersonPatch": {
@@ -32179,85 +32423,6 @@
         "title": "StageCount",
         "type": "object"
       },
-      "StageIn": {
-        "additionalProperties": false,
-        "description": "A job's move to another stage.",
-        "properties": {
-          "handed_over_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "With `done` only: the day it was handed over. Left out: today, in Melbourne. Never after today",
-            "title": "Handed Over On"
-          },
-          "stage": {
-            "enum": [
-              "design_approvals",
-              "ordering",
-              "on_site",
-              "handover",
-              "done"
-            ],
-            "title": "Stage",
-            "type": "string"
-          },
-          "version": {
-            "description": "The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's",
-            "maximum": 2147483647.0,
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "stage"
-        ],
-        "title": "StageIn",
-        "type": "object"
-      },
-      "StageOut": {
-        "description": "One stage a job moves through.",
-        "properties": {
-          "key": {
-            "enum": [
-              "design_approvals",
-              "ordering",
-              "on_site",
-              "handover",
-              "done"
-            ],
-            "title": "Key",
-            "type": "string"
-          },
-          "label": {
-            "description": "The words on screen",
-            "examples": [
-              "Design and approvals"
-            ],
-            "title": "Label",
-            "type": "string"
-          },
-          "open": {
-            "description": "A job at this stage is still open. False for Done only",
-            "title": "Open",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "key",
-          "label",
-          "open"
-        ],
-        "title": "StageOut",
-        "type": "object"
-      },
       "StageSlice": {
         "description": "One HubSpot stage inside a bar.",
         "properties": {
@@ -32369,23 +32534,6 @@
           "counts_text"
         ],
         "title": "StagesChart",
-        "type": "object"
-      },
-      "StagesOut": {
-        "properties": {
-          "stages": {
-            "description": "In the order a job moves through them",
-            "items": {
-              "$ref": "#/components/schemas/StageOut"
-            },
-            "title": "Stages",
-            "type": "array"
-          }
-        },
-        "required": [
-          "stages"
-        ],
-        "title": "StagesOut",
         "type": "object"
       },
       "StarIn": {
@@ -35976,6 +36124,40 @@
         "title": "ValidationProblem",
         "type": "object"
       },
+      "VariationDecisionIn": {
+        "additionalProperties": false,
+        "description": "What the client said about a variation.",
+        "properties": {
+          "decided_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it was decided. Left out: today, in Melbourne. Not for waiting",
+            "title": "Decided On"
+          },
+          "status": {
+            "description": "approved or declined. waiting takes a decision back",
+            "enum": [
+              "waiting",
+              "approved",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "VariationDecisionIn",
+        "type": "object"
+      },
       "VariationEdit": {
         "additionalProperties": false,
         "description": "A change to a variation's words, amount or sent day. Only the fields sent change.",
@@ -37160,7 +37342,7 @@
           "manager": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/apps__ops__schemas__PersonOut"
+                "$ref": "#/components/schemas/JobPersonOut"
               },
               {
                 "type": "null"
@@ -37917,188 +38099,6 @@
           "list_id"
         ],
         "title": "WritePlan",
-        "type": "object"
-      },
-      "apps__ops__schemas__PersonOut": {
-        "description": "An account, by name: never an email address.",
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "examples": [
-              "Jo Sample"
-            ],
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "PersonOut",
-        "type": "object"
-      },
-      "core__api__people__PersonOut": {
-        "properties": {
-          "active": {
-            "description": "false: this account can't sign in",
-            "title": "Active",
-            "type": "boolean"
-          },
-          "apps": {
-            "description": "The projects this person may use, filled from features",
-            "items": {
-              "type": "string"
-            },
-            "title": "Apps",
-            "type": "array"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the account's days end (7 Dec 2026): from then it can't sign in. null: no end",
-            "title": "Expires At"
-          },
-          "features": {
-            "description": "The feature ticks enabled on this account",
-            "items": {
-              "type": "string"
-            },
-            "title": "Features",
-            "type": "array"
-          },
-          "hubspot": {
-            "description": "Their HubSpot user (PLAN-V23). linked: their HubSpot user is set, so their calls and tasks land under it. none: marked No HubSpot user, so their calls go to HubSpot with no owner, signed in the call's text, and they get no HubSpot tasks. not_set: nobody has picked yet",
-            "enum": [
-              "linked",
-              "none",
-              "not_set"
-            ],
-            "title": "Hubspot",
-            "type": "string"
-          },
-          "hubspot_owner": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HubSpotOwnerLink"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who this person is in HubSpot: the calls they log land under this owner. null: no link, so HubSpot shows their calls as unassigned"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_signed_in_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Signed In At"
-          },
-          "live_voice": {
-            "description": "Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone to start. It works only while the server has live voice on, and with V's tick",
-            "title": "Live Voice",
-            "type": "boolean"
-          },
-          "lock": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LockOut"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Too many wrong passwords in a row locked this account (PLAN-V26). null: not locked"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "password_shown": {
-            "description": "Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept",
-            "title": "Password Shown",
-            "type": "boolean"
-          },
-          "position": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional job title, like Sales Director",
-            "title": "Position"
-          },
-          "role": {
-            "enum": [
-              "platform_admin",
-              "admin",
-              "staff",
-              "viewer"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "email",
-          "username",
-          "position",
-          "role",
-          "apps",
-          "features",
-          "active",
-          "created_at",
-          "last_signed_in_at",
-          "hubspot_owner"
-        ],
-        "title": "PersonOut",
         "type": "object"
       }
     },
@@ -66461,7 +66461,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClientsOut"
+                  "$ref": "#/components/schemas/JobClientsOut"
                 }
               }
             },
@@ -67153,7 +67153,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CsvLoadOut"
+                  "$ref": "#/components/schemas/JobCsvLoadOut"
                 }
               }
             },
@@ -67300,7 +67300,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CsvPreviewOut"
+                  "$ref": "#/components/schemas/JobCsvPreviewOut"
                 }
               }
             },
@@ -68348,7 +68348,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StageIn"
+                "$ref": "#/components/schemas/JobStageIn"
               }
             }
           },
@@ -68855,7 +68855,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionIn"
+                "$ref": "#/components/schemas/VariationDecisionIn"
               }
             }
           },
@@ -69003,7 +69003,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PeopleOut"
+                  "$ref": "#/components/schemas/JobPeopleOut"
                 }
               }
             },
@@ -69140,7 +69140,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StagesOut"
+                  "$ref": "#/components/schemas/JobStagesOut"
                 }
               }
             },
@@ -69277,7 +69277,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/core__api__people__PersonOut"
+                    "$ref": "#/components/schemas/PersonOut"
                   },
                   "title": "Response List People",
                   "type": "array"
@@ -69738,7 +69738,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/core__api__people__PersonOut"
+                  "$ref": "#/components/schemas/PersonOut"
                 }
               }
             },
@@ -71030,7 +71030,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/core__api__people__PersonOut"
+                  "$ref": "#/components/schemas/PersonOut"
                 }
               }
             },
@@ -71642,7 +71642,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/core__api__people__PersonOut"
+                  "$ref": "#/components/schemas/PersonOut"
                 }
               }
             },

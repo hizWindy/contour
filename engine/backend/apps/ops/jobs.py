@@ -43,19 +43,19 @@ from apps.ops.rules import (
     today_of,
 )
 from apps.ops.schemas import (
-    ChangeOut,
-    ClientOut,
-    ClientsOut,
-    DecisionIn,
+    JobChangeOut,
+    JobClientOut,
+    JobClientsOut,
     JobEdit,
     JobIn,
     JobOut,
+    JobPeopleOut,
+    JobPersonOut,
     JobRow,
     JobsOut,
-    PeopleOut,
-    PersonOut,
-    StageIn,
+    JobStageIn,
     ThisWeekOut,
+    VariationDecisionIn,
     VariationEdit,
     VariationIn,
     VariationOut,
@@ -194,7 +194,7 @@ def row_values(record: JobRecord, today: date) -> dict[str, Any]:
     job = record.job
     late = is_late(job.stage, job.agreed_handover, job.expected_handover, today)
     manager = (
-        PersonOut(id=job.manager_id, name=record.manager_name)
+        JobPersonOut(id=job.manager_id, name=record.manager_name)
         if job.manager_id is not None and record.manager_name is not None
         else None
     )
@@ -259,13 +259,13 @@ def variation_out(variation: Variation, today: date) -> VariationOut:
     )
 
 
-def change_out(change: change_store.Change) -> ChangeOut:
+def change_out(change: change_store.Change) -> JobChangeOut:
     by = (
-        PersonOut(id=change.by_id, name=change.by_name)
+        JobPersonOut(id=change.by_id, name=change.by_name)
         if change.by_id is not None and change.by_name is not None
         else None
     )
-    return ChangeOut(
+    return JobChangeOut(
         id=change.id,
         at=change.at,
         by=by,
@@ -331,7 +331,7 @@ def can_manage(user: User) -> bool:
     )
 
 
-async def managers(session: AsyncSession) -> PeopleOut:
+async def managers(session: AsyncSession) -> JobPeopleOut:
     """Who can be a project manager, by name."""
     admins = [role for role, rank in ROLE_RANK.items() if rank >= ROLE_RANK["admin"]]
     rows = await session.scalars(
@@ -344,17 +344,17 @@ async def managers(session: AsyncSession) -> PeopleOut:
         .order_by(func.lower(User.name), User.id)
         .limit(PEOPLE_MAX)
     )
-    return PeopleOut(
-        people=[PersonOut(id=user.id, name=user.name) for user in rows if can_manage(user)]
+    return JobPeopleOut(
+        people=[JobPersonOut(id=user.id, name=user.name) for user in rows if can_manage(user)]
     )
 
 
-async def clients(session: AsyncSession, word: str) -> ClientsOut:
+async def clients(session: AsyncSession, word: str) -> JobClientsOut:
     """The companies in our HubSpot copy whose name holds the word: names that start with it
     first, then A to Z. At most 20. An empty word finds none."""
     word = word.strip()
     if not word:
-        return ClientsOut(clients=[])
+        return JobClientsOut(clients=[])
     escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     name = HubSpotCompany.name
     rows = await session.execute(
@@ -367,9 +367,9 @@ async def clients(session: AsyncSession, word: str) -> ClientsOut:
         )
         .limit(CLIENTS_MAX)
     )
-    return ClientsOut(
+    return JobClientsOut(
         clients=[
-            ClientOut(hubspot_company_id=company_id, name=company_name, city=city)
+            JobClientOut(hubspot_company_id=company_id, name=company_name, city=city)
             for company_id, company_name, city in rows.all()
         ]
     )
@@ -631,7 +631,7 @@ async def edit_job(
 
 
 async def change_stage(
-    session: AsyncSession, job_id: uuid.UUID, body: StageIn, actor: Actor, now: datetime
+    session: AsyncSession, job_id: uuid.UUID, body: JobStageIn, actor: Actor, now: datetime
 ) -> JobOut:
     """Moves the job to another stage, and keeps the move in the history with who and when."""
     today = today_of(now)
@@ -764,7 +764,7 @@ async def decide_variation(
     session: AsyncSession,
     job_id: uuid.UUID,
     variation_id: uuid.UUID,
-    body: DecisionIn,
+    body: VariationDecisionIn,
     now: datetime,
 ) -> JobOut:
     """Approved or declined, with the day; or back to waiting, with none."""

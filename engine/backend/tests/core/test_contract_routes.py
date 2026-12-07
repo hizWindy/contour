@@ -338,6 +338,13 @@ def operations(schema: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any
 # --- The routes -----------------------------------------------------------------------------
 
 
+def test_no_two_models_share_a_name(schema: dict[str, Any]) -> None:
+    """Two response or request models with one class name make FastAPI rename both in the contract
+    (to their module's path, like `apps__ops__schemas__PersonOut`), which breaks the website's
+    types for a model nobody touched. So each model's name is its own."""
+    assert [name for name in schema["components"]["schemas"] if "__" in name] == []
+
+
 def test_every_route_in_the_design_is_in_the_openapi_file(schema: dict[str, Any]) -> None:
     declared = {(method, path) for method, path, _ in operations(schema)}
     missing = [route for route in ROUTES if route not in declared]
