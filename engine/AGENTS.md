@@ -512,7 +512,16 @@ Since [PLAN-V31](../plan/PLAN-V31.md) (choice 22) people see it as **Reporting**
 - **Settings** (Admin, `core/config.py`): `ops_won_deal_days` and `ops_variation_waiting_days`.
 - **Tests:** `backend/tests/ops/` (the rules and the file's reading are fast; the routes, the daily job, the file's load and the other tabs run on the test database) and `backend/tests/dashboards/test_ops.py` (each number worked by hand).
 - **The fake backend** seeds seven made-up jobs (`add_sample_ops` in `tests/e2e/serve.py`), with the same ids on every start.
-- **On the website:** not built yet (TBC).
+- **On the website** (F `src/apps/ops/`, PLAN-V35 T4-3 and T4-4; built and waiting for a look, TBC; how it looks is in [DESIGN.md](DESIGN.md) "Ops"):
+  - **The tab:** `module.tsx` (the menu's "Ops", after Deals; `/ops` goes on to `/ops/jobs`; Ctrl+K's "Add a job"; Home's status line). The page's code loads late: only `module.tsx` and `names.ts` are in the first visit.
+  - **The Jobs page** (`jobs/`): the list with its filters, sort, page and search in the address, the "This week" box, the job panel at `?job=<id>` (stage moves with Undo, dates, money, the project manager, variations, history), Add a job, the old tool's file (preview first), delete with Undo, and an Admin's "Show deleted" and Restore. A Viewer reads only.
+  - **The version:** an edit and a stage move send the job's `version`. On 409 `job_changed` the panel reads the job again and says so in plain words. The variation routes, delete and restore take no `version` (the API's choice).
+  - **The API** is read through `src/api/hooks/ops.ts`. After a change that can clear a Today item, it calls `todayItemsChanged`.
+  - **Reporting's Ops report** (`apps/dashboards/ops-view.tsx`, `ops` in `BUILT_MODULES` and `VIEWS`): the cards, the bars and the rows link into Ops only for someone with `ops.jobs`. Ops is team only, so the page and its prefetch ask for the whole team (`scopeFor` in `params.ts`).
+  - **Hand over to Ops** (`apps/dashboards/use-row-actions.ts`): `POST /ops/jobs/from-deal/{deal_id}`, then `/ops/jobs?job=<id>`. `made: false` says "This deal already has a job" and opens it.
+  - **A deal's job and a company's jobs** (`job-lines.tsx`, `use-job-lines.ts`; used by `apps/deals/deal-page.tsx` and `apps/companies/company-view.tsx`): asked for only with `ops.jobs`, and nothing shows when `can_see` is false or there are none.
+  - **Settings:** the "Ops" group in `apps/lead-finder/admin/settings-groups.ts`. The Activity page shows the server's own words for Ops' rows.
+  - **Tests:** `apps/ops/**/*.test.ts(x)`, `apps/dashboards/ops.test.tsx` and `sales.test.tsx` (Hand over, a second click), `apps/deals/deal-page.test.tsx` and `apps/companies/company-page.test.tsx` (the job lines). The browser check is `node scripts/ops-jobs.js`: a mocked API in Chromium at 1440, 1280 and 390px, with the keyboard from the list to a job to a stage move.
 
 ## Calendar
 
