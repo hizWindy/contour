@@ -475,6 +475,7 @@ def test_the_report_is_whole_team_only_and_last_in_the_menu() -> None:
         "bd",
         "sales",
         "claims",
+        "card_coding",
         "ops",
     ]
     assert (OPS.feature, OPS.scopes, OPS.hidden) == ("dashboards.ops", ("team",), True)

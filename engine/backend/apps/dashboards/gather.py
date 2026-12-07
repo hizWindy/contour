@@ -23,6 +23,7 @@ pre-reads, and the leads the Lead Finder sent to HubSpot.
   it.
 
 Claims' facts (PLAN-V35 T2-5, `claims_facts`) are Finance's, through the same hook: no HubSpot.
+So are Card coding's (PLAN-V35 T3-5, `card_facts`): counts and whole cents, never a line's words.
 
 The Sales pipeline's facts (T4-2, `sales_facts`) are our copy's alone: the deals of the Sales and
 Whales Pipelines (`store.sales_deals`), every open one and those won or lost in the last 200 days
@@ -60,7 +61,14 @@ from core.bd_counts import merge_calls as merge_calls
 from core.config import Settings
 from core.coresignal.changes import moves_for_person
 from core.coresignal.moves import MOVE_DAYS
-from core.dashboard_facts import DashboardFacts, FactsReader, JobFacts, PreRead, SentLead
+from core.dashboard_facts import (
+    CardFacts,
+    DashboardFacts,
+    FactsReader,
+    JobFacts,
+    PreRead,
+    SentLead,
+)
 from core.hubspot.owners import team_owners
 
 LOOK_BACK: Final = timedelta(weeks=12)
@@ -183,6 +191,18 @@ async def claims_facts(
         names=await store.account_names(session, people),
         counted=bool(readers),
     )
+
+
+async def card_facts(
+    session: AsyncSession, specs: Sequence[AppSpec], now: datetime
+) -> CardFacts | None:
+    """How the card lines stand today, from the project that codes the card statement (Finance,
+    through core's hook: PLAN-V35 T3-5). None when no loaded project does."""
+    for spec in specs:
+        hook = spec.dashboard_facts
+        if hook is not None and hook.card is not None:
+            return await hook.card(session, now)
+    return None
 
 
 async def big_move(

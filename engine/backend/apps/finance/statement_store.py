@@ -17,7 +17,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from apps.finance.tables import CardColumnMap, CardExport, CardLine, CardReceipt, CardStatement
+from apps.finance.tables import (
+    CardAccount,
+    CardColumnMap,
+    CardExport,
+    CardLine,
+    CardReceipt,
+    CardStatement,
+)
 
 # Its own name for the receipts table, so the test still works in a query that joins receipts.
 _RECEIPT = aliased(CardReceipt)
@@ -159,6 +166,44 @@ async def open_months(session: AsyncSession, *, limit: int) -> dict[date, Stats]
         return {}
     found = await month_stats(session, months=months, limit=limit)
     return dict(sorted(found.items()))
+
+
+async def spend_by_account(
+    session: AsyncSession, months: Collection[date]
+) -> list[tuple[date, str, str, int, int]]:
+    """For each of these statement months and each account: its code and name, what its lines
+    add up to in cents (spends less refunds), and how many lines. Lines with an account only."""
+    if not months:
+        return []
+    found = await session.execute(
+        select(
+            CardStatement.month,
+            CardAccount.code,
+            CardAccount.name,
+            func.coalesce(func.sum(CardLine.amount_cents), 0),
+            func.count(CardLine.id),
+        )
+        .join(CardLine, CardLine.statement_id == CardStatement.id)
+        .join(CardAccount, CardAccount.code == CardLine.account_code)
+        .where(CardStatement.month.in_(set(months)))
+        .group_by(CardStatement.month, CardAccount.code, CardAccount.name)
+        .order_by(CardStatement.month, CardAccount.code)
+    )
+    return [(row[0], row[1], row[2], int(row[3]), int(row[4])) for row in found]
+
+
+async def loaded_months(session: AsyncSession, months: Collection[date]) -> set[date]:
+    """Which of these months have a statement."""
+    found = await session.scalars(
+        select(CardStatement.month).where(CardStatement.month.in_(set(months))).distinct()
+    )
+    return set(found)
+
+
+async def any_statement(session: AsyncSession) -> bool:
+    """A card statement was loaded at some time: the team codes its card here."""
+    found = await session.scalar(select(CardStatement.id).limit(1))
+    return found is not None
 
 
 async def add(

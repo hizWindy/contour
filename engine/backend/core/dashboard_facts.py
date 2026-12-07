@@ -38,6 +38,13 @@ match the project's own list. A job is the one record here that carries names: i
 site, and its project manager's name, because a job's client can be typed by hand and so isn't
 always in our HubSpot copy. Never an email address, a phone number or a note's text.
 
+One more reader, `card` (PLAN-V35 T3-5), is for the project that codes the card statement
+(Finance). It is called with (session, now) and gives how the card lines stand today
+(`CardFacts`): each statement month's lines counted by step, with its missing receipts, and the
+spend by account for the newest month and the one before. Counts and whole cents only, and an
+account's code and name, which are not private: never a line's description, a card holder, a note
+or a receipt.
+
 Another reader, with words (PLAN-V35 T5-2): `weekly_reports` gives everyone's weekly reports by
 week, for the past weeks under BD pipeline. A weekly report is written to be read by the team, so
 this one record carries its writer's name (staff, never a client), code's four numbers and, once
@@ -164,6 +171,48 @@ class JobsReader(Protocol):
 
 
 @dataclass(frozen=True)
+class CardMonthFact:
+    """A statement month's card lines, counted (PLAN-V35 T3-5)."""
+
+    month: date  # the statement month, as its first day
+    lines: int
+    to_code: int
+    coded: int  # coded and not exported yet: ready to export
+    exported: int
+    missing_receipts: int  # spends with no receipt attached; a refund needs none
+
+
+@dataclass(frozen=True)
+class CardSpendFact:
+    """What a statement month's coded lines add up to for one account: spends less refunds."""
+
+    month: date
+    account_code: str
+    account_name: str
+    amount_cents: int
+    lines: int
+
+
+@dataclass(frozen=True)
+class CardFacts:
+    """How the card lines stand on `today` (a Melbourne day)."""
+
+    today: date
+    # The newest month with a statement, the month before it when it has one, and every older
+    # month that still has a line not exported. The newest first.
+    months: tuple[CardMonthFact, ...] = ()
+    # By account, for the newest month and the calendar month before it: lines with an account
+    # (Coded or Exported) only.
+    spend: tuple[CardSpendFact, ...] = ()
+
+
+class CardReader(Protocol):
+    """(session, now): how the card lines stand today. It only reads."""
+
+    def __call__(self, session: AsyncSession, now: datetime, /) -> Awaitable[CardFacts]: ...
+
+
+@dataclass(frozen=True)
 class WeeklyAnswer:
     """One answer of a sent weekly report."""
 
@@ -215,4 +264,5 @@ class DashboardFacts:
     sent_leads: FactsReader[SentLead] | None = None
     jobs: JobsReader | None = None
     claims: FactsReader[ClaimFact] | None = None
+    card: CardReader | None = None  # PLAN-V35 T3-5
     weekly_reports: WeeklyReportsReader | None = None  # PLAN-V35 T5-2

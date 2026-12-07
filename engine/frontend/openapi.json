@@ -11711,6 +11711,7 @@
               "bd",
               "sales",
               "claims",
+              "card_coding",
               "ops"
             ],
             "title": "Key",
@@ -11850,6 +11851,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"
@@ -11878,6 +11880,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"
@@ -19055,6 +19058,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"
@@ -23768,6 +23772,7 @@
               "bd",
               "sales",
               "claims",
+              "card_coding",
               "ops"
             ],
             "title": "Key",
@@ -30964,7 +30969,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client",
+            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client. card_month: on Card coding, a card statement month that isn't fully exported; `company` holds its name and, as `link`, Finance's Card coding page on that month. No button, and only for someone with Finance's Code the card statement tick",
             "enum": [
               "call",
               "follow_up",
@@ -30980,6 +30985,7 @@
               "met",
               "big_move",
               "claim",
+              "card_month",
               "handover_due",
               "late_job",
               "variation_waiting"
@@ -31014,6 +31020,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"
@@ -35902,6 +35909,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"
@@ -35933,6 +35941,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"
@@ -35951,6 +35960,7 @@
                   "bd",
                   "sales",
                   "claims",
+                  "card_coding",
                   "ops"
                 ],
                 "type": "string"

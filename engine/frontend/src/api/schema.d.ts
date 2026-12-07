@@ -10293,7 +10293,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales" | "claims" | "ops";
+            key: "overview" | "bd" | "sales" | "claims" | "card_coding" | "ops";
             /**
              * Kpis
              * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
@@ -10355,7 +10355,7 @@ export interface components {
              * Opens
              * @description The module the tab opens on: the star if it is in the list, else the first
              */
-            opens: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            opens: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Scope
              * @description The scope the statuses above were worked out for
@@ -10366,7 +10366,7 @@ export interface components {
              * Star
              * @description The module this person starred, while it is in the list. Empty: none
              */
-            star: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            star: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
         };
         /** DataColumnOut */
         DataColumnOut: {
@@ -13659,7 +13659,7 @@ export interface components {
              * Module
              * @description On the Overview: the module this card is the headline KPI of, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module?: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Name
              * @example First meetings booked
@@ -15643,7 +15643,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales" | "claims" | "ops";
+            key: "overview" | "bd" | "sales" | "claims" | "card_coding" | "ops";
             /**
              * Question
              * @example Are we booking enough first meetings, and where do leads stall?
@@ -19036,10 +19036,10 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client. card_month: on Card coding, a card statement month that isn't fully exported; `company` holds its name and, as `link`, Finance's Card coding page on that month. No button, and only for someone with Finance's Code the card statement tick
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "claim" | "handover_due" | "late_job" | "variation_waiting";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "claim" | "card_month" | "handover_due" | "late_job" | "variation_waiting";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.
@@ -19054,7 +19054,7 @@ export interface components {
              * Module
              * @description On the Overview's Needs you today: the module the row comes from, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module?: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /**
              * Owner
              * @description Its HubSpot owner's name
@@ -21434,14 +21434,14 @@ export interface components {
              * @description Empty: no star, so the first module opens
              * @example bd
              */
-            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            module: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
         };
         /** StarOut */
         StarOut: {
             /** Opens */
-            opens: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            opens: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
             /** Star */
-            star: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            star: ("overview" | "bd" | "sales" | "claims" | "card_coding" | "ops") | null;
         };
         /** StepResult */
         StepResult: {
