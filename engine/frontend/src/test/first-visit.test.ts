@@ -86,6 +86,8 @@ describe('the first visit', () => {
       (file) => file.startsWith('apps/calendar/') || file === 'api/hooks/calendar.ts',
     )
     expect(calendar.sort()).toEqual([
+      // Home's "Book a meeting" is a link only: the booking card comes with the tab (T6-4).
+      'apps/calendar/book-action.tsx',
       'apps/calendar/home-card.tsx',
       'apps/calendar/home-shape.ts',
       'apps/calendar/module.tsx',

@@ -17,14 +17,17 @@
  *   card frame. The hooks, the week view and the time zone code come with what uses them
  *   (`parts.ts`).
  *
- * "Book a meeting" isn't here yet: the tab's button, Home's quick action (`homeActions`) and
- * Ctrl+K's entry (`commands`) come with the booking card (T6-4).
+ * - **"Book a meeting"** (T6-4): one of Home's quick actions (`book-action.tsx`, a link) and an
+ *   entry in Ctrl+K (`commands.tsx`, loaded late), each for someone who may book, never a Viewer.
+ *   Both open the tab with the booking card open (`?book=1`). The tab has the button itself.
  */
 import { CalendarDays } from 'lucide-react'
+import { lazy } from 'react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
+import { BookMeetingAction } from './book-action'
 import { CalendarHomeCard } from './home-card'
 import { CalendarAccountItems, CalendarFrame } from './parts'
 import {
@@ -51,6 +54,11 @@ export const CALENDAR_MODULE: AppModule = {
   icon: CalendarDays,
   description: CALENDAR_DESCRIPTION,
   homeCards: [{ id: 'calendar', component: CalendarHomeCard }],
+  // "Book a meeting" among Home's quick actions, after the ones before it in Home's order.
+  homeActions: [
+    { id: 'book-meeting', features: ['calendar.book'], write: true, component: BookMeetingAction },
+  ],
+  commands: lazy(() => import('./commands')),
   prefetchSummary: (client) => {
     void import('./prefetch')
       .then(({ prefetchCalendarHome }) => {
