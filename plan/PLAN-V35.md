@@ -726,3 +726,11 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - By a command, one booking is taken only when the words named it; "my 2 pm" isn't read for a move, so two bookings with one company always ask. "Next Tuesday morning" gives the day and no time.
     - The Assistant's sort books nothing: the card is the only confirm. The prompt version is `assistant-8`.
   - **Not confirmed yet:** no real Microsoft, HubSpot or Claude call was made.
+- 7 Dec 2026, **T2-6, the check of Part 2** (the `review-agent`: `flow-trace`, `security-check`, and `user-sim` on a phone, an approver at 1440px, a person with no ticks and a Viewer).
+  - **Being fixed in the lane (the step is ticked when they are joined):**
+    - Must fix: an approver could approve a claim that its owner changed after the approver opened it. Today and Home said "32 32 claims to approve".
+    - Should fix: a pay date before the day the claim was sent was accepted; keyboard focus dropped to the top of the page after each decision; a fixed field kept its red error until the next Send.
+    - Small: the client job search gave Ops' jobs with no letters typed; Reporting's Claims report sent its Finance links to a reader who can't open them; Home's card counted the approver's own claims and Today didn't; Back on the Withdraw question closed the whole sheet; the "2 MB" words; the approver's page opened on a Paid claim from weeks ago.
+  - **Checked and clean:** money (A$500.00 not flagged, A$500.01 flagged; zero, negative and three decimals refused; GST rounding), every illegal step refused, nobody decides their own claim (admins too, and inside a batch), Melbourne days, who reads a claim and a receipt (a guessed id gets the same 403), the upload's checks (type by first bytes, 2 MB, file names ignored, `nosniff`, PDFs as downloads), the pay run file's formula cells, and the phone flow in a browser.
+  - **Found, not fixed (TBC):** the client job search has no rate limit (150 searches in 1.1 seconds all answered); a switched-off person's sent-back claim can't be closed by anyone; Reporting's numbers can lag their links by up to 5 minutes.
+  - **Not checked here:** a real phone camera, Safari, a screen reader.
