@@ -26,6 +26,10 @@
  *   note.
  * - **A note the last send left out** (`skipped`, T3-11) says so at the top, in the server's words,
  *   until it is changed or sent again, so it never looks forgotten.
+ * - **A meeting agreed on the call** (PLAN-V35 T6-6): a part under the summary with the day and the
+ *   time as they were said, and "Book it", which opens the booking card
+ *   (`apps/calendar/booking/note-meeting.tsx`). Only with the Calendar tick. No part when no
+ *   meeting was agreed.
  */
 import {
   CircleAlert,
@@ -50,6 +54,7 @@ import type {
   CallNoteTask,
 } from '@/api/types'
 import { ownerIdOf } from '@/apps/assistant/card/teammate-rules'
+import { NoteMeeting } from '@/apps/calendar/booking/note-meeting'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { ChipGroup, Reveal, Segmented, TickIn } from '@/components/motion'
 import { Button } from '@/components/ui/button'
@@ -417,6 +422,10 @@ export function NoteCard({
       </div>
     ),
   })
+  if (note.meeting) {
+    // A meeting agreed on the call (PLAN-V35 T6-6): next to the call, ready to book.
+    parts.push({ key: 'meeting', node: <NoteMeeting note={note} readOnly={readOnly} /> })
+  }
   if (note.changes.length > 0) {
     parts.push({
       key: 'changes',
