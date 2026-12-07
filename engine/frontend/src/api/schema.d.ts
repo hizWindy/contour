@@ -2006,7 +2006,7 @@ export interface paths {
         };
         /**
          * My weekly reports, this week first
-         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft. `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_my_weekly_reports"];
         put?: never;
@@ -2110,7 +2110,7 @@ export interface paths {
         };
         /**
          * What we know, before any Claude request
-         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29).
+         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29). `first_call` is Today's first line when the company is one of my three first calls today (PLAN-V35): it comes here as well as on a prep, so it shows while call scripts are switched off.
          */
         get: operations["get_facts"];
         put?: never;
@@ -2190,13 +2190,13 @@ export interface paths {
         };
         /**
          * What Ask your numbers can answer for me
-         * @description The fixed list of questions I may ask, by my Reporting ticks: each report's own question and one for each number on its cards, in the reports' order, for 'I can answer questions like…'. `enabled` is false while Ask your numbers is switched off (as it starts): then `questions` is empty and `note` says why. Free: no count and no AI request. 403 `feature_not_allowed` without any Reporting tick.
+         * @description The fixed list of questions I may ask, by my Reporting ticks: each report's own question and one for each number on its cards, in the reports' order, for 'I can answer questions like…'. `enabled` is false while Ask your numbers is switched off (as it starts): then `questions` is empty and `note` says why. `can_type` is false for a Viewer, who picks from the list and can't type a question. Free: no count and no AI request. 403 `feature_not_allowed` without any Reporting tick.
          */
         get: operations["list_number_questions"];
         put?: never;
         /**
          * Ask your numbers one question
-         * @description One question about Reporting's numbers, in my own words (`text`) or picked from the list (`question`, its key). It always answers 200 with words to show in `text`, and `status` says what happened: `answered` (the number, counted by code through the same 5-minute memory as its report's page, so the two agree), `not_on_list` (no question on my list fits: `can_answer` lists what does), `off` (switched off), `limit` (AI can't read a new question now: one picked by its key still works) or `failed` (it couldn't be read or counted just now). A question picked by its key, or typed in the list's own words, costs nothing. Other words cost one small AI request, in which AI only picks a question from my list: it never writes a number, and code checks its pick against my list again, so I can't get a number of a report I have no tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise the whole team's number comes back, and `lines` says why. `when` week_ago is the card's own trend. Emails and phone numbers are cut from the words before AI sees them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` nor `question`.
+         * @description One question about Reporting's numbers, in my own words (`text`) or picked from the list (`question`, its key). It always answers 200 with words to show in `text`, and `status` says what happened: `answered` (the number, counted by code through the same 5-minute memory as its report's page, so the two agree), `not_on_list` (no question on my list fits: `can_answer` lists what does), `off` (switched off), `limit` (AI can't read a new question now, and `text` says when to try again: in a minute for my 10 a minute, tomorrow for my 50 a day or AI's limit for the day; one picked by its key still works) or `failed` (it couldn't be read or counted just now). A question picked by its key, or typed in the list's own words, costs nothing. Other words cost one small AI request, in which AI only picks a question from my list: it never writes a number, and code checks its pick against my list again, so I can't get a number of a report I have no tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise the whole team's number comes back, and `lines` says why. `when` week_ago is the card's own trend; a report's own question has none, so its answer is today's and `text` says so. A Viewer picks from the list only: their typed words are matched by code or come back `not_on_list`, and never reach AI. Emails and phone numbers are cut from the words before AI sees them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` nor `question`.
          */
         post: operations["ask_number_question"];
         delete?: never;
@@ -17276,7 +17276,7 @@ export interface components {
             scope: ("team" | "me") | null;
             /**
              * Status
-             * @description answered: `text` holds the number. not_on_list: nothing on the list fits, and `can_answer` lists what it can answer. no_access: this person has no Reporting tick. off: Ask your numbers is switched off. limit: AI can't read a new question until tomorrow, but one picked from `can_answer` still works. failed: it couldn't be read or counted just now
+             * @description answered: `text` holds the number. not_on_list: nothing on the list fits (or a Viewer typed a question: they pick from the list), and `can_answer` lists what it can answer. no_access: this person has no Reporting tick. off: Ask your numbers is switched off. limit: AI can't read a new question right now, but one picked from `can_answer` still works; `text` says when to type one again: in a minute (this person's 10 a minute), or tomorrow (this person's 50 a day, or AI's own limit for the day). failed: it couldn't be read or counted just now
              * @enum {string}
              */
             status: "answered" | "not_on_list" | "no_access" | "off" | "limit" | "failed";
@@ -17294,7 +17294,7 @@ export interface components {
             value_text: string | null;
             /**
              * When
-             * @description now: as it stands. week_ago: as it stood a week ago, from the report's trend
+             * @description now: as it stands. week_ago: as it stood a week ago, from the report's trend. A report's own question is never kept from a week ago: asked for then, it comes back as now, and `text` says so
              */
             when: ("now" | "week_ago") | null;
         };
@@ -17331,6 +17331,11 @@ export interface components {
          * @description What Ask your numbers can answer for me (PLAN-V35 T5-5).
          */
         NumbersListOut: {
+            /**
+             * Can Type
+             * @description I may type a question in my own words (PLAN-V35 T5-7). False for a Viewer, who picks from `questions` only: the page then shows no text box, and typed words that code can't match come back `not_on_list` with words that say so
+             */
+            can_type?: boolean;
             /**
              * Enabled
              * @description False: it is switched off, so the page shows no box, or `note` in its place
@@ -18220,6 +18225,8 @@ export interface components {
             deal: "open" | "customer" | "none";
             /** Facts */
             facts: components["schemas"]["PrepFact"][];
+            /** @description PLAN-V35 T5-7: set when this company is one of my three first calls today, with Today's first line, so call prep shows it while call scripts are switched off too. Read from what the morning job saved: no Claude request. The asker's own. null: it isn't one of my first calls today */
+            first_call?: components["schemas"]["PrepFirstCall"] | null;
             /** @description The company's Growth part, as its page has it (PLAN-V30 choice 10): the newest saved Core Signal numbers, read free. Shown only: it isn't one of the facts Claude gets. The API always sends it */
             growth?: components["schemas"]["GrowthPart"];
             /** Hubspot Url */
@@ -24194,6 +24201,11 @@ export interface components {
              * @description Up to 3, the best call first
              */
             picks: components["schemas"]["TodayFirstCall"][];
+            /**
+             * Tasks Note
+             * @description One plain line when HubSpot was too slow for my late tasks this morning, so they aren't in the list (PLAN-V35 T5-7). null: they were read. An admin's 'Run now' of the job reads them again
+             */
+            tasks_note?: string | null;
         };
         /**
          * TodayItemOut
@@ -25921,6 +25933,11 @@ export interface components {
          * @description A person's own weekly reports: this week first, then the weeks before it.
          */
         WeeklyReportsOut: {
+            /**
+             * Ai Enabled
+             * @description AI drafting is switched on (PLAN-V35 T5-7). False: 'Draft it now' makes the report with code's numbers only, and the answers are the rep's to write
+             */
+            ai_enabled?: boolean;
             /**
              * Can Draft
              * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it has no AI text and isn't sent

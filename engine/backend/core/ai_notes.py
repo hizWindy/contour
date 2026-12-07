@@ -43,6 +43,13 @@ caller shows code's line. It is pure code: the same text and facts always give t
 - **When in doubt the sentence goes:** a larger number in words (thirteen, twenty, a hundred), and
   "half", "twice", "double", "triple" and "dozen", can't be checked, so the sentence is thrown
   out.
+- **A size in words is a number too** (the review of Part 5): code gives counts, never a ratio, so
+  a sentence that states one is thrown out even when its digits are facts. That is "threefold" and
+  "3-fold", "2x" and "x2", "three times as many", "a third", "a quarter", "two thirds" and "three
+  quarters", "ten percent" (a percentage with no digit), and the loose counts "a couple", "several"
+  and "a handful". "A third meeting", "a third party", "next quarter", "bifold" and "scaffold"
+  are not sizes and stay. "A few", "many" and "most" stay as well (TBC): they are too common in
+  honest lines.
 - **A number inside a name** ("Studio 54 Pty Ltd") isn't a claim: the caller lists the names
   (`Facts.names`), and they are read as names. A hidden name's label, like `{company3}`, is
   skipped the same way.
@@ -367,11 +374,49 @@ _ONE_BEFORE: Final = re.compile(
 )
 _ONE_AFTER: Final = re.compile(r"^(?:\s+another\b|[\s-]+(?:on|by)[\s-]+one\b)", re.IGNORECASE)
 # Words that claim a number the check can't read: the sentence goes.
+# "Percent" here is one no digit took ("ten percent"): `_NUMBER` has read "40 percent" already.
 _DOUBT: Final = re.compile(
     r"(?<![\w'\u2019])(?:thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty"
     r"|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?"
-    r"|dozens?|half|halves|halved|twice|thrice|doubl(?:e|es|ed|ing)|tripl(?:e|es|ed|ing)"
-    r"|quadrupl(?:e|es|ed|ing))(?![\w'\u2019])",
+    r"|dozens?|half|halves|halved|halving|twice|thrice|doubl(?:e|es|ed|ing)|tripl(?:e|es|ed|ing)"
+    r"|trebl(?:e|es|ed|ing)|quadrupl(?:e|es|ed|ing)|quintupl(?:e|es|ed|ing)"
+    r"|percent|per\s+cent)(?![\w'\u2019])",
+    re.IGNORECASE,
+)
+# A size in words (the review of Part 5): a ratio or a loose count that code never gives, so the
+# sentence goes even when its digits are facts ("Calls were up 2x" with the fact "2 meetings").
+# Read before the digits are taken out, so "3-fold", "2x" and "3 quarters" are seen whole.
+_COUNT: Final = r"(?:\d+(?:\.\d+)?|" + "|".join(_WORD_NUMBERS) + r")"
+_PART: Final = "third|fourth|fifth|sixth|seventh|eighth|ninth|tenth"
+# What "a third" may come before and still be an ordinal, like "first": "a third meeting".
+_NTH_THING: Final = (
+    r"(?:meetings?|calls?|deals?|party|parties|times?|leads?|visits?|options?|sites?|floors?"
+    r"|person|people|contacts?|company|companies|quotes?|tasks?|rounds?|attempts?|follow-ups?"
+    r"|tries|try|weeks?|days?|months?|years?|pre-reads?|tenders?|fit-outs?|fitouts?|offices?"
+    r"|locations?|buildings?|stages?|steps?|things?|reasons?|signs?|notes?|emails?|messages?)"
+)
+_SIZE_WORDS: Final = re.compile(
+    r"(?<![\w'\u2019])(?:"
+    # "threefold", "3-fold", "manyfold". Not "scaffold", "bifold" or "unfold".
+    r"(?:" + _COUNT + r"|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty"
+    r"|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|many|several"
+    r"|multi)[\s-]?fold"
+    # "2x", "3 x", "x2"
+    r"|\d+(?:\.\d+)?\s?[x\u00d7](?![A-Za-z])|[x\u00d7]\s?\d"
+    # "three times as many", "2 times more"
+    r"|(?:" + _COUNT + r"|many|several)\s+times\s+(?:as|more|higher|greater|bigger|larger"
+    r"|faster|better|the|what|that|those)"
+    # "two thirds", "three-fifths", "3 quarters", "quarters of"
+    r"|(?:thirds|fourths|fifths|sixths|sevenths|eighths|ninths|tenths)"
+    r"|" + _COUNT + r"[\s-]+quarters|quarters\s+of"
+    # "a third", "one fifth", "by a quarter", "the top third": not "a third meeting"
+    r"|(?:a|one|another)[\s-]+(?:" + _PART + r")(?![\w'\u2019])"
+    r"(?![\s-]+" + _NTH_THING + r"(?!\w))"
+    r"|(?:a|one|another)[\s-]+quarter"
+    r"|(?:top|bottom)\s+(?:quarter|" + _PART + r")"
+    # a loose count
+    r"|couple|several|handful"
+    r")(?![\w'\u2019])",
     re.IGNORECASE,
 )
 _LABEL: Final = re.compile(r"\{[A-Za-z_]+\d*\}")  # a hidden name's mark, like {company3}
@@ -582,6 +627,7 @@ def read(text: str, names: Iterable[str] = ()) -> Reading:
     left = _SLASH_DAY.sub(take_day, left)
     left = _TIME.sub(take_clock, left)
     left = _DIGIT_ORDINAL.sub(take_ordinal, left)
+    doubts += len(_SIZE_WORDS.findall(left))
     left = _NUMBER.sub(take_number, left)
     # The pronoun check looks at the words around "one", so the text is read as it stands.
     _NUMBER_WORD.sub(take_word, left)

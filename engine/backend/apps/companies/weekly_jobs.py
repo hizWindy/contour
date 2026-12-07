@@ -5,8 +5,10 @@ until a person switches them on in Admin, Schedules.
   for everyone who gets one, one after the other. Each has code's numbers, and AI's draft of the
   three answers when the helper is on and inside its caps (`weekly_report.WeeklyRunner`). A
   person who has a report already (sent, or with AI text) is left alone, and two starts at once
-  draft each report once. Started before Friday 12:00 (by hand, on a Monday say), it drafts last
-  week's.
+  draft each report once. A start on time drafts this week from Thursday on, so the job can be
+  moved earlier (Friday 11:30, Thursday 16:00) and still draft the week that is ending; from
+  Monday to Wednesday it drafts last week's. "Run now" drafts this week from Friday 12:00, and
+  last week's before that.
 - **Monday's reminder** (`companies.weekly_report_nudge`, Mondays at 9:00): for each of last
   week's reports that is drafted and not sent, once: Today's item turns into the reminder, and
   one email goes to the rep with their numbers and a link. Marking the reminder is one statement
@@ -45,7 +47,7 @@ from apps.companies.weekly_report import (
     weekly_runner,
 )
 from apps.companies.weekly_report import recount_week as count_again
-from apps.companies.weekly_week import Week, WeekNumbers, count_week
+from apps.companies.weekly_week import MELBOURNE, Week, WeekNumbers, count_week
 from core.ai_notes import daily_left, may_ask
 from core.auth.models import User
 from core.claude.client import configure_claude
@@ -70,6 +72,7 @@ DRAFT_JOB: Final = "companies.weekly_report_draft"
 NUDGE_JOB: Final = "companies.weekly_report_nudge"
 EMAIL_JOB: Final = "companies.weekly_report_email"
 TYPICAL_DRAFT_USD: Final = Decimal("0.03")  # the plan's estimate: 2 to 3 US cents a report (TBC)
+THURSDAY: Final = 3
 FRIDAY: Final = 4
 MONDAY: Final = 0
 
@@ -126,10 +129,13 @@ def _no_choices(settings: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
-def draft_week(now: datetime) -> Week:
-    """The week Friday's job drafts: this week from Friday 12:00, else last week."""
+def draft_week(now: datetime, *, by_hand: bool = False) -> Week:
+    """The week Friday's job drafts (see the module text). On time: this week from Thursday on,
+    else last week. By hand ("Run now"): this week from Friday 12:00, else last week."""
     week = Week.of(now)
-    return week if now >= week.friday_noon else week.previous()
+    if by_hand:
+        return week if now >= week.friday_noon else week.previous()
+    return week if now.astimezone(MELBOURNE).weekday() >= THURSDAY else week.previous()
 
 
 # --- Friday's draft ------------------------------------------------------------------------------
@@ -145,11 +151,13 @@ class Drafted:
         return {"people": self.people, "drafted": self.drafted, "skipped": self.skipped}
 
 
-async def draft_all(app: FastAPI, settings: Settings, now: datetime | None = None) -> Drafted:
+async def draft_all(
+    app: FastAPI, settings: Settings, now: datetime | None = None, *, by_hand: bool = False
+) -> Drafted:
     """One start of Friday's job, to the end: each person's report, one after the other. It never
     raises for one person's report: that one fails in plain words, and the next goes on."""
     now = now or datetime.now(UTC)
-    week = draft_week(now)
+    week = draft_week(now, by_hand=by_hand)
     runner = weekly_runner(app)
     sessions = sessions_of(app)
     done = Drafted()
@@ -180,9 +188,11 @@ async def start_draft_job(context: JobContext) -> JobResult:
         raise JobSkipped(NOBODY)
     configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
     _state(context.app)[DRAFT_JOB] = asyncio.create_task(
-        draft_all(context.app, settings, context.now), name="weekly-report-drafts"
+        draft_all(context.app, settings, context.now, by_hand=context.by_hand),
+        name="weekly-report-drafts",
     )
-    return JobResult(ref=f"weekly-report:{draft_week(context.now).start.isoformat()}")
+    week = draft_week(context.now, by_hand=context.by_hand)
+    return JobResult(ref=f"weekly-report:{week.start.isoformat()}")
 
 
 async def draft_job_running(context: JobContext) -> bool:

@@ -14,6 +14,9 @@ export const CAN_ANSWER = 'I can answer questions like…'
 export const ASK_HOW =
   'Pick a question, or type your own. Each number is counted the same way as on its report.'
 
+/** For someone who can't type a question (a Viewer, PLAN-V35 T5-7): the list is the way in. */
+export const PICK_HOW = 'Pick a question. Each number is counted the same way as on its report.'
+
 export const YOUR_QUESTION = 'Your question'
 export const QUESTION_HINT = 'How many first meetings have we booked?'
 export const ASK = 'Ask'

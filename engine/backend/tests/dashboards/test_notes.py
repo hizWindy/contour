@@ -377,6 +377,91 @@ async def test_the_job_twice_in_a_week_writes_one_row_a_report_and_pays_once(
 
 
 @pytest.mark.integration
+async def test_a_note_written_while_ai_was_off_is_written_by_ai_once_it_is_on(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    """The review's case: off on Monday 7:00, the page said "switched off" all week, even once
+    it was on, and "Run now" said "written already"."""
+    await a_bd_week(world)
+    await jobs.write_week(world.app, OFF, NOW)  # Monday's start, with the helper off
+    before = {row.module: row.id for row in await rows_of(world)}
+    assert claude.asked == [] and len(before) == 2
+    tuesday = NOW + timedelta(days=1)
+    run_now = JobContext(world.app, uuid.uuid4(), {}, tuesday, by_hand=True)
+    week = jobs.JOBS[0]
+    assert week.estimate is not None
+
+    # Still off: "Run now" has nothing to write, and says why in plain words
+    with pytest.raises(JobSkipped) as skipped:
+        await jobs.start_what_changed(run_now)
+    assert skipped.value.reason == f"{jobs.WEEK_OURS} {off_words(HELPERS['what_changed'])}"
+    assert "ai_what_changed" not in skipped.value.reason
+    assert (await week.estimate(run_now)).typical_usd == 0
+
+    # Switched on: "Run now" takes the same rows, and AI writes them
+    await set_settings(world, ai_what_changed_enabled=True)
+    assert (await week.estimate(run_now)).typical_usd == Decimal("0.030")
+    await jobs.start_what_changed(run_now)
+    await world.app.state.what_changed_job
+    rows = await rows_of(world)
+    assert {row.module: row.id for row in rows} == before  # the same two rows
+    assert all(row.ai_written and row.error is None and row.status == "ready" for row in rows)
+    assert all("gate" not in row.facts and row.facts["retaken"] is True for row in rows)
+    assert len(claude.asked) == 2
+    note = (await page(world, "bd"))["note"]
+    assert (note["ai_written"], note["reason"]) == (True, None)
+    assert texts(note)[1] == STEADY
+
+    # AI text is never written twice: not by "Run now", not by a start on time
+    with pytest.raises(JobSkipped) as written:
+        await jobs.start_what_changed(run_now)
+    assert written.value.reason == jobs.WEEK_WRITTEN
+    again = await jobs.write_week(world.app, ON, tuesday, by_hand=True)
+    assert (again.made, again.skipped) == (0, 2)
+    assert len(claude.asked) == 2 and len(await rows_of(world)) == 2
+
+
+@pytest.mark.integration
+async def test_a_start_on_time_takes_only_a_note_that_cost_nothing(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    await a_bd_week(world)
+    # Claude was asked and paid, and none of its lines passed the number check
+    claude.answers[WhatChangedAnswer] = WhatChangedAnswer(lines=["It rose to 999."], action="none")
+    await jobs.write_week(world.app, ON, NOW)
+    rows = await rows_of(world)
+    assert all((row.ai_written, row.error) == (False, NOTHING_KEPT) for row in rows)
+    assert len(claude.asked) == 2
+    claude.answers[WhatChangedAnswer] = good
+    # A start on time never asks again for a note that was paid for
+    on_time = await jobs.write_week(world.app, ON, NOW + timedelta(hours=1))
+    assert (on_time.made, on_time.skipped) == (0, 2) and len(claude.asked) == 2
+    # "Run now" may: a person chose to try again. Two at once take each note once.
+    claude.pause = 0.05
+    later = NOW + timedelta(hours=2)
+    first, second = await asyncio.gather(
+        jobs.write_week(world.app, ON, later, by_hand=True),
+        jobs.write_week(world.app, ON, later, by_hand=True),
+    )
+    assert first.made + second.made == 2 and len(claude.asked) == 4
+    rows = await rows_of(world)
+    assert len(rows) == 2 and all(row.ai_written for row in rows)
+    assert all(row.cost_usd == Decimal("0.02") for row in rows)  # both tries are counted
+
+    # A note the gate refused (at its limit for the day) is taken by the next start on time
+    next_week = NOW + timedelta(days=7)
+    await spend(world, "what_changed", "99", next_week)
+    await jobs.write_week(world.app, ON, next_week)
+    capped = [row for row in await rows_of(world) if row.period_start > MONDAY]
+    assert len(capped) == 2 and all(row.facts["gate"] == "cap" for row in capped)
+    assert len(claude.asked) == 4
+    claude.pause = 0.0
+    next_day = await jobs.write_week(world.app, ON, next_week + timedelta(days=1))
+    assert next_day.made == 2 and len(claude.asked) == 6
+    assert all(row.ai_written for row in await rows_of(world))
+
+
+@pytest.mark.integration
 async def test_two_starts_at_once_write_one_row_a_report_and_pay_once(
     world: World, boss: User, claude: FakeClaude
 ) -> None:

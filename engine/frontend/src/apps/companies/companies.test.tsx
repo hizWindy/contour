@@ -266,6 +266,8 @@ interface Backend {
   detail: CompanyDetail
   prep: PrepOut
   prepStatus: number
+  /** What the facts answer adds, like today's first line. */
+  facts: Partial<PrepFacts>
   chips: PrepChip[]
   syncs: HubSpotSync[]
   /** What GET /hubspot/syncs answers once a sync is started. */
@@ -282,6 +284,7 @@ function mockApi(changes: Partial<Backend> = {}): Backend {
     detail: detail(),
     prep: prep(),
     prepStatus: 202,
+    facts: {},
     chips: [],
     syncs: [sync()],
     afterStart: [],
@@ -317,7 +320,11 @@ function mockApi(changes: Partial<Backend> = {}): Backend {
     if (path.startsWith(`${API}/preps/`)) return Response.json(backend.prep)
     if (path.endsWith('/facts')) {
       const contact = url.searchParams.get('contact_id')
-      return Response.json(contact ? facts() : facts({ person: null, phone: '(08) 9000 0000' }))
+      return Response.json(
+        contact
+          ? facts(backend.facts)
+          : facts({ person: null, phone: '(08) 9000 0000', ...backend.facts }),
+      )
     }
     if (path === `${API}/101`) return Response.json(backend.detail)
     if (path === '/api/v1/calendar/free-times' && backend.freeTimes) {
@@ -571,6 +578,33 @@ describe('the prep box and the call prep', () => {
       minutes: 60,
       place_kind: 'their_office',
     })
+  })
+
+  it("shows Today's first line with call scripts switched off, from the facts (PLAN-V35 T5-7)", async () => {
+    const backend = mockApi({
+      prepStatus: 409,
+      facts: {
+        prep_enabled: false,
+        first_call: {
+          first_line: 'Jason, I said I would come back on the Perth quote, and I have it here.',
+          why_now: 'The quote has waited since 2 Nov, and the Perth lease ends in June.',
+          ai_written: true,
+        },
+      },
+    })
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
+    const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
+    const part = within(await within(modal).findByRole('region', { name: "Today's first line" }))
+    expect(
+      part.getByText('Jason, I said I would come back on the Perth quote, and I have it here.'),
+    ).toBeInTheDocument()
+    expect(part.getByText('Written by AI. Check it before you use it.')).toBeInTheDocument()
+    // Call scripts are off: no script was asked for, and the free script is still there.
+    expect(await within(modal).findByText('Written from our HubSpot copy.')).toBeInTheDocument()
+    expect(backend.requests.some((request) => /\/preps\/(?!today)/.test(request.url))).toBe(false)
   })
 
   it.each([

@@ -6,7 +6,7 @@
  * only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReportNote } from '@/api/hooks/report-helpers'
 import type { DashboardOut } from '@/api/types'
 import { closeCard, openedCard } from '@/apps/assistant/card/store'
@@ -65,6 +65,26 @@ const CODE_NOTE: ReportNote = {
 }
 
 const BD_NOTED: DashboardOut = { ...BD, note: NOTE }
+
+/** A short laptop screen, like 1280 by 800: one screen, and under 860 pixels high. */
+function asShortLaptop(): void {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string): MediaQueryList => ({
+    matches: query.includes('min-width') || query.includes('max-height'),
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }))
+}
+
+/** The note's words are wider than their line, so the line ends with "...". */
+function cutLines(): void {
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+}
 
 function noteBox(): HTMLElement {
   return screen.getByRole('region', { name: 'What changed' })
@@ -247,6 +267,95 @@ describe('What changed', () => {
       'title',
       NOTE.lines.map((line) => line.text).join(' '),
     )
+  })
+
+  it('is one row on a short screen, and Read all opens every line from the keyboard', async () => {
+    asShortLaptop()
+    cutLines()
+    const { user } = renderAt('/reporting/bd', {
+      me: ADMIN,
+      list: listOf([BD_MODULE]),
+      modules: { bd: BD_NOTED },
+    })
+    await shown(BD.question)
+    const note = noteBox()
+    expect(note).toHaveAttribute('data-short')
+    // One line, cut with "...": a screen reader still hears every line.
+    const lines = within(note).getByRole('list')
+    expect(lines).toHaveClass('truncate')
+    expect(within(lines).getAllByRole('listitem')).toHaveLength(3)
+    expect(note).toHaveTextContent('As of 7 Dec')
+    expect(note.querySelector('[data-slot=ai-made]')).toHaveTextContent(/^Written by AI$/)
+
+    // The whole note is one press away, with the keyboard alone.
+    const more = within(note).getByRole('button', { name: 'Read all' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    more.focus()
+    await user.keyboard('{Enter}')
+    const whole = await screen.findByRole('dialog', { name: 'What changed' })
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(whole)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent.trim()),
+    ).toEqual(NOTE.lines.map((line) => line.text))
+    expect(whole).toHaveTextContent('As of 7 Dec')
+    // Esc closes it, and the focus is back on the button.
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'What changed' })).toBeNull()
+    })
+    expect(more).toHaveFocus()
+    // The note's own button is still its row's.
+    expect(
+      within(note).getByRole('button', { name: 'Draft a follow-up, Sample Logistics Pty Ltd' }),
+    ).toBeInTheDocument()
+  })
+
+  it('has no Read all when the whole note shows', async () => {
+    asShortLaptop()
+    renderAt('/reporting/bd', {
+      me: ADMIN,
+      list: listOf([BD_MODULE]),
+      modules: { bd: BD_NOTED },
+    })
+    await shown(BD.question)
+    expect(within(noteBox()).queryByRole('button', { name: 'Read all' })).toBeNull()
+  })
+
+  it('two lines on a taller screen: a note that is cut has Read all too', async () => {
+    asLaptop()
+    cutLines()
+    const { user } = renderAt('/reporting/bd', {
+      me: ADMIN,
+      list: listOf([BD_MODULE]),
+      modules: { bd: BD_NOTED },
+    })
+    await shown(BD.question)
+    const note = noteBox()
+    expect(note).not.toHaveAttribute('data-short')
+    expect(within(note).getByRole('list')).toHaveClass('line-clamp-2')
+    await user.click(within(note).getByRole('button', { name: 'Read all' }))
+    const whole = await screen.findByRole('dialog', { name: 'What changed' })
+    expect(within(whole).getAllByRole('listitem')).toHaveLength(3)
+  })
+
+  it('code’s own lines on a short screen say why in the box, and to a screen reader', async () => {
+    asShortLaptop()
+    const { user } = renderAt('/reporting/bd', {
+      me: ADMIN,
+      list: listOf([BD_MODULE]),
+      modules: { bd: { ...BD, note: CODE_NOTE } },
+    })
+    await shown(BD.question)
+    const note = noteBox()
+    expect(note.querySelector('[data-slot=ai-made]')).toBeNull()
+    // No room on the row: a screen reader hears the reason there, and the box shows it.
+    expect(note.querySelector('[data-slot=note-reason]')).toHaveClass('sr-only')
+    expect(note).toHaveTextContent(CODE_NOTE.reason ?? '')
+    await user.click(within(note).getByRole('button', { name: 'Read all' }))
+    const whole = await screen.findByRole('dialog', { name: 'What changed' })
+    expect(whole).toHaveTextContent(CODE_NOTE.reason ?? '')
   })
 
   it('Sales: the note’s link button opens where the row’s does', async () => {

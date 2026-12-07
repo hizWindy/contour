@@ -279,7 +279,9 @@ class PrepFacts(Out):
 
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("copy_at", "my_last_note", "report_id", "growth"),
+        json_schema_extra=optional_in_types(
+            "copy_at", "my_last_note", "report_id", "growth", "first_call"
+        ),
     )
 
     company_key: str
@@ -326,6 +328,14 @@ class PrepFacts(Out):
         description="The company's Growth part, as its page has it (PLAN-V30 choice 10): the "
         "newest saved Core Signal numbers, read free. Shown only: it isn't one of the facts "
         "Claude gets. The API always sends it",
+    )
+    first_call: "PrepFirstCall | None" = Field(
+        None,
+        description="PLAN-V35 T5-7: set when this company is one of my three first calls today, "
+        "with Today's first line, so call prep shows it while call scripts are switched off "
+        "too. Read from what the morning job saved: no Claude request. The asker's own. null: "
+        "it isn't one of my first calls today",
+        json_schema_extra=no_default_in_types,
     )
 
 

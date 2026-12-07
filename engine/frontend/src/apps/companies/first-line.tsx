@@ -2,7 +2,9 @@
  * "Today's first line" in call prep (PLAN-V35 T5-3, choice 34): when this company is one of my
  * three first calls today, what to say when the call starts and why the call matters today. The
  * morning job wrote it and saved it, and call prep's own answer carries it (`PrepOut.first_call`),
- * so showing it asks AI nothing.
+ * so showing it asks AI nothing. The company's facts carry it too (`PrepFacts.first_call`,
+ * PLAN-V35 T5-7), so it shows while call scripts are switched off and before a script is asked
+ * for: the panel takes the script's, else the facts'.
  *
  * - **Nothing at all** when the company isn't one of today's first calls (`first_call` is null or
  *   not sent), or its words are empty.

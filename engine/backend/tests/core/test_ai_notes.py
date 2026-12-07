@@ -154,6 +154,112 @@ def test_a_sentence_with_a_number_that_is_not_a_fact_is_thrown_out(sentence: str
     assert checked.dropped == 1
 
 
+# --- A size in words (the review of Part 5) ------------------------------------------------------
+
+# 12, 2, 4 and 3 are facts here, so each line below is refused for its size, not for a digit.
+SIZES = Facts.of(
+    "12 calls",
+    "2 of 4 first meetings booked",
+    "3 deals moved",
+    "up 40% on last week",
+    names=["Level 3 Fitouts"],
+)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Calls went up threefold.",  # the five the review found
+        "Calls rose by a third.",
+        "A quarter of the leads met us.",
+        "Calls were up 2x.",
+        "A couple of deals moved.",
+        "Calls rose twofold.",
+        "Calls rose tenfold.",
+        "Calls rose 3-fold.",
+        "Calls rose 3 fold.",
+        "Calls were up 3 x.",
+        "Calls were x2 on last week.",
+        "Meetings rose 2\u00d7 this week.",
+        "You made three times as many calls.",
+        "You made 2 times more calls.",
+        "Calls were up a third.",
+        "One third of calls were booked.",
+        "One-third of calls were booked.",
+        "Two thirds of the leads met us.",
+        "Two-thirds of calls were booked.",
+        "Three quarters of the calls were booked.",
+        "3 quarters of the calls were booked.",
+        "Calls fell by a quarter.",
+        "A fifth of calls were booked.",
+        "The top third of leads met us.",
+        "Calls were up twelve percent.",  # a percentage with no digit
+        "Calls were up twelve per cent.",
+        "Calls kept halving.",
+        "Calls halved.",
+        "Calls were half of last week's.",
+        "Calls doubled.",
+        "You made twice the calls.",
+        "Calls tripled.",
+        "Calls trebled.",
+        "A dozen calls went out.",
+        "Several deals moved.",
+        "A handful of deals moved.",
+        "Twenty calls went out.",  # a number word past twelve
+        "Five deals moved.",  # a number word that isn't a fact
+    ],
+)
+def test_a_size_that_code_did_not_give_is_thrown_out_in_words_too(sentence: str) -> None:
+    checked = check_lines([sentence], SIZES)
+    assert checked.lines == ()
+    assert checked.dropped == 1
+    # ... and the helper then shows code's own line
+    assert checked.or_code(["12 calls this week."]) == (("12 calls this week.",), True)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "You made 12 calls and booked 2 first meetings.",
+        "Three deals moved.",  # a number word that is a fact
+        "You called 3 times.",  # a count, and 3 is a fact
+        "One thing to do: call Level 3 Fitouts back.",  # 1 isn't a fact, but see below
+        "Your first meeting went well.",
+        "Call them a second time.",
+        "You booked a third meeting with Level 3 Fitouts.",  # an ordinal, like "first"
+        "It was the third call this week.",
+        "A third party runs their tender.",
+        "Level 3 Fitouts called back.",  # a number inside a name
+        "Next quarter looks busy.",
+        "This quarter is ahead of the last quarter.",
+        "The scaffold goes up on Monday.",  # not "-fold" as a size
+        "Bifold doors are in the quote.",
+        "The story will unfold next week.",
+        "Calls are up 40 percent.",  # the digit is a fact
+        "Calls are up 40 per cent.",
+        "A few follow-ups are due.",  # too common in honest lines to refuse (TBC)
+        "Most calls went to voicemail.",
+        "Many calls went to voicemail.",
+    ],
+)
+def test_an_honest_line_still_passes_the_size_check(sentence: str) -> None:
+    facts = SIZES.plus(Facts.of("1 thing to do")) if sentence.startswith("One thing") else SIZES
+    assert kept(sentence, facts)
+
+
+def test_the_size_check_takes_one_sentence_and_leaves_the_rest() -> None:
+    checked = check_lines(["You made 12 calls. That is threefold. 3 deals moved."], SIZES)
+    assert checked.lines == ("You made 12 calls. 3 deals moved.",)
+    assert checked.dropped == 1
+
+
+def test_a_size_word_in_what_code_said_is_not_a_doubt_about_code() -> None:
+    """Code's own facts may hold such a word (a rep's note): only Claude's lines are refused."""
+    facts = Facts.of("Jo said a couple of floors, 12 calls")
+    assert kept("You made 12 calls.", facts)
+    assert not kept("Jo wants a couple of floors.", facts)
+
+
 def test_a_date_without_a_year_passes_only_with_the_right_weekday() -> None:
     facts = Facts.of(days=[FRIDAY])
     assert kept("Friday 11 December.", facts)

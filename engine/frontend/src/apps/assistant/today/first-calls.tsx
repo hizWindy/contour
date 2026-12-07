@@ -9,6 +9,9 @@
  * - **AI's words are marked the house way:** "Written by AI" on each call AI wrote, and "Written
  *   by AI. Check it before you use it." once at the tile's foot. Calls picked by our own rules
  *   have no mark and no first line, and the tile says why in the server's own line (`note`).
+ * - **Late tasks HubSpot didn't give** (PLAN-V35 T5-7): when HubSpot was too slow this morning,
+ *   the list has no late tasks, and the tile says so in the server's one line (`tasks_note`), so
+ *   nobody takes the list for the whole picture. Words only: nothing here is an error.
  * - **Its buttons are quiet:** Log a call (L), and Prep a call, which opens the company's call
  *   prep (the company's page for someone without the Call prep tick). J, K, Enter, L and V work
  *   on each row, as on the rows of Worth a call.
@@ -129,12 +132,18 @@ export interface FirstCallsTileProps {
 export function FirstCallsTile({ calls, rows, rowProps, logOf, className }: FirstCallsTileProps) {
   if (rows.length === 0) return null
   const note = calls.note?.trim() || null
+  const tasksNote = calls.tasks_note?.trim() || null
   const anyAi = rows.some((row) => row.call.ai_written)
   return (
     <Tile name="first-calls" title={FIRST_CALLS} className={className}>
       {note ? (
         <div data-slot="first-calls-note">
           <TileLine className="pb-3">{note}</TileLine>
+        </div>
+      ) : null}
+      {tasksNote ? (
+        <div data-slot="first-calls-tasks-note">
+          <TileLine className="pb-3">{tasksNote}</TileLine>
         </div>
       ) : null}
       <ol className="flex flex-col">

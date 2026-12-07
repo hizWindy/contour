@@ -16,9 +16,19 @@ import { useMediaQuery } from '@/lib/use-media-query'
 /** A laptop's screen, wide and tall enough for a whole report. */
 export const ONE_SCREEN = '(min-width: 1280px) and (min-height: 700px)'
 
+/**
+ * A short laptop screen, like 1280 by 800: the chart and Do next have no room to give, so the
+ * "What changed" note takes one row (PLAN-V35 T5-7; the height is TBC at Al-khair's look).
+ */
+export const SHORT_SCREEN = '(max-height: 859px)'
+
 /** The top rows of Do next a report shows at a glance (choice 31: few choices). */
 export const GLANCE_ROWS = 3
 
 export function useOneScreen(): boolean {
   return useMediaQuery(ONE_SCREEN)
+}
+
+export function useShortScreen(): boolean {
+  return useMediaQuery(SHORT_SCREEN)
 }

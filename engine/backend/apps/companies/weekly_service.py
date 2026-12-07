@@ -12,8 +12,9 @@ Today item. The draft itself is `weekly_report.py`; the rows are `weekly_store.p
   (`apps/dashboards/weekly.py`). The answers go only once a report is sent: a draft is its
   writer's own.
 - **Today** (`weekly_today_items`, through the hook): from Friday 12:00 until it is sent, "Check
-  and send your weekly report" in Next up, and Monday's reminder once that has gone. It reads the
-  saved row only: no Claude, no HubSpot. Home's "Your weekly report is ready to check" card reads
+  and send your weekly report" in Next up, and Monday's reminder once that has gone. Last week's
+  unsent report stays there while this week's isn't due yet. It reads the saved row only: no
+  Claude, no HubSpot. Home's "Your weekly report is ready to check" card reads
   the same item from Today's answer, so Home asks nothing more.
 - No answer here holds an email address or a phone number: what a rep types is scrubbed like a
   note before it is kept.
@@ -49,7 +50,7 @@ from apps.companies.weekly_report import (
 )
 from apps.companies.weekly_week import Week, WeekNumbers
 from core.api.errors import Problem
-from core.api.models import NO_NUL_PATTERN, OutModel
+from core.api.models import NO_NUL_PATTERN, OutModel, optional_in_types
 from core.auth.models import User
 from core.config import Settings
 from core.dashboard_facts import WeeklyAnswer, WeeklyReportRecord, WeeklyReportWeeks
@@ -130,6 +131,9 @@ class WeeklyReportOut(OutModel):
 class WeeklyReportsOut(OutModel):
     """A person's own weekly reports: this week first, then the weeks before it."""
 
+    # Added in PLAN-V35 T5-7: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("ai_enabled"))
+
     week_start: date = Field(description="This week's Monday (Melbourne time)")
     week_end: date
     gets_report: bool = Field(description="This person gets a weekly report")
@@ -137,6 +141,10 @@ class WeeklyReportsOut(OutModel):
     can_draft: bool = Field(
         description="'Draft it now' would start this week's draft: there is no report for this "
         "week yet, or it has no AI text and isn't sent"
+    )
+    ai_enabled: bool = Field(
+        description="AI drafting is switched on (PLAN-V35 T5-7). False: 'Draft it now' makes "
+        "the report with code's numbers only, and the answers are the rep's to write"
     )
     reports: list[WeeklyReportOut] = Field(description="The newest week first")
     total: int
@@ -243,6 +251,7 @@ async def my_reports(
     now: datetime,
     limit: int,
     offset: int,
+    ai_enabled: bool,
 ) -> WeeklyReportsOut:
     week = Week.of(now)
     if user is None:  # sign-in is off: nobody is "me"
@@ -252,6 +261,7 @@ async def my_reports(
             gets_report=False,
             why_not=SIGN_IN_OFF,
             can_draft=False,
+            ai_enabled=ai_enabled,
             reports=[],
             total=0,
             limit=limit,
@@ -270,6 +280,7 @@ async def my_reports(
         gets_report=gets,
         why_not=why_no_report(user),
         can_draft=gets and (this is None or (this.status in store.UNSENT and not this.ai_written)),
+        ai_enabled=ai_enabled,
         reports=[report_out(row, may_draft=gets) for row in rows],
         total=total,
         limit=limit,
@@ -423,16 +434,20 @@ CHECK_BUTTON: Final = "Check it"
 async def weekly_today_items(session: AsyncSession, ask: TodayAsk) -> Sequence[TodayItem]:
     """The person's newest report that is drafted and not sent, from Friday 12:00 of its week
     until it is sent (at most until the end of the week after). After Monday's reminder it says
-    so. Read from the saved row only."""
+    so. Read from the saved row only.
+
+    Only a week whose Friday 12:00 has passed counts. So this week's report, drafted early with
+    "Draft it now" on a Tuesday, doesn't hide last week's that still waits to be sent."""
     user = ask.user
     if user is None or ask.viewer or not ask.may(CALL_LOGS) or not gets_report(user):
         return []
-    row = await store.newest_unsent(session, user.id, since=Week.of(ask.now).previous().start)
+    this = Week.of(ask.now)
+    last = this.previous()
+    due = this if ask.now >= this.friday_noon else last
+    row = await store.newest_unsent(session, user.id, since=last.start, until=due.start)
     if row is None:
         return []
     week = Week(row.week_start)
-    if ask.now < week.friday_noon:
-        return []
     nudged = row.nudged_at is not None
     numbers = numbers_words(WeekNumbers.of(row.numbers))
     return [

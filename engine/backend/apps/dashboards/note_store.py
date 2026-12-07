@@ -6,7 +6,7 @@ from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,6 +48,40 @@ async def add(
         .returning(DashboardNote.id)
     )
     return made
+
+
+async def retake(
+    session: AsyncSession,
+    note_id: uuid.UUID,
+    *,
+    code_lines: Sequence[str],
+    facts: dict[str, Any],
+    extra: dict[str, Any],
+) -> bool:
+    """Takes a finished note that has no AI text for a new go: code's lines as they count now,
+    waiting for Claude again. True when this call took it: one statement, so two starts at once
+    take it once. A note with AI text is never taken, so AI text is never paid for twice or
+    replaced. What it cost before stays counted. The caller commits."""
+    taken = await session.scalar(
+        update(DashboardNote)
+        .where(
+            DashboardNote.id == note_id,
+            DashboardNote.status != "drafting",
+            DashboardNote.ai_written.is_(False),
+        )
+        .values(
+            status="drafting",
+            code_lines=list(code_lines),
+            facts=facts,
+            extra=extra,
+            lines=None,
+            error=None,
+            finished_at=None,
+            created_at=func.now(),  # when this go started: the stuck rule reads it
+        )
+        .returning(DashboardNote.id)
+    )
+    return taken is not None
 
 
 async def of_period(

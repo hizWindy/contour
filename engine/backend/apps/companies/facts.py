@@ -23,7 +23,7 @@ prep made from it is shown only to people with the Research tick.
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -41,6 +41,7 @@ from apps.companies.schemas import (
     MyLastNote,
     PrepFact,
     PrepFacts,
+    PrepFirstCall,
     PrepPerson,
     PrepSource,
 )
@@ -448,6 +449,7 @@ def facts_out(
     prep_cap_usd: Decimal,
     copy_at: datetime | None = None,
     my_last_note: MyLastNote | None = None,
+    first_call: PrepFirstCall | None = None,
 ) -> PrepFacts:
     company = pack.company
     return PrepFacts(
@@ -474,6 +476,7 @@ def facts_out(
         my_last_note=my_last_note,
         report_id=pack.report_id,
         growth=company.growth,
+        first_call=first_call,
     )
 
 
@@ -512,6 +515,74 @@ def hide(text: str, pairs: Sequence[tuple[str, str]]) -> str:
     for name, mark in sorted(set(pairs), key=lambda pair: -len(pair[0])):
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", mark, text, flags=re.IGNORECASE)
     return text
+
+
+LABEL = re.compile(r"\{[A-Za-z_]+\d*\}")  # a hidden name's label, like {company3}
+
+
+def company_forms(name: str) -> set[str]:
+    """The ways a company's name is written, each 3 characters or more: the name, the name
+    without its last "Pty Ltd" words one at a time ("Access Group Pty Ltd", "Access Group Pty",
+    "Access Group", "Access"), and the name without any of them (`store_clean_name`). So the
+    longest way it is written is hidden as one name."""
+    words = name.split()
+    forms = {" ".join(words), store_clean_name(name)}
+    while len(words) > 1 and SUFFIXES.fullmatch(words[-1].strip(",")):
+        words = words[:-1]
+        forms.add(" ".join(words))
+    return {form for form in forms if len(form) >= 3}
+
+
+def hide_whole(text: str, pairs: Sequence[tuple[str, str]]) -> str:
+    """`text` with each whole name of `pairs` (name, label) written as its label, for the AI
+    helpers (PLAN-V35 T5-7). It is stricter than `hide`, because code puts these names back:
+
+    - **The whole name, as it is written.** "Will Grant" is hidden; "They will grant us access"
+      is left alone, and so is "Will" on its own. A part of a name, or a name in another case,
+      may be a plain word, and a plain word turned into a label comes back as a name in the
+      wrong place.
+    - **One pass,** the longest name first, so a name inside a label already made is never
+      touched.
+
+    The cost: a first name on its own, or a name typed in lower case, goes as typed."""
+    labels: dict[str, str] = {}
+    for name, label in pairs:
+        key = " ".join(name.split())
+        if key:
+            labels.setdefault(key, label)
+    if not labels:
+        return text
+    names = sorted(labels, key=len, reverse=True)
+    whole = "|".join(r"\s+".join(re.escape(word) for word in name.split()) for name in names)
+    return re.sub(
+        rf"(?<!\w)(?:{whole})(?!\w)",
+        lambda found: labels[" ".join(found.group(0).split())],
+        text,
+    )
+
+
+def no_labels(text: str) -> str:
+    """`text` with its curly brackets made round, so nothing a person typed can look like one of
+    our labels: every label Claude sees is then one code made."""
+    return text.replace("{", "(").replace("}", ")")
+
+
+def put_names_back(text: str, back: Mapping[str, str]) -> str | None:
+    """`text` with each label code made turned back into its name: in one pass, and only those
+    labels, so a name is never read again as a label. None when it holds a label code never
+    made (Claude made one up): the caller throws the line out."""
+    unknown = False
+
+    def name(found: re.Match[str]) -> str:
+        nonlocal unknown
+        label = found.group(0)
+        if label not in back:
+            unknown = True
+            return label
+        return back[label]
+
+    named = LABEL.sub(name, text)
+    return None if unknown else named
 
 
 def hide_names(text: str, pack: FactsPack) -> str:

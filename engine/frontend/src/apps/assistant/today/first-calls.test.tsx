@@ -317,6 +317,20 @@ describe('the tile', () => {
     openToday(today({ first_calls: firstCalls() }))
     await firstCallsTile()
     expect(document.querySelector('[data-slot="first-calls-note"]')).toBeNull()
+    expect(document.querySelector('[data-slot="first-calls-tasks-note"]')).toBeNull()
+  })
+
+  it('says in one plain line when HubSpot was too slow for the late tasks', async () => {
+    asLaptop()
+    const tasksNote = "Late tasks couldn't be read from HubSpot, so they aren't in this list."
+    openToday(today({ first_calls: firstCalls({ tasks_note: tasksNote }) }))
+    const tile = await firstCallsTile()
+    expect(tile.getByText(tasksNote)).toBeVisible()
+    // Words only: the calls are still there, and nothing looks like an error.
+    expect(rowOf(SAMPLE)).toBeVisible()
+    expect(document.querySelector('[data-slot="first-calls-tasks-note"] [role=alert]')).toBeNull()
+    // It sits beside the server's other line, when both are there.
+    expect(document.querySelector('[data-slot="first-calls-note"]')).toBeNull()
   })
 
   it('adds no Navy button and no status colour to the page', async () => {
