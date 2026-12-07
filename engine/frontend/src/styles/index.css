@@ -44,6 +44,23 @@
 }
 
 /*
+  The Deals list as a table (`src/apps/deals/row.tsx`). The list's box decides, not the screen: with
+  the side menu open or folded, on a phone or a wide screen, the deals are table rows once the box
+  has room for every column, and one card each below that, so nothing ever scrolls sideways. One
+  owner's list needs 60rem (960px). The Everyone view has one column more (Owner), so it needs
+  68rem (1088px). The box names which it is (`@container/deals-mine` or `@container/deals-all`).
+*/
+@custom-variant deals-table {
+  @container deals-mine (min-width: 60rem) {
+    @slot;
+  }
+
+  @container deals-all (min-width: 68rem) {
+    @slot;
+  }
+}
+
+/*
   A press feels physical (Improvements 1, #8): the button shrinks to 0.98 while it is held and
   springs back, on the same `soft` curve as a chip's press (tokens.css). It is CSS and not Motion's
   `whileTap` (the chips' `usePress`) on purpose: Motion's keyboard press fires a made-up

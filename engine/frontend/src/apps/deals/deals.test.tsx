@@ -12,9 +12,9 @@
  * - one check's flag from the address (Reporting's Fix close dates), with "Show all deals";
  * - whose deals, the search, J, K and Enter, a row opening its deal with the list it came from,
  *   and the empty and error states;
- * - a list anyone can read (PLAN-V32 T1-4): the stage with its days ("Qualified Deal for 52
- *   days"), the owner's name ("Sam S."), and line 2's parts under one quiet header row on a
- *   laptop, with none on a phone.
+ * - a list anyone can read: the stage and its days ("Qualified Deal", "52 days in stage"), the
+ *   owner's name ("Sam S."), a table with a head over each column on a wide box, and a card that
+ *   labels its own facts on a narrow one.
  *
  * Made-up names only: Northwind, Sample Logistics, Sample Foods, Sample Freight, Jo Sample and Sam
  * Sample.
@@ -97,10 +97,10 @@ function rowNamed(list: HTMLElement, name: string): HTMLElement {
   return row
 }
 
-/** One of a row's two lines. */
-function line(row: HTMLElement, which: 1 | 2): HTMLElement {
-  const found = row.querySelector<HTMLElement>(`[data-line="${String(which)}"]`)
-  if (!found) throw new Error(`No line ${String(which)}`)
+/** One part of a row: "deal", "status", "facts" or "step" (`row.tsx`). */
+function part(row: HTMLElement, name: 'deal' | 'status' | 'facts' | 'step'): HTMLElement {
+  const found = row.querySelector<HTMLElement>(`[data-part="${name}"]`)
+  if (!found) throw new Error(`No ${name} part`)
   return found
 }
 
@@ -111,7 +111,7 @@ function lists(server: DealServer): URLSearchParams[] {
 
 /** A row's next-step button, on its second line, by its name ("Call now, Northwind fitout"). */
 function stepOf(list: HTMLElement, deal: string, name: string): HTMLElement {
-  return within(line(rowNamed(list, deal), 2)).getByRole('link', { name })
+  return within(part(rowNamed(list, deal), 'step')).getByRole('link', { name })
 }
 
 /** Every deal with its own next step: Call now, Set a next step, Open, Fix the close date, Add a contact. */
@@ -133,7 +133,7 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('the Deals list, on %s', (_width, size) => {
-  it('lists my active deals newest first, each in two lines with its dates in words', async () => {
+  it('lists my active deals newest first, each with its facts and dates in words', async () => {
     size()
     // Jo Sample's three deals, and Sam Sample's green one.
     const server = dealServer({ deals: [RED, AMBER, GREEN, OVERDUE] })
@@ -148,40 +148,44 @@ describe.each([
       'Sample Freight relocation',
     ])
     const red = rowNamed(list, 'Northwind fitout')
-    // Line 1: the deal, its company, when it was created, its rating, its top flag, its last
-    // contact.
-    const first = line(red, 1)
-    expect(within(first).getByRole('link', { name: 'Northwind fitout' })).toHaveAttribute(
+    // Deal: the deal, its company and when it was created.
+    const deal = part(red, 'deal')
+    expect(within(deal).getByRole('link', { name: 'Northwind fitout' })).toHaveAttribute(
       'href',
       `/deals/${RED_ID}?owner=me`,
     )
-    expect(within(first).getByText('Northwind')).toBeInTheDocument()
-    expect(within(first).getByText('Created 3 days ago')).toBeInTheDocument()
-    expect(within(first).getByText('Off track')).toHaveAttribute('data-rating', 'red')
-    expect(within(first).getByText('No contact for 3 months')).toBeInTheDocument()
-    expect(within(first).getByText('Last contact 3 months ago')).toBeInTheDocument()
-    // Line 2: the stage with its days, in one part that says what it means (PLAN-V32 T1-4; stuck,
-    // from 45: the Ochre badge), the amount and the close date, soon: plain words.
-    const second = line(red, 2)
-    const stuck = within(second).getByText('Qualified Deal for 52 days').closest('[data-stuck]')
+    expect(within(deal).getByText('Northwind')).toBeInTheDocument()
+    expect(within(deal).getByText('Created 3 days ago')).toBeInTheDocument()
+    // Status: its rating and its top flag.
+    const status = part(red, 'status')
+    expect(within(status).getByText('Off track')).toHaveAttribute('data-rating', 'red')
+    expect(within(status).getByText('No contact for 3 months')).toBeInTheDocument()
+    // The facts, each labelled: the stage and its days (stuck, from 45: the Ochre badge), the
+    // amount, and the timing (the close date, soon: plain words; then the last contact).
+    const facts = part(red, 'facts')
+    expect(within(facts).getByText('Qualified Deal')).toBeInTheDocument()
+    const stuck = within(facts).getByText('52 days in stage').closest('[data-stuck]')
     expect(stuck).toHaveAttribute('data-variant', 'review')
     expect(stuck?.querySelector('svg')).not.toBeNull()
-    expect(within(second).queryByText('52 days')).toBeNull()
-    expect(within(second).getByText('A$450,000')).toBeInTheDocument()
-    expect(within(second).getByText('Closes in 15 days').closest('[data-slot="badge"]')).toBeNull()
+    expect(within(facts).getByText('A$450,000')).toBeInTheDocument()
+    expect(within(facts).getByText('Closes in 15 days').closest('[data-slot="badge"]')).toBeNull()
+    expect(within(facts).getByText('Last contact 3 months ago')).toBeInTheDocument()
+    for (const label of ['Stage', 'Amount', 'Timing']) {
+      expect(within(facts).getByText(label)).toBeInTheDocument()
+    }
     // The flag's one suggested step gave way to the row's one button (T5-4).
-    expect(within(second).getByRole('link', { name: 'Call now, Northwind fitout' })).toBeVisible()
+    expect(
+      within(part(red, 'step')).getByRole('link', { name: 'Call now, Northwind fitout' }),
+    ).toBeVisible()
     expect(within(red).queryByText('Call the main contact this week')).toBeNull()
 
     // A close date that passed: the Terracotta badge, in the checks' words.
-    const overdue = line(rowNamed(list, 'Sample Freight relocation'), 2)
+    const overdue = part(rowNamed(list, 'Sample Freight relocation'), 'facts')
     expect(within(overdue).getByText('Overdue 19 days').closest('[data-overdue]')).toHaveAttribute(
       'data-variant',
       'destructive',
     )
-    expect(
-      within(overdue).getByText('Contract Sent for 20 days').closest('[data-slot="badge"]'),
-    ).toBeNull()
+    expect(within(overdue).getByText('20 days in stage').closest('[data-slot="badge"]')).toBeNull()
 
     // Closing soon is plain words, and days in a stage under the rule's 45 are no badge.
     const amber = rowNamed(list, 'Sample Logistics new office')
@@ -189,11 +193,8 @@ describe.each([
     expect(within(amber).getByText('Needs a look')).toHaveAttribute('data-rating', 'amber')
     expect(within(amber).getByText('Last contact 10 days ago')).toBeInTheDocument()
     expect(within(amber).getByText('Closes in 8 days').closest('[data-slot="badge"]')).toBeNull()
-    expect(
-      within(amber)
-        .getByText('Strategy Proposal Request for 12 days')
-        .closest('[data-slot="badge"]'),
-    ).toBeNull()
+    expect(within(amber).getByText('Strategy Proposal Request')).toBeInTheDocument()
+    expect(within(amber).getByText('12 days in stage').closest('[data-slot="badge"]')).toBeNull()
 
     // The counts sentence: a screen reader hears it; the eye reads the switch's counts.
     expect(
@@ -225,7 +226,7 @@ describe.each([
     await hover(red, 'Closes in 15 days', 'Close date 15 Dec 2026')
     await hover(red, 'Created 3 days ago', 'Created 27 Nov 2026')
     await hover(red, 'Last contact 3 months ago', 'Last contact 28 Aug 2026')
-    await hover(red, 'Qualified Deal for 52 days', 'In this stage since 9 Oct 2026')
+    await hover(red, '52 days in stage', 'In this stage since 9 Oct 2026')
     // The machine-readable day is on each one too.
     expect(within(overdue).getByText('Overdue 19 days').closest('time')).toHaveAttribute(
       'datetime',
@@ -349,17 +350,20 @@ describe.each([
     expect(list.querySelector('a[href^="https://app.hubspot.com"]')).toBeNull()
   })
 
-  it('on a phone the two lines stack; from 768px each sits on one line', async () => {
+  it('a card on a narrow box, a table row on a wide one: the box decides, not the screen', async () => {
     size()
     dealServer()
     renderDeals()
-    const red = rowNamed(await dealsList(), 'Northwind fitout')
-    for (const which of [1, 2] as const) {
-      // Under 768px the halves of a line go one under the other; from 768px, side by side.
-      expect(line(red, which)).toHaveClass('flex-col', 'md:flex-row')
-    }
-    // From 1280px the rating marks line up, one under the other.
-    expect(within(red).getByText('Off track').parentElement).toHaveClass('xl:w-md')
+    const list = await dealsList()
+    const red = rowNamed(list, 'Northwind fitout')
+    // The box is the container the row measures (`deals-table` in styles/index.css).
+    expect(list.parentElement).toHaveClass('@container/deals-mine')
+    // A card: the name and the rating mark side by side, the rest under them; a table row from
+    // the container's width up.
+    expect(red).toHaveClass('grid-cols-[minmax(0,1fr)_auto]', 'deals-table:grid')
+    // On a card the facts are a labelled grid; in the table each is its own cell.
+    expect(part(red, 'facts')).toHaveClass('grid-cols-2', 'deals-table:contents')
+    expect(within(part(red, 'facts')).getByText('Stage')).toHaveClass('deals-table:sr-only')
     // Nothing is hidden on a phone: every part of the deal is still there.
     expect(within(red).getByText('Last contact 3 months ago')).toBeVisible()
     expect(within(red).getByText('Closes in 15 days')).toBeVisible()
@@ -420,7 +424,7 @@ describe.each([
     ).toBeInTheDocument()
     const green = rowNamed(everyone, 'Sample Foods refit')
     // "Sam S." to the eye, and the full name for a screen reader and on hover.
-    const owner = within(line(green, 2)).getByText('Owner: Sam Sample').parentElement
+    const owner = within(part(green, 'facts')).getByText('Owner: Sam Sample').parentElement
     expect(owner).toHaveAttribute('data-slot', 'owner-name')
     expect(owner).toHaveTextContent(/^Sam S\.Owner: Sam Sample$/)
     expect(within(owner as HTMLElement).getByText('Sam S.')).toHaveAttribute('aria-hidden', 'true')
@@ -752,7 +756,7 @@ describe.each([
     dealServer()
     const { user } = renderDeals('/deals?owner=everyone')
     const amber = rowNamed(await dealsList(), 'Sample Logistics new office')
-    await user.click(within(amber).getByText('Strategy Proposal Request for 12 days'))
+    await user.click(within(amber).getByText('Strategy Proposal Request'))
     expect(
       await screen.findByRole('heading', { name: `Deal ${AMBER_ID}?owner=everyone` }),
     ).toBeVisible()
@@ -790,74 +794,81 @@ describe.each([
   })
 })
 
-describe("line 2's parts line up under one quiet header row (PLAN-V32 T1-4, choice 10)", () => {
-  /** The header row's words, in order, in the box a list sits in. */
+describe('a table on a wide box: every column has a head that names it', () => {
+  /** The head row's words, in order, in the box a list sits in. */
   function headsOf(list: HTMLElement): (string | null)[] {
     const heads = list.parentElement?.querySelector('[data-slot="column-heads"]')
     return heads ? [...heads.children].map((head) => head.textContent) : []
   }
 
-  const EVERYONE_GRID = 'xl:grid-cols-[minmax(0,1fr)_7rem_10rem_11rem_8rem]'
+  const EVERYONE_GRID =
+    'deals-table:grid-cols-[minmax(0,1.5fr)_minmax(7.5rem,1fr)_minmax(9rem,1fr)_6.5rem_9.5rem_10.5rem_6.5rem]'
+  const MINE_GRID =
+    'deals-table:grid-cols-[minmax(0,1.5fr)_minmax(7.5rem,1fr)_minmax(9rem,1fr)_6.5rem_9.5rem_10.5rem]'
+  const HEADS = ['Deal', 'Status', 'Stage', 'Amount', 'Timing', 'Next step']
 
-  it('on a laptop (1440px): one header row names them, each part in its column', async () => {
+  it('Everyone: one head row names each column, Owner last, and each part sits in its column', async () => {
     asLaptop()
     dealServer()
     renderDeals('/deals?owner=everyone')
     const list = await dealsList()
-    expect(headsOf(list)).toEqual(['Stage', 'Amount', 'Close date', 'Next step', 'Owner'])
+    // The Everyone view needs a wider box to be a table: it has an Owner column more.
+    expect(list.parentElement).toHaveClass('@container/deals-all')
+    expect(headsOf(list)).toEqual([...HEADS, 'Owner'])
     const heads = document.querySelectorAll('[data-slot="column-heads"]')
     expect(heads).toHaveLength(1)
     // For the eye only: each part says what it is to a screen reader.
     expect(heads[0]).toHaveAttribute('aria-hidden', 'true')
-    expect(heads[0]).toHaveClass('xl:grid', EVERYONE_GRID)
+    expect(heads[0]).toHaveClass('hidden', 'deals-table:grid', EVERYONE_GRID)
 
-    // Each row's line 2 is on the same grid, its halves giving their parts to it.
-    for (const row of rowsOf(list)) {
-      const second = line(row, 2)
-      expect(second).toHaveClass('xl:grid', EVERYONE_GRID)
-      for (const half of second.children) expect(half).toHaveClass('xl:contents')
-    }
-    const red = line(rowNamed(list, 'Northwind fitout'), 2)
-    expect(within(red).getByText('Qualified Deal for 52 days').closest('time')).toHaveClass(
-      'xl:col-start-1',
+    // Each row is on the same grid, so its parts line up under the heads.
+    for (const row of rowsOf(list)) expect(row).toHaveClass('deals-table:grid', EVERYONE_GRID)
+    const red = rowNamed(list, 'Northwind fitout')
+    expect(part(red, 'deal')).toHaveClass('deals-table:col-start-1')
+    expect(part(red, 'status')).toHaveClass('deals-table:col-start-2')
+    expect(within(red).getByText('Qualified Deal').parentElement).toHaveClass(
+      'deals-table:col-start-3',
     )
-    expect(within(red).getByText('A$450,000').closest('.xl\\:col-start-2')).not.toBeNull()
-    expect(within(red).getByText('Closes in 15 days').closest('time')).toHaveClass('xl:col-start-3')
+    expect(within(red).getByText('A$450,000').closest('.deals-table\\:col-start-4')).not.toBeNull()
     expect(
-      within(red).getByRole('link', { name: 'Call now, Northwind fitout' }).closest('div'),
-    ).toHaveClass('xl:col-start-4')
-    expect(within(red).getByText('Jo S.').parentElement).toHaveClass('xl:col-start-5')
+      within(red).getByText('Closes in 15 days').closest('.deals-table\\:col-start-5'),
+    ).not.toBeNull()
+    expect(part(red, 'step')).toHaveClass('deals-table:col-start-6')
+    expect(within(red).getByText('Jo S.').closest('.deals-table\\:col-start-7')).not.toBeNull()
   })
 
-  it("on a laptop, one owner's list has no Owner column", async () => {
+  it("one owner's list has no Owner column", async () => {
     asLaptop()
     dealServer()
     renderDeals()
     const list = await dealsList()
-    expect(headsOf(list)).toEqual(['Stage', 'Amount', 'Close date', 'Next step'])
-    expect(line(rowNamed(list, 'Northwind fitout'), 2)).toHaveClass(
-      'xl:grid-cols-[minmax(0,1fr)_7rem_10rem_11rem]',
-    )
+    expect(list.parentElement).toHaveClass('@container/deals-mine')
+    expect(headsOf(list)).toEqual(HEADS)
+    expect(rowNamed(list, 'Northwind fitout')).toHaveClass(MINE_GRID)
     expect(list.querySelector('[data-slot="owner-name"]')).toBeNull()
   })
 
-  it('on a laptop, By rating has the header row over each group', async () => {
+  it('By rating has the head row over each group', async () => {
     asLaptop()
     dealServer()
     renderDeals('/deals?owner=everyone&sort=rating')
     const red = await dealsList('Deals off track')
-    expect(headsOf(red)).toEqual(['Stage', 'Amount', 'Close date', 'Next step', 'Owner'])
-    expect(headsOf(screen.getByRole('list', { name: 'Deals that need a look' }))).toHaveLength(5)
+    expect(headsOf(red)).toEqual([...HEADS, 'Owner'])
+    expect(headsOf(screen.getByRole('list', { name: 'Deals that need a look' }))).toHaveLength(7)
   })
 
-  it('on a phone (390px): no header row, and each part still says what it is', async () => {
+  it('on a narrow box (a phone) the head row hides, and each card labels its own facts', async () => {
     asPhone()
     dealServer()
     renderDeals('/deals?owner=everyone')
     const list = await dealsList()
-    expect(document.querySelector('[data-slot="column-heads"]')).toBeNull()
+    expect(document.querySelector('[data-slot="column-heads"]')).toHaveClass('hidden')
     const red = rowNamed(list, 'Northwind fitout')
-    expect(within(red).getByText('Qualified Deal for 52 days')).toBeVisible()
+    const facts = part(red, 'facts')
+    for (const label of ['Stage', 'Amount', 'Timing', 'Owner']) {
+      expect(within(facts).getByText(label)).toBeVisible()
+    }
+    expect(within(red).getByText('Qualified Deal')).toBeVisible()
     expect(within(red).getByText('Owner: Jo Sample')).toBeInTheDocument()
     expect(within(red).getByText('Jo S.')).toBeVisible()
   })

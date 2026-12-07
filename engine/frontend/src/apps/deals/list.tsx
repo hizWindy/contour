@@ -1,6 +1,6 @@
 /**
- * The Deals list (PLAN-V31 T5-2 to T5-4): each deal in two lines (`row.tsx`), 50 a page, in the
- * server's order.
+ * The Deals list (PLAN-V31 T5-2 to T5-4): each deal a table row or a card (`row.tsx`), 50 a page,
+ * in the server's order.
  *
  * - **Each row has one next step** (T5-4), the button the server picked from its top flag: "Call
  *   now", "Set a next step", "Fix the close date", "Add a contact" or "Open". The shared module
@@ -18,10 +18,10 @@
  * - **Flat rows** in a box with the 10px corner, split by 1px lines. The rows never fade, slide or
  *   stagger: a list used all day barely moves (principles 02 #20). A group that opens fades in
  *   once, as every fold does (`Collapsible`).
- * - **On a laptop (1280px and up) one quiet header row** sits at the top of each box and names the
- *   parts of line 2 that line up under it: Stage, Amount, Close date, Next step and, in the
- *   Everyone view, Owner (PLAN-V32 T1-4, TBC at the look). Under 1280px the parts wrap, and there
- *   is no header row.
+ * - **A table on a wide box, a card on a narrow one** (`row.tsx`). The box decides, not the
+ *   screen: it is a named container (`@container/deals-mine`, or `deals-all` in the Everyone view,
+ *   with its Owner column), and `deals-table` in `styles/index.css` sets the widths. The head row
+ *   shows only as a table: each card labels its own facts.
  * - **While the next page, order or filter loads,** the rows shown stay, dimmed. The first load
  *   shows the rows' still shape after 200 ms, at their real size.
  */
@@ -36,7 +36,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { useRowIntent } from '@/hooks/useRowIntent'
 import { pluralise } from '@/lib/format'
-import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { PAGE_SIZE, RATINGS } from './params'
 import { RatingMark } from './rating'
@@ -47,29 +46,26 @@ import { DEALS, groupWords, RATING_GROUP, type DealSort } from './words'
 const BOX = 'overflow-hidden rounded-lg border bg-card'
 /** The rows in it, split by 1px lines. */
 const ROWS = 'flex flex-col divide-y'
-
-/** Line 2's parts line up under a header row from this width (`row.tsx`, `ColumnHeads`). */
-const WIDE = '(min-width: 1280px)'
+/** The box is the container `row.tsx` measures: the Everyone view needs more room for a table. */
+const CONTAINER = { mine: '@container/deals-mine', everyone: '@container/deals-all' }
 
 /**
- * A box of rows, with the header row over them on a laptop. The rows' still shape while they load
- * has it too, so nothing moves when they come.
+ * A box of rows, with the head row over them when it is wide enough to be a table. The rows' still
+ * shape while they load has it too, so nothing moves when they come.
  */
 function RowsBox({
   label,
   everyone,
-  wide,
   children,
 }: {
   /** The list's name for a screen reader. None for the still shape. */
   label?: string
   everyone: boolean
-  wide: boolean
   children: ReactNode
 }) {
   return (
-    <div className={BOX}>
-      {wide ? <ColumnHeads everyone={everyone} /> : null}
+    <div className={cn(BOX, CONTAINER[everyone ? 'everyone' : 'mine'])}>
+      <ColumnHeads everyone={everyone} />
       <ul aria-label={label} className={ROWS}>
         {children}
       </ul>
@@ -81,20 +77,20 @@ function RowsBox({
 const LOADING_ROWS = 8
 
 /** The rows' still shape while the first page loads, as tall as real rows. */
-function PendingRows({ everyone, wide }: { everyone: boolean; wide: boolean }) {
+function PendingRows({ everyone }: { everyone: boolean }) {
   return (
     <Pending label="Loading the deals.">
-      <RowsBox everyone={everyone} wide={wide}>
+      <RowsBox everyone={everyone}>
         {Array.from({ length: LOADING_ROWS }, (_, index) => (
-          <li key={index} className="flex flex-col gap-1.5 px-4 py-3">
-            <div className="flex items-center justify-between gap-6">
+          <li
+            key={index}
+            className="flex flex-col gap-3 px-4 py-4 deals-table:flex-row deals-table:items-center deals-table:justify-between deals-table:gap-6 deals-table:py-3"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <Skeleton className={cn('h-5', index % 2 === 0 ? 'w-2/5' : 'w-1/3')} />
-              <Skeleton className="h-6 w-48 max-md:hidden" />
+              <Skeleton className={cn('h-4', index % 2 === 0 ? 'w-1/2' : 'w-2/5')} />
             </div>
-            <div className="flex items-center justify-between gap-6">
-              <Skeleton className={cn('h-5', index % 2 === 0 ? 'w-1/2' : 'w-2/5')} />
-              <Skeleton className="h-8 w-24 max-md:hidden" />
-            </div>
+            <Skeleton className="h-16 w-full deals-table:h-8 deals-table:w-1/2" />
           </li>
         ))}
       </RowsBox>
@@ -147,7 +143,6 @@ export function DealList({
   const boxRef = useRef<HTMLDivElement>(null)
   const rowIntent = useRowIntent(onIntent)
   const access = useNextStepAccess()
-  const wide = useMediaQuery(WIDE)
 
   const items = page?.items ?? []
   const grouped = sort === 'rating'
@@ -173,7 +168,7 @@ export function DealList({
     row?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
-  if (!page) return loading ? <PendingRows everyone={everyone} wide={wide} /> : null
+  if (!page) return loading ? <PendingRows everyone={everyone} /> : null
 
   const today = page.checked_on
   const rowOf = (row: DealRow) => {
@@ -239,7 +234,7 @@ export function DealList({
                     </CollapsibleTrigger>
                   </h2>
                   <CollapsibleContent>
-                    <RowsBox label={RATING_GROUP[rating]} everyone={everyone} wide={wide}>
+                    <RowsBox label={RATING_GROUP[rating]} everyone={everyone}>
                       {rows.map(rowOf)}
                     </RowsBox>
                   </CollapsibleContent>
@@ -248,7 +243,7 @@ export function DealList({
             })}
           </div>
         ) : (
-          <RowsBox label={DEALS} everyone={everyone} wide={wide}>
+          <RowsBox label={DEALS} everyone={everyone}>
             {items.map(rowOf)}
           </RowsBox>
         )}

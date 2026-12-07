@@ -198,16 +198,28 @@ export function shortName(name: string): string {
 export const NO_OWNER = 'No owner'
 
 /**
- * The quiet header row over line 2's parts, on a laptop (PLAN-V32 T1-4): what each lined-up part
- * is. The owner's only in the Everyone view.
+ * The list's column heads on a wide box (`row.tsx`, `ColumnHeads`). The same words label each
+ * part of a deal's card on a narrow one, so a part is called the same at every width.
  */
-export const LINE_TWO_HEADS = {
+export const COLUMN_HEADS = {
+  deal: 'Deal',
+  status: 'Status',
   stage: 'Stage',
   amount: 'Amount',
-  close: 'Close date',
+  timing: 'Timing',
   step: 'Next step',
   owner: 'Owner',
 } as const
+
+/**
+ * How long the deal has sat in its stage, under the stage's name: "52 days in stage", "3 months
+ * in stage" (the checks' span), "In stage since today". Nothing when its days aren't known.
+ */
+export function inStageWords(days: number | null): string | null {
+  if (days === null) return null
+  if (days <= 0) return 'In stage since today'
+  return `${spanWords(days)} in stage`
+}
 
 /** "Created 3 days ago", "Created today". An export's deal has no created date. */
 export function createdWords(date: string | null | undefined, today: string): string {
