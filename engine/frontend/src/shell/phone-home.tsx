@@ -4,7 +4,7 @@
  *
  * - **Needs you today:** the Assistant's big number of things, the line that names them, and the
  *   sheet with the top 3 that it opens (`AppModule.phoneToday`).
- * - **Three quick actions** in a row: 64px squares with Contour's 10px corners (not circles: no
+ * - **The quick actions** in a row (three, or four with Finance's New claim): 64px squares with Contour's 10px corners (not circles: no
  *   pills, TBC A4), each with its name under it. Speak is Navy, the screen's one Navy button; the
  *   others are Stone, with a thin border. Speak opens the voice bar, Find a company a sheet with
  *   Companies' search, and Start a run the Lead Finder's Start. Each shows only to someone it is
@@ -143,7 +143,11 @@ function ActionItem({ action }: { action: PhoneAction }) {
   )
 }
 
-/** The quick actions in a row of three, each in its own place, under a title a screen reader says. */
+/**
+ * The quick actions in one row, each in its own place, under a title a screen reader says: three
+ * across, or four once a fourth joins them (PLAN-V35 T2-4's New claim, TBC at the look). Four
+ * 64px squares fit a 320px phone.
+ */
 function QuickActions({ actions }: { actions: readonly PhoneAction[] }) {
   const titleId = useId()
   return (
@@ -151,7 +155,7 @@ function QuickActions({ actions }: { actions: readonly PhoneAction[] }) {
       <h2 id={titleId} className="sr-only">
         {QUICK_ACTIONS}
       </h2>
-      <ul className="grid grid-cols-3 gap-2">
+      <ul className={cn('grid gap-2', actions.length > 3 ? 'grid-cols-4' : 'grid-cols-3')}>
         {actions.map((action) => (
           <ActionItem key={action.id} action={action} />
         ))}

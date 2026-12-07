@@ -66,6 +66,25 @@ describe('the first visit', () => {
     expect(files).not.toContain('apps/assistant/today/index.tsx')
   })
 
+  it("has Finance's menu entry and card frame, and none of its pages or hooks (PLAN-V35 T2-3)", () => {
+    const files = [...graph.keys()].map(slashes)
+    expect(files).toContain('apps/finance/module.tsx')
+    expect(files).toContain('apps/finance/words.ts')
+    expect(files).toContain('apps/finance/home-card.tsx')
+    for (const late of [
+      'api/hooks/finance.ts',
+      'apps/finance/claims/index.tsx',
+      'apps/finance/approve/index.tsx',
+      'apps/finance/home-lines.tsx',
+      'apps/finance/links.tsx',
+      'apps/finance/summary.tsx',
+      'apps/finance/prefetch.ts',
+      'apps/finance/address.ts',
+    ]) {
+      expect(files, late).not.toContain(late)
+    }
+  })
+
   it.each(KEPT_OUT)('takes no part through %s', (index) => {
     const through = [...graph.entries()]
       .filter(([, found]) => found.some((path) => slashes(path) === index))

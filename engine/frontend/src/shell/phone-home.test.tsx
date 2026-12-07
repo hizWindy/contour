@@ -63,7 +63,13 @@ function Where() {
   return <p>At {`${location.pathname}${location.search}`}</p>
 }
 
-const PLATFORM_ADMIN = signedInAs('platform_admin', [])
+// The backend names Finance as a project with an open page, as the live one does (PLAN-V35
+// choice 4), so My claims shows.
+function withFinance(signIn: SignIn): SignIn {
+  return signIn.state === 'signed_in' ? { ...signIn, openApps: ['finance'] } : signIn
+}
+
+const PLATFORM_ADMIN = withFinance(signedInAs('platform_admin', []))
 
 /** Home at "/" on a phone, with every page it links to saying where it is. */
 function renderHome(signIn: SignIn = PLATFORM_ADMIN) {
@@ -161,6 +167,7 @@ describe('Your work on a phone', () => {
     { name: 'Deals', to: '/deals' },
     { name: 'Assistant', to: '/assistant' },
     { name: 'Lead Finder', to: '/results' },
+    { name: 'Finance', to: '/finance/claims' },
   ]
 
   it('has a row for each project, in the side menu’s order, each at least 72px tall', () => {
@@ -414,10 +421,16 @@ describe('Needs you today on a phone', () => {
 })
 
 describe('the quick actions on a phone', () => {
-  it('are Speak, Find a company and Start a run, in that order, with their names under them', () => {
+  it('are Speak, Find a company, Start a run and New claim, in that order, with their names under them', () => {
     stubBackend()
     renderHome()
-    expect(actionNames()).toEqual(['Speak', 'Find a company', 'Start a run'])
+    expect(actionNames()).toEqual(['Speak', 'Find a company', 'Start a run', 'New claim'])
+    // New claim opens My claims with the form open (PLAN-V35 T2-4), and four sit in one row.
+    expect(within(quickActions()).getByRole('link', { name: 'New claim' })).toHaveAttribute(
+      'href',
+      '/finance/claims?new=1',
+    )
+    expect(within(quickActions()).getByRole('list')).toHaveClass('grid-cols-4')
     expect(within(quickActions()).getByRole('link', { name: 'Start a run' })).toHaveAttribute(
       'href',
       '/start',

@@ -21,6 +21,7 @@ import { ASSISTANT } from '@/apps/assistant/module'
 import { COMPANIES } from '@/apps/companies/module'
 import { REPORTING } from '@/apps/dashboards/module'
 import { DEALS_MODULE } from '@/apps/deals/module'
+import { FINANCE_MODULE } from '@/apps/finance/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
 import { RESEARCH } from '@/apps/research/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
@@ -45,6 +46,7 @@ export const MODULES: readonly AppModule[] = [
   DEALS_MODULE,
   ASSISTANT,
   LEAD_FINDER,
+  FINANCE_MODULE,
 ]
 
 /**
@@ -66,6 +68,7 @@ export const HOME_ORDER: readonly AppModule[] = [
   RESEARCH,
   DEALS_MODULE,
   ASSISTANT,
+  FINANCE_MODULE,
 ]
 
 /**
@@ -79,7 +82,7 @@ export const HOME_ORDER: readonly AppModule[] = [
  * Speak stays first. The phone Home has room for three squares in a row (PLAN-V33 choice 34): how
  * a fourth sits is TBC at Al-khair's look.
  */
-export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FINDER]
+export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FINDER, FINANCE_MODULE]
 
 /**
  * The projects still to be developed, in Levi's order: the 30 Oct meeting put calendar scheduling

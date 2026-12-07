@@ -12,9 +12,9 @@ const OFF: SignIn = { state: 'off' }
 
 /**
  * The projects in menu order: Reporting first, right after Home (PLAN-V31 choice 24), then
- * PLAN-V29's. Home and Admin aren't projects.
+ * PLAN-V29's, then Finance, last (PLAN-V35 choice 5). Home and Admin aren't projects.
  */
-const MENU = ['Reporting', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder']
+const MENU = ['Reporting', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder', 'Finance']
 
 const names = (search: string, signIn: SignIn = OFF): string[] =>
   byBestMatch(MODULES, signIn, search).map((module) => module.name)
@@ -57,6 +57,10 @@ describe("Ctrl+K's projects, while something is typed", () => {
       ['results', 'Lead Finder'],
       ['research', 'Research'],
       ['deals', 'Deals'],
+      // Finance is last, and found by its own words only (PLAN-V35 T2-3).
+      ['claims', 'Finance'],
+      ['expenses', 'Finance'],
+      ['pay run', 'Finance'],
     ]
     for (const [word, project] of theirs) {
       expect(names(word)[0], word).toBe(project)

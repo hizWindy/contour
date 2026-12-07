@@ -1,9 +1,9 @@
 /**
  * A project with a page that needs no tick (PLAN-V35 T1-3, choice 4): `NavItem.open` says "open to
- * anyone signed in", like Finance's "My claims" will. Its project then shows to everyone signed
+ * anyone signed in", like Finance's "My claims". Its project then shows to everyone signed
  * in, with that page, and with its other pages only for their ticks. Here two made-up projects
- * prove the rule in the lists the menu, Ctrl+K and Home read, and the real projects are checked to
- * behave as before. The screens are in `open-pages-app.test.tsx`. Made-up names only.
+ * prove the rule in the lists the menu, Ctrl+K and Home read, and the real projects are checked:
+ * Finance shows to everyone signed in, and the others behave as before. The screens are in `open-pages-app.test.tsx`. Made-up names only.
  *
  * The backend has a say too (PLAN-V35 T1-5): an open page shows only when sign-in's `open_apps`
  * names its project, so a project this backend doesn't run never offers one. Here the backend
@@ -351,37 +351,60 @@ describe('the real projects', () => {
     }
   })
 
-  it('have no page open to anyone signed in yet', () => {
+  it("have one page open to anyone signed in: Finance's My claims", () => {
     // A page here shows its whole project to everyone signed in, so it joins this list on purpose.
-    // Finance's "My claims" is the first (PLAN-V35 T2-4).
+    // Finance's "My claims" is the first (PLAN-V35 T2-3).
     const open = MODULES.flatMap((app) =>
       app.pages.filter((page) => page.open === true).map((page) => page.to),
     )
-    expect(open).toEqual([])
+    expect(open).toEqual(['/finance/claims'])
   })
 
-  it.each(everyone)('show to %s as they did before open pages', (_, signIn) => {
-    // The rule before PLAN-V35 T1-3: one of the project's ticks, and a page to open.
-    const before = (list: readonly AppModule[]): string[] => {
+  it.each(everyone)('show to %s as before open pages, and Finance when signed in', (_, signIn) => {
+    // The rule before PLAN-V35 T1-3: one of the project's ticks, and a page to open. Finance is
+    // the one project with an open page, so it shows to everyone signed in (the backend names it
+    // here), in its place in each list.
+    const expected = (list: readonly AppModule[]): string[] => {
       if (signIn === undefined || signIn.state === 'signed_out') return []
       if (signIn.state === 'off') return names(list)
       return names(
         list.filter(
           (app) =>
-            canSeeModule(signIn, app.app) &&
-            (app.pages.length === 0 || visiblePages(signIn, app.pages, app.app).length > 0),
+            app.id === 'finance' ||
+            (canSeeModule(signIn, app.app) &&
+              (app.pages.length === 0 || visiblePages(signIn, app.pages, app.app).length > 0)),
         ),
       )
     }
     for (const list of [MODULES, HOME_ORDER, PHONE_ORDER]) {
-      expect(names(visibleModules(signIn, list))).toEqual(before(list))
+      expect(names(visibleModules(signIn, list))).toEqual(expected(list))
     }
   })
 
-  it('show none to a Staff person with no ticks, or with only the new ticks whose tabs are not built', () => {
-    expect(visibleModules(NO_TICKS)).toEqual([])
-    expect(
-      visibleModules(signedIn('staff', ['finance.approve', 'ops.jobs', 'calendar.book'])),
-    ).toEqual([])
+  it('show only Finance, with My claims, to a Staff person or a Viewer with no ticks', () => {
+    for (const who of [NO_TICKS, signedIn('viewer')]) {
+      const shown = visibleModules(who)
+      expect(names(shown)).toEqual(['Finance'])
+      expect(labels(visiblePages(who, shown[0]?.pages ?? [], shown[0]?.app))).toEqual(['My claims'])
+    }
+    // The approver's page comes with its tick only. The ticks whose tabs aren't built add nothing.
+    const approver = signedIn('staff', ['finance.approve', 'ops.jobs', 'calendar.book'])
+    const finance = visibleModules(approver)
+    expect(names(finance)).toEqual(['Finance'])
+    expect(labels(visiblePages(approver, finance[0]?.pages ?? [], finance[0]?.app))).toEqual([
+      'My claims',
+      'Claims to approve',
+    ])
+  })
+
+  it('show none to a Staff person with no ticks on a backend that does not run Finance', () => {
+    expect(visibleModules(signedIn('staff', [], []))).toEqual([])
+    // With the tick alone, the approver's page shows and My claims doesn't.
+    const approver = signedIn('staff', ['finance.approve'], [])
+    const finance = visibleModules(approver)
+    expect(names(finance)).toEqual(['Finance'])
+    expect(labels(visiblePages(approver, finance[0]?.pages ?? [], finance[0]?.app))).toEqual([
+      'Claims to approve',
+    ])
   })
 })
