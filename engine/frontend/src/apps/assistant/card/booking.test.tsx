@@ -411,7 +411,6 @@ describe('book a meeting in the Assistant', () => {
             title: 'Design review',
             starts_at: '2026-12-08T23:30:00Z',
             ends_at: '2026-12-09T00:30:00Z',
-            label: '10:30 to 11:30 am',
             travel: false,
           },
         ],
