@@ -1,7 +1,7 @@
 # Contour AI projects
 
 Source: Levi Young's project list and the follow-up meeting.
-Last updated: 2026-10-30. Anything marked **TBC** is not confirmed.
+Last updated: 2026-12-07 (rows 5 to 7, from [PLAN-V35](plan/PLAN-V35.md)); the rest is from 2026-10-30. Anything marked **TBC** is not confirmed.
 
 ## The projects
 
@@ -11,7 +11,9 @@ Last updated: 2026-10-30. Anything marked **TBC** is not confirmed.
 | 2 | Meeting prep | **On hold** (2026-10-23 meeting) | Runs automatically. Brief saved in HubSpot and sent to the internal team. |
 | 3 | Deal review | Third (Levi's top 3) | Rates open deals. Needs good HubSpot data. |
 | 4 | Customer connections, prospect ranking, market research | Later | Reuse the same research engine |
-| 5 | Booking app, calendar tool | Skip | Existing tools already cover them |
+| 5 | Calendar | Built (PLAN-V35, 7 Dec 2026), not switched on | Was "skip" in October. Al-khair's 7 Dec list brought it back: each person books meetings from their own Outlook. It waits for Contour's Microsoft app (**TBC**: who approves it). |
+| 6 | Finance and Ops | Built (PLAN-V35, 7 Dec 2026), not in use yet | Claims with a receipt photo, Card coding with a file for Xero or MYOB, and a Jobs list from won deals. They replace a manager's three tools after a side-by-side week. |
+| 7 | AI helpers | Built (PLAN-V35, 7 Dec 2026), all off | A weekly report, who to call today, what changed and why, ask your numbers, and leads that worked. Each is switched on by itself. |
 
 Levi highlighted the top three. In the 2026-10-23 meeting, Levi made Trigger events the key priority and put Meeting prep on hold.
 
