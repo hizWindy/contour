@@ -367,6 +367,16 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     }
     expect(at('/lead-finder/contacts/phone/r1')).toBe(TIME_LIMITS.normal)
     expect(at('/lead-finder/contacts')).toBe(TIME_LIMITS.normal)
+    // Calendar's bookings write to Outlook and HubSpot (PLAN-V35 T6-4 and T6-8). The draft, the
+    // reads and "Don't ask again" keep the normal limit.
+    expect(at('/calendar/bookings', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    for (const write of ['move', 'cancel', 'finish', 'follow-up/sort', 'follow-up/send']) {
+      expect(at(`/calendar/bookings/b1/${write}`, { method: 'POST' })).toBe(TIME_LIMITS.long)
+    }
+    expect(at('/calendar/bookings/draft', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    expect(at('/calendar/bookings/b1/follow-up/skip', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    expect(at('/calendar/bookings')).toBe(TIME_LIMITS.normal)
+    expect(at('/calendar/bookings/b1/brief')).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {

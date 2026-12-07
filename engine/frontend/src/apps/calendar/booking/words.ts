@@ -1,0 +1,297 @@
+/**
+ * The booking card's words (PLAN-V35 T6-4 to T6-8, "Words on screen"), in one place: the card, its
+ * states, Move and Cancel, Free times, the note's meeting, the brief and "How did it go?". They
+ * load with the card, never in the first visit: the few the menu, Home and Ctrl+K need are in
+ * `../words.ts`.
+ *
+ * Plain, sentence case and no em dash. What went wrong and what to do come from the server in its
+ * own plain words; these are only what the website says itself.
+ */
+import type { Booking, BookingSource, FollowUpSent, PlaceKind } from '@/api/hooks/bookings'
+import { pluralise } from '@/lib/format'
+
+// --- The plan's own words -----------------------------------------------------------------------
+
+export const BOOK_IT = 'Book it'
+export const FREE_TIMES = 'Free times'
+export const ALSO_LOG = 'Also log in HubSpot'
+export const HOW_DID_IT_GO = 'How did it go?'
+
+// --- The card -----------------------------------------------------------------------------------
+
+export const CARD_LEAD =
+  'Your Outlook sends the invite, so the client sees your name and replies reach you.'
+export const MOVE_TITLE = 'Move the meeting'
+export const MOVE_LEAD = 'Outlook tells the guest about the new time.'
+export const MOVE_IT = 'Move it'
+export const CLOSE = 'Close'
+export const DONE = 'Done'
+export const UNDO = 'Undo'
+export const TRY_AGAIN = 'Try again'
+export const FINISH = 'Finish'
+export const FINISHING = 'Finishing'
+export const CHANGE = 'Change'
+export const CHANGE_COMPANY = 'Change the company'
+export const CHANGE_PERSON = 'Change the person'
+
+export const COMPANY = 'Company'
+export const PICK_COMPANY = 'Pick the company'
+export const WHICH_COMPANY = 'Which company is the meeting with?'
+export const NO_COMPANY_YET = 'No company picked yet.'
+export const WHO = 'Who'
+export const PICK_PERSON = 'Pick the person to invite'
+export const NO_TITLE_ON_RECORD = 'No title on record'
+export const NO_EMAIL = 'No email in HubSpot'
+export const NO_GUEST =
+  'Nobody is invited yet, so no invite goes out. The meeting only goes in your calendar.'
+export const NO_PEOPLE = 'HubSpot has no people for this company.'
+export const WHEN = 'When'
+export const DAY = 'Day'
+export const TIME = 'Time'
+export const LENGTH = 'Length'
+export const WHERE = 'Where'
+export const ADDRESS = 'Address'
+export const ADDRESS_HELP = 'Left empty, the invite says only where: at their office.'
+export const OTHER_PLACE = 'Place'
+export const TITLE = 'Title'
+export const TITLE_HELP = 'The guest sees it as the invite’s subject.'
+export const INVITE = 'The invite says'
+export const INVITE_NOTE = 'Private notes never go in the invite.'
+export const ALSO_LOG_HELP = 'The meeting is added to the contact, the company and the deal.'
+export const CHECKING = 'Checking your calendar.'
+export const LOADING_CARD = 'Loading the booking.'
+export const DRAFT_FAILED = "The booking couldn't be checked."
+export const NOT_LINKED = (name: string): string =>
+  `${name} isn't in HubSpot yet, so a meeting can't be linked to it. Add it to HubSpot first.`
+
+export const PLACE_WORDS: Readonly<Record<PlaceKind, string>> = {
+  their_office: 'Their office',
+  our_office: 'Our office',
+  online: 'Online',
+  other: 'Somewhere else',
+}
+
+/** The lengths the card offers. Another length (from a move, or a note) joins them. */
+export const LENGTHS: readonly number[] = [30, 45, 60, 90, 120]
+
+/** "45 minutes", "1 hour", "1 hour 30 minutes". */
+export function lengthWords(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  const parts = [
+    hours > 0 ? pluralise(hours, 'hour') : null,
+    rest > 0 || hours === 0 ? pluralise(rest, 'minute') : null,
+  ]
+  return parts.filter(Boolean).join(' ')
+}
+
+/** "For Northwind", in the card's title. */
+export function withCompany(title: string, company: string | null | undefined): string {
+  const name = company?.trim()
+  return name ? `${title}: ${name}` : title
+}
+
+// --- A clash, and the other things the card says about a time -----------------------------------
+
+export const CLASH_TITLE = 'This time clashes with your calendar.'
+export const CLASH_NOTE = 'You can still book it.'
+export const TRAVEL_ONLY = 'travel time only'
+export const OUTSIDE_HOURS_NOTE = 'This is outside your working hours.'
+export const PICK_A_FREE_TIME = 'Or pick a free time'
+export const NO_FREE_TIMES = 'No free times in the next 5 working days.'
+export const FREE_TIMES_FAILED = "Free times couldn't be loaded."
+export const LOADING_FREE_TIMES = 'Loading your free times.'
+export const OUTLOOK_DOWN_FREE_TIMES = "Outlook didn't answer, so your free times aren't here."
+
+// --- The hold, and what happened ----------------------------------------------------------------
+
+export function bookingIn(seconds: number): string {
+  return `Booking in ${String(seconds)} s. Nothing has been sent yet.`
+}
+
+export function movingIn(seconds: number): string {
+  return `Moving in ${String(seconds)} s. Nothing has been sent yet.`
+}
+
+export const BOOKING_NOW = 'Booking the meeting.'
+export const MOVING_NOW = 'Moving the meeting.'
+export const NOT_SENT = 'Nothing was sent.'
+
+export const BOOKED = 'Meeting booked.'
+export const MOVED = 'Meeting moved.'
+export const CANCELLED = 'Meeting cancelled.'
+export const OPEN_CALENDAR = 'Open Calendar'
+export const OPEN_IN_OUTLOOK = 'Open in Outlook'
+export const OPEN_PRE_READ = 'Open the pre-read'
+
+/** "Tue 8 Dec, 10:00 am. The invite went to Jo Sample." */
+export function bookedLine(booking: Booking): string {
+  const guest = booking.contact?.name?.trim()
+  return guest
+    ? `${booking.when_label}. The invite went to ${guest}.`
+    : `${booking.when_label}. Nobody was invited.`
+}
+
+export function movedLine(booking: Booking): string {
+  return `Now ${booking.when_label}. Outlook told the guest.`
+}
+
+/** This key booked it before: nothing new was sent. */
+export function alreadyBooked(booking: Booking): string {
+  return `This meeting was already booked: ${booking.when_label}. Nothing new was sent.`
+}
+
+export const SENDING_TITLE = "Outlook hasn't confirmed this meeting yet."
+export const SENDING_WORDS =
+  'It is saved here, and no second invite can go out. Press Finish to check Outlook and send what is missing.'
+export const FAILED_TITLE = "The meeting wasn't booked."
+export const FAILED_WORDS = 'No invite went out. Try again: the same meeting is never booked twice.'
+export const UNSURE_TITLE = "Contour didn't hear back."
+export const UNSURE_WORDS =
+  'The meeting may or may not be booked. Try again: the same meeting is never booked twice.'
+export const HUBSPOT_TITLE = 'Booked in Outlook. HubSpot is still missing it.'
+export const CANCELLED_TITLE = 'This meeting was cancelled.'
+export const CANCELLED_WORDS = 'Book a new one from Calendar.'
+
+/** What a booking that needs finishing says, when the server sent no words of its own. */
+export function unfinishedWords(booking: Booking): string {
+  if (booking.error?.trim()) return booking.error.trim()
+  if (booking.status === 'failed') return FAILED_WORDS
+  if (booking.status === 'sending') return SENDING_WORDS
+  return 'Something is half-done. Press Finish to send only what is missing.'
+}
+
+/** "1 booking to finish", over the list on the Calendar tab. */
+export function toFinishTitle(count: number): string {
+  return `${pluralise(count, 'booking')} to finish`
+}
+
+export const TO_FINISH_NOTE = 'Finish sends only what is missing. A second invite never goes out.'
+
+/** A booking's line in a list: "Northwind, Tue 8 Dec, 10:00 am". */
+export function bookingLine(booking: Booking): string {
+  const name = booking.company?.name?.trim() || booking.title
+  return `${name}, ${booking.when_label}`
+}
+
+// --- Move and Cancel on a booked event ----------------------------------------------------------
+
+export { BRIEF, CANCEL_MEETING, MOVE } from '../words'
+export const CANCEL_TITLE = 'Cancel this meeting?'
+export const KEEP_IT = 'Keep it'
+export const CANCEL_THE_MEETING = 'Cancel the meeting'
+export const CANCELLING = 'Cancelling'
+
+export function cancelWords(booking: Booking | undefined): string {
+  const what = booking ? `${bookingLine(booking)}. ` : ''
+  return `${what}Outlook tells the guest it is cancelled, and HubSpot's meeting is marked cancelled. This can't be undone.`
+}
+
+// --- Free times on the call (T6-5) --------------------------------------------------------------
+
+export const FREE_TIMES_LEAD = 'Your next free times. Press one to book it.'
+export const FREE_TIMES_READ_ONLY = 'Your next free times.'
+export const CONNECT_FOR_FREE_TIMES = 'Connect your Outlook calendar to see your free times here.'
+
+/** A slot's button, for a screen reader: "Book Tue 8 Dec, 10:00 am". */
+export function bookSlot(label: string): string {
+  return `Book ${label}`
+}
+
+// --- A meeting from call notes (T6-6) -----------------------------------------------------------
+
+export const MEETING_AGREED = 'Meeting agreed'
+export const BOOK_THIS_MEETING = 'Book it'
+export const NOTE_BOOKED = 'Booked'
+export const NO_TIME_SAID = 'no time said'
+export const NO_DAY_SAID = 'no day said'
+export const OPEN_BRIEF = 'Open the brief'
+
+/** "Tuesday at 10", from the rep's own words, else what code read. */
+export function saidWhen(day: string, time: string): string {
+  return [day.trim(), time.trim()].filter(Boolean).join(' ')
+}
+
+/** The button, for a screen reader: "Book it: the meeting with Northwind". */
+export function bookNoteMeeting(company: string): string {
+  return `${BOOK_THIS_MEETING}: the meeting with ${company}`
+}
+
+// --- The brief (T6-7) ---------------------------------------------------------------------------
+
+export const BRIEF_TITLE = 'Before the meeting'
+export const LOADING_BRIEF = 'Loading the brief.'
+export const BRIEF_FAILED = "The brief couldn't be loaded."
+export const WHO_IS_COMING = "Who's coming"
+export const NOBODY_COMING = 'Nobody from the client is on the invite.'
+export const LAST_CONTACT = 'Last contact'
+export const NO_LAST_CONTACT = 'No call or meeting with them is on record yet.'
+export const THE_DEAL = 'The deal'
+export const NO_DEAL = 'No open deal is linked to this meeting.'
+export const NEWS_SINCE = 'News since'
+export const NO_NEWS = 'Nothing new since then.'
+export const NEXT_STEP = 'Next step'
+export const BRIEF_NOTE = 'Built from saved data. No AI wrote this.'
+export const NOT_MINE_TITLE = "This meeting wasn't booked here."
+export const NOT_MINE_WORDS = 'Only the person who booked a meeting sees it.'
+export const LOADING_MEETING = 'Loading the meeting.'
+export const SORT_FAILED = "Your answer wasn't sorted. Nothing was sent."
+
+/** "Starts in 1 hour", "Starts in 25 minutes", or "Started" once it has. */
+export function startsIn(minutes: number | null): string {
+  if (minutes === null) return 'Started'
+  if (minutes < 1) return 'Starts now'
+  if (minutes < 60) return `Starts in ${pluralise(minutes, 'minute')}`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `Starts in ${pluralise(hours, 'hour')}`
+  return `Starts in ${pluralise(Math.round(hours / 24), 'day')}`
+}
+
+export const TALK_KIND = { call: 'Call', meeting: 'Meeting' } as const
+
+// --- How did it go? (T6-8) ----------------------------------------------------------------------
+
+export const ANSWER_LABEL = 'What happened, in your own words'
+export const ANSWER_PLACEHOLDER =
+  'Like: went well, they want a proposal by Friday, call Jo next week.'
+export const ANSWER_HELP = 'About 20 seconds is enough. AI sorts it into a card for you to check.'
+export const ANSWER_NEEDED = 'Say or type what happened first.'
+export const SORT_IT = 'Sort it'
+export const SKIP = "Don't ask again"
+export const SKIPPING = 'Closing'
+export const SKIPPED = 'Closed. Nothing was sent to HubSpot.'
+export const WENT = 'How it went'
+export const WENT_WORDS = { held: 'It happened', no_show: "They didn't come" } as const
+export const NOTES = 'Notes'
+export const NOTES_HELP = 'Goes to HubSpot as a note on the company.'
+export const NEXT_STEP_HELP = 'Added to the note as a line. The deal’s own field is not changed.'
+export const SEND_TO_HUBSPOT = 'Send to HubSpot'
+export const SENDING_TO_HUBSPOT = 'Sending to HubSpot.'
+export const START_AGAIN = 'Start again'
+export const SORTED_BY_YOU = 'AI is off, so these are your own words. Add the rest by hand.'
+export const CHECK_THIS = 'Check this.'
+export const FOLLOW_UP_SENT = 'Follow-up sent to HubSpot.'
+export const FOLLOW_UP_CLOSED = 'Follow-up closed. The meeting is not in HubSpot.'
+export const FOLLOW_UP_DONE = 'This follow-up is done.'
+export const FOLLOW_UP_SKIPPED = 'This follow-up was closed without sending.'
+export const NOT_PAST_YET = "This meeting hasn't ended yet."
+export const FOLLOW_UP_FAILED = "The meeting couldn't be loaded."
+
+export function sendingIn(seconds: number): string {
+  return `Sending in ${String(seconds)} s. Nothing has been sent yet.`
+}
+
+/** What a send that didn't finish says, when the server sent no words of its own. */
+export function sentTrouble(sent: FollowUpSent): string {
+  if (sent.detail?.trim()) return sent.detail.trim()
+  if (sent.status === 'waiting') return "HubSpot isn't taking writes yet. Send it again later."
+  return "HubSpot didn't take all of it. Send it again: nothing lands twice."
+}
+
+/** Where a booking was made, for its card. */
+export const SOURCE_WORDS: Readonly<Record<BookingSource, string>> = {
+  assistant: 'Booked from the Assistant',
+  call_prep: 'Booked from call prep',
+  call_note: 'Booked from a call note',
+  calendar: 'Booked from Calendar',
+}

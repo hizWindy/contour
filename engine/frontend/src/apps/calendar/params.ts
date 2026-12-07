@@ -12,3 +12,19 @@ export function weekFrom(params: URLSearchParams): string | null {
   const day = readDay(params.get(WEEK_PARAM))
   return day === null ? null : mondayOf(day)
 }
+
+/**
+ * What else the tab's address can ask for (PLAN-V35 T6-4, T6-7 and T6-8): the booking card
+ * (`?book=1`, as Home's quick action and Ctrl+K open it), a booked meeting's brief
+ * (`?booking=<id>`, Today's "Brief" item) and "How did it go?" (`?follow_up=<id>`).
+ */
+export const BRIEF_PARAM = 'booking'
+export const FOLLOW_UP_PARAM = 'follow_up'
+
+const BOOKING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A booking's id from the address, or null for anything that isn't one. */
+export function bookingIdFrom(params: URLSearchParams, name: string): string | null {
+  const value = params.get(name)
+  return value !== null && BOOKING_ID.test(value) ? value.toLowerCase() : null
+}

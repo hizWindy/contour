@@ -283,6 +283,12 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // writes to HubSpot. The batch's confirm answers at once, so it keeps the normal limit.
   ['POST', /\/companies\/call-notes\/preview$/, TIME_LIMITS.long],
   ['POST', /\/companies\/call-notes\/[^/]+\/retry$/, TIME_LIMITS.long],
+  // Calendar's bookings (PLAN-V35 T6-4 and T6-8): booking, moving, cancelling and finishing write
+  // to Outlook and then to HubSpot; the follow-up's sort waits for AI, and its send writes to
+  // HubSpot. Cut off sooner, a meeting the server still books would look failed.
+  ['POST', /\/calendar\/bookings$/, TIME_LIMITS.long],
+  ['POST', /\/calendar\/bookings\/[^/]+\/(move|cancel|finish)$/, TIME_LIMITS.long],
+  ['POST', /\/calendar\/bookings\/[^/]+\/follow-up\/(sort|send)$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */

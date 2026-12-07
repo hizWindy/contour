@@ -1,0 +1,128 @@
+/**
+ * What opens the booking card (PLAN-V35 T6-4 to T6-6): what is known as it opens, from wherever it
+ * opens. Calendar's own button knows nothing yet; call prep knows the company, the person on the
+ * call and the free time that was pressed; a call note knows what the client agreed to; a move
+ * knows its booking.
+ *
+ * Everything here is an id or words as they were said. The guest's email is never part of it: the
+ * server reads it from our copy of HubSpot, and only the draft shows it.
+ */
+import type { BookingDraftIn, BookingSource, PlaceKind } from '@/api/hooks/bookings'
+
+export interface BookingStart {
+  /** Where the card was opened: saved with the booking. */
+  source: BookingSource
+  /** Like the call note's id, saved with the booking. */
+  sourceRef?: string | null
+  /** A move: my booking this card changes. Its people, place and title are kept. */
+  bookingId?: string | null
+  /** The company in HubSpot (digits only), and its name to show before the draft answers. */
+  companyId?: string | null
+  companyName?: string | null
+  /** The guest in HubSpot, or their name as said. */
+  contactId?: string | null
+  who?: string | null
+  /** The exact start, like a free time that was pressed. It wins over `day` and `time`. */
+  startsAt?: string | null
+  /** The day and the time as said or picked, read by the server in my own time zone. */
+  day?: string | null
+  time?: string | null
+  /** When the day was said, like a call's time, so "Tuesday" counts from that day. */
+  saidAt?: string | null
+  minutes?: number | null
+  placeKind?: PlaceKind | null
+  dealId?: string | null
+}
+
+/** What the card holds, and the person can change. Null: not said, so the server picks. */
+export interface BookingFields {
+  companyId: string | null
+  companyName: string | null
+  contactId: string | null
+  who: string | null
+  startsAt: string | null
+  day: string | null
+  time: string | null
+  minutes: number | null
+  placeKind: PlaceKind | null
+  /** The address or place as typed. Null: the server's own (their office's address). */
+  place: string | null
+  /** The title as typed. Null: the server writes one. */
+  title: string | null
+  /** "Also log in HubSpot". Null: as the Calendar setting says. */
+  logToHubspot: boolean | null
+}
+
+const HUBSPOT_ID = /^[0-9]{1,32}$/
+
+/**
+ * A company's key as HubSpot's id, or null for a lead that isn't in HubSpot yet (`lead:<id>`): a
+ * meeting can only be linked to a HubSpot company.
+ */
+export function hubspotIdOf(key: string | null | undefined): string | null {
+  return key && HUBSPOT_ID.test(key) ? key : null
+}
+
+function text(value: string | null | undefined): string | null {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : null
+}
+
+export function fieldsFrom(start: BookingStart): BookingFields {
+  return {
+    companyId: hubspotIdOf(start.companyId),
+    companyName: text(start.companyName),
+    contactId: hubspotIdOf(start.contactId),
+    who: text(start.who),
+    startsAt: text(start.startsAt),
+    day: text(start.day),
+    time: text(start.time),
+    minutes: start.minutes ?? null,
+    placeKind: start.placeKind ?? null,
+    place: null,
+    title: null,
+    logToHubspot: null,
+  }
+}
+
+/**
+ * What the draft is asked: only what is known. A part left out is the server's to fill: the
+ * length from the Calendar setting, the place from the company's address, the title from the
+ * company's name, and for a move the booking's own.
+ */
+export function draftBody(start: BookingStart, fields: BookingFields): BookingDraftIn {
+  const body: BookingDraftIn = {}
+  if (start.bookingId) body.booking_id = start.bookingId
+  if (fields.companyId) body.company_id = fields.companyId
+  if (fields.contactId) body.contact_id = fields.contactId
+  else if (fields.who) body.who = fields.who
+  if (fields.startsAt) {
+    body.starts_at = fields.startsAt
+  } else {
+    if (fields.day) body.day = fields.day
+    if (fields.time) body.time = fields.time
+    if ((fields.day || fields.time) && start.saidAt) body.said_at = start.saidAt
+  }
+  if (fields.minutes !== null) body.minutes = fields.minutes
+  if (fields.placeKind !== null) body.place_kind = fields.placeKind
+  if (text(fields.place)) body.place = text(fields.place)
+  if (text(fields.title)) body.title = text(fields.title)
+  if (start.dealId) body.deal_id = start.dealId
+  return body
+}
+
+/** `2026-12-08`: a day the browser's date box can show. */
+export function isDay(value: string | null | undefined): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+}
+
+/** `10:00`: a time the browser's time box can show. */
+export function isClock(value: string | null | undefined): value is string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+/** Minutes since midnight as `10:00`, for the time box. */
+export function clockOf(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  return `${String(hours).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}

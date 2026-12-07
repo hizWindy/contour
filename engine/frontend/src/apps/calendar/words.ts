@@ -31,6 +31,16 @@ export const CONNECT = 'Connect Outlook calendar'
 export const OUTLOOK_CONNECTED = 'Outlook connected'
 export const DISCONNECT = 'Disconnect'
 export const BOOKED_HERE = 'Booked here'
+export const BOOK_A_MEETING = 'Book a meeting'
+
+/** The Calendar tab with the booking card open, as Home's quick action and Ctrl+K open it. */
+export const BOOK_PARAM = 'book'
+export const BOOK_HREF = `${CALENDAR_PATH}?${BOOK_PARAM}=1`
+
+/** A booked event's buttons on the week view. */
+export const BRIEF = 'Brief'
+export const MOVE = 'Move'
+export const CANCEL_MEETING = 'Cancel meeting'
 
 // --- Connect and disconnect -------------------------------------------------------------------
 

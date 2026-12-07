@@ -165,6 +165,16 @@ export const AI_TASKS = {
     steps: ['Counting your week', 'Writing the draft'],
     subject: (name: string) => `your weekly report for ${name}`,
   },
+  /**
+   * "Reading how the Northwind meeting went": the answer to "How did it go?" after a booked
+   * meeting (PLAN-V35 T6-8). One request that answers with the card, so it counts no steps.
+   */
+  meeting_follow_up: {
+    verb: 'Reading',
+    steps: [],
+    subject: (name: string) =>
+      name.trim() ? `how the ${name.trim()} meeting went` : 'how the meeting went',
+  },
 } as const satisfies Record<string, AiTask>
 
 export type AiTaskKind = keyof typeof AI_TASKS
