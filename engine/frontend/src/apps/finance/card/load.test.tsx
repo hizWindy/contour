@@ -7,7 +7,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -270,6 +270,125 @@ describe('loading a card statement', () => {
       expect(sent(server, 'POST', PREVIEW)).toHaveLength(1)
     })
     expect(field(sent(server, 'POST', PREVIEW)[0]?.body, 'month')).toBe('2026-12')
+  })
+
+  describe('a month that hasn\'t started (PLAN-V35 T3-6)', () => {
+    const NOT_STARTED =
+      "A statement's month can't be after this month, December 2026. Pick this month or an earlier one."
+
+    /** 8 pm on Friday 4 December 2026 in Melbourne. Only the date is set: timers stay real. */
+    function december(): void {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-04T09:00:00Z'))
+    }
+
+    it("offers no month after this one, and says so at once for a typed one, with nothing sent", async () => {
+      december()
+      const { user, server } = show({
+        lines: [hardware()],
+        preview: () => ({ ...PREVIEW_READY, remembered: true }),
+        loads: NEW_LINES,
+      })
+
+      const sheet = await statementSheet()
+      await user.upload(await within(sheet).findByLabelText('The CSV file'), csvFile())
+      const month = await within(sheet).findByLabelText('Statement month')
+      // The month's own picker stops at this month, in Melbourne.
+      expect(month).toHaveAttribute('max', '2026-12')
+
+      fireEvent.change(month, { target: { value: '2027-01' } })
+      expect(await within(sheet).findByText(NOT_STARTED)).toBeInTheDocument()
+      expect(month).toHaveAttribute('aria-invalid', 'true')
+      await user.click(within(sheet).getByRole('button', { name: 'Check again' }))
+      expect(sent(server, 'POST', PREVIEW)).toHaveLength(1)
+      expect(sent(server, 'POST', LOAD)).toHaveLength(0)
+
+      // This month is fine.
+      fireEvent.change(month, { target: { value: '2026-12' } })
+      expect(within(sheet).queryByText(NOT_STARTED)).not.toBeInTheDocument()
+      await user.click(within(sheet).getByRole('button', { name: 'Check again' }))
+      await waitFor(() => {
+        expect(sent(server, 'POST', PREVIEW)).toHaveLength(2)
+      })
+      expect(field(sent(server, 'POST', PREVIEW)[1]?.body, 'month')).toBe('2026-12')
+    })
+
+    it("doesn't start on a month from the address that hasn't started", async () => {
+      december()
+      const { user, server } = show(
+        { lines: [hardware()], preview: () => PREVIEW_READY },
+        '/finance/card?month=2027-03&load=statement',
+      )
+
+      const sheet = await statementSheet()
+      await user.upload(await within(sheet).findByLabelText('The CSV file'), csvFile())
+      await waitFor(() => {
+        expect(sent(server, 'POST', PREVIEW)).toHaveLength(1)
+      })
+      expect(field(sent(server, 'POST', PREVIEW)[0]?.body, 'month')).toBeNull()
+      expect(await within(sheet).findByLabelText('Statement month')).toHaveValue('2026-11')
+    })
+
+    it("says the server's refusal in its own words (422 month_not_started), under the month", async () => {
+      // This computer's clock is a month ahead of the server's: the server still refuses.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2027-01-04T09:00:00Z'))
+      const refusal = (): Response =>
+        Response.json(
+          {
+            title: "That month hasn't started",
+            status: 422,
+            detail: NOT_STARTED,
+            code: 'month_not_started',
+            errors: [{ field: 'body.month', message: NOT_STARTED }],
+            request_id: 'R2D2C3PO',
+          },
+          { status: 422 },
+        )
+      const { user, server } = show({
+        lines: [hardware()],
+        preview: () => ({ ...PREVIEW_READY, remembered: true }),
+        loads: NEW_LINES,
+        instead: { [`POST ${LOAD}`]: refusal },
+      })
+
+      const sheet = await statementSheet()
+      await user.upload(await within(sheet).findByLabelText('The CSV file'), csvFile())
+      await user.click(await within(sheet).findByRole('button', { name: 'Load 2 lines' }))
+
+      await waitFor(() => {
+        expect(sent(server, 'POST', LOAD)).toHaveLength(1)
+      })
+      const month = within(sheet).getByLabelText('Statement month')
+      await waitFor(() => {
+        expect(month).toHaveAttribute('aria-invalid', 'true')
+      })
+      expect(month).toHaveAccessibleDescription(NOT_STARTED)
+      // Said once: not under the file too.
+      expect(within(sheet).getAllByText(NOT_STARTED)).toHaveLength(1)
+      expect(where()).toBe('/finance/card?load=statement')
+    })
+
+    it("says the server's refusal under the file when it refuses the first look", async () => {
+      const { user } = show({
+        lines: [hardware()],
+        preview: () =>
+          Response.json(
+            {
+              title: "That month hasn't started",
+              status: 422,
+              detail: NOT_STARTED,
+              code: 'month_not_started',
+              request_id: 'R2D2C3PO',
+            },
+            { status: 422 },
+          ),
+      })
+
+      const sheet = await statementSheet()
+      await user.upload(await within(sheet).findByLabelText('The CSV file'), csvFile())
+      expect(await within(sheet).findByText(NOT_STARTED)).toBeInTheDocument()
+    })
   })
 
   it('refuses a file that is no CSV, is empty or is too big before it is sent', async () => {

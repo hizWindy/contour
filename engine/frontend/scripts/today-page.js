@@ -298,8 +298,14 @@ function fullDay() {
       fx.item({ id: 'sample:todo-3', title: 'Add the site photos', line: null, link: '/sample/3' }),
       fx.item({ id: 'sample:todo-4', title: 'Sign the timesheet', line: null, link: '/sample/4' }),
       ...waits,
-      fx.waitingItem({ id: 'sample:wait-3', title: 'Card statement to code', count: null }),
-      fx.waitingItem({ id: 'sample:wait-4', title: 'Timesheets to sign', count: null }),
+      // As Finance sends them (PLAN-V35 T3-6): the card statement is one thing whose title holds
+      // its own number, and a title that says its number can come with the count too.
+      fx.waitingItem({
+        id: 'sample:wait-3',
+        title: 'Card statement: 37 lines to code, due Mon',
+        count: null,
+      }),
+      fx.waitingItem({ id: 'sample:wait-4', title: '3 claims to approve', count: 3 }),
     ],
   }
 }
@@ -315,6 +321,7 @@ async function everyItemShows(page, at, day) {
       id: row.getAttribute('data-row'),
       shows: row.getBoundingClientRect().height > 0,
       buttons: row.querySelectorAll('a[data-slot=button]').length,
+      says: document.getElementById(row.getAttribute('aria-labelledby') ?? '')?.textContent ?? '',
     })),
   }))
   const rowIds = seen.rows.map((row) => row.id)
@@ -336,6 +343,21 @@ async function everyItemShows(page, at, day) {
   check(
     seen.rows.every((row) => row.shows && row.buttons === 1),
     `${at}: each item row shows, with its one button`,
+  )
+  // A row says its number once (PLAN-V35 T3-6): the count leads a title with no number, and a
+  // title that says its own number stands alone.
+  const twice = seen.rows.filter((row) => /^([\d,]+)\s+\1(\s|$)/.test(row.says))
+  // The full day's rows, where they are on the page: a count first, and the two as Finance sends.
+  const said = {
+    'item:sample:wait-0': '2 Claims to approve',
+    'item:sample:wait-3': 'Card statement: 37 lines to code, due Mon',
+    'item:sample:wait-4': '3 claims to approve',
+  }
+  const full = day.items.some((item) => item.id === 'sample:wait-4')
+  const other = seen.rows.filter((row) => full && row.id in said && said[row.id] !== row.says)
+  check(
+    twice.length === 0 && other.length === 0,
+    `${at}: each item row says its number once${twice.length + other.length > 0 ? `, but not "${[...twice, ...other].map((row) => row.says).join('", "')}"` : ''}`,
   )
 }
 

@@ -46,7 +46,7 @@ import type {
 } from '@/components/dashboards'
 import { formatNumber } from '@/lib/format'
 import { appPath } from '@/lib/safe-href'
-import { claimsCounted, stageDetail } from './words'
+import { cardLinesCounted, claimsCounted, stageDetail } from './words'
 
 type Unit = DashboardKpi['unit']
 
@@ -343,6 +343,27 @@ export function claimBarsOf(
   chart: DashboardBars,
   open: (href: string | null | undefined) => string | null,
 ): BarRow[] {
+  return moneyBarsOf(chart, open, claimsCounted)
+}
+
+/**
+ * Card coding's "Spend by account" bars (PLAN-V35 T3-5): each is money, this month beside the
+ * month before, with how many card lines it adds up ("2 lines", never "claims"). No bar is lit:
+ * an account's spend has no status.
+ */
+export function cardSpendBarsOf(
+  chart: DashboardBars,
+  open: (href: string | null | undefined) => string | null,
+): BarRow[] {
+  return moneyBarsOf(chart, open, cardLinesCounted).map((row) => ({ ...row, highlight: false }))
+}
+
+/** Money bars, each with what it counts in the report's own words. */
+function moneyBarsOf(
+  chart: DashboardBars,
+  open: (href: string | null | undefined) => string | null,
+  counted: (count: number) => string,
+): BarRow[] {
   return chart.bars.map((bar) => ({
     key: bar.key,
     label: bar.label,
@@ -351,7 +372,7 @@ export function claimBarsOf(
       bar.previous === null || bar.previous === undefined
         ? null
         : { kind: 'money', value: bar.previous },
-    detail: bar.rows_total === undefined ? null : claimsCounted(bar.rows_total),
+    detail: bar.rows_total === undefined ? null : counted(bar.rows_total),
     highlight: bar.status === 'needs_you',
     href: open(bar.link),
   }))

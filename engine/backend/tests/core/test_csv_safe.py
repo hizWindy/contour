@@ -33,6 +33,37 @@ def test_a_cell_that_could_run_as_a_formula_gets_a_quote_in_front(text: str) -> 
 
 
 @pytest.mark.parametrize(
+    "start",
+    [
+        "\u200b",  # a zero-width space
+        "\ufeff",  # a byte order mark
+        "\u00a0",  # a no-break space
+        "\u200e",  # a left-to-right mark
+        "\u2060",  # a word joiner
+        "\u00ad",  # a soft hyphen
+        "\u3000",  # a wide space
+        "\u200b \ufeff\n",  # several, with a space and a line break between
+        "\x0b",
+        "\x1f",
+    ],
+)
+@pytest.mark.parametrize("formula", ["=1+1", "+61 400 000 000", "-2+3", "@SUM(A1:A9)"])
+def test_a_formula_behind_a_character_nobody_sees_gets_a_quote_in_front_too(
+    start: str, formula: str
+) -> None:
+    """The T3-6 review: a zero-width space before the `=` got past the guard."""
+    text = start + formula
+    assert is_risky(text)
+    assert safe_cell(text) == f"'{text}"
+
+
+@pytest.mark.parametrize("text", ["\u200bTaxi to site", "\ufeffNorthwind", "\u00a0a+b", "\u200b"])
+def test_plain_words_behind_a_character_nobody_sees_stay_as_they_are(text: str) -> None:
+    assert not is_risky(text)
+    assert safe_cell(text) == text
+
+
+@pytest.mark.parametrize(
     "text", ["Taxi to site", "Northwind", "3 = three", "a+b", "Jo Sample", "", "'quoted", "1-2"]
 )
 def test_plain_words_stay_as_they_are(text: str) -> None:

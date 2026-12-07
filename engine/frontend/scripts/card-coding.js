@@ -16,8 +16,13 @@
  *    question; a line opens in a panel with the list beside it, and Esc gives the focus back to
  *    its row; two fast Enters on "Export for Xero" make one export and one download; the lines
  *    lock; "Undo export" asks first, then unlocks them, and the focus goes to the Exports box;
- *    Delete asks first, then the statement goes and the focus stays on the page;
- * 2. on a phone (390 by 844, a finger): the page fits with every control at least 44px each way;
+ *    Delete asks first, then the statement goes and the focus stays on the page. The focus
+ *    never falls to the top of the page (PLAN-V35 T3-6): after "Suggest codes" it is on the
+ *    statement's row, after a notice's Undo on the line's row or the Exports box, after "Save
+ *    the note" on the note, after an export on the Exports box, and Esc or "Keep it" in "Undo
+ *    this export?" and "Delete this statement?" give it back to the button that asked;
+ * 2. on a phone (390 by 844, a finger): the page fits with every control at least 44px each way
+ *    (a one-digit count's link too), and a line's description has most of its row's width;
  *    a tap on "To code" puts the filter in the address; a line opens as a sheet from the bottom,
  *    and a receipt photo is sent once; "Load the card statement" opens as a sheet from the
  *    bottom, and a new bank's file asks which column is which;
@@ -667,7 +672,8 @@ function measure(page, root, taps) {
         else if (clips && !truncates && element.scrollWidth > element.clientWidth + 1)
           cut.push(`${named(element)} is cut off`)
         const control = element.matches(
-          'button, input:not([type=file]), select, textarea, [role=radio], [role=checkbox], [role=combobox], a[data-slot=button]',
+          // A count's link in the month's box is one digit wide: it is a control to tap too.
+          'button, input:not([type=file]), select, textarea, [role=radio], [role=checkbox], [role=combobox], a[data-slot=button], [data-slot=month-counts] a',
         )
         if (taps && control) {
           // A tick box is small to look at, with a wider place to tap around it (its label).
@@ -788,6 +794,34 @@ async function tabTo(page, matches, words, most = 150) {
   return false
 }
 
+/** What has the focus, as "tag slot": "section card-exports". "body" means it was lost. */
+const focusedOn = (page) =>
+  page.evaluate(() => {
+    const element = document.activeElement
+    if (element === null || element === document.body) return 'body'
+    return `${element.tagName.toLowerCase()} ${element.getAttribute('data-slot') ?? ''}`.trim()
+  })
+
+/** Puts the focus on the Undo of the notice that says `words`, and presses Enter. */
+async function pressNoticeUndo(page, words) {
+  const undo = page
+    .locator('[data-sonner-toast]', { hasText: words })
+    .first()
+    .locator('button', { hasText: 'Undo' })
+  await undo.waitFor({ timeout: 5000 })
+  await undo.focus()
+  await page.keyboard.press('Enter')
+}
+
+/** Waits until no notice is left on screen, so the next one is the only one. */
+async function noNotices(page) {
+  await page
+    .waitForFunction(() => document.querySelectorAll('[data-sonner-toast]').length === 0, null, {
+      timeout: 20_000,
+    })
+    .catch(() => undefined)
+}
+
 const steps = async (page) =>
   (await page.locator('[data-slot=card-line] [data-slot=line-status]').allTextContents()).map(
     (word) => word.trim(),
@@ -905,6 +939,11 @@ async function laptopChecks(browser) {
     const working = page.locator('[data-slot=card-statement] [data-slot=ai-working]')
     await working.waitFor({ timeout: 5000 }).catch(() => undefined)
     check(await working.isVisible(), `${at}: "Suggest codes" shows the AI at work`)
+    const onRow = await focusedOn(page)
+    check(
+      onRow === 'li card-statement',
+      `${at}: "Suggest codes" is gone while AI works, so the statement's row has the focus (${onRow})`,
+    )
     await shot(page, 'card-1440-suggesting')
     await page.getByText('The suggestions are in.').waitFor({ timeout: 20_000 })
     check(
@@ -970,6 +1009,26 @@ async function laptopChecks(browser) {
       change.length === 1 && change[0].body.account_code === '6-1300',
       `${at}: Enter on an answer codes the line to it`,
     )
+    // The notice's Undo goes with its notice: the line's row takes the focus.
+    await pressNoticeUndo(page, 'Coded to 6-1300 Client meals.')
+    await page
+      .locator(`[data-line-row="${card.CAFE_ID}"] [data-slot=line-suggestion]`)
+      .waitFor({ timeout: 10_000 })
+    await page.waitForTimeout(400)
+    check(
+      await page.evaluate(
+        (id) => document.activeElement?.matches(`[data-line-row="${id}"] a`) ?? false,
+        card.CAFE_ID,
+      ),
+      `${at}: after the notice's Undo the line's row has the focus (${await focusedOn(page)})`,
+    )
+    // Coded again, for the steps below.
+    if (await tabTo(page, clientMeals, "the question's first answer, again", 20)) {
+      await page.keyboard.press('Enter')
+      await page
+        .locator(`[data-line-row="${card.CAFE_ID}"][data-status=coded]`)
+        .waitFor({ timeout: 10_000 })
+    }
   }
 
   // --- One line's panel ---
@@ -999,6 +1058,43 @@ async function laptopChecks(browser) {
     )
     report(`${at}, one line's panel`, await measure(page, '[data-slot=line-panel]', false), false)
     await shot(page, 'card-1440-line')
+    // A note, by keyboard: Save and Cancel go once it is saved, and the note keeps the focus.
+    const noteBox = (element) => element.matches('[data-slot=line-note] textarea')
+    if (await tabTo(page, noteBox, "the line's note", 30)) {
+      await page.keyboard.type('Drill bits for the Northwind fit-out')
+      await page.keyboard.press('Tab')
+      check(
+        await page.evaluate(() => document.activeElement?.textContent === 'Save the note'),
+        `${at}: the next Tab after the note is "Save the note"`,
+      )
+      await page.keyboard.press('Enter')
+      await page.getByText('Note saved.').waitFor({ timeout: 10_000 })
+      await page.waitForTimeout(400)
+      const onNote = await focusedOn(page)
+      check(
+        onNote === 'textarea textarea',
+        `${at}: after "Save the note" the note has the focus (${onNote})`,
+      )
+      check(
+        (await panel.getByRole('button', { name: 'Save the note' }).count()) === 0,
+        `${at}: and nothing is left to save`,
+      )
+      // Words typed and not saved come back when the panel opens again.
+      await page.keyboard.type(' and a spare')
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+      await page.waitForTimeout(300)
+      await page.keyboard.press('Enter')
+      await panel.waitFor()
+      await page.waitForTimeout(600)
+      check(
+        (await panel.locator('[data-slot=line-note] textarea').inputValue()) ===
+          'Drill bits for the Northwind fit-out and a spare' &&
+          ((await panel.textContent()) ?? '').includes("This note isn't saved yet."),
+        `${at}: words typed and not saved are there again after Esc, and it says so`,
+      )
+      await panel.getByRole('button', { name: 'Cancel' }).click()
+    }
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
     await page.waitForTimeout(300)
@@ -1025,6 +1121,11 @@ async function laptopChecks(browser) {
     )
     await page.getByText('5 lines exported for Xero.', { exact: false }).waitFor({ timeout: 10_000 })
     await page.waitForTimeout(600)
+    const afterExport = await focusedOn(page)
+    check(
+      afterExport === 'section card-exports',
+      `${at}: nothing is left to export, so the Exports box takes the focus (${afterExport})`,
+    )
     const exports = posts(service, '/finance/card/exports')
     check(
       exports.length === 1 && exports[0].body.month === MONTH && exports[0].body.layout === 'xero',
@@ -1061,6 +1162,35 @@ async function laptopChecks(browser) {
         `${at}: nothing is undone before the answer`,
       )
       const id = service.state.exports[0]?.id
+      // A no gives the focus back to "Undo export": first Esc, then "Keep it".
+      const onUndoExport = () =>
+        page.evaluate(
+          () =>
+            document.activeElement?.textContent === 'Undo export' &&
+            document.activeElement.closest('[data-slot=exports-made]') !== null,
+        )
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+      await page.waitForTimeout(300)
+      check(
+        await onUndoExport(),
+        `${at}: Esc in "Undo this export?" gives the focus back to "Undo export" (${await focusedOn(page)})`,
+      )
+      await page.keyboard.press('Enter')
+      await dialog.waitFor()
+      await page.waitForTimeout(300)
+      if (await tabTo(page, (element) => element.textContent === 'Keep it', '"Keep it"', 10)) {
+        await page.keyboard.press('Enter')
+        await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+        await page.waitForTimeout(300)
+        check(
+          (await onUndoExport()) && posts(service, `/finance/card/exports/${id}/undo`).length === 0,
+          `${at}: "Keep it" does the same, and nothing is undone (${await focusedOn(page)})`,
+        )
+      }
+      await page.keyboard.press('Enter')
+      await dialog.waitFor()
+      await page.waitForTimeout(300)
       if (
         await tabTo(page, (element) => element.textContent === 'Undo the export', 'its yes', 10)
       ) {
@@ -1084,6 +1214,30 @@ async function laptopChecks(browser) {
         check(
           await page.evaluate(() => document.activeElement?.textContent === 'Export for Xero'),
           `${at}: and the next Tab is "Export for Xero"`,
+        )
+        // Export again, then the notice's Undo: it goes with its notice, and the box takes over.
+        await noNotices(page)
+        const again = page.waitForEvent('download', { timeout: 15_000 }).catch(() => null)
+        await page.keyboard.press('Enter')
+        await again
+        await pressNoticeUndo(page, '5 lines exported for Xero.')
+        await page
+          .getByText('Export undone. 5 lines are Coded again.')
+          .first()
+          .waitFor({ timeout: 10_000 })
+        await page.waitForTimeout(800)
+        const afterUndo = await focusedOn(page)
+        check(
+          afterUndo === 'section card-exports' && count(await steps(page), 'Coded') === 5,
+          `${at}: after the export notice's Undo the Exports box has the focus (${afterUndo})`,
+        )
+        // And it stays there once the last notice has gone: the notices' own code doesn't take
+        // the focus back to where it was before the notice.
+        await noNotices(page)
+        const later = await focusedOn(page)
+        check(
+          later === 'section card-exports',
+          `${at}: and it is still there once the notices have gone (${later})`,
         )
       }
     }
@@ -1117,6 +1271,19 @@ async function deleteByKeyboard(page, service, at) {
       posts(service, `/finance/card/statements/${card.STATEMENT_ID}`, 'DELETE').length === 0,
     `${at}: Delete asks first, and says what goes`,
   )
+  // A no gives the focus back to "Delete".
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+  await page.waitForTimeout(300)
+  check(
+    await page.evaluate(() =>
+      (document.activeElement?.getAttribute('aria-label') ?? '').startsWith('Delete '),
+    ),
+    `${at}: Esc in "Delete this statement?" gives the focus back to "Delete" (${await focusedOn(page)})`,
+  )
+  await page.keyboard.press('Enter')
+  await dialog.waitFor()
+  await page.waitForTimeout(300)
   if (await tabTo(page, (element) => element.textContent === 'Delete the statement', 'its yes', 10)) {
     await page.keyboard.press('Enter')
     await page.getByText('Statement deleted.').waitFor({ timeout: 10_000 })
@@ -1158,6 +1325,32 @@ async function phoneChecks(browser, dark) {
   await shot(page, `card-phone-${mode}`)
   await page.locator('[data-slot=card-lines]').scrollIntoViewIfNeeded()
   await shot(page, `card-phone-lines-${mode}`)
+  // A line's description keeps the row's width: only the amount sits beside it, and the badges
+  // are on their own line under it.
+  const rows = await page.locator('[data-slot=card-line]').evaluateAll((all) =>
+    all.map((row) => {
+      const words = row.querySelector('a').parentElement.getBoundingClientRect()
+      const amount = row.querySelector('[data-slot=line-amount]').getBoundingClientRect()
+      const badges = row.querySelector('[data-slot=line-badges]').getBoundingClientRect()
+      return {
+        share: words.width / row.getBoundingClientRect().width,
+        beside: Math.abs(amount.top - words.top) < 4,
+        under: badges.top >= words.bottom - 1,
+      }
+    }),
+  )
+  const narrowest = Math.min(...rows.map((row) => row.share))
+  check(
+    rows.length > 0 && narrowest >= 0.5 && rows.every((row) => row.beside && row.under),
+    `${at}: a line's description has most of its row (${Math.round(narrowest * 100).toString()}% at least), the amount beside it and the badges under it`,
+  )
+  const counts = await page
+    .locator('[data-slot=month-counts] a')
+    .evaluateAll((all) => all.map((link) => link.getBoundingClientRect()).map((box) => [box.width, box.height]))
+  check(
+    counts.length > 0 && counts.every(([wide, high]) => wide >= TAP - 0.5 && high >= TAP - 0.5),
+    `${at}: each count's link is at least 44px each way (${counts.map(([wide, high]) => `${Math.round(wide).toString()}x${Math.round(high).toString()}`).join(', ')})`,
+  )
 
   // --- A line, as a sheet ---
   await page.locator(`[data-line-row="${card.HARDWARE_ID}"] a`).tap()

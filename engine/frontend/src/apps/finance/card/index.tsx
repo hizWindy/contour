@@ -65,6 +65,7 @@ import { LinePanel } from './line-panel'
 import { LoadAccounts } from './load-accounts'
 import { LoadStatement } from './load-statement'
 import { MonthBox } from './month'
+import { focusAfterNoticeUndo } from './notice-focus'
 import { LineRow, LineRowSkeleton, type LineActions } from './row'
 import { useCode, type SkippedLine } from './use-code'
 import {
@@ -117,6 +118,11 @@ function loadButton(sheet: LoadSheet | null): HTMLElement | null {
 function rowLink(id: string | null): HTMLElement | null {
   if (id === null) return null
   return document.querySelector<HTMLElement>(`[data-line-row="${CSS.escape(id)}"] a`)
+}
+
+/** The open side panel or sheet (a line, or a file to load), which holds the focus while open. */
+function openPanel(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="dialog"][data-state="open"]')
 }
 
 function canBatch(line: CardLine): boolean {
@@ -176,7 +182,16 @@ function CardCoding() {
   const statementLabel =
     statements.data?.items.find((one) => one.id === address.statement)?.label ?? null
 
-  const code = useCode((id) => items.find((one) => one.id === id)?.description ?? null)
+  // The list of lines: it takes the focus when the control that had it is gone.
+  const lines = useRef<HTMLElement>(null)
+  const code = useCode(
+    (id) => items.find((one) => one.id === id)?.description ?? null,
+    // A notice's Undo goes with its notice: the open panel, else the line's row, else the list
+    // takes the focus, so it never falls to the top of the page.
+    (ids) => {
+      focusAfterNoticeUndo(() => [openPanel(), rowLink(ids[0] ?? null), lines.current])
+    },
+  )
 
   // The picked lines, for the list that is on screen: another filter or page starts with none.
   const listKey = writeCard(params, { line: null, load: null }).toString()
@@ -225,7 +240,6 @@ function CardCoding() {
   // After a change the pressed button may be gone (the line left the list, nothing is left to
   // confirm): once the list is read again, the list itself takes the focus, so the keyboard
   // carries on from there and not from the top of the page.
-  const lines = useRef<HTMLElement>(null)
   const refocus = useRef(false)
   const isFetching = list.isFetching
   useEffect(() => {

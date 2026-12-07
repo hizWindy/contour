@@ -112,8 +112,21 @@ export const SUGGEST_BUSY = 'Starting…'
 export const SUGGEST_HINT_AI =
   'Each line gets the code its merchant got last time. AI suggests the rest: it sees the date, the description and the amount, never a card holder.'
 export const SUGGEST_HINT_RULE = 'Each line gets the code its merchant got last time.'
+/** After a press, while AI is asked. With AI off nothing says AI is suggesting. */
 export const SUGGEST_STARTED = 'Suggesting codes. The lines fill in as they come.'
+/** While code's own rule runs and AI isn't asked (AI is off, or today's limit is reached). */
+export const SUGGEST_RULE_RUNNING = 'Filling in the code each merchant got last time…'
 export const SUGGEST_DONE = 'The suggestions are in.'
+
+/**
+ * The toast when a statement's suggestions end, or null for none. Finished: "The suggestions are
+ * in." Finished with lines left: the server's own line, which says why (AI is off, today's limit).
+ * Failed: nothing, because the statement's row says why and how to ask again.
+ */
+export function suggestEnded(suggest: { status: string; note: string | null }): string | null {
+  if (suggest.status !== 'ready') return null
+  return suggest.note?.trim() || SUGGEST_DONE
+}
 export const SHOW_ITS_LINES = 'Show only its lines'
 export const DELETE_STATEMENT = 'Delete'
 export const DELETE_TITLE = 'Delete this statement?'
@@ -378,6 +391,8 @@ export const NOT_CODED = 'Not coded yet.'
 export const NOTE_LABEL = 'Note'
 export const NOTE_HINT = 'Optional. Anything the books should say about this line.'
 export const SAVE_NOTE = 'Save the note'
+/** Over Save and Cancel, when the box opened on words typed before and not saved. */
+export const NOTE_NOT_SAVED = "This note isn't saved yet."
 export const SAVING = 'Saving…'
 export const NOTE_SAVED = 'Note saved.'
 export const NOTE_REMOVED = 'Note removed.'
@@ -471,6 +486,11 @@ export const SPENDS_WORDS: Readonly<Record<CardSpendSign, string>> = {
 export const STATEMENT_MONTH = 'Statement month'
 export const STATEMENT_MONTH_HINT = 'The month the statement is for. Its export is due the month after.'
 export const STATEMENT_MONTH_BAD = 'Pick the month the statement is for.'
+
+/** A month after this one, with this month's name ("December 2026"): the server's own words. */
+export function monthNotStarted(thisMonth: string): string {
+  return `A statement's month can't be after this month, ${thisMonth}. Pick this month or an earlier one.`
+}
 export const STATEMENT_NAME = 'Name'
 export const STATEMENT_NAME_HINT = 'Optional. Left empty, it is named after its month.'
 export const FIRST_ROWS = 'The first lines, as they would load'

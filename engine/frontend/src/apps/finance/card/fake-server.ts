@@ -89,8 +89,15 @@ export interface CardServer {
   accounts: CardAccount[]
   /** Someone else changes a line: its version moves on. */
   change: (id: string, patch: Partial<CardLine>) => void
-  /** The suggestions end: the statement is ready, and these lines carry what came. */
-  finishSuggest: (id: string, lines?: readonly CardLine[]) => void
+  /**
+   * The suggestions end: the statement is ready, and these lines carry what came. `end` says how
+   * else it ended: failed, or ready with a note.
+   */
+  finishSuggest: (
+    id: string,
+    lines?: readonly CardLine[],
+    end?: Partial<CardStatement['suggest']>,
+  ) => void
 }
 
 export function problem(status: number, code: string, title: string, detail: string): Response {
@@ -170,7 +177,7 @@ export function cardServer(options: CardServerOptions = {}): CardServer {
         one.id === id ? { ...one, ...patch, version: one.version + 1 } : one,
       )
     },
-    finishSuggest: (id, lines = []) => {
+    finishSuggest: (id, lines = [], end = {}) => {
       server.statements = server.statements.map((one) =>
         one.id === id
           ? {
@@ -180,6 +187,7 @@ export function cardServer(options: CardServerOptions = {}): CardServer {
                 note: null,
                 started_at: '2026-12-03T00:00:00Z',
                 finished_at: '2026-12-03T00:00:20Z',
+                ...end,
               },
             }
           : one,

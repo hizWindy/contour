@@ -23,6 +23,7 @@ import { FileText, Lock, TriangleAlert } from 'lucide-react'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiProblem } from '@/api/client'
+import { useMe } from '@/api/hooks/auth'
 import {
   useCardLine,
   usePutLineReceipt,
@@ -44,6 +45,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { focusFirst } from '@/apps/lead-finder/reset-delete/focus'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -53,6 +55,7 @@ import { ReceiptPick } from '../claims/receipt-field'
 import { PanelShell } from '../claims/shell'
 import { useReadyReceipt } from '../claims/use-ready-receipt'
 import { AccountPicker } from './account-picker'
+import { keepNoteDraft, noteDraft } from './note-drafts'
 import { cardProblemWords } from './problems'
 import { lineReceiptHref } from './receipt'
 import { AccountName, LineMarks, LineStatusBadge, LineSuggestion } from './row'
@@ -86,6 +89,7 @@ import {
   NOT_CODED,
   NOTE_HINT,
   NOTE_LABEL,
+  NOTE_NOT_SAVED,
   OPEN_RECEIPT,
   OPEN_RECEIPT_PDF,
   PICK_ANOTHER,
@@ -358,11 +362,26 @@ function LineBody({
   )
 }
 
-/** The line's note: a box with Save for someone who may code, else the words. */
+/**
+ * The line's note: a box with Save for someone who may code, else the words.
+ *
+ * - **After a save the box shows the note as the server saved it** (it hides an email address, a
+ *   phone number and a card number), with nothing left to save.
+ * - **Words typed and not saved are kept for this visit** (`note-drafts.ts`): a panel closed with
+ *   Esc opens on them again, and says they aren't saved yet. Cancel drops them.
+ * - **The focus stays here after a save:** Save and Cancel go once nothing is left to save, so the
+ *   note's box takes it (on a touch screen the note's own part, so no keyboard slides up).
+ */
 function Note({ line, code, canChange }: { line: CardLine; code: Code; canChange: boolean }) {
   const id = useId()
+  const signIn = useMe().data
+  const person = signIn?.state === 'signed_in' ? signIn.user.id : ''
+  const field = useRef<HTMLTextAreaElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const saved = line.note ?? ''
-  const [text, setText] = useState(saved)
+  const [text, setText] = useState(() => noteDraft(person, line.id) ?? saved)
+  // The box opened on words kept from before: it says so until they are saved or dropped.
+  const [kept, setKept] = useState(() => noteDraft(person, line.id) !== null)
   // Someone else's note, read since: it shows unless this person is typing their own.
   const [from, setFrom] = useState(saved)
   if (saved !== from) {
@@ -378,48 +397,73 @@ function Note({ line, code, canChange }: { line: CardLine; code: Code; canChange
     ) : null
   }
   const changed = text.trim() !== saved.trim()
+  const write = (next: string, now = saved): void => {
+    setText(next)
+    keepNoteDraft(person, line.id, next.trim() === now.trim() ? null : next)
+  }
   return (
     <form
+      ref={form}
+      // It takes the focus after a save on a touch screen.
+      tabIndex={-1}
       data-slot="line-note"
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-1.5 outline-none"
       onSubmit={(event) => {
         event.preventDefault()
         if (!changed || code.busy) return
-        code.note(line, text)
+        code.note(line, text, (now) => {
+          // What the server kept, which can differ from what was typed.
+          const note = now.note ?? ''
+          setFrom(note)
+          write(note, note)
+          setKept(false)
+          // Save and Cancel go now: the note keeps the focus on the page.
+          const touch = window.matchMedia('(pointer: coarse)').matches
+          focusFirst(touch ? [form.current] : [field.current, form.current])
+        })
       }}
     >
       <label htmlFor={id} className="text-ui font-semibold text-foreground">
         {NOTE_LABEL}
       </label>
       <Textarea
+        ref={field}
         id={id}
         value={text}
         rows={2}
         maxLength={NOTE_MAX}
         aria-describedby={`${id}-hint`}
         onChange={(event) => {
-          setText(event.target.value)
+          write(event.target.value)
         }}
       />
       <p id={`${id}-hint`} className="text-caption text-muted-foreground">
         {NOTE_HINT}
       </p>
       {changed ? (
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline" disabled={code.busy} aria-busy={code.busy}>
-            {code.busy ? SAVING : SAVE_NOTE}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={code.busy}
-            onClick={() => {
-              setText(saved)
-            }}
-          >
-            {CANCEL}
-          </Button>
-        </div>
+        <>
+          {kept ? (
+            <p data-slot="note-kept" className="text-caption text-review-ink">
+              {NOTE_NOT_SAVED}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="outline" disabled={code.busy} aria-busy={code.busy}>
+              {code.busy ? SAVING : SAVE_NOTE}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={code.busy}
+              onClick={() => {
+                write(saved)
+                setKept(false)
+              }}
+            >
+              {CANCEL}
+            </Button>
+          </div>
+        </>
       ) : null}
     </form>
   )

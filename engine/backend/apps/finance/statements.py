@@ -17,10 +17,14 @@
   which one it is among its twins in the file: two A$5.00 coffees at the same shop on the same
   day are two lines, and both load once. Loading the same file again loads nothing and says so.
 - **A row that can't be read** is listed with its number and why, and the rest load: no date or
-  one that isn't a date, a day after today (Melbourne), no description, an amount that isn't
-  dollars and cents, an amount of zero, or one past A$1 million.
+  one that isn't a date, a day after today (Melbourne), a day before the year 2000, a day more
+  than 2 years (24 months) from the statement's month (a wrong year; the edge is **TBC**), no
+  description, an amount that isn't dollars and cents, an amount of zero, or one past A$1
+  million.
 - **The month** is the one the person gives, else the month most of the new lines are in. A
-  statement's lines may spill into the next month: they stay with their statement.
+  statement's lines may spill into the next month: they stay with their statement. A month
+  that hasn't started in Melbourne is refused (422 `month_not_started`): Reporting follows
+  the newest month, so "January 2031" would take it over.
 - **The due day** is the 5th working day of the month after (a setting; `core/working_days.py`).
 
 Every function that changes something commits its own work.
@@ -139,6 +143,9 @@ NOT_FOUND: Final = "That card statement isn't there any more."
 EXPORTED_TITLE: Final = "This statement can't be deleted"
 EXPORTED: Final = "Some of its lines were exported. Undo the export first."
 PICK_COLUMNS: Final = "Pick a column of the file for the date, the description and the amount."
+MONTH_TITLE: Final = "That month hasn't started"
+FIRST_YEAR: Final = 2000  # a statement's month is 20xx (`MONTH_PATTERN`); so are its lines
+FAR_MONTHS: Final = 24  # a line this many months from its statement's month still loads (TBC)
 STUCK_NOTE: Final = (
     "Contour restarted while AI was suggesting codes. Code the lines by hand, or ask again."
 )
@@ -210,6 +217,20 @@ def not_found() -> Problem:
     return Problem(404, NOT_FOUND_TITLE, NOT_FOUND, code="statement_not_found")
 
 
+def month_not_started(this_month: date) -> Problem:
+    words = (
+        f"A statement's month can't be after this month, {month_label(this_month)}. Pick this "
+        "month or an earlier one."
+    )
+    return Problem(
+        422,
+        MONTH_TITLE,
+        words,
+        code="month_not_started",
+        errors=[{"field": "body.month", "message": words}],
+    )
+
+
 # --- Reading the file (pure) ---------------------------------------------------------------------
 
 
@@ -222,6 +243,28 @@ def month_of(text: str) -> date:
     """ "2026-11" as the month's first day. The route has checked its shape."""
     year, month = text.split("-")
     return date(int(year), int(month), 1)
+
+
+def statement_month(text: str | None, now: datetime) -> date | None:
+    """The month a person gives a statement they load, or None when they give none. 422
+    `month_not_started` for a month after this one in Melbourne."""
+    if not text:
+        return None
+    month = month_of(text)
+    this_month = month_start(melbourne_day(now))
+    if month > this_month:
+        raise month_not_started(this_month)
+    return month
+
+
+def day_words(day: date) -> str:
+    """03/11/2026, for any year (a year under 1000 keeps its four digits)."""
+    return f"{day.day:02d}/{day.month:02d}/{day.year:04d}"
+
+
+def months_apart(day: date, month: date) -> int:
+    """How many months the day's month is from this month."""
+    return abs((day.year - month.year) * 12 + day.month - month.month)
 
 
 def line_key(spent_on: date, amount_cents: int, description: str, twin: int) -> str:
@@ -362,7 +405,13 @@ def parse_lines(
             )
             continue
         if spent_on > today:
-            problem(number, f"The date {spent_on:%d/%m/%Y} is after today.")
+            problem(number, f"The date {day_words(spent_on)} is after today.")
+            continue
+        if spent_on.year < FIRST_YEAR:
+            problem(
+                number,
+                f"The date {day_words(spent_on)} is before the year {FIRST_YEAR}. Check its year.",
+            )
             continue
         description = mask_cards(cell("description"))[: LIMITS["line.description"]].strip()
         if not description:
@@ -423,8 +472,10 @@ async def read(
     columns: Mapping[str, str] | None,
     spends_are: CardSpendSign | None,
     now: datetime,
+    month: date | None = None,
 ) -> Read:
-    """The file's rows sorted into new, loaded already and unreadable (see the module text)."""
+    """The file's rows sorted into new, loaded already and unreadable (see the module text).
+    `month`: the month the person gave the statement, if they gave one."""
     remembered = False
     kept = await statement_store.column_map(session, sheet.header_hash)
     chosen: dict[CardColumn, str] = {}
@@ -455,6 +506,24 @@ async def read(
     for line in lines:
         (found.already if line.line_key in known else found.new).append(line)
     found.problems.extend(problems)
+    # A new line dated years from the statement's month has a wrong year: listed, not loaded.
+    picked = month or _month(found.new)
+    far = [
+        line for line in found.new if picked and months_apart(line.spent_on, picked) > FAR_MONTHS
+    ]
+    if far and picked:
+        found.new[:] = [line for line in found.new if line not in far]
+        found.problems.extend(
+            CardFileProblem(
+                row=line.row,
+                reason=(
+                    f"The date {day_words(line.spent_on)} is more than 2 years from "
+                    f"{month_label(picked)}. Check its year."
+                ),
+            )
+            for line in far
+        )
+        found.problems.sort(key=lambda problem: problem.row)
     return found
 
 

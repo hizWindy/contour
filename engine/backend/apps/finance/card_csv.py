@@ -8,14 +8,23 @@ no clock, no Claude. It runs in a thread.
   a date or an amount it is a line, not names, and the columns are called "Column 1", "Column 2"
   and so on (`has_header` false), so the first line is never lost.
 - **Card numbers are never kept** (choice 21, `mask_cards`): anything that looks like a card
-  number, 13 to 19 digits with or without spaces or dashes, becomes `**** 1234`, its last 4
-  digits. A number the bank already hid ("4564 12XX XXXX 1234") keeps its last 4 digits too, and
-  loses the first 6. Every cell kept or shown goes through it.
+  number becomes `**** 1234`, its last 4 digits. That is 13 digits or more in a row, however
+  they are separated: spaces, dashes, dots, slashes, underscores, up to 3 marks between two
+  digits ("4000 - 1111 - 2222 - 3333"), and no upper limit. A letter ends the run. A number
+  the bank already hid ("4564 12XX XXXX 1234") keeps its last 4 digits too, and loses the
+  first 6. Every cell kept or shown goes through it.
+  - **It hides when in doubt.** A long reference number ("REF 2026110300012345") is hidden
+    too, and so are two numbers side by side that add up to 13 digits.
+  - **A day stays.** A real day written with slashes, dots or dashes ("12/11/2026",
+    "2026-11-12") is never part of a card number, so "12/11/2026 45.00 1234" is left as it
+    is. A day joined to more digits by the same marks ("12/11/2026/1234") is not read as a
+    day. The edges (3 marks, days kept) are **TBC**.
 - **Days are day first** (`parse_day`), as Australia writes them: 03/11/2026, 3-Nov-26,
   2026-11-03, with or without a time after.
 - **Money** (`parse_cents`) is dollars and cents, kept as whole cents with its sign: "-27.40",
   "(27.40)", "$1,234.50", "27.40-". Never a float. A number that isn't dollars and cents, like
-  "27,40" or "27.405", is not read at all: a guess could be wrong by a hundred times.
+  "27,40" or "27.405", is not read at all: a guess could be wrong by a hundred times. Nor is
+  one with two signs, like "--27.40" or "(27.40)-".
 """
 
 import csv
@@ -39,13 +48,27 @@ NOT_CSV: Final = "This isn't a CSV file. Save it as CSV (comma separated), then 
 TOO_MANY_COLUMNS: Final = f"The file has more than {COLUMNS_MAX} columns. Is it the right file?"
 
 MASK: Final = "****"
-# 13 to 19 digits, with at most one space or dash between two of them.
-_CARD_DIGITS: Final = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+# What may sit between two digits of a card number: up to 3 marks that are neither a letter nor
+# a digit (" - ", "/", "_"). The marks a bank hides digits with are not in it.
+_HIDING: Final = frozenset("Xx*•#")
+_BETWEEN: Final = r"(?:(?![*•#])[\W_]){0,3}"
+# 13 digits or more, with those marks between them.
+_CARD_DIGITS: Final = re.compile(rf"\d(?:{_BETWEEN}\d){{12,}}")
 # The same with some digits already hidden by the bank: X, x, *, • or #.
 _CARD_HIDDEN: Final = re.compile(
-    r"(?<![0-9A-Za-z])(?:[0-9Xx*•#][ -]?){12,18}[0-9Xx*•#](?![0-9A-Za-z])"
+    rf"(?<![0-9A-Za-z])[0-9Xx*•#](?:{_BETWEEN}[0-9Xx*•#]){{12,}}(?![0-9A-Za-z])"
 )
-_HIDING: Final = frozenset("Xx*•#")
+# A real day, which is never part of a card number: 12/11/2026, 12.11.26, 2026-11-12. Not when
+# the same marks join it to more digits ("12/11/2026/1234", "41-11-11-11").
+_DAY_MARK: Final = r"[/.\-]"
+_KEPT_DAY: Final = re.compile(
+    rf"(?<!\d)(?<!\d{_DAY_MARK})"
+    r"(?:"
+    rf"(?:0?[1-9]|[12]\d|3[01])(?P<a>{_DAY_MARK})(?:0?[1-9]|1[0-2])(?P=a)(?:(?:19|20)\d\d|\d\d)"
+    rf"|(?:19|20)\d\d(?P<b>{_DAY_MARK})(?:0[1-9]|1[0-2])(?P=b)(?:0[1-9]|[12]\d|3[01])"
+    r")"
+    rf"(?!{_DAY_MARK}?\d)"
+)
 
 _ISO: Final = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
 _DAY_FIRST: Final = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})")
@@ -107,7 +130,7 @@ def tidy(text: str) -> str:
 
 
 def _last_four(found: re.Match[str]) -> str:
-    symbols = [char for char in found.group(0) if char not in " -"]
+    symbols = [char for char in found.group(0) if char.isdigit() or char in _HIDING]
     if sum(char.isdigit() for char in symbols) < 4:
         return found.group(0)  # a row of X's with no number in it
     tail = ""
@@ -118,13 +141,23 @@ def _last_four(found: re.Match[str]) -> str:
     return f"{MASK} {tail[-4:]}" if tail else MASK
 
 
-def mask_cards(text: str) -> str:
-    """The text with every card number cut to its last 4 digits (see the module text)."""
-
+def _mask(text: str) -> str:
     def hidden(found: re.Match[str]) -> str:
         return _last_four(found) if _HIDING & set(found.group(0)) else found.group(0)
 
     return _CARD_DIGITS.sub(_last_four, _CARD_HIDDEN.sub(hidden, text))
+
+
+def mask_cards(text: str) -> str:
+    """The text with every card number cut to its last 4 digits (see the module text). A real
+    day is kept and ends a run of digits, so each piece between days is looked at on its own."""
+    pieces: list[str] = []
+    start = 0
+    for day in _KEPT_DAY.finditer(text):
+        pieces += [_mask(text[start : day.start()]), day.group(0)]
+        start = day.end()
+    pieces.append(_mask(text[start:]))
+    return "".join(pieces)
 
 
 def _year(text: str) -> int:
@@ -155,19 +188,18 @@ def parse_cents(text: str) -> int | None:
     if not cleaned:
         return None
     negative = False
+    signs = 0  # one sign at most: "--27.40" is not an amount, and never +27.40
     if cleaned.startswith("(") and cleaned.endswith(")"):
-        negative, cleaned = True, cleaned[1:-1]
+        negative, signs, cleaned = True, signs + 1, cleaned[1:-1]
     if cleaned.endswith("-"):
-        negative, cleaned = not negative, cleaned[:-1]
-    if cleaned.startswith("-"):
-        negative, cleaned = not negative, cleaned[1:]
-    elif cleaned.startswith("+"):
-        cleaned = cleaned[1:]
+        negative, signs, cleaned = True, signs + 1, cleaned[:-1]
+    if cleaned.startswith(("-", "+")):
+        negative, signs, cleaned = negative or cleaned[0] == "-", signs + 1, cleaned[1:]
     for mark in ("AUD", "A$", "$"):
         cleaned = cleaned.removeprefix(mark)
     if cleaned.startswith("-"):  # "$-27.40"
-        negative, cleaned = not negative, cleaned[1:]
-    if not _NUMBER.fullmatch(cleaned):
+        negative, signs, cleaned = True, signs + 1, cleaned[1:]
+    if signs > 1 or not _NUMBER.fullmatch(cleaned):
         return None
     cents = int((Decimal(cleaned.replace(",", "")) * 100).to_integral_value())
     return -cents if negative else cents

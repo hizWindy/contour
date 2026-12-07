@@ -86,3 +86,11 @@ async def switch_off(session: AsyncSession, codes: Collection[str], now: datetim
             .where(CardAccount.code.in_(set(codes)), CardAccount.active.is_(True))
             .values(active=False, updated_at=now)
         )
+
+
+async def changed_since(session: AsyncSession, since: datetime) -> bool:
+    """The account list was loaded again after this moment."""
+    found = await session.scalar(
+        select(CardAccount.code).where(CardAccount.updated_at > since).limit(1)
+    )
+    return found is not None

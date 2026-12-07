@@ -118,7 +118,12 @@ describe('each number opens its lines in Finance', () => {
     const travel = within(spend).getByRole('link', { name: /^6-1200 Travel: / })
     expect(travel).toHaveAttribute('href', CARD_LINKS.travel)
     // This month's bar and the month before's tick, each named by the server.
-    expect(travel).toHaveAccessibleName('6-1200 Travel: A$1,841. October A$1,210.')
+    // And how many card lines it adds up: lines, never "claims".
+    expect(travel).toHaveAccessibleName('6-1200 Travel: A$1,841. October A$1,210. 2 lines.')
+    expect(
+      within(spend).getByRole('link', { name: /^6-1410 Software: / }),
+    ).toHaveAccessibleName('6-1410 Software: A$960. October A$960. 1 line.')
+    expect(spend).not.toHaveTextContent(/claim/i)
     expect(
       within(within(spend).getByRole('list', { name: 'Key' }))
         .getAllByRole('listitem')
@@ -170,6 +175,32 @@ describe('each number opens its lines in Finance', () => {
     )
     expect(screen.queryByRole('link', { name: /See these lines/ })).not.toBeInTheDocument()
     expect(document.querySelector('[data-slot="chart-row-link"]')).toBeNull()
+    expect(document.querySelector('a[href^="/finance"]')).toBeNull()
+  })
+
+  it('reads a chart as the server wrote it for a reader: no "Click a bar"', async () => {
+    // The server cuts the links and the hint for someone without Finance's tick.
+    const plain = {
+      ...CARD_CODING,
+      kpis: CARD_CODING.kpis.map((kpi) => ({ ...kpi, link: null })),
+      charts: CARD_CODING.charts.map((found) =>
+        found.kind === 'bars'
+          ? {
+              ...found,
+              how_to_read: found.how_to_read.replace(
+                ' Click a bar to open its lines in Finance.',
+                '',
+              ),
+              bars: found.bars.map((bar) => ({ ...bar, link: null })),
+            }
+          : found,
+      ),
+    }
+    open(READER, plain)
+    await shown(CARD_CODING.question)
+
+    expect(chart('Spend by account')).toHaveTextContent('2 lines')
+    expect(document.body).not.toHaveTextContent('Click a bar')
     expect(document.querySelector('a[href^="/finance"]')).toBeNull()
   })
 })

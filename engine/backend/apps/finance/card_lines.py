@@ -37,6 +37,7 @@ from typing import Any, Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.finance import account_store, claim_store, line_store
+from apps.finance.card_csv import mask_cards
 from apps.finance.card_schemas import (
     CARD_STATUS_WORDS,
     CardAccountOut,
@@ -255,8 +256,9 @@ async def read(session: AsyncSession, line_id: uuid.UUID, actor: Actor) -> CardL
 
 
 def clean_note(note: str | None) -> str | None:
-    """A note a person typed, kept with any email address or phone number hidden. Empty: none."""
-    words = hide_contacts(" ".join((note or "").split()))
+    """A note a person typed, kept with any card number cut to its last 4 digits and any email
+    address or phone number hidden. Empty: none."""
+    words = hide_contacts(mask_cards(" ".join((note or "").split())))
     return words or None
 
 

@@ -12,6 +12,9 @@
  *    (the page says so), else a guess; how the file writes a spend; the statement's month; and a
  *    name. The first lines show as they would load. A card number shows its last 4 digits only.
  * 3. **A change needs "Check again"** before the load, so what loads is always what was shown.
+ *    **The month can't be after this month** (in Melbourne): the picker stops there, a typed one
+ *    says so at once and is never sent, and the server's own refusal (422 `month_not_started`)
+ *    shows under the month.
  * 4. **Load.** The sheet's one Navy button says how many: "Load 42 lines". A double press loads
  *    once, and the same file twice loads nothing twice (the server knows each line).
  */
@@ -39,11 +42,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { formatShortDate } from '@/lib/format'
+import { formatMonthYear, formatShortDate, melbourneDate } from '@/lib/format'
 import { useClosePanel } from '../claims/panel-close'
 import { CsvField, ProblemRows } from './csv-field'
 import { csvProblem } from './files'
-import { cardProblemWords } from './problems'
+import { cardProblemWords, isCode } from './problems'
 import {
   ALREADY_THERE,
   andMore,
@@ -60,6 +63,7 @@ import {
   FIRST_ROWS,
   loadedToast,
   loadLines,
+  monthNotStarted,
   NO_COLUMN,
   NO_HEADER,
   NOTHING_READABLE,
@@ -259,7 +263,11 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
   /** What the pickers show. */
   const [columns, setColumns] = useState<CardColumns>({})
   const [spendsAre, setSpendsAre] = useState<CardSpendSign>('positive')
-  const [month, setMonth] = useState(startMonth ?? '')
+  // This month in Melbourne, YYYY-MM: a statement's month can't be after it.
+  const thisMonth = melbourneDate().slice(0, 7)
+  // A month from the address that hasn't started isn't offered: the file's own month is.
+  const startOn = startMonth !== null && startMonth <= thisMonth ? startMonth : null
+  const [month, setMonth] = useState(startOn ?? '')
   const [label, setLabel] = useState('')
   const [tried, setTried] = useState(false)
 
@@ -271,8 +279,21 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
       (month !== usedMonth && month !== '')
     : false
   const columnsWrong = FIELDS.some((field) => columnError(columns, field) !== null)
-  const monthWrong = month !== '' && !MONTH.test(month)
+  const monthLate = MONTH.test(month) && month > thisMonth
+  const monthWrong = month !== '' && (!MONTH.test(month) || monthLate)
   const failed = preview.error ?? load.error
+  // The server refused the month (its clock, not this computer's, says which month it is): its
+  // words go under the month while the month's box is on screen, until the month is changed.
+  const [refusedMonth, setRefusedMonth] = useState<string | null>(null)
+  const monthRefused =
+    failed !== null && isCode(failed, 'month_not_started') && refusedMonth === month && !!shown
+  const monthError = monthLate
+    ? monthNotStarted(formatMonthYear(`${thisMonth}-01`))
+    : monthRefused
+      ? cardProblemWords(failed)
+      : tried && monthWrong
+        ? STATEMENT_MONTH_BAD
+        : null
   const busy = preview.isPending || load.isPending
 
   const check = (picked: File, own: boolean): void => {
@@ -285,13 +306,16 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
             spendsAre,
             month: MONTH.test(month) ? month : null,
           }
-        : { file: picked, columns: null, spendsAre: null, month: startMonth },
+        : { file: picked, columns: null, spendsAre: null, month: startOn },
       {
         onSuccess: (data) => {
           setColumns(data.columns)
           setSpendsAre(data.spends_are)
-          setMonth(data.month ? monthText(data.month) : (startMonth ?? ''))
+          setMonth(data.month ? monthText(data.month) : (startOn ?? ''))
           setTried(false)
+        },
+        onError: () => {
+          setRefusedMonth(month)
         },
       },
     )
@@ -350,6 +374,9 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
           onLoaded(done.statement)
           close()
         },
+        onError: () => {
+          setRefusedMonth(month)
+        },
         onSettled: () => {
           loading.current = false
         },
@@ -376,7 +403,7 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
     <div className="flex flex-col gap-5" data-slot="load-statement">
       <CsvField
         ref={input}
-        error={fileError ?? (failed ? cardProblemWords(failed) : null)}
+        error={fileError ?? (failed && !monthRefused ? cardProblemWords(failed) : null)}
         help={STATEMENT_FILE_HELP}
         disabled={busy}
         onPick={pick}
@@ -430,20 +457,22 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
               />
             </div>
             <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-              <Field data-invalid={tried && monthWrong ? true : undefined} className="gap-1.5">
+              <Field data-invalid={monthError ? true : undefined} className="gap-1.5">
                 <FieldLabel htmlFor={monthId}>{STATEMENT_MONTH}</FieldLabel>
                 <Input
                   id={monthId}
                   type="month"
                   value={month}
-                  aria-invalid={tried && monthWrong ? true : undefined}
-                  aria-describedby={tried && monthWrong ? `${monthId}-error` : `${monthId}-help`}
+                  // The picker offers no month after this one.
+                  max={thisMonth}
+                  aria-invalid={monthError ? true : undefined}
+                  aria-describedby={monthError ? `${monthId}-error` : `${monthId}-help`}
                   onChange={(event) => {
                     setMonth(event.target.value)
                   }}
                 />
-                {tried && monthWrong ? (
-                  <FieldError id={`${monthId}-error`}>{STATEMENT_MONTH_BAD}</FieldError>
+                {monthError ? (
+                  <FieldError id={`${monthId}-error`}>{monthError}</FieldError>
                 ) : (
                   <FieldDescription id={`${monthId}-help`}>{STATEMENT_MONTH_HINT}</FieldDescription>
                 )}

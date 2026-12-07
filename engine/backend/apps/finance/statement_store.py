@@ -217,7 +217,17 @@ async def add(
 
 async def remove(session: AsyncSession, statement_id: uuid.UUID) -> bool:
     """Deletes the statement with its lines and their receipts, only while none of its lines is
-    exported: checked in the same statement. False: nothing was deleted."""
+    exported. False: nothing was deleted.
+
+    The statement is held first (`FOR UPDATE`), as an export holds its month's statements
+    first (`export_store.take_coded`). So a delete that starts while an export is being saved
+    waits for it, and then looks at the lines again: it finds them exported and deletes
+    nothing. Without the hold it had already decided, and deleted lines an export pointed at."""
+    held = await session.scalar(
+        select(CardStatement.id).where(CardStatement.id == statement_id).with_for_update()
+    )
+    if held is None:
+        return False
     exported = exists(
         select(CardLine.id).where(
             CardLine.statement_id == statement_id, CardLine.status == "exported"

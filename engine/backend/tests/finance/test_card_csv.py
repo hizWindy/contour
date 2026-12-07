@@ -31,7 +31,14 @@ from apps.finance.card_csv import (
     read_sheet,
 )
 from apps.finance.export_store import FileLine
-from tests.finance.card_helpers import MYOB_ACCOUNTS, STATEMENT, XERO_ACCOUNTS
+from tests.finance.card_helpers import (
+    MYOB_ACCOUNTS,
+    ODD_CARDS,
+    ODD_STATEMENT,
+    STATEMENT,
+    XERO_ACCOUNTS,
+    odd_left,
+)
 
 TODAY = date(2026, 12, 4)
 
@@ -60,11 +67,80 @@ def test_a_card_number_keeps_only_its_last_4_digits(written: str) -> None:
     assert mask_cards(f"CARD {written} SAMPLE SHOP") == "CARD **** 1234 SAMPLE SHOP"
 
 
+@pytest.mark.parametrize(("written", "last"), ODD_CARDS)
+def test_a_card_number_with_odd_marks_between_its_digits_is_cut_too(
+    written: str, last: str
+) -> None:
+    assert mask_cards(written) == f"**** {last}"
+    assert mask_cards(f"CARD {written} SAMPLE SHOP") == f"CARD **** {last} SAMPLE SHOP"
+
+
 @pytest.mark.parametrize(
-    "written", ["SAMPLE HARDWARE 0042", "1234.50", "03/11/2026", "0412345678", "ending 1234", ""]
+    ("written", "shown"),
+    [
+        ("4111 1111 1111 1234 5678 9012 3456", "**** 3456"),  # no upper limit
+        ("4111,1111,1111,1234", "**** 1234"),
+        ("4111:1111:1111:1234", "**** 1234"),
+        ("4111+1111+1111+1234", "**** 1234"),
+        ("4111\N{EN DASH}1111\N{EN DASH}1111\N{EN DASH}1234", "**** 1234"),
+        ("4111 --1111 --1111 --1234", "**** 1234"),  # 3 marks between two digits: still one
+        ("4 1 1 1 1 1 1 1 1 1 1 1 1 2 3 4", "**** 1234"),
+        ("4111.11XX.XXXX.1234", "**** 1234"),
+        ("4111*1111*1111*1234", "**** 1234"),
+        ("xxxx_xxxx_xxxx_1234", "**** 1234"),
+        ("\N{FULLWIDTH DIGIT FOUR}111 1111 1111 1234", "**** 1234"),
+        # Two numbers side by side are one run: the first one's last 4 digits go too.
+        ("4111 1111 1111 1234 4111 1111 1111 5678", "**** 5678"),
+        # It hides when in doubt: a long reference number, a day written with spaces.
+        ("REF 2026110300012345", "REF **** 2345"),
+        ("12 11 2026 45.00 1234", "**** 1234"),
+        # A day joined to more digits by the same marks isn't a day.
+        ("12/11/2026/1234/5678", "**** 5678"),
+        ("41-11-11-11-11-11-12-34", "**** 1234"),
+    ],
+)
+def test_the_mask_hides_when_in_doubt(written: str, shown: str) -> None:
+    assert mask_cards(written) == shown
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "SAMPLE HARDWARE 0042",
+        "1234.50",
+        "03/11/2026",
+        "0412345678",
+        "ending 1234",
+        "",
+        # A real day is never part of a card number, so what stands beside it is counted alone.
+        "12/11/2026 45.00 1234",
+        "SAMPLE SHOP 2026-11-12 123456 7890",
+        "12.11.26 45.00 1234",
+        "03/11/2026 10:15:30 123456",
+        # Fewer than 13 digits.
+        "ABN 12 345 678 901",
+        "+61 3 9000 0000",
+        "INV 123456789012",
+        # More than 3 marks between two digits: two numbers, not one.
+        "1234567 ---- 7654321",
+        # A letter ends the run.
+        "1234567 TO 7654321",
+        "UBER *TRIP 4821 SYDNEY",
+    ],
 )
 def test_other_numbers_are_left_alone(written: str) -> None:
     assert mask_cards(written) == written
+
+
+def test_a_day_beside_a_card_number_stays_and_the_card_number_goes() -> None:
+    assert mask_cards("12/11/2026 4000 1111 2222 3333") == "12/11/2026 **** 3333"
+    assert mask_cards("4000.1111.2222.3333 on 2026-11-12") == "**** 3333 on 2026-11-12"
+
+
+def test_the_mask_is_quick_on_a_long_cell_of_digits_and_marks() -> None:
+    cell = ("1 - " * 125)[:500]  # the longest cell kept
+    assert mask_cards(cell).startswith("****")
+    assert mask_cards(("x*" * 250) + "a") is not None
 
 
 # --- Days and amounts ----------------------------------------------------------------------------
@@ -100,6 +176,15 @@ def test_a_day_that_isnt_one_is_refused(written: str) -> None:
 )
 def test_an_amount_is_read_as_whole_cents(written: str, cents: int) -> None:
     assert parse_cents(written) == cents
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["--27.40", "-27.40-", "(-27.40)", "(27.40)-", "-$-27.40", "+-27.40", "-+27.40", "$--27.40"],
+)
+def test_an_amount_with_two_signs_is_refused_never_read_as_above_zero(written: str) -> None:
+    """The T3-6 review: "--27.40" was read as +27.40."""
+    assert parse_cents(written) is None
 
 
 @pytest.mark.parametrize("written", ["27,40", "27.405", "abc", "", "27.40 CR", "1e3"])
@@ -253,6 +338,63 @@ def test_a_card_number_in_any_cell_is_cut_before_a_line_is_made() -> None:
     assert "4111" not in repr(lines[0])
 
 
+def test_an_odd_card_number_in_any_cell_is_cut_before_a_line_is_made() -> None:
+    sheet = sheet_of(ODD_STATEMENT)
+    lines, problems = statements.parse_lines(
+        sheet, statements.guess_columns(sheet), "positive", TODAY
+    )
+    assert not problems
+    assert [line.card_holder for line in lines] == [f"**** {last}" for _, last in ODD_CARDS]
+    assert [line.description for line in lines] == [
+        f"SAMPLE SHOP **** {last} MELBOURNE" for _, last in ODD_CARDS
+    ]
+    assert odd_left(repr(lines)) == []
+
+
+@pytest.mark.parametrize(("written", "last"), ODD_CARDS)
+def test_an_odd_card_number_in_a_column_name_or_a_problem_is_cut(written: str, last: str) -> None:
+    sheet = sheet_of(f"Date,Card {written},Narrative,Amount\n{written},x,SAMPLE SHOP,{written}\n")
+    assert sheet.header[1] == f"Card **** {last}"
+    columns = {"date": "Date", "description": "Narrative", "amount": "Amount"}
+    _, problems = statements.parse_lines(sheet, columns, "positive", TODAY)  # type: ignore[arg-type]
+    assert written not in problems[0].reason and f"**** {last}" in problems[0].reason
+    sheet = sheet_of(f"Date,Narrative,Amount\n03/11/2026,SAMPLE SHOP,{written}\n")
+    _, problems = statements.parse_lines(sheet, columns, "positive", TODAY)  # type: ignore[arg-type]
+    assert written not in problems[0].reason and f"**** {last}" in problems[0].reason
+    with pytest.raises(CsvError) as refused:
+        statements.check_columns(sheet.header, {"date": written})
+    assert written not in str(refused.value) and f"**** {last}" in str(refused.value)
+
+
+@pytest.mark.parametrize("written", ["03/11/0026", "03/11/1926", "1999-12-31", "3-Nov-1926"])
+def test_a_day_before_the_year_2000_is_listed_not_loaded(written: str) -> None:
+    """The T3-6 review: the years 0026 and 1926 loaded."""
+    sheet = sheet_of(f"Date,Narrative,Amount\n{written},SAMPLE SHOP,5.00\n")
+    columns = statements.guess_columns(sheet)
+    lines, problems = statements.parse_lines(sheet, columns, "positive", TODAY)
+    assert lines == []
+    assert "before the year 2000" in problems[0].reason
+
+
+def test_a_formula_behind_a_character_nobody_sees_cant_run_in_either_export() -> None:
+    for layout in ("xero", "myob"):
+        rows = cells_of(
+            card_export.file_bytes(
+                layout,
+                [
+                    a_line("\u200b=1+1", 2740, note="\ufeff+note", card_holder="\u200b@jo"),
+                    a_line("SAMPLE REFUND", -4015),
+                ],
+            )
+        )
+        for cell in rows[1]:
+            shown = cell.lstrip("\u200b\ufeff ")
+            assert not shown.startswith(("=", "+", "@")), (layout, cell)
+        assert "'\u200b=1+1" in " ".join(rows[1])
+    xero = cells_of(card_export.file_bytes("xero", [a_line("SAMPLE TAXI", 2740)]))
+    assert xero[1][1] == "-27.40" and Decimal(xero[1][1]) == Decimal("-27.40")  # still a number
+
+
 # --- The account list ----------------------------------------------------------------------------
 
 
@@ -298,6 +440,10 @@ def test_an_account_row_that_cant_be_read_is_listed() -> None:
     )
     assert [item.code for item in found.accounts] == ["6-1200"]
     assert [problem.row for problem in found.problems] == [3, 4, 5, 6]
+    # A code that looks like a card number is never kept, whole or as its last 4 digits.
+    assert "card number" in found.problems[3].reason and "9999" not in found.problems[3].reason
+    long = accounts.parse_accounts(account_sheet("Code,Name\n" + "A" * 21 + ",Long\n"))
+    assert "longer than" in long.problems[0].reason
 
 
 def test_a_file_that_isnt_an_account_list_is_refused() -> None:
@@ -343,6 +489,18 @@ def test_a_merchant_that_looks_like_a_formula_cant_run_as_one(layout: str, merch
         # Only a number the code made may start with a minus.
         assert not cell.startswith("-") or Decimal(cell) == Decimal("-27.40")
     assert "'" + merchant in " ".join(rows[1])
+
+
+@pytest.mark.parametrize("layout", ["xero", "myob"])
+def test_no_card_number_leaves_in_an_export_even_from_a_line_saved_whole(layout: str) -> None:
+    """A line saved before the mask knew these forms: the file cuts them again."""
+    lines = [
+        a_line(f"SAMPLE SHOP {card}", 2740, note=card, card_holder=card) for card, _ in ODD_CARDS
+    ]
+    text = card_export.file_bytes(layout, lines).decode("utf-8-sig")
+    assert odd_left(text) == []
+    for _, last in ODD_CARDS:
+        assert f"SAMPLE SHOP **** {last}" in text
 
 
 def test_xero_writes_a_spend_below_zero_and_it_is_still_a_number() -> None:

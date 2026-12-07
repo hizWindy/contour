@@ -254,9 +254,26 @@ export function LineRow({ line, search, open, tick, ticks, acts }: LineRowProps)
           <p className="text-caption break-words text-muted-foreground">{line.note}</p>
         ) : null}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5 @3xl/lines:order-3 @3xl/lines:w-40">
-        <Money value={line.amount} currency="AUD" className="text-ui font-semibold" />
-        <div className="flex flex-wrap justify-end gap-1.5">
+      {/*
+        On a narrow list (a phone) this side column is no box of its own: only the amount sits
+        beside the description, which keeps the width for its first line, and the badges take a
+        line of their own under it. On a wide list it is a column again, the badges under the
+        amount.
+      */}
+      <div className="contents shrink-0 flex-col items-end gap-1.5 @3xl/lines:order-3 @3xl/lines:flex @3xl/lines:w-40">
+        <Money
+          value={line.amount}
+          currency="AUD"
+          data-slot="line-amount"
+          className="shrink-0 text-ui font-semibold"
+        />
+        <div
+          data-slot="line-badges"
+          className={cn(
+            'flex basis-full flex-wrap gap-1.5 @3xl/lines:basis-auto @3xl/lines:justify-end @3xl/lines:pl-0',
+            ticks && 'pl-7',
+          )}
+        >
           <LineMarks line={line} />
           <LineStatusBadge line={line} />
         </div>
@@ -289,9 +306,11 @@ export function LineRowSkeleton() {
         <Skeleton className="h-4 w-3/5" />
         <Skeleton className="h-3 w-2/5" />
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-2 @3xl/lines:order-3 @3xl/lines:w-40">
-        <Skeleton className="h-4 w-16" />
-        <Skeleton className="h-6 w-20" />
+      <div className="contents shrink-0 flex-col items-end gap-2 @3xl/lines:order-3 @3xl/lines:flex @3xl/lines:w-40">
+        <Skeleton className="h-4 w-16 shrink-0" />
+        <div className="flex basis-full @3xl/lines:basis-auto">
+          <Skeleton className="h-6 w-20" />
+        </div>
       </div>
       <div className="flex basis-full flex-col gap-2 @3xl/lines:order-2 @3xl/lines:flex-1 @3xl/lines:basis-0">
         <Skeleton className="h-4 w-4/5" />

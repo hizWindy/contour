@@ -175,6 +175,54 @@ describe("a project's items on Today", () => {
     },
   )
 
+  it('says a number once in a row of Waiting on you, as Finance sends its items', async () => {
+    asLaptop()
+    openToday(
+      day({
+        items: [
+          // Many claims: the count beside a title with no number.
+          waitingItem({ title: 'claims to approve', count: 3 }),
+          // One claim: the title says it, and no count comes.
+          waitingItem({ id: 'sample:one', title: '1 claim to approve', count: null }),
+          // The card statement: one thing, and its title holds its own number.
+          waitingItem({
+            id: 'sample:statement',
+            kind: 'card_statement',
+            title: 'Card statement: 37 lines to code, due Mon',
+            count: null,
+            button: 'Code',
+            line: 'November 2026.',
+          }),
+          // A title that says its number and comes with the count too (an older answer).
+          waitingItem({ id: 'sample:both', title: '3 claims to approve', count: 3 }),
+          waitingItem({
+            id: 'sample:lines',
+            title: 'Card statement: 1,037 lines to code, due Mon',
+            count: 1037,
+          }),
+        ],
+      }),
+    )
+    const waiting = await tile('Waiting on you')
+    const rows = waiting.getAllByRole('article').filter((row) => {
+      return row.getAttribute('data-row')?.startsWith('item:')
+    })
+    expect(rows.map((row) => row.getAttribute('aria-labelledby'))).not.toContain(null)
+    const said = rows.map((row) => {
+      const title = document.getElementById(row.getAttribute('aria-labelledby') ?? '')
+      return title?.textContent
+    })
+    expect([...said].sort()).toEqual(
+      [
+        '3 claims to approve',
+        '1 claim to approve',
+        'Card statement: 37 lines to code, due Mon',
+        '3 claims to approve',
+        'Card statement: 1,037 lines to code, due Mon',
+      ].sort(),
+    )
+  })
+
   it('draws no button for a link that is not a page of this app, in either place', async () => {
     asLaptop()
     openToday(

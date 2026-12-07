@@ -20,7 +20,10 @@
   line stays To code with no suggestion.** A question needs two different accounts from the
   list. Its words go through the number check (`core/ai_notes.check_lines`) against that line's
   own date, description and amount; a question with a made-up number, an email address or a
-  phone number is replaced by code's own question.
+  phone number is replaced by code's own question. So is one that holds a link, a site's
+  address that isn't in the line's own description, `<` or `>`, or more words than one short
+  question needs (`plain_question`): it shows as plain text and nothing runs, but it could
+  read like an instruction to follow.
 - **The gate** (`core/ai_notes.may_ask`, before every batch): off by default
   (`ai_card_coding_enabled`), its own cap for the day, and the daily limit. Each request's cost
   goes in the request log (step `card_coding`), which the caps read.
@@ -28,6 +31,11 @@
   stay, and every line can still be coded by hand.
 - **Once.** A statement's suggestions are marked running by one guarded statement, so two clicks
   ask Claude once. A run a restart left behind can be started again.
+- **Once a day for a line Claude couldn't place** (`asked_already`). No column says a line was
+  asked and got nothing, so the statement's last run says it: when that run asked about every
+  line left, today (Melbourne), a new run asks only about the lines changed since it started.
+  A new account list, a changed line or the next day asks again. A run that skipped lines and
+  asked nothing says so in one line.
 
 The prompt is `card_coding.md`; its version changes with every edit of the file.
 """
@@ -37,6 +45,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -59,6 +68,7 @@ from core import work
 from core.ai_notes import Facts, Gate, check_lines, may_ask, strip_contacts
 from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.api.errors import Problem
+from core.claim_flags import melbourne_day
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
     Claude,
@@ -84,6 +94,10 @@ STUCK_SECONDS: Final = 90  # a run with nothing behind it for this long was left
 FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
 QUESTION_MAX: Final = LIMITS["line.question"]
 CODE_QUESTION: Final = "Which of these two accounts is it?"  # code's own, when Claude's is cut
+# A link, a path on a site, or markup: never part of one short question for a person.
+_LINK: Final = re.compile(r"://|www\.|[<>]|\]\(|[\w-]\.[A-Za-z]{2,24}/", re.IGNORECASE)
+# A site's address, like sample.com.au. The line's own shop may be written as one.
+_SITE: Final = re.compile(r"(?<![\w.@-])(?:[\w-]+\.)+[A-Za-z]{2,24}(?![\w-])")
 
 # --- Words for a person (plain words: never a setting's name) -------------------------------------
 
@@ -100,6 +114,10 @@ DAILY_LIMIT: Final = (
     "Code them by hand, or ask again tomorrow."
 )
 NO_ACCOUNTS: Final = "Load the account list first, so there are accounts to suggest."
+ASKED_TODAY: Final = (
+    "AI was asked about the lines that are left earlier today and had no suggestion, so it "
+    "wasn't asked again. Code them by hand."
+)
 STOPPED: Final = (
     "Contour stopped while AI was suggesting codes. Code the lines by hand, or ask again."
 )
@@ -214,6 +232,7 @@ class Request:
     listed: Mapping[str, uuid.UUID]  # each id Claude may answer with, and its line
     codes: Mapping[str, str]  # each account code in lower case, and the code as the list has it
     facts: Mapping[str, Facts]  # by id: the numbers and the day that line was given
+    said: Mapping[str, str]  # by id: the description that line was given
 
 
 def _json_line(values: Mapping[str, Any]) -> str:
@@ -233,6 +252,7 @@ def build_request(lines: Sequence[CardLine], accounts: Sequence[CardAccount]) ->
     amount of a line go in: never its card holder, its note or who coded what."""
     listed: dict[str, uuid.UUID] = {}
     facts: dict[str, Facts] = {}
+    said: dict[str, str] = {}
     line_rows: list[str] = []
     for number, line in enumerate(lines, start=1):
         key = f"L{number}"
@@ -240,6 +260,7 @@ def build_request(lines: Sequence[CardLine], accounts: Sequence[CardAccount]) ->
         amount = f"{to_dollars(line.amount_cents)}"
         listed[key] = line.id
         facts[key] = Facts.of(description, amount, days=[line.spent_on])
+        said[key] = description
         line_rows.append(
             _json_line(
                 {
@@ -264,7 +285,7 @@ def build_request(lines: Sequence[CardLine], accounts: Sequence[CardAccount]) ->
         ]
     )
     codes = {account.code.lower(): account.code for account in accounts}
-    return Request(text=text, listed=listed, codes=codes, facts=facts)
+    return Request(text=text, listed=listed, codes=codes, facts=facts, said=said)
 
 
 # --- The checks on Claude's answer ---------------------------------------------------------------
@@ -278,12 +299,21 @@ class CheckedAnswer:
     unsure: int  # lines Claude left with no suggestion
 
 
-def _question(words: str, facts: Facts) -> str:
+def plain_question(words: str, description: str) -> bool:
+    """One short question in plain words: no longer than a question is kept, and no link,
+    markup or site's address in it, unless the site is in the line's own description."""
+    if len(words) > QUESTION_MAX or _LINK.search(words):
+        return False
+    known = description.lower()
+    return all(site.lower() in known for site in _SITE.findall(words))
+
+
+def _question(words: str, facts: Facts, description: str) -> str:
     """Claude's question after the checks, or code's own: when it held an email address or a
-    phone number (cutting one out leaves half a sentence), and when the number check leaves
-    nothing."""
+    phone number (cutting one out leaves half a sentence), when it isn't one short plain
+    question (`plain_question`), and when the number check leaves nothing."""
     said = " ".join(words.split())
-    if " ".join(strip_contacts(said).split()) != said:
+    if " ".join(strip_contacts(said).split()) != said or not plain_question(said, description):
         return CODE_QUESTION
     checked = check_lines([said], facts, most=1, line_max=QUESTION_MAX)
     return checked.lines[0] if checked.lines else CODE_QUESTION
@@ -312,7 +342,7 @@ def check_answer(answer: CardCodingAnswer, request: Request) -> CheckedAnswer:
         elif first is not None and second is not None and first != second:
             found[line_id] = Suggestion(
                 "question",
-                question=_question(said.question, request.facts[key]),
+                question=_question(said.question, request.facts[key], request.said[key]),
                 answer_a=first,
                 answer_b=second,
             )
@@ -362,12 +392,22 @@ class CardCodingRunner:
     def running(self, statement_id: uuid.UUID) -> bool:
         return statement_id in self._busy
 
-    def start(self, statement_id: uuid.UUID, settings: Settings, *, by: uuid.UUID | None) -> None:
+    def start(
+        self,
+        statement_id: uuid.UUID,
+        settings: Settings,
+        *,
+        by: uuid.UUID | None,
+        asked_since: datetime | None = None,
+    ) -> None:
         """Starts the run in the background, in the Jobs lane: nobody sits and waits for it, so
-        it never takes a place from someone's click."""
+        it never takes a place from someone's click. `asked_since`: Claude was asked about every
+        line left at that moment today (`asked_already`), so only lines changed since are asked."""
         self._busy.add(statement_id)
         with work.doing(work.Work(lane="jobs", user_id=by)):
-            task = asyncio.create_task(self.run(statement_id, settings), name="card-coding")
+            task = asyncio.create_task(
+                self.run(statement_id, settings, asked_since=asked_since), name="card-coding"
+            )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -377,13 +417,18 @@ class CardCodingRunner:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
     async def run(
-        self, statement_id: uuid.UUID, settings: Settings, *, now: datetime | None = None
+        self,
+        statement_id: uuid.UUID,
+        settings: Settings,
+        *,
+        now: datetime | None = None,
+        asked_since: datetime | None = None,
     ) -> None:
         """One statement's suggestions to the end. It never raises: a problem ends it in plain
         words, and every line can still be coded by hand."""
         self._busy.add(statement_id)
         try:
-            await self._run(statement_id, settings, now)
+            await self._run(statement_id, settings, now, asked_since)
         except asyncio.CancelledError:
             with contextlib.suppress(Exception):
                 await asyncio.shield(self._end(statement_id, "failed", STOPPED))
@@ -451,7 +496,13 @@ class CardCodingRunner:
         await session.commit()
         return reply
 
-    async def _run(self, statement_id: uuid.UUID, settings: Settings, now: datetime | None) -> None:
+    async def _run(
+        self,
+        statement_id: uuid.UUID,
+        settings: Settings,
+        now: datetime | None,
+        asked_since: datetime | None = None,
+    ) -> None:
         tally = Tally()
         note: str | None = None
         async with self.sessions() as session:
@@ -474,7 +525,11 @@ class CardCodingRunner:
             after_row = 0
             while True:
                 lines = await line_store.without_suggestion(
-                    session, statement_id, limit=BATCH, after_row=after_row
+                    session,
+                    statement_id,
+                    limit=BATCH,
+                    after_row=after_row,
+                    changed_after=asked_since,
                 )
                 if not lines:
                     break
@@ -511,6 +566,13 @@ class CardCodingRunner:
                 tally.refused += checked.refused
                 tally.dropped += checked.dropped
                 tally.unsure += checked.unsure
+            if (
+                note is None
+                and asked_since is not None
+                and tally.asked == 0
+                and await line_store.without_suggestion(session, statement_id, limit=1)
+            ):
+                note = ASKED_TODAY  # lines are left, and none was asked about again
             await statement_store.end_suggesting(
                 session, statement_id, status="ready", note=note, now=datetime.now(UTC)
             )
@@ -562,6 +624,25 @@ def is_stuck(statement: CardStatement, runner: CardCodingRunner, now: datetime) 
     return started is None or now - started > timedelta(seconds=STUCK_SECONDS)
 
 
+def asked_already(statement: CardStatement, now: datetime) -> datetime | None:
+    """When the statement's last run of suggestions started, if that run asked Claude about
+    every line that was left and it was today in Melbourne. None: ask about every line.
+
+    A run that ended ready with no note went through every line left. One that a limit, a
+    failure or the AI switch stopped has a note, and didn't. `ASKED_TODAY` is the note of a run
+    that skipped every line for this same reason, so the lines it skipped were asked today too.
+    """
+    started = statement.suggest_started_at
+    if (
+        started is None
+        or statement.suggest_status != "ready"
+        or statement.suggest_note not in (None, ASKED_TODAY)
+        or melbourne_day(started) != melbourne_day(now)
+    ):
+        return None
+    return started
+
+
 def no_accounts() -> Problem:
     return Problem(409, "Load the account list first", NO_ACCOUNTS, code="accounts_missing")
 
@@ -598,6 +679,9 @@ async def start(
         raise no_accounts()
     runner = runner_of(app)
     stuck = is_stuck(statement, runner, now)
+    asked_since = asked_already(statement, now)
+    if asked_since is not None and await account_store.changed_since(session, asked_since):
+        asked_since = None  # a new account list could change the answer
     started = await statement_store.start_suggesting(
         session,
         statement_id,
@@ -608,7 +692,7 @@ async def start(
     )
     await session.commit()
     if started:
-        runner.start(statement_id, settings, by=by)
+        runner.start(statement_id, settings, by=by, asked_since=asked_since)
     return started
 
 

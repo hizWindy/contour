@@ -11,7 +11,10 @@
  * - **Each statement** (a month can hold more than one loaded file): its name, its lines, who
  *   loaded it, and its suggestions. While AI suggests codes the site's usual piece shows it
  *   (`AiWorking`), and the lines are read again when it ends. A failure says why in the server's
- *   plain words, with "Suggest codes" to ask again; the lines can always be coded by hand.
+ *   plain words, with "Suggest codes" to ask again; the lines can always be coded by hand. The
+ *   toasts say what happened: "Suggesting codes" only while AI is asked, and at the end "The
+ *   suggestions are in." only for a run that finished (with lines left, the server's own line;
+ *   after a failure, none). With AI off a plain line shows while code's own rule runs.
  *   "Delete" asks first, and shows only while none of its lines is exported.
  * - **The export:** "Export for Xero" and "Export for MYOB", the layout set in Admin first. It is
  *   the Navy button once nothing is left to code. The file downloads, the lines lock, and the
@@ -25,6 +28,7 @@ import { BadgeCheck, CalendarClock, Download, TriangleAlert } from 'lucide-react
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { focusFirst, keepFocus, useBoxFocus } from '@/apps/lead-finder/reset-delete/focus'
 import {
   cardChanged,
   cardKeys,
@@ -70,6 +74,7 @@ import { saveFile } from '@/lib/download'
 import { formatDate, formatMonthYear, formatShortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { CardAddress } from './address'
+import { focusAfterNoticeUndo } from './notice-focus'
 import { cardProblemWords } from './problems'
 import {
   CLOSED,
@@ -112,10 +117,11 @@ import {
   STATEMENTS,
   SUGGEST,
   SUGGEST_BUSY,
-  SUGGEST_DONE,
   SUGGEST_HINT_AI,
   SUGGEST_HINT_RULE,
+  SUGGEST_RULE_RUNNING,
   SUGGEST_STARTED,
+  suggestEnded,
   suggestNamed,
   TO_CODE,
   UNDO,
@@ -175,7 +181,8 @@ function Stat({
             preventScrollReset
             aria-label={showThem(name, count)}
             className={cn(
-              'inline-flex min-h-6 items-center rounded-sm text-link underline underline-offset-4 touch:min-h-11',
+              // A fingertip's room each way on a touch screen, even for one digit.
+              'inline-flex min-h-6 items-center rounded-sm text-link underline underline-offset-4 touch:min-h-11 touch:min-w-11',
               warn && 'text-review-ink',
             )}
           >
@@ -313,15 +320,25 @@ function Statements({
   const statements = useCardStatements(month)
   const items = statements.data?.items ?? []
   const running = items.some((one) => one.suggest.status === 'running')
-  // The suggestions ended: the lines are read again, so they show what came.
-  const was = useRef(false)
+  // A statement's suggestions ended: the lines are read again, so they show what came. The toast
+  // says how it ended, and only for a run seen running here: "The suggestions are in." when it
+  // finished, the run's own line when lines are left (AI is off, today's limit), and nothing
+  // when it failed (the statement's row says why) or the statement is gone.
+  const was = useRef<ReadonlySet<string>>(new Set())
+  const read = statements.data
   useEffect(() => {
-    if (was.current && !running) {
-      cardChanged(client)
-      toast(SUGGEST_DONE)
-    }
-    was.current = running
-  }, [running, client])
+    if (!read) return
+    const ended = read.items.filter(
+      (one) => was.current.has(one.id) && one.suggest.status !== 'running',
+    )
+    was.current = new Set(
+      read.items.filter((one) => one.suggest.status === 'running').map((one) => one.id),
+    )
+    if (ended.length === 0) return
+    cardChanged(client)
+    const said = new Set(ended.map((one) => suggestEnded(one.suggest)))
+    for (const words of said) if (words !== null) toast(words)
+  }, [read, client])
   // While they run, each look at the statement reads the lines again too: they fill in as they come.
   const lookedAt = statements.dataUpdatedAt
   useEffect(() => {
@@ -363,6 +380,7 @@ function Statements({
                 key={one.id}
                 statement={one}
                 canCode={form.can_code}
+                aiOn={form.ai_on}
                 hintId={hintId}
                 several={items.length > 1}
                 picked={picked === one.id}
@@ -385,6 +403,7 @@ function Statements({
 function StatementRow({
   statement,
   canCode,
+  aiOn,
   hintId,
   several,
   picked,
@@ -393,6 +412,8 @@ function StatementRow({
 }: {
   statement: CardStatement
   canCode: boolean
+  /** Claude may be asked now. While it can't, a press runs code's own rule only. */
+  aiOn: boolean
   hintId: string
   several: boolean
   picked: boolean
@@ -405,28 +426,38 @@ function StatementRow({
   const [asking, setAsking] = useState(false)
   // A second press lands before the button is drawn as off: this stops it at once.
   const starting = useRef(false)
-  const saidYes = useRef(false)
+  // The focus never falls to the top of the page (`focus.ts`). "Suggest codes" leaves while AI
+  // works: the statement's own row takes it. "Delete this statement?" gives it back to "Delete"
+  // after Esc or "Keep it"; after a yes the row goes, and the month's pick takes it.
+  const row = useRef<HTMLLIElement>(null)
+  const deleteFocus = useBoxFocus(asking, () => [document.getElementById(focusAfterDelete)])
   const state = statement.suggest.status
   const note = statement.suggest.note?.trim() ?? ''
 
   const start = (): void => {
     if (starting.current) return
     starting.current = true
-    suggest.mutate(
-      { id: statement.id },
-      {
-        onSuccess: (now) => {
-          // With AI off, code's own rule has run by the time the answer is in.
-          if (now.suggest.status === 'running') toast(SUGGEST_STARTED)
+    const answered = new Promise<void>((resolve) => {
+      suggest.mutate(
+        { id: statement.id },
+        {
+          onSuccess: (now) => {
+            // Only when AI is asked. With AI off, code's own rule runs in a moment, and the
+            // toast at its end says why AI wasn't asked.
+            if (now.suggest.status === 'running' && aiOn) toast(SUGGEST_STARTED)
+          },
+          onError: (error) => {
+            toast.error(SUGGEST, { description: cardProblemWords(error) })
+          },
+          onSettled: () => {
+            starting.current = false
+            resolve()
+          },
         },
-        onError: (error) => {
-          toast.error(SUGGEST, { description: cardProblemWords(error) })
-        },
-        onSettled: () => {
-          starting.current = false
-        },
-      },
-    )
+      )
+    })
+    // The button goes while the suggestions run: its row keeps the focus on the page.
+    keepFocus(() => [row.current], answered)
   }
 
   const suggestButton =
@@ -436,7 +467,9 @@ function StatementRow({
         variant="outline"
         size="sm"
         className="touch:h-11"
-        disabled={suggest.isPending}
+        // Marked as off, not `disabled`, while the press is on its way: the button keeps the
+        // focus, and `starting` stops a second press.
+        aria-disabled={suggest.isPending || undefined}
         aria-busy={suggest.isPending || undefined}
         aria-label={suggestNamed(statement.label)}
         aria-describedby={hintId}
@@ -448,9 +481,11 @@ function StatementRow({
 
   return (
     <li
+      ref={row}
+      tabIndex={-1}
       data-slot="card-statement"
       data-statement={statement.id}
-      className="flex flex-col gap-2 rounded-lg border p-3"
+      className="flex flex-col gap-2 rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -489,7 +524,12 @@ function StatementRow({
           ) : null}
         </div>
       </div>
-      {state === 'running' ? (
+      {state === 'running' && !aiOn ? (
+        // AI isn't asked: the piece that says "AI is working" would be untrue.
+        <p data-slot="suggest-rule" role="status" className="text-caption text-muted-foreground">
+          {SUGGEST_RULE_RUNNING}
+        </p>
+      ) : state === 'running' ? (
         <AiWorking {...aiTask('card_coding', statement.label)} state="working" canLeave />
       ) : state === 'failed' ? (
         <AiWorking
@@ -504,15 +544,7 @@ function StatementRow({
         </p>
       ) : null}
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            // After a yes the row goes, and "Delete" with it: the month's pick takes the focus.
-            if (!saidYes.current) return
-            saidYes.current = false
-            event.preventDefault()
-            document.getElementById(focusAfterDelete)?.focus()
-          }}
-        >
+        <AlertDialogContent onCloseAutoFocus={deleteFocus.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{DELETE_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -525,17 +557,23 @@ function StatementRow({
               variant="destructive"
               onClick={() => {
                 if (remove.isPending) return
-                saidYes.current = true
-                remove.mutate(
-                  { id: statement.id },
-                  {
-                    onSuccess: () => {
-                      toast(STATEMENT_DELETED)
-                    },
-                    onError: (error) => {
-                      toast.error(DELETE_FAILED, { description: cardProblemWords(error) })
-                    },
-                  },
+                deleteFocus.changed(
+                  new Promise<void>((resolve) => {
+                    remove.mutate(
+                      { id: statement.id },
+                      {
+                        onSuccess: () => {
+                          toast(STATEMENT_DELETED)
+                        },
+                        onError: (error) => {
+                          toast.error(DELETE_FAILED, { description: cardProblemWords(error) })
+                        },
+                        onSettled: () => {
+                          resolve()
+                        },
+                      },
+                    )
+                  }),
                 )
               }}
             >
@@ -563,73 +601,93 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
   const rereading = useIsFetching({ queryKey: cardKeys.months() }) > 0
   const made = exports.data?.items ?? []
   const canExport = form.can_code && info.counts.coded > 0
-  // An undone export's row goes, and "Undo export" with it: once the question is answered with
-  // a yes, this box takes the focus, so the keyboard carries on from the exports and not from
-  // the top of the page.
+  // The focus never falls to the top of the page (`focus.ts`): this box takes it when the
+  // pressed button goes. That is after an export (nothing is left to export, so both buttons
+  // go), after an undone export (its row goes, and "Undo export" with it), and after the
+  // notice's Undo (it goes with its notice). "Undo this export?" gives it back to "Undo
+  // export" after Esc or "Keep it".
   const box = useRef<HTMLElement>(null)
-  const saidYes = useRef(false)
+  const undoFocus = useBoxFocus(asking !== null, () => [box.current])
   const layouts: readonly CardLayout[] =
     form.export_layout === 'myob' ? ['myob', 'xero'] : ['xero', 'myob']
 
-  const undoNow = (id: string): void => {
-    if (running.current) return
+  /** `fromNotice`: the notice's own Undo was pressed, which goes with its notice. */
+  const undoNow = (id: string, fromNotice = false): Promise<void> => {
+    if (running.current) return Promise.resolve()
     running.current = true
-    undo.mutate(
-      { id },
-      {
-        onSuccess: (done) => {
-          toast(exportUndone(done.lines))
+    const answered = new Promise<void>((resolve) => {
+      undo.mutate(
+        { id },
+        {
+          onSuccess: (done) => {
+            toast(exportUndone(done.lines))
+          },
+          onError: (error) => {
+            toast.error(UNDO_EXPORT_FAILED, { description: cardProblemWords(error) })
+          },
+          onSettled: () => {
+            running.current = false
+            resolve()
+          },
         },
-        onError: (error) => {
-          toast.error(UNDO_EXPORT_FAILED, { description: cardProblemWords(error) })
-        },
-        onSettled: () => {
-          running.current = false
-        },
-      },
-    )
+      )
+    })
+    if (fromNotice) focusAfterNoticeUndo(() => [box.current], answered)
+    else keepFocus(() => [box.current], answered)
+    return answered
   }
 
   const exportNow = (layout: CardLayout): void => {
     if (running.current || rereading) return
     running.current = true
-    make.mutate(
-      { month, layout },
-      {
-        onSuccess: (done) => {
-          toast(exportedToast(done.line_count, done.layout), {
-            action: {
-              label: UNDO,
-              onClick: () => {
-                undoNow(done.id)
+    const answered = new Promise<void>((resolve) => {
+      make.mutate(
+        { month, layout },
+        {
+          onSuccess: (done) => {
+            toast(exportedToast(done.line_count, done.layout), {
+              action: {
+                label: UNDO,
+                onClick: () => {
+                  void undoNow(done.id, true)
+                },
               },
-            },
-          })
-          fetchExportFile(done)
-            .then((file) => {
-              saveFile(file.blob, file.filename)
             })
-            .catch(() => {
-              toast.error(EXPORT_SAVED_NOT_DOWNLOADED)
-            })
+            fetchExportFile(done)
+              .then((file) => {
+                saveFile(file.blob, file.filename)
+              })
+              .catch(() => {
+                toast.error(EXPORT_SAVED_NOT_DOWNLOADED)
+              })
+          },
+          onError: (error) => {
+            toast.error(EXPORT_FAILED, { description: cardProblemWords(error) })
+          },
+          onSettled: () => {
+            running.current = false
+            resolve()
+          },
         },
-        onError: (error) => {
-          toast.error(EXPORT_FAILED, { description: cardProblemWords(error) })
-        },
-        onSettled: () => {
-          running.current = false
-        },
-      },
-    )
+      )
+    })
+    // The box takes the focus as the button is pressed: the buttons are off while the export is
+    // made, and go when nothing is left to export. Then it is kept there while the page reads
+    // the month again.
+    focusFirst([box.current])
+    keepFocus(() => [box.current], answered)
   }
 
-  // An undone export leaves nothing here for a moment: its row is gone, and the month's counts
-  // (which bring the export buttons back) are still being read. Once an export was undone on
-  // this visit the box stays, so the focus it was given isn't lost.
-  const stays = undo.isPending || undo.isSuccess
+  // A change leaves nothing here for a moment: after an undo its row is gone, and after an
+  // export the buttons are, while the month's counts and the exports are still being read. Once
+  // an export was made or undone on this visit the box stays, so the focus it was given isn't
+  // lost.
+  const stays = undo.isPending || undo.isSuccess || make.isPending || make.isSuccess
   // The month has exported lines, so it has an export: a still row keeps its room while the
-  // list is read, and the filters below don't move when it comes.
-  const coming = exports.isPending && info.counts.exported > 0
+  // list is read (the first time, and again after an export), and the filters below don't move
+  // when it comes.
+  const coming =
+    (exports.isPending || (exports.isFetching && made.length === 0)) && info.counts.exported > 0
   if (!canExport && made.length === 0 && !stays && !coming) return null
   return (
     <section
@@ -703,14 +761,7 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
           if (!open) setAsking(null)
         }}
       >
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            if (!saidYes.current) return
-            saidYes.current = false
-            event.preventDefault()
-            box.current?.focus()
-          }}
-        >
+        <AlertDialogContent onCloseAutoFocus={undoFocus.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{UNDO_EXPORT_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -722,8 +773,7 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
             <AlertDialogAction
               onClick={() => {
                 if (!asking) return
-                saidYes.current = true
-                undoNow(asking.id)
+                undoFocus.changed(undoNow(asking.id))
               }}
             >
               {UNDO_EXPORT_YES}
