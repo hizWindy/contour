@@ -11,7 +11,16 @@ import pytest
 
 from apps.companies import note_dates
 from core import said_when
-from core.said_when import Unreadable, When, clock_text, meeting_day, moment, read_time, read_when
+from core.said_when import (
+    Unreadable,
+    When,
+    clock_text,
+    meeting_day,
+    moment,
+    read_clock,
+    read_time,
+    read_when,
+)
 
 MONDAY = date(2026, 12, 7)
 
@@ -79,6 +88,35 @@ def test_anything_else_is_never_guessed(words: str) -> None:
 
 def test_a_time_is_kept_on_the_24_hour_clock() -> None:
     assert clock_text(time(9, 5)) == "09:05" and clock_text(time(14, 0)) == "14:00"
+
+
+@pytest.mark.parametrize(
+    ("box", "hour", "minute"),
+    [
+        ("06:30", 6, 30),  # a time box's morning stays the morning
+        ("01:15", 1, 15),
+        ("00:00", 0, 0),
+        ("09:30", 9, 30),
+        ("12:00", 12, 0),
+        ("12:30", 12, 30),
+        ("13:05", 13, 5),
+        ("23:59", 23, 59),
+        (" 06:30 ", 6, 30),
+    ],
+)
+def test_a_time_box_value_is_the_exact_clock_time(box: str, hour: int, minute: int) -> None:
+    """PLAN-V35 T6-10: a zero-padded 24-hour HH:MM is what a time box sends and what
+    `clock_text` writes, so it is never read as spoken words (where "6" is 6 pm)."""
+    assert read_clock(box) == time(hour, minute)
+    assert read_clock(clock_text(time(hour, minute))) == time(hour, minute)
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["6", "at 6", "6:30", "6.30", "6am", "2:30 pm", "24:00", "10:75", "06:30:00", "noon", ""],
+)
+def test_spoken_words_are_never_a_time_box_value(words: str) -> None:
+    assert read_clock(words) is None
 
 
 def test_a_day_and_a_time_in_the_persons_own_zone() -> None:

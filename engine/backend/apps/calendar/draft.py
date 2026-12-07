@@ -14,7 +14,9 @@ title and the invite's text, and what still stops Book it.
 - **When.** An exact start, or a day and a time as said, read by `core/said_when.py` in the
   person's own time zone (from Outlook, else Melbourne's) against the day it was said. A day
   with no time, or a time with no day, is missing: code never picks one. A move keeps the
-  booking's own day or time when only the other was said.
+  booking's own day or time when only the other was said. A time as a zero-padded 24-hour
+  `HH:MM` ("06:30", what the card's time box sends) is the exact clock time; any other form
+  is words as said, where "at 6" is 6 pm.
 - **Where.** Their office (the address from our copy, when it has one), our office, online, or
   the person's own words.
 - **The clash** is one read of Outlook (`times.clash`). A clash never stops the booking: it
@@ -51,7 +53,7 @@ from apps.calendar.tables import Booking
 from core.config import Settings
 from core.hubspot.deals import active_deals
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotDeal
-from core.said_when import Unreadable, meeting_day, moment, read_time, read_when
+from core.said_when import Unreadable, meeting_day, moment, read_clock, read_time, read_when
 
 MOST_CHOICES: Final = 5
 PEOPLE_READ: Final = 200  # the most of one company's people looked through for a name
@@ -219,7 +221,10 @@ def read_start(
         card.stop("day_missing", DAY_MISSING_WORDS)
     if not _blank(clock):
         try:
-            at = read_time(clock or "")
+            # The card's time box (and a time code already read) is exact: 06:30 is the
+            # morning. Anything else is words as said, where "at 6" is 6 pm.
+            exact = read_clock(clock or "")
+            at = exact if exact is not None else read_time(clock or "")
         except Unreadable:
             at = None
             card.stop("time_unreadable", TIME_UNREADABLE_WORDS)

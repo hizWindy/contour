@@ -399,6 +399,22 @@ describe('the booking card on a laptop', () => {
     expect(within(dialog).getByLabelText('Time')).toHaveValue('14:00')
   })
 
+  it('sends a morning time from the time box as the exact clock time, never as words', async () => {
+    renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    // 6:30 in the morning: the server reads a zero-padded 24-hour time as exact (said aloud,
+    // "6:30" is the evening, which booked this 12 hours late).
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '06:30' } })
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).toEqual({ day: '2026-12-09', time: '06:30' })
+    })
+    // A browser that adds seconds still sends hours and minutes only.
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '01:15:00' } })
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).toEqual({ day: '2026-12-09', time: '01:15' })
+    })
+  })
+
   it('asks the draft again as the day, the time, the length, the place and the title change', async () => {
     const { user } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()

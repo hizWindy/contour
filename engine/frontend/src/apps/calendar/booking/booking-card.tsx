@@ -225,7 +225,10 @@ export function BookingCard({
     onChange({ startsAt: null, day: value || null, time: time || fields.time })
   }
   const setTime = (value: string): void => {
-    onChange({ startsAt: null, day: day || fields.day, time: value || null })
+    // The box's value goes up as it is, a zero-padded 24-hour `06:30`: the server reads that
+    // form as the exact time on the clock, never as words ("6:30" said aloud is the evening).
+    // A browser that adds seconds has them cut.
+    onChange({ startsAt: null, day: day || fields.day, time: value.slice(0, 5) || null })
   }
 
   return (

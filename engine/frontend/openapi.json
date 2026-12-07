@@ -5368,7 +5368,7 @@
                 "type": "null"
               }
             ],
-            "description": "The time of day as said: \"10\", \"10am\", \"2:30 pm\", \"14:00\" or \"noon\". With no am or pm, 7 to 11 is the morning and 1 to 6 the afternoon",
+            "description": "The time of day. A zero-padded 24-hour HH:MM, like \"06:30\" or \"14:00\" (what a time box sends), is the exact time on the clock. Anything else is the time as said: \"10\", \"10am\", \"2:30 pm\" or \"noon\", where with no am or pm 7 to 11 is the morning and 1 to 6 the afternoon",
             "examples": [
               "10:00"
             ],
