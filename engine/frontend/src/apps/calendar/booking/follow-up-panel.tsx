@@ -37,6 +37,7 @@ import { TaskList } from '@/apps/companies/call-logs/note-parts'
 import { NoteMic } from '@/apps/companies/call-notes/note-mic'
 import { useDialogHold } from '@/apps/deals/use-hold'
 import { useCan, useCanWrite } from '@/auth/can'
+import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { AiMadeMark, AiWorking, aiTask } from '@/components/ai-working'
 import { Countdown } from '@/components/countdown'
 import { EmptyState } from '@/components/empty-state'
@@ -88,6 +89,7 @@ import {
   SORT_IT,
   SORTED_BY_YOU,
   START_AGAIN,
+  TASKS_NEED_A_HUBSPOT_USER,
   WENT,
   WENT_WORDS,
 } from './words'
@@ -173,6 +175,10 @@ function CardToCheck({
   const sendButton = useRef<HTMLButtonElement>(null)
   const today = melbourneDate()
   const busy = hold.holding || send.isPending || skipping
+  // Someone with no HubSpot user can't own a HubSpot task, and this card has no "For" box. The
+  // server refuses the send (409 `no_hubspot_user`), so Send waits here until the tasks are off.
+  const noUserId = useId()
+  const noUser = useNoHubSpotUser() && rows.length > 0
 
   const wasHolding = useRef(false)
   useEffect(() => {
@@ -196,7 +202,7 @@ function CardToCheck({
     )
   }
   const confirm = (): void => {
-    if (busy) return
+    if (busy || noUser) return
     setTrouble(null)
     setRefused(null)
     hold.start(sendNow)
@@ -287,6 +293,16 @@ function CardToCheck({
           }}
           onCancel={() => undefined}
         />
+        {noUser ? (
+          <p
+            id={noUserId}
+            data-slot="follow-up-no-user"
+            className="mt-2 flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-review-ink"
+          >
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 break-words">{TASKS_NEED_A_HUBSPOT_USER}</span>
+          </p>
+        ) : null}
       </fieldset>
 
       <div className="flex flex-col gap-1.5">
@@ -355,8 +371,9 @@ function CardToCheck({
               <Button
                 ref={sendButton}
                 type="button"
-                disabled={busy}
+                disabled={busy || noUser}
                 aria-busy={send.isPending || undefined}
+                aria-describedby={noUser ? noUserId : undefined}
                 aria-keyshortcuts="Enter"
                 onClick={confirm}
               >

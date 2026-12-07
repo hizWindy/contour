@@ -12,9 +12,20 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from core.hubspot.models import HubSpotCompany, HubSpotContact
+from apps.calendar import follow_up
+from core.auth.models import User
+from core.hubspot.client import HubSpotUnavailable
+from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotMeeting
+from tests.calendar.test_before_and_after import (
+    book_at,
+    ended,
+    items_for,
+    jo,
+    soon,
+    the_booking,
+)
 from tests.calendar.test_bookings_api import (
     BOOKINGS,
     DRAFT,
@@ -340,3 +351,83 @@ async def test_a_contact_known_to_be_with_another_company_is_refused(cal: Cal) -
         assert ready["ready"] is True
     async with cal.factory() as db:
         assert len((await db.scalars(select(HubSpotContact))).all()) == 5
+
+
+# --- 5. A move HubSpot didn't take still gets its "How did it go?" ------------------------------
+
+
+async def test_a_move_hubspot_did_not_take_is_still_asked_about_after_its_new_time(
+    cal: Cal,
+) -> None:
+    """The move is in Outlook, where the meeting happens, but HubSpot was down for its half and
+    nobody finished it. Our copy of HubSpot still holds the old time. That isn't "moved in
+    HubSpot": the meeting was held at its Outlook time, so its follow-up is asked for."""
+    await cal.person()
+    fake = await seed(cal)
+    start = soon(cal, hours=1)
+    later = start + timedelta(hours=5)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        made = await book_at(browser, start)
+        fake.fail["update_meetings"] = [HubSpotUnavailable("HubSpot had a problem", "502.")]
+        moved = await browser.post(
+            f"{BOOKINGS}/{made['id']}/move",
+            json={
+                "change_key": "move-key-0001",
+                "starts_at": iso(later),
+                "ends_at": iso(later + timedelta(hours=1)),
+            },
+        )
+        assert moved.status_code == 200, moved.text
+        assert (moved.json()["status"], moved.json()["hubspot_state"]) == ("moved", "failed")
+    person = await jo(cal)
+    cal.world.clock.now = later + timedelta(hours=1, minutes=15)  # the meeting has been
+    [item] = await items_for(cal, person)
+    assert item.key == f"follow_up:{made['id']}"
+    async with cal.factory() as db:
+        assert await follow_up.mark_due(db, cal.world.clock.now) == 1
+        await db.commit()
+    assert (await the_booking(cal, made["id"])).follow_up == "asked"
+    # Once HubSpot has the move, a time changed there since does close the question.
+    async with cal.signed_in() as browser:
+        done = await browser.post(f"{BOOKINGS}/{made['id']}/finish")
+        assert done.status_code == 200 and done.json()["hubspot_state"] == "done", done.text
+    assert len(await items_for(cal, person)) == 1
+    async with cal.factory() as db:
+        await db.execute(update(HubSpotMeeting).values(starts_at=later + timedelta(days=1)))
+        await db.commit()
+    assert await items_for(cal, person) == []
+
+
+# --- 2. Follow-up tasks from someone with no HubSpot user ---------------------------------------
+
+
+async def test_follow_up_tasks_from_someone_with_no_hubspot_user_are_refused(cal: Cal) -> None:
+    """Their tasks would land in HubSpot with no owner, where nobody sees them (PLAN-V23 choice
+    15). The send is refused before anything is written; without the tasks it goes."""
+    await cal.person()
+    fake = await seed(cal)
+    made, _ = await ended(cal)
+    async with cal.factory() as db:
+        await db.execute(update(User).values(hubspot_owner_id=None, no_hubspot_user=True))
+        await db.commit()
+    send = f"{BOOKINGS}/{made['id']}/follow-up/send"
+    answer: dict[str, Any] = {
+        "went": "held",
+        "notes": "Pat wants a quote.",
+        "tasks": [],
+        "next_step": None,
+    }
+    task = {"subject": "Send the quote", "due": "2026-11-12", "kind": "email"}
+    writes = len(fake.calls)
+    async with cal.signed_in() as browser:
+        refused = await browser.post(send, json=answer | {"tasks": [task]})
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "no_hubspot_user"
+        assert refused.json()["title"] == "You don't have a HubSpot user"
+        assert "teammate" in refused.json()["detail"]
+        assert not fake.tasks and not fake.notes and len(fake.calls) == writes
+        assert (await the_booking(cal, made["id"])).follow_up != "done"
+        sent = await browser.post(send, json=answer)
+        assert sent.status_code == 200 and sent.json()["status"] == "done", sent.text
+    assert len(fake.notes) == 1 and not fake.tasks

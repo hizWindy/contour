@@ -409,7 +409,9 @@ async def sort_a_follow_up(
         "lands twice. `status` done: the Today item is gone. partial, failed or waiting: send "
         "it again. The deal's own Next step field is not changed. "
         + MINE
-        + " 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`."
+        + " 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`. 409 "
+        '`no_hubspot_user`: the card has follow-up tasks and I\'m marked "No HubSpot user", '
+        "so they would have no owner. Nothing is written: take the tasks off and send again."
     ),
     dependencies=WRITE,
 )

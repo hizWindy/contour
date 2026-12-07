@@ -55,6 +55,7 @@ import {
   NOT_MINE_WORDS,
   OPEN_IN_OUTLOOK,
   OPEN_PRE_READ,
+  outcomeWords,
   PLACE_WORDS,
   startsIn,
   TALK_KIND,
@@ -193,7 +194,7 @@ function Brief({
                 TALK_KIND[last.kind],
                 dayOf(last.at, zone),
                 last.by ? `by ${last.by}` : null,
-                last.outcome,
+                outcomeWords(last.kind, last.outcome ?? null),
               ]
                 .filter(Boolean)
                 .join(' · ')}

@@ -352,7 +352,7 @@ export interface paths {
         put?: never;
         /**
          * Send the follow-up to HubSpot
-         * @description Sends the card as I confirmed it to HubSpot, once: the meeting's outcome (held or a no-show), the notes as a note on the company (with the next step as a line), and the follow-up tasks. A second click, or a retry, writes only what is missing: nothing lands twice. `status` done: the Today item is gone. partial, failed or waiting: send it again. The deal's own Next step field is not changed. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`.
+         * @description Sends the card as I confirmed it to HubSpot, once: the meeting's outcome (held or a no-show), the notes as a note on the company (with the next step as a line), and the follow-up tasks. A second click, or a retry, writes only what is missing: nothing lands twice. `status` done: the Today item is gone. partial, failed or waiting: send it again. The deal's own Next step field is not changed. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`. 409 `no_hubspot_user`: the card has follow-up tasks and I'm marked "No HubSpot user", so they would have no owner. Nothing is written: take the tasks off and send again.
          */
         post: operations["send_a_follow_up"];
         delete?: never;

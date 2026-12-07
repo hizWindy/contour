@@ -71,6 +71,7 @@ from apps.calendar.free_times import label
 from apps.calendar.microsoft import zone_of
 from apps.calendar.tables import Booking
 from core.ai_tasks import AITaskSettings, ai_task_settings
+from core.auth.models import User
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, Reply, SecondTry, after_cut_off
 from core.config import Settings
@@ -85,6 +86,7 @@ from core.hubspot.activities import (
 )
 from core.hubspot.client import HubSpotError, HubSpotWritesOff
 from core.hubspot.models import HubSpotMeeting, HubSpotWrite
+from core.hubspot.owners import hubspot_user
 from core.hubspot.writer import WriteInProgress, WriteOut
 from core.said_when import DATE_FORMS, Unreadable, next_working_day, read_when, task_day
 from core.scrub import scrub
@@ -162,7 +164,11 @@ async def _part_way(session: AsyncSession, rows: Sequence[Booking]) -> set[uuid.
 async def _closed(session: AsyncSession, rows: Sequence[Booking]) -> set[uuid.UUID]:
     """The bookings whose meeting HubSpot has closed (held, a no-show or cancelled), or moved
     to another time there: no outcome is left to ask for. Read from our copy only. One whose
-    own follow-up is part-way in isn't closed: it is finished first."""
+    own follow-up is part-way in isn't closed: it is finished first.
+
+    "Moved there" counts only once HubSpot has this booking's own time (`hubspot_state` done).
+    A move that reached Outlook but not HubSpot leaves the old time in our copy: that meeting
+    was still held, at its Outlook time, so it is asked about."""
     ids = [row.hubspot_meeting_id for row in rows if row.hubspot_meeting_id]
     if not ids:
         return set()
@@ -179,7 +185,7 @@ async def _closed(session: AsyncSession, rows: Sequence[Booking]) -> set[uuid.UU
         if copy is None or row.id in ours:
             continue
         outcome, starts_at = copy
-        moved = abs(starts_at - row.starts_at) >= MOVED_BY
+        moved = row.hubspot_state == "done" and abs(starts_at - row.starts_at) >= MOVED_BY
         if (outcome or "").strip().upper() in CLOSED_OUTCOMES or moved:
             closed.add(row.id)
     return closed
@@ -581,6 +587,23 @@ def follow_up_request(
     )
 
 
+def tasks_need_a_hubspot_user() -> BookingProblem:
+    """Follow-up tasks from an account marked "No HubSpot user" (409, PLAN-V23 choice 15, as
+    `companies.assistant_tasks.no_hubspot_user`): they would land in HubSpot with no owner,
+    where nobody sees them. This card has no "For" box, so the words say what to do here."""
+    return BookingProblem(
+        "no_hubspot_user",
+        "You don't have a HubSpot user",
+        "Follow-up tasks from you can't go to HubSpot. Take them off and send the rest, then "
+        "ask a teammate to add them.",
+    )
+
+
+async def _no_hubspot_user(session: AsyncSession, user_id: uuid.UUID | None) -> bool:
+    user = await session.get(User, user_id) if user_id is not None else None
+    return user is not None and hubspot_user(user) == "none"
+
+
 def _detail(out: WriteOut) -> str:
     for step in out.steps:
         if step.status not in ("done", "skipped") and step.detail:
@@ -591,8 +614,8 @@ def _detail(out: WriteOut) -> str:
 async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
     """Sends the confirmed card to HubSpot, once. It never raises for HubSpot's sake: what went
     wrong comes back in plain words, and sending again writes only what is missing. Raises
-    `BookingProblem` for a meeting that hasn't been, or one that was cancelled or never
-    booked."""
+    `BookingProblem` for a meeting that hasn't been, one that was cancelled or never booked,
+    or tasks from someone with no HubSpot user."""
     if row.follow_up == "done":
         return Sent(row, "done")  # a second click: nothing is sent again
     check_answerable(row, ctx.now)
@@ -601,6 +624,8 @@ async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
     if request is None:  # no company: nothing in HubSpot to write on
         await _close(ctx, row)
         return Sent(row, "nothing")
+    if request.tasks and await _no_hubspot_user(session, row.user_id):
+        raise tasks_need_a_hubspot_user()  # before anything is written
     hubspot = ctx.hubspot
     if hubspot is None:
         return Sent(row, "waiting", HUBSPOT_WAITING_FOLLOW_UP)
