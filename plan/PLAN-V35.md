@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 3 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 4 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -346,9 +346,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - Write the order of choice 5 in a comment at `MODULES`, `HOME_ORDER` and `PHONE_ORDER`, so each lane puts its tab in the right place.
   - **Done when:** tests show a Staff user with no ticks sees a project with an open page, and doesn't see one without.
   - **Done on 7 Dec 2026** (`9e62b78f` backend, `f629555d` website).
-- [ ] **T1-4. The Today hook.** (`core/today_items.py`, `core/apps.py`, `apps/companies/today.py`, F `apps/assistant/today/`.) Choice 7.
+- [x] **T1-4. The Today hook.** (`core/today_items.py`, `core/apps.py`, `apps/companies/today.py`, F `apps/assistant/today/`.) Choice 7.
   - `TodayItem`, `AppSpec.today_items`, and Today and "Needs you today" showing them in Next up or Waiting by due time and weight. A broken project's items are left out with a log line, and Today still opens.
   - **Done when:** tests with a fake project show its items in Next up and Waiting, in order, and Today opens with no Claude request and no HubSpot request.
+  - **Built on 7 Dec 2026** (`2b79e65d` and `de9ab9c9` backend, `9c3a45b7` website). Today and Home with a project's items wait for a look.
 - [ ] **T1-5. The check of Part 1.** The `review-agent` runs `security-check` on the ticks (who may do what) and `user-sim` on People, Home and Today.
   - **Done when:** the findings are fixed or in the Log. Then Part 1 is joined, and the lanes start.
 
@@ -576,3 +577,10 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Found, not fixed:** while a toast shows, Tab from a page's last control goes back to it (the toast library, on every page, before this plan).
   - **Checks:** backend fast tests 5,539 passed and 45 skipped; ruff and mypy clean. `tests/core` and `tests/companies` with the database: 1,652 passed and 20 failed, all the machine's (10 need the memory model, 10 need `COMPANIES.xlsx`). Website: 5,634 tests passed in 332 files; lint and types clean; the first visit is 263 kB gzip.
   - **The lanes started** from `b97815a8`: F (`plan-v35-f`, Claims' backend), O (`plan-v35-o`, Ops' backend), A (`plan-v35-a`, the saved text, the weekly report and first calls) and C (`plan-v35-c`, Microsoft, Connect Outlook and free times).
+- 7 Dec 2026, **T1-4's website half and the Today items for anyone signed in, joined** (`1883225b`).
+  - **How a project's item shows, with no website change:** a `next_up` item is in Next up's list, so also in "Then:" and Home's top 3. One that is late or due within 2 hours sits with the soon meetings, by time; the others come after today's tasks and before calls to confirm. A `waiting` item is a row in Waiting on you, after its numbers. The row shows the item's title, line and button ("Open" when it sends none), a count above 1 before the title ("4 Claims to approve"), and "Due today, 4:00 pm" or "Overdue, …" in Ochre.
+  - **For someone who can't open Today** (no Call logs and no Meetings tick): Home's "Needs you today" reads `GET /today/items` and shows both places. The card comes last (after "Your work" on a phone) and only when there is an item.
+  - After a change that clears an item, a lane calls `todayItemsChanged(client)` (`src/api/hooks/assistant.ts`).
+  - **Decided in the lane (TBC):** Waiting's items aren't on Home for people who have Today; an item can take Not now; "And 2 more." after 3.
+  - **Found, not fixed:** at 1440px, when that last Home card starts a new row, "To be developed" moves 317px down once the items load. No card moves.
+  - **Checks:** website 5,677 tests passed in 335 files; lint and types clean; `today-page.js` and `phone-home.js` pass; the first visit is still 263 kB gzip. Not seen in dark mode.
