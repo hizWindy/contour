@@ -6,6 +6,9 @@
  *   lets it go. It says so with `aria-pressed`, and a picked row has the selected rows' look: the
  *   Navy tint and the Navy edge (DESIGN.md "The accent": a selected row stays Navy). The page
  *   filters its list by the picked row.
+ * - **A link:** with `href` the row opens a page of the site that lists what it counts, like a
+ *   Claims bar and Finance's list (PLAN-V35 T2-5). It has the picked rows' hover, and no pressed
+ *   state.
  * - **The bar** grows once from its start when the chart first shows (a transform), and is simply
  *   there with reduced motion. Its end is rounded, its start square on the baseline.
  * - **On one screen** (`compact`, PLAN-V31 choice 28) a row is two lines, its words over its bar,
@@ -13,6 +16,7 @@
  */
 import { m } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
+import { Link } from 'react-router'
 import { springs } from '@/components/motion/springs'
 import { useStill } from '@/components/motion/use-still'
 import { cn } from '@/lib/utils'
@@ -23,6 +27,8 @@ export interface ChartRowProps {
   /** Picks or lets go of the row. Left out: the row is plain text. */
   onToggle?: (() => void) | null
   picked?: boolean
+  /** A page of the site the row opens. With it, `onToggle` is left alone. */
+  href?: string | null
   /** One screen's tighter row. */
   compact?: boolean
   children: ReactNode
@@ -32,6 +38,7 @@ export function ChartRow({
   label,
   onToggle,
   picked = false,
+  href = null,
   compact = false,
   children,
 }: ChartRowProps) {
@@ -39,6 +46,23 @@ export function ChartRow({
     'flex w-full flex-col rounded-md px-2 text-left',
     compact ? 'gap-0.5 py-1' : 'gap-1.5 py-2',
   )
+  if (href) {
+    return (
+      <li>
+        <Link
+          to={href}
+          aria-label={label}
+          data-slot="chart-row-link"
+          className={cn(
+            look,
+            'transition-colors duration-150 hover:bg-muted/60 focus-visible:-outline-offset-2 touch:min-h-11',
+          )}
+        >
+          {children}
+        </Link>
+      </li>
+    )
+  }
   if (!onToggle) {
     return (
       <li>

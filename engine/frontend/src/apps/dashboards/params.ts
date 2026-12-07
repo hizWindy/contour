@@ -24,11 +24,11 @@ export const OLD_DASHBOARDS_PATH = '/dashboards'
 
 /**
  * The modules this website has built a page for (`views.tsx` holds the pages), in the switcher's
- * order. A module drops in as one more key here and one more entry there (Claims, Card coding and
- * Ops come with PLAN-V30 Parts 5 and 6). Any other key shows "not built yet", and is never asked
- * for.
+ * order. A module drops in as one more key here and one more entry there: Claims came with
+ * PLAN-V35 T2-5, and Card coding and Ops come with its Parts 3 and 4. Any other key shows "not
+ * built yet", and is never asked for.
  */
-export const BUILT_MODULES: readonly string[] = ['overview', 'bd', 'sales']
+export const BUILT_MODULES: readonly string[] = ['overview', 'bd', 'sales', 'claims']
 
 export function isBuilt(key: string): boolean {
   return BUILT_MODULES.includes(key)
@@ -72,6 +72,7 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   overview: 'Overview',
   bd: 'BD pipeline',
   sales: 'Sales pipeline',
+  claims: 'Claims',
 }
 
 /** "BD pipeline", or "Report" for a key this website doesn't know: each module is a report. */

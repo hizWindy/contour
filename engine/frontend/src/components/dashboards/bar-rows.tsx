@@ -10,6 +10,10 @@
  *   is a tick across the bar: a target, or last month's number, with a 2px ring of the card's
  *   colour, as on a KPI's bar, so it keeps 3:1 on the lit bar and in dark mode (PLAN-V31 T4-4).
  * - **The key** shows whenever there are two colours or a tick, in words the page gives.
+ * - **Two periods** (PLAN-V35 T2-5, Claims' spend by category): the bar is this month and the tick
+ *   last month. The page names both (`keyWords.value` and `keyWords.marker`), and the key shows
+ *   both.
+ * - **A row with `href`** is a link to the page that lists what it counts, and isn't picked.
  * - **Picking:** with `onSelect`, a click, Enter or Space on a row picks it to filter the list
  *   below; again, or "Show all", lets it go.
  * - **On one screen** (`compact`, PLAN-V31 choice 28) each row is two lines: its name and its words
@@ -74,7 +78,8 @@ function keyItems(rows: readonly BarRow[], words: BarKeyWords): KeyItem[] {
   if (parts) {
     items.push({ key: 'part', label: words.part ?? WORDS.part, mark: 'bar' })
     items.push({ key: 'value', label: words.value ?? WORDS.whole, mark: 'outline' })
-  } else if (lit) {
+  } else if (lit || (ticks && words.value)) {
+    // Named bars beside a tick are two periods: the key says which is which.
     items.push({ key: 'value', label: words.value ?? WORDS.value, mark: 'bar' })
   }
   if (ticks) {
@@ -145,6 +150,7 @@ export function BarRows({
               key={row.key}
               label={rowLabel(row, keyWords)}
               picked={picked === row.key}
+              href={row.href ?? null}
               compact={compact}
               onToggle={
                 onSelect

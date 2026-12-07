@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
+import { ClaimsView } from './claims-view'
 import { OverviewView } from './overview-view'
 import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
@@ -37,6 +38,13 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
   },
   bd: { draw: (props) => <StandardView {...props} />, scoped: true, cards: () => 4, charts: true },
   sales: { draw: (props) => <SalesView {...props} />, scoped: true, cards: () => 4, charts: true },
+  // Claims (PLAN-V35 T2-5) is for the whole team only: a claim has no HubSpot owner.
+  claims: {
+    draw: (props) => <ClaimsView {...props} />,
+    scoped: false,
+    cards: () => 4,
+    charts: true,
+  },
 }
 
 /** The module's view, or null when this website hasn't built it. */

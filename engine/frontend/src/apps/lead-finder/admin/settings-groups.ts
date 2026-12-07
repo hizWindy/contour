@@ -19,6 +19,8 @@
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
  * then that number has no target line and no status. Its two switches (PLAN-V31 choice 30) show or
  * hide Sales' value at risk and BD's days to first meeting, each TBC with Levi too.
+ * Finance (PLAN-V35 T2-5) holds the claim limit in A$ (a claim over it is flagged "Over the
+ * limit") and the Claims report's goal for days to repay, each TBC in the side-by-side week.
  *
  * AI tasks (PLAN-V31 T1-5, choice 11) holds each AI task's own model, effort, Think first and
  * output limit. Only `ai-tasks.tsx` draws them, as one row a task, so none of them is ever a plain
@@ -42,6 +44,7 @@ export type GroupId =
   | 'notes'
   | 'deals'
   | 'dashboards'
+  | 'finance'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -55,6 +58,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'notes', label: 'Call notes' },
   { value: 'deals', label: 'Deals' },
   { value: 'dashboards', label: 'Reporting targets' },
+  { value: 'finance', label: 'Finance' },
 ]
 
 /**
@@ -189,6 +193,9 @@ const GROUP_OF: Record<string, GroupId> = {
   // PLAN-V31 choice 30: the two new numbers, each on to start and TBC with Levi (L2).
   sales_show_value_at_risk: 'dashboards',
   bd_show_days_to_first_meeting: 'dashboards',
+  // Finance (PLAN-V35 T2-5): the claim limit a claim is flagged over, and Claims' days-to-repay goal.
+  claim_limit_aud: 'finance',
+  claims_days_to_repay_target: 'finance',
 }
 
 /**

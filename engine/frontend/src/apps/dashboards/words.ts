@@ -86,6 +86,8 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   deal_follow_up: 'Proposals to follow up',
   won_deal: 'Won lately',
   deal: 'Open deals',
+  // The Claims report's rows (PLAN-V35 T2-5): each opens its claim in Finance.
+  claim: 'Claims to approve',
   // The Overview's big move (choice 15), in Today's and My accounts' words.
   big_move: JUMP_NOW,
 }
@@ -314,3 +316,26 @@ export const OPEN_MEETINGS = 'Open Meetings'
 
 /** Its lines couldn't be read: "Open" still goes to the tab. */
 export const REPORTING_FAILED = "How each report stands couldn't be loaded right now."
+
+// --- Claims (PLAN-V35 T2-5) ------------------------------------------------------------------------
+
+/** Under a Claims card: the way to Finance's list with the filter the number counted. */
+export const SEE_CLAIMS = 'See these claims'
+
+/** A Claims bar's words: how many claims it counts. */
+export function claimsCounted(count: number): string {
+  return count === 1 ? '1 claim' : `${count.toLocaleString('en-AU')} claims`
+}
+
+/** The key's words for the bars that aren't lit, beside "Needs you" (the claims waiting too long). */
+export const CLAIMS_NOT_LATE = 'Not late yet'
+
+export const NO_CLAIMS_TO_APPROVE = 'No claims wait to be approved.'
+
+/** Under Do next's title on Claims: nothing is drafted here, and nothing changes. */
+export const CLAIMS_HINT = 'Each one opens in Finance. Nothing changes here.'
+
+/** A card's link, for a screen reader: "See these claims: Money waiting". */
+export function seeClaimsOf(name: string): string {
+  return `${SEE_CLAIMS}: ${name}`
+}

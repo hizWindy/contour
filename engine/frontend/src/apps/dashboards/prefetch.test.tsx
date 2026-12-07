@@ -79,7 +79,7 @@ const PAGES: PageCase[] = [
   },
   {
     name: 'A module not built yet: the list only',
-    address: '/reporting/claims',
+    address: '/reporting/card_coding',
     pattern: '/reporting/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=team'],

@@ -108,6 +108,11 @@ export interface Kpi {
   meaning: string
   /** Shown only with a target. */
   status?: DashStatus | null
+  /**
+   * Fewer is better, and the target is the most it should be ("Goal: 7 days or fewer"): nothing
+   * counts up to it, so the card shows no "of 7" and no bar. The target line and the status say it.
+   */
+  fewerIsBetter?: boolean
   /** A note, if any: "Counts Contour's call logs only". */
   note?: string | null
   /**
@@ -170,6 +175,11 @@ export interface BarRow {
   detail?: string | null
   /** Lit in the accent: you, in a team's chart. */
   highlight?: boolean
+  /**
+   * A page of the site that lists what the bar counts (PLAN-V35 T2-5: a Claims bar opens Finance's
+   * list with the same filter). The row is then a link, and can't be picked.
+   */
+  href?: string | null
 }
 
 /** What a "Do next" button does, for its icon: a next step's (`components/next-step/`). */
