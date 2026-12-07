@@ -12,8 +12,8 @@ const OFF: SignIn = { state: 'off' }
 
 /**
  * The projects in menu order: Reporting first, right after Home (PLAN-V31 choice 24), then
- * PLAN-V29's, with Calendar right after the Assistant (PLAN-V35 T6-9, choice 5). Home and Admin
- * aren't projects.
+ * PLAN-V29's, with Calendar right after the Assistant (PLAN-V35 T6-9, choice 5), then Ops and
+ * Finance, last. Home and Admin aren't projects.
  */
 const MENU = [
   'Reporting',
@@ -24,6 +24,7 @@ const MENU = [
   'Calendar',
   'Lead Finder',
   'Ops',
+  'Finance',
 ]
 
 const names = (search: string, signIn: SignIn = OFF): string[] =>
@@ -69,6 +70,10 @@ describe("Ctrl+K's projects, while something is typed", () => {
       ['deals', 'Deals'],
       // The weekly report's page (PLAN-V35 T5-2): its name ends in "report", Reporting's word.
       ['weekly report', 'Assistant'],
+      // Finance is last, and found by its own words only (PLAN-V35 T2-3).
+      ['claims', 'Finance'],
+      ['expenses', 'Finance'],
+      ['pay run', 'Finance'],
     ]
     for (const [word, project] of theirs) {
       expect(names(word)[0], word).toBe(project)

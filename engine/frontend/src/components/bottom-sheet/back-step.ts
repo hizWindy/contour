@@ -38,6 +38,15 @@ function isOn(step: Step): boolean {
 }
 
 /**
+ * True while the browser's current history entry is a sheet's step. A page that keeps its panel in
+ * the address waits for the step to go before it changes the address (`apps/finance/claims/shell`):
+ * changing it sooner would replace the step, and leave the entry under it as it was.
+ */
+export function onSheetStep(): boolean {
+  return typeof stateNow()[MARK] === 'string'
+}
+
+/**
  * Takes the step away, as Back would, then runs what waits for it. A step that isn't the current
  * entry any more (the router replaced it, or a page went on top) is left alone.
  */

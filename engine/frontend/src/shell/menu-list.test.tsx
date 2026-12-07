@@ -150,7 +150,7 @@ describe('menuList', () => {
     ])
     expect(rows[0]).toEqual({ item: HOME, app: null })
     expect(rows[1]?.app?.id).toBe('dashboards')
-    expect(groups.map(({ app }) => app.id)).toEqual(['assistant', 'lead-finder'])
+    expect(groups.map(({ app }) => app.id)).toEqual(['assistant', 'lead-finder', 'finance'])
     expect(groups[0]?.pages.map((page) => page.to)).toEqual([
       ...ASSISTANT_PAGES,
       '/assistant/northwind-board',

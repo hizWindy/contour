@@ -50,6 +50,8 @@ export interface ReportLayoutProps {
   /** The quick actions (`QuickActions`), or nothing. */
   quick: ReactNode
   kpis: readonly Kpi[]
+  /** Something under a card's meaning, like Claims' link to Finance's list (PLAN-V35 T2-5). */
+  kpiFooter?: (kpi: Kpi) => ReactNode
   /** The main chart first. */
   charts: readonly ReportChart[]
   list: ReportList
@@ -63,6 +65,7 @@ export function ReportLayout({
   question,
   quick,
   kpis,
+  kpiFooter,
   charts,
   list,
   listBox,
@@ -80,7 +83,7 @@ export function ReportLayout({
         <QuestionCard {...question} compact actions={quick} />
         <KpiGrid compact>
           {kpis.map((kpi) => (
-            <KpiCard key={kpi.key} kpi={kpi} compact />
+            <KpiCard key={kpi.key} kpi={kpi} compact footer={kpiFooter?.(kpi)} />
           ))}
         </KpiGrid>
         <div
@@ -105,7 +108,7 @@ export function ReportLayout({
               groups={list.groups}
               main={list.main}
               emptyText={list.emptyText}
-              hint={list.hint}
+              {...(list.hint === undefined ? {} : { hint: list.hint })}
               onAction={list.onAction}
               onGroupAction={list.onGroupAction}
               aside={list.aside}
@@ -124,7 +127,7 @@ export function ReportLayout({
       {quick}
       <KpiGrid>
         {kpis.map((kpi) => (
-          <KpiCard key={kpi.key} kpi={kpi} />
+          <KpiCard key={kpi.key} kpi={kpi} footer={kpiFooter?.(kpi)} />
         ))}
       </KpiGrid>
       {charts.length > 0 ? (
@@ -141,7 +144,7 @@ export function ReportLayout({
           groups={list.groups}
           main={list.main}
           emptyText={list.emptyText}
-          hint={list.hint}
+          {...(list.hint === undefined ? {} : { hint: list.hint })}
           onAction={list.onAction}
           onGroupAction={list.onGroupAction}
           aside={list.aside}

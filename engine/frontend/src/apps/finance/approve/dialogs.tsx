@@ -1,0 +1,243 @@
+/**
+ * The approver's two questions (PLAN-V35 T2-3, choices 15 and 16), each in a small dialog:
+ *
+ * - **Send back:** "What needs fixing?" The note is needed, and the claim's person sees it first.
+ *   The server's refusal (already approved, your own claim) shows under the note in its own words.
+ * - **Mark paid:** the pay date, today in Melbourne unless changed, and never after today. Contour
+ *   pays no one: this only records it. A claim the server leaves as it was (a pay date before the
+ *   day of the spend) is listed on the page with why.
+ *
+ * Each has one Navy button that says what happens, and Enter in its field does the same.
+ */
+import { useId, useState, type FormEvent } from 'react'
+import type { ApiProblem } from '@/api/client'
+import type { Claim } from '@/api/hooks/finance'
+import { Money } from '@/components/money'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { melbourneDate } from '@/lib/format'
+import { changeDetail } from '@/lib/problems'
+import {
+  CANCEL,
+  markPaidTitle,
+  markPaidWords,
+  PAY_DATE,
+  PAY_DATE_EMPTY,
+  PAY_DATE_HINT,
+  PAY_DATE_LATE,
+  SAVING,
+  SEND_BACK_EMPTY,
+  SEND_BACK_FAILED,
+  SEND_BACK_HINT,
+  SEND_BACK_TITLE,
+  SEND_BACK_YES,
+  SENDING,
+  WHAT_NEEDS_FIXING,
+} from '../words'
+
+/** The most letters a send-back note takes (the server's limit). */
+const NOTE_MAX = 2000
+
+export interface SendBackDialogProps {
+  /** The claim to send back, or null while the dialog is shut. */
+  claim: Claim | null
+  busy: boolean
+  /** The server's refusal of the last try. */
+  problem: ApiProblem | null
+  onSend: (claim: Claim, note: string) => void
+  onClose: () => void
+}
+
+export function SendBackDialog({ claim, busy, problem, onSend, onClose }: SendBackDialogProps) {
+  return (
+    <Dialog
+      open={claim !== null}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose()
+      }}
+    >
+      <DialogContent data-slot="send-back-dialog" className="sm:max-w-md">
+        {claim ? (
+          // A new claim starts with an empty note.
+          <SendBackForm
+            key={claim.id}
+            claim={claim}
+            busy={busy}
+            problem={problem}
+            onSend={onSend}
+            onClose={onClose}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SendBackForm({
+  claim,
+  busy,
+  problem,
+  onSend,
+  onClose,
+}: SendBackDialogProps & { claim: Claim }) {
+  const [note, setNote] = useState('')
+  const [empty, setEmpty] = useState(false)
+  const id = useId()
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    if (busy) return
+    if (note.trim() === '') {
+      setEmpty(true)
+      return
+    }
+    onSend(claim, note.trim())
+  }
+  const wrong = empty && note.trim() === ''
+  return (
+    <form noValidate className="flex flex-col gap-4" onSubmit={submit}>
+      <DialogHeader>
+        <DialogTitle>{SEND_BACK_TITLE}</DialogTitle>
+        <DialogDescription>
+          {claim.person.name}, {claim.what_for}, <Money value={claim.amount} currency="AUD" />
+        </DialogDescription>
+      </DialogHeader>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-ui font-semibold text-foreground">
+          {WHAT_NEEDS_FIXING}
+        </label>
+        <Textarea
+          id={id}
+          value={note}
+          rows={3}
+          maxLength={NOTE_MAX}
+          required
+          autoFocus
+          disabled={busy}
+          aria-invalid={wrong ? true : undefined}
+          aria-describedby={wrong ? `${id}-error` : `${id}-hint`}
+          onChange={(event) => {
+            setNote(event.target.value)
+          }}
+        />
+        {wrong ? (
+          <p id={`${id}-error`} role="alert" className="text-ui text-destructive-ink">
+            {SEND_BACK_EMPTY}
+          </p>
+        ) : (
+          <p id={`${id}-hint`} className="text-caption text-muted-foreground">
+            {SEND_BACK_HINT}
+          </p>
+        )}
+      </div>
+      {problem ? (
+        <p role="alert" data-slot="send-back-problem" className="text-ui text-destructive-ink">
+          {SEND_BACK_FAILED}. {changeDetail(problem) ?? problem.title}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+          {CANCEL}
+        </Button>
+        <Button type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? SENDING : SEND_BACK_YES}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+export interface PayDialogProps {
+  /** How many claims to mark paid. 0 while the dialog is shut. */
+  count: number
+  busy: boolean
+  /** `paidOn` is a day, YYYY-MM-DD. */
+  onPay: (paidOn: string) => void
+  onClose: () => void
+}
+
+export function PayDialog({ count, busy, onPay, onClose }: PayDialogProps) {
+  return (
+    <Dialog
+      open={count > 0}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose()
+      }}
+    >
+      <DialogContent data-slot="pay-dialog" className="sm:max-w-md">
+        {count > 0 ? <PayForm count={count} busy={busy} onPay={onPay} onClose={onClose} /> : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PayForm({ count, busy, onPay, onClose }: PayDialogProps) {
+  // Today in Melbourne, read as the dialog opens.
+  const [today] = useState(() => melbourneDate())
+  const [day, setDay] = useState(today)
+  const [error, setError] = useState<string | null>(null)
+  const id = useId()
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    if (busy) return
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      setError(PAY_DATE_EMPTY)
+      return
+    }
+    if (day > today) {
+      setError(PAY_DATE_LATE)
+      return
+    }
+    setError(null)
+    onPay(day)
+  }
+  return (
+    <form noValidate className="flex flex-col gap-4" onSubmit={submit}>
+      <DialogHeader>
+        <DialogTitle>{markPaidTitle(count)}</DialogTitle>
+        <DialogDescription>{PAY_DATE_HINT}</DialogDescription>
+      </DialogHeader>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-ui font-semibold text-foreground">
+          {PAY_DATE}
+        </label>
+        <Input
+          id={id}
+          type="date"
+          value={day}
+          max={today}
+          required
+          disabled={busy}
+          className="w-full sm:w-48"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(event) => {
+            setDay(event.target.value)
+            setError(null)
+          }}
+        />
+        {error ? (
+          <p id={`${id}-error`} role="alert" className="text-ui text-destructive-ink">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+          {CANCEL}
+        </Button>
+        <Button type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? SAVING : markPaidWords(count)}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}

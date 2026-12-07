@@ -98,24 +98,36 @@ describe('Reporting in the website', () => {
 
   it('has a page for each module it calls built, in the switcher’s order, and asks for no other', () => {
     expect(Object.keys(VIEWS)).toEqual([...BUILT_MODULES])
-    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales', 'ops'])
-    // Each offers Whole team and Just me, so its loading shape keeps the switch's room. Ops is
-    // the whole team's only (PLAN-V35 T4-4), so it keeps none.
-    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([true, true, true, false])
+    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales', 'claims', 'ops'])
+    // The first three offer Whole team and Just me, so their loading shape keeps the switch's
+    // room. Claims is for the whole team only (PLAN-V35 T2-5), and so is Ops (T4-4): no switch,
+    // and no room for one.
+    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
+    expect(VIEWS.claims?.cards(undefined)).toBe(4)
+    expect(VIEWS.claims?.charts).toBe(true)
     // While it is counted, the Overview has a card for each other dashboard listed, and no charts.
     const list = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
     expect(VIEWS.overview?.cards(list)).toBe(2)
     expect(VIEWS.overview?.charts).toBe(false)
     expect(VIEWS.sales?.cards(list)).toBe(4)
-    expect(isBuilt('claims')).toBe(false)
+    // Card coding's report comes with PLAN-V35 Part 3.
+    expect(isBuilt('card_coding')).toBe(false)
   })
 
   it('opens on one it has built when the server’s first is a module it hasn’t built yet', () => {
-    expect(openingOf({ opens: 'claims', modules: [{ key: 'claims' }, { key: 'bd' }] })).toBe('bd')
+    expect(
+      openingOf({ opens: 'card_coding', modules: [{ key: 'card_coding' }, { key: 'bd' }] }),
+    ).toBe('bd')
     expect(openingOf({ opens: 'sales', modules: [{ key: 'overview' }, { key: 'sales' }] })).toBe(
       'sales',
     )
-    expect(openingOf({ opens: null, modules: [{ key: 'claims' }] })).toBeNull()
+    expect(openingOf({ opens: null, modules: [{ key: 'card_coding' }] })).toBeNull()
   })
 })
 

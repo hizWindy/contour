@@ -6,6 +6,9 @@
  *   lets it go. It says so with `aria-pressed`, and a picked row has the selected rows' look: the
  *   Navy tint and the Navy edge (DESIGN.md "The accent": a selected row stays Navy). The page
  *   filters its list by the picked row.
+ * - **A link:** with `href` the row opens a page of the site that lists what it counts, like a
+ *   Claims bar and Finance's list (PLAN-V35 T2-5). It has the picked rows' hover, and no pressed
+ *   state.
  * - **The bar** grows once from its start when the chart first shows (a transform), and is simply
  *   there with reduced motion. Its end is rounded, its start square on the baseline.
  * - **On one screen** (`compact`, PLAN-V31 choice 28) a row is two lines, its words over its bar,
@@ -23,13 +26,13 @@ export interface ChartRowProps {
   label: string
   /** Picks or lets go of the row. Left out: the row is plain text. */
   onToggle?: (() => void) | null
+  picked?: boolean
   /**
-   * The row opens a page instead (PLAN-V35 T4-4: a stage's jobs, or one job, in Ops). It is then a
-   * link, named by `label`, and `onToggle` isn't used. Leave it out for someone who can't open
-   * that page: the row is then plain words.
+   * A page of the site the row opens instead (PLAN-V35 T2-5: Finance's list for a Claims bar;
+   * T4-4: a stage's jobs, or one job, in Ops). It is then a link, named by `label`, and `onToggle`
+   * is left alone. Leave it out for someone who can't open that page: the row is then plain words.
    */
   href?: string | null
-  picked?: boolean
   /** One screen's tighter row. */
   compact?: boolean
   children: ReactNode
@@ -38,8 +41,8 @@ export interface ChartRowProps {
 export function ChartRow({
   label,
   onToggle,
-  href,
   picked = false,
+  href = null,
   compact = false,
   children,
 }: ChartRowProps) {

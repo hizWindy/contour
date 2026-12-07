@@ -283,6 +283,11 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // writes to HubSpot. The batch's confirm answers at once, so it keeps the normal limit.
   ['POST', /\/companies\/call-notes\/preview$/, TIME_LIMITS.long],
   ['POST', /\/companies\/call-notes\/[^/]+\/retry$/, TIME_LIMITS.long],
+  // Finance (PLAN-V35 T2-3): a claim goes up with its receipt, a receipt alone too, and the pay
+  // run comes down as a CSV file. A phone on a weak connection needs longer than a read.
+  ['POST', /\/finance\/claims$/, TIME_LIMITS.long],
+  ['PUT', /\/finance\/claims\/[^/]+\/receipt$/, TIME_LIMITS.long],
+  ['GET', /\/finance\/approver\/pay-run\.csv$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */

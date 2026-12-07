@@ -91,9 +91,12 @@ function MoreWords({ kpi }: { kpi: Kpi }) {
 
 /**
  * The target a count or money is counted against, as its anchor: "3 of 8". None for a share or a
- * ratio (its target line says it), nor for a target of 0 ("Target: none": fewer is better).
+ * ratio (its target line says it), nor for a target of 0 ("Target: none": fewer is better), nor
+ * where fewer is better and the target is the most it should be (`fewerIsBetter`).
  */
 function anchorOf(kpi: Kpi): DashValue | null {
+  // A most-it-should-be (days to repay) isn't counted up to: 9 days of 7 would read as done.
+  if (kpi.fewerIsBetter) return null
   const target = kpi.target?.value
   if (!kpi.value || !target) return null
   if (kpi.value.kind !== 'count' && kpi.value.kind !== 'money') return null

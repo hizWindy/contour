@@ -86,7 +86,7 @@ describe.each([
 })
 
 describe('a module this website hasn’t built', () => {
-  it.each([['/reporting/claims'], ['/reporting/nothing-here']])(
+  it.each([['/reporting/card_coding'], ['/reporting/nothing-here']])(
     'says so plainly at %s, and is never asked for',
     async (path) => {
       const { server } = renderAt(path, { list: listOf([BD_MODULE, SALES_MODULE]) })

@@ -529,6 +529,8 @@ describe('the rest of the app', () => {
       'Calendar',
       'Lead Finder',
       'Ops',
+      // PLAN-V35 choice 5: Finance is last.
+      'Finance',
     ])
     expect(ASSISTANT.app).toBe('companies')
   })

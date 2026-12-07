@@ -24,6 +24,8 @@
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
  * then that number has no target line and no status. Its two switches (PLAN-V31 choice 30) show or
  * hide Sales' value at risk and BD's days to first meeting, each TBC with Levi too.
+ * Finance (PLAN-V35 T2-5) holds the claim limit in A$ (a claim over it is flagged "Over the
+ * limit") and the Claims report's goal for days to repay, each TBC in the side-by-side week.
  *
  * Calendar (PLAN-V35 T6-2, choices 41 and 42) holds what the free times and the booking card
  * start from: when the working day starts and ends (24-hour times like 08:30, in each person's own
@@ -56,6 +58,7 @@ export type GroupId =
   | 'dashboards'
   | 'calendar'
   | 'ops'
+  | 'finance'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -72,6 +75,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'dashboards', label: 'Reporting targets' },
   { value: 'calendar', label: 'Calendar' },
   { value: 'ops', label: 'Ops' },
+  { value: 'finance', label: 'Finance' },
 ]
 
 /**
@@ -236,6 +240,9 @@ const GROUP_OF: Record<string, GroupId> = {
   // PLAN-V35 T4-4: Ops' two numbers.
   ops_won_deal_days: 'ops',
   ops_variation_waiting_days: 'ops',
+  // Finance (PLAN-V35 T2-5): the claim limit a claim is flagged over, and Claims' days-to-repay goal.
+  claim_limit_aud: 'finance',
+  claims_days_to_repay_target: 'finance',
 }
 
 /**

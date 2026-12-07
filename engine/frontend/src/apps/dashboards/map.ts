@@ -45,7 +45,7 @@ import type {
 } from '@/components/dashboards'
 import { formatNumber } from '@/lib/format'
 import { appPath } from '@/lib/safe-href'
-import { stageDetail } from './words'
+import { claimsCounted, stageDetail } from './words'
 
 type Unit = DashboardKpi['unit']
 
@@ -164,6 +164,13 @@ function saidOf(kpi: Pick<DashboardKpi, 'unit' | 'value' | 'value_text'>): {
 }
 
 /**
+ * The numbers where fewer is better and the target is the most it should be (PLAN-V35 T2-5: days
+ * to repay, goal 7 or fewer). The server doesn't say which way a number runs yet, so they are
+ * named here (TBC: a field on `KpiOut` would replace this list).
+ */
+const FEWER_IS_BETTER: ReadonlySet<string> = new Set(['days_to_repay'])
+
+/**
  * One KPI card. A blank target (no target line) shows no target, no pace and no status. With no
  * number, the card says the server's words ("None yet", "No target", "Target reached"). A trend of
  * one week says nothing the number doesn't, so it is left out (Sales' cover and quiet deals: only
@@ -196,6 +203,7 @@ export function kpiOf(kpi: DashboardKpi): Kpi {
     trend: weeks.length > 1 ? weeks : [],
     meaning: meaningOf(kpi),
     status: target ? kpi.status : null,
+    ...(FEWER_IS_BETTER.has(kpi.key) ? { fewerIsBetter: true } : {}),
     note: kpi.note,
     lit: target !== null && kpi.lit === true,
     toGo: target ? kpi.to_go_line?.trim() || null : null,
@@ -355,5 +363,29 @@ export function stageBarsOf(chart: DashboardStages): BarRow[] {
     value: { kind: 'money', value: bar.value },
     part: bar.deals > 0 ? { kind: 'money', value: bar.counts } : null,
     detail: stageDetail(bar.deals, bar.quiet),
+  }))
+}
+
+/**
+ * A Claims chart's bars (PLAN-V35 T2-5), in the server's order: each is money, with how many
+ * claims it counts in words. A bar the server marks Needs you (the claims waiting 8 days or more)
+ * is lit, and the key says so. With `previous`, the tick is the same bar one period before (a
+ * category's spend last month). `open` gives a bar's link only to someone who may open the list.
+ */
+export function claimBarsOf(
+  chart: DashboardBars,
+  open: (href: string | null | undefined) => string | null,
+): BarRow[] {
+  return chart.bars.map((bar) => ({
+    key: bar.key,
+    label: bar.label,
+    value: { kind: 'money', value: bar.value },
+    marker:
+      bar.previous === null || bar.previous === undefined
+        ? null
+        : { kind: 'money', value: bar.previous },
+    detail: bar.rows_total === undefined ? null : claimsCounted(bar.rows_total),
+    highlight: bar.status === 'needs_you',
+    href: open(bar.link),
   }))
 }
