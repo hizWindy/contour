@@ -2976,6 +2976,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ops/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a client in our HubSpot copy, to add a job by hand
+         * @description The companies whose name holds the word: names that start with it first, then A to Z, at most 20. An empty word finds none. It reads our copy only: nothing asks HubSpot. 403 `feature_not_allowed` without the Ops tick.
+         */
+        get: operations["find_clients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Jobs list, paged and filtered
+         * @description Each job with its client, site, project manager, stage, handover dates, budget, spent, % done, variations waiting (how many and their cents), on time or late, and over budget. Open jobs come first, the soonest handover first. Every filter left out lists everything; filters add up (all must hold). `include_deleted` is for an Admin (403 `admin_only`). 403 `feature_not_allowed` without the Ops tick.
+         */
+        get: operations["list_jobs"];
+        put?: never;
+        /**
+         * Add a job by hand
+         * @description The client is picked from our HubSpot copy (`hubspot_company_id`, from `GET /ops/clients`) or typed (`client_name`); one of the two is needed. Nothing is written to HubSpot. 422 names the field that is wrong. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["add_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/csv/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load the old tool's jobs from a CSV file
+         * @description A form upload: `file` (a CSV of at most 2 MB and 5,000 rows, its column names in the first row) and, optionally, `columns`: JSON that says which column is which, like `{"client": "Customer", "site": "Address"}` (keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note; only client is needed). With no `columns`, the choice kept for this header is used, else a guess from the column names. The rows that can be read load as jobs; the others are listed with the reason. A row whose client and site match a job that is there (deleted or not) isn't loaded again, so the same file can be loaded twice safely. The choice of columns is kept for this header. 422 `csv_columns` while no column is picked for the client. 413 `csv_too_large` over 2 MB. 422 `csv_unreadable` for a file that isn't a CSV, and `csv_columns` for a column that isn't in the file. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["load_csv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/csv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview the old tool's jobs from a CSV file
+         * @description A form upload: `file` (a CSV of at most 2 MB and 5,000 rows, its column names in the first row) and, optionally, `columns`: JSON that says which column is which, like `{"client": "Customer", "site": "Address"}` (keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note; only client is needed). With no `columns`, the choice kept for this header is used, else a guess from the column names. Nothing is saved. It answers the column choice it used, how many rows would load, how many are there already (same client and site), each row that can't be read with the reason, and the first 20 rows as jobs. `needs_columns` is true while no column is picked for the client: ask which column is which, then preview again. 413 `csv_too_large` over 2 MB. 422 `csv_unreadable` for a file that isn't a CSV, and `csv_columns` for a column that isn't in the file. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["preview_csv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/from-deal/{deal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a won deal's job, or make it (Sales' Hand over to Ops)
+         * @description The deal's job if it has one (`made` false), else a new one (`made` true): the deal's company as the client, its amount as the budget, at Design and approvals. Only a won deal of the Sales Pipeline makes a job: 409 `deal_not_won` otherwise, 404 `deal_not_found` for a deal our HubSpot copy doesn't have, and 409 `job_deleted` when the deal's job was deleted. Nothing is written to HubSpot. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["job_from_deal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/this-week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The "This week" box: handovers due, late jobs and the oldest variations
+         * @description Handovers of open jobs in the 7 days from today (Melbourne), the soonest first; late jobs, the most days late first; and the variations waiting longest. At most 5 of each, with the full count. 403 `feature_not_allowed` without the Ops tick.
+         */
+        get: operations["read_this_week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One job, with its variations and its history
+         * @description Everything the list row has, plus the note, the variations (the newest sent first) and the history (the newest first): when it was added, each stage move, each change of a handover date, the budget or the project manager, with who and when. A deleted job opens for an Admin only. 404 `job_not_found` for a job that isn't there or is deleted. 403 `feature_not_allowed` without the Ops tick.
+         */
+        get: operations["read_job"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a job (it is kept, and an Admin can bring it back)
+         * @description Marks the job deleted. It leaves the list, Reporting and Today. Its won deal doesn't come back as a new job. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        delete: operations["delete_job"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a job
+         * @description Only the fields sent change. The stage has its own route. A change of a handover date, the budget or the project manager is kept in the history. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 422 names the field that is wrong. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        patch: operations["edit_job"];
+        trace?: never;
+    };
+    "/ops/jobs/{job_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a deleted job back
+         * @description Admins only (403 `admin_only`). A job that isn't deleted is given back as it is. 404 `job_not_found` for a job that was never there. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["restore_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/{job_id}/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a job to another stage
+         * @description The move is kept in the history with who and when. A move to Done keeps the day it was handed over (`handed_over_on`, else today in Melbourne; never after today) and sets the work to 100% done. A move back out of Done takes the day away. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["change_stage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/{job_id}/variations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a variation to a job
+         * @description A change the client must approve: what it is, its amount in cents (below zero for a credit) and the day it was sent (today when left out; never after today). It starts as waiting. It answers the job as it stands. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["add_variation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/jobs/{job_id}/variations/{variation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a variation's words, amount or sent day
+         * @description Only the fields sent change. It answers the job as it stands. 404 `variation_not_found` for a variation that isn't this job's. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        patch: operations["edit_variation"];
+        trace?: never;
+    };
+    "/ops/jobs/{job_id}/variations/{variation_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what the client decided about a variation
+         * @description `approved` or `declined`, with the day (today when left out; never after today or before the day it was sent). An approved variation is added to the budget the job is held against. `waiting` takes a decision back. It answers the job as it stands. 404 `variation_not_found` for a variation that isn't this job's. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         */
+        post: operations["decide_variation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who can be a job's project manager
+         * @description Every active account with the Ops tick that isn't a Viewer (Admins have every tick), by name. Names only: never an email. 403 `feature_not_allowed` without the Ops tick.
+         */
+        get: operations["list_managers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/stages": {
         parameters: {
             query?: never;
@@ -5467,6 +5739,20 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_load_csv */
+        Body_load_csv: {
+            /** Columns */
+            columns?: string | null;
+            /** File */
+            file: string;
+        };
+        /** Body_preview_csv */
+        Body_preview_csv: {
+            /** Columns */
+            columns?: string | null;
+            /** File */
+            file: string;
+        };
         /** BoosterFound */
         BoosterFound: {
             /**
@@ -6094,6 +6380,45 @@ export interface components {
              */
             type: "cap_reached";
         };
+        /**
+         * ChangeOut
+         * @description One line of a job's history.
+         */
+        ChangeOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** @description Who changed it. Empty: the daily job, or an account that is gone */
+            by: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            /**
+             * Field
+             * @description created, stage, agreed_handover, expected_handover, budget_cents, manager, deleted or restored
+             */
+            field: string;
+            /**
+             * From Value
+             * @description The value before, as saved
+             */
+            from_value: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Line
+             * @description The change in plain words, ready to show
+             * @example Stage: Ordering to On site
+             */
+            line: string;
+            /**
+             * To Value
+             * @description The value after, as saved
+             */
+            to_value: string | null;
+        };
         /** ChangePasswordIn */
         ChangePasswordIn: {
             /** Current */
@@ -6186,6 +6511,35 @@ export interface components {
             priority: number;
             /** Secondary */
             secondary: number;
+        };
+        /**
+         * ClientOut
+         * @description A HubSpot company from our copy, to pick as a job's client.
+         */
+        ClientOut: {
+            /**
+             * City
+             * @example Melbourne
+             */
+            city: string | null;
+            /**
+             * Hubspot Company Id
+             * @example 301
+             */
+            hubspot_company_id: string;
+            /**
+             * Name
+             * @example Northwind
+             */
+            name: string;
+        };
+        /** ClientsOut */
+        ClientsOut: {
+            /**
+             * Clients
+             * @description At most 20, names that start with it first
+             */
+            clients: components["schemas"]["ClientOut"][];
         };
         /** CompaniesLimit */
         CompaniesLimit: {
@@ -7355,6 +7709,137 @@ export interface components {
             triggers: components["schemas"]["Triggers"];
         };
         /**
+         * CsvLoadOut
+         * @description What the load did. The rows that could be read are loaded; the others are listed.
+         */
+        CsvLoadOut: {
+            /**
+             * Already Loaded
+             * @description Rows left out: their job was there already
+             */
+            already_loaded: number;
+            /**
+             * Loaded
+             * @description New jobs made
+             */
+            loaded: number;
+            /**
+             * Problems
+             * @description Rows that couldn't be read, at most 200
+             */
+            problems: components["schemas"]["CsvProblem"][];
+            /** Problems Total */
+            problems_total: number;
+        };
+        /**
+         * CsvPreviewOut
+         * @description What the file would load, before anything is saved.
+         */
+        CsvPreviewOut: {
+            /**
+             * Already Loaded
+             * @description Rows whose job is there already
+             */
+            already_loaded: number;
+            /**
+             * Columns
+             * @description Which column is which, as it would be used: my choice, else the one remembered for this header, else a guess from the column names. Keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note
+             */
+            columns: {
+                [key: string]: string;
+            };
+            /**
+             * Header
+             * @description The file's column names, in order
+             */
+            header: string[];
+            /**
+             * Needs Columns
+             * @description No column is picked for the client yet: ask which column is which
+             */
+            needs_columns: boolean;
+            /**
+             * Problems
+             * @description Rows that can't be read, at most 200
+             */
+            problems: components["schemas"]["CsvProblem"][];
+            /** Problems Total */
+            problems_total: number;
+            /**
+             * Ready
+             * @description Rows that would load as new jobs
+             */
+            ready: number;
+            /**
+             * Remembered
+             * @description The choice was kept from an earlier load of this header
+             */
+            remembered: boolean;
+            /**
+             * Rows
+             * @description Rows in the file, the header not counted
+             */
+            rows: number;
+            /**
+             * Sample
+             * @description The first 20 rows that can be read
+             */
+            sample: components["schemas"]["CsvRow"][];
+        };
+        /**
+         * CsvProblem
+         * @description A row of the file that can't be loaded, and why.
+         */
+        CsvProblem: {
+            /**
+             * Reason
+             * @example The agreed handover '31/02/2027' isn't a date.
+             */
+            reason: string;
+            /**
+             * Row
+             * @description The row's number in the file: the header is row 1
+             */
+            row: number;
+        };
+        /**
+         * CsvRow
+         * @description A row of the file as it would load.
+         */
+        CsvRow: {
+            /** Agreed Handover */
+            agreed_handover: string | null;
+            /**
+             * Already Loaded
+             * @description A job with the same client and site is there already: it won't load again
+             */
+            already_loaded: boolean;
+            /** Budget Cents */
+            budget_cents: number | null;
+            /** Client Name */
+            client_name: string;
+            /** Expected Handover */
+            expected_handover: string | null;
+            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            /** Percent Done */
+            percent_done: number;
+            /** Row */
+            row: number;
+            /** Site Address */
+            site_address: string;
+            /** Spent Cents */
+            spent_cents: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /** Stage Label */
+            stage_label: string;
+            /** Start On */
+            start_on: string | null;
+        };
+        /**
          * CurrentReport
          * @description What we already have on one company, free: what we know of it, its current report, a
          *     research going now, and what a new one costs.
@@ -8380,6 +8865,23 @@ export interface components {
             top_flag: components["schemas"]["DealFlag"] | null;
         };
         /**
+         * DecisionIn
+         * @description What the client said about a variation.
+         */
+        DecisionIn: {
+            /**
+             * Decided On
+             * @description The day it was decided. Left out: today, in Melbourne. Not for waiting
+             */
+            decided_on?: string | null;
+            /**
+             * Status
+             * @description approved or declined. waiting takes a decision back
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "declined";
+        };
+        /**
          * DecisionMaker
          * @description A person a public page names as one of the company's leaders. Name and job title only.
          */
@@ -9255,6 +9757,18 @@ export interface components {
             text: string;
         };
         /**
+         * FromDealOut
+         * @description A deal's job, found or made.
+         */
+        FromDealOut: {
+            job: components["schemas"]["JobOut"];
+            /**
+             * Made
+             * @description True: the job was made just now. False: it was there
+             */
+            made: boolean;
+        };
+        /**
          * FundingRule
          * @description A capital raise (PLAN-V30 T2-4): a funding round of one of these kinds (whole words, like
          *     "series b" or "private equity"), announced in the last `triggers.recent_months`, adds `sign`
@@ -9997,6 +10511,451 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+        };
+        /**
+         * JobEdit
+         * @description A change to a job. Only the fields sent change. The stage has its own route.
+         */
+        JobEdit: {
+            /** Agreed Handover */
+            agreed_handover?: string | null;
+            /** Budget Cents */
+            budget_cents?: number | null;
+            /** Client Name */
+            client_name?: string | null;
+            /** Expected Handover */
+            expected_handover?: string | null;
+            /**
+             * Hubspot Company Id
+             * @description null (sent) takes the HubSpot company off the job
+             */
+            hubspot_company_id?: string | null;
+            /**
+             * Manager Id
+             * @description null (sent): nobody
+             */
+            manager_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Percent Done */
+            percent_done?: number | null;
+            /** Site Address */
+            site_address?: string | null;
+            /** Spent Cents */
+            spent_cents?: number | null;
+            /** Start On */
+            start_on?: string | null;
+            /**
+             * Version
+             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
+             */
+            version: number;
+        };
+        /**
+         * JobIn
+         * @description A job added by hand.
+         */
+        JobIn: {
+            /** Agreed Handover */
+            agreed_handover?: string | null;
+            /** Budget Cents */
+            budget_cents?: number | null;
+            /**
+             * Client Name
+             * @description The client's name, typed. Left out with `hubspot_company_id`: our copy's name is used
+             * @example Northwind
+             */
+            client_name?: string | null;
+            /** Expected Handover */
+            expected_handover?: string | null;
+            /**
+             * Hubspot Company Id
+             * @description The client picked from our HubSpot copy (`GET /ops/clients`)
+             */
+            hubspot_company_id?: string | null;
+            /**
+             * Manager Id
+             * @description One of `GET /ops/managers`. Empty: nobody yet
+             */
+            manager_id?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Percent Done
+             * @default 0
+             */
+            percent_done: number;
+            /**
+             * Site Address
+             * @default
+             */
+            site_address: string;
+            /**
+             * Spent Cents
+             * @default 0
+             */
+            spent_cents: number;
+            /**
+             * Stage
+             * @default design_approvals
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /** Start On */
+            start_on?: string | null;
+        };
+        /**
+         * JobOut
+         * @description One job, with its note, its variations and its history.
+         */
+        JobOut: {
+            /**
+             * Agreed Handover
+             * @description The handover date agreed with the client
+             */
+            agreed_handover: string | null;
+            /**
+             * Approved Variations Cents
+             * @description The approved variations added up, in cents (a credit lowers it)
+             */
+            approved_variations_cents: number;
+            /**
+             * Budget Cents
+             * @description The budget, in cents. Empty: not known yet
+             */
+            budget_cents: number | null;
+            /**
+             * Budget With Variations Cents
+             * @description The budget with the approved variations: what `spent_cents` is held against
+             */
+            budget_with_variations_cents: number | null;
+            /**
+             * Client Name
+             * @example Northwind
+             */
+            client_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Days Late
+             * @description How many days late. 0 when on time
+             */
+            days_late: number;
+            /**
+             * Deal Name
+             * @example Northwind - Fitout
+             */
+            deal_name: string | null;
+            /**
+             * Deleted At
+             * @description Empty unless an admin asked for deleted jobs
+             */
+            deleted_at: string | null;
+            /**
+             * Expected Handover
+             * @description When we now expect to hand over
+             */
+            expected_handover: string | null;
+            /**
+             * Handed Over On
+             * @description The day it moved to Done. Done jobs only
+             */
+            handed_over_on: string | null;
+            /**
+             * Handover Day
+             * @description The handover day that counts: the day it was handed over, else the expected one, else the agreed one. Empty: the job has no date yet
+             */
+            handover_day: string | null;
+            /**
+             * History
+             * @description The newest first, at most 200
+             */
+            history: components["schemas"]["ChangeOut"][];
+            /**
+             * Hubspot Company Id
+             * @description The client's id in our HubSpot copy. Empty: the client was typed
+             */
+            hubspot_company_id: string | null;
+            /**
+             * Hubspot Deal Id
+             * @description The won deal it came from. Empty: none
+             */
+            hubspot_deal_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Late
+             * @description Late: an open job whose expected handover is after the agreed one, or whose agreed date has passed
+             */
+            late: boolean;
+            /** @description The project manager. Empty: nobody yet */
+            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            /** Note */
+            note: string;
+            /**
+             * Oldest Variation Sent On
+             * @description The day the oldest waiting variation was sent. Empty: none waits
+             */
+            oldest_variation_sent_on: string | null;
+            /**
+             * On Time
+             * @description On time: Done, or with no agreed date, or expected on or before the agreed date while that date hasn't passed. The opposite of `late`
+             */
+            on_time: boolean;
+            /**
+             * Over Budget
+             * @description Spent is more than the budget with the approved variations
+             */
+            over_budget: boolean;
+            /**
+             * Percent Done
+             * @description How much of the work is done, 0 to 100
+             */
+            percent_done: number;
+            /**
+             * Site Address
+             * @example Level 3, 1 Sample Street, Melbourne
+             */
+            site_address: string;
+            /**
+             * Source
+             * @description deal: a won deal. hand: added by hand. csv: the old tool
+             * @enum {string}
+             */
+            source: "deal" | "hand" | "csv";
+            /**
+             * Spent Cents
+             * @description Spent so far, in cents
+             */
+            spent_cents: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /**
+             * Stage Label
+             * @example On site
+             */
+            stage_label: string;
+            /** Start On */
+            start_on: string | null;
+            /**
+             * Status Label
+             * @description On time or Late, as on screen
+             * @example On time
+             */
+            status_label: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Variations
+             * @description The newest sent first
+             */
+            variations: components["schemas"]["VariationOut"][];
+            /**
+             * Variations Waiting
+             * @description How many variations wait for the client
+             */
+            variations_waiting: number;
+            /**
+             * Variations Waiting Cents
+             * @description Their amounts added up, in cents
+             */
+            variations_waiting_cents: number;
+            /**
+             * Version
+             * @description Goes up by one at every change. Send it back with a change
+             */
+            version: number;
+        };
+        /**
+         * JobRow
+         * @description A job as the Jobs list shows it.
+         */
+        JobRow: {
+            /**
+             * Agreed Handover
+             * @description The handover date agreed with the client
+             */
+            agreed_handover: string | null;
+            /**
+             * Approved Variations Cents
+             * @description The approved variations added up, in cents (a credit lowers it)
+             */
+            approved_variations_cents: number;
+            /**
+             * Budget Cents
+             * @description The budget, in cents. Empty: not known yet
+             */
+            budget_cents: number | null;
+            /**
+             * Budget With Variations Cents
+             * @description The budget with the approved variations: what `spent_cents` is held against
+             */
+            budget_with_variations_cents: number | null;
+            /**
+             * Client Name
+             * @example Northwind
+             */
+            client_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Days Late
+             * @description How many days late. 0 when on time
+             */
+            days_late: number;
+            /**
+             * Deal Name
+             * @example Northwind - Fitout
+             */
+            deal_name: string | null;
+            /**
+             * Deleted At
+             * @description Empty unless an admin asked for deleted jobs
+             */
+            deleted_at: string | null;
+            /**
+             * Expected Handover
+             * @description When we now expect to hand over
+             */
+            expected_handover: string | null;
+            /**
+             * Handed Over On
+             * @description The day it moved to Done. Done jobs only
+             */
+            handed_over_on: string | null;
+            /**
+             * Handover Day
+             * @description The handover day that counts: the day it was handed over, else the expected one, else the agreed one. Empty: the job has no date yet
+             */
+            handover_day: string | null;
+            /**
+             * Hubspot Company Id
+             * @description The client's id in our HubSpot copy. Empty: the client was typed
+             */
+            hubspot_company_id: string | null;
+            /**
+             * Hubspot Deal Id
+             * @description The won deal it came from. Empty: none
+             */
+            hubspot_deal_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Late
+             * @description Late: an open job whose expected handover is after the agreed one, or whose agreed date has passed
+             */
+            late: boolean;
+            /** @description The project manager. Empty: nobody yet */
+            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            /**
+             * Oldest Variation Sent On
+             * @description The day the oldest waiting variation was sent. Empty: none waits
+             */
+            oldest_variation_sent_on: string | null;
+            /**
+             * On Time
+             * @description On time: Done, or with no agreed date, or expected on or before the agreed date while that date hasn't passed. The opposite of `late`
+             */
+            on_time: boolean;
+            /**
+             * Over Budget
+             * @description Spent is more than the budget with the approved variations
+             */
+            over_budget: boolean;
+            /**
+             * Percent Done
+             * @description How much of the work is done, 0 to 100
+             */
+            percent_done: number;
+            /**
+             * Site Address
+             * @example Level 3, 1 Sample Street, Melbourne
+             */
+            site_address: string;
+            /**
+             * Source
+             * @description deal: a won deal. hand: added by hand. csv: the old tool
+             * @enum {string}
+             */
+            source: "deal" | "hand" | "csv";
+            /**
+             * Spent Cents
+             * @description Spent so far, in cents
+             */
+            spent_cents: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /**
+             * Stage Label
+             * @example On site
+             */
+            stage_label: string;
+            /** Start On */
+            start_on: string | null;
+            /**
+             * Status Label
+             * @description On time or Late, as on screen
+             * @example On time
+             */
+            status_label: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Variations Waiting
+             * @description How many variations wait for the client
+             */
+            variations_waiting: number;
+            /**
+             * Variations Waiting Cents
+             * @description Their amounts added up, in cents
+             */
+            variations_waiting_cents: number;
+            /**
+             * Version
+             * @description Goes up by one at every change. Send it back with a change
+             */
+            version: number;
+        };
+        /** JobsOut */
+        JobsOut: {
+            /** Items */
+            items: components["schemas"]["JobRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description How many jobs match in all
+             */
+            total: number;
         };
         /**
          * KpiOut
@@ -12591,6 +13550,14 @@ export interface components {
             /** Points */
             points: number;
         };
+        /** PeopleOut */
+        PeopleOut: {
+            /**
+             * People
+             * @description Who can be a project manager: everyone with the Ops tick who isn't a Viewer
+             */
+            people: components["schemas"]["apps__ops__schemas__PersonOut"][];
+        };
         /** PersonAnswersReceived */
         PersonAnswersReceived: {
             /**
@@ -12742,77 +13709,6 @@ export interface components {
             role: "admin" | "staff" | "viewer";
             /** Username */
             username?: string | null;
-        };
-        /** PersonOut */
-        PersonOut: {
-            /**
-             * Active
-             * @description false: this account can't sign in
-             */
-            active: boolean;
-            /**
-             * Apps
-             * @description The projects this person may use, filled from features
-             */
-            apps: string[];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Email */
-            email: string;
-            /**
-             * Expires At
-             * @description When the account's days end (7 Dec 2026): from then it can't sign in. null: no end
-             */
-            expires_at?: string | null;
-            /**
-             * Features
-             * @description The feature ticks enabled on this account
-             */
-            features: string[];
-            /**
-             * Hubspot
-             * @description Their HubSpot user (PLAN-V23). linked: their HubSpot user is set, so their calls and tasks land under it. none: marked No HubSpot user, so their calls go to HubSpot with no owner, signed in the call's text, and they get no HubSpot tasks. not_set: nobody has picked yet
-             * @enum {string}
-             */
-            hubspot?: "linked" | "none" | "not_set";
-            /** @description Who this person is in HubSpot: the calls they log land under this owner. null: no link, so HubSpot shows their calls as unassigned */
-            hubspot_owner: components["schemas"]["HubSpotOwnerLink"] | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last Signed In At */
-            last_signed_in_at: string | null;
-            /**
-             * Live Voice
-             * @description Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone to start. It works only while the server has live voice on, and with V's tick
-             */
-            live_voice?: boolean;
-            /** @description Too many wrong passwords in a row locked this account (PLAN-V26). null: not locked */
-            lock?: components["schemas"]["LockOut"] | null;
-            /** Name */
-            name: string;
-            /**
-             * Password Shown
-             * @description Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept
-             */
-            password_shown?: boolean;
-            /**
-             * Position
-             * @description Optional job title, like Sales Director
-             */
-            position: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "platform_admin" | "admin" | "staff" | "viewer";
-            /** Username */
-            username: string | null;
         };
         /**
          * PersonPatch
@@ -17483,6 +18379,27 @@ export interface components {
             what: "calls" | "news_items";
         };
         /**
+         * StageIn
+         * @description A job's move to another stage.
+         */
+        StageIn: {
+            /**
+             * Handed Over On
+             * @description With `done` only: the day it was handed over. Left out: today, in Melbourne. Never after today
+             */
+            handed_over_on?: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /**
+             * Version
+             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
+             */
+            version: number;
+        };
+        /**
          * StageOut
          * @description One stage a job moves through.
          */
@@ -18263,6 +19180,45 @@ export interface components {
              * @description On: Claude thinks before it answers, as much as it likes
              */
             value: boolean;
+        };
+        /**
+         * ThisWeekOut
+         * @description The "This week" box: at most 5 rows a list, each with the full count.
+         */
+        ThisWeekOut: {
+            /**
+             * From Day
+             * Format: date
+             * @description Today, in Melbourne
+             */
+            from_day: string;
+            /**
+             * Handovers
+             * @description Open jobs whose handover day is in the 7 days
+             */
+            handovers: components["schemas"]["WeekJob"][];
+            /** Handovers Total */
+            handovers_total: number;
+            /**
+             * Late
+             * @description Late jobs, the most days late first
+             */
+            late: components["schemas"]["WeekJob"][];
+            /** Late Total */
+            late_total: number;
+            /**
+             * To Day
+             * Format: date
+             * @description 6 days on: 7 days in all
+             */
+            to_day: string;
+            /**
+             * Variations
+             * @description Waiting variations, the oldest first
+             */
+            variations: components["schemas"]["WeekVariation"][];
+            /** Variations Total */
+            variations_total: number;
         };
         /**
          * Tiers
@@ -19282,6 +20238,97 @@ export interface components {
              */
             type: string;
         };
+        /**
+         * VariationEdit
+         * @description A change to a variation's words, amount or sent day. Only the fields sent change.
+         */
+        VariationEdit: {
+            /** Amount Cents */
+            amount_cents?: number | null;
+            /** Description */
+            description?: string | null;
+            /** Sent On */
+            sent_on?: string | null;
+        };
+        /**
+         * VariationIn
+         * @description A new variation. It starts as waiting.
+         */
+        VariationIn: {
+            /**
+             * Amount Cents
+             * @description In cents. Below zero: a credit
+             */
+            amount_cents: number;
+            /** Description */
+            description: string;
+            /**
+             * Sent On
+             * @description Left out: today, in Melbourne
+             */
+            sent_on?: string | null;
+        };
+        /**
+         * VariationOut
+         * @description A change to a job that the client must approve.
+         */
+        VariationOut: {
+            /**
+             * Amount Cents
+             * @description In cents. Below zero: a credit
+             */
+            amount_cents: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Days Waiting
+             * @description Days since it was sent, while it waits. Empty once decided
+             */
+            days_waiting: number | null;
+            /**
+             * Decided On
+             * @description The day it was approved or declined
+             */
+            decided_on: string | null;
+            /**
+             * Description
+             * @example More power points in the boardroom
+             */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Sent On
+             * Format: date
+             */
+            sent_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "declined";
+            /**
+             * Status Label
+             * @example Waiting
+             */
+            status_label: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         VoiceBrowserMessage: components["schemas"]["VoicePause"] | components["schemas"]["VoiceStop"] | components["schemas"]["VoiceToolAnswer"];
         /**
          * VoiceEnded
@@ -19803,6 +20850,72 @@ export interface components {
             /** Tbc */
             tbc: components["schemas"]["TbcNote"][];
         };
+        /**
+         * WeekJob
+         * @description A job on the "This week" box.
+         */
+        WeekJob: {
+            /** Client Name */
+            client_name: string;
+            /** Days Late */
+            days_late: number;
+            /** Handover Day */
+            handover_day: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Line
+             * @example Handover Thu 10 Dec
+             */
+            line: string;
+            manager: components["schemas"]["apps__ops__schemas__PersonOut"] | null;
+            /** Site Address */
+            site_address: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
+            /** Stage Label */
+            stage_label: string;
+        };
+        /**
+         * WeekVariation
+         * @description A waiting variation on the "This week" box.
+         */
+        WeekVariation: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Client Name */
+            client_name: string;
+            /** Days Waiting */
+            days_waiting: number;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Line
+             * @example Waiting 21 days
+             */
+            line: string;
+            /**
+             * Sent On
+             * Format: date
+             */
+            sent_on: string;
+        };
         /** WhatChanged */
         WhatChanged: {
             /**
@@ -20084,6 +21197,93 @@ export interface components {
             tasks?: string[];
             /** Warnings */
             warnings?: string[];
+        };
+        /**
+         * PersonOut
+         * @description An account, by name: never an email address.
+         */
+        apps__ops__schemas__PersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
+        };
+        /** PersonOut */
+        core__api__people__PersonOut: {
+            /**
+             * Active
+             * @description false: this account can't sign in
+             */
+            active: boolean;
+            /**
+             * Apps
+             * @description The projects this person may use, filled from features
+             */
+            apps: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * @description When the account's days end (7 Dec 2026): from then it can't sign in. null: no end
+             */
+            expires_at?: string | null;
+            /**
+             * Features
+             * @description The feature ticks enabled on this account
+             */
+            features: string[];
+            /**
+             * Hubspot
+             * @description Their HubSpot user (PLAN-V23). linked: their HubSpot user is set, so their calls and tasks land under it. none: marked No HubSpot user, so their calls go to HubSpot with no owner, signed in the call's text, and they get no HubSpot tasks. not_set: nobody has picked yet
+             * @enum {string}
+             */
+            hubspot?: "linked" | "none" | "not_set";
+            /** @description Who this person is in HubSpot: the calls they log land under this owner. null: no link, so HubSpot shows their calls as unassigned */
+            hubspot_owner: components["schemas"]["HubSpotOwnerLink"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Signed In At */
+            last_signed_in_at: string | null;
+            /**
+             * Live Voice
+             * @description Live voice (paid by the minute) is on for this person (PLAN-V28). Off for everyone to start. It works only while the server has live voice on, and with V's tick
+             */
+            live_voice?: boolean;
+            /** @description Too many wrong passwords in a row locked this account (PLAN-V26). null: not locked */
+            lock?: components["schemas"]["LockOut"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Password Shown
+             * @description Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept
+             */
+            password_shown?: boolean;
+            /**
+             * Position
+             * @description Optional job title, like Sales Director
+             */
+            position: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "platform_admin" | "admin" | "staff" | "viewer";
+            /** Username */
+            username: string | null;
         };
     };
     responses: never;
@@ -40148,6 +41348,2005 @@ export interface operations {
             };
         };
     };
+    find_clients: {
+        parameters: {
+            query?: {
+                /** @description A word in the company's name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_jobs: {
+        parameters: {
+            query?: {
+                /** @description One or more stages. Repeat it for more than one */
+                stage?: ("design_approvals" | "ordering" | "on_site" | "handover" | "done")[] | null;
+                /** @description Jobs of this project manager only */
+                manager_id?: string | null;
+                /** @description true: jobs with no project manager */
+                unassigned?: boolean;
+                /** @description true: late jobs. false: jobs on time (Done ones too) */
+                late?: boolean | null;
+                /** @description true: spent is more than the budget with variations */
+                over_budget?: boolean | null;
+                /** @description true: jobs not Done. false: Done jobs only */
+                open?: boolean | null;
+                /** @description true: jobs with a variation waiting for the client */
+                variations_waiting?: boolean | null;
+                /** @description The handover day (handed over, else expected, else agreed) from here */
+                handover_from?: string | null;
+                /** @description ... to here, both days counted */
+                handover_to?: string | null;
+                /** @description Jobs of this HubSpot company */
+                company_id?: string | null;
+                /** @description A word in the client, the site or the deal name */
+                q?: string | null;
+                /** @description handover: open jobs first, the soonest handover first. newest: the newest job first. client: A to Z. stage: in the order of the stages */
+                sort?: "handover" | "newest" | "client" | "stage";
+                /** @description Show deleted jobs too. Admins only */
+                include_deleted?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    add_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    load_csv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_load_csv"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvLoadOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_csv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_csv"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvPreviewOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    job_from_deal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The deal's id in HubSpot */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FromDealOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_this_week: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThisWeekOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    edit_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restore_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    change_stage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    add_variation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    edit_variation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+                /** @description The variation's id */
+                variation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariationEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    decide_variation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job's id */
+                job_id: string;
+                /** @description The variation's id */
+                variation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_managers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_stages: {
         parameters: {
             query?: never;
@@ -40282,7 +43481,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonOut"][];
+                    "application/json": components["schemas"]["core__api__people__PersonOut"][];
                 };
             };
             /** @description The request can't be understood */
@@ -40651,7 +43850,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonOut"];
+                    "application/json": components["schemas"]["core__api__people__PersonOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -41642,7 +44841,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonOut"];
+                    "application/json": components["schemas"]["core__api__people__PersonOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -42130,7 +45329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonOut"];
+                    "application/json": components["schemas"]["core__api__people__PersonOut"];
                 };
             };
             /** @description The request can't be understood */

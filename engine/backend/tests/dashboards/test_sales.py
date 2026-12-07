@@ -945,3 +945,17 @@ def test_a_deal_closed_long_ago_is_left_out_of_the_windows() -> None:
     lost = index.closed_between("lost", whole_team(), date(2026, 1, 1), date(2026, 12, 31))
     assert [deal.id for deal in lost] == ["l3", "l2", "l1"]  # the oldest first
     assert NOW - timedelta(days=200) < datetime(2026, 6, 1, tzinfo=UTC)
+
+
+def test_won_is_read_by_cores_rule_that_ops_reads_too() -> None:
+    """PLAN-V35 T4-2: the won rule moved to core, so Reporting and Ops never disagree."""
+    from apps.dashboards import stages
+    from core.hubspot import deal_stages
+
+    assert stages.WON_WORDS is deal_stages.WON_WORDS
+    for label in ("Ordered - Contract Signed", "Contract Sent", "Closed Lost", None):
+        assert (stages.bucket_of(label, None) == "won") is deal_stages.is_won_stage(label)
+    assert stages.SALES_PIPELINES is deal_stages.SALES_PIPELINES
+    # Reporting's Sales pipeline counts both pipelines; Ops makes jobs from the main one only.
+    assert stages.is_sales_pipeline("Whales Pipeline") is True
+    assert deal_stages.is_main_pipeline("Whales Pipeline") is False

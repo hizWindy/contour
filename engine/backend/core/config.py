@@ -166,6 +166,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
     "sales_show_value_at_risk",
     "bd_show_days_to_first_meeting",
+    # Ops (PLAN-V35 Part 4)
+    "ops_won_deal_days",
+    "ops_variation_waiting_days",
     # Admin's AI tasks (PLAN-V31 choice 11): each task's own model, effort, Think first and output
     # limit. The rows reuse the older settings that belong to one task only (model_discover,
     # claude_effort_discover, model_search, model_extract and model_why), and the pre-read's model.
@@ -880,6 +883,14 @@ class Settings(BaseSettings):
     # first meeting, a note under the funnel. Off: the number is left out.
     sales_show_value_at_risk: StrictBool = True
     bd_show_days_to_first_meeting: StrictBool = True
+
+    # --- Ops (PLAN-V35 Part 4). Both TBC in the side-by-side week. -----------------------------
+    # "Jobs from won deals" makes a job for each Sales Pipeline deal won in the last this many
+    # days that has none, so the first run doesn't fill Ops with years of old deals (choice 26).
+    ops_won_deal_days: int = Field(90, ge=1, le=3650)
+    # A variation waiting this many days or more is on its project manager's Today, and marks
+    # Reporting's "Variations waiting" as Needs you.
+    ops_variation_waiting_days: int = Field(14, ge=1, le=365)
 
     # --- Live voice (PLAN-V28). Off until Levi's OK and Al-khair's switch. ----------------------
     # Gemini 3.8 Live talks with the rep; our server carries the sound, so the key never leaves

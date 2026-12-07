@@ -2,11 +2,13 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
 
 from core.auth import admin
 from core.auth.models import User
+from core.hubspot.models import HubSpotCompany, HubSpotDeal
 from tests.core.auth_world import FAST, GOOD, World, sign_in
 
 API = "/api/v1/ops"
@@ -47,3 +49,29 @@ async def add(world: World, *rows: object) -> None:
     async with world.factory() as db:
         db.add_all(rows)
         await db.commit()
+
+
+def company(hubspot_id: str, name: str, **values: Any) -> HubSpotCompany:
+    """A company in our HubSpot copy."""
+    return HubSpotCompany(hubspot_id=hubspot_id, name=name, source="api", **values)
+
+
+def deal(
+    deal_id: str,
+    company_id: str,
+    name: str,
+    *,
+    pipeline: str | None = "Sales Pipeline",
+    stage: str | None = "Ordered - Contract Signed",
+    **values: Any,
+) -> HubSpotDeal:
+    """A deal in our HubSpot copy: a won Sales Pipeline deal unless said otherwise."""
+    return HubSpotDeal(
+        hubspot_deal_id=deal_id,
+        hubspot_company_id=company_id,
+        name=name,
+        pipeline=pipeline,
+        stage=stage,
+        source="api",
+        **values,
+    )
