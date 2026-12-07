@@ -4,7 +4,8 @@ companies, best first, from what Today and Worth a call already use. No AI here.
 - **A late task** (`core/hubspot/tasks.open_tasks`, as Today reads them): the rep's open HubSpot
   tasks due before today, the newest late one of each company. Read from HubSpot with a
   10-second limit, before the database is opened. If HubSpot can't be read, the list is made
-  without them and the log says so.
+  without them, and the read says so (`LateTasks.unread`): the saved row keeps it, Today's tile
+  says it in one line, and "Run now" reads them again (`first_calls_job.py`).
 - **A deal that needs a nudge** (`store.deals_to_nudge`, Today's own reader and words): the rep's
   open deals whose close date has passed, or that nobody has talked to for the quiet days.
 - **A My accounts pick** (`accounts/store.picks_page`, Worth a call's list): the rep's picks of
@@ -60,23 +61,33 @@ NEWS_KINDS: Final = ("growth", "leader", "merger", "office")
 ON_THE_LIST: Final = "On your Worth a call list this month."
 
 
-async def late_tasks(app: FastAPI, owner_id: str, now: datetime) -> list[OpenTask]:
+@dataclass(frozen=True)
+class LateTasks:
+    """One read of a rep's late tasks. `unread`: HubSpot was asked and was too slow or answered
+    with a fault, so the tasks are missing from the list, not absent."""
+
+    tasks: tuple[OpenTask, ...] = ()
+    unread: bool = False
+
+
+async def late_tasks(app: FastAPI, owner_id: str, now: datetime) -> LateTasks:
     """The owner's open HubSpot tasks due before today (Melbourne's day), the newest late first.
-    None when HubSpot isn't connected or can't be read: the list is made without them. Call it
-    with no database connection held."""
+    None when HubSpot isn't connected. `unread` when it was asked and couldn't be read in 10
+    seconds: the list is made without them, and says so. Call it with no database connection
+    held."""
     if not hubspot_set_up(app):
-        return []
+        return LateTasks()
     today = now.astimezone(MELBOURNE).date()
     midnight = datetime.combine(today, time(0), tzinfo=MELBOURNE)
     try:
         async with asyncio.timeout(READ_SECONDS), open_hubspot(app) as hubspot:
             if hubspot is None:
-                return []
+                return LateTasks()
             read = await open_tasks(hubspot, owner_id, due_before=midnight, limit=TASKS_READ)
     except (HubSpotError, TimeoutError) as error:
         log.warning("first_calls_tasks_unread", extra={"error": type(error).__name__})
-        return []
-    return list(read.tasks)
+        return LateTasks(unread=True)
+    return LateTasks(tuple(read.tasks))
 
 
 def sees_property_facts(user: User, specs: Sequence[AppSpec]) -> bool:

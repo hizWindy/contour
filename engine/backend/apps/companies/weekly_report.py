@@ -9,7 +9,10 @@ checks on its answer, and the runner that writes one draft to the end.
 - **What Claude sees:** the week's dates, code's four numbers, the three questions and the rep's
   notes. Every email address and phone number is blanked first (`facts.scrub`). Company and
   people names go only when `hubspot_names_to_claude_ok` is on: otherwise each is a label, like
-  `{company1}`, which code turns back into the name afterwards.
+  `{company1}`, which code turns back into the name afterwards. That covers the note's company
+  and person and a meeting's contacts, each as a whole name as it is written
+  (`facts.hide_whole`). A meeting's title names people more often than not, so it doesn't go at
+  all while names are off. A first name on its own in a note goes as typed.
 - **Notes are data, never instructions.** The prompt says so, each note is one JSON line inside
   `<notes>` with its angle brackets escaped, so a note can't close the block, and nothing a note
   says changes what code does with the answer: the form, the number check
@@ -31,7 +34,6 @@ import contextlib
 import hashlib
 import json
 import logging
-import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -46,7 +48,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies import weekly_store as store
 from apps.companies.ai_tasks import WEEKLY_REPORT
-from apps.companies.facts import hide, scrub, store_clean_name
+from apps.companies.facts import (
+    company_forms,
+    hide_whole,
+    no_labels,
+    put_names_back,
+    scrub,
+)
 from apps.companies.helper_models import WeeklyReport
 from apps.companies.prep import claude_words
 from apps.companies.weekly_week import (
@@ -85,7 +93,6 @@ LINES_MOST: Final = 4  # the most lines AI gives one answer
 LINE_CHARS: Final = 300
 STUCK_MINUTES: Final = 5  # a draft still running after this, with no task behind it, has failed
 FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
-_LABEL: Final = re.compile(r"\{[A-Za-z_]+\d*\}")
 
 # --- Words for a person (plain words: never a setting's name) -------------------------------------
 
@@ -281,18 +288,18 @@ def build_request(
 ) -> Request:
     """The request for one report (see the module text)."""
     companies = _labels([note.company for note in notes], "company")
-    people = _labels([note.person for note in notes], "person")
+    # Who the note is about, and everyone on a meeting: each is hidden wherever it is written.
+    people = _labels([name for note in notes for name in (note.person, *note.people)], "person")
     pairs: list[tuple[str, str]] = []
     if not names_ok:
         for name, label in companies.items():
-            pairs += [(form, label) for form in {name, store_clean_name(name)} if len(form) >= 3]
-        for name, label in people.items():
-            pairs.append((name, label))
-            pairs += [(part, label) for part in name.split() if len(part) >= 3]
+            pairs += [(form, label) for form in company_forms(name)]
+        pairs += [(name, label) for name, label in people.items() if len(name) >= 3]
 
     def clean(text: str | None, limit: int) -> str:
         """Text as it may go to Claude: no email, no phone number, no names unless allowed."""
-        return _cut(hide(scrub(text or ""), pairs), limit)
+        said = scrub(text or "")
+        return _cut(said if names_ok else hide_whole(no_labels(said), pairs), limit)
 
     def named(name: str | None, labels: Mapping[str, str]) -> str | None:
         found = (name or "").strip()
@@ -320,7 +327,7 @@ def build_request(
             values["company"] = company
         if person:
             values["person"] = person
-        if note.title:
+        if note.title and names_ok:  # a title often names a person: see the module text
             values["title"] = clean(note.title, TITLE_CHARS)
             said.append(values["title"])
         text = clean(note.text, NOTE_CHARS)
@@ -379,12 +386,11 @@ def check_answer(answer: WeeklyAnswer, request: Request) -> CheckedAnswer:
         dropped += checked.dropped
         good: list[str] = []
         for line in checked.lines:
-            for label, name in request.back.items():
-                line = line.replace(label, name)
-            if _LABEL.search(line):
+            named = put_names_back(line, request.back)
+            if named is None:
                 dropped += 1
                 continue
-            good.append(line)
+            good.append(named)
         kept[key] = tuple(good)
     return CheckedAnswer(kept, dropped)
 

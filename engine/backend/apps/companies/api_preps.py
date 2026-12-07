@@ -133,14 +133,17 @@ class Asker:
     now: datetime
 
 
-async def first_call_of(session: SessionDep, prep: Prep, asker: Asker) -> PrepFirstCall | None:
-    """Today's first line for this prep's company, when it is one of the asker's three first
-    calls today. One read of the row the morning job saved: no Claude request."""
+async def first_call_of(
+    session: SessionDep, company_key: str, asker: Asker
+) -> PrepFirstCall | None:
+    """Today's first line for this company, when it is one of the asker's three first calls
+    today. One read of the row the morning job saved: no Claude request. It rides on a prep's
+    answer and on the facts' answer, so call prep has it while call scripts are off too."""
     if asker.auth is None:
         return None
     try:
         async with session.begin_nested():
-            pick = await pick_for(session, asker.auth.user.id, prep.company_key, asker.now)
+            pick = await pick_for(session, asker.auth.user.id, company_key, asker.now)
     except Exception as error:  # a fault here never stops call prep
         log.warning("prep_first_call_unread", extra={"error": type(error).__name__})
         return None
@@ -162,7 +165,7 @@ async def _out(session: SessionDep, prep: Prep, asker: Asker, *, reused: bool = 
         made_by=name,
         reused=reused,
         usual_seconds=usual,
-        first_call=await first_call_of(session, prep, asker),
+        first_call=await first_call_of(session, prep.company_key, asker),
     )
 
 
@@ -385,7 +388,9 @@ async def start_prep(
         "my own; with sign-in off, the notes nobody signed in made), for Last talk. A call "
         "logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, "
         "the company's fresh research report comes too, as R1, R2 ... just before the stage "
-        "facts, and `report_id` says which (PLAN-V29)."
+        "facts, and `report_id` says which (PLAN-V29). `first_call` is Today's first line when "
+        "the company is one of my three first calls today (PLAN-V35): it comes here as well as "
+        "on a prep, so it shows while call scripts are switched off."
     ),
 )
 async def get_facts(
@@ -394,6 +399,7 @@ async def get_facts(
     settings: SettingsDep,
     leads: LeadsDep,
     auth: SignedInDep,
+    clock: NowDep,
     contact_id: Annotated[str | None, Query(max_length=32)] = None,
 ) -> PrepFacts:
     if not store.valid_key(key):
@@ -410,4 +416,5 @@ async def get_facts(
         prep_cap_usd=settings.prep_cap_usd,
         copy_at=await copy_finished_at(session),
         my_last_note=await note_store.my_last_note(session, key, auth, settings),
+        first_call=await first_call_of(session, key, Asker(auth, clock)),
     )

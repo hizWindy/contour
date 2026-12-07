@@ -1230,12 +1230,22 @@ class TodayFirstCall(Out):
 class TodayFirstCalls(Out):
     """My first calls today, as they were saved this morning. Free: no Claude request."""
 
+    # Added in PLAN-V35 T5-7: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("tasks_note"))
+
     day: date = Field(description="The day they are for, Melbourne time")
     picks: list[TodayFirstCall] = Field(description="Up to 3, the best call first")
     ai_written: bool = Field(description="True when AI chose them and wrote their words")
     note: str | None = Field(
         description="One plain line when they are picked by our own rules, saying why (AI is "
         "switched off, it reached its limit, or it couldn't answer). null: AI chose them"
+    )
+    tasks_note: str | None = Field(
+        None,
+        description="One plain line when HubSpot was too slow for my late tasks this morning, "
+        "so they aren't in the list (PLAN-V35 T5-7). null: they were read. An admin's 'Run "
+        "now' of the job reads them again",
+        json_schema_extra=no_default_in_types,
     )
     made_at: datetime = Field(description="When they were picked")
 

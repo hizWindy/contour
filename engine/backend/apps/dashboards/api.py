@@ -116,8 +116,9 @@ async def star_dashboard(body: StarIn, session: SessionDep, access: AppAccessDep
         "The fixed list of questions I may ask, by my Reporting ticks: each report's own "
         "question and one for each number on its cards, in the reports' order, for 'I can "
         "answer questions like…'. `enabled` is false while Ask your numbers is switched off "
-        "(as it starts): then `questions` is empty and `note` says why. Free: no count and no "
-        "AI request. 403 `feature_not_allowed` without any Reporting tick."
+        "(as it starts): then `questions` is empty and `note` says why. `can_type` is false "
+        "for a Viewer, who picks from the list and can't type a question. Free: no count and "
+        "no AI request. 403 `feature_not_allowed` without any Reporting tick."
     ),
 )
 async def list_number_questions(settings: SettingsDep, access: AppAccessDep) -> ask.NumbersListOut:
@@ -134,16 +135,20 @@ async def list_number_questions(settings: SettingsDep, access: AppAccessDep) -> 
         "`status` says what happened: `answered` (the number, counted by code through the "
         "same 5-minute memory as its report's page, so the two agree), `not_on_list` (no "
         "question on my list fits: `can_answer` lists what does), `off` (switched off), "
-        "`limit` (AI can't read a new question now: one picked by its key still works) or "
+        "`limit` (AI can't read a new question now, and `text` says when to try again: in a "
+        "minute for my 10 a minute, tomorrow for my 50 a day or AI's limit for the day; one "
+        "picked by its key still works) or "
         "`failed` (it couldn't be read or counted just now). A question picked by its key, or "
         "typed in the list's own words, costs nothing. Other words cost one small AI request, "
         "in which AI only picks a question from my list: it never writes a number, and code "
         "checks its pick against my list again, so I can't get a number of a report I have no "
         "tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise "
         "the whole team's number comes back, and `lines` says why. `when` week_ago is the "
-        "card's own trend. Emails and phone numbers are cut from the words before AI sees "
-        "them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` "
-        "nor `question`."
+        "card's own trend; a report's own question has none, so its answer is today's and "
+        "`text` says so. A Viewer picks from the list only: their typed words are matched by "
+        "code or come back `not_on_list`, and never reach AI. Emails and phone numbers are "
+        "cut from the words before AI sees them. 403 `feature_not_allowed` without any "
+        "Reporting tick. 422 with neither `text` nor `question`."
     ),
 )
 async def ask_number_question(

@@ -560,29 +560,44 @@ async def saved_months(session: AsyncSession, *, until: date, limit: int) -> lis
 
 
 async def start_month(
-    session: AsyncSession, specs: Sequence[AppSpec], now: datetime
+    session: AsyncSession,
+    specs: Sequence[AppSpec],
+    now: datetime,
+    *,
+    retake: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID, NoteRequest[LeadsWorkedAnswer] | None] | None:
     """Counts this month's leads and saves its row with code's lines in it, ready for Claude to
-    look at. None when the month has a row already (another start made it). Asks Claude nothing."""
+    look at. None when the month has a row already (another start made it). `retake`: the
+    month's row that has no AI text, taken for a new go with the counts as they are now (None
+    when another start took it first, or it has AI text by now). Asks Claude nothing."""
     period = month_of(now)
     counts = await month_counts(session, specs, cohort_of(period))
     earlier = await saved_months(session, until=period - timedelta(days=1), limit=MONTHS_SHOWN - 1)
     kept = [counts, *(found for row in earlier if (found := counts_of(row)) is not None)]
     window = window_of(kept)
     ask = ask_of(window, now)
-    made = await store.add(
-        session,
-        module=MODULE,
-        kind=KIND,
-        period_start=period,
-        code_lines=code_lines(window),
-        facts={"said": list(ask.said) if ask is not None else []},
-        extra={
-            "month": counts.model_dump(mode="json"),
-            "look_for": saved_picks(code_look_for(window)),
-            "look_for_by": "code",
-        },
-    )
+    code = code_lines(window)
+    facts: dict[str, Any] = {"said": list(ask.said) if ask is not None else []}
+    extra = {
+        "month": counts.model_dump(mode="json"),
+        "look_for": saved_picks(code_look_for(window)),
+        "look_for_by": "code",
+    }
+    made: uuid.UUID | None
+    if retake is None:
+        made = await store.add(
+            session,
+            module=MODULE,
+            kind=KIND,
+            period_start=period,
+            code_lines=code,
+            facts=facts,
+            extra=extra,
+        )
+    else:
+        facts["retaken"] = True
+        took = await store.retake(session, retake, code_lines=code, facts=facts, extra=extra)
+        made = retake if took else None
     await session.commit()
     return (made, request_of(ask)) if made is not None else None
 

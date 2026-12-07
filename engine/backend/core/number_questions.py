@@ -31,9 +31,10 @@ from core.config import Settings
 if TYPE_CHECKING:
     from core.apps import AppSpec
 
-# answered: `text` holds the number. not_on_list: no question on the list fits. no_access: the
-# asker has no Reporting tick. off: the helper is switched off. limit: AI can't read a new
-# question now (its limit for today), but one picked from the list still works. failed: the
+# answered: `text` holds the number. not_on_list: no question on the list fits (or a Viewer typed
+# one: they pick from the list). no_access: the asker has no Reporting tick. off: the helper is
+# switched off. limit: AI can't read a new question now (the asker's own limit for the minute or
+# the day, or AI's limit for the day), but one picked from the list still works. failed: the
 # question or its number couldn't be read just now.
 NumbersStatus = Literal["answered", "not_on_list", "no_access", "off", "limit", "failed"]
 NumbersScope = Literal["team", "me"]
@@ -55,11 +56,13 @@ class NumbersAnswer(OutModel):
     the same count as the report's own page."""
 
     status: NumbersStatus = Field(
-        description="answered: `text` holds the number. not_on_list: nothing on the list fits, "
-        "and `can_answer` lists what it can answer. no_access: this person has no Reporting "
-        "tick. off: Ask your numbers is switched off. limit: AI can't read a new question until "
-        "tomorrow, but one picked from `can_answer` still works. failed: it couldn't be read or "
-        "counted just now"
+        description="answered: `text` holds the number. not_on_list: nothing on the list fits "
+        "(or a Viewer typed a question: they pick from the list), and `can_answer` lists what "
+        "it can answer. no_access: this person has no Reporting "
+        "tick. off: Ask your numbers is switched off. limit: AI can't read a new question right "
+        "now, but one picked from `can_answer` still works; `text` says when to type one "
+        "again: in a minute (this person's 10 a minute), or tomorrow (this person's 50 a day, "
+        "or AI's own limit for the day). failed: it couldn't be read or counted just now"
     )
     text: str = Field(
         description="The answer in one or two plain sentences, ready to show or say. Never empty",
@@ -87,7 +90,9 @@ class NumbersAnswer(OutModel):
         description="Whose number it is: team (the whole team) or me (just the asker)"
     )
     when: NumbersWhen | None = Field(
-        description="now: as it stands. week_ago: as it stood a week ago, from the report's trend"
+        description="now: as it stands. week_ago: as it stood a week ago, from the report's "
+        "trend. A report's own question is never kept from a week ago: asked for then, it "
+        "comes back as now, and `text` says so"
     )
     lines: list[str] = Field(
         description="More to show under the answer, each a short sentence from the report's own "

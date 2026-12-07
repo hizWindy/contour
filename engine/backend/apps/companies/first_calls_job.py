@@ -12,6 +12,11 @@ the other:
 3. Claude picks 3 and writes why now and the first line, when the helper is on and inside its
    caps (`first_calls.FirstCallsRunner`). Otherwise code's 3 stay, with one plain line saying why.
 
+**When HubSpot was too slow** for someone's late tasks, their list is saved without them and
+says so. A start on time leaves it for the day. "Run now" reads the tasks again for those lists
+only: if they can be read and change the candidates, the list is made again (and Claude asked
+again, inside the same caps); if they change nothing, the list stays and stops saying so.
+
 One person's fault never stops the next. Log lines hold counts and reasons only: never a name.
 """
 
@@ -30,8 +35,10 @@ from apps.companies.first_calls import (
     STUCK_MINUTES,
     day_of,
     first_calls_runner,
+    retake_day,
     sessions_of,
     start_day,
+    tasks_unread,
 )
 from apps.companies.first_calls_candidates import gather, late_tasks
 from apps.companies.weekly_report import reporters
@@ -101,8 +108,12 @@ class Picked:
         }
 
 
-async def pick_all(app: FastAPI, settings: Settings, now: datetime | None = None) -> Picked:
-    """One start of the job, to the end: each person's first calls, one after the other."""
+async def pick_all(
+    app: FastAPI, settings: Settings, now: datetime | None = None, *, by_hand: bool = False
+) -> Picked:
+    """One start of the job, to the end: each person's first calls, one after the other.
+    `by_hand` ("Run now"): a list made without the late tasks is made again (see the module
+    text)."""
     now = now or datetime.now(UTC)
     day = day_of(now)
     sessions = sessions_of(app)
@@ -119,16 +130,33 @@ async def pick_all(app: FastAPI, settings: Settings, now: datetime | None = None
     for user in people:
         try:
             async with sessions() as session:
-                if await store.of_day(session, user.id, day) is not None:
-                    done.skipped += 1
-                    continue
+                saved = await store.of_day(session, user.id, day)
+            again = (
+                saved is not None and by_hand and saved.status != "drafting" and tasks_unread(saved)
+            )
+            if saved is not None and not again:
+                done.skipped += 1
+                continue
             # HubSpot is asked with no database connection held.
-            tasks = await late_tasks(app, user.hubspot_owner_id or "", now)
+            read = await late_tasks(app, user.hubspot_owner_id or "", now)
+            if saved is not None and read.unread:
+                done.skipped += 1  # still too slow: the list stays, and still says so
+                continue
             async with sessions() as session:
                 found = await gather(
-                    session, user, tasks=tasks, specs=specs, settings=settings, now=now
+                    session, user, tasks=read.tasks, specs=specs, settings=settings, now=now
                 )
-                made = await start_day(session, user.id, day, found.candidates, counts=found.counts)
+                if saved is None:
+                    made = await start_day(
+                        session,
+                        user.id,
+                        day,
+                        found.candidates,
+                        counts=found.counts,
+                        tasks_unread=read.unread,
+                    )
+                else:
+                    made = await retake_day(session, saved, found.candidates, counts=found.counts)
         except Exception:
             log.exception("first_calls_person_failed")
             done.failed += 1
@@ -154,7 +182,8 @@ async def start_job(context: JobContext) -> JobResult:
         raise JobSkipped(NOBODY)
     configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
     context.app.state.first_calls_job = asyncio.create_task(
-        pick_all(context.app, settings, context.now), name="first-calls"
+        pick_all(context.app, settings, context.now, by_hand=context.by_hand),
+        name="first-calls",
     )
     return JobResult(ref=f"first-calls:{day_of(context.now).isoformat()}")
 

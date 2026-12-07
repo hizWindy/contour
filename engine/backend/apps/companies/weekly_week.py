@@ -10,7 +10,8 @@ numbers, and the rep's own notes that AI may read. Nothing here asks Claude or H
 - **The notes** (`week_notes`): the rep's own call notes (Contour's, and the ones written in
   HubSpot that Contour didn't send) and the rep's meetings that weren't cancelled, oldest first.
   They are read as they are kept: the weekly report blanks emails and phone numbers and hides
-  names before Claude sees a word (`weekly_report.py`).
+  names before Claude sees a word (`weekly_report.py`). A meeting comes with the names of its
+  HubSpot contacts, so they can be hidden too.
 """
 
 import uuid
@@ -166,6 +167,7 @@ class WeekNote:
     person: str | None  # who the rep spoke to, when the note says
     title: str | None  # a meeting's title
     text: str  # the note. Empty: a meeting with a title only
+    people: tuple[str, ...] = ()  # a meeting's HubSpot contacts, by name: hidden with the rest
 
 
 async def week_notes(
@@ -235,6 +237,7 @@ async def week_notes(
                 HubSpotMeeting.notes,
                 HubSpotMeeting.outcome,
                 HubSpotCompany.name,
+                HubSpotMeeting.contact_ids,
             )
             .outerjoin(
                 HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotMeeting.hubspot_company_id
@@ -250,9 +253,28 @@ async def week_notes(
             .order_by(HubSpotMeeting.starts_at.desc(), HubSpotMeeting.hubspot_id)
             .limit(MOST_MEETINGS)
         )
+        held = [row for row in meetings.all() if not is_cancelled(row[3])]
+        # Who was on each meeting, by name: a title or a note often names them, so the weekly
+        # report hides them with the rest while names may not go to Claude.
+        on_them = {contact for row in held for contact in row[5] or ()}
+        names: dict[str, str] = {}
+        if on_them:
+            found = await session.execute(
+                select(HubSpotContact.hubspot_id, HubSpotContact.name).where(
+                    HubSpotContact.hubspot_id.in_(sorted(on_them))
+                )
+            )
+            names = {contact: name for contact, name in found.all() if (name or "").strip()}
         notes = calls + [
-            WeekNote("meeting", at, company, None, title, notes_text or "")
-            for at, title, notes_text, outcome, company in meetings.all()
-            if not is_cancelled(outcome)
+            WeekNote(
+                "meeting",
+                at,
+                company,
+                None,
+                title,
+                notes_text or "",
+                tuple(names[contact] for contact in contacts or () if contact in names),
+            )
+            for at, title, notes_text, _, company, contacts in held
         ]
     return sorted(notes, key=lambda note: note.at)
