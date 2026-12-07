@@ -322,10 +322,22 @@ export function appOf(feature: Feature): FeatureApp {
   return FEATURE_APPS.find((app) => feature.startsWith(`${app}.`)) ?? 'companies'
 }
 
-export function canSeeModule(signIn: SignIn | undefined, app: string | undefined): boolean {
+/**
+ * True when this person sees the project `app` (the backend's name, like "finance"): they have one
+ * of its ticks, or the project has a page that needs no tick (`hasOpenPage`: a page marked
+ * `NavItem.open`, like Finance's "My claims", PLAN-V35 choice 4). Signed out, or while nobody knows
+ * who this is, no project shows. Which of its pages show is `canSeePage`'s rule
+ * (`shell/visible-pages.ts`).
+ */
+export function canSeeModule(
+  signIn: SignIn | undefined,
+  app: string | undefined,
+  hasOpenPage = false,
+): boolean {
   if (!signIn || signIn.state === 'signed_out') return false
   if (signIn.state === 'off' || app === undefined) return true
   if (isAdmin(signIn)) return true
+  if (hasOpenPage) return true
   return ALL_FEATURES.some(
     (feature) => feature.startsWith(`${app}.`) && hasFeature(signIn.user, feature),
   )

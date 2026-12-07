@@ -10,6 +10,11 @@
  * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research and Deals
  * have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home has an
  * order of its own (`HOME_ORDER`).
+ *
+ * PLAN-V35 adds three projects. Each lane puts its own in its place in the three lists below, and
+ * in the tests that pin the order (`shell/command-order.test.ts`, each `apps/<name>/module.test`,
+ * `shell/menu-list.test.tsx`, `shell/home.test.tsx` and `shell/phone-home.test.tsx`). They are
+ * Stone, like Reporting, so they set no `tone` (`shell/tone.ts`).
  */
 import { CalendarDays, Megaphone } from 'lucide-react'
 import { ASSISTANT } from '@/apps/assistant/module'
@@ -20,6 +25,19 @@ import { LEAD_FINDER } from '@/apps/lead-finder/module'
 import { RESEARCH } from '@/apps/research/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
 
+/*
+  The menu's order once PLAN-V35 is built (choice 5, TBC at Al-khair's look, A1):
+
+    Home, Reporting, Companies, Research, Deals, the Assistant, Calendar, the Lead Finder, Ops,
+    Finance, then Admin.
+
+  So Calendar goes right after ASSISTANT (Part 6, which also takes it out of PLANNED), Ops right
+  after LEAD_FINDER (Part 4), and Finance last, after Ops (Part 2). Ctrl+K and the People tab's
+  groups follow this list as it is. The side menu draws the projects with one page first, as plain
+  links, then the ones with more pages (`menu-list.ts`), and the list's order holds inside each of
+  the two. So a Calendar or an Ops with one page sits with the plain links, above the Assistant's
+  group: choice 5's order shows in the side menu only for a project with more than one page.
+*/
 export const MODULES: readonly AppModule[] = [
   REPORTING,
   COMPANIES,
@@ -35,6 +53,11 @@ export const MODULES: readonly AppModule[] = [
  * order (Start a run, then Find a company), and so do the cards: the Lead Finder's (two columns
  * wide), Companies', the slim Reporting card, then the rest as before. Runs and cost and the cards
  * that come late follow them (`home.tsx`).
+ *
+ * Home's order once PLAN-V35 is built (choice 5, TBC at Al-khair's look, A1): the Lead Finder,
+ * Companies, Reporting, Research, Deals, the Assistant, Calendar, Ops, Finance. So Calendar goes
+ * right after ASSISTANT (Part 6), then Ops (Part 4), then Finance last (Part 2). The quick actions
+ * follow the same order: New claim and Book a meeting come after the ones here.
  */
 export const HOME_ORDER: readonly AppModule[] = [
   LEAD_FINDER,
@@ -50,6 +73,11 @@ export const HOME_ORDER: readonly AppModule[] = [
  * Companies' Find a company, then the Lead Finder's Start a run. An action that stands in for
  * another (`PhoneAction.inPlaceOf`) takes its place when that one is hidden: the Assistant's Log a
  * call, where Start a run is (A3). A project not listed here brings no quick action to the phone.
+ *
+ * PLAN-V35 gives the phone "New claim" (Part 2's T2-4). A project that brings a phone quick action
+ * joins this list after the three here, in Home's order (choice 5: Calendar, Ops, then Finance), so
+ * Speak stays first. The phone Home has room for three squares in a row (PLAN-V33 choice 34): how
+ * a fourth sits is TBC at Al-khair's look.
  */
 export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FINDER]
 

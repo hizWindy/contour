@@ -45,12 +45,21 @@ export interface NavItem {
    */
   notActiveOn?: readonly string[]
   /**
-   * Any of these feature ticks unlocks the page in menus and Home. Omit for pages open to anyone
-   * who sees the project (or use `platformAdminOnly`).
+   * Any of these feature ticks unlocks the page in menus and Home. A project's page says who may
+   * open it in one of three ways: its ticks here, `platformAdminOnly`, or `open`
+   * (`shell/open-pages.test.tsx` checks every project's pages).
    */
   features?: readonly Feature[]
   /** True when only the Platform admin can open the page (Admin settings and Test set). */
   platformAdminOnly?: boolean
+  /**
+   * True when anyone signed in may open the page, with no tick, like Finance's "My claims"
+   * (PLAN-V35 choice 4). Its project then shows to everyone signed in: in the menu, on Home and in
+   * Ctrl+K, with this page and whichever of its other pages the person has a tick for. The page
+   * itself wears no `FeatureGuard`, so its address opens too; a ticked page of the same project
+   * keeps its guard and is still refused without its tick. The server decides either way.
+   */
+  open?: boolean
   /**
    * A count at the end of the page's row in the menu, like Call logs' calls to confirm (PLAN-V17
    * T3-7). It asks for its own data, gives the link its words for a screen reader ("Call logs, 7
@@ -77,8 +86,11 @@ export interface AppModule {
   /** A short name for code and tests, like "lead-finder". */
   id: string
   /**
-   * The backend's name for the project, like "lead_finder". A person whose account doesn't list it
-   * (and who isn't an Admin) doesn't see the project in the menu, on Home or in Ctrl+K (PLAN-V9 E1).
+   * The backend's name for the project, like "lead_finder". A person with none of its ticks (and
+   * who isn't an Admin) doesn't see the project in the menu, on Home or in Ctrl+K (PLAN-V9 E1),
+   * unless one of its pages is open to anyone signed in (`NavItem.open`, PLAN-V35 choice 4). Such a
+   * project's other parts (its Home cards, quick actions, Ctrl+K entries and frame parts) are then
+   * drawn for everyone signed in, so each checks its own tick.
    */
   app?: string
   /** The name in the sidebar and on Home. */

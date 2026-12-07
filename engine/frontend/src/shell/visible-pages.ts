@@ -6,7 +6,9 @@
  *
  * A Platform admin or Admin, or anyone where sign-in is off, sees every page; only the Platform
  * admin sees Platform-admin-only pages (`Test set`, `Admin`). Anyone else sees a page only when
- * their ticks allow it. While nobody knows who this is, it offers none (PLAN-V15 T2-5).
+ * their ticks allow it, or when the page is open to anyone signed in (`NavItem.open`, PLAN-V35
+ * choice 4: Finance's "My claims" is the first). While nobody knows who this is, it offers none
+ * (PLAN-V15 T2-5).
  */
 import { useMe } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
@@ -23,10 +25,21 @@ export function canSeePage(signIn: SignIn | undefined, item: NavItem): boolean {
   if (item.platformAdminOnly) {
     return isPlatformAdmin(signIn)
   }
+  if (item.open) {
+    return true // anyone signed in, with no tick
+  }
   if (item.features && item.features.length > 0) {
     return canUse(signIn, ...item.features)
   }
   return true
+}
+
+/**
+ * True when one of `pages` is open to anyone signed in (`NavItem.open`), so its project shows to
+ * everyone signed in (`visibleModules`). A Platform admin's page is never open.
+ */
+export function hasOpenPage(pages: readonly NavItem[]): boolean {
+  return pages.some((item) => item.open === true && item.platformAdminOnly !== true)
 }
 
 export function visiblePages(
