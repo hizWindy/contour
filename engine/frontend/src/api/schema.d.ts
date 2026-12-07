@@ -598,7 +598,7 @@ export interface paths {
         };
         /**
          * Today
-         * @description The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. PLAN-V33 T4-1: each meeting says who is coming (`attendees`, names only) and where its pre-read is (`pre_read`); deals and deal steps carry `amount_aud`; tasks, meetings, pre-reads, deals, deal steps and moves carry their `context` (the last contact, the newest call's note on one line with emails and phone numbers blanked, and the deal), one read for all of them; `since_yesterday` counts what changed since the last working day began, each count with its link; `my_week` gives my calls since Monday and my first meetings this month as Reporting counts them, with targets only for the BD team, and my tasks done today (one more free HubSpot request, made with each read of my tasks and kept with them, so HubSpot is still asked at most once a minute a person). A new part that can't be read is left out, and the rest still shows. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. PLAN-V33 T4-1: each meeting says who is coming (`attendees`, names only) and where its pre-read is (`pre_read`); deals and deal steps carry `amount_aud`; tasks, meetings, pre-reads, deals, deal steps and moves carry their `context` (the last contact, the newest call's note on one line with emails and phone numbers blanked, and the deal), one read for all of them; `since_yesterday` counts what changed since the last working day began, each count with its link; `my_week` gives my calls since Monday and my first meetings this month as Reporting counts them, with targets only for the BD team, and my tasks done today (one more free HubSpot request, made with each read of my tasks and kept with them, so HubSpot is still asked at most once a minute a person). A new part that can't be read is left out, and the rest still shows. PLAN-V35 T1-4: `items` holds what the other projects add, like Finance's claims to approve, each for Next up or for Waiting on you (`place`), in a fixed order, at most 5 in each; a project that can't be read is left out. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["read_today"];
         put?: never;
@@ -18254,6 +18254,11 @@ export interface components {
              */
             deals_more: number;
             /**
+             * Items
+             * @description PLAN-V35 T1-4: what the other projects add to Today, like Finance's claims to approve (core/today_items.py), by fixed rules, with no AI and no HubSpot request. Each says where it goes (`place`): Next up's items first, then Waiting on you's, each the soonest due first, one with no due time after those, then the heaviest. At most 5 in each place, and 5 from one project: the heaviest stay. A project that can't be read is left out. It has no part of its own in `parts`: show them when there are some. Empty: no project added anything
+             */
+            items?: components["schemas"]["TodayItemOut"][];
+            /**
              * Meetings
              * @description My meetings today and tomorrow, soonest first
              */
@@ -18485,6 +18490,76 @@ export interface components {
              * @description The check in words, like 'Not contacted for 3 months: the CFO'
              */
             words: string;
+        };
+        /**
+         * TodayItemOut
+         * @description An item a project added to Today (PLAN-V35 T1-4), as the website draws it: in Next up or in
+         *     Waiting on you, by fixed rules, with no AI.
+         */
+        TodayItemOut: {
+            /**
+             * App
+             * @description The project it came from, by name, for its tab's name and colour
+             * @example finance
+             */
+            app: string;
+            /**
+             * Button
+             * @description Its main button's words. null: Open
+             * @example Approve
+             */
+            button: string | null;
+            /**
+             * Count
+             * @description How many things it stands for, like 4 claims, for a number on its row and in Home's count. null: one thing
+             */
+            count: number | null;
+            /**
+             * Due At
+             * @description When it is due, in UTC. An item due within 2 hours, or late, is as urgent as a meeting that starts soon. null: no due time
+             */
+            due_at: string | null;
+            /**
+             * Id
+             * @description Its id on Today, the same at every read: the project's name, a colon, then the project's own key for it. Not now, Undo and the keyboard's place go by it
+             * @example finance:claims_to_approve
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it is, in the project's own words, for its icon. A kind the website doesn't know yet is drawn the plain way
+             * @example claims_to_approve
+             */
+            kind: string;
+            /**
+             * Line
+             * @description One line under the title. null: none
+             * @example The oldest has waited 8 days
+             */
+            line: string | null;
+            /**
+             * Link
+             * @description The page of this app that deals with it: a path, never another site
+             * @example /finance/approve
+             */
+            link: string;
+            /**
+             * Place
+             * @description `next_up`: something to do now, for Next up's list (and Home's Needs you today, its first 3). `waiting`: something that waits on me, for Waiting on you
+             * @enum {string}
+             */
+            place: "next_up" | "waiting";
+            /**
+             * Title
+             * @description What to do, in plain words
+             * @example Claims to approve
+             */
+            title: string;
+            /**
+             * Weight
+             * @description How much it matters, 0 to 100 (50 when the project doesn't say): between two items due at the same time, the heavier comes first
+             */
+            weight: number;
         };
         /**
          * TodayLastCall

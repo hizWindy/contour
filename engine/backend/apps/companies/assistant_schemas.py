@@ -32,6 +32,7 @@ from apps.companies.schemas import (
 )
 from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.coresignal.moves import MoveKind
+from core.today_items import TodayItemOut
 
 # unclear (PLAN-V23 choice 4): the words are too unclear to make a command. The bar stops before
 # the card, with the words in `read_back`. research (PLAN-V27 T4-1): "Research Northwind".
@@ -1053,11 +1054,11 @@ class TodayWeek(Out):
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3 and PLAN-V33 T4-1: the API always
-    # sends them, and the website's types leave them optional.
+    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1 and PLAN-V35 T1-4: the
+    # API always sends them, and the website's types leave them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week"
+            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week", "items"
         )
     )
 
@@ -1115,6 +1116,17 @@ class Today(Out):
         None,
         description="PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account "
         "has no HubSpot user (it counts by HubSpot user), or it couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
+    items: list[TodayItemOut] = Field(
+        default_factory=list,
+        description="PLAN-V35 T1-4: what the other projects add to Today, like Finance's claims "
+        "to approve (core/today_items.py), by fixed rules, with no AI and no HubSpot request. "
+        "Each says where it goes (`place`): Next up's items first, then Waiting on you's, each "
+        "the soonest due first, one with no due time after those, then the heaviest. At most 5 "
+        "in each place, and 5 from one project: the heaviest stay. A project that can't be read "
+        "is left out. It has no part of its own in `parts`: show them when there are some. "
+        "Empty: no project added anything",
         json_schema_extra=no_default_in_types,
     )
     quiet_days: int = Field(description="The days without contact that make a deal quiet")

@@ -49,6 +49,12 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
   search (`done_count`, since 00:00 Melbourne time), made after each good read of my tasks and
   kept with them (`DoneToday`), so HubSpot is asked no more often than for the tasks. It is null
   while the tasks can't be read, or when the count fails.
+- **Other projects' items** (PLAN-V35 T1-4, `items`): what Finance, Ops, Calendar and the AI
+  helpers add through core's hook (`core/today_items.py`, `AppSpec.today_items`), each for Next up
+  or for Waiting on you, in the hook's fixed order, at most 5 in each. They are read from our own
+  tables with the rest, before HubSpot is asked: no Claude and no HubSpot request. A project whose
+  read fails is left out, and Today still opens. Like Jump on this now, they have no part in
+  `parts`. This file never changes for a new kind of item.
 - No database connection is held while HubSpot answers. Log lines hold counts and states only.
 """
 
@@ -110,7 +116,9 @@ from apps.companies.today_tiles import (
     pre_read_state,
     since_yesterday,
 )
+from core import today_items
 from core.api.access import can_feature
+from core.apps import AppSpec
 from core.auth import users
 from core.auth.features import is_viewer
 from core.auth.models import User
@@ -807,9 +815,11 @@ async def build_today(
     now: datetime,
     fresh: bool,
     leads: Sequence[CompanyLeads] = (),
+    specs: Sequence[AppSpec] = (),
 ) -> Today:
     """Today, from our copy and HubSpot's tasks. The database is read first, and its connection
-    let go, before HubSpot is asked. `leads`: the projects whose companies this person may see."""
+    let go, before HubSpot is asked. `leads`: the projects whose companies this person may see.
+    `specs`: every loaded project, for the items each adds (PLAN-V35 T1-4)."""
     parts = parts_of(auth, settings)
     none = no_hubspot_user(auth)  # no HubSpot user: HubSpot isn't asked at all
     me = None if none else await my_owner(session, auth, source)
@@ -850,6 +860,16 @@ async def build_today(
     week = await on_its_own(
         session, "my_week", lambda: my_week(session, viewer, settings, now), None
     )
+    # What the other projects add (PLAN-V35 T1-4): our own tables only, each project on its own.
+    items = await today_items.gather(
+        session,
+        specs,
+        today_items.TodayAsk(
+            user=auth.user if auth is not None else None,
+            now=now,
+            may=lambda tick: can_feature(auth, tick),
+        ),
+    )
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
@@ -879,6 +899,7 @@ async def build_today(
             "deals": len(deals),
             "deal_steps": len(deal_steps),
             "moves": len(moves),
+            "items": len(items),
             "since_yesterday": since is not None,
             "my_week": week is not None,
         },
@@ -898,6 +919,7 @@ async def build_today(
         moves=listed.moves,
         since_yesterday=since,
         my_week=week,
+        items=items,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )

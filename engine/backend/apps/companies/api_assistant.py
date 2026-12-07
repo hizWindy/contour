@@ -292,6 +292,9 @@ async def read_assistant_command(
         "and my tasks done today (one more free HubSpot request, made with each read of my tasks "
         "and kept with them, so HubSpot is still asked at most once a minute a person). "
         "A new part that can't be read is left out, and the rest still shows. "
+        "PLAN-V35 T1-4: `items` holds what the other projects add, like Finance's claims to "
+        "approve, each for Next up or for Waiting on you (`place`), in a fixed order, at most 5 "
+        "in each; a project that can't be read is left out. "
         "No Claude request: it is free. "
         "Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may "
         "read it."
@@ -323,6 +326,7 @@ async def read_today(
         now=now,
         fresh=fresh,
         leads=leads,
+        specs=getattr(request.app.state, "apps", ()),
     )
 
 

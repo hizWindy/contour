@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
     from core.searches.report import SearchReport
+    from core.today_items import TodayReader
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,11 @@ class AppSpec:
     # `open_page()` for a route anyone signed in may call, or `need(...)` for one behind a tick.
     # The backend won't start while a route names neither. `GET /auth/me` lists it in `open_apps`.
     open_to_all: bool = False
+    # PLAN-V35 T1-4, choice 7: its items for Today and Home's "Needs you today"
+    # (core/today_items.py), like Finance's "Claims to approve": an async function of a session
+    # and who asks (the person, their ticks and now), giving at most 5 items. It reads its own
+    # tables only: no Claude, no HubSpot, no website. One that fails is left out, and Today opens.
+    today_items: "TodayReader | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:
