@@ -1,8 +1,8 @@
 /**
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, AI tasks
  * (PLAN-V31 T1-5), Runs, Why now, Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6:
- * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5) and Reporting targets
- * (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1). A setting the backend adds later and
+ * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5), Reporting targets
+ * (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1) and Calendar (PLAN-V35 T6-2). A setting the backend adds later and
  * nobody placed yet goes under Runs, so it is never hidden, but for an AI task's own settings
  * (below).
  *
@@ -19,6 +19,12 @@
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
  * then that number has no target line and no status. Its two switches (PLAN-V31 choice 30) show or
  * hide Sales' value at risk and BD's days to first meeting, each TBC with Levi too.
+ *
+ * Calendar (PLAN-V35 T6-2, choices 41 and 42) holds what the free times and the booking card
+ * start from: when the working day starts and ends (24-hour times like 08:30, in each person's own
+ * time zone), the travel time kept around a meeting somewhere else, how long a new meeting is, and
+ * whether "Also log in HubSpot" starts ticked. The last group, after Reporting targets (TBC at
+ * Al-khair's look: its place).
  *
  * AI tasks (PLAN-V31 T1-5, choice 11) holds each AI task's own model, effort, Think first and
  * output limit. Only `ai-tasks.tsx` draws them, as one row a task, so none of them is ever a plain
@@ -42,6 +48,7 @@ export type GroupId =
   | 'notes'
   | 'deals'
   | 'dashboards'
+  | 'calendar'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -55,6 +62,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'notes', label: 'Call notes' },
   { value: 'deals', label: 'Deals' },
   { value: 'dashboards', label: 'Reporting targets' },
+  { value: 'calendar', label: 'Calendar' },
 ]
 
 /**
@@ -189,6 +197,13 @@ const GROUP_OF: Record<string, GroupId> = {
   // PLAN-V31 choice 30: the two new numbers, each on to start and TBC with Levi (L2).
   sales_show_value_at_risk: 'dashboards',
   bd_show_days_to_first_meeting: 'dashboards',
+  // PLAN-V35 T6-2 (choices 41 and 42): what the free times and the booking card start from. The
+  // two times of day are text settings, 24-hour times like 08:30.
+  calendar_day_start: 'calendar',
+  calendar_day_end: 'calendar',
+  calendar_travel_minutes: 'calendar',
+  calendar_meeting_minutes: 'calendar',
+  calendar_log_to_hubspot: 'calendar',
 }
 
 /**

@@ -125,7 +125,7 @@ afterEach(() => {
 })
 
 describe('the Menu at the bottom of a phone page (390px)', () => {
-  it.each(['/', '/runs', '/companies', PLANNED[0]?.to ?? '/calendar'])(
+  it.each(['/', '/runs', '/companies', PLANNED[0]?.to ?? '/company-hub'])(
     'shows on %s, in place of the top bar’s menu button, and the page leaves room for it',
     async (path) => {
       asPhone()

@@ -712,8 +712,10 @@ describe('the projects still to be developed on Home', () => {
     renderHome()
 
     const section = within(screen.getByRole('region', { name: 'To be developed' }))
+    // PLAN-V35 T6-9: Calendar is built, so only the Company hub is left, and nothing is queued.
+    expect(PLANNED.map((project) => project.name)).toEqual(['Company hub'])
+    expect(section.queryByRole('heading', { level: 3, name: 'Calendar' })).toBeNull()
     const queued = PLANNED.filter((project) => project.when)
-    expect(queued.length).toBeGreaterThan(0)
     for (const project of queued) {
       const heading = section.getByRole('heading', { level: 3, name: project.name })
       expect(within(heading).getByRole('link')).toHaveAttribute('href', project.to)

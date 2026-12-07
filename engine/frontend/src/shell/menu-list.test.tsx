@@ -137,12 +137,14 @@ describe('menuList', () => {
     const { rows, groups, planned, admin } = menuList(
       signedInAs('platform_admin', ['companies.companies', 'companies.call_logs']),
     )
+    // Calendar has one page (PLAN-V35 T6-9), so it is the last of the plain links.
     expect(rows.map(({ item }) => item.to)).toEqual([
       '/',
       '/reporting',
       '/companies',
       '/research',
       '/deals',
+      '/calendar',
     ])
     expect(rows[0]).toEqual({ item: HOME, app: null })
     expect(rows[1]?.app?.id).toBe('dashboards')

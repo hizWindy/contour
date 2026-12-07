@@ -2,7 +2,8 @@
  * Edit person's two places for lines later steps of PLAN-V35 bring (T1-2): `WeeklyReportLine`
  * (T5-2, "Gets a weekly report") and `OutlookCalendarLine` (T6-2, "Outlook calendar: connected"
  * with Disconnect). Here each is swapped for a marker, to show where it sits and that it gets the
- * person being edited. That they draw nothing for now is in `people-v35.test.tsx`. Made-up names
+ * person being edited. That the weekly report line draws nothing for now is in
+ * `people-v35.test.tsx`; the Outlook line itself is in `people-outlook.test.tsx`. Made-up names
  * only.
  */
 import { screen, within } from '@testing-library/react'

@@ -66,6 +66,25 @@ describe('the first visit', () => {
     expect(files).not.toContain('apps/assistant/today/index.tsx')
   })
 
+  it('has Calendar’s module and its Home card’s frame, and none of what Calendar loads late', () => {
+    // PLAN-V35 T6-9: the hooks, the week view, the time zone code, the Home card's lines and the
+    // profile menu's rows come with what uses them (`apps/calendar/parts.ts`).
+    const files = [...graph.keys()].map(slashes)
+    for (const first of ['module.tsx', 'parts.ts', 'home-card.tsx', 'home-shape.ts', 'words.ts']) {
+      expect(files).toContain(`apps/calendar/${first}`)
+    }
+    const calendar = files.filter(
+      (file) => file.startsWith('apps/calendar/') || file === 'api/hooks/calendar.ts',
+    )
+    expect(calendar.sort()).toEqual([
+      'apps/calendar/home-card.tsx',
+      'apps/calendar/home-shape.ts',
+      'apps/calendar/module.tsx',
+      'apps/calendar/parts.ts',
+      'apps/calendar/words.ts',
+    ])
+  })
+
   it.each(KEPT_OUT)('takes no part through %s', (index) => {
     const through = [...graph.entries()]
       .filter(([, found]) => found.some((path) => slashes(path) === index))

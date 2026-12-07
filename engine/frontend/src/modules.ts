@@ -3,12 +3,13 @@
  * src/apps/. The router, the sidebar, the command menu and Home all read this list, so adding a
  * project is its folder plus one line here.
  *
- * The menu reads Home, Reporting, Companies, Research, Deals, the Assistant (Today, Meetings, Call
- * logs), then the Lead Finder, and Admin at the bottom (PLAN-V31 choice 24: Home is "my day" and
- * comes first; Reporting, "how are we doing", is next). The shell draws Home itself; a project
+ * The list reads Home, Reporting, Companies, Research, Deals, the Assistant (Today, Meetings, Call
+ * logs), Calendar, then the Lead Finder, and Admin at the bottom (PLAN-V31 choice 24: Home is "my
+ * day" and comes first; Reporting, "how are we doing", is next; Calendar is right after the
+ * Assistant since PLAN-V35 T6-9, choice 5). The shell draws Home itself; a project
  * could still go above it (`aboveHome`), but none does since PLAN-V31. The rest is PLAN-V22 choice
- * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research and Deals
- * have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home has an
+ * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research, Deals and
+ * Calendar have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home has an
  * order of its own (`HOME_ORDER`).
  *
  * PLAN-V35 adds three projects. Each lane puts its own in its place in the three lists below, and
@@ -16,8 +17,9 @@
  * `shell/menu-list.test.tsx`, `shell/home.test.tsx` and `shell/phone-home.test.tsx`). They are
  * Stone, like Reporting, so they set no `tone` (`shell/tone.ts`).
  */
-import { CalendarDays, Megaphone } from 'lucide-react'
+import { Megaphone } from 'lucide-react'
 import { ASSISTANT } from '@/apps/assistant/module'
+import { CALENDAR_MODULE } from '@/apps/calendar/module'
 import { COMPANIES } from '@/apps/companies/module'
 import { REPORTING } from '@/apps/dashboards/module'
 import { DEALS_MODULE } from '@/apps/deals/module'
@@ -31,12 +33,13 @@ import type { AppModule, PlannedModule } from '@/shell/nav'
     Home, Reporting, Companies, Research, Deals, the Assistant, Calendar, the Lead Finder, Ops,
     Finance, then Admin.
 
-  So Calendar goes right after ASSISTANT (Part 6, which also takes it out of PLANNED), Ops right
+  So Calendar is right after ASSISTANT (Part 6, T6-9: built, and out of PLANNED), Ops goes right
   after LEAD_FINDER (Part 4), and Finance last, after Ops (Part 2). Ctrl+K and the People tab's
   groups follow this list as it is. The side menu draws the projects with one page first, as plain
   links, then the ones with more pages (`menu-list.ts`), and the list's order holds inside each of
-  the two. So a Calendar or an Ops with one page sits with the plain links, above the Assistant's
-  group: choice 5's order shows in the side menu only for a project with more than one page.
+  the two. So Calendar, with its one page, sits with the plain links, after Deals and above the
+  Assistant's group, and an Ops with one page would too: choice 5's order shows in the side menu
+  only for a project with more than one page.
 */
 export const MODULES: readonly AppModule[] = [
   REPORTING,
@@ -44,6 +47,7 @@ export const MODULES: readonly AppModule[] = [
   RESEARCH,
   DEALS_MODULE,
   ASSISTANT,
+  CALENDAR_MODULE,
   LEAD_FINDER,
 ]
 
@@ -55,9 +59,10 @@ export const MODULES: readonly AppModule[] = [
  * that come late follow them (`home.tsx`).
  *
  * Home's order once PLAN-V35 is built (choice 5, TBC at Al-khair's look, A1): the Lead Finder,
- * Companies, Reporting, Research, Deals, the Assistant, Calendar, Ops, Finance. So Calendar goes
- * right after ASSISTANT (Part 6), then Ops (Part 4), then Finance last (Part 2). The quick actions
- * follow the same order: New claim and Book a meeting come after the ones here.
+ * Companies, Reporting, Research, Deals, the Assistant, Calendar, Ops, Finance. So Calendar is
+ * right after ASSISTANT (Part 6, T6-9: its card is the last of the cards here), then Ops (Part 4),
+ * then Finance last (Part 2). The quick actions follow the same order: New claim and Book a
+ * meeting come after the ones here (Book a meeting waits for the booking card, T6-4).
  */
 export const HOME_ORDER: readonly AppModule[] = [
   LEAD_FINDER,
@@ -66,6 +71,7 @@ export const HOME_ORDER: readonly AppModule[] = [
   RESEARCH,
   DEALS_MODULE,
   ASSISTANT,
+  CALENDAR_MODULE,
 ]
 
 /**
@@ -76,7 +82,7 @@ export const HOME_ORDER: readonly AppModule[] = [
  *
  * PLAN-V35 gives the phone "New claim" (Part 2's T2-4). A project that brings a phone quick action
  * joins this list after the three here, in Home's order (choice 5: Calendar, Ops, then Finance), so
- * Speak stays first. The phone Home has room for three squares in a row (PLAN-V33 choice 34): how
+ * Speak stays first. Calendar brings none yet (T6-9): its row in "Your work" opens the tab. The phone Home has room for three squares in a row (PLAN-V33 choice 34): how
  * a fourth sits is TBC at Al-khair's look.
  */
 export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FINDER]
@@ -92,21 +98,11 @@ export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FIN
  * left it on 30 Nov: it is built (PLAN-V29 T3-3), at the address it had here, `/research`. Deal
  * review left it the same day: the Deals tab is built (PLAN-V29 T5-5). Dashboards left it on 2 Dec,
  * at the address it had here, `/dashboards`: the tab is built (PLAN-V30 T3-1), with BD pipeline as
- * its first module (T4-1). It is named Reporting, at `/reporting`, since PLAN-V31 T3-1.
+ * its first module (T4-1). It is named Reporting, at `/reporting`, since PLAN-V31 T3-1. Calendar
+ * left it on 7 Dec, at the address it had here, `/calendar`: the tab is built (PLAN-V35 T6-9). Only
+ * the Company hub is left, with no `when`, so Home shows it in the one "Later" card.
  */
 export const PLANNED: readonly PlannedModule[] = [
-  {
-    id: 'calendar',
-    name: 'Calendar',
-    icon: CalendarDays,
-    to: '/calendar',
-    description:
-      'Set up meetings and calendar invites in Outlook from the app, like "a meeting with James on Tuesday at 10".',
-    status: 'Next after the Lead Finder (Levi, 30 Oct). Needs Outlook admin access (TBC).',
-    when: 'Next',
-    short: 'Set up meetings and invites in Outlook, like "a meeting with James on Tuesday at 10".',
-    needs: 'Needs Outlook admin access (TBC)',
-  },
   {
     id: 'company-hub',
     name: 'Company hub',

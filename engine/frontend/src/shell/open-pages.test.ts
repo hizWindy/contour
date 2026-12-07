@@ -380,8 +380,17 @@ describe('the real projects', () => {
 
   it('show none to a Staff person with no ticks, or with only the new ticks whose tabs are not built', () => {
     expect(visibleModules(NO_TICKS)).toEqual([])
-    expect(
-      visibleModules(signedIn('staff', ['finance.approve', 'ops.jobs', 'calendar.book'])),
-    ).toEqual([])
+    expect(visibleModules(signedIn('staff', ['finance.approve', 'ops.jobs']))).toEqual([])
+  })
+
+  it('show Calendar, and only Calendar, to a Staff person with only its tick', () => {
+    // PLAN-V35 T6-9: the tab is built, so "Book meetings in Outlook" opens it.
+    for (const list of [MODULES, HOME_ORDER]) {
+      expect(names(visibleModules(signedIn('staff', ['calendar.book']), list))).toEqual([
+        'Calendar',
+      ])
+    }
+    // It brings no quick action to the phone Home.
+    expect(visibleModules(signedIn('staff', ['calendar.book']), PHONE_ORDER)).toEqual([])
   })
 })

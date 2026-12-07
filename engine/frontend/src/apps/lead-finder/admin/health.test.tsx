@@ -1,7 +1,8 @@
 /**
  * Admin, Health (PLAN-V13 T1-6): one row per system, problems first, what to do next, "Check
  * again", and the API's last hour as a small table. Core Signal's row (PLAN-V30 T1-2) in each of
- * its states, with the backend's own words: off, OK, look soon (amber) and each problem.
+ * its states, with the backend's own words: off, OK, look soon (amber) and each problem. The
+ * "Outlook calendar" row (PLAN-V35 T6-2) in each of its states too.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -405,6 +406,81 @@ describe("Admin, Health: Core Signal's row (PLAN-V30 T1-2)", () => {
     const badge = (await screen.findByText('Look soon')).closest('[data-slot=badge]')
     expect(badge).toHaveAttribute('data-variant', 'review')
     expect(badge).toHaveAttribute('data-state', 'watch')
+    expect(
+      screen.getByText('Checked at 6:02 am. Nothing needs you. 1 system to look at soon.'),
+    ).toBeInTheDocument()
+  })
+})
+
+/** The backend's words for the "Outlook calendar" row (`core/health/checks.py`). */
+const OUTLOOK: [string, Partial<SystemCheck>, string][] = [
+  [
+    'off: Calendar is not switched on for this backend',
+    { state: 'off', sentence: "Calendar isn't switched on for this backend.", next_step: null },
+    'Off',
+  ],
+  [
+    'off: the Microsoft app has no keys yet',
+    {
+      state: 'off',
+      sentence:
+        'Calendar is off: MS_TENANT_ID and MS_CLIENT_SECRET are not set, so nobody can connect their Outlook calendar.',
+      next_step: "Add them to the server's settings and restart the backend.",
+    },
+    'Off',
+  ],
+  [
+    'OK: keys set, and how many people are connected',
+    {
+      state: 'ok',
+      sentence: "The Microsoft app's keys are set. 3 people have connected their Outlook calendar.",
+      next_step: null,
+    },
+    'OK',
+  ],
+  [
+    'look soon: someone must connect again, with the last error',
+    {
+      state: 'watch',
+      sentence:
+        "The Microsoft app's keys are set. 3 people have connected their Outlook calendar. 1 person needs to connect again. Last error (2 hours ago): Microsoft no longer accepts the saved sign-in. Connect your Outlook calendar again.",
+      next_step: 'Each of them connects again from the profile menu.',
+    },
+    'Look soon',
+  ],
+]
+
+describe('Admin, Health: the Outlook calendar row (PLAN-V35 T6-2)', () => {
+  it.each(OUTLOOK)('shows %s in its own words, with an icon and a word', async (_, row, word) => {
+    const outlook = check('outlook', 'Outlook calendar', row)
+    mockApi({
+      '/api/v1/health/details': details({
+        checks: [check('database', 'Database'), check('email', 'Email'), outlook],
+      }),
+    })
+    renderWithProviders(<AdminHealthTab />)
+    const systems = await screen.findByRole('list', { name: 'Systems' })
+    const item = within(systems).getByRole('listitem', { name: `Outlook calendar: ${word}` })
+    expect(within(item).getByText(row.sentence ?? '')).toBeInTheDocument()
+    const badge = within(item).getByText(word).closest('[data-slot=badge]')
+    expect(badge?.querySelector('svg')).not.toBeNull()
+    if (row.next_step) {
+      expect(within(item).getByText(row.next_step)).toBeInTheDocument()
+    } else {
+      expect(within(item).queryByText(/Next:/)).toBeNull()
+    }
+  })
+
+  it('never counts people who must connect again as a problem', async () => {
+    const [, row] = OUTLOOK[3] ?? []
+    mockApi({
+      '/api/v1/health/details': details({
+        checks: [check('outlook', 'Outlook calendar', row)],
+      }),
+    })
+    renderWithProviders(<AdminHealthTab />)
+    const badge = (await screen.findByText('Look soon')).closest('[data-slot=badge]')
+    expect(badge).toHaveAttribute('data-variant', 'review')
     expect(
       screen.getByText('Checked at 6:02 am. Nothing needs you. 1 system to look at soon.'),
     ).toBeInTheDocument()

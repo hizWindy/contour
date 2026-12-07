@@ -77,7 +77,7 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('the menu on %s', (_, width) => {
-  it('reads Home, Reporting, Companies, Research, Deals, the Assistant, then the Lead Finder', async () => {
+  it('reads Home, Reporting, Companies, Research, Deals, Calendar, the Assistant, then the Lead Finder', async () => {
     width()
     stubBackend(meAnswer('admin', EVERY_TICK))
     const { user } = renderAt('/')
@@ -93,12 +93,15 @@ describe.each([
       : screen.getByRole('navigation', { name: 'Main menu' })
     const links = menuLinks(box)
     // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home).
-    expect(links.slice(0, 6)).toEqual([
+    // Calendar has one page (PLAN-V35 T6-9), so it is a plain link, with the other plain links
+    // and above the Assistant's group (`menu-list.ts`).
+    expect(links.slice(0, 7)).toEqual([
       '/',
       '/reporting',
       '/companies',
       '/research',
       '/deals',
+      '/calendar',
       '/assistant',
     ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))
@@ -271,6 +274,7 @@ describe('Settings', () => {
       'Call notes',
       'Deals', // PLAN-V29 T5-5
       'Reporting targets', // PLAN-V30 choice 5, named so by PLAN-V31 T3-1
+      'Calendar', // PLAN-V35 T6-2
     ])
   })
 
