@@ -16,19 +16,25 @@
   Dashboards (PLAN-V30) have no runs and no searches, so their ticks never open those lists.
 - A project whose ticks are each one of its parts, like the Dashboards' modules, is refused by its
   own name ("You don't have access to Reporting."), never by its first part's.
+- **A project with an open page** (PLAN-V35 choice 4, `AppSpec.open_to_all`), like Finance's "My
+  claims": anyone signed in may reach its router (`open_app`, in place of `require_app`), and each
+  of its routes then names its own guard: `open_page()` for a route anyone signed in may call, a
+  Viewer too, or `need(...)` for one behind a tick. The backend won't start while one of its routes
+  names neither (`check_open_projects`), so a route can't open to everyone by being forgotten.
 - **Finance, Ops and Calendar** (PLAN-V35 T1-1) have their titles and ticks here before their
   folders exist. A project that isn't loaded has no routes, and its ticks open nothing.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 from starlette.requests import HTTPConnection
 
 from core.api.deps import SessionDep
 from core.api.errors import Problem
+from core.api.routes import api_route_dependants
 from core.api.signin import AuthSettingsDep, NowDep, maybe_auth
 from core.auth import users
 from core.auth.features import (
@@ -174,6 +180,68 @@ def require_app(app: str) -> Callable[..., Awaitable[None]]:
     setattr(check, _GUARD_ATTR, ("app", app))
     check.__name__ = f"require_{app}"
     return check
+
+
+def open_app(app: str) -> Callable[..., Awaitable[None]]:
+    """Router-level guard of a project with an open page (`AppSpec.open_to_all`, PLAN-V35 choice
+    4): it asks for a session where sign-in is on, and nothing more. It is not a route's guard:
+    each route of the project names its own, `open_page()` or `need(...)`
+    (`check_open_projects`)."""
+
+    async def check(auth: SignedInDep) -> None:
+        return None
+
+    setattr(check, _GUARD_ATTR, ("open_app", app))
+    check.__name__ = f"open_{app}"
+    return check
+
+
+def open_page() -> Callable[..., Awaitable[None]]:
+    """Route guard for a page with no tick (PLAN-V35 choice 4), like Finance's "My claims":
+    anyone signed in may call the route, a Viewer too, to read and to change. So the route itself
+    must keep to the person's own rows (their own claims), and anything more needs `need(...)`.
+    Only a project with `AppSpec.open_to_all` can use it: every other project's router refuses
+    someone with none of its ticks first (`require_app`)."""
+
+    async def check(auth: SignedInDep) -> None:
+        return None
+
+    setattr(check, _GUARD_ATTR, ("open",))
+    check.__name__ = "open_page"
+    return check
+
+
+def guards_of(dependant: Any) -> list[tuple[Any, ...]]:
+    """The guards a route names, its routers' included: the marks `need`, `require_app`,
+    `open_page` and the role guards leave on their checks."""
+    found: list[tuple[Any, ...]] = []
+
+    def walk(dep: Any) -> None:
+        mark = getattr(dep.call, _GUARD_ATTR, None)
+        if mark is not None:
+            found.append(mark)
+        for sub in dep.dependencies:
+            walk(sub)
+
+    walk(dependant)
+    return found
+
+
+def check_open_projects(app: FastAPI) -> None:
+    """The backend won't start while a route of a project with an open page names no guard of its
+    own (PLAN-V35 choice 4): `open_page()` says anyone signed in may call it, `need(...)` names
+    its tick, and a role guard its role. Without this, a route left bare in such a project would
+    be open to everyone signed in."""
+    bare: list[str] = []
+    for path, methods, dependant in api_route_dependants(app):
+        guards = guards_of(dependant)
+        if guards and all(mark[0] == "open_app" for mark in guards):
+            bare.append(f"{'/'.join(sorted(methods)) or 'WS'} {path}")
+    if bare:
+        raise RuntimeError(
+            "A project with an open page must name a guard on every route, open_page() or "
+            f"need(...): {', '.join(bare)}"
+        )
 
 
 def need(*features: Feature, write: bool = False) -> Callable[..., Awaitable[None]]:

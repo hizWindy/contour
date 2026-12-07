@@ -338,6 +338,7 @@ async def test_where_sign_in_is_off_the_guard_does_nothing() -> None:
             "platform_admin_name": None,
             "first_sign_in": False,
             "live_voice": False,  # PLAN-V28: off on the server
+            "open_apps": [],  # PLAN-V35 T1-3: no project here has a page with no tick
         }
         # Nothing was looked up: there was no cookie, and the guard never even asked.
         assert (

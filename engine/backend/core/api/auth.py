@@ -126,10 +126,18 @@ class SessionOut(OutModel):
     )
 
 
+OPEN_APPS_HELP = (
+    "PLAN-V35 choice 4: the projects that have a page with no tick, like Finance's My claims, by "
+    "name, of the projects this backend runs. Everyone signed in sees their tab, a Viewer too. "
+    "It doesn't depend on the person. Empty: no project has one"
+)
+
+
 class LoginOut(OutModel):
     # `live_voice` came in PLAN-V28 (as in `MeOut`), so the website knows it at once after an
-    # in-app sign-in. The API always sends it, and the website's types leave it optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("live_voice"))
+    # in-app sign-in, and `open_apps` in PLAN-V35 T1-3. The API always sends them, and the
+    # website's types leave them optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("live_voice", "open_apps"))
 
     user: UserOut
     session: SessionOut
@@ -144,14 +152,20 @@ class LoginOut(OutModel):
         description="PLAN-V28: as `live_voice` in `GET /auth/me`, for the person just signed in",
         json_schema_extra=no_default_in_types,
     )
+    open_apps: list[str] = Field(
+        default_factory=list,
+        description=OPEN_APPS_HELP,
+        examples=[["finance"]],
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class MeOut(OutModel):
     """Who is signed in. `user` is null only where sign-in is off (`auth_required` false)."""
 
-    # `live_voice` came in PLAN-V28 T1-1: the API always sends it, and the website's types leave
-    # it optional, so older test data still type-checks.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("live_voice"))
+    # `live_voice` came in PLAN-V28 T1-1 and `open_apps` in PLAN-V35 T1-3: the API always sends
+    # them, and the website's types leave them optional, so older test data still type-checks.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("live_voice", "open_apps"))
 
     auth_required: bool = Field(
         description="False: sign-in is off on this backend and nothing needs a session"
@@ -172,6 +186,12 @@ class MeOut(OutModel):
             "or the Meetings tick, not a Viewer), and the server has it on with its key. With "
             "sign-in off it follows the server alone. False: the free mic, as before"
         ),
+        json_schema_extra=no_default_in_types,
+    )
+    open_apps: list[str] = Field(
+        default_factory=list,
+        description=OPEN_APPS_HELP,
+        examples=[["finance"]],
         json_schema_extra=no_default_in_types,
     )
 
@@ -369,6 +389,7 @@ async def login(
         platform_admin_name=admin_name,
         first_sign_in=first,
         live_voice=live_voice_for(settings, result.user),
+        open_apps=open_apps_of(request),
     )
 
 
@@ -486,7 +507,9 @@ async def change_own_password(
 
 
 @router.get("/me", response_model=MeOut, summary="Who is signed in")
-async def me(db: SessionDep, auth: MaybeAuthDep, settings: AuthSettingsDep, now: NowDep) -> MeOut:
+async def me(
+    request: Request, db: SessionDep, auth: MaybeAuthDep, settings: AuthSettingsDep, now: NowDep
+) -> MeOut:
     """The signed-in user and this session. The website asks first, to know whether to show the
     sign-in page. With sign-in off on this backend, `auth_required` is false and `user` is null."""
     if auth is None:
@@ -495,6 +518,7 @@ async def me(db: SessionDep, auth: MaybeAuthDep, settings: AuthSettingsDep, now:
             user=None,
             session=None,
             live_voice=live_voice_for(settings, None),
+            open_apps=open_apps_of(request),
         )
     admin_name = await users.platform_admin_name(db)
     kept_since = records.kept_since(settings, now)
@@ -506,7 +530,15 @@ async def me(db: SessionDep, auth: MaybeAuthDep, settings: AuthSettingsDep, now:
         platform_admin_name=admin_name,
         first_sign_in=first,
         live_voice=live_voice_for(settings, auth.user),
+        open_apps=open_apps_of(request),
     )
+
+
+def open_apps_of(request: Request) -> list[str]:
+    """The loaded projects that have a page with no tick (`AppSpec.open_to_all`, PLAN-V35 choice
+    4), so the website shows their tab to everyone signed in."""
+    specs = getattr(request.app.state, "apps", [])
+    return [spec.name for spec in specs if spec.open_to_all]
 
 
 def live_voice_for(settings: Settings, user: User | None) -> bool:

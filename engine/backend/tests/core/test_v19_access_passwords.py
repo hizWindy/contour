@@ -137,11 +137,16 @@ def test_every_api_route_has_an_explicit_access_guard() -> None:
             key = (method, path)
             if key in PUBLIC_ROUTES or key in SELF_AUTH_ROUTES or key in SHARED_SIGNED_IN_READS:
                 continue
+            # A project with an open page (PLAN-V35 choice 4) asks only for a session at its
+            # router (`open_app`), which is no route's guard: each of its routes names its own.
+            guards = [g for g in guards if g[0] != "open_app"]
             if not guards:
                 unguarded.append(key)
                 continue
+            # `open_page()` says on purpose that anyone signed in may call the route, to read or
+            # to change their own rows, a Viewer too (like sending their own claim).
             has_write_guard = any(
-                g[0] in {"role", "app_access"} or (g[0] == "feature" and g[2] is True)
+                g[0] in {"role", "app_access", "open"} or (g[0] == "feature" and g[2] is True)
                 for g in guards
             )
             if method in {"POST", "PUT", "PATCH", "DELETE"} and not has_write_guard:

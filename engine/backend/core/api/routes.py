@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute
 
 from core.api.stubs import is_stub
 
@@ -43,6 +43,34 @@ def api_routes(app: FastAPI) -> list[RouteInfo]:
     for context in iter_route_contexts(app.routes):
         if isinstance(context.original_route, APIRoute):
             found.append(_info(context))
+    return found
+
+
+def api_route_dependants(app: FastAPI) -> list[tuple[str, frozenset[str], Any]]:
+    """Every route with what it depends on, as (its full path, its methods, its dependant), the
+    dependencies of every router above it included. A WebSocket route has no methods. For the
+    checks that read a route's guards (`core.api.access.guards_of`)."""
+    try:
+        from fastapi.routing import iter_route_contexts
+    except ImportError:  # an older FastAPI copies included routes into app.routes
+        return [
+            (
+                route.path,
+                frozenset(set(getattr(route, "methods", None) or ()) - {"HEAD"}),
+                route.dependant,
+            )
+            for route in app.routes
+            if isinstance(route, APIRoute | APIWebSocketRoute)
+        ]
+    found: list[tuple[str, frozenset[str], Any]] = []
+    for context in iter_route_contexts(app.routes):
+        if not isinstance(context.original_route, APIRoute | APIWebSocketRoute):
+            continue
+        dependant = getattr(context, "dependant", None)
+        if context.path is None or dependant is None:
+            continue
+        methods = frozenset(set(getattr(context, "methods", None) or ()) - {"HEAD"})
+        found.append((context.path, methods, dependant))
     return found
 
 

@@ -132,6 +132,12 @@ class AppSpec:
     # its searches found and cost in the days asked for, from its own tables and the search log.
     # Free. Counts only, never a company's name.
     search_report: "SearchReport | None" = None
+    # PLAN-V35 choice 4: it has a page that needs no tick, like Finance's "My claims", so its tab
+    # shows to everyone signed in, Viewers too. Its router then asks only for a session
+    # (`core.api.access.open_app`), and every one of its routes must name its own guard:
+    # `open_page()` for a route anyone signed in may call, or `need(...)` for one behind a tick.
+    # The backend won't start while a route names neither. `GET /auth/me` lists it in `open_apps`.
+    open_to_all: bool = False
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

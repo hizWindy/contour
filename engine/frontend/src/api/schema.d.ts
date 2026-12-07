@@ -11287,6 +11287,14 @@ export interface components {
              */
             live_voice?: boolean;
             /**
+             * Open Apps
+             * @description PLAN-V35 choice 4: the projects that have a page with no tick, like Finance's My claims, by name, of the projects this backend runs. Everyone signed in sees their tab, a Viewer too. It doesn't depend on the person. Empty: no project has one
+             * @example [
+             *       "finance"
+             *     ]
+             */
+            open_apps?: string[];
+            /**
              * Platform Admin Name
              * @description The Platform admin's name, for access messages
              */
@@ -11420,6 +11428,14 @@ export interface components {
              * @description PLAN-V28: true when live voice (Gemini talks back, paid by the minute) may start for me now: my own switch is on (set by the Platform admin), I may use V (the Call logs or the Meetings tick, not a Viewer), and the server has it on with its key. With sign-in off it follows the server alone. False: the free mic, as before
              */
             live_voice?: boolean;
+            /**
+             * Open Apps
+             * @description PLAN-V35 choice 4: the projects that have a page with no tick, like Finance's My claims, by name, of the projects this backend runs. Everyone signed in sees their tab, a Viewer too. It doesn't depend on the person. Empty: no project has one
+             * @example [
+             *       "finance"
+             *     ]
+             */
+            open_apps?: string[];
             /**
              * Platform Admin Name
              * @description The Platform admin's name, for Ask <name> access messages

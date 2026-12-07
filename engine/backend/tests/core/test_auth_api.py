@@ -280,6 +280,7 @@ async def test_where_sign_in_is_off_me_says_so_and_nothing_needs_a_session(
         "platform_admin_name": None,
         "first_sign_in": False,
         "live_voice": False,  # PLAN-V28: off on the server
+        "open_apps": [],  # PLAN-V35 T1-3: no loaded project has a page with no tick yet
     }
     # A person can still sign in there (to try it), and then me knows them.
     await make_account(world)
@@ -726,6 +727,7 @@ def test_the_routes_are_documented_with_their_answers() -> None:
         "platform_admin_name",
         "first_sign_in",
         "live_voice",  # PLAN-V28 T1-1
+        "open_apps",  # PLAN-V35 T1-3
     }
     problem = schema["components"]["schemas"]["ProblemDetails"]["properties"]
     assert {"reason", "retry_after_seconds"} <= set(problem)

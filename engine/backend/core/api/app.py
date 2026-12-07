@@ -32,7 +32,7 @@ from core.api import auth as auth_routes
 from core.api import schedules as schedule_routes
 from core.api import settings as settings_routes
 from core.api import sources as source_routes
-from core.api.access import require_app
+from core.api.access import check_open_projects, open_app, require_app
 from core.api.errors import PROBLEM_RESPONSES, add_error_handlers
 from core.api.guard import SessionGuard, document_sign_in
 from core.api.request_id import RequestIdMiddleware, install_log_ids
@@ -246,12 +246,15 @@ def create_app() -> FastAPI:
     api.include_router(coresignal.router)  # Core Signal's credits, for Admin (PLAN-V30 T1-2)
     api.include_router(signalhire.router)  # Get phone's callback (PLAN-V34 T5-3)
     for spec in specs:
-        # Only the people with the project ticked (and Admins) may use it (PLAN-V9 E1).
+        # Only the people with the project ticked (and Admins) may use it (PLAN-V9 E1). A project
+        # with an open page (PLAN-V35 choice 4) asks only for a session here, and each of its
+        # routes names its own guard (`check_open_projects`, below).
+        guard = open_app(spec.name) if spec.open_to_all else require_app(spec.name)
         api.include_router(
             spec.router,
             prefix=spec.route_prefix,
             tags=[spec.title],
-            dependencies=[Depends(require_app(spec.name))],
+            dependencies=[Depends(guard)],
         )
     api.include_router(people.router)
     api.include_router(data.router)  # Admin's Data tab (PLAN-V26 Part 4)
@@ -260,4 +263,5 @@ def create_app() -> FastAPI:
     api.include_router(ai_work.router)  # my AI work, for the top bar (PLAN-V31 T2-4)
     app.include_router(api)
     _check_operation_ids(app)
+    check_open_projects(app)  # no route of an open project is left without its own guard
     return app

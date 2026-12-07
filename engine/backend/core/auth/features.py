@@ -17,7 +17,8 @@ PLAN-V35's seven (T1-1, choice 2) are ticked by hand too, so they need no data m
 `finance.approve` and `finance.card_coding`, Ops' `ops.jobs`, Calendar's `calendar.book`, and three
 more dashboards, Claims (`dashboards.claims`), Card coding (`dashboards.card_coding`) and Ops
 (`dashboards.ops`). The ticks are here before their projects are built: a tick whose project or
-module isn't loaded opens nothing, and nothing here needs the project's folder.
+module isn't loaded opens nothing, and nothing here needs the project's folder. Finance also has a
+page with no tick ("My claims": `AppSpec.open_to_all`, choice 4).
 
 Everything here is pure data and helpers with zero imports from any app module.
 """
