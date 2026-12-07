@@ -15,7 +15,7 @@
  *    without a scroll; and a task's panel opens from the right, 576px wide, with the tiles still
  *    beside it;
  * 2. on a phone (390 by 844): the same order with the small number tiles side by side under Next
- *    up, the Assistant's four pages as tabs at the top, Next up and its main button above the
+ *    up, the Assistant's five pages as tabs at the top, Next up and its main button above the
  *    pinned Speak bar without a scroll, nothing sideways or cut off, every button, box,
  *    link-button and tab at least 44px each way, and a task as a sheet from the bottom;
  * 3. on smaller phones (375 by 667 and 360 by 740), and with a long task first in Next up at all
@@ -23,7 +23,13 @@
  *    two lines at most, and nothing sideways or cut off;
  * 4. with what a made-up project adds to Today (PLAN-V35 T1-4), at 1440 by 900 and on a phone: its
  *    late item leads Next up with its own word on the main button, its waiting item is a row of
- *    Waiting on you with its button, and nothing is sideways, cut off or under 44px.
+ *    Waiting on you with its button, and nothing is sideways, cut off or under 44px;
+ * 5. with this morning's first calls (PLAN-V35 T5-3), at 1440 by 900, 1280 by 800 and on a phone:
+ *    the First calls tile after the small tiles and before Worth a call, which takes the next
+ *    row; each call's company, why now and first line; AI's words marked; the server's note when
+ *    our own rules wrote the lines; J reaches a call, and Enter and Prep a call open the
+ *    company's call prep; and nothing is sideways, cut off or under 44px. Every other step runs
+ *    with no first calls, so the bento's shape without them is checked there.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width in light, and in dark. Nothing is sent anywhere: an API call it doesn't
@@ -91,6 +97,7 @@ const ME = {
     features: [
       'companies.companies',
       'companies.call_logs',
+      'companies.call_prep',
       'companies.meetings',
       'companies.research',
       'companies.deals',
@@ -328,6 +335,165 @@ async function everyItemShows(page, at, day) {
   check(
     seen.rows.every((row) => row.shows && row.buttons === 1),
     `${at}: each item row shows, with its one button`,
+  )
+}
+
+/** The busy day with this morning's first calls (PLAN-V35 T5-3): two by AI, one by our rules. */
+function firstCallsDay() {
+  return { ...busyDay(), first_calls: fx.firstCalls() }
+}
+
+/** The same, picked and written by our own rules: the server's note, and no first line. */
+function codeCallsDay() {
+  return {
+    ...busyDay(),
+    first_calls: fx.firstCalls({
+      ai_written: false,
+      note: 'AI is off, so these were picked by our own rules.',
+      picks: [
+        fx.codeFirstCall({ company: LONG_COMPANY }),
+        fx.codeFirstCall({ company: fx.SAMPLE, kinds: ['late_task'] }),
+      ],
+    }),
+  }
+}
+
+/** What the First calls tile says, read off the page. */
+function firstCallsOnPage(page) {
+  return page.evaluate(() => {
+    const tile = document.querySelector('[data-tile=first-calls]')
+    const rows = [...(tile?.querySelectorAll('article[data-row^="first-call:"]') ?? [])]
+    return {
+      title: tile?.querySelector('h2, h3')?.textContent ?? null,
+      note: tile?.querySelector('[data-slot=first-calls-note]')?.textContent ?? null,
+      words: tile?.textContent ?? '',
+      rows: rows.map((row) => ({
+        id: row.getAttribute('data-row'),
+        words: row.textContent ?? '',
+        quote: row.querySelector('blockquote')?.textContent ?? null,
+        serif: row.querySelector('blockquote')
+          ? getComputedStyle(row.querySelector('blockquote')).fontFamily
+          : null,
+        prep: row.querySelector('a[data-slot=button]')?.getAttribute('href') ?? null,
+        main: row.querySelector('a[data-slot=button]')?.textContent ?? null,
+        log: [...row.querySelectorAll('button')].some((one) =>
+          (one.textContent ?? '').startsWith('Log a call'),
+        ),
+      })),
+    }
+  })
+}
+
+/** The first calls' words and marks, at `at`, on the day with AI's lines. */
+async function firstCallsShow(page, at) {
+  const seen = await firstCallsOnPage(page)
+  check(
+    seen.rows.map((row) => row.id).join() === 'first-call:201,first-call:202,first-call:301',
+    `${at}: the three first calls, the best first (${seen.rows.map((row) => row.id).join(', ')})`,
+  )
+  const [sample, , northwind] = seen.rows
+  check(
+    sample !== undefined &&
+      sample.words.includes('Sample Logistics Pty Ltd') &&
+      sample.words.includes('The fit-out quote has waited since 2 Nov') &&
+      sample.words.includes("Today's first line") &&
+      (sample.quote ?? '').includes('I said I would come back on the fit-out quote'),
+    `${at}: a call says its company, why now and today's first line`,
+  )
+  check(
+    sample !== undefined &&
+      sample.words.includes('Written by AI') &&
+      northwind !== undefined &&
+      !northwind.words.includes('Written by AI') &&
+      northwind.quote === null &&
+      seen.words.includes('Written by AI. Check it before you use it.'),
+    `${at}: AI's words are marked, and a call picked by our own rules has no mark and no line`,
+  )
+  check(
+    seen.rows.every(
+      (row) =>
+        row.prep === `/companies/${(row.id ?? '').replace('first-call:', '')}?prep=1` &&
+        (row.main ?? '').startsWith('Prep a call') &&
+        row.log,
+    ),
+    `${at}: each call has Log a call, and Prep a call opens its call prep (${seen.rows.map((row) => row.prep ?? 'none').join(', ')})`,
+  )
+  check(
+    seen.note === null && seen.words.includes('Picked today at 6:50 am.'),
+    `${at}: no note with AI's lines, and when they were picked`,
+  )
+}
+
+/** A laptop with first calls, at this size. */
+async function firstCallsLaptopAt(browser, size) {
+  const sized = `${size.width.toString()}x${size.height.toString()}`
+  const at = `at ${sized}, first calls`
+  const page = await browser.newPage({ ...MELBOURNE, viewport: size })
+  await page.route('**/api/v1/**', answerWith(firstCallsDay()))
+  await open(page)
+  const order = [...LAPTOP_ORDER.slice(0, -1), 'first-calls', 'worth']
+  check(
+    JSON.stringify(await tiles(page)) === JSON.stringify(order),
+    `${at}: the tiles, in order (${(await tiles(page)).join(', ')})`,
+  )
+  const placed = await boxes(page)
+  const calls = placed['first-calls']
+  const week = placed['my-week']
+  const worth = placed.worth
+  const next = placed['next-up']
+  check(
+    calls !== undefined &&
+      week !== undefined &&
+      Math.abs(calls.y - week.y) < 1 &&
+      calls.x > week.right &&
+      calls.width > week.width,
+    `${at}: First calls sits beside My week, and is the wider one`,
+  )
+  check(
+    calls !== undefined &&
+      worth !== undefined &&
+      next !== undefined &&
+      worth.y >= calls.y + calls.height &&
+      Math.abs(worth.x - next.x) < 1 &&
+      worth.width > calls.width &&
+      Object.values(placed).every((one) => one.y <= worth.y),
+    `${at}: Worth a call takes the whole next row, and is still last`,
+  )
+  await firstCallsShow(page, at)
+  await nextUpShows(page, at)
+  report(at, await measure(page, '#page', false), false)
+  await shot(page, `today-${sized}-first-calls`)
+
+  // J walks down to the first call; Enter opens that company's call prep.
+  let reached = false
+  for (let press = 0; press < 30 && !reached; press += 1) {
+    await page.keyboard.press('j')
+    reached = await page.evaluate(
+      () => document.activeElement?.getAttribute('data-row') === 'first-call:201',
+    )
+  }
+  check(reached, `${at}: J reaches the first call`)
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/\/companies\/201\?prep=1$/, { timeout: 10_000 }).catch(() => null)
+  check(
+    new URL(page.url()).pathname + new URL(page.url()).search === '/companies/201?prep=1',
+    `${at}: Enter on a call opens its call prep (${new URL(page.url()).pathname}${new URL(page.url()).search})`,
+  )
+  await page.close()
+}
+
+/** Picked by our own rules: the server's note, no AI mark and no first line. */
+async function codeCallsShow(page, at) {
+  const seen = await firstCallsOnPage(page)
+  check(
+    seen.note === 'AI is off, so these were picked by our own rules.',
+    `${at}: the server's note shows (${seen.note ?? 'none'})`,
+  )
+  check(
+    seen.rows.length === 2 &&
+      !seen.words.includes('Written by AI') &&
+      seen.rows.every((row) => row.quote === null),
+    `${at}: no AI mark and no first line on calls our own rules picked`,
   )
 }
 
@@ -637,10 +803,10 @@ try {
   )
   check(
     JSON.stringify(tabs.map((tab) => tab.words)) ===
-      JSON.stringify(['Today', 'Tasks', 'Meetings', 'Call logs']) &&
+      JSON.stringify(['Today', 'Tasks', 'Meetings', 'Call logs', 'Weekly report']) &&
       tabs.every((tab) => tab.height >= TAP - 0.5) &&
       tabs[0]?.current === 'page',
-    `on a phone: the four pages as tabs at the top, each ${TAP.toString()}px tall, Today marked (${tabs.map((tab) => `${tab.words ?? ''} ${Math.round(tab.height).toString()}px`).join(', ')})`,
+    `on a phone: the five pages as tabs at the top, each ${TAP.toString()}px tall, Today marked (${tabs.map((tab) => `${tab.words ?? ''} ${Math.round(tab.height).toString()}px`).join(', ')})`,
   )
   await nextUpShows(phone, 'on a phone')
   report('on a phone, the tiles', await measure(phone, '#page', true), true)
@@ -679,6 +845,27 @@ try {
     everyItemShows(page, at, fullDay()),
   )
 
+  // This morning's first calls (PLAN-V35 T5-3): on laptops, then on a phone, then our own rules'.
+  await firstCallsLaptopAt(browser, LAPTOP)
+  await firstCallsLaptopAt(browser, SMALL_LAPTOP)
+  await phoneAt(browser, PHONE, firstCallsDay(), 'first calls', async (page, at) => {
+    const order = [...PHONE_ORDER.slice(0, -1), 'first-calls', 'worth']
+    check(
+      JSON.stringify(await tiles(page)) === JSON.stringify(order),
+      `${at}: the tiles, in order (${(await tiles(page)).join(', ')})`,
+    )
+    await firstCallsShow(page, at)
+  })
+  for (const size of SMALL_PHONES) await phoneAt(browser, size, firstCallsDay(), 'first calls')
+  const codePage = await browser.newPage({ ...MELBOURNE, viewport: LAPTOP })
+  await codePage.route('**/api/v1/**', answerWith(codeCallsDay()))
+  await open(codePage)
+  await codeCallsShow(codePage, "at 1440x900, our own rules' calls")
+  report("at 1440x900, our own rules' calls", await measure(codePage, '#page', false), false)
+  await shot(codePage, 'today-1440x900-first-calls-code')
+  await codePage.close()
+  await phoneAt(browser, PHONE, codeCallsDay(), "our own rules' calls", codeCallsShow)
+
   // A task as a sheet, from "Then:".
   const sheetPage = await browser.newPage({
     ...MELBOURNE,
@@ -706,9 +893,11 @@ try {
 
   // Dark, for the look: the same page, saved only.
   if (SHOTS) {
-    for (const [size, name, mobile] of [
-      [LAPTOP, 'today-1440x900-dark', false],
-      [PHONE, 'today-phone-dark', true],
+    for (const [size, name, mobile, day] of [
+      [LAPTOP, 'today-1440x900-dark', false, busyDay()],
+      [PHONE, 'today-phone-dark', true, busyDay()],
+      [LAPTOP, 'today-1440x900-first-calls-dark', false, firstCallsDay()],
+      [PHONE, 'today-phone-first-calls-dark', true, firstCallsDay()],
     ]) {
       const page = await browser.newPage({
         ...MELBOURNE,
@@ -720,7 +909,7 @@ try {
       await page.addInitScript(() => {
         window.localStorage.setItem('lead-finder-theme', 'dark')
       })
-      await page.route('**/api/v1/**', answerWith(busyDay()))
+      await page.route('**/api/v1/**', answerWith(day))
       await open(page)
       await shot(page, name)
       await page.close()

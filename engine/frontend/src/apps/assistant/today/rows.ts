@@ -14,9 +14,11 @@
  *   Signal saw at my companies, sent with Today's answer but never one of its `parts`), then my top
  *   5 from My accounts (PLAN-V29 T4-2, the Research tick, read apart from Today's answer), each
  *   company once (`worthRows`).
+ * - **First calls** (PLAN-V35 T5-3, choice 34): who to call today, up to three, as the morning
+ *   job saved them (`firstCallsOf`). None, or another day's: no tile at all.
  * - **J and K** move through every row on screen in the tiles' order (`rowsOf`): Next up's item
  *   first, then Your day's meetings (tomorrow's only while open), the Tasks tile's, Waiting on
- *   you's and Worth a call's. My week has no rows.
+ *   you's, First calls' and Worth a call's. My week has no rows.
  * - **A row's company,** for L (log a call) and for the voice bar's `on_page` (choice 8).
  * - **Next up's list** (PLAN-V33 T4-2, choice 22): `nextUpList`, read by Today's Next up and
  *   "Then:" (`nextUpOf`), Home's "Needs you today" (`topOfToday`) and the phone Home's big number
@@ -72,6 +74,8 @@ export type TodayRow =
   | { kind: 'count'; id: string; what: CountWhat; count: number; to: string }
   /** What another project added (PLAN-V35 T1-4): in Next up's list or in Waiting on you. */
   | { kind: 'item'; id: string; item: TodayItem }
+  /** One of this morning's first calls (PLAN-V35 T5-3), with its place: 1 is the best call. */
+  | { kind: 'first_call'; id: string; call: TodayFirstCall; place: number }
 
 export function taskRowId(task: Pick<TodayTask, 'id'>): string {
   return `task:${task.id}`
@@ -84,6 +88,43 @@ export function meetingRowId(meeting: TodayMeeting): string {
 
 export function preReadRowId(preRead: Pick<TodayPreRead, 'form_id'>): string {
   return `pre-read:${preRead.form_id}`
+}
+
+/** One of the morning's first calls (PLAN-V35 T5-3). */
+export type TodayFirstCall = Schemas['TodayFirstCall']
+/** The morning's first calls: who to call today, and who chose them. */
+export type TodayFirstCalls = Schemas['TodayFirstCalls']
+
+export function firstCallRowId(call: Pick<TodayFirstCall, 'company'>): string {
+  return `first-call:${call.company.key}`
+}
+
+/**
+ * This morning's first calls (PLAN-V35 T5-3, choice 34), or null for no tile at all: none were
+ * picked (the server sends null), none are left, or they are another day's (a page left open past
+ * midnight shows no stale list). `day` is today in Melbourne.
+ */
+export function firstCallsOf(
+  today: Pick<Today, 'first_calls'>,
+  day: string = melbourneDate(),
+): TodayFirstCalls | null {
+  const calls = today.first_calls ?? null
+  return calls && calls.day === day && calls.picks.length > 0 ? calls : null
+}
+
+/** The first calls as rows, the best call first, each company once. */
+export function firstCallRows(
+  today: Pick<Today, 'first_calls'>,
+  day?: string,
+): Extract<TodayRow, { kind: 'first_call' }>[] {
+  const seen = new Set<string>()
+  const rows: Extract<TodayRow, { kind: 'first_call' }>[] = []
+  for (const call of firstCallsOf(today, day)?.picks ?? []) {
+    if (seen.has(call.company.key)) continue
+    seen.add(call.company.key)
+    rows.push({ kind: 'first_call', id: firstCallRowId(call), call, place: rows.length + 1 })
+  }
+  return rows
 }
 
 /** The pre-reads sent to me: none from a server that doesn't send them yet. */
@@ -416,13 +457,15 @@ export interface RowsOptions {
   tasksShown?: number
   /** On a phone, Your day comes after the small number tiles (choice 26, TBC). */
   phone?: boolean
+  /** Today in Melbourne, for the first calls: another day's are never rows. Left out: now. */
+  day?: string
 }
 
 /**
  * Every row on screen, in the tiles' order (choice 21): what J and K move through. Next up's item
  * first, Your day's meetings (tomorrow's while unfolded), the Tasks tile's, Waiting on you's
- * numbers, then Worth a call this month's companies. On a phone, Your day comes after the small
- * tiles, as it shows there.
+ * numbers, this morning's first calls (PLAN-V35 T5-3), then Worth a call this month's companies.
+ * On a phone, Your day comes after the small tiles, as it shows there.
  */
 export function rowsOf(
   today: Today,
@@ -433,6 +476,7 @@ export function rowsOf(
     picks = [],
     tasksShown = TASKS_SHOWN,
     phone = false,
+    day: onDay,
   }: RowsOptions,
 ): TodayRow[] {
   const meetings = dayMeetings(today)
@@ -446,6 +490,7 @@ export function rowsOf(
   return [
     ...(next ? [{ ...next.row, id: NEXT_UP_ROW }] : []),
     ...(phone ? [...small, ...day] : [...day, ...small]),
+    ...firstCallRows(today, onDay),
     ...worthRows(today, picks),
   ]
 }
@@ -798,6 +843,8 @@ export function companyOf(row: TodayRow | undefined): TodayCompany | null {
     case 'move':
       // A lead that isn't in HubSpot has no company to log a call with.
       return row.move.hubspot_id ? { key: row.move.hubspot_id, name: row.move.name } : null
+    case 'first_call':
+      return row.call.company
     case 'calls':
     case 'count':
     case 'item':

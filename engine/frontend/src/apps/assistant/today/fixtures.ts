@@ -14,6 +14,7 @@ import type {
   TodayTask,
   TodayWeek,
 } from '@/api/types'
+import type { TodayFirstCall, TodayFirstCalls } from './rows'
 
 /** The day the tests run on (Melbourne): Thursday 19 November 2026. */
 export const TEST_NOW = new Date('2026-11-19T09:00:00+11:00')
@@ -329,4 +330,57 @@ export function bentoDay(change: Partial<Today> = {}): Today {
     since_yesterday: since(),
     ...change,
   })
+}
+
+// --- First calls (PLAN-V35 T5-3) -------------------------------------------------------------------
+
+/** One first call: a late task at Sample Logistics, with AI's why now and first line. */
+export function firstCall(change: Partial<TodayFirstCall> = {}): TodayFirstCall {
+  return {
+    company: SAMPLE,
+    why_now: 'The fit-out quote has waited since 2 Nov, and their lease ends in March.',
+    first_line: 'Jo, I said I would come back on the fit-out quote, and I have it here.',
+    reasons: ['A task is late: it was due 2 Nov.', 'A deal needs a nudge: no step in 21 days.'],
+    kinds: ['late_task', 'deal'],
+    ai_written: true,
+    ...change,
+  }
+}
+
+/** A first call picked by our own rules: code's reasons as its why now, and no first line. */
+export function codeFirstCall(change: Partial<TodayFirstCall> = {}): TodayFirstCall {
+  return firstCall({
+    company: NORTHWIND,
+    why_now: 'Worth a call this month: a new lease was signed. A new lead was sent to HubSpot.',
+    first_line: null,
+    reasons: [
+      'Worth a call this month: a new lease was signed.',
+      'A new lead was sent to HubSpot.',
+    ],
+    kinds: ['account_pick', 'new_lead'],
+    ai_written: false,
+    ...change,
+  })
+}
+
+/** This morning's first calls on the test day: three companies, written by AI at 6:50 am. */
+export function firstCalls(change: Partial<TodayFirstCalls> = {}): TodayFirstCalls {
+  return {
+    day: TEST_DAY,
+    made_at: '2026-11-19T06:50:00+11:00',
+    ai_written: true,
+    note: null,
+    picks: [
+      firstCall(),
+      firstCall({
+        company: VITERA,
+        why_now: 'Their proposal goes to the board on Friday.',
+        first_line: 'Is there anything the board still needs from us before Friday?',
+        reasons: ['A deal needs a nudge: no step in 14 days.'],
+        kinds: ['deal'],
+      }),
+      codeFirstCall(),
+    ],
+    ...change,
+  }
 }

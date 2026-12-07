@@ -213,6 +213,9 @@ export function lineOf(
     case 'count':
       // Waiting on you's numbers (PLAN-V33 T4-3): never in Next up's list.
       return null
+    case 'first_call':
+      // Today's first calls have their own tile (PLAN-V35 T5-3): never in Next up's list.
+      return null
     case 'item': {
       // Another project's item (PLAN-V35 T1-4). A link that isn't a page of this app goes
       // nowhere else: the row stays on Today, where the item shows with no button.

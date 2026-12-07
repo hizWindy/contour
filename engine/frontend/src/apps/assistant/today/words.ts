@@ -315,6 +315,28 @@ export function putOffWords(title: string): string {
   return `Moved to the end of today's list: ${title}`
 }
 
+// --- First calls (PLAN-V35 T5-3, choice 34; the plan's words) ---------------------------------
+
+export const FIRST_CALLS = 'First calls'
+export const TODAYS_FIRST_LINE = "Today's first line"
+/** A first call's button: the company's call prep, as Companies names it. */
+export const PREP_A_CALL = 'Prep a call'
+/** What a screen reader hears before code's own reasons under a call. */
+export const WHAT_WE_FOUND = 'What Contour found'
+
+/** Where a first call's reasons are from, as a tag. */
+export const FIRST_CALL_KIND_WORDS = {
+  late_task: 'Late task',
+  deal: 'Deal',
+  account_pick: 'Worth a call',
+  new_lead: 'New lead',
+} as const
+
+/** "Picked today at 6:50 am." */
+export function pickedAtWords(time: string): string {
+  return `Picked today at ${time}.`
+}
+
 /** A day with nothing in Next up's list, but something later (TBC). */
 export const NOTHING_RIGHT_NOW = 'Nothing needs you right now.'
 
