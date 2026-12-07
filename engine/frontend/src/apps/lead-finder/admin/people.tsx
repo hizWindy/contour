@@ -46,6 +46,7 @@ import {
   DEFAULT_FEATURES_BY_ROLE,
   FEATURE_GROUPS,
   appsToFeatures,
+  contractFeatures,
   type Feature,
 } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
@@ -438,8 +439,12 @@ function EditPerson({
     done: string,
     onInvalidPosition?: (message: string) => void,
   ) => {
+    const { features, ...rest } = body
     change.mutate(
-      { userId: person.id, patch: body },
+      {
+        userId: person.id,
+        patch: features ? { ...rest, features: contractFeatures(features) } : rest,
+      },
       {
         onSuccess: () => {
           toast(done)
@@ -992,7 +997,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
         ...(hubspot.kind === 'none'
           ? { no_hubspot_user: true }
           : { hubspot_owner_id: hubspot.owner.id, no_hubspot_user: false }),
-        features,
+        features: contractFeatures(features),
         ...(typeof days === 'number' ? { days } : {}),
         ...(password !== '' ? { password } : {}),
       },

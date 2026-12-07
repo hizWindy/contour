@@ -5,8 +5,15 @@
  * buttons, tabs and pages that would answer 403.
  */
 import { useMe, type SignIn, type SignedInUser } from '@/api/hooks/auth'
+import type { Schemas } from '@/api/types'
 
 export type Role = SignedInUser['role']
+
+/**
+ * Every tick, as the server names them (`FEATURES` in `core/auth/features.py`): 20 since PLAN-V35
+ * T1-1, which added Finance's two, Ops' one, Calendar's one and three more of Reporting's, in the
+ * order choice 2 lists them. The seven are opt-in (`OPT_IN_FEATURES`).
+ */
 export const ALL_FEATURES = [
   'lead_finder.start_run',
   'lead_finder.results',
@@ -21,19 +28,51 @@ export const ALL_FEATURES = [
   'dashboards.overview',
   'dashboards.bd',
   'dashboards.sales',
+  'finance.approve',
+  'finance.card_coding',
+  'ops.jobs',
+  'calendar.book',
+  'dashboards.claims',
+  'dashboards.card_coding',
+  'dashboards.ops',
 ] as const
 
 export type Feature = (typeof ALL_FEATURES)[number]
 
+/** A tick as the API's contract lists it, in a request's body (the People tab's add and edit). */
+export type ContractFeature = NonNullable<Schemas['PersonIn']['features']>[number]
+
+const FEATURE_KEYS: ReadonlySet<string> = new Set(ALL_FEATURES)
+
+function isContractFeature(feature: string): feature is ContractFeature {
+  return FEATURE_KEYS.has(feature)
+}
+
+/**
+ * `features` for a request's body, typed as the contract lists them. The website's ticks and the
+ * contract's are one list (`can.test.ts` checks type against type), so this drops nothing. It is
+ * here because the generated types can trail the website: PLAN-V35 T1-1 added seven ticks on both
+ * sides at once, and the contract's types come with the backend's half. With no cast, it reads the
+ * same before and after they arrive.
+ */
+export function contractFeatures(features: readonly Feature[]): ContractFeature[] {
+  return features.filter(isContractFeature)
+}
+
 /**
  * The dashboards' ticks (PLAN-V30 choice 2): one for each module, in the server's order. Any of
- * them shows the Reporting tab; each opens its own module. Claims, Card coding and Ops get theirs
- * with their modules. The keys stay `dashboards.*` (PLAN-V31 choice 23): people never see them.
+ * them shows the Reporting tab; each opens its own module. Claims, Card coding and Ops have their
+ * ticks since PLAN-V35 T1-1 (choice 2), before their modules: PLAN-V35 Parts 2, 3 and 4 build
+ * those (`BUILT_MODULES` in `apps/dashboards/params.ts`), and until then such a tick opens no
+ * report. The keys stay `dashboards.*` (PLAN-V31 choice 23): people never see them.
  */
 export const DASHBOARD_FEATURES = [
   'dashboards.overview',
   'dashboards.bd',
   'dashboards.sales',
+  'dashboards.claims',
+  'dashboards.card_coding',
+  'dashboards.ops',
 ] as const satisfies readonly Feature[]
 
 /**
@@ -46,15 +85,21 @@ export function canOpenDashboard(signIn: SignIn | undefined, key: string): boole
 }
 
 /**
- * Research (with My accounts), Deals (PLAN-V29 choice 2) and the three dashboards (PLAN-V30
- * choice 2): a Platform admin ticks them one person at a time. No role starts with them and an old
- * `apps` list never brings them, as on the server (`OPT_IN_FEATURES` in `core/auth/features.py`).
- * An Admin has them, as every tick. Who gets which dashboard is TBC with Levi (L3).
+ * Research (with My accounts), Deals (PLAN-V29 choice 2), the dashboards (PLAN-V30 choice 2) and
+ * PLAN-V35's seven (choice 2: Finance's two, Ops' and Calendar's, and Reporting's Claims, Card
+ * coding and Ops): a Platform admin ticks them one person at a time. No role starts with them and
+ * an old `apps` list never brings them, as on the server (`OPT_IN_FEATURES` in
+ * `core/auth/features.py`). An Admin has them, as every tick. Who gets which dashboard is TBC with
+ * Levi (L3).
  */
 export const OPT_IN_FEATURES: readonly Feature[] = [
   'companies.research',
   'companies.deals',
   ...DASHBOARD_FEATURES,
+  'finance.approve',
+  'finance.card_coding',
+  'ops.jobs',
+  'calendar.book',
 ]
 
 function isOptIn(feature: Feature): boolean {
@@ -67,24 +112,39 @@ export interface FeatureItem {
 }
 
 /** The backend's projects that have ticks. */
-export type FeatureApp = 'lead_finder' | 'companies' | 'dashboards'
+export type FeatureApp = 'lead_finder' | 'companies' | 'dashboards' | 'finance' | 'ops' | 'calendar'
 
 export interface FeatureGroup {
   /** A short name for code and tests, like "assistant". */
-  id: 'dashboards' | 'companies' | 'research' | 'deals' | 'assistant' | 'lead_finder'
+  id:
+    | 'dashboards'
+    | 'companies'
+    | 'research'
+    | 'deals'
+    | 'assistant'
+    | 'calendar'
+    | 'lead_finder'
+    | 'ops'
+    | 'finance'
   /** The backend's project the ticks belong to: the Assistant's are still Companies'. */
   app: FeatureApp
   label: string
+  /**
+   * One quiet line under the group's name on the People tab, for what the project gives with no
+   * tick at all, like Finance's "Everyone can send their own claims." Optional.
+   */
+  note?: string
   features: readonly FeatureItem[]
 }
 
 /**
- * The ticks on the People tab, grouped as the menu shows the projects: Reporting (right after Home,
- * PLAN-V31 choice 24; its ticks keep their `dashboards.*` keys, choice 23), Companies, Research,
- * Deals, the Assistant, then the Lead Finder (PLAN-V29's menu, TBC with Levi). Call logs and
- * Meetings are the Assistant's pages, so their ticks sit under "Assistant", though they keep their
- * names (`companies.*`) and need no change on the server (PLAN-V22 choice 4). Research and Deals
- * are Companies' ticks on the server too.
+ * The ticks on the People tab, grouped as the menu shows the projects (PLAN-V35 choice 5, TBC at
+ * Al-khair's look, A1): Reporting (right after Home, PLAN-V31 choice 24; its ticks keep their
+ * `dashboards.*` keys, choice 23), Companies, Research, Deals, the Assistant, Calendar, the Lead
+ * Finder, Ops, then Finance. Call logs and Meetings are the Assistant's pages, so their ticks sit
+ * under "Assistant", though they keep their names (`companies.*`) and need no change on the server
+ * (PLAN-V22 choice 4). Research and Deals are Companies' ticks on the server too. The labels are
+ * the server's words (`FEATURE_LABELS` in `core/auth/features.py`).
  */
 export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   {
@@ -96,6 +156,9 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       { key: 'dashboards.overview', label: 'Overview' },
       { key: 'dashboards.bd', label: 'BD pipeline' },
       { key: 'dashboards.sales', label: 'Sales pipeline' },
+      { key: 'dashboards.claims', label: 'Claims' },
+      { key: 'dashboards.card_coding', label: 'Card coding' },
+      { key: 'dashboards.ops', label: 'Ops' },
     ],
   },
   {
@@ -130,6 +193,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     ],
   },
   {
+    id: 'calendar',
+    app: 'calendar',
+    label: 'Calendar',
+    features: [{ key: 'calendar.book', label: 'Book meetings in Outlook' }],
+  },
+  {
     id: 'lead_finder',
     app: 'lead_finder',
     label: 'Lead Finder',
@@ -138,6 +207,23 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       { key: 'lead_finder.results', label: 'See results' },
       { key: 'lead_finder.rules', label: 'Rules' },
       { key: 'lead_finder.send_to_hubspot', label: 'Send to HubSpot' },
+    ],
+  },
+  {
+    id: 'ops',
+    app: 'ops',
+    label: 'Ops',
+    features: [{ key: 'ops.jobs', label: 'See and update jobs' }],
+  },
+  {
+    id: 'finance',
+    app: 'finance',
+    label: 'Finance',
+    // My claims needs no tick (PLAN-V35 choices 4 and 12), so the group says so.
+    note: 'Everyone can send their own claims.',
+    features: [
+      { key: 'finance.approve', label: 'Approve claims and mark them paid' },
+      { key: 'finance.card_coding', label: 'Code the card statement' },
     ],
   },
 ]
@@ -218,9 +304,22 @@ export function canWrite(signIn: SignIn | undefined, ...features: Feature[]): bo
   return canUse(signIn, ...features)
 }
 
+/** The backend's projects, to read a tick's project from its key (`appOf`). */
+const FEATURE_APPS: readonly FeatureApp[] = [
+  'lead_finder',
+  'companies',
+  'dashboards',
+  'finance',
+  'ops',
+  'calendar',
+]
+
+/**
+ * The backend's project a tick belongs to: the part of its key before the dot. Every tick's key
+ * starts with one of the projects, so the last word is never reached.
+ */
 export function appOf(feature: Feature): FeatureApp {
-  if (feature.startsWith('lead_finder.')) return 'lead_finder'
-  return feature.startsWith('dashboards.') ? 'dashboards' : 'companies'
+  return FEATURE_APPS.find((app) => feature.startsWith(`${app}.`)) ?? 'companies'
 }
 
 export function canSeeModule(signIn: SignIn | undefined, app: string | undefined): boolean {
