@@ -3662,6 +3662,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/today/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Today items from every project, for Home's Needs you today
+         * @description What the projects add to Today for the signed-in person, like Finance's claims to approve or an Ops handover: the same list as `items` in `GET /companies/assistant/today`, for people who can't open Today (it needs the Call logs or the Meetings tick). Anyone signed in may ask, a Viewer too, with or without a tick: each project gives only what this person may see, and nothing for a tick they don't have. With sign-in off, what Today shows then. A project that can't be read is left out, and the rest still shows. Free: it reads our own tables only, with no Claude and no HubSpot request.
+         */
+        get: operations["my_today_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -18560,6 +18580,17 @@ export interface components {
              * @description How much it matters, 0 to 100 (50 when the project doesn't say): between two items due at the same time, the heavier comes first
              */
             weight: number;
+        };
+        /**
+         * TodayItemsOut
+         * @description What the projects add to Today for the person who asks.
+         */
+        TodayItemsOut: {
+            /**
+             * Items
+             * @description Next up's items first, then Waiting on you's, each the soonest due first, then the heaviest: the same list, in the same order, as `items` in Today's answer. At most 5 for Next up and 5 for Waiting on you. Empty when no project has anything for this person
+             */
+            items: components["schemas"]["TodayItemOut"][];
         };
         /**
          * TodayLastCall
@@ -44823,6 +44854,157 @@ export interface operations {
                 };
             };
             /** @description Arealytics isn't connected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    my_today_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "app": "ops",
+                     *           "button": "Open job",
+                     *           "count": 1,
+                     *           "due_at": "2026-12-09T22:00:00Z",
+                     *           "id": "ops:handover:4c1d",
+                     *           "kind": "handover",
+                     *           "line": "Level 3 fit-out, 9:00 am",
+                     *           "link": "/ops/jobs/4c1d",
+                     *           "place": "next_up",
+                     *           "title": "Handover Thu: Northwind",
+                     *           "weight": 60
+                     *         },
+                     *         {
+                     *           "app": "finance",
+                     *           "button": "Approve",
+                     *           "count": 4,
+                     *           "due_at": "2026-12-11T06:00:00Z",
+                     *           "id": "finance:claims_to_approve",
+                     *           "kind": "claims_to_approve",
+                     *           "line": "The oldest has waited 8 days",
+                     *           "link": "/finance/approve",
+                     *           "place": "waiting",
+                     *           "title": "Claims to approve",
+                     *           "weight": 70
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TodayItemsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
             409: {
                 headers: {
                     [name: string]: unknown;

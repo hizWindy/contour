@@ -3,8 +3,12 @@
 
 The core never imports a project. Each project hands over one reader in `AppSpec.today_items`: an
 async function of a session and who asks (`TodayAsk`: the person, their ticks and now) that gives
-the person's items (`TodayItem`). Companies' Today (`apps/companies/today.py`) reads every loaded
-project's reader through `gather` and sends the items in Today's one answer, as `items`.
+the person's items (`TodayItem`). `for_person` reads every loaded project's reader for whoever is
+signed in, through `gather`. It has two callers, so both give the same items in the same order:
+Companies' Today (`apps/companies/today.py`), which sends them in Today's one answer as `items`,
+and `GET /api/v1/today/items` (`core/api/today.py`), for anyone signed in. Today needs the Call
+logs or the Meetings tick, so the route is how a person with neither, like a Finance approver,
+gets their items on Home's "Needs you today".
 
 - **Fixed rules, no AI.** A reader reads its own tables only: no Claude, no HubSpot request and no
   website, because Today opens often. It never writes.
@@ -43,12 +47,14 @@ from typing import TYPE_CHECKING, Final, Literal
 from pydantic import Field, ValidationError, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.api.access import can_feature
 from core.api.models import OutModel
 from core.auth.features import is_viewer
 
 if TYPE_CHECKING:
     from core.apps import AppSpec
     from core.auth.models import User
+    from core.auth.sessions import AuthContext
 
 log = logging.getLogger(__name__)
 
@@ -304,3 +310,21 @@ async def gather(
         except Exception as error:  # a fault in one project never stops Today
             log.warning("today_items_failed", extra={"app": name, "error": type(error).__name__})
     return in_order(found)
+
+
+async def for_person(
+    session: AsyncSession,
+    specs: Sequence["AppSpec"],
+    auth: "AuthContext | None",
+    now: datetime,
+) -> list[TodayItemOut]:
+    """The items of whoever is signed in, from every loaded project: what Today sends as `items`
+    and what `GET /api/v1/today/items` sends, so the two never differ. `auth` is None with sign-in
+    off: nobody is "me", and every tick counts as held, as on the rest of Today. It only reads,
+    and leaves the transaction to its caller."""
+    ask = TodayAsk(
+        user=auth.user if auth is not None else None,
+        now=now,
+        may=lambda tick: can_feature(auth, tick),
+    )
+    return await gather(session, specs, ask)

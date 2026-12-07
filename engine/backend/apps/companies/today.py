@@ -861,15 +861,8 @@ async def build_today(
         session, "my_week", lambda: my_week(session, viewer, settings, now), None
     )
     # What the other projects add (PLAN-V35 T1-4): our own tables only, each project on its own.
-    items = await today_items.gather(
-        session,
-        specs,
-        today_items.TodayAsk(
-            user=auth.user if auth is not None else None,
-            now=now,
-            may=lambda tick: can_feature(auth, tick),
-        ),
-    )
+    # The same read as `GET /api/v1/today/items`, for people who can't open Today.
+    items = await today_items.for_person(session, specs, auth, now)
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
