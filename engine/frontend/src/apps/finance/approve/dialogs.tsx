@@ -10,7 +10,9 @@
  *   date field stops there, and says which day and why. Contour pays no one: this only records
  *   it. A claim the server still leaves as it was is listed on the page with why.
  *
- * Each has one Navy button that says what happens, and Enter in its field does the same.
+ * Each has one Navy button that says what happens, and Enter in its field does the same. As one
+ * closes, the page says where the focus goes (`onClosed`, `focus-back.ts`): the button that
+ * opened it may be gone by then.
  */
 import { useId, useState, type FormEvent } from 'react'
 import type { ApiProblem } from '@/api/client'
@@ -61,9 +63,27 @@ export interface SendBackDialogProps {
   problem: ApiProblem | null
   onSend: (claim: Claim, note: string) => void
   onClose: () => void
+  /** It has closed: the page puts the focus back (the button that opened it may be gone). */
+  onClosed?: () => void
 }
 
-export function SendBackDialog({ claim, busy, problem, onSend, onClose }: SendBackDialogProps) {
+/** A closed dialog leaves the focus to the page, when the page says where it goes. */
+function leaveFocus(onClosed: (() => void) | undefined): ((event: Event) => void) | undefined {
+  if (!onClosed) return undefined
+  return (event) => {
+    event.preventDefault()
+    onClosed()
+  }
+}
+
+export function SendBackDialog({
+  claim,
+  busy,
+  problem,
+  onSend,
+  onClose,
+  onClosed,
+}: SendBackDialogProps) {
   return (
     <Dialog
       open={claim !== null}
@@ -71,7 +91,11 @@ export function SendBackDialog({ claim, busy, problem, onSend, onClose }: SendBa
         if (!next && !busy) onClose()
       }}
     >
-      <DialogContent data-slot="send-back-dialog" className="sm:max-w-md">
+      <DialogContent
+        data-slot="send-back-dialog"
+        className="sm:max-w-md"
+        onCloseAutoFocus={leaveFocus(onClosed)}
+      >
         {claim ? (
           // A new claim starts with an empty note.
           <SendBackForm
@@ -171,9 +195,11 @@ export interface PayDialogProps {
   /** `paidOn` is a day, YYYY-MM-DD. */
   onPay: (paidOn: string) => void
   onClose: () => void
+  /** It has closed: the page puts the focus back (the button that opened it may be gone). */
+  onClosed?: () => void
 }
 
-export function PayDialog({ claims, busy, onPay, onClose }: PayDialogProps) {
+export function PayDialog({ claims, busy, onPay, onClose, onClosed }: PayDialogProps) {
   const open = claims !== null && claims.length > 0
   return (
     <Dialog
@@ -182,7 +208,11 @@ export function PayDialog({ claims, busy, onPay, onClose }: PayDialogProps) {
         if (!next && !busy) onClose()
       }}
     >
-      <DialogContent data-slot="pay-dialog" className="sm:max-w-md">
+      <DialogContent
+        data-slot="pay-dialog"
+        className="sm:max-w-md"
+        onCloseAutoFocus={leaveFocus(onClosed)}
+      >
         {open ? <PayForm claims={claims} busy={busy} onPay={onPay} onClose={onClose} /> : null}
       </DialogContent>
     </Dialog>

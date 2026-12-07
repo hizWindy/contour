@@ -110,6 +110,13 @@ import { PanelShell } from './shell'
 import { useReadyReceipt } from './use-ready-receipt'
 
 /**
+ * An approver's button while a change is on its way: dimmed and marked as off, but still able to
+ * hold the keyboard's focus (a `disabled` button drops it to the top of the page). The page
+ * ignores a press meanwhile.
+ */
+const WAITS = 'aria-disabled:opacity-50'
+
+/**
  * A question asked over a claim's panel ("Withdraw this claim?"). On a phone the claim is in a
  * sheet with its own step in the browser's history, so Back would close the sheet under the
  * question, and the question with it. The question gets a step of its own while it is open: Back
@@ -307,7 +314,8 @@ function ClaimBody({
           {acts.includes('approve') ? (
             <Button
               type="button"
-              disabled={decide.busy}
+              aria-disabled={decide.busy || undefined}
+              className={WAITS}
               onClick={() => {
                 decide.approve([seenOf(claim)])
               }}
@@ -318,7 +326,8 @@ function ClaimBody({
           {acts.includes('mark_paid') ? (
             <Button
               type="button"
-              disabled={decide.busy}
+              aria-disabled={decide.busy || undefined}
+              className={WAITS}
               onClick={() => {
                 decide.askPay(claim)
               }}
@@ -330,7 +339,8 @@ function ClaimBody({
             <Button
               type="button"
               variant="outline"
-              disabled={decide.busy}
+              aria-disabled={decide.busy || undefined}
+              className={WAITS}
               onClick={() => {
                 decide.askSendBack(claim)
               }}
@@ -342,7 +352,8 @@ function ClaimBody({
             <Button
               type="button"
               variant="outline"
-              disabled={decide.busy}
+              aria-disabled={decide.busy || undefined}
+              className={WAITS}
               onClick={() => {
                 decide.undo([seenOf(claim)])
               }}

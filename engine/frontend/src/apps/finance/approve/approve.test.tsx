@@ -813,3 +813,247 @@ describe('Claims to approve, one claim', () => {
     })
   })
 })
+
+describe('Claims to approve, where the focus goes after a change', () => {
+  const SENT_BACK_PATH = `${LIST}/${CLAIM_ID}/send-back`
+
+  /** The list as it is before a change, then (once `moved` says so) as it is after. */
+  function listThatMoves(before: Claim[], after: Claim[], moved: () => boolean) {
+    return () => Response.json(approverPage(moved() ? after : before))
+  }
+
+  function list(): HTMLElement {
+    return screen.getByRole('region', { name: 'Claims to approve' })
+  }
+
+  it("puts the focus on the approved claim's row once its button is gone", async () => {
+    const { user } = show({
+      [LIST]: approverPage([FIRST, SECOND]),
+      [APPROVE]: { done: [approved({ id: SECOND_ID })], skipped: [] },
+    })
+
+    await screen.findByRole('link', { name: 'Paint samples' })
+    await user.click(
+      screen.getByRole('checkbox', { name: "Pick Jo Sample's claim: Paint samples" }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Approve 1 claim' }))
+
+    expect(await screen.findByText('1 claim approved.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Approve 1 claim' })).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Paint samples' })).toHaveFocus()
+    })
+  })
+
+  it('puts the focus on the next row when the approved claim leaves the list', async () => {
+    let done = false
+    const { user, calls } = show(
+      {
+        [LIST]: listThatMoves([FIRST, SECOND], [SECOND], () => done),
+        [APPROVE]: () => {
+          done = true
+          return Response.json({ done: [approved()], skipped: [] })
+        },
+      },
+      '/finance/approve?status=sent',
+    )
+
+    await screen.findByRole('link', { name: 'Paint samples' })
+    await user.click(
+      screen.getByRole('checkbox', { name: "Pick Jo Sample's claim: Taxi to the Northwind site" }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Approve 1 claim' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'Taxi to the Northwind site' })).toBeNull()
+    })
+    expect(sent(calls, 'POST', APPROVE)).toHaveLength(1)
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Paint samples' })).toHaveFocus()
+    })
+  })
+
+  it('puts the focus on the list itself when its last row is gone', async () => {
+    let done = false
+    const { user } = show(
+      {
+        [LIST]: listThatMoves([FIRST], [], () => done),
+        [APPROVE]: () => {
+          done = true
+          return Response.json({ done: [approved()], skipped: [] })
+        },
+      },
+      '/finance/approve?status=sent',
+    )
+
+    await screen.findByRole('link', { name: 'Taxi to the Northwind site' })
+    await user.click(screen.getByRole('checkbox', { name: /^Pick every claim/ }))
+    await user.click(screen.getByRole('button', { name: 'Approve 1 claim' }))
+
+    expect(await screen.findByText('No claims match.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(list()).toHaveFocus()
+    })
+    expect(document.body).not.toHaveFocus()
+  })
+
+  it('gives the focus back to Mark paid on Esc, and to the row once the claims are paid', async () => {
+    const one = approved()
+    const { user } = show(
+      {
+        [LIST]: approverPage([one]),
+        [PAY]: { done: [one], skipped: [] },
+      },
+      '/finance/approve?status=approved',
+    )
+
+    await screen.findByRole('link', { name: 'Taxi to the Northwind site' })
+    await user.click(screen.getByRole('checkbox', { name: /^Pick every claim/ }))
+    const open = screen.getByRole('button', { name: 'Mark 1 claim paid' })
+    await user.click(open)
+    await screen.findByRole('dialog', { name: 'Mark 1 claim paid?' })
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Mark 1 claim paid?' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(open).toHaveFocus()
+    })
+
+    await user.click(open)
+    const dialog = await screen.findByRole('dialog', { name: 'Mark 1 claim paid?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Mark 1 claim paid' }))
+    expect(await screen.findByText('1 claim marked paid.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Mark 1 claim paid?' })).toBeNull()
+    })
+    // Nothing is picked now, so its button is gone: the claim's row.
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Taxi to the Northwind site' })).toHaveFocus()
+    })
+  })
+
+  it("keeps the focus in the claim's panel after Approve and after Send back", async () => {
+    const back = sentBack({ mine: false, actions: [] })
+    const { user } = show(
+      {
+        [LIST]: approverPage([FIRST]),
+        [`/api/v1/finance/claims/${CLAIM_ID}`]: FIRST,
+        [SENT_BACK_PATH]: back,
+      },
+      `/finance/approve?claim=${CLAIM_ID}`,
+    )
+
+    const panel = await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    // Cancel gives the focus back to the button that asked.
+    const ask = within(panel).getByRole('button', { name: 'Send back' })
+    await user.click(ask)
+    const first = await screen.findByRole('dialog', { name: 'Send this claim back?' })
+    await user.click(within(first).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(ask).toHaveFocus()
+    })
+
+    // Sent back: its buttons are gone, so the panel itself.
+    await user.click(ask)
+    const dialog = await screen.findByRole('dialog', { name: 'Send this claim back?' })
+    await user.type(within(dialog).getByLabelText('What needs fixing?'), 'The receipt is cut off.')
+    await user.click(within(dialog).getByRole('button', { name: 'Send it back' }))
+    expect(await screen.findByText('Claim sent back to Jo Sample.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(panel).queryByRole('button', { name: 'Send back' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(panel).toHaveFocus()
+    })
+  })
+
+  it("keeps the focus in the claim's panel after Approve takes its button away", async () => {
+    const { user } = show(
+      {
+        [LIST]: approverPage([FIRST]),
+        [`/api/v1/finance/claims/${CLAIM_ID}`]: FIRST,
+        [APPROVE]: { done: [approved()], skipped: [] },
+      },
+      `/finance/approve?claim=${CLAIM_ID}`,
+    )
+
+    const panel = await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    await user.click(within(panel).getByRole('button', { name: 'Approve' }))
+
+    expect(await within(panel).findByRole('button', { name: 'Mark paid' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(panel).toHaveFocus()
+    })
+  })
+
+  it('puts the focus on the list when a closed claim has no row in it', async () => {
+    const { user } = show(
+      {
+        [LIST]: approverPage([SECOND]),
+        [`/api/v1/finance/claims/${CLAIM_ID}`]: approved(),
+      },
+      `/finance/approve?claim=${CLAIM_ID}&status=sent`,
+    )
+
+    await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Taxi to the Northwind site' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(list()).toHaveFocus()
+    })
+  })
+
+  it('keeps the focus on "Download for the pay run" while the file is made and after', async () => {
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static override createObjectURL = vi.fn(() => 'blob:pay-run')
+        static override revokeObjectURL = vi.fn()
+      },
+    )
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    let send: (answer: Response) => void = () => undefined
+    const { user, calls } = show({
+      [LIST]: approverPage([FIRST]),
+      [PAY_RUN]: () =>
+        new Promise<Response>((answer) => {
+          send = answer
+        }),
+    })
+
+    const button = await screen.findByRole('button', { name: 'Download for the pay run' })
+    await user.click(button)
+
+    // Marked as off, never `disabled`: a disabled button drops the focus to the top of the page.
+    const busy = await screen.findByRole('button', { name: 'Getting the file…' })
+    expect(busy).toBe(button)
+    await waitFor(() => {
+      expect(busy).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(busy).not.toHaveAttribute('disabled')
+    expect(busy).toHaveFocus()
+    // A second press while it runs asks for nothing more.
+    await user.click(busy)
+    expect(sent(calls, 'GET', PAY_RUN)).toHaveLength(1)
+
+    send(
+      new Response('person,total\n', {
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="pay-run-2026-12-07.csv"',
+        },
+      }),
+    )
+    await waitFor(() => {
+      expect(busy).not.toHaveAttribute('aria-disabled')
+    })
+    expect(busy).toHaveFocus()
+  })
+})
