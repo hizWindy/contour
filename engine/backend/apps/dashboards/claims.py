@@ -33,6 +33,10 @@ Finance's list with the same filter, and the work is done there.
 - **Today only**: Money waiting and Problems to check have no trend and no change. How a claim
   stood on an earlier day isn't kept, so their earlier points are empty.
 - **Whole team only**: a claim has no HubSpot owner, so there is no Just me.
+- **Only an approver gets a way in** (`for_reader`): the report is counted once for everyone,
+  then a reader without the Approve claims tick (`finance.approve`) gets the same numbers with
+  no `link` on a card, a bar or a row, and without each chart's "Click ..." sentence: Finance's
+  list would refuse them. The Overview's Claims card is fitted the same way.
 
 Pure code: it runs in a thread, from `ClaimsFacts`.
 """
@@ -62,6 +66,7 @@ from apps.dashboards.schemas import (
     AnswerOut,
     BarOut,
     BarsChart,
+    Chart,
     CompanyRef,
     DashboardOut,
     RowOut,
@@ -89,18 +94,25 @@ SOMEONE: Final = "Someone who has left"
 APPROVE_PAGE: Final = "/finance/approve"
 OPEN_FILTER: Final = {"status": list(OPEN_STATUSES)}
 
+APPROVE_TICK: Final = "finance.approve"  # who can open Finance's list, and so gets the links
+
+AGE_KEY: Final = "waiting_by_age"
 AGE_TITLE: Final = "Money waiting, by how long"
-AGE_HOW: Final = (
+# How to read a chart, then how to open what it shows: the second is only for someone who can.
+AGE_READ: Final = (
     "Each bar is the money in claims that are sent or approved and not paid yet, by the days "
-    "since each was sent. The last bar should be empty: those have waited 8 days or more. Click "
-    "a bar to open its claims in Finance."
+    "since each was sent. The last bar should be empty: those have waited 8 days or more."
 )
+OPEN_HOW: Final = "Click a bar to open its claims in Finance."
+AGE_HOW: Final = f"{AGE_READ} {OPEN_HOW}"
+SPEND_KEY: Final = "spend_by_category"
 SPEND_TITLE: Final = "Spend by category"
-SPEND_HOW: Final = (
+SPEND_READ: Final = (
     "Each bar is what was spent in a category this month, by the day of the spend, beside last "
-    "month. It counts claims that are sent, approved or paid. Click a bar to open its claims in "
-    "Finance."
+    "month. It counts claims that are sent, approved or paid."
 )
+SPEND_HOW: Final = f"{SPEND_READ} {OPEN_HOW}"
+READ_ONLY_HOW: Final = {AGE_KEY: AGE_READ, SPEND_KEY: SPEND_READ}
 NOT_ON: Final = "Claims aren't on here yet, so there is nothing to count."
 
 # A flag inside a sentence, like "2 no receipt, 1 over the limit".
@@ -411,7 +423,7 @@ def age_chart(index: ClaimsIndex) -> BarsChart:
             )
         )
     return BarsChart(
-        key="waiting_by_age",
+        key=AGE_KEY,
         title=AGE_TITLE,
         how_to_read=AGE_HOW,
         bars=bars,
@@ -459,7 +471,7 @@ def spend_chart(index: ClaimsIndex) -> BarsChart:
         for key in keys
     ]
     return BarsChart(
-        key="spend_by_category",
+        key=SPEND_KEY,
         title=SPEND_TITLE,
         how_to_read=SPEND_HOW,
         bars=bars[:BARS_MAX],
@@ -513,6 +525,49 @@ def claim_row(index: ClaimsIndex, claim: ClaimFact) -> RowOut:
 def do_next(index: ClaimsIndex) -> list[RowOut]:
     """The claims that wait to be approved, the longest wait first, 8 at most."""
     return [claim_row(index, claim) for claim in index.to_approve[:DO_NEXT_MAX]]
+
+
+# --- Who gets the links --------------------------------------------------------------------------
+
+
+def opens_approve(link: str | None) -> bool:
+    """This address opens Finance's list for the approvers, or one claim in it."""
+    return link is not None and (link == APPROVE_PAGE or link.startswith(f"{APPROVE_PAGE}?"))
+
+
+def _plain_row(found: RowOut) -> RowOut:
+    """A claim's row whose name opens nothing."""
+    if not opens_approve(found.company.link):
+        return found
+    return found.model_copy(update={"company": found.company.model_copy(update={"link": None})})
+
+
+def _plain_chart(chart: Chart) -> Chart:
+    """A Claims chart whose bars open nothing, read without its "Click ..." sentence."""
+    if not isinstance(chart, BarsChart) or chart.key not in READ_ONLY_HOW:
+        return chart
+    bars = [bar.model_copy(update={"link": None}) for bar in chart.bars]
+    return chart.model_copy(update={"bars": bars, "how_to_read": READ_ONLY_HOW[chart.key]})
+
+
+def for_reader(dashboard: DashboardOut, *, opens: bool) -> DashboardOut:
+    """The report as this reader gets it. `opens`: they can open Finance's list for the
+    approvers (the `finance.approve` tick, or sign-in is off), so everything stays. Anyone else
+    gets the same numbers with nothing that opens that list (see the module text). It fits the
+    Overview too, which shows the Claims report's headline card. A report with no way into the
+    list comes back as it is."""
+    if opens:
+        return dashboard
+    return dashboard.model_copy(
+        update={
+            "kpis": [
+                found.model_copy(update={"link": None}) if opens_approve(found.link) else found
+                for found in dashboard.kpis
+            ],
+            "charts": [_plain_chart(chart) for chart in dashboard.charts],
+            "do_next": [_plain_row(found) for found in dashboard.do_next],
+        }
+    )
 
 
 # --- The answer, and the whole dashboard ---------------------------------------------------------

@@ -10,7 +10,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from apps.finance.tables import LIMITS
 from core.api.models import NO_NUL_PATTERN, OutModel
@@ -32,8 +32,9 @@ SkipReason = Literal[
     "already_sent_back",
     "withdrawn",
     "not_approved",
-    "pay_date_before_claim",
-    "changed",  # someone else's step landed at the same moment
+    "pay_date_before_claim",  # the pay date is before the day of the spend
+    "pay_date_before_sent",  # the pay date is before the Melbourne day it was last sent
+    "changed",  # it isn't as the approver last read it, or someone's step landed first
 ]
 
 STATUS_WORDS: Final[dict[str, str]] = {
@@ -140,6 +141,13 @@ class ClaimOut(OutModel):
     sent_at: datetime = Field(
         description="When it was last sent: the first time, or again after it was sent back"
     )
+    updated_at: datetime = Field(
+        description=(
+            "The claim's change mark. It moves with every change to the claim or its receipt. "
+            "An approver sends it back with a decision, so they decide what they read: a claim "
+            "that changed since is left as it was (`changed`)"
+        )
+    )
     days_waiting: int | None = Field(
         description=(
             "Whole Melbourne days since it was sent, while it is Sent or Approved. Empty for "
@@ -205,6 +213,13 @@ class ApproverClaimsOut(OutModel):
     )
     claim_limit: Money = Field(
         description="The claim limit in A$: a claim over it is flagged", examples=["500.00"]
+    )
+    to_approve: int = Field(
+        description=(
+            "How many claims wait for me to approve: every Sent claim but my own, whatever the "
+            "filters. The same number as Today's 'claims to approve', for Home's Finance card"
+        ),
+        examples=[4],
     )
     can_decide: bool = Field(
         description=(
@@ -300,31 +315,46 @@ class ClaimPatch(BaseModel):
     )
 
 
-class IdsIn(BaseModel):
-    """The claims to approve, or to undo the approval of."""
+class ClaimSeenIn(BaseModel):
+    """One claim to decide, with the change mark the approver last read for it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    ids: list[uuid.UUID] = Field(min_length=1, max_length=BATCH_MAX)
+    id: uuid.UUID
+    updated_at: AwareDatetime = Field(
+        description=(
+            "The claim's `updated_at` as I last read it, from the row or the panel I am looking "
+            "at. A claim that changed since then is skipped as `changed`"
+        ),
+        examples=["2026-12-04T09:00:00Z"],
+    )
+
+
+class ClaimsSeenIn(BaseModel):
+    """The claims to approve, or to undo the approval of, each as I last read it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claims: list[ClaimSeenIn] = Field(min_length=1, max_length=BATCH_MAX)
 
 
 class PayIn(BaseModel):
-    """The claims to mark paid."""
+    """The claims to mark paid, each as I last read it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    ids: list[uuid.UUID] = Field(min_length=1, max_length=BATCH_MAX)
+    claims: list[ClaimSeenIn] = Field(min_length=1, max_length=BATCH_MAX)
     paid_on: date | None = Field(
         None,
         description=(
             "The pay date. Left out: today in Melbourne. Never after today, and never before a "
-            "claim's own day of the spend"
+            "claim's own day of the spend or the Melbourne day it was last sent"
         ),
     )
 
 
 class SendBackIn(BaseModel):
-    """What needs fixing."""
+    """What needs fixing, and the claim's change mark as I last read it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -333,4 +363,11 @@ class SendBackIn(BaseModel):
         max_length=LIMITS["claim.send_back_note"],
         pattern=NO_NUL_PATTERN,
         examples=["The receipt is cut off. Please add the whole receipt."],
+    )
+    updated_at: AwareDatetime = Field(
+        description=(
+            "The claim's `updated_at` as I last read it. A claim that changed since then stays "
+            "as it was: 409 `changed`"
+        ),
+        examples=["2026-12-04T09:00:00Z"],
     )

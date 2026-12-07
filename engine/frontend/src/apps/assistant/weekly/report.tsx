@@ -15,7 +15,9 @@
  *    it was sent.
  *
  * A week with no report yet says so in the serif voice, with "Draft it now" where the server
- * would start one. A Viewer reads everything and has no buttons.
+ * would start one. Under it, one line says what the draft will hold: AI's three answers, or with
+ * AI drafting switched off (`ai_enabled`), code's numbers only, with the answers the person's to
+ * write (PLAN-V35 T5-7). A Viewer reads everything and has no buttons.
  */
 import { CircleCheck, Info, PenLine, RefreshCw, Send } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -54,7 +56,7 @@ import {
   CHECK_BEFORE_SENDING,
   COUNTED_AGAIN,
   countedWords,
-  DRAFT_NOTE,
+  draftNote,
   DRAFT_WORDS,
   KEEP_EDITING,
   noReportWords,
@@ -172,7 +174,7 @@ export function NoReport({
             {DRAFT_WORDS[kind]}
           </Button>
           <p id={noteId} className="max-w-prose text-caption text-pretty text-muted-foreground">
-            {DRAFT_NOTE}
+            {draftNote(data.ai_enabled)}
           </p>
         </div>
       ) : null}

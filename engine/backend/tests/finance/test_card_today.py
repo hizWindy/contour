@@ -102,8 +102,10 @@ def test_the_item_shows_from_the_first_working_day_until_every_line_is_exported(
         "waiting",
     )
     assert first.link == "/finance/card?month=2026-11&status=to_code"
+    # One statement is one thing: the title says the number, so there is no count beside it
+    # (the website would say a count first: "37 Card statement: 37 lines to code").
     assert (first.count, first.button, first.needs, first.weight) == (
-        37,
+        None,
         "Code",
         ("finance.card_coding",),
         50,
@@ -128,7 +130,7 @@ def test_once_every_line_is_coded_it_asks_for_the_export() -> None:
     assert (found.link, found.button, found.count) == (
         "/finance/card?month=2026-11&status=coded",
         "Export",
-        120,
+        None,
     )
     one = today.card_item(NOVEMBER, stats(1, 0, 0, 1), date(2026, 12, 4), 3)
     assert one is not None and one.title == "Card statement: 1 line to code, was due 3 Dec"
@@ -171,11 +173,11 @@ async def test_someone_who_codes_the_card_sees_the_statement_on_today(
         assert item.line == "November 2026. 4 receipts missing."
         assert (item.link, item.count, item.button) == (
             "/finance/card?month=2026-11&status=to_code",
-            5,
+            None,
             "Code",
         )
         # The link opens the same lines in Finance.
-        assert (await lines(browser, month="2026-11", status="to_code"))["total"] == item.count
+        assert (await lines(browser, month="2026-11", status="to_code"))["total"] == 5
         # Nobody without the tick, and not a Viewer, who couldn't code them.
         assert await items_of(world, lee) == []
         assert await items_of(world, vee) == []

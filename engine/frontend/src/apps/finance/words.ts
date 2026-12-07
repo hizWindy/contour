@@ -225,6 +225,16 @@ export const PAY_DATE_HINT =
   'The day the money went out. Contour pays no one: this only records it.'
 export const PAY_DATE_LATE = "The pay date can't be after today."
 export const PAY_DATE_EMPTY = 'Pick the pay date.'
+
+/**
+ * A pay date before the earliest day the picked claims can take: "Pick 8 Dec 2026 or later. The
+ * claim was sent that day." `why` says which day that is: the day of the spend, or the day sent.
+ */
+export function payDateEarly(day: string, why: 'sent' | 'spent', count: number): string {
+  const what = why === 'sent' ? 'sent' : 'spent'
+  const which = count === 1 ? 'The claim was' : 'One of these claims was'
+  return `Pick ${day} or later. ${which} ${what} that day.`
+}
 export const PAY_RUN = 'Download for the pay run'
 export const PAY_RUN_NOTE = 'Every approved claim not paid yet, with a total for each person.'
 export const PAY_RUN_BUSY = 'Getting the file…'
@@ -337,7 +347,8 @@ export const SKIP_WORDS: Readonly<Record<ClaimSkipped['reason'], string>> = {
   withdrawn: 'Its person withdrew it.',
   not_approved: "It isn't approved yet.",
   pay_date_before_claim: 'The pay date is before the day of the spend.',
-  changed: 'Someone else changed it just now. Look at it again, then decide.',
+  pay_date_before_sent: 'The pay date is before the day the claim was sent.',
+  changed: 'It changed after you opened it. Look at it again, then decide.',
 }
 
 export function skipWords(skipped: Pick<ClaimSkipped, 'reason' | 'detail'>): string {

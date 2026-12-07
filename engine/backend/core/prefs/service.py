@@ -62,7 +62,9 @@ log = logging.getLogger(__name__)
 # for its whole life (so sharing it would make every settings change wait for ever). Call prep
 # (PLAN-V15 Track 3, apps/companies): 7_244_501 the team style notes' count, and 7_244_502 in
 # the two-key form with hashtext(company_key), one call prep web check per company. Core Signal
-# (PLAN-V30): 7_244_601, one check of the month's credit budget at a time.
+# (PLAN-V30): 7_244_601, one check of the month's credit budget at a time. Finance (PLAN-V35,
+# apps/finance): 7_244_711 in the two-key form with hashtext(the person's id), one person's
+# claim sends at a time.
 SETTINGS_LOCK = 7_244_003
 
 # Shown as read-only rows. They change only in engine/.env, then a restart.

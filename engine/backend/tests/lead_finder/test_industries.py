@@ -5,7 +5,7 @@ time.
 
 What it proves (the plans' "Done when"):
 - the rules load with 15 industries, Levi's 5 then the ten more, best first, and the run options
-  list them in that order, none ticked;
+  list them in that order, with Levi's 5 ticked at first (7 Dec 2026), which fit a person's run;
 - each industry makes its searches with its roles;
 - a run's industries reach its searches (the Start page's choice is the run's `industries`);
 - automatic runs use all 15: 23 requests in each place, well inside their room of 100;
@@ -204,14 +204,27 @@ def test_an_industrys_request_names_it_its_roles_and_its_searches() -> None:
     assert "Industry:" not in plain
 
 
-def test_the_start_page_offers_the_industries_none_ticked_at_first() -> None:
+def test_the_start_page_offers_the_industries_levis_5_ticked_at_first() -> None:
     options = build_run_options(RULES, SETTINGS, Decimal("150"))
-    assert [(item.id, item.label, item.default) for item in options.industries] == [
-        (industry.id, industry.label, False) for industry in INDUSTRIES.top
+    assert [(item.id, item.label) for item in options.industries] == [
+        (industry.id, industry.label) for industry in INDUSTRIES.top
     ]
+    # Levi's five start ticked (the smart default, 7 Dec 2026); the ten more don't.
+    assert [item.id for item in options.industries if item.default] == LEVIS_5
     assert [item.id for item in options.industries] == [*LEVIS_5, *TEN_MORE]  # all 15, in order
     assert options.industries[0].roles == list(INDUSTRIES.top[0].roles)
     assert options.defaults.industries == LeadFinderRunParams().industries == []
+
+
+def test_levis_5_ticked_at_first_fit_a_persons_run_in_one_place() -> None:
+    """The smart default leaves nothing out: one place's 8 main signs and Levi's 5 are 13
+    searches, the room a run a person starts has at its default US$20 cap. Two places' signs alone
+    are 16, more than that room, so a bigger run needs a bigger cap with or without them."""
+    options = build_run_options(RULES, SETTINGS, Decimal("150"))
+    ticked = [item.id for item in options.industries if item.default]
+    params = run_with(industries=ticked)
+    assert len(make_slices(params, RULES)) == 8 + 5
+    assert within_search_cap(params, SETTINGS, CAPS, RULES) == (params, [])
 
 
 @pytest.mark.parametrize(

@@ -87,18 +87,25 @@ export function initialForm(options: RunOptions): StartForm {
 }
 
 /**
- * The picked industries after one was ticked or unticked, in the options' order (the rules'
- * order), so the same picks always make the same body.
+ * The picked industries in the options' order (the rules' order), so the same picks always make
+ * the same body, whatever order they were picked in.
  */
+export function orderIndustries(options: RunOptions, picked: readonly string[]): string[] {
+  return (options.industries ?? [])
+    .map((industry) => industry.id)
+    .filter((item) => picked.includes(item))
+}
+
+/** The picked industries after one was picked or let go, in the options' order. */
 export function toggleIndustry(
   options: RunOptions,
   picked: readonly string[],
   id: string,
 ): string[] {
-  const next = picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]
-  return (options.industries ?? [])
-    .map((industry) => industry.id)
-    .filter((item) => next.includes(item))
+  return orderIndustries(
+    options,
+    picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id],
+  )
 }
 
 /**

@@ -376,20 +376,31 @@ def request_of(changes: Changes) -> NoteRequest[WhatChangedAnswer]:
 
 
 async def start_note(
-    session: AsyncSession, changes: Changes, period: date
+    session: AsyncSession, changes: Changes, period: date, *, retake: uuid.UUID | None = None
 ) -> tuple[uuid.UUID, NoteRequest[WhatChangedAnswer]] | None:
     """Saves this report's note for the week with code's lines and code's own button in it, ready
-    for Claude to look at. None when the week has one already (another start made it). Asks
-    Claude nothing."""
-    made = await store.add(
-        session,
-        module=changes.module,
-        kind=KIND,
-        period_start=period,
-        code_lines=list(changes.code_lines),
-        facts={"said": list(changes.said)},
-        extra={"action": saved_action(changes.code_action), "action_by": "code"},
-    )
+    for Claude to look at. None when the week has one already (another start made it).
+    `retake`: the week's note that has no AI text, taken for a new go with the lines as they
+    count now (None when another start took it first, or it has AI text by now). Asks Claude
+    nothing."""
+    code = list(changes.code_lines)
+    facts: dict[str, Any] = {"said": list(changes.said)}
+    extra = {"action": saved_action(changes.code_action), "action_by": "code"}
+    made: uuid.UUID | None
+    if retake is None:
+        made = await store.add(
+            session,
+            module=changes.module,
+            kind=KIND,
+            period_start=period,
+            code_lines=code,
+            facts=facts,
+            extra=extra,
+        )
+    else:
+        facts["retaken"] = True
+        took = await store.retake(session, retake, code_lines=code, facts=facts, extra=extra)
+        made = retake if took else None
     await session.commit()
     return (made, request_of(changes)) if made is not None else None
 

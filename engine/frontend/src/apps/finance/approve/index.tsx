@@ -13,6 +13,13 @@
  *   for a Viewer.
  * - **What a batch left as it was** stays on the page, claim by claim, with why in plain words
  *   (your own claim, already paid, changed by someone else), until it is hidden.
+ * - **What is on screen is what is decided:** each decision names its claim with the change mark
+ *   of the row, or of the panel, the approver is looking at. A claim its person changed since is
+ *   left as it was and read again.
+ * - **The focus stays in the work:** after a change it goes back to the button that made it,
+ *   else to the claim's panel, else to the claim's row, the next row or the list
+ *   (`focus-back.ts`). A button that waits for a change is marked as off, not `disabled`, so it
+ *   keeps the focus meanwhile.
  * - **Flags are words:** "No receipt", "Over the limit" and "Waiting 8 days", each with an icon.
  * - **Download for the pay run:** every approved claim not paid yet, as a CSV file.
  * - **View only:** a Viewer with the tick reads the list and downloads the file, and has no
@@ -26,10 +33,12 @@ import { useSearchParams } from 'react-router'
 import {
   CLAIMS_PAGE,
   fetchPayRun,
+  seenOf,
   useApproverClaims,
   useClaimForm,
   type ApproverClaims,
   type Claim,
+  type ClaimSeen,
 } from '@/api/hooks/finance'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
@@ -117,6 +126,7 @@ import {
   YOURS,
 } from '../words'
 import { PayDialog, SendBackDialog } from './dialogs'
+import { useFocusBack } from './focus-back'
 import { useDecide, type SkippedClaim } from './use-decide'
 
 /** A select's value for "no filter": a select can't hold an empty one. */
@@ -138,9 +148,20 @@ function rowLink(id: string | null): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-claim-row="${CSS.escape(id)}"] a`)
 }
 
-/** The picked claims a batch button can change. */
-function withAction(claims: readonly Claim[], action: Claim['actions'][number]): string[] {
-  return claims.filter((claim) => claim.actions.includes(action)).map((claim) => claim.id)
+/**
+ * A button while a change is on its way: dimmed and marked as off, but still able to hold the
+ * keyboard's focus (a `disabled` button drops it to the top of the page). Its press does nothing
+ * meanwhile.
+ */
+const WAITS = 'aria-disabled:opacity-50'
+
+function idsOf(claims: readonly { id: string }[]): string[] {
+  return claims.map((claim) => claim.id)
+}
+
+/** The picked claims a batch button can change, as the list shows them. */
+function withAction(claims: readonly Claim[], action: Claim['actions'][number]): Claim[] {
+  return claims.filter((claim) => claim.actions.includes(action))
 }
 
 function canBatch(claim: Claim): boolean {
@@ -170,6 +191,10 @@ function ApproveClaims() {
     const claim = items.find((one) => one.id === id)
     return claim ? `${claim.person.name}, ${claim.what_for}` : null
   })
+  // After a change the focus goes back to its button, else to the claim's panel or the list
+  // (`focus-back.ts`): never to the top of the page.
+  const listPart = useRef<HTMLElement>(null)
+  const focus = useFocusBack(listPart)
 
   // The picked claims, for the list that is on screen: another filter or page starts with none.
   const listKey = writeApprove(params, { claim: null }).toString()
@@ -185,7 +210,8 @@ function ApproveClaims() {
     setIds(new Set())
   }
 
-  const [payIds, setPayIds] = useState<readonly string[] | null>(null)
+  // The claims to mark paid, as they were on screen when the question opened.
+  const [paying, setPaying] = useState<readonly Claim[] | null>(null)
   const [sendingBack, setSendingBack] = useState<Claim | null>(null)
   // The claim opened last: its row gets the focus back as the panel closes.
   const [lastClaim, setLastClaim] = useState(address.claim)
@@ -232,7 +258,12 @@ function ApproveClaims() {
         <SkippedBox skipped={decide.skipped} onHide={decide.clearSkipped} />
       ) : null}
 
-      <section aria-label={CLAIMS_TO_APPROVE} className="flex flex-col gap-3">
+      <section
+        ref={listPart}
+        tabIndex={-1}
+        aria-label={CLAIMS_TO_APPROVE}
+        className="flex flex-col gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {list.isPending ? (
           <Pending label={LOADING_CLAIMS}>
             <div className="flex flex-col gap-3">
@@ -265,9 +296,15 @@ function ApproveClaims() {
               {toApprove.length > 0 ? (
                 <Button
                   type="button"
-                  disabled={decide.busy}
+                  aria-disabled={decide.busy || undefined}
+                  className={WAITS}
                   onClick={() => {
-                    decide.approve(toApprove, clearPicked)
+                    if (decide.busy) return
+                    focus.remember(idsOf(toApprove))
+                    decide.approve(toApprove.map(seenOf), () => {
+                      clearPicked()
+                      focus.back()
+                    })
                   }}
                 >
                   {approveWords(toApprove.length)}
@@ -277,9 +314,12 @@ function ApproveClaims() {
                 <Button
                   type="button"
                   variant={toApprove.length > 0 ? 'outline' : 'default'}
-                  disabled={decide.busy}
+                  aria-disabled={decide.busy || undefined}
+                  className={WAITS}
                   onClick={() => {
-                    setPayIds(toPay)
+                    if (decide.busy) return
+                    focus.remember(idsOf(toPay))
+                    setPaying(toPay)
                   }}
                 >
                   {markPaidWords(toPay.length)}
@@ -289,9 +329,15 @@ function ApproveClaims() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={decide.busy}
+                  aria-disabled={decide.busy || undefined}
+                  className={WAITS}
                   onClick={() => {
-                    decide.undo(toUndo, clearPicked)
+                    if (decide.busy) return
+                    focus.remember(idsOf(toUndo))
+                    decide.undo(toUndo.map(seenOf), () => {
+                      clearPicked()
+                      focus.back()
+                    })
                   }}
                 >
                   {undoApproveWords(toUndo.length)}
@@ -373,11 +419,25 @@ function ApproveClaims() {
           ? {
               decide: {
                 busy: decide.busy,
-                approve: decide.approve,
-                undo: decide.undo,
-                askSendBack: setSendingBack,
+                approve: (claims: readonly ClaimSeen[]) => {
+                  if (decide.busy) return
+                  focus.remember(idsOf(claims))
+                  decide.approve(claims, focus.back)
+                },
+                undo: (claims: readonly ClaimSeen[]) => {
+                  if (decide.busy) return
+                  focus.remember(idsOf(claims))
+                  decide.undo(claims, focus.back)
+                },
+                askSendBack: (claim: Claim) => {
+                  if (decide.busy) return
+                  focus.remember([claim.id])
+                  setSendingBack(claim)
+                },
                 askPay: (claim: Claim) => {
-                  setPayIds([claim.id])
+                  if (decide.busy) return
+                  focus.remember([claim.id])
+                  setPaying([claim])
                 },
               },
             }
@@ -385,21 +445,25 @@ function ApproveClaims() {
         onClose={() => {
           change({ claim: null }, true)
         }}
-        returnFocus={() => rowLink(lastClaim)}
+        // The row left the list (its claim moved a step): the list itself.
+        returnFocus={() => rowLink(lastClaim) ?? listPart.current}
       />
 
       <PayDialog
-        count={payIds?.length ?? 0}
+        claims={paying}
         busy={decide.busy}
         onPay={(paidOn) => {
-          if (!payIds) return
-          decide.pay(payIds, paidOn, () => {
-            setPayIds(null)
+          if (!paying) return
+          decide.pay(paying.map(seenOf), paidOn, () => {
+            setPaying(null)
             clearPicked()
           })
         }}
         onClose={() => {
-          setPayIds(null)
+          setPaying(null)
+        }}
+        onClosed={() => {
+          focus.back(true)
         }}
       />
       <SendBackDialog
@@ -414,6 +478,9 @@ function ApproveClaims() {
         onClose={() => {
           decide.clearSendBack()
           setSendingBack(null)
+        }}
+        onClosed={() => {
+          focus.back(true)
         }}
       />
     </div>
@@ -430,7 +497,10 @@ function PayRunButton() {
       <Button
         type="button"
         variant="outline"
-        disabled={busy}
+        // Not `disabled`: that would drop the keyboard's focus to the top of the page while the
+        // file is made. A second press is stopped below.
+        aria-disabled={busy || undefined}
+        className={WAITS}
         aria-busy={busy}
         aria-describedby={noteId}
         onClick={() => {

@@ -14,7 +14,14 @@
  *    the page still not scrolling;
  * 3. the BD pipeline's past weekly reports (PLAN-V35 T5-2) open as a tab and scroll inside the
  *    card, and one that isn't sent says "Not sent";
- * 4. a phone (390 by 844) scrolls, with the weekly reports as a card that fits its width.
+ * 4. a phone (390 by 844) scrolls, with the weekly reports as a card that fits its width;
+ * 5. with a "What changed" note under the answer (PLAN-V35 T5-4 and T5-7), each report still fits:
+ *    on a short screen (under 860 pixels high) the note is one row and the chart card loses no
+ *    more than that row; from 800 pixels high the top 3 rows of Do next show whole and the chart
+ *    doesn't scroll inside its card, or by that row at most where it filled the card to the pixel
+ *    with no note (BD's funnel at 1280 by 800); and a note that is cut opens whole from the
+ *    keyboard ("Read all") and closes again. This runs at 1280 by 720 too, close to the smallest
+ *    one screen, where the chart and the list already scroll inside their cards with no note.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -35,7 +42,17 @@ const LAPTOPS = [
   { width: 1280, height: 800 },
   { width: 1440, height: 900 },
 ]
+/** With a note, a short laptop too: one screen starts at 1280 by 700. */
+const NOTED_LAPTOPS = [{ width: 1280, height: 720 }, ...LAPTOPS]
 const PHONE = { width: 390, height: 844 }
+/** Under this height the note is one row (`SHORT_SCREEN` in `one-screen.ts`). */
+const SHORT = 860
+/** The most a note may take from the chart card and Do next, in pixels: one row on a short screen. */
+const NOTE_ROW = 28
+/** And on a taller screen: its head and two lines. */
+const NOTE_LINES = 84
+/** The top rows of Do next a report shows (`GLANCE_ROWS`). */
+const ROWS = 3
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -99,6 +116,41 @@ const BD = {
 }
 const SALES = { ...fx.SALES, do_next: eight(fx.SALES.do_next) }
 const REPORTS = { bd: BD, sales: SALES, overview: fx.OVERVIEW }
+
+/** A long note, as AI writes one: three full lines, and one thing to do from Do next. */
+function noteFor(report) {
+  const row = report.do_next[0]
+  return {
+    kind: 'what_changed',
+    title: 'What changed',
+    week_start: '2026-12-07',
+    lines: [
+      {
+        text: 'First meetings booked: 3 this week, up 1 on a week ago, and 8 leads were called for the first time.',
+        module: null,
+      },
+      {
+        text: 'Most leads still stop after the first call: 5 of the 8 called have no meeting booked since.',
+        module: null,
+      },
+      {
+        text: `Start with ${row.company.name}, called 9 days ago with no meeting since.`,
+        module: null,
+      },
+    ],
+    ai_written: true,
+    reason: null,
+    action: {
+      action: row.actions[0].action,
+      label: row.actions[0].label,
+      row_key: row.key,
+      module: null,
+    },
+    made_at: '2026-12-07T07:00:00+11:00',
+  }
+}
+/** Whether the reports come with a note now (check 5). */
+let noted = false
 const LIST = fx.listOf([fx.OVERVIEW_MODULE, fx.BD_MODULE, fx.SALES_MODULE])
 
 /** Everyone's past weekly reports (PLAN-V35 T5-2): four weeks, five people each, long names. */
@@ -130,7 +182,10 @@ async function answer(route) {
   if (path === '/dashboards') return json(LIST)
   if (path === '/dashboards/bd/weekly-reports') return json(TEAM_WEEKS)
   const report = /^\/dashboards\/([a-z_]+)$/.exec(path)?.[1]
-  if (report && report in REPORTS) return json(REPORTS[report])
+  if (report && report in REPORTS) {
+    const body = REPORTS[report]
+    return json(noted && report !== 'overview' ? { ...body, note: noteFor(body) } : body)
+  }
   return json(
     { title: 'Not found', status: 404, detail: 'Not in this check.', code: null, request_id: 'T4' },
     404,
@@ -149,6 +204,42 @@ function measure(page) {
       inside: inside.map((box) => box.closest('[data-slot]')?.dataset.slot ?? box.tagName),
     }
   })
+}
+
+/** The chart card and Do next, as the eye sees them: heights, and what is cut or scrolls. */
+function glance(page) {
+  return page.evaluate((rows) => {
+    const chart = document.querySelector('[data-slot=chart-tabs]')
+    const tab = chart?.querySelector('[data-slot=tabs-content][data-state=active]')
+    const list = document.querySelector('[data-slot=do-next][data-glance] ul')
+    const items = list ? [...list.children].slice(0, rows) : []
+    const box = list?.getBoundingClientRect()
+    const whole = items.filter((item) => {
+      const at = item.getBoundingClientRect()
+      return box && at.top >= box.top - 1 && at.bottom <= box.bottom + 1
+    })
+    const lines = document.querySelector('[data-slot=report-note] [data-slot=note-lines]')
+    const style = lines ? getComputedStyle(lines) : null
+    return {
+      chart: Math.round(chart?.getBoundingClientRect().height ?? 0),
+      // How far the chart scrolls inside its card: 0 or less when it doesn't.
+      over: tab ? tab.scrollHeight - tab.clientHeight : 0,
+      noteCut: lines
+        ? lines.scrollWidth > lines.clientWidth + 1 || lines.scrollHeight > lines.clientHeight + 1
+        : false,
+      rows: items.length,
+      whole: whole.length,
+      listBottom: Math.round(box?.bottom ?? 0),
+      view: window.innerHeight,
+      note: Math.round(
+        document.querySelector('[data-slot=report-note]')?.getBoundingClientRect().height ?? 0,
+      ),
+      noteLines:
+        lines && style
+          ? Math.round(lines.getBoundingClientRect().height / parseFloat(style.lineHeight))
+          : 0,
+    }
+  }, ROWS)
 }
 
 async function shot(page, name) {
@@ -227,6 +318,87 @@ try {
         await shot(page, `bd-${at}-weekly-reports`)
       }
     }
+    await page.close()
+  }
+
+  // With a note under the answer, the charts and Do next keep their room.
+  for (const size of NOTED_LAPTOPS) {
+    const page = await browser.newPage({ viewport: size })
+    await page.route('**/api/v1/**', answer)
+    const at = `${size.width.toString()}x${size.height.toString()}`
+    for (const key of ['bd', 'sales']) {
+      noted = false
+      await open(page, key)
+      const bare = await glance(page)
+      noted = true
+      await open(page, key)
+      const box = page.getByRole('region', { name: 'What changed' })
+      await box.waitFor()
+      const fit = await measure(page)
+      const seen = await glance(page)
+      const short = size.height < SHORT
+      const room = short ? NOTE_ROW : NOTE_LINES
+      const lost = bare.chart - seen.chart
+      check(
+        fit.height <= fit.view,
+        `${key} with a note at ${at}: page ${fit.height}px, window ${fit.view}px`,
+      )
+      check(
+        seen.noteLines <= (short ? 1 : 2),
+        `${key} with a note at ${at}: the note is ${seen.noteLines} line(s)`,
+      )
+      check(
+        lost <= room,
+        `${key} with a note at ${at}: the chart card is ${seen.chart}px, ${lost}px less than with no note (${room}px at most)`,
+      )
+      if (size.height >= 800) {
+        // A chart that filled its card to the pixel scrolls inside it by the note's row at most.
+        check(
+          seen.over <= (short ? NOTE_ROW : 0),
+          seen.over > 0
+            ? `${key} with a note at ${at}: the chart scrolls ${seen.over}px inside its card (${NOTE_ROW}px at most)`
+            : `${key} with a note at ${at}: the chart doesn't scroll inside its card`,
+        )
+      }
+      if (size.height >= 800) {
+        check(
+          seen.rows === ROWS && seen.whole === ROWS && seen.listBottom <= seen.view,
+          `${key} with a note at ${at}: ${seen.whole} of ${seen.rows} Do next rows show whole`,
+        )
+      } else {
+        console.log(
+          `      ${key} with a note at ${at}: ${seen.whole} of ${seen.rows} Do next rows show whole (${bare.whole} with no note); the rest scroll inside the card`,
+        )
+      }
+      await shot(page, `${key}-${at}-note`)
+
+      // A note that is cut is one press away, from the keyboard, and closes again.
+      const more = box.getByRole('button', { name: 'Read all' })
+      if (!seen.noteCut) {
+        check(
+          (await more.count()) === 0,
+          `${key} with a note at ${at}: the note shows whole, so there is no "Read all"`,
+        )
+        continue
+      }
+      await more.focus()
+      await page.keyboard.press('Enter')
+      const whole = page.getByRole('dialog', { name: 'What changed' })
+      await whole.waitFor()
+      const lines = await whole.getByRole('listitem').count()
+      const after = await measure(page)
+      check(
+        lines === 3 && after.height <= after.view,
+        `${key} with a note at ${at}: Enter on "Read all" opens all ${lines} lines, page ${after.height}px`,
+      )
+      await page.waitForTimeout(250)
+      await shot(page, `${key}-${at}-note-open`)
+      await page.keyboard.press('Escape')
+      await whole.waitFor({ state: 'hidden' })
+      const back = await more.evaluate((button) => document.activeElement === button)
+      check(back, `${key} with a note at ${at}: Esc closes it and the focus is back on "Read all"`)
+    }
+    noted = false
     await page.close()
   }
 

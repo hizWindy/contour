@@ -154,15 +154,17 @@ async def mine(
 
 
 async def newest_unsent(
-    session: AsyncSession, user_id: uuid.UUID, *, since: date
+    session: AsyncSession, user_id: uuid.UUID, *, since: date, until: date
 ) -> WeeklyReport | None:
-    """The person's newest drafted report that isn't sent, from the week of `since` on."""
+    """The person's newest drafted report that isn't sent, of the weeks from `since` to `until`
+    (both Mondays, both counted)."""
     return await session.scalar(
         select(WeeklyReport)
         .where(
             WeeklyReport.user_id == user_id,
             WeeklyReport.status.in_(UNSENT),
             WeeklyReport.week_start >= since,
+            WeeklyReport.week_start <= until,
         )
         .order_by(WeeklyReport.week_start.desc())
         .limit(1)

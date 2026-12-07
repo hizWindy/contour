@@ -32,6 +32,7 @@ from sqlalchemy import func, select
 from apps.companies.accounts.models import AccountPick, AccountScan
 from apps.companies.first_calls import (
     CLAUDE_WORDS,
+    TASKS_UNREAD,
     Candidate,
     FirstCallsAnswer,
     PickAnswer,
@@ -41,8 +42,9 @@ from apps.companies.first_calls import (
     code_picks,
     picks_of,
     prompt,
+    tasks_unread,
 )
-from apps.companies.first_calls_candidates import ON_THE_LIST, gather, late_tasks
+from apps.companies.first_calls_candidates import ON_THE_LIST, LateTasks, gather, late_tasks
 from apps.companies.first_calls_job import JOB, JOBS, WEEKEND, estimate_job, pick_all, start_job
 from apps.companies.helper_models import CallPicks
 from apps.companies.tables import Prep
@@ -75,6 +77,9 @@ EMAIL_IN_TASK = "jo.sample@northwind.example"
 PHONE_IN_TASK = "0412 345 678"
 TASK_SUBJECT = f"Call Pat Sample back on {PHONE_IN_TASK} or {EMAIL_IN_TASK}"
 FEATURES = ("companies.companies", "companies.call_logs", "companies.call_prep")
+
+
+DOWN = HubSpotUnavailable("HubSpot is down", "It answered 503.")
 
 
 def said(key: str, why: str, line: str) -> PickAnswer:
@@ -247,12 +252,12 @@ async def row_of(world: World, user: User, day: date = TODAY) -> CallPicks | Non
 async def candidates_for(
     world: World, user: User, *, specs: Sequence[AppSpec] | None = None, now: datetime = MORNING
 ) -> list[Candidate]:
-    tasks = await late_tasks(world.app, user.hubspot_owner_id or "", now)
+    read = await late_tasks(world.app, user.hubspot_owner_id or "", now)
     async with world.factory() as db:
         found = await gather(
             db,
             user,
-            tasks=tasks,
+            tasks=read.tasks,
             specs=list(world.app.state.apps) if specs is None else specs,
             settings=ON,
             now=now,
@@ -338,14 +343,101 @@ async def test_a_new_lead_sent_to_hubspot_is_a_candidate_until_somebody_talks_to
 async def test_hubspot_that_cannot_be_read_leaves_the_tasks_out(world: World) -> None:
     jo = await jo_of(world)
     fake = await a_morning(world)
-    assert [task.id for task in await late_tasks(world.app, "o1", MORNING)] == ["501"]
-    fake.fail["search_tasks"] = [HubSpotUnavailable("HubSpot is down", "It answered 503.")]
-    assert await late_tasks(world.app, "o1", MORNING) == []
-    fake.fail["search_tasks"] = [HubSpotUnavailable("HubSpot is down", "It answered 503.")]
+    read = await late_tasks(world.app, "o1", MORNING)
+    assert ([task.id for task in read.tasks], read.unread) == (["501"], False)
+    fake.fail["search_tasks"] = [DOWN]
+    assert await late_tasks(world.app, "o1", MORNING) == LateTasks(unread=True)
+    fake.fail["search_tasks"] = [DOWN]
     found = await candidates_for(world, jo)
     assert found[0].kinds == ["deal"]  # the deal still makes Sample Logistics a candidate
     world.app.state.hubspot_provider = None  # HubSpot isn't connected: it isn't asked
-    assert await late_tasks(world.app, "o1", MORNING) == []
+    assert await late_tasks(world.app, "o1", MORNING) == LateTasks()  # nothing was missed
+
+
+async def test_hubspot_that_is_too_slow_counts_as_unread(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await a_morning(world)
+
+    async def slow(*_: Any, **__: Any) -> Any:
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr("apps.companies.first_calls_candidates.open_tasks", slow)
+    monkeypatch.setattr("apps.companies.first_calls_candidates.READ_SECONDS", 0.01)
+    assert await late_tasks(world.app, "o1", MORNING) == LateTasks(unread=True)
+
+
+async def test_a_list_made_without_the_late_tasks_says_so_and_run_now_makes_it_again(
+    world: World, claude: FakeClaude, settings: None
+) -> None:
+    """The review's case: after 10 seconds the list was saved without late tasks, wasn't tried
+    again that day, and the tile didn't say."""
+    jo = await jo_of(world)
+    fake = await a_morning(world)
+    fake.fail["search_tasks"] = [DOWN]
+    done = await pick_all(world.app, ON, MORNING)
+    assert (done.made, done.failed) == (1, 0)
+    row = await row_of(world, jo)
+    assert row is not None and tasks_unread(row)
+    assert row.facts["found"].get("late_task") is None
+    assert "task is late" not in str(row.candidates)
+    world.clock.now = melbourne(4, 9)
+    async with browser(world, "jo") as client:
+        tile = (await client.get(TODAY_API)).json()["first_calls"]
+    assert tile["tasks_note"] == TASKS_UNREAD
+    assert tile["tasks_note"] == (
+        "Late tasks couldn't be read from HubSpot, so they aren't in this list."
+    )
+    assert len(tile["picks"]) == 3  # the list is still there
+
+    # A start on time leaves the day's list alone, and so does HubSpot being asked again
+    later = MORNING + timedelta(hours=2)
+    again = await pick_all(world.app, ON, later)
+    assert (again.made, again.skipped) == (0, 1)
+    assert len(claude.asked) == 1
+    # "Run now" while HubSpot is still down: the list stays, and still says so
+    fake.fail["search_tasks"] = [DOWN]
+    still = await pick_all(world.app, ON, later, by_hand=True)
+    assert (still.made, still.skipped) == (0, 1)
+    unchanged = await row_of(world, jo)
+    assert unchanged is not None and tasks_unread(unchanged)
+    assert unchanged.picks == row.picks and len(claude.asked) == 1
+
+    # "Run now" once HubSpot answers: the same row, made again with the late task in it
+    redone = await pick_all(world.app, ON, later, by_hand=True)
+    assert (redone.made, redone.skipped) == (1, 0)
+    new = await row_of(world, jo)
+    assert new is not None and new.id == row.id
+    assert not tasks_unread(new) and new.facts["found"]["late_task"] == 1
+    assert "A task is late" in str(new.candidates)
+    assert (new.status, new.ai_written) == ("ready", True)
+    assert len(claude.asked) == 2 and new.cost_usd == Decimal("0.02")  # both are counted
+    async with browser(world, "jo") as client:
+        tile = (await client.get(TODAY_API)).json()["first_calls"]
+    assert tile["tasks_note"] is None
+    # ... and once: another "Run now" finds nothing to redo
+    last = await pick_all(world.app, ON, later, by_hand=True)
+    assert (last.made, last.skipped) == (0, 1)
+    assert len(claude.asked) == 2
+
+
+async def test_run_now_keeps_the_list_when_the_late_tasks_change_nothing(
+    world: World, claude: FakeClaude
+) -> None:
+    jo = await jo_of(world)
+    fake = await a_morning(world)
+    fake.tasks.clear()  # nobody has a late task
+    fake.fail["search_tasks"] = [DOWN]
+    await pick_all(world.app, ON, MORNING)
+    row = await row_of(world, jo)
+    assert row is not None and tasks_unread(row) and row.ai_written
+    redone = await pick_all(world.app, ON, MORNING + timedelta(hours=1), by_hand=True)
+    assert (redone.made, redone.skipped) == (0, 1)
+    same = await row_of(world, jo)
+    assert same is not None and not tasks_unread(same)  # it stops saying so
+    assert (same.picks, same.ai_written, same.status) == (row.picks, True, "ready")
+    assert same.facts["chosen"] == row.facts["chosen"]  # the rest of the row is as it was
+    assert len(claude.asked) == 1  # and Claude wasn't asked again
 
 
 # --- Claude's picks ------------------------------------------------------------------------------
@@ -685,6 +777,40 @@ async def test_call_prep_carries_todays_first_line_for_a_picked_company(
         theirs = (await client.get(f"{PREPS}/{picked.id}")).json()
     assert theirs["first_call"] is None
     assert len(claude.asked) == asked  # call prep's first line asks Claude nothing
+
+
+async def test_todays_first_line_shows_while_call_scripts_are_switched_off(
+    world: World, claude: FakeClaude, settings: None
+) -> None:
+    """The review's case: call scripts start off, and the first line rode only on a prep, so
+    call prep had no first line. It comes with the company's facts too, which need no prep."""
+    await jo_of(world)
+    await rep(world, "pat", owner="o2", features=FEATURES)
+    await a_morning(world)
+    await pick_all(world.app, ON, MORNING)
+    asked = len(claude.asked)
+    assert ON.prep_enabled is False  # as it starts
+    world.clock.now = melbourne(4, 9)
+    async with browser(world, "jo") as client:
+        facts = (await client.get("/api/v1/companies/202/facts")).json()
+        other = (await client.get("/api/v1/companies/204/facts")).json()
+        refused = await client.post(PREPS, json={"company_key": "202", "cold": True})
+    assert facts["prep_enabled"] is False
+    assert facts["first_call"] == {
+        "first_line": "I wanted to check in on where the fit-out plans have landed.",
+        "why_now": "The deal has gone quiet and could be lost.",
+        "ai_written": True,
+    }
+    assert other["first_call"] is None  # not one of today's three
+    assert refused.status_code == 409 and refused.json()["code"] == "prep_off"
+    async with browser(world, "pat") as client:  # the line is the asker's own
+        theirs = (await client.get("/api/v1/companies/202/facts")).json()
+    assert theirs["first_call"] is None
+    world.clock.now = melbourne(5, 9)  # tomorrow: yesterday's line is gone
+    async with browser(world, "jo") as client:
+        tomorrow = (await client.get("/api/v1/companies/202/facts")).json()
+    assert tomorrow["first_call"] is None
+    assert len(claude.asked) == asked  # reading the facts asks Claude nothing
 
 
 # --- What reaches Claude -------------------------------------------------------------------------

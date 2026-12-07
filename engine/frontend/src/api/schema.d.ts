@@ -2006,7 +2006,7 @@ export interface paths {
         };
         /**
          * My weekly reports, this week first
-         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft. `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_my_weekly_reports"];
         put?: never;
@@ -2110,7 +2110,7 @@ export interface paths {
         };
         /**
          * What we know, before any Claude request
-         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29).
+         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29). `first_call` is Today's first line when the company is one of my three first calls today (PLAN-V35): it comes here as well as on a prep, so it shows while call scripts are switched off.
          */
         get: operations["get_facts"];
         put?: never;
@@ -2190,13 +2190,13 @@ export interface paths {
         };
         /**
          * What Ask your numbers can answer for me
-         * @description The fixed list of questions I may ask, by my Reporting ticks: each report's own question and one for each number on its cards, in the reports' order, for 'I can answer questions like…'. `enabled` is false while Ask your numbers is switched off (as it starts): then `questions` is empty and `note` says why. Free: no count and no AI request. 403 `feature_not_allowed` without any Reporting tick.
+         * @description The fixed list of questions I may ask, by my Reporting ticks: each report's own question and one for each number on its cards, in the reports' order, for 'I can answer questions like…'. `enabled` is false while Ask your numbers is switched off (as it starts): then `questions` is empty and `note` says why. `can_type` is false for a Viewer, who picks from the list and can't type a question. Free: no count and no AI request. 403 `feature_not_allowed` without any Reporting tick.
          */
         get: operations["list_number_questions"];
         put?: never;
         /**
          * Ask your numbers one question
-         * @description One question about Reporting's numbers, in my own words (`text`) or picked from the list (`question`, its key). It always answers 200 with words to show in `text`, and `status` says what happened: `answered` (the number, counted by code through the same 5-minute memory as its report's page, so the two agree), `not_on_list` (no question on my list fits: `can_answer` lists what does), `off` (switched off), `limit` (AI can't read a new question now: one picked by its key still works) or `failed` (it couldn't be read or counted just now). A question picked by its key, or typed in the list's own words, costs nothing. Other words cost one small AI request, in which AI only picks a question from my list: it never writes a number, and code checks its pick against my list again, so I can't get a number of a report I have no tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise the whole team's number comes back, and `lines` says why. `when` week_ago is the card's own trend. Emails and phone numbers are cut from the words before AI sees them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` nor `question`.
+         * @description One question about Reporting's numbers, in my own words (`text`) or picked from the list (`question`, its key). It always answers 200 with words to show in `text`, and `status` says what happened: `answered` (the number, counted by code through the same 5-minute memory as its report's page, so the two agree), `not_on_list` (no question on my list fits: `can_answer` lists what does), `off` (switched off), `limit` (AI can't read a new question now, and `text` says when to try again: in a minute for my 10 a minute, tomorrow for my 50 a day or AI's limit for the day; one picked by its key still works) or `failed` (it couldn't be read or counted just now). A question picked by its key, or typed in the list's own words, costs nothing. Other words cost one small AI request, in which AI only picks a question from my list: it never writes a number, and code checks its pick against my list again, so I can't get a number of a report I have no tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise the whole team's number comes back, and `lines` says why. `when` week_ago is the card's own trend; a report's own question has none, so its answer is today's and `text` says so. A Viewer picks from the list only: their typed words are matched by code or come back `not_on_list`, and never reach AI. Emails and phone numbers are cut from the words before AI sees them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` nor `question`.
          */
         post: operations["ask_number_question"];
         delete?: never;
@@ -2393,7 +2393,7 @@ export interface paths {
         };
         /**
          * Everyone's claims, for an approver
-         * @description Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.
+         * @description Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed, and the longest wait first then goes step by step: Sent, Approved, Sent back, then the rest. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.
          */
         get: operations["list_claims"];
         put?: never;
@@ -2415,7 +2415,7 @@ export interface paths {
         put?: never;
         /**
          * Approve claims
-         * @description Approves the claims among these that are Sent. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Approves the claims among these that are Sent. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["approve_claims"];
         delete?: never;
@@ -2435,7 +2435,7 @@ export interface paths {
         put?: never;
         /**
          * Mark claims paid
-         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`), and so is one that was last sent after the pay date, by Melbourne's days (`pay_date_before_sent`). Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["pay_claims"];
         delete?: never;
@@ -2455,7 +2455,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an approval
-         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["undo_approvals"];
         delete?: never;
@@ -2475,7 +2475,7 @@ export interface paths {
         put?: never;
         /**
          * Send a claim back
-         * @description Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Sends a claim that is Sent back to its person with a note of what needs fixing; they fix it and it is sent again. It goes with the claim's `updated_at` as I last read it: 409 `changed` when the claim changed since then, like a new amount or its receipt taken away, and nothing is sent back. 403 `own_claim` for my own claim. 404 `claim_not_found`. 409 with why in plain words when it isn't Sent any more (`already_approved`, `already_paid`, `already_sent_back`, `withdrawn`): nothing changes on a second click. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["send_claim_back"];
         delete?: never;
@@ -2899,7 +2899,7 @@ export interface paths {
         put?: never;
         /**
          * Send a claim
-         * @description Sends a new claim for me, as a form (`multipart/form-data`) with the receipt beside it if there is one. A claim with no receipt is taken and flagged. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. `gst` left out: the amount divided by 11. The client job is `job_kind` with `job_id` from `GET /finance/jobs`; its name is read from our own copy, never from the form (422 `job_not_found` for one that isn't in the list). 422 with the field for a day after today, a category that can't be picked, or GST over the amount. Words I typed are kept with any email address hidden. Open to anyone signed in, a Viewer too. 409 `no_account` while sign-in is off.
+         * @description Sends a new claim for me, as a form (`multipart/form-data`) with the receipt beside it if there is one. A claim with no receipt is taken and flagged. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. `gst` left out: the amount divided by 11. The client job is `job_kind` with `job_id` from `GET /finance/jobs`; its name is read from our own copy, never from the form (422 `job_not_found` for one that isn't in the list). 422 with the field for a day after today, a category that can't be picked, or GST over the amount. Words I typed are kept with any email address hidden. The same send again inside 10 minutes (the same receipt file and the same fields, while the first claim is still Sent, Approved or Paid) makes no second claim: it answers 200 with the first one. Open to anyone signed in, a Viewer too. 409 `no_account` while sign-in is off.
          */
         post: operations["send_claim"];
         delete?: never;
@@ -3009,7 +3009,7 @@ export interface paths {
         };
         /**
          * The client jobs to pick from
-         * @description For the claim's client job: Ops jobs first (once Ops is in), then HubSpot companies from our copy whose name matches `q` (2 letters or more; never a HubSpot request), then 'No client (office cost)', always last. `offset` gives the next HubSpot companies while `more` is true. Only a name and a city are sent. Open to anyone signed in.
+         * @description For the claim's client job: Ops jobs first (once Ops is in), then HubSpot companies from our copy, both by `q` (never a HubSpot request), then 'No client (office cost)', always last. `q` needs 2 letters or more: with fewer, nothing is looked up and the answer is 'No client (office cost)' alone. `offset` gives the next HubSpot companies while `more` is true. Only a name and a city are sent. Open to anyone signed in.
          */
         get: operations["list_job_picks"];
         put?: never;
@@ -5663,6 +5663,12 @@ export interface components {
              * @description Everyone who has sent a claim, by name, for the person filter (200 at most)
              */
             people: components["schemas"]["PersonRef"][];
+            /**
+             * To Approve
+             * @description How many claims wait for me to approve: every Sent claim but my own, whatever the filters. The same number as Today's 'claims to approve', for Home's Finance card
+             * @example 4
+             */
+            to_approve: number;
             /**
              * Total
              * @description How many claims match the filters in all
@@ -9839,6 +9845,12 @@ export interface components {
              */
             status_word: string;
             /**
+             * Updated At
+             * Format: date-time
+             * @description The claim's change mark. It moves with every change to the claim or its receipt. An approver sends it back with a decision, so they decide what they read: a claim that changed since is left as it was (`changed`)
+             */
+            updated_at: string;
+            /**
              * What For
              * @description The shop, or what it was for
              * @example Taxi to site
@@ -9888,6 +9900,24 @@ export interface components {
             what_for?: string | null;
         };
         /**
+         * ClaimSeenIn
+         * @description One claim to decide, with the change mark the approver last read for it.
+         */
+        ClaimSeenIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description The claim's `updated_at` as I last read it, from the row or the panel I am looking at. A claim that changed since then is skipped as `changed`
+             * @example 2026-12-04T09:00:00Z
+             */
+            updated_at: string;
+        };
+        /**
          * ClaimsOut
          * @description A page of my own claims, the newest first.
          */
@@ -9903,6 +9933,14 @@ export interface components {
              * @description How many claims match in all
              */
             total: number;
+        };
+        /**
+         * ClaimsSeenIn
+         * @description The claims to approve, or to undo the approval of, each as I last read it.
+         */
+        ClaimsSeenIn: {
+            /** Claims */
+            claims: components["schemas"]["ClaimSeenIn"][];
         };
         /** Clash */
         Clash: {
@@ -13788,14 +13826,6 @@ export interface components {
              */
             owners: number;
         };
-        /**
-         * IdsIn
-         * @description The claims to approve, or to undo the approval of.
-         */
-        IdsIn: {
-            /** Ids */
-            ids: string[];
-        };
         /** ImportResult */
         ImportResult: {
             /** Companies */
@@ -17276,7 +17306,7 @@ export interface components {
             scope: ("team" | "me") | null;
             /**
              * Status
-             * @description answered: `text` holds the number. not_on_list: nothing on the list fits, and `can_answer` lists what it can answer. no_access: this person has no Reporting tick. off: Ask your numbers is switched off. limit: AI can't read a new question until tomorrow, but one picked from `can_answer` still works. failed: it couldn't be read or counted just now
+             * @description answered: `text` holds the number. not_on_list: nothing on the list fits (or a Viewer typed a question: they pick from the list), and `can_answer` lists what it can answer. no_access: this person has no Reporting tick. off: Ask your numbers is switched off. limit: AI can't read a new question right now, but one picked from `can_answer` still works; `text` says when to type one again: in a minute (this person's 10 a minute), or tomorrow (this person's 50 a day, or AI's own limit for the day). failed: it couldn't be read or counted just now
              * @enum {string}
              */
             status: "answered" | "not_on_list" | "no_access" | "off" | "limit" | "failed";
@@ -17294,7 +17324,7 @@ export interface components {
             value_text: string | null;
             /**
              * When
-             * @description now: as it stands. week_ago: as it stood a week ago, from the report's trend
+             * @description now: as it stands. week_ago: as it stood a week ago, from the report's trend. A report's own question is never kept from a week ago: asked for then, it comes back as now, and `text` says so
              */
             when: ("now" | "week_ago") | null;
         };
@@ -17331,6 +17361,11 @@ export interface components {
          * @description What Ask your numbers can answer for me (PLAN-V35 T5-5).
          */
         NumbersListOut: {
+            /**
+             * Can Type
+             * @description I may type a question in my own words (PLAN-V35 T5-7). False for a Viewer, who picks from `questions` only: the page then shows no text box, and typed words that code can't match come back `not_on_list` with words that say so
+             */
+            can_type?: boolean;
             /**
              * Enabled
              * @description False: it is switched off, so the page shows no box, or `note` in its place
@@ -17720,14 +17755,14 @@ export interface components {
         };
         /**
          * PayIn
-         * @description The claims to mark paid.
+         * @description The claims to mark paid, each as I last read it.
          */
         PayIn: {
-            /** Ids */
-            ids: string[];
+            /** Claims */
+            claims: components["schemas"]["ClaimSeenIn"][];
             /**
              * Paid On
-             * @description The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend
+             * @description The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend or the Melbourne day it was last sent
              */
             paid_on?: string | null;
         };
@@ -18220,6 +18255,8 @@ export interface components {
             deal: "open" | "customer" | "none";
             /** Facts */
             facts: components["schemas"]["PrepFact"][];
+            /** @description PLAN-V35 T5-7: set when this company is one of my three first calls today, with Today's first line, so call prep shows it while call scripts are switched off too. Read from what the morning job saved: no Claude request. The asker's own. null: it isn't one of my first calls today */
+            first_call?: components["schemas"]["PrepFirstCall"] | null;
             /** @description The company's Growth part, as its page has it (PLAN-V30 choice 10): the newest saved Core Signal numbers, read free. Shown only: it isn't one of the facts Claude gets. The API always sends it */
             growth?: components["schemas"]["GrowthPart"];
             /** Hubspot Url */
@@ -22030,7 +22067,7 @@ export interface components {
         };
         /**
          * SendBackIn
-         * @description What needs fixing.
+         * @description What needs fixing, and the claim's change mark as I last read it.
          */
         SendBackIn: {
             /**
@@ -22038,6 +22075,13 @@ export interface components {
              * @example The receipt is cut off. Please add the whole receipt.
              */
             note: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description The claim's `updated_at` as I last read it. A claim that changed since then stays as it was: 409 `changed`
+             * @example 2026-12-04T09:00:00Z
+             */
+            updated_at: string;
         };
         /** SendBody */
         SendBody: {
@@ -22603,7 +22647,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "own_claim" | "not_found" | "already_approved" | "already_paid" | "already_sent_back" | "withdrawn" | "not_approved" | "pay_date_before_claim" | "changed";
+            reason: "own_claim" | "not_found" | "already_approved" | "already_paid" | "already_sent_back" | "withdrawn" | "not_approved" | "pay_date_before_claim" | "pay_date_before_sent" | "changed";
         };
         /** SliceDoneData */
         SliceDoneData: {
@@ -24194,6 +24238,11 @@ export interface components {
              * @description Up to 3, the best call first
              */
             picks: components["schemas"]["TodayFirstCall"][];
+            /**
+             * Tasks Note
+             * @description One plain line when HubSpot was too slow for my late tasks this morning, so they aren't in the list (PLAN-V35 T5-7). null: they were read. An admin's 'Run now' of the job reads them again
+             */
+            tasks_note?: string | null;
         };
         /**
          * TodayItemOut
@@ -25921,6 +25970,11 @@ export interface components {
          * @description A person's own weekly reports: this week first, then the weeks before it.
          */
         WeeklyReportsOut: {
+            /**
+             * Ai Enabled
+             * @description AI drafting is switched on (PLAN-V35 T5-7). False: 'Draft it now' makes the report with code's numbers only, and the answers are the rep's to write
+             */
+            ai_enabled?: boolean;
             /**
              * Can Draft
              * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it has no AI text and isn't sent
@@ -42954,7 +43008,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdsIn"];
+                "application/json": components["schemas"]["ClaimsSeenIn"];
             };
         };
         responses: {
@@ -43200,7 +43254,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdsIn"];
+                "application/json": components["schemas"]["ClaimsSeenIn"];
             };
         };
         responses: {
@@ -46546,6 +46600,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The claim this same send made a moment ago: nothing new was made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {

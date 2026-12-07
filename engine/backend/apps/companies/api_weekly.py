@@ -56,7 +56,8 @@ RunnerDep = Annotated[WeeklyRunner, Depends(runner_of)]
         "sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and "
         "`note`, one plain line on why there is no AI text. `week_start` and `week_end` are this "
         "week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this "
-        "week's draft. `gets_report` is false, with `why_not` in plain words, for someone with "
+        "week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's "
+        "numbers only). `gets_report` is false, with `why_not` in plain words, for someone with "
         "no HubSpot user or whose weekly report an admin switched off. With sign-in off the "
         "list is empty. A draft a restart left running fails here, in plain words. Free: it "
         "reads saved rows only and never asks Claude. Behind the Call logs tick (403 "
@@ -65,6 +66,7 @@ RunnerDep = Annotated[WeeklyRunner, Depends(runner_of)]
 )
 async def list_my_weekly_reports(
     session: SessionDep,
+    settings: SettingsDep,
     auth: SignedInDep,
     runner: RunnerDep,
     now: NowDep,
@@ -73,7 +75,13 @@ async def list_my_weekly_reports(
 ) -> WeeklyReportsOut:
     user = auth.user if auth is not None else None
     return await service.my_reports(
-        session, user, runner=runner, now=now, limit=limit, offset=offset
+        session,
+        user,
+        runner=runner,
+        now=now,
+        limit=limit,
+        offset=offset,
+        ai_enabled=settings.ai_weekly_report_enabled,
     )
 
 

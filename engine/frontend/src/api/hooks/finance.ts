@@ -9,6 +9,9 @@
  * - **An approver** (the "Approve claims" tick) reads everyone's (`/finance/approver/claims`, with
  *   the list's own filters) and approves, undoes, pays and sends back. A batch answers `done` and
  *   `skipped`, each skipped claim with why.
+ * - **An approver decides what they read.** Each decision names its claim with the change mark
+ *   (`updated_at`) of the row or panel on screen (`seenOf`). A claim that changed since then is
+ *   left as it was (`changed`), and is read again at once, so the screen shows it as it is now.
  * - **Money is text.** An amount is a Decimal string ("84.50") both ways: nothing here makes a
  *   number of it.
  * - **After a change** the lists and the claim are read again, and so are Today and Home's "Needs
@@ -41,6 +44,8 @@ export type ClaimsPage = Schemas['ClaimsOut']
 export type ApproverClaims = Schemas['ApproverClaimsOut']
 export type ClaimBatch = Schemas['BatchOut']
 export type ClaimSkipped = Schemas['SkippedOut']
+/** A claim an approver decides: its id, and the change mark they last read for it. */
+export type ClaimSeen = Schemas['ClaimSeenIn']
 export type ClaimPatch = Schemas['ClaimPatch']
 export type JobPick = Schemas['JobPickOut']
 export type JobKind = JobPick['kind']
@@ -293,24 +298,43 @@ export function useRemoveReceipt() {
 /** The most claims one approve, undo or mark paid takes (the server's `BATCH_MAX`). */
 export const BATCH_MAX = 100
 
+/**
+ * A claim as a decision names it: its id, and its change mark as the row or panel on screen has
+ * it. The mark goes back as the text it came as: it is never read as a time here.
+ */
+export function seenOf(claim: Pick<Claim, 'id' | 'updated_at'>): ClaimSeen {
+  return { id: claim.id, updated_at: claim.updated_at }
+}
+
+/**
+ * After a batch: the changed claims are kept and the lists read again (`claimsChanged`), and
+ * each claim the batch left as it was is read again too, so its panel shows it as it is now.
+ */
+export function batchDone(client: QueryClient, batch: ClaimBatch): void {
+  claimsChanged(client, batch.done)
+  for (const left of batch.skipped) {
+    void client.invalidateQueries({ queryKey: financeKeys.claim(left.id) })
+  }
+}
+
 export function useApproveClaims() {
   const client = useQueryClient()
-  return useMutation<ClaimBatch, ApiProblem, { ids: string[] }>({
-    mutationFn: async ({ ids }) =>
-      unwrap(await api.POST('/finance/approver/claims/approve', { body: { ids } })),
+  return useMutation<ClaimBatch, ApiProblem, { claims: ClaimSeen[] }>({
+    mutationFn: async ({ claims }) =>
+      unwrap(await api.POST('/finance/approver/claims/approve', { body: { claims } })),
     onSuccess: (batch) => {
-      claimsChanged(client, batch.done)
+      batchDone(client, batch)
     },
   })
 }
 
 export function useUndoApprove() {
   const client = useQueryClient()
-  return useMutation<ClaimBatch, ApiProblem, { ids: string[] }>({
-    mutationFn: async ({ ids }) =>
-      unwrap(await api.POST('/finance/approver/claims/undo-approve', { body: { ids } })),
+  return useMutation<ClaimBatch, ApiProblem, { claims: ClaimSeen[] }>({
+    mutationFn: async ({ claims }) =>
+      unwrap(await api.POST('/finance/approver/claims/undo-approve', { body: { claims } })),
     onSuccess: (batch) => {
-      claimsChanged(client, batch.done)
+      batchDone(client, batch)
     },
   })
 }
@@ -318,32 +342,41 @@ export function useUndoApprove() {
 /** Marks claims paid. `paidOn` is a day (YYYY-MM-DD); left out, the server uses today. */
 export function usePayClaims() {
   const client = useQueryClient()
-  return useMutation<ClaimBatch, ApiProblem, { ids: string[]; paidOn: string | null }>({
-    mutationFn: async ({ ids, paidOn }) =>
+  return useMutation<ClaimBatch, ApiProblem, { claims: ClaimSeen[]; paidOn: string | null }>({
+    mutationFn: async ({ claims, paidOn }) =>
       unwrap(
         await api.POST('/finance/approver/claims/pay', {
-          body: paidOn === null ? { ids } : { ids, paid_on: paidOn },
+          body: paidOn === null ? { claims } : { claims, paid_on: paidOn },
         }),
       ),
     onSuccess: (batch) => {
-      claimsChanged(client, batch.done)
+      batchDone(client, batch)
     },
   })
 }
 
-/** Sends one claim back to its person, with what needs fixing. */
+/**
+ * Sends one claim back to its person, with what needs fixing. `claim` is the claim as the
+ * approver reads it: its change mark goes with the note. A claim that isn't in that step any
+ * more, or changed since (409), is read again, so the panel and the list show it as it is now.
+ */
 export function useSendBack() {
   const client = useQueryClient()
-  return useMutation<Claim, ApiProblem, { id: string; note: string }>({
-    mutationFn: async ({ id, note }) =>
+  return useMutation<Claim, ApiProblem, { claim: ClaimSeen; note: string }>({
+    mutationFn: async ({ claim, note }) =>
       unwrap(
         await api.POST('/finance/approver/claims/{claim_id}/send-back', {
-          params: { path: { claim_id: id } },
-          body: { note },
+          params: { path: { claim_id: claim.id } },
+          body: { note, updated_at: claim.updated_at },
         }),
       ),
     onSuccess: (claim) => {
       claimsChanged(client, [claim])
+    },
+    onError: (problem, { claim }) => {
+      if (problem.status !== 409) return
+      void client.invalidateQueries({ queryKey: financeKeys.claim(claim.id) })
+      void client.invalidateQueries({ queryKey: financeKeys.approver() })
     },
   })
 }

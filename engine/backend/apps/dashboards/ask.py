@@ -20,7 +20,11 @@ gets a number Reporting already counts.
   whole team's number is given, and a line says why.
 - **Off, and limits.** Switched off (as it starts): nothing is answered. At its cap for the day,
   or past the daily limit: a question picked from the list still works, and one in free words
-  gets the list to pick from. A person may ask Claude 10 times a minute.
+  gets the list to pick from. A person may ask Claude 10 times a minute and 50 times a day
+  (Melbourne's day, TBC), so one person can't use up everyone's day.
+- **A Viewer picks from the list only** (TBC). A typed question costs AI money, and a Viewer
+  changes nothing and spends nothing: their typed words are matched by code, for free, or
+  refused in plain words. The list says so (`can_type`), and the page shows no text box.
 - **Off the list:** "I can't answer that yet", with the questions it can answer.
 - **Privacy.** Emails and phone numbers are cut from the words before Claude sees them. The
   request log keeps no subject, and the log lines keep counts and keys only: never the words.
@@ -51,10 +55,11 @@ from apps.dashboards.metrics import amount_text
 from apps.dashboards.modules import MODULES, ORDER, ModuleSpec, find
 from apps.dashboards.note_runner import Prompt, claude_of, read_prompt
 from apps.dashboards.schemas import DashboardOut, KpiOut, ModuleKey
-from core.ai_notes import may_ask, strip_contacts
+from core.ai_notes import may_ask, melbourne_midnight, strip_contacts
 from core.ai_tasks import ai_task_settings
 from core.api.access import AppAccess
-from core.api.models import OutModel
+from core.api.models import OutModel, optional_in_types
+from core.auth.features import is_viewer
 from core.auth.sessions import AuthContext
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import ClaudeError
@@ -76,6 +81,9 @@ LEAD: Final = "I can answer questions like…"
 TEXT_MAX: Final = 300  # a question's longest, in characters
 PICK_SECONDS: Final = 15.0  # the longest wait for Claude's pick (TBC)
 PICKS_PER_MINUTE: Final = 10  # a person's questions that reach Claude (TBC)
+# ... and in one Melbourne day (TBC). A pick costs about a fifth of a US cent, so 50 is about 10
+# cents: a tenth of the helper's US$1 for the day, where 10 a minute could use it all in an hour.
+PICKS_PER_DAY: Final = 50
 LIMIT_WINDOW: Final = timedelta(minutes=1)
 PROMPT_FILE: Final = Path(__file__).with_name("ask_numbers.md")
 NONE: Final = "none"
@@ -94,6 +102,15 @@ AI_LIMIT: Final = (
     "of the questions below instead."
 )
 TOO_FAST: Final = "That is a lot of questions at once. Wait a minute, or pick one below."
+TOO_MANY_TODAY: Final = (
+    "You have asked a lot of new questions today. You can type one again tomorrow. Until "
+    "then, pick one of the questions below."
+)
+VIEWER_PICKS: Final = (
+    "With a Viewer account you can pick a question from the list, and not type a new one. Pick "
+    "one of the questions below."
+)
+TODAY_ONLY: Final = "We don't keep this answer from a week ago, so this is today's."
 TOO_SLOW: Final = "That took too long to read. Try again, or pick one of the questions below."
 NOT_READ: Final = "I couldn't read that question just now. Try again, or pick one below."
 NOT_COUNTED: Final = "I couldn't count that just now. Try again in a minute, or open the report."
@@ -224,6 +241,12 @@ def check_questions(questions: Sequence[Question] = QUESTIONS) -> None:
         said |= phrases
 
 
+def may_type(auth: AuthContext | None) -> bool:
+    """Whether this person may type a question in their own words, which can cost one small AI
+    request. A Viewer may not (see the module text). With sign-in off, anyone may."""
+    return auth is None or not is_viewer(auth.user.role)
+
+
 def allowed(auth: AuthContext | None) -> list[Question]:
     """The questions this person may ask: those of the reports they have the tick for."""
     seen = {module.key for module in service.visible(auth)}
@@ -262,22 +285,40 @@ def clean(text: str) -> str:
 # --- A person's own limit ------------------------------------------------------------------------
 
 
-class PickLimit:
-    """How many questions a person may send to Claude in a minute. Kept in memory: one backend."""
+LimitHit = Literal["ok", "minute", "day"]
 
-    def __init__(self, most: int = PICKS_PER_MINUTE, window: timedelta = LIMIT_WINDOW) -> None:
+
+class PickLimit:
+    """How many questions a person may send to Claude: in a minute, and in one Melbourne day.
+    Kept in memory: one backend (a restart forgets the day's count, TBC)."""
+
+    def __init__(
+        self,
+        most: int = PICKS_PER_MINUTE,
+        window: timedelta = LIMIT_WINDOW,
+        most_a_day: int = PICKS_PER_DAY,
+    ) -> None:
         self.most = most
         self.window = window
+        self.most_a_day = most_a_day
         self._asked: dict[str, deque[datetime]] = {}
 
-    def allow(self, who: str, now: datetime) -> bool:
+    def check(self, who: str, now: datetime) -> LimitHit:
+        """Counts this question if it may go, and says which limit stopped it if not. A question
+        that is stopped isn't counted."""
         asked = self._asked.setdefault(who, deque())
-        while asked and asked[0] <= now - self.window:
+        midnight = melbourne_midnight(now)
+        while asked and asked[0] < midnight:
             asked.popleft()
-        if len(asked) >= self.most:
-            return False
+        if len(asked) >= self.most_a_day:
+            return "day"
+        if sum(1 for at in asked if at > now - self.window) >= self.most:
+            return "minute"
         asked.append(now)
-        return True
+        return "ok"
+
+    def allow(self, who: str, now: datetime) -> bool:
+        return self.check(who, now) == "ok"
 
 
 def pick_limit(app: FastAPI) -> PickLimit:
@@ -342,8 +383,10 @@ async def read_question(
     if not gate.ok:
         return plain_answer("limit", AI_LIMIT, can_answer=can)
     who = str(ask.auth.user.id) if ask.auth is not None else "everyone"
-    if not pick_limit(ask.app).allow(who, ask.now):
-        return plain_answer("limit", TOO_FAST, can_answer=can)
+    hit = pick_limit(ask.app).check(who, ask.now)
+    if hit != "ok":
+        words = TOO_MANY_TODAY if hit == "day" else TOO_FAST
+        return plain_answer("limit", words, can_answer=can)
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on Claude
     budget = Budget(cap_usd=gate.left_usd, max_searches=0)
@@ -473,6 +516,9 @@ async def count_answer(
     when: NumbersWhen = "now"  # a report's own question is always as it stands
     if question.kpi is None:
         text = dashboard.answer.line
+        if picked.when == "week_ago":
+            # Only a card has a trend: say that this is today's, never pass it off as last week's.
+            text = f"{TODAY_ONLY} {sentence(text)}"
     else:
         card = card_of(dashboard, question.kpi)
         if card is None:
@@ -525,6 +571,8 @@ async def answer_question(
         picked = Picked(found, scope or "team", when or "now", by_ai=False)
     elif not text:  # a key that isn't on this person's list, or no words left to read
         return plain_answer("not_on_list", NOT_ON_LIST, can_answer=can)
+    elif not may_type(ask.auth):  # a Viewer's own words that code couldn't match: no AI request
+        return plain_answer("not_on_list", VIEWER_PICKS, can_answer=can)
     else:
         read = await read_question(session, ask, text, mine)
         if isinstance(read, NumbersAnswer):
@@ -544,6 +592,9 @@ async def answer_for_hook(session: AsyncSession, ask: NumbersAsk) -> NumbersAnsw
 class NumbersListOut(OutModel):
     """What Ask your numbers can answer for me (PLAN-V35 T5-5)."""
 
+    # Added in PLAN-V35 T5-7: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("can_type"))
+
     title: str = Field(examples=["Ask your numbers"])
     lead: str = Field(
         description="The line above the list", examples=["I can answer questions like…"]
@@ -557,6 +608,11 @@ class NumbersListOut(OutModel):
     )
     just_me: bool = Field(description="My own numbers can be asked for (my account's HubSpot user)")
     text_max: int = Field(description="A question's longest, in characters", examples=[300])
+    can_type: bool = Field(
+        description="I may type a question in my own words (PLAN-V35 T5-7). False for a Viewer, "
+        "who picks from `questions` only: the page then shows no text box, and typed words "
+        "that code can't match come back `not_on_list` with words that say so"
+    )
 
 
 class NumbersAskIn(BaseModel):
@@ -607,4 +663,5 @@ def list_for(auth: AuthContext | None, *, enabled: bool) -> NumbersListOut:
         questions=listed(mine) if enabled else [],
         just_me=service.just_me_note(AppAccess(auth=auth, every=())) is None,
         text_max=TEXT_MAX,
+        can_type=may_type(auth),
     )

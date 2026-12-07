@@ -600,6 +600,37 @@ async def test_with_ai_off_the_month_is_still_counted_with_codes_lines(
 
 
 @pytest.mark.integration
+async def test_a_month_written_while_ai_was_off_is_written_by_ai_once_it_is_on(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    """The review's case: Leads that worked said "switched off" for a month."""
+    await three_months_of_leads(world)
+    for start in STARTS:
+        await jobs.write_month(world.app, OFF, start)
+    before = [(row.id, row.period_start) for row in await rows_of(world)]
+    assert claude.asked == [] and len(before) == 3
+    # Still off the next morning: the start on time leaves the month as it is
+    still = await jobs.write_month(world.app, OFF, STARTS[2] + timedelta(days=1))
+    assert (still.made, still.skipped) == (0, 1)
+    # Switched on: the next start on time takes this month's row, and AI writes it
+    done = await jobs.write_month(world.app, ON, STARTS[2] + timedelta(days=2))
+    assert (done.made, done.skipped) == (1, 0)
+    assert len(claude.asked) == 1
+    rows = await rows_of(world)
+    assert [(row.id, row.period_start) for row in rows] == before  # no new row
+    assert [row.ai_written for row in rows] == [False, False, True]  # this month's only
+    body = await shown(world)
+    assert (body["ai_written"], body["reason"]) == (True, None)
+    # ... and once: with AI text it is never asked for again, by a start on time or by hand
+    for by_hand in (False, True):
+        again = await jobs.write_month(
+            world.app, ON, STARTS[2] + timedelta(days=3), by_hand=by_hand
+        )
+        assert (again.made, again.skipped) == (0, 1)
+    assert len(claude.asked) == 1
+
+
+@pytest.mark.integration
 async def test_an_empty_month_is_saved_with_zeros_and_asks_claude_nothing(
     world: World, boss: User, claude: FakeClaude
 ) -> None:

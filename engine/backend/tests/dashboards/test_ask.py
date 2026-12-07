@@ -132,6 +132,25 @@ def test_a_person_may_send_ten_questions_a_minute_to_claude() -> None:
     assert limit.allow("jo", NOW + timedelta(seconds=61))
 
 
+def test_a_person_may_send_fifty_questions_a_day_to_claude() -> None:
+    """The review's case: at 10 a minute one person could use everyone's day in under an hour."""
+    limit = ask.PickLimit()
+    assert ask.PICKS_PER_DAY == 50
+    # 9:00 pm in Melbourne: fifty questions, ten seconds apart, are inside the minute's limit
+    times = [NOW + timedelta(seconds=10 * n) for n in range(ask.PICKS_PER_DAY)]
+    assert all(limit.check("jo", at) == "ok" for at in times)
+    late = times[-1] + timedelta(minutes=5)
+    assert limit.check("jo", late) == "day"
+    assert limit.check("jo", late) == "day"  # a stopped question isn't counted
+    assert limit.check("pat", late) == "ok"  # each person has their own
+    # The day is Melbourne's: after its midnight (1:00 pm UTC) the count starts again
+    assert limit.check("jo", NOW + timedelta(hours=2, minutes=59)) == "day"
+    assert limit.check("jo", NOW + timedelta(hours=3, minutes=1)) == "ok"
+    # The minute's limit still holds inside the day's
+    fast = ask.PickLimit(most=2, most_a_day=5)
+    assert [fast.check("jo", NOW) for _ in range(3)] == ["ok", "ok", "minute"]
+
+
 def test_a_question_needs_words_or_a_key() -> None:
     for bad in ({}, {"text": "   "}, {"question": "bd"}, {"text": "x" * 301}, {"sql": "select"}):
         with pytest.raises(ValidationError):
@@ -374,9 +393,13 @@ async def test_a_week_ago_is_the_cards_own_trend(
         f"We don't keep what Pipeline cover was a week ago. Today: {cover['value_text']}. "
         "For the whole team."
     )
-    # A report's own question is always as it stands now.
+    # A report's own question is always as it stands now, and the answer says so.
     own = await asked(world, question="sales.answer", when="week_ago")
-    assert (own["when"], own["text"]) == ("now", sales["answer"]["line"])
+    assert own["when"] == "now"
+    assert own["text"] == (
+        f"We don't keep this answer from a week ago, so this is today's. {sales['answer']['line']}"
+    )
+    assert (await asked(world, question="sales.answer"))["text"] == sales["answer"]["line"]
 
 
 @pytest.mark.integration
@@ -433,6 +456,59 @@ async def test_too_many_questions_at_once_wait_a_minute(
     assert (await asked(world, question="bd.calls_made"))["status"] == "answered"  # free
     world.clock.advance(seconds=61)
     assert (await asked(world, text="Which client is biggest?"))["status"] == "not_on_list"
+
+
+@pytest.mark.integration
+async def test_too_many_new_questions_in_a_day_wait_until_tomorrow(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    await a_bd_week(world)
+    await on(world)
+    world.app.state.ask_numbers_limit = ask.PickLimit(most_a_day=2)
+    for _ in range(2):
+        assert (await asked(world, text="Which client is biggest?"))["status"] == "not_on_list"
+    stopped = await asked(world, text="Which client is biggest?")
+    assert (stopped["status"], stopped["text"]) == ("limit", ask.TOO_MANY_TODAY)
+    assert "tomorrow" in stopped["text"] and "minute" not in stopped["text"]
+    assert len(stopped["can_answer"]) == 26 and len(claude.asked) == 2
+    # One from the list is free, and still works
+    assert (await asked(world, question="bd.calls_made"))["status"] == "answered"
+    assert (await asked(world, text="How many calls have we made?"))["status"] == "answered"
+    # Another person has their own day
+    await person(world, "bdonly", ["dashboards.bd"])
+    other = await asked(world, "bdonly", text="Which client is biggest?")
+    assert other["status"] == "not_on_list" and len(claude.asked) == 3
+    world.clock.advance(hours=4)  # past midnight in Melbourne
+    assert (await asked(world, text="Which client is biggest?"))["status"] == "not_on_list"
+
+
+@pytest.mark.integration
+async def test_a_viewer_picks_from_the_list_and_cant_type_a_question(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    """The review's case: a Viewer with a Reporting tick could type questions that cost AI
+    money. They pick from the fixed list, which is free."""
+    await a_bd_week(world)
+    await on(world)
+    await person(world, "looker", ["dashboards.bd"], role="viewer")
+    async with as_person(world, "looker") as browser:
+        listed = (await browser.get(ASK)).json()
+    assert (listed["enabled"], listed["can_type"], len(listed["questions"])) == (True, False, 5)
+    typed = await asked(world, "looker", text="Did we book many meetings lately?")
+    assert (typed["status"], typed["text"]) == ("not_on_list", ask.VIEWER_PICKS)
+    assert "Viewer" in typed["text"] and len(typed["can_answer"]) == 5
+    assert claude.asked == []  # nothing reached AI
+    # Picked from the list, or typed in the list's own words: answered by code, for free
+    picked = await asked(world, "looker", question="bd.calls_made")
+    own_words = await asked(world, "looker", text="How many calls have we made?")
+    assert picked["status"] == own_words["status"] == "answered"
+    assert picked["value_text"] == own_words["value_text"] == "3"
+    assert claude.asked == []
+    # Everyone else may type
+    async with as_person(world, "alkhair") as browser:
+        assert (await browser.get(ASK)).json()["can_type"] is True
+    assert (await asked(world, text="Did we book many meetings lately?"))["status"] == "not_on_list"
+    assert len(claude.asked) == 1
 
 
 @pytest.mark.integration

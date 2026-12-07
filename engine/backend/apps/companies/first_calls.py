@@ -15,7 +15,8 @@
 - **What Claude sees:** today's date and each candidate's reasons, with every email address and
   phone number blanked (`facts.scrub`). Company names go only when `hubspot_names_to_claude_ok`
   is on: otherwise each is a label, like `{company1}`, and a reason goes without anything a
-  person typed (a task's subject, a deal's name). Code puts the names back afterwards.
+  person typed (a task's subject, a deal's name). Code puts the names back afterwards: only the
+  labels it made, in one pass (`facts.put_names_back`).
 - **Reasons are data, never instructions.** The prompt says so, each candidate is one JSON line
   inside `<candidates>` with its angle brackets escaped, and nothing a reason says changes what
   code does with the answer.
@@ -25,6 +26,9 @@
   starts at once ask Claude once and pay once.
 - **Free to read.** Today's "First calls" tile and call prep's "Today's first line" read the
   saved row. Opening either never asks Claude anything.
+- **If HubSpot was too slow for the late tasks,** the row says so (`facts.tasks_unread`), the
+  tile shows `TASKS_UNREAD`, and "Run now" reads them again: with the tasks in, the same row is
+  taken for a new list (`retake_day`), once.
 
 The prompt is `first_calls.md`; its version changes with every edit of the file.
 """
@@ -34,7 +38,6 @@ import contextlib
 import hashlib
 import json
 import logging
-import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -49,7 +52,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies import first_calls_store as store
 from apps.companies.ai_tasks import FIRST_CALLS
-from apps.companies.facts import hide, scrub, store_clean_name
+from apps.companies.facts import company_forms, hide_whole, put_names_back, scrub
 from apps.companies.helper_models import CallPicks
 from apps.companies.prep import claude_words
 from core import work
@@ -74,7 +77,6 @@ WHY_CHARS: Final = 300
 LINE_CHARS: Final = 240
 STUCK_MINUTES: Final = 5  # a list still waiting for Claude after this was left by a restart
 FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
-_LABEL: Final = re.compile(r"\{[A-Za-z_]+\d*\}")
 
 Kind = Literal["late_task", "deal", "account_pick", "new_lead"]
 
@@ -98,6 +100,8 @@ DAILY_LIMIT: Final = (
     "Claude has reached today's limit for all of Contour, so these are picked by our own rules. "
     "It starts again tomorrow."
 )
+TASKS_UNREAD: Final = "Late tasks couldn't be read from HubSpot, so they aren't in this list."
+TASKS_UNREAD_KEY: Final = "tasks_unread"  # in the row's `facts`: a flag, never a name
 CLAUDE_WORDS: Final = {
     "claude_busy": "Claude was busy this morning, so these are picked by our own rules today.",
     "unreachable": "Our server couldn't reach Claude this morning, so these are picked by our "
@@ -256,15 +260,14 @@ def build_request(candidates: Sequence[Candidate], *, today: date, names_ok: boo
     pairs: list[tuple[str, str]] = []
     if not names_ok:
         for key, candidate in listed.items():
-            forms = {candidate.name, store_clean_name(candidate.name)}
-            pairs += [(form, labels[key]) for form in forms if len(form) >= 3]
+            pairs += [(form, labels[key]) for form in company_forms(candidate.name)]
     today_line = f"Today is {day_words(today)}."
     lines: list[str] = []
     facts: dict[str, Facts] = {}
     for key, candidate in listed.items():
         reasons: list[str] = []
         for reason in candidate.reasons[:REASONS_SAID]:
-            said = scrub(reason.text) if names_ok else hide(scrub(reason.plain), pairs)
+            said = scrub(reason.text) if names_ok else hide_whole(scrub(reason.plain), pairs)
             reasons.append(_cut(said, REASON_CHARS))
         company = scrub(candidate.name) if names_ok else labels[key]
         lines.append(_json_line({"id": key, "company": company, "reasons": reasons}))
@@ -303,10 +306,8 @@ def _named(lines: Sequence[str], back: Mapping[str, str]) -> tuple[str | None, i
     a label (one we never gave) is thrown out. Also how many were thrown out."""
     if not lines:
         return None, 0
-    line = lines[0]
-    for label, name in back.items():
-        line = line.replace(label, name)
-    return (None, 1) if _LABEL.search(line) else (line, 0)
+    named = put_names_back(lines[0], back)
+    return (None, 1) if named is None else (named, 0)
 
 
 def check_answer(answer: FirstCallsAnswer, request: Request) -> CheckedPicks:
@@ -360,20 +361,59 @@ async def start_day(
     candidates: Sequence[Candidate],
     *,
     counts: Mapping[str, int],
+    tasks_unread: bool = False,
 ) -> uuid.UUID | None:
     """Saves this person's list for the day with code's top 3 in it, ready for Claude to look at.
-    None when the day has a list already (another start made it). Asks Claude nothing."""
+    None when the day has a list already (another start made it). `tasks_unread`: HubSpot was
+    too slow for the late tasks, so they aren't in it, and the row says so. Asks Claude
+    nothing."""
     kept = list(candidates[:CANDIDATES_MOST])
+    facts: dict[str, Any] = {"candidates": len(kept), "found": dict(counts)}
+    if tasks_unread:
+        facts[TASKS_UNREAD_KEY] = True
     made = await store.add(
         session,
         user_id=user_id,
         day=day,
         candidates=as_json(kept),
         picks=as_json(code_picks(kept)),
-        facts={"candidates": len(kept), "found": dict(counts)},
+        facts=facts,
     )
     await session.commit()
     return made
+
+
+def tasks_unread(row: CallPicks) -> bool:
+    """This list was made without the late tasks, because HubSpot couldn't be read."""
+    return (row.facts or {}).get(TASKS_UNREAD_KEY) is True
+
+
+async def retake_day(
+    session: AsyncSession,
+    row: CallPicks,
+    candidates: Sequence[Candidate],
+    *,
+    counts: Mapping[str, int],
+) -> uuid.UUID | None:
+    """The day's list made again, now that the late tasks could be read ("Run now"). The row's
+    id when this call took it for a new list: the caller runs it. None when there is nothing to
+    run: the tasks changed nothing (the list and its words stay, and the row stops saying the
+    tasks are missing), or another start took it first. Asks Claude nothing."""
+    kept = list(candidates[:CANDIDATES_MOST])
+    if as_json(kept) == list(row.candidates or ()):
+        await store.tasks_read(session, row.id, TASKS_UNREAD_KEY)
+        await session.commit()
+        return None
+    taken = await store.retake(
+        session,
+        row.id,
+        flag=TASKS_UNREAD_KEY,
+        candidates=as_json(kept),
+        picks=as_json(code_picks(kept)),
+        facts={"candidates": len(kept), "found": dict(counts), "retaken": True},
+    )
+    await session.commit()
+    return row.id if taken else None
 
 
 # --- Running one ---------------------------------------------------------------------------------
@@ -568,6 +608,7 @@ class DayPicks:
     ai_written: bool
     note: str | None  # one plain line: why these are code's picks
     made_at: datetime
+    tasks_note: str | None = None  # one plain line: the late tasks are missing from the list
 
 
 def day_of(now: datetime) -> date:
@@ -589,6 +630,7 @@ async def picks_today(session: AsyncSession, user_id: uuid.UUID, now: datetime) 
         ai_written=row.ai_written,
         note=row.error,
         made_at=row.finished_at or row.created_at,
+        tasks_note=TASKS_UNREAD if tasks_unread(row) else None,
     )
 
 

@@ -8,18 +8,23 @@
  *   said in a toast; the others stay on the page in plain words until they are hidden.
  * - **Approve has Undo** in its toast, which takes the approval back for the same claims.
  * - **One change at a time:** a second click while one is on its way does nothing.
+ * - **What was read is what is decided:** each claim goes with its change mark from the row or
+ *   panel on screen (`seenOf`). One that changed since is left as it was, says so like any other
+ *   claim a batch left, and is read again.
  * - A refusal for the whole request (no tick, a Viewer) shows in the server's own words.
  */
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { ApiProblem } from '@/api/client'
 import {
+  seenOf,
   useApproveClaims,
   usePayClaims,
   useSendBack,
   useUndoApprove,
   type Claim,
   type ClaimBatch,
+  type ClaimSeen,
   type ClaimSkipped,
 } from '@/api/hooks/finance'
 import { toastProblem } from '@/lib/problems'
@@ -43,10 +48,13 @@ export interface SkippedClaim extends ClaimSkipped {
 export interface Decide {
   /** A change is on its way. */
   busy: boolean
-  /** `done` runs once the answer is in, whatever it left as it was. */
-  approve: (ids: readonly string[], done?: () => void) => void
-  undo: (ids: readonly string[], done?: () => void) => void
-  pay: (ids: readonly string[], paidOn: string, done?: () => void) => void
+  /**
+   * Each claim goes as the approver reads it now (`seenOf`). `done` runs once the answer is in,
+   * whatever it left as it was.
+   */
+  approve: (claims: readonly ClaimSeen[], done?: () => void) => void
+  undo: (claims: readonly ClaimSeen[], done?: () => void) => void
+  pay: (claims: readonly ClaimSeen[], paidOn: string, done?: () => void) => void
   sendBack: (claim: Claim, note: string, done?: () => void) => void
   /** Why the last Send back was refused, for its dialog. */
   sendBackProblem: ApiProblem | null
@@ -82,11 +90,11 @@ export function useDecide(labelOf: (id: string) => string | null): Decide {
     running.current = false
   }
 
-  const undo = (ids: readonly string[], done?: () => void): void => {
-    if (running.current || ids.length === 0) return
+  const undo = (claims: readonly ClaimSeen[], done?: () => void): void => {
+    if (running.current || claims.length === 0) return
     running.current = true
     undoApprove.mutate(
-      { ids: [...ids] },
+      { claims: [...claims] },
       {
         onSuccess: (batch) => {
           report(batch, undoneToast)
@@ -98,14 +106,15 @@ export function useDecide(labelOf: (id: string) => string | null): Decide {
     )
   }
 
-  const approve = (ids: readonly string[], done?: () => void): void => {
-    if (running.current || ids.length === 0) return
+  const approve = (claims: readonly ClaimSeen[], done?: () => void): void => {
+    if (running.current || claims.length === 0) return
     running.current = true
     approveClaims.mutate(
-      { ids: [...ids] },
+      { claims: [...claims] },
       {
         onSuccess: (batch) => {
-          const approved = batch.done.map((claim) => claim.id)
+          // Undo takes back what this approval made: the claims as they are now.
+          const approved = batch.done.map(seenOf)
           report(batch, approvedToast, () => {
             undo(approved)
           })
@@ -117,11 +126,11 @@ export function useDecide(labelOf: (id: string) => string | null): Decide {
     )
   }
 
-  const pay = (ids: readonly string[], paidOn: string, done?: () => void): void => {
-    if (running.current || ids.length === 0) return
+  const pay = (claims: readonly ClaimSeen[], paidOn: string, done?: () => void): void => {
+    if (running.current || claims.length === 0) return
     running.current = true
     payClaims.mutate(
-      { ids: [...ids], paidOn },
+      { claims: [...claims], paidOn },
       {
         onSuccess: (batch) => {
           report(batch, paidToast)
@@ -137,7 +146,7 @@ export function useDecide(labelOf: (id: string) => string | null): Decide {
     if (running.current) return
     running.current = true
     sendClaimBack.mutate(
-      { id: claim.id, note },
+      { claim: seenOf(claim), note },
       {
         onSuccess: () => {
           toast(sentBackToast(claim.person.name))

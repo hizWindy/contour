@@ -17,11 +17,15 @@
  * and Tab moves between them. In every mode, `value` is the list of picked values (one item at
  * most in `one` and `one-or-none`), so a page keeps one shape of state.
  *
+ * With `hints`, each chip's description also shows in a tooltip (the roles an industry hires, on
+ * Start a run).
+ *
  * With reduced motion the tick simply appears, and nothing presses.
  */
 import { Check, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useRef } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { focusRadio, handleRovingKey } from './roving'
 import { INSTANT, springs } from './springs'
@@ -44,6 +48,13 @@ export interface ChipGroupProps<T extends string = string> {
   mode?: 'many' | 'one' | 'one-or-none'
   'aria-label'?: string
   'aria-labelledby'?: string
+  /** The id of a line that describes the whole group, like an error under it. */
+  'aria-describedby'?: string
+  /**
+   * Show each chip's `description` in a tooltip too, when the pointer rests on it or the keyboard
+   * reaches it, as a button's note does (DESIGN.md "Hints"). A tap never opens it.
+   */
+  hints?: boolean
   className?: string
   id?: string
 }
@@ -53,6 +64,7 @@ export function ChipGroup<T extends string = string>({
   value,
   onChange,
   mode = 'many',
+  hints = false,
   className,
   id,
   ...labels
@@ -88,6 +100,7 @@ export function ChipGroup<T extends string = string>({
       role={one ? 'radiogroup' : 'group'}
       aria-label={labels['aria-label']}
       aria-labelledby={labels['aria-labelledby']}
+      aria-describedby={labels['aria-describedby']}
       data-slot="chip-group"
       className={cn('flex flex-wrap gap-2', className)}
     >
@@ -99,7 +112,7 @@ export function ChipGroup<T extends string = string>({
             ? 0
             : -1
           : undefined
-        return (
+        const chip = (
           <m.button
             key={option.value}
             type="button"
@@ -127,7 +140,9 @@ export function ChipGroup<T extends string = string>({
             {...press}
             transition={still ? undefined : { ...press.transition, layout: springs.snappy }}
             className={cn(
-              'inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-3 text-ui whitespace-nowrap transition-colors touch:min-h-11',
+              // A label wider than the row (a long industry on a phone) wraps inside its chip
+              // instead of running out of the card; any other chip stays on one line.
+              'inline-flex min-h-8 max-w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1 text-left text-ui transition-colors touch:min-h-11',
               picked
                 ? 'border-accent-strong bg-accent-soft pl-2.5 font-semibold text-accent-ink'
                 : 'border-input bg-card text-foreground hover:bg-muted',
@@ -151,6 +166,16 @@ export function ChipGroup<T extends string = string>({
             {Icon ? <Icon aria-hidden="true" className="size-4" /> : null}
             {option.label}
           </m.button>
+        )
+        if (!hints || !option.description) {
+          return chip
+        }
+        // A short wait, so moving across the chips to pick one doesn't flash every hint.
+        return (
+          <Tooltip key={option.value} delayDuration={600}>
+            <TooltipTrigger asChild>{chip}</TooltipTrigger>
+            <TooltipContent>{option.description}</TooltipContent>
+          </Tooltip>
         )
       })}
     </div>

@@ -754,6 +754,7 @@ async def my_first_calls(
         ],
         ai_written=found.ai_written,
         note=found.note,
+        tasks_note=found.tasks_note,
         made_at=found.made_at,
     )
 

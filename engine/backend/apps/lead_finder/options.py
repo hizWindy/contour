@@ -61,6 +61,15 @@ def _areas(rules: LeadFinderRules, city: str) -> list[AreaOption]:
     return [*parts, AreaOption(id="all", label=AREA_LABELS["all"], suburbs=[])]
 
 
+# Levi's top 5 industries (the first five in queries.yaml's `top`) start ticked on the Start page,
+# a smart default so a person can start a run without choosing (7 Dec 2026, Al-khair). TBC with
+# Levi (PLAN-V29 L4). Only the page's first ticks change: a run's own default stays none
+# (`LeadFinderRunParams.industries`), so a body that leaves `industries` out still searches no
+# industry, and an automatic run still searches all of them. With the default limits, one place's
+# 8 main signs leave room for 5 industry searches, so the five fit the search cap.
+STARTS_TICKED = 5
+
+
 def build_run_options(
     rules: LeadFinderRules,
     settings: Settings,
@@ -122,9 +131,9 @@ def build_run_options(
                 id=industry.id,
                 label=industry.label,
                 roles=list(industry.roles),
-                default=industry.id in defaults.industries,  # none at first (TBC)
+                default=index < STARTS_TICKED,
             )
-            for industry in rules.queries.industries.top
+            for index, industry in enumerate(rules.queries.industries.top)
         ],
         modes=[
             ModeOption(

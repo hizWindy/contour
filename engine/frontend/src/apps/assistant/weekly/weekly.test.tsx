@@ -258,6 +258,22 @@ describe('the weekly report: no report yet, and Draft it now', () => {
     expect(screen.queryByRole('button', { name: 'Send my report' })).not.toBeInTheDocument()
   })
 
+  it('says what the draft will hold, by whether AI drafting is switched on', async () => {
+    const { unmount } = openPage({ start: weeks({ reports: [], ai_enabled: false }) })
+    const draft = await screen.findByRole('button', { name: 'Draft it now' })
+    // AI is off: the draft is code's numbers only, and the answers are the person's to write.
+    expect(draft).toHaveAccessibleDescription(
+      "AI drafting is switched off. Contour counts your week's numbers, and you write the three answers.",
+    )
+    expect(screen.queryByText(/AI drafts the three answers/)).not.toBeInTheDocument()
+    unmount()
+
+    openPage({ start: weeks({ reports: [], ai_enabled: true }) })
+    expect(await screen.findByRole('button', { name: 'Draft it now' })).toHaveAccessibleDescription(
+      "Contour counts your week's numbers, and AI drafts the three answers. You check them before you send.",
+    )
+  })
+
   it("starts the draft for the week on screen, shows AI's work, then the draft", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { user, sent, queryClient } = openPage({

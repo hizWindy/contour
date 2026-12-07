@@ -44,6 +44,7 @@ from apps.companies.weekly_jobs import (
     email_team,
     estimate_draft_job,
     nudge_all,
+    start_draft_job,
     start_email_job,
 )
 from apps.companies.weekly_report import (
@@ -57,7 +58,7 @@ from apps.companies.weekly_report import (
     weekly_runner,
 )
 from apps.companies.weekly_service import CHECK_TITLE, NUDGE_TITLE, weekly_today_items
-from apps.companies.weekly_week import Week, WeekNote, WeekNumbers
+from apps.companies.weekly_week import Week, WeekNote, WeekNumbers, week_notes
 from core.ai_notes import HELPERS as AI_HELPERS
 from core.ai_notes import off_words
 from core.api.deps import settings_dependency
@@ -68,7 +69,13 @@ from core.claude.client import ClaudeError, Reply, claude_holder
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.email.sender import Email, Provider, Sent
-from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotDealStage, HubSpotMeeting
+from core.hubspot.models import (
+    HubSpotCall,
+    HubSpotCompany,
+    HubSpotContact,
+    HubSpotDealStage,
+    HubSpotMeeting,
+)
 from core.schedules.jobs import JobContext, JobSkipped
 from core.searches.models import SearchLog
 from core.today_items import TodayAsk
@@ -464,8 +471,11 @@ async def test_without_the_names_switch_no_name_email_or_phone_reaches_claude(
     await draft_all(world.app, ON, FRIDAY_NOON)
     (asked,) = claude.asked
     sent = asked["system"] + asked["prompt"]
-    for secret in ("Northwind", "Sample Logistics", "Pat", EMAIL_IN_NOTE, "0412", "345 678"):
+    # A whole name never goes. A first name on its own goes as typed ("Spoke to Pat"): hiding
+    # parts of names turned plain words into names (PLAN-V35 T5-7).
+    for secret in ("Northwind", "Sample Logistics", "Pat Sample", EMAIL_IN_NOTE, "0412", "345 678"):
         assert secret not in sent, secret
+    assert "Northwind intro" not in sent and '"title"' not in sent  # a title doesn't go at all
     assert "{company1}" in asked["prompt"] and "{person1}" in asked["prompt"]
     assert "3 calls, 1 first meeting, 1 pre-read sent, 1 deal moved" in asked["prompt"]
     # Code turns each label back into its name, and drops the line with a label it never gave
@@ -491,6 +501,45 @@ async def test_with_the_names_switch_names_go_but_never_an_email_or_a_phone(
     row = await report_of(world, jo)
     assert row is not None and row.ai_written
     assert answers(row)["wins"] == "I booked a first meeting with Northwind."
+
+
+async def test_a_meetings_contacts_are_read_and_hidden_from_claude(
+    world: World, claude: FakeClaude
+) -> None:
+    """The review's case: a meeting titled "Intro with Kim Demo, CFO" went whole to Claude."""
+    jo = await rep(world, "jo")
+    await add(
+        world,
+        HubSpotCompany(hubspot_id="202", name="Northwind", source="api"),
+        HubSpotContact(hubspot_id="k1", name="Kim Demo", hubspot_company_id="202"),
+        HubSpotMeeting(
+            hubspot_id="m7",
+            hubspot_company_id="202",
+            owner_id=jo.hubspot_owner_id,
+            contact_ids=["k1", "gone"],  # one isn't in our copy: it is left out
+            title="Intro with Kim Demo, CFO",
+            starts_at=melbourne(5, 14),
+            notes="Kim Demo wants 2 floors.",
+        ),
+    )
+    async with world.factory() as db:
+        user = await db.get(User, jo.id)
+        assert user is not None
+        (note,) = await week_notes(db, user, WEEK, FRIDAY_NOON)
+    assert (note.kind, note.people, note.title) == (
+        "meeting",
+        ("Kim Demo",),
+        "Intro with Kim Demo, CFO",
+    )
+    claude.answer = WeeklyAnswer(wins=["{person1} wants 2 floors."], help=[], focus=[])
+    await draft_all(world.app, ON, FRIDAY_NOON)
+    (asked,) = claude.asked
+    for secret in ("Kim Demo", "Kim", "Northwind", "Intro with", "CFO"):
+        assert secret not in asked["prompt"], secret
+    assert "{person1} wants 2 floors." in asked["prompt"]
+    row = await report_of(world, jo)
+    assert row is not None
+    assert answers(row)["wins"] == "Kim Demo wants 2 floors."  # code puts the name back
 
 
 def test_a_note_is_data_and_never_an_instruction() -> None:
@@ -566,6 +615,7 @@ async def test_draft_it_now_then_edit_and_send_once(
     async with browser(world, "jo") as client:
         empty = (await client.get(API)).json()
         assert (empty["gets_report"], empty["can_draft"], empty["reports"]) == (True, True, [])
+        assert empty["ai_enabled"] is True  # "Draft it now" would be written by AI
         assert (empty["week_start"], empty["week_end"]) == ("2026-11-02", "2026-11-08")
         assert claude.asked == []  # reading never starts a draft
 
@@ -626,6 +676,8 @@ async def test_ai_text_only_fills_the_answers_the_rep_left_empty(
     world.clock.now = FRIDAY_NOON
     settings["ai_weekly_report_enabled"] = False
     async with browser(world, "jo") as client:
+        # The list says AI drafting is off, so the page can say the draft is code's numbers only
+        assert (await client.get(API)).json()["ai_enabled"] is False
         made = await client.post(f"{API}/draft", json={})
         await weekly_runner(world.app).wait()
         report_id = made.json()["id"]
@@ -639,6 +691,7 @@ async def test_ai_text_only_fills_the_answers_the_rep_left_empty(
         assert mine.status_code == 200
 
         settings["ai_weekly_report_enabled"] = True  # an admin switches the helper on
+        assert (await client.get(API)).json()["ai_enabled"] is True
         again = await client.post(f"{API}/draft", json={})
         assert again.status_code == 202
         await weekly_runner(world.app).wait()
@@ -747,8 +800,9 @@ async def test_today_has_the_report_from_friday_noon_until_it_is_sent(
 ) -> None:
     jo = await rep(world, "jo")
     await a_week(world, jo)
-    assert draft_week(melbourne(6, 11)) == WEEK.previous()  # by hand before Friday noon
-    assert draft_week(FRIDAY_NOON) == draft_week(melbourne(8, 23)) == WEEK
+    by_hand = {"by_hand": True}
+    assert draft_week(melbourne(6, 11), **by_hand) == WEEK.previous()  # before Friday noon
+    assert draft_week(FRIDAY_NOON, **by_hand) == draft_week(melbourne(8, 23), **by_hand) == WEEK
     async with world.factory() as db:
         user = await db.get(User, jo.id)
         assert user is not None
@@ -770,6 +824,49 @@ async def test_today_has_the_report_from_friday_noon_until_it_is_sent(
         await db.commit()
         assert await weekly_today_items(db, ask_of(user, NEXT_MONDAY_9)) == []
     assert len(claude.asked) == asked_before  # Today asks Claude nothing
+
+
+async def test_last_weeks_unsent_report_stays_on_today_when_this_week_is_drafted_early(
+    world: World, claude: FakeClaude
+) -> None:
+    """The review's case: after "Draft it now" for this week on a Tuesday, last week's unsent
+    report left Today until Friday 12:00."""
+    jo = await rep(world, "jo")
+    last = WEEK.previous()
+    await add(
+        world,
+        WeeklyReport(
+            user_id=jo.id,
+            week_start=last.start,
+            status="ready",
+            numbers={"calls": 5},
+            drafted_at=melbourne(30, 12, month=10),
+        ),
+    )
+    tuesday = melbourne(3, 10)
+    async with world.factory() as db:
+        user = await db.get(User, jo.id)
+        assert user is not None
+        (before,) = await weekly_today_items(db, ask_of(user, tuesday))
+        assert before.key == f"weekly_report:{last.start.isoformat()}"
+        assert (before.line or "").startswith("Last week: 5 calls")
+    # "Draft it now" for this week, on the Tuesday
+    await add(world, WeeklyReport(user_id=jo.id, week_start=MONDAY, status="ready"))
+    async with world.factory() as db:
+        (still,) = await weekly_today_items(db, ask_of(user, tuesday))
+        assert still.key == before.key  # last week's is still the one to send
+        (thursday,) = await weekly_today_items(db, ask_of(user, melbourne(5, 17)))
+        assert thursday.key == before.key
+        # From Friday 12:00 this week's is due, and is the newest
+        (friday,) = await weekly_today_items(db, ask_of(user, FRIDAY_NOON))
+        assert friday.key == "weekly_report:2026-11-02"
+        assert (friday.line or "").startswith("This week:")
+        # Last week's sent: nothing shows until this week's is due
+        assert await store.mark_sent(db, (await report_of(world, jo, last.start)).id, tuesday)  # type: ignore[union-attr]
+        await db.commit()
+        assert await weekly_today_items(db, ask_of(user, tuesday)) == []
+        assert len(await weekly_today_items(db, ask_of(user, FRIDAY_NOON))) == 1
+    assert claude.asked == []
 
 
 # --- Monday's reminder ---------------------------------------------------------------------------
@@ -887,6 +984,57 @@ async def test_the_email_job_skips_itself_in_plain_words_with_nobody_set(
         await start_email_job(context(world, NEXT_MONDAY_11))
     assert str(skipped.value) == NOBODY_TO_EMAIL
     assert emails.sent == []
+
+
+# --- Friday's job, moved earlier -----------------------------------------------------------------
+
+
+def test_a_start_on_time_from_thursday_drafts_this_week() -> None:
+    """The review's case: moved to Friday 11:30 or Thursday 16:00, the job drafted last week."""
+    last = WEEK.previous()
+    for on_time, week in (
+        (melbourne(2, 7), last),  # Monday: last week's
+        (melbourne(4, 23, 59), last),  # Wednesday
+        (melbourne(5, 0), WEEK),  # Thursday 00:00
+        (melbourne(5, 16), WEEK),  # Thursday 16:00
+        (melbourne(6, 11, 30), WEEK),  # Friday 11:30
+        (FRIDAY_NOON, WEEK),
+        (melbourne(8, 23, 59), WEEK),  # Sunday night
+        (NEXT_MONDAY_9, WEEK),  # the Monday after: the week that has just ended
+    ):
+        assert draft_week(on_time) == week, on_time
+    for by_hand, week in (
+        (melbourne(5, 16), last),  # "Run now" on Thursday: still last week's
+        (melbourne(6, 11, 30), last),
+        (FRIDAY_NOON, WEEK),
+    ):
+        assert draft_week(by_hand, by_hand=True) == week, by_hand
+
+
+async def test_the_job_moved_to_thursday_drafts_the_week_that_is_ending(
+    world: World, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jo = await rep(world, "jo")
+    await a_week(world, jo)
+
+    async def effective(_: Any) -> Settings:
+        return ON
+
+    monkeypatch.setattr("apps.companies.weekly_jobs.effective_settings", effective)
+    thursday = melbourne(5, 16)
+    started = await start_draft_job(context(world, thursday))
+    assert started.ref == "weekly-report:2026-11-02"
+    await world.app.state.weekly_jobs[DRAFT_JOB]
+    assert await report_of(world, jo) is not None
+    assert await report_of(world, jo, WEEK.previous().start) is None
+    # "Run now" the same afternoon is for last week's, as before
+    by_hand = JobContext(
+        app=world.app, schedule_id=uuid.uuid4(), settings={}, now=thursday, by_hand=True
+    )
+    again = await start_draft_job(by_hand)
+    assert again.ref == "weekly-report:2026-10-26"
+    await world.app.state.weekly_jobs[DRAFT_JOB]
+    assert await report_of(world, jo, WEEK.previous().start) is not None
 
 
 # --- The schedules -------------------------------------------------------------------------------
