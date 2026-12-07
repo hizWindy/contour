@@ -1977,6 +1977,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboards/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Ask your numbers can answer for me
+         * @description The fixed list of questions I may ask, by my Reporting ticks: each report's own question and one for each number on its cards, in the reports' order, for 'I can answer questions like…'. `enabled` is false while Ask your numbers is switched off (as it starts): then `questions` is empty and `note` says why. Free: no count and no AI request. 403 `feature_not_allowed` without any Reporting tick.
+         */
+        get: operations["list_number_questions"];
+        put?: never;
+        /**
+         * Ask your numbers one question
+         * @description One question about Reporting's numbers, in my own words (`text`) or picked from the list (`question`, its key). It always answers 200 with words to show in `text`, and `status` says what happened: `answered` (the number, counted by code through the same 5-minute memory as its report's page, so the two agree), `not_on_list` (no question on my list fits: `can_answer` lists what does), `off` (switched off), `limit` (AI can't read a new question now: one picked by its key still works) or `failed` (it couldn't be read or counted just now). A question picked by its key, or typed in the list's own words, costs nothing. Other words cost one small AI request, in which AI only picks a question from my list: it never writes a number, and code checks its pick against my list again, so I can't get a number of a report I have no tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise the whole team's number comes back, and `lines` says why. `when` week_ago is the card's own trend. Emails and phone numbers are cut from the words before AI sees them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` nor `question`.
+         */
+        post: operations["ask_number_question"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboards/bd/leads-worked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leads that worked
+         * @description Under BD pipeline (PLAN-V35): which sources, signs and industries brought the leads that became meetings and deals, over the last 6 saved months. A lead worked when its company had a meeting that wasn't cancelled, or a deal opened, within 4 weeks of being sent to HubSpot. `status` is `not_enough` until 3 months are saved: the page says 'Not enough data yet' and nothing is ranked. A group with fewer than 5 leads has `enough` false and a `note` that says so: it is never `best` and never in `look_for`. `lines` are AI's when `ai_written` (mark them 'Written by AI'), else code's own, with `reason` saying why when AI was asked. `look_for` is what the Lead Finder should look for more, also for the link on Admin's Search log. Free: saved rows only, written once a month by a job; never an AI request or a count when the page opens. 403 `feature_not_allowed` without the BD pipeline tick.
+         */
+        get: operations["read_leads_worked"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/bd/weekly-reports": {
         parameters: {
             query?: never;
@@ -5137,7 +5181,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "pre_read" | "log_call" | "task" | "email" | "open" | "research" | "open_deal" | "change" | "send" | "cancel" | "unknown" | "unclear";
+            action: "pre_read" | "log_call" | "task" | "email" | "open" | "research" | "open_deal" | "ask_numbers" | "change" | "send" | "cancel" | "unknown" | "unclear";
             /**
              * Call Type
              * @description For a call: HubSpot's call type, Prospecting Call unless the command words said another, like 'log a follow-up call' (PLAN-V25 T3-1). None for other actions
@@ -5161,6 +5205,8 @@ export interface components {
              * @description For a call: the note, word for word as said, without the command words at its start
              */
             note_text: string | null;
+            /** @description For ask_numbers (PLAN-V35 T5-5): Reporting's answer, as its own route gives it. Its `text` is the read-back too. None for other actions */
+            numbers?: components["schemas"]["NumbersAnswer"] | null;
             open: components["schemas"]["AssistantOpen"] | null;
             /**
              * Outcome
@@ -8949,6 +8995,8 @@ export interface components {
              * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
              */
             kpis: components["schemas"]["KpiOut"][];
+            /** @description What changed (PLAN-V35 T5-4): this week's lines under the answer line, for the whole team. Empty: none was written this week, the scope is Just me, or the report has no note (Claims and Ops). The answer line above it is always code's */
+            note?: components["schemas"]["ReportNoteOut"] | null;
             /**
              * Notices
              * @description Plain sentences about how the numbers were counted, when it matters
@@ -13441,6 +13489,203 @@ export interface components {
             restored: number;
         };
         /**
+         * LeadsWorkedGroup
+         * @description One source, sign or industry over the months shown.
+         */
+        LeadsWorkedGroup: {
+            /**
+             * Best
+             * @description It did best in its grouping: only among two or more groups with enough leads, with a meeting, and a higher share than the next. Never a small group
+             */
+            best: boolean;
+            /**
+             * Deals
+             * @description Of those, how many had a deal opened within 4 weeks
+             */
+            deals: number;
+            /**
+             * Enough
+             * @description It has 5 leads or more, so its share can be judged
+             */
+            enough: boolean;
+            /**
+             * Key
+             * @example fast_growth
+             */
+            key: string;
+            /**
+             * Label
+             * @example Fast growth
+             */
+            label: string;
+            /**
+             * Met
+             * @description Of those, how many had a meeting within 4 weeks of being sent
+             */
+            met: number;
+            /**
+             * Met Share
+             * @description The share with a meeting, 0 to 100. Empty with too few leads
+             */
+            met_share: string | null;
+            /**
+             * Met Share Text
+             * @example 40%
+             */
+            met_share_text: string | null;
+            /**
+             * Note
+             * @description Why it isn't judged, in plain words. Empty with enough leads
+             * @example Only 2 leads: too few to judge.
+             */
+            note: string | null;
+            /**
+             * Sent
+             * @description Leads sent to HubSpot
+             */
+            sent: number;
+        };
+        /**
+         * LeadsWorkedOut
+         * @description Leads that worked, under BD pipeline (PLAN-V35 T5-6).
+         */
+        LeadsWorkedOut: {
+            /**
+             * Ai Written
+             * @description True: the lines are Claude's, so the page marks them 'Written by AI'. False: they are code's own
+             */
+            ai_written: boolean;
+            /**
+             * By Industry
+             * @description Only leads an industry's search found are in this grouping
+             */
+            by_industry: components["schemas"]["LeadsWorkedGroup"][];
+            /** By Sign */
+            by_sign: components["schemas"]["LeadsWorkedGroup"][];
+            /**
+             * By Source
+             * @description Each grouping: the groups with enough leads first, by their share
+             */
+            by_source: components["schemas"]["LeadsWorkedGroup"][];
+            /**
+             * Deals
+             * @description Of those, how many had a deal opened within 4 weeks
+             */
+            deals: number;
+            /**
+             * First Month
+             * @description The first day of the oldest month counted
+             */
+            first_month: string | null;
+            /**
+             * How
+             * @description How it is counted, in plain words, for the page
+             */
+            how: string;
+            /**
+             * Last Month
+             * @description The first day of the newest month counted
+             */
+            last_month: string | null;
+            /**
+             * Lines
+             * @description Up to 3 lines to show. Never empty: with no month saved, one line says so
+             */
+            lines: string[];
+            /**
+             * Link
+             * @description Where it shows: BD pipeline
+             * @example /reporting/bd
+             */
+            link: string;
+            /**
+             * Look For
+             * @description What the Lead Finder should look for more, the best first, at most 3: groups with enough leads and a meeting. Empty while not_enough. Also for the link on Admin's Search log
+             */
+            look_for: components["schemas"]["LeadsWorkedPick"][];
+            /**
+             * Made At
+             * @description When the newest month was written
+             */
+            made_at: string | null;
+            /**
+             * Met
+             * @description Of those, how many had a meeting within 4 weeks of being sent
+             */
+            met: number;
+            /**
+             * Min Leads
+             * @description A group needs this many leads to be judged
+             */
+            min_leads: number;
+            /**
+             * Months
+             * @description How many months are counted, 6 at most
+             */
+            months: number;
+            /**
+             * Months Needed
+             * @example 3
+             */
+            months_needed: number;
+            /**
+             * Period Words
+             * @example August 2026 to October 2026
+             */
+            period_words: string | null;
+            /**
+             * Reason
+             * @description When AI was asked and the lines are still code's own: why, in one plain sentence. Empty otherwise
+             */
+            reason: string | null;
+            /**
+             * Sent
+             * @description Leads sent to HubSpot in those months
+             */
+            sent: number;
+            /**
+             * Status
+             * @description not_enough: fewer than 3 months are saved, so the page says 'Not enough data yet' and nothing is ranked. ready: 3 months or more
+             * @enum {string}
+             */
+            status: "not_enough" | "ready";
+            /**
+             * Status Words
+             * @description 'Not enough data yet' while not_enough. Empty when ready
+             */
+            status_words: string | null;
+            /**
+             * Title
+             * @example Leads that worked
+             */
+            title: string;
+            /**
+             * Within Days
+             * @description A meeting or a deal counts this long
+             * @example 28
+             */
+            within_days: number;
+        };
+        /**
+         * LeadsWorkedPick
+         * @description One thing the Lead Finder should look for more.
+         */
+        LeadsWorkedPick: {
+            /**
+             * By
+             * @description source, sign or industry
+             * @enum {string}
+             */
+            by: "source" | "sign" | "industry";
+            /** Key */
+            key: string;
+            /**
+             * Label
+             * @example Fast growth
+             */
+            label: string;
+        };
+        /**
          * LearnedNameIn
          * @description A name the rep fixed on the card: the words as heard, and the company they picked.
          */
@@ -14530,6 +14775,191 @@ export interface components {
             published: string | null;
             /** Url */
             url: string;
+        };
+        /**
+         * NumbersAnswer
+         * @description What Ask your numbers says (PLAN-V35 T5-5). Every number in it was counted by code, from
+         *     the same count as the report's own page.
+         */
+        NumbersAnswer: {
+            /**
+             * Ai Picked
+             * @description AI chose the question from the list. False: the words matched one, or the question was picked by its key, so nothing was asked of AI
+             */
+            ai_picked: boolean;
+            /**
+             * Asked
+             * @description That question in the list's own words
+             * @example How many first meetings have we booked?
+             */
+            asked: string | null;
+            /**
+             * Can Answer
+             * @description The questions it can answer for this person, by their ticks: for 'I can answer questions like…'. Empty with no_access and off
+             */
+            can_answer: components["schemas"]["NumbersQuestion"][];
+            /**
+             * Lines
+             * @description More to show under the answer, each a short sentence from the report's own card: its target, its change, its status, and why another scope was used
+             * @example [
+             *       "Target 16: 4 a rep, 4 reps.",
+             *       "Up 2 on the 30 days before.",
+             *       "Behind."
+             *     ]
+             */
+            lines: string[];
+            /**
+             * Link
+             * @description The report's page in this app, with the scope answered
+             * @example /reporting/bd?scope=me
+             */
+            link: string | null;
+            /**
+             * Name
+             * @description The number's name on its report. Empty for a report's answer line
+             * @example First meetings booked
+             */
+            name: string | null;
+            /**
+             * Period
+             * @description The period it counts
+             * @example Last 30 days
+             */
+            period: string | null;
+            /**
+             * Question
+             * @description The key of the question it answered. Empty unless answered
+             * @example bd.first_meetings
+             */
+            question: string | null;
+            /**
+             * Report
+             * @description The report's title
+             * @example BD pipeline
+             */
+            report: string | null;
+            /**
+             * Scope
+             * @description Whose number it is: team (the whole team) or me (just the asker)
+             */
+            scope: ("team" | "me") | null;
+            /**
+             * Status
+             * @description answered: `text` holds the number. not_on_list: nothing on the list fits, and `can_answer` lists what it can answer. no_access: this person has no Reporting tick. off: Ask your numbers is switched off. limit: AI can't read a new question until tomorrow, but one picked from `can_answer` still works. failed: it couldn't be read or counted just now
+             * @enum {string}
+             */
+            status: "answered" | "not_on_list" | "no_access" | "off" | "limit" | "failed";
+            /**
+             * Text
+             * @description The answer in one or two plain sentences, ready to show or say. Never empty
+             * @example First meetings booked: 12 in the last 30 days, for the whole team.
+             */
+            text: string;
+            /**
+             * Value Text
+             * @description The number as its report shows it. Empty for a report's answer line, and when the number isn't kept for the time asked
+             * @example 12
+             */
+            value_text: string | null;
+            /**
+             * When
+             * @description now: as it stands. week_ago: as it stood a week ago, from the report's trend
+             */
+            when: ("now" | "week_ago") | null;
+        };
+        /**
+         * NumbersAskIn
+         * @description One question for Ask your numbers: in my own words, or picked from the list.
+         */
+        NumbersAskIn: {
+            /**
+             * Question
+             * @description A question's key from the list: answered without AI. It wins over `text`
+             * @example bd.first_meetings
+             */
+            question?: string | null;
+            /**
+             * Scope
+             * @description team or me. Left out: the whole team, unless the words ask for my own
+             */
+            scope?: ("team" | "me") | null;
+            /**
+             * Text
+             * @description The question in my own words. Leave out when `question` is given
+             * @example How many first meetings have we booked?
+             */
+            text?: string | null;
+            /**
+             * When
+             * @description now or week_ago. Left out: now, unless the words ask for a week ago
+             */
+            when?: ("now" | "week_ago") | null;
+        };
+        /**
+         * NumbersListOut
+         * @description What Ask your numbers can answer for me (PLAN-V35 T5-5).
+         */
+        NumbersListOut: {
+            /**
+             * Enabled
+             * @description False: it is switched off, so the page shows no box, or `note` in its place
+             */
+            enabled: boolean;
+            /**
+             * Just Me
+             * @description My own numbers can be asked for (my account's HubSpot user)
+             */
+            just_me: boolean;
+            /**
+             * Lead
+             * @description The line above the list
+             * @example I can answer questions like…
+             */
+            lead: string;
+            /**
+             * Note
+             * @description Why it can't be used, in plain words. Empty when it can
+             */
+            note: string | null;
+            /**
+             * Questions
+             * @description The questions I may ask, by my Reporting ticks, in the reports' order
+             */
+            questions: components["schemas"]["NumbersQuestion"][];
+            /**
+             * Text Max
+             * @description A question's longest, in characters
+             * @example 300
+             */
+            text_max: number;
+            /**
+             * Title
+             * @example Ask your numbers
+             */
+            title: string;
+        };
+        /**
+         * NumbersQuestion
+         * @description One question Ask your numbers can answer for this person.
+         */
+        NumbersQuestion: {
+            /**
+             * Key
+             * @description The question's own key, to ask it again
+             * @example bd.calls
+             */
+            key: string;
+            /**
+             * Report
+             * @description The report it is counted on
+             * @example BD pipeline
+             */
+            report: string;
+            /**
+             * Words
+             * @example How many calls have we made?
+             */
+            words: string;
         };
         /** Objection */
         Objection: {
@@ -16294,6 +16724,95 @@ export interface components {
              * @description Its owner in HubSpot, by name. Empty: none
              */
             owner: string | null;
+        };
+        /**
+         * ReportNoteAction
+         * @description The note's one thing to do: a button a Do next row of this page already has.
+         */
+        ReportNoteAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder" | "draft_nudge" | "send_proposal" | "move_date" | "hand_over";
+            /**
+             * Label
+             * @example Draft a follow-up
+             */
+            label: string;
+            /**
+             * Module
+             * @description On the Overview: the report the row comes from. Empty on its own page
+             */
+            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            /**
+             * Row Key
+             * @description The `key` of the Do next row whose button it is: the note's button does what that row's button does
+             * @example follow_up:301
+             */
+            row_key: string;
+        };
+        /**
+         * ReportNoteLine
+         * @description One line of a report's note.
+         */
+        ReportNoteLine: {
+            /**
+             * Module
+             * @description On the Overview: the report the line is about, to open it. Empty on a report's own page
+             */
+            module: ("overview" | "bd" | "sales" | "claims" | "ops") | null;
+            /**
+             * Text
+             * @example First meetings booked rose from 10 to 12 since last week.
+             */
+            text: string;
+        };
+        /**
+         * ReportNoteOut
+         * @description What changed (PLAN-V35 T5-4): the lines under a report's answer line, written ahead each
+         *     Monday and saved. Reading it never asks Claude.
+         */
+        ReportNoteOut: {
+            /** @description One thing to do: a button one of this page's Do next rows has for me now. Empty: no row has it for me, or the note suggests none */
+            action: components["schemas"]["ReportNoteAction"] | null;
+            /**
+             * Ai Written
+             * @description True: the lines are Claude's, so the page marks them 'Written by AI'. False: they are code's own count, with no mark
+             */
+            ai_written: boolean;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "what_changed";
+            /**
+             * Lines
+             * @description 1 to 3 lines: what moved since last week, why, and what to look at. On the Overview: one line for each report I may see that has a note. Every number in a line was given by code and checked
+             */
+            lines: components["schemas"]["ReportNoteLine"][];
+            /**
+             * Made At
+             * Format: date-time
+             * @description When the note was written
+             */
+            made_at: string;
+            /**
+             * Reason
+             * @description When the lines are code's own: why, in one plain sentence, like the helper being switched off. Empty when AI wrote them
+             */
+            reason: string | null;
+            /**
+             * Title
+             * @example What changed
+             */
+            title: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description The Monday of the week it was written for (Melbourne)
+             */
+            week_start: string;
         };
         /**
          * ReportOut
@@ -36769,6 +37288,367 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_number_questions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumbersListOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ask_number_question: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NumbersAskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumbersAnswer"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_leads_worked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadsWorkedOut"];
                 };
             };
             /** @description The request can't be understood */

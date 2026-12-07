@@ -94,7 +94,13 @@ CHOICE_KEYS = {
     *(
         f"{what}_{task}"
         for what in ("model", "effort")
-        for task in ("weekly_report", "first_calls")
+        for task in (
+            "weekly_report",
+            "first_calls",
+            "what_changed",  # PLAN-V35 T5-7: Reporting's three helpers
+            "ask_numbers",
+            "leads_worked",
+        )
     ),
 }
 AI_TASKS = (
@@ -129,7 +135,10 @@ BOOL_KEYS = {  # a switch has no min or max
     # PLAN-V35 choice 38: the five AI helpers, each with its own switch
     *(f"ai_{helper}_enabled" for helper in ("weekly_report", "first_calls", "what_changed")),
     *(f"ai_{helper}_enabled" for helper in ("ask_numbers", "leads_worked")),
-    *(f"think_first_{task}" for task in ("weekly_report", "first_calls")),
+    *(
+        f"think_first_{task}"
+        for task in ("weekly_report", "first_calls", "what_changed", "ask_numbers", "leads_worked")
+    ),
 }
 TEXT_KEYS = {
     "bd_team_name",  # PLAN-V30 choice 5: a HubSpot team's name, or blank

@@ -5,6 +5,11 @@
 - `GET "/{module}"`: one dashboard: the question, today's answer, the KPIs, the charts with their
   click lists, and Do next.
 - `PUT "/star"`: the module that opens first for me.
+- `GET "/ask"` and `POST "/ask"`: Ask your numbers (PLAN-V35 T5-5, `ask.py`): the questions I may
+  ask, and one question's answer.
+- `GET "/bd/weekly-reports"`: everyone's weekly reports, under BD pipeline.
+- `GET "/bd/leads-worked"`: Leads that worked, under BD pipeline (PLAN-V35 T5-6,
+  `leads_worked.py`).
 
 Every route needs at least one Dashboards tick (the project's guard, `require_app`); each module
 needs its own (`dashboards.overview`, `dashboards.bd`, `dashboards.sales`, `dashboards.claims`).
@@ -16,13 +21,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 
-from apps.dashboards import service, weekly
-from apps.dashboards.cache import DashboardCache
+from apps.dashboards import ask, leads_worked, service, weekly
+from apps.dashboards.cache import DashboardCache, report_cache
 from apps.dashboards.schemas import DashboardOut, DashboardsOut, Scope, StarIn, StarOut
 from core.api.access import AppAccessDep, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import OFFSET_MAX
 from core.api.signin import NowDep
+from core.number_questions import NumbersAnswer, NumbersAsk
 
 router = APIRouter()
 
@@ -50,12 +56,7 @@ ModulePath = Annotated[
 
 def cache_of(request: Request) -> DashboardCache:
     """The app's 5-minute memory of the dashboards, made on first use."""
-    state = request.app.state
-    cache: DashboardCache | None = getattr(state, "dashboard_cache", None)
-    if cache is None:
-        cache = DashboardCache()
-        state.dashboard_cache = cache
-    return cache
+    return report_cache(request.app)
 
 
 @router.get(
@@ -105,6 +106,60 @@ async def list_dashboards(
 )
 async def star_dashboard(body: StarIn, session: SessionDep, access: AppAccessDep) -> StarOut:
     return await service.save_star(body.module, access=access, session=session)
+
+
+@router.get(
+    "/ask",
+    response_model=ask.NumbersListOut,
+    summary="What Ask your numbers can answer for me",
+    description=(
+        "The fixed list of questions I may ask, by my Reporting ticks: each report's own "
+        "question and one for each number on its cards, in the reports' order, for 'I can "
+        "answer questions like…'. `enabled` is false while Ask your numbers is switched off "
+        "(as it starts): then `questions` is empty and `note` says why. Free: no count and no "
+        "AI request. 403 `feature_not_allowed` without any Reporting tick."
+    ),
+)
+async def list_number_questions(settings: SettingsDep, access: AppAccessDep) -> ask.NumbersListOut:
+    return ask.list_for(access.auth, enabled=settings.ai_ask_numbers_enabled)
+
+
+@router.post(
+    "/ask",
+    response_model=NumbersAnswer,
+    summary="Ask your numbers one question",
+    description=(
+        "One question about Reporting's numbers, in my own words (`text`) or picked from the "
+        "list (`question`, its key). It always answers 200 with words to show in `text`, and "
+        "`status` says what happened: `answered` (the number, counted by code through the "
+        "same 5-minute memory as its report's page, so the two agree), `not_on_list` (no "
+        "question on my list fits: `can_answer` lists what does), `off` (switched off), "
+        "`limit` (AI can't read a new question now: one picked by its key still works) or "
+        "`failed` (it couldn't be read or counted just now). A question picked by its key, or "
+        "typed in the list's own words, costs nothing. Other words cost one small AI request, "
+        "in which AI only picks a question from my list: it never writes a number, and code "
+        "checks its pick against my list again, so I can't get a number of a report I have no "
+        "tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise "
+        "the whole team's number comes back, and `lines` says why. `when` week_ago is the "
+        "card's own trend. Emails and phone numbers are cut from the words before AI sees "
+        "them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` "
+        "nor `question`."
+    ),
+)
+async def ask_number_question(
+    body: ask.NumbersAskIn,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AppAccessDep,
+    now: NowDep,
+) -> NumbersAnswer:
+    asked = NumbersAsk(
+        text=body.text or "", auth=access.auth, settings=settings, now=now, app=request.app
+    )
+    return await ask.answer_question(
+        session, asked, question=body.question, scope=body.scope, when=body.when
+    )
 
 
 @router.get(
@@ -178,3 +233,26 @@ async def list_team_weekly_reports(
     return await weekly.team_weeks(
         session, request.app.state.apps, now=now, limit=limit, offset=offset
     )
+
+
+@router.get(
+    "/bd/leads-worked",
+    response_model=leads_worked.LeadsWorkedOut,
+    dependencies=[Depends(need("dashboards.bd"))],
+    summary="Leads that worked",
+    description=(
+        "Under BD pipeline (PLAN-V35): which sources, signs and industries brought the leads "
+        "that became meetings and deals, over the last 6 saved months. A lead worked "
+        "when its company had a meeting that wasn't cancelled, or a deal opened, within 4 "
+        "weeks of being sent to HubSpot. `status` is `not_enough` until 3 months are saved: "
+        "the page says 'Not enough data yet' and nothing is ranked. A group with fewer than "
+        "5 leads has `enough` false and a `note` that says so: it is never `best` and never "
+        "in `look_for`. `lines` are AI's when `ai_written` (mark them 'Written by AI'), else "
+        "code's own, with `reason` saying why when AI was asked. `look_for` is what the Lead "
+        "Finder should look for more, also for the link on Admin's Search log. Free: saved "
+        "rows only, written once a month by a job; never an AI request or a count when the "
+        "page opens. 403 `feature_not_allowed` without the BD pipeline tick."
+    ),
+)
+async def read_leads_worked(session: SessionDep, now: NowDep) -> leads_worked.LeadsWorkedOut:
+    return await leads_worked.read_leads_worked(session, now)

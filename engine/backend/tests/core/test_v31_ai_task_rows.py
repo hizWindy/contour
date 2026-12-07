@@ -359,7 +359,14 @@ async def test_the_rows_show_their_settings_defaults_and_the_last_30_days(
     body = answer.json()
     assert body["days"] == 30
     rows = rows_of(body)
-    assert sorted(rows) == sorted(KEYS)
+    # Reporting's three AI helpers have rows too (PLAN-V35 T5-7), in a group of their own.
+    reporting = ["what_changed", "ask_numbers", "leads_worked"]
+    assert [key for key, row in rows.items() if row["group"] == "Reporting"] == reporting
+    assert (rows["ask_numbers"]["model"]["value"], rows["ask_numbers"]["effort"]["value"]) == (
+        HAIKU,
+        "low",
+    )
+    assert sorted(rows) == sorted([*KEYS, *reporting])
     # Each project's rows in its own order, the projects as the server lists them
     assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:9]
     assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[9:]

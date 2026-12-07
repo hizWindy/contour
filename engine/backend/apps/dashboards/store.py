@@ -100,6 +100,33 @@ async def meetings(session: AsyncSession) -> list[Meeting]:
     ]
 
 
+async def meetings_of(session: AsyncSession, company_ids: Collection[str]) -> list[Meeting]:
+    """These companies' meetings in our copy, cancelled ones marked (Leads that worked, PLAN-V35
+    T5-6: far fewer rows than every meeting)."""
+    found: list[Meeting] = []
+    for chunk in _chunks(company_ids):
+        rows = await session.execute(
+            select(
+                HubSpotMeeting.hubspot_id,
+                HubSpotMeeting.hubspot_company_id,
+                HubSpotMeeting.owner_id,
+                HubSpotMeeting.starts_at,
+                HubSpotMeeting.outcome,
+            ).where(HubSpotMeeting.hubspot_company_id.in_(chunk))
+        )
+        found += [
+            Meeting(
+                id=meeting_id,
+                company_id=company,
+                owner_id=owner,
+                starts_at=starts_at,
+                cancelled=is_cancelled(outcome),
+            )
+            for meeting_id, company, owner, starts_at, outcome in rows.all()
+        ]
+    return found
+
+
 async def created_companies(session: AsyncSession, first: date, last: date) -> list[CreatedCompany]:
     """The companies HubSpot got from day `first` to day `last`, that have an owner. One with no
     owner yet (like a company HubSpot made from a contact's email) isn't a lead anyone works."""

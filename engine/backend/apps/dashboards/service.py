@@ -19,6 +19,9 @@
 - **Just me** (choice 23) is the person's own HubSpot owner (PLAN-V23's link): without one, a 409
   says why, and the whole team still works. Who may see the whole team is TBC with Levi (L3):
   until then anyone with a module's tick sees both scopes.
+- **What changed** (PLAN-V35 T5-4, `notes.with_note`): this week's saved note is added to one
+  dashboard after the memory and the person's own buttons: one small query, never a Claude
+  request. The Overview's is gathered from the notes of the modules this person may see.
 - **The star** (`save_star`): which module opens first, kept for each person in
   `core.user_prefs` (`dashboards.star`). A Viewer may star too: it changes only their own view.
   It needs someone signed in (409 while sign-in is off), and the module's tick.
@@ -31,7 +34,7 @@ from typing import Final, cast, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import actions
+from apps.dashboards import actions, notes
 from apps.dashboards.bd import REPS_KEY
 from apps.dashboards.cache import DashboardCache
 from apps.dashboards.modules import (
@@ -359,6 +362,7 @@ async def read_dashboard(
     if scope not in module.scopes:
         raise scope_not_offered()
     owner_id = owner_for(scope, access)
+    seen = [shown.key for shown in visible(access.auth, modules)]
     dashboard = await counted(
         module,
         cache=cache,
@@ -368,11 +372,13 @@ async def read_dashboard(
         now=now,
         scope=scope,
         owner_id=owner_id,
-        visible=[shown.key for shown in visible(access.auth, modules)],
+        visible=seen,
         modules=modules,
         projects=projects_of(access.auth, specs),
     )
-    return marked_for(actions.for_person(dashboard, access.auth), my_owner(access))
+    mine = marked_for(actions.for_person(dashboard, access.auth), my_owner(access))
+    # This week's saved note, read after the 5-minute memory and the person's own buttons.
+    return await notes.with_note(mine, session=session, scope=scope, now=now, visible=seen)
 
 
 async def save_star(

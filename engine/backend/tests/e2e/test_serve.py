@@ -93,6 +93,11 @@ def test_runs_and_the_research_route_use_the_fake_claude() -> None:
 
     assert app.state.claude_provider() is claude
     assert app.dependency_overrides[claude_dependency]() is claude
+    # Reporting's AI helpers have a fake of their own in front of it (PLAN-V35 T5-7).
+    from apps.dashboards.note_runner import claude_of
+
+    assert claude_of(app) is app.state.report_claude_provider()
+    assert claude_of(app)._inner is claude  # type: ignore[attr-defined]
 
 
 @pytest.mark.usefixtures("settings_restored")
@@ -771,3 +776,99 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     assert all(
         name.startswith("Sample") for calls in HELPER_CALLS.values() for _, name, *_ in calls
     )
+
+
+# --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------
+
+
+@pytest.mark.integration
+async def test_reporting_has_this_weeks_notes_and_four_months_of_leads_that_worked(
+    session: AsyncSession,
+) -> None:
+    """BD pipeline and Sales pipeline have this week's What changed note, whose first line is
+    code's own count, and Leads that worked shows ranked groups and one with too few leads."""
+    from apps.dashboards import leads_worked, notes
+    from apps.dashboards.tables import DashboardNote
+    from tests.e2e.serve import (
+        NOTE_NEXT,
+        NOTE_WHY,
+        add_sample_dashboards,
+        add_sample_report_helpers,
+    )
+
+    await add_sample_dashboards(session, DASH_NOW)
+    said = await add_sample_report_helpers(session, DASH_NOW)
+    again = await add_sample_report_helpers(session, DASH_NOW)  # each start writes them afresh
+    assert (
+        said
+        == again
+        == (
+            "Added Reporting's made-up notes: 2 What changed notes and 4 months of Leads that "
+            "worked. Ask your numbers is on."
+        )
+    )
+    rows = (await session.scalars(select(DashboardNote).order_by(DashboardNote.module))).all()
+    week = [row for row in rows if row.kind == "what_changed"]
+    assert [(row.module, row.period_start, row.status) for row in week] == [
+        ("bd", notes.week_start(DASH_NOW), "ready"),
+        ("sales", notes.week_start(DASH_NOW), "ready"),
+    ]
+    for row in week:
+        assert row.ai_written and row.lines is not None
+        assert row.lines == [row.code_lines[0], NOTE_WHY[row.module], NOTE_NEXT]
+        assert row.extra["action"] is not None  # a button the page's Do next has
+    assert len(rows) == 6
+    worked = await leads_worked.read_leads_worked(session, DASH_NOW)
+    assert (worked.status, worked.months, worked.ai_written) == ("ready", 4, True)
+    assert (worked.sent, worked.met, worked.deals) == (56, 15, 3)
+    signs = {group.key: group for group in worked.by_sign}
+    assert (signs["fast_growth"].best, signs["fast_growth"].met_share_text) == (True, "48%")
+    # Small numbers say so: both New CEO leads met, and it still isn't the best.
+    assert (signs["new_ceo"].sent, signs["new_ceo"].met, signs["new_ceo"].best) == (2, 2, False)
+    assert signs["new_ceo"].note == "Only 2 leads: too few to judge."
+    assert [(pick.by, pick.key) for pick in worked.look_for] == [
+        ("sign", "fast_growth"),
+        ("source", "web"),
+    ]
+    assert worked.lines[0].startswith("56 leads went to HubSpot in ")
+
+
+async def test_the_fake_claude_picks_a_number_question_and_writes_notes_with_no_number() -> None:
+    from apps.dashboards import ask
+    from apps.dashboards.ask import NumbersPick
+    from apps.dashboards.leads_worked import LeadsWorkedAnswer
+    from apps.dashboards.notes import WhatChangedAnswer
+    from core.ai_notes import Facts, check_lines
+    from tests.e2e.serve import HelperClaude
+
+    claude = HelperClaude(fake_claude(TODAY, delay_seconds=0))
+    only_bd = [question for question in ask.QUESTIONS if question.module == "bd"]
+
+    async def picked(words: str, questions: Any = ask.QUESTIONS) -> NumbersPick:
+        reply = await claude.ask(
+            system="", prompt=ask.request_text(words, questions), form=NumbersPick
+        )
+        assert isinstance(reply.parsed, NumbersPick)
+        return reply.parsed
+
+    booked = await picked("Did we book many meetings lately?")
+    assert (booked.question, booked.scope, booked.when) == ("bd.first_meetings", "team", "now")
+    mine = await picked("How many calls did I make last week?")
+    assert (mine.question, mine.scope, mine.when) == ("bd.calls_made", "me", "week_ago")
+    assert (await picked("What is the weather?")).question == "none"
+    # A question of a report that isn't on this person's list is never picked.
+    assert (await picked("How much have we won?", only_bd)).question == "none"
+    # Its notes hold no number, so the number check keeps every line.
+    for form in (WhatChangedAnswer, LeadsWorkedAnswer):
+        reply = await claude.ask(system="", prompt="<report>BD pipeline</report>", form=form)
+        lines = reply.parsed.lines
+        assert check_lines(lines, Facts.of()).lines == tuple(lines)
+
+
+@pytest.mark.usefixtures("settings_restored")
+def test_ask_your_numbers_is_on_in_the_fake_backend_and_the_other_helpers_stay_off() -> None:
+    use_e2e_database()
+    settings = get_settings()
+    assert settings.ai_ask_numbers_enabled is True
+    assert (settings.ai_what_changed_enabled, settings.ai_leads_worked_enabled) == (False, False)
+    assert settings.anthropic_api_key in (None, "") or not str(settings.anthropic_api_key)

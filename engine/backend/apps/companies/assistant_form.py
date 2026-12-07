@@ -118,6 +118,9 @@ The actions:
 - open_deal: open one deal on the Deals tab, or ask what is next on it, like "What's next on the \
 Northwind deal?" or "open the Sample Logistics fit-out deal". Put the company's or the deal's \
 name in company.
+- ask_numbers: a question about the team's or the rep's own numbers in Reporting, like "How \
+many first meetings have we booked?" or "What is our win rate?". Fill in nothing else: code \
+reads the question and counts the answer. Never answer it yourself.
 - change, send, cancel: only while a review card is open (the prompt says so). change sets one \
 of its boxes, send sends it, cancel closes it.
 - unknown: words that make sense but ask for something else, or when you can't tell which of \

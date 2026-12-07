@@ -42,6 +42,13 @@ Another reader, with words (PLAN-V35 T5-2): `weekly_reports` gives everyone's we
 week, for the past weeks under BD pipeline. A weekly report is written to be read by the team, so
 this one record carries its writer's name (staff, never a client), code's four numbers and, once
 it is sent, the three answers. A report that isn't sent yet has no answers here.
+
+And one for Leads that worked (PLAN-V35 T5-6, choice 37): `found_leads` gives each lead a project
+sent to HubSpot in the window (`(since, until]`, by when its send finished), with what found it:
+its source, its sign and its industry, each as the project's own id and the words for it. The
+project gives the words, so Reporting never reads another project's rules. A lead nothing found (a
+typed name, the watchlist) has a source of its own in words and no sign. Ids, times and those
+words only: never a company's name.
 """
 
 import uuid
@@ -84,6 +91,21 @@ class SentLead:
     id: str  # the project's own id for it, like the lead's
     hubspot_company_id: str
     sent_at: datetime
+
+
+@dataclass(frozen=True)
+class FoundLead:
+    """A lead a project sent to HubSpot, with what found it (PLAN-V35 T5-6)."""
+
+    id: str  # the project's own id for it
+    hubspot_company_id: str
+    sent_at: datetime  # when its send to HubSpot finished
+    source: str  # what brought it in, like "web" or "property_daily"
+    source_label: str  # in words, like "Web search" or "Property Daily"
+    sign: str | None = None  # the sign it was found by, like "fast_growth"; none: not known
+    sign_label: str | None = None  # like "Fast growth"
+    industry: str | None = None  # the industry's id, for an industry's search only
+    industry_label: str | None = None  # like "Energy transition"
 
 
 @dataclass(frozen=True)
@@ -216,3 +238,4 @@ class DashboardFacts:
     jobs: JobsReader | None = None
     claims: FactsReader[ClaimFact] | None = None
     weekly_reports: WeeklyReportsReader | None = None  # PLAN-V35 T5-2
+    found_leads: FactsReader[FoundLead] | None = None  # PLAN-V35 T5-6
