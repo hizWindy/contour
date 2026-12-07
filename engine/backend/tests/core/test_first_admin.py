@@ -34,6 +34,8 @@ def conninfo(database_url: str) -> Iterator[str]:
     with psycopg.connect(info, autocommit=True) as connection:
         connection.execute(
             "TRUNCATE finance.receipts, finance.claims, "  # PLAN-V35: a claim points at a person
+            "finance.card_receipts, finance.card_lines, finance.card_exports, "  # PLAN-V35 T3-1
+            "finance.statements, finance.column_maps, "
             "calendar.bookings, calendar.connections, "
             "companies.script_edits, companies.script_styles, companies.script_prefs, "
             "companies.preps, core.hubspot_meetings, core.hubspot_meeting_reads, "

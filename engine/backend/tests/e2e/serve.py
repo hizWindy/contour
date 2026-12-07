@@ -113,6 +113,10 @@ WIPED_TABLES = (
     "calendar.bookings",  # PLAN-V35 Part 6
     "calendar.connections",
     "finance.claims",  # PLAN-V35 T2-5 (their receipts go with them)
+    "finance.statements",  # PLAN-V35 T3-1: card coding (their lines and receipts go with them)
+    "finance.card_exports",
+    "finance.column_maps",
+    "finance.accounts",
 )
 
 

@@ -27,7 +27,7 @@ schema.
 Going down drops the four tables and the schema, with every job, variation and change in them.
 
 Revision ID: 0049_v35_ops
-Revises: 0047_v35_claims
+Revises: 0048_v35_card_coding
 Create Date: 2026-12-07
 """
 
@@ -38,8 +38,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0049_v35_ops"
-# In this lane the chain starts at 0046. The join points it at 0048_v35_card_coding.
-down_revision: str | Sequence[str] | None = "0047_v35_claims"
+down_revision: str | Sequence[str] | None = "0048_v35_card_coding"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

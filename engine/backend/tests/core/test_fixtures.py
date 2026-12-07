@@ -41,7 +41,17 @@ from apps.companies.tables import (
     ScriptStyle,
 )
 from apps.dashboards.tables import DashboardNote
-from apps.finance.tables import Category, Claim, Receipt
+from apps.finance.tables import (
+    CardAccount,
+    CardColumnMap,
+    CardExport,
+    CardLine,
+    CardReceipt,
+    CardStatement,
+    Category,
+    Claim,
+    Receipt,
+)
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
 from apps.ops.tables import CsvLayout, JobChange, Variation
 from apps.ops.tables import Job as OpsJob
@@ -360,6 +370,54 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
         db_session.add(
             Receipt(
                 claim_id=claim.id,
+                content=receipt,
+                content_type="image/jpeg",
+                size_bytes=len(receipt),
+                sha256=hashlib.sha256(receipt).hexdigest(),
+            )
+        )
+        # PLAN-V35 T3-1: card coding. A made-up account, statement, export, line and receipt.
+        statement = CardStatement(
+            month=date(2026, 11, 1), label="November 2026", loaded_at=datetime.now(UTC)
+        )
+        export = CardExport(
+            month=date(2026, 11, 1),
+            format="xero",
+            line_count=1,
+            total_cents=2740,
+            made_at=datetime.now(UTC),
+        )
+        db_session.add_all(
+            [
+                CardAccount(code="6-1200", name="Travel"),
+                CardColumnMap(
+                    header_hash="0" * 64,
+                    columns={"date": "Date", "description": "Details", "amount": "Amount"},
+                    spend_sign="positive",
+                ),
+                statement,
+                export,
+            ]
+        )
+        await db_session.flush()
+        line = CardLine(
+            statement_id=statement.id,
+            row=2,
+            spent_on=date(2026, 11, 3),
+            description="SAMPLE TAXI",
+            amount_cents=2740,
+            merchant_key="sample taxi",
+            line_key="1" * 64,
+            account_code="6-1200",
+            coded_at=datetime.now(UTC),
+            status="exported",
+            export_id=export.id,
+        )
+        db_session.add(line)
+        await db_session.flush()
+        db_session.add(
+            CardReceipt(
+                line_id=line.id,
                 content=receipt,
                 content_type="image/jpeg",
                 size_bytes=len(receipt),

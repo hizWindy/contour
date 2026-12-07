@@ -34,7 +34,10 @@ DELETE_RULES = {"a": "", "r": "restrict", "c": "cascade", "n": "set null", "d": 
 SCHEMA_NOTES = {
     "core": "Shared by every project.",
     "lead_finder": "The Lead Finder only.",
-    "finance": "Finance only: claims, their receipts and their categories.",
+    "finance": (
+        "Finance only: claims, their receipts and their categories; and card coding: the account "
+        "list, card statements, their lines, receipts and exports."
+    ),
     "langgraph": (
         "LangGraph's own checkpoint tables. LangGraph creates and updates them, not our migrations."
     ),
@@ -245,6 +248,36 @@ PURPOSE = {
         "own table so listing claims never loads a file. Only the claimant and the approvers "
         "can open one."
     ),
+    "finance.accounts": (
+        "Contour's account list, the chart of accounts (PLAN-V35 Part 3): each account's code, "
+        "name and kind, loaded from a file exported from Xero or MYOB. A load that no longer has "
+        "an account switches it off; none is deleted, because card lines point at it."
+    ),
+    "finance.column_maps": (
+        "Which column of a bank's card statement file is the date, the description, the amount "
+        "and the card holder, and whether a spend is above or below zero there (PLAN-V35). Kept "
+        "by the header's hash, so next month's file loads in one step."
+    ),
+    "finance.statements": (
+        "One loaded card statement file (PLAN-V35): its month, a label, how many lines it "
+        "brought, who loaded it and when, its last export, and where Claude's suggestions stand "
+        "(running, ready or failed, with one plain line and the cost). The file isn't kept."
+    ),
+    "finance.card_lines": (
+        "One line of a card statement (PLAN-V35): the day, the description, the amount in whole "
+        "cents, the card holder as a card's last 4 digits or a name, a suggestion (sure with a "
+        "code, or a question with two answers) from Claude or from code's own rule, the account "
+        "it is coded to with who and when, a note, and its step: to_code, coded or exported."
+    ),
+    "finance.card_exports": (
+        "One export of a month's coded card lines, in Xero's or MYOB's layout (PLAN-V35): how "
+        "many lines, their total, who made it and when. Its lines point at it, so the same "
+        "export always gives the same file."
+    ),
+    "finance.card_receipts": (
+        "A card line's receipt, the file itself (PLAN-V35): a JPEG, PNG or PDF of 2 MB at most, "
+        "one a line. Only people with the Card coding tick can open one."
+    ),
     "ops.jobs": (
         "One fit-out after its deal is won (PLAN-V35): the client (the HubSpot company's id as "
         "our copy keeps it, and its name), the deal (one deal makes one job, deleted or not), "
@@ -354,6 +387,11 @@ COLUMN_NOTES = {
     "finance.claims.sent_at": "When it was last sent: the first time, or again after a fix.",
     "finance.claims.job_label": "The job's or company's name as it was when the claim was sent.",
     "finance.claims.send_back_note": "What needs fixing. It stays after the claim is sent again.",
+    "finance.card_lines.amount_cents": "Whole cents. A spend is above zero, a refund below.",
+    "finance.card_lines.card_holder": "A card's last 4 digits, or a name. Never a card number.",
+    "finance.card_lines.line_key": "Unique: the same line of a statement never loads twice.",
+    "finance.card_lines.version": "Goes up with every change: an old copy can't overwrite.",
+    "finance.statements.month": "The statement's month, as the month's first day.",
 }
 
 # Columns that hold another table's key but have no foreign key, so nothing in the database
