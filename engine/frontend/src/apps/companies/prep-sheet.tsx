@@ -38,6 +38,10 @@
  *   company". A fresh report's facts reach call prep as R1, R2 ..., which a script's lines cite
  *   like F and W. A prep written before the report says so, with Research again (it isn't made
  *   again by itself: whether an older prep is reused for free is Al-khair's call).
+ * - **Free times** (PLAN-V35 T6-5), for people with the Calendar tick: under "Calling", my best 3
+ *   free times from Outlook. One press opens the booking card with that time, this company and
+ *   the person on the call (`apps/calendar/booking/free-times-box.tsx`). Its keys stay in the
+ *   card, so L doesn't open the note view from there.
  */
 import {
   Building2,
@@ -57,6 +61,7 @@ import { prepLost } from '@/api/hooks/companies'
 import { toneInUse, useScriptStyle } from '@/api/hooks/script'
 import type { CompanyPerson } from '@/api/types'
 import { closeVoiceBar, isVoiceBarOpen } from '@/apps/assistant/voice/store'
+import { FreeTimesBox } from '@/apps/calendar/booking/free-times-box'
 import { ResearchLink } from '@/apps/research/research-link'
 import { useCan, useCanWrite } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
@@ -570,6 +575,14 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                       person={picking ? undefined : person}
                       onPick={pickCallee}
                     />
+                    {/* Free times (PLAN-V35 T6-5): my best 3, and one press books with this person. */}
+                    {picking ? null : (
+                      <FreeTimesBox
+                        companyKey={companyKey}
+                        companyName={companyName}
+                        person={person}
+                      />
+                    )}
                   </div>
                   {problem ? (
                     <ErrorState
