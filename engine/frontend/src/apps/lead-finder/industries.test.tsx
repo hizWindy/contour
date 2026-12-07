@@ -19,6 +19,19 @@ import { INDUSTRIES, OPTIONS } from './start/test-options'
 
 const RUN_ID = '30000000-0000-4000-8000-000000000001'
 const WITH_INDUSTRIES: RunOptions = { ...OPTIONS, industries: INDUSTRIES }
+/** Six industries: Levi's top five and one more, so "Pick top 5" shows. */
+const WITH_SIX: RunOptions = {
+  ...OPTIONS,
+  industries: [
+    ...INDUSTRIES,
+    {
+      id: 'finance',
+      label: 'Insurance, super funds and mid-tier finance',
+      roles: ['actuaries', 'underwriters'],
+      default: false,
+    },
+  ],
+}
 
 /** The backend's line when the search cap leaves industries out (`left_out_words`). */
 const LEFT_OUT =
@@ -63,6 +76,7 @@ function mockStart(
   answer: (body: Body) => RunEstimate = () => estimate(),
   start: (body: Body) => Response = () =>
     Response.json({ id: RUN_ID, status: 'queued' }, { status: 201 }),
+  runOptions: RunOptions = WITH_INDUSTRIES,
 ): StartApi {
   const seen: StartApi = { estimates: [], starts: [] }
   vi.stubGlobal(
@@ -70,7 +84,7 @@ function mockStart(
     vi.fn(async (request: Request) => {
       const path = new URL(request.url).pathname
       if (path === '/api/v1/lead-finder/run-options') {
-        return Response.json(WITH_INDUSTRIES)
+        return Response.json(runOptions)
       }
       if (path === '/api/v1/runs/estimate') {
         const body = (await request.json()) as Body
@@ -105,22 +119,25 @@ async function industries(): Promise<HTMLElement> {
 describe.each(WIDTHS)(
   'the Start page offers the top industries, at %s px (PLAN-V29 T2-2)',
   (_w, screenSize) => {
-    it('lists them with the roles each hires, none ticked, under the signs', async () => {
+    it('lists them as chips by name, none picked, with the roles as each hint, under the signs', async () => {
       screenSize()
       mockStart()
       renderStart()
       const group = await industries()
-      const boxes = within(group).getAllByRole('checkbox')
-      expect(boxes.map((box) => box.getAttribute('id'))).toEqual(
-        INDUSTRIES.map((item) => `industry-${item.id}`),
-      )
-      for (const box of boxes) {
-        expect(box).not.toBeChecked()
+      const chips = within(group).getAllByRole('button')
+      expect(chips.map((chip) => chip.textContent)).toEqual(INDUSTRIES.map((item) => item.label))
+      for (const chip of chips) {
+        expect(chip).toHaveAttribute('aria-pressed', 'false')
       }
-      const defence = within(group).getByRole('checkbox', { name: 'Defence' })
-      expect(defence).toHaveAccessibleDescription(
+      const defence = within(group).getByRole('button', { name: 'Defence' })
+      expect(defence).toHaveAttribute(
+        'aria-description',
         'Hiring systems engineers, software engineers or test engineers',
       )
+      expect(screen.getByText('None picked')).toBeInTheDocument()
+      // Five industries are all of Levi's top five, so there is no "Pick top 5".
+      expect(screen.queryByRole('button', { name: 'Pick top 5' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled()
       expect(
         screen.getByText(
           'Optional. Each one adds a search in each place, for companies in that industry that are hiring.',
@@ -141,8 +158,8 @@ describe.each(WIDTHS)(
       })
       expect(seen.estimates.at(-1)?.params).not.toHaveProperty('industries')
 
-      await user.click(within(group).getByRole('checkbox', { name: 'Defence' }))
-      await user.click(within(group).getByRole('checkbox', { name: 'Energy transition' }))
+      await user.click(within(group).getByRole('button', { name: 'Defence' }))
+      await user.click(within(group).getByRole('button', { name: 'Energy transition' }))
       await waitFor(() => {
         expect(seen.estimates.at(-1)).toMatchObject({
           app: 'lead_finder',
@@ -170,7 +187,7 @@ describe.each(WIDTHS)(
       const seen = mockStart()
       const { user } = renderStart()
       const group = await industries()
-      const minerals = within(group).getByRole('checkbox', { name: 'Critical minerals' })
+      const minerals = within(group).getByRole('button', { name: 'Critical minerals' })
       await user.click(minerals)
       await waitFor(() => {
         expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: ['critical_minerals'] })
@@ -179,6 +196,46 @@ describe.each(WIDTHS)(
       await waitFor(() => {
         expect(seen.estimates.at(-1)?.params).not.toHaveProperty('industries')
       })
+    })
+
+    it('Pick top 5 adds the first five, each pick lists its roles, and Clear lets go of all', async () => {
+      screenSize()
+      const seen = mockStart(undefined, undefined, WITH_SIX)
+      const { user } = renderStart()
+      const group = await industries()
+      const card = group.closest('[data-slot="card"]') as HTMLElement
+      const clear = within(card).getByRole('button', { name: 'Clear' })
+      const top = within(card).getByRole('button', { name: 'Pick top 5' })
+      expect(clear).toBeDisabled()
+
+      // A pick of its own stays when the top five are added.
+      await user.click(
+        within(group).getByRole('button', { name: 'Insurance, super funds and mid-tier finance' }),
+      )
+      await user.click(top)
+      await waitFor(() => {
+        expect(seen.estimates.at(-1)?.params).toMatchObject({
+          industries: [...INDUSTRIES.map((item) => item.id), 'finance'],
+        })
+      })
+      expect(within(card).getByText('6 of 6 picked')).toBeInTheDocument()
+      expect(top).toBeDisabled()
+      for (const chip of within(group).getAllByRole('button')) {
+        expect(chip).toHaveAttribute('aria-pressed', 'true')
+      }
+      const adds = within(card).getByRole('list', { name: 'What your picks search for' })
+      const rows = within(adds).getAllByRole('listitem')
+      expect(rows).toHaveLength(6)
+      expect(rows[1]).toHaveTextContent(
+        'Defence: hiring systems engineers, software engineers or test engineers',
+      )
+
+      await user.click(clear)
+      await waitFor(() => {
+        expect(seen.estimates.at(-1)?.params).not.toHaveProperty('industries')
+      })
+      expect(within(card).getByText('None picked')).toBeInTheDocument()
+      expect(top).toBeEnabled()
     })
 
     it("shows the server's word on the list under it, and keeps Start off", async () => {
@@ -192,7 +249,7 @@ describe.each(WIDTHS)(
       )
       const { user } = renderStart()
       const group = await industries()
-      await user.click(within(group).getByRole('checkbox', { name: 'Defence' }))
+      await user.click(within(group).getByRole('button', { name: 'Defence' }))
 
       const error = await screen.findByText(word)
       expect(error).toHaveAttribute('role', 'alert')
@@ -221,7 +278,7 @@ describe.each(WIDTHS)(
       )
       const { user } = renderStart()
       const group = await industries()
-      await user.click(within(group).getByRole('checkbox', { name: 'Defence' }))
+      await user.click(within(group).getByRole('button', { name: 'Defence' }))
       const start = screen.getByRole('button', { name: 'Start run' })
       await waitFor(() => {
         expect(start).toBeEnabled()
@@ -247,7 +304,7 @@ describe.each(WIDTHS)('the left-out note, at %s px (PLAN-V29 T2-2)', (_w, screen
     const { user } = renderStart()
     const group = await industries()
     for (const name of ['Energy transition', 'Defence', 'Critical minerals']) {
-      await user.click(within(group).getByRole('checkbox', { name }))
+      await user.click(within(group).getByRole('button', { name }))
     }
     const cost = screen.getByRole('complementary', { name: 'Cost' })
     expect(await within(cost).findByText(LEFT_OUT)).toBeInTheDocument()

@@ -44,6 +44,8 @@ export interface ChipGroupProps<T extends string = string> {
   mode?: 'many' | 'one' | 'one-or-none'
   'aria-label'?: string
   'aria-labelledby'?: string
+  /** The id of a line that describes the whole group, like an error under it. */
+  'aria-describedby'?: string
   className?: string
   id?: string
 }
@@ -88,6 +90,7 @@ export function ChipGroup<T extends string = string>({
       role={one ? 'radiogroup' : 'group'}
       aria-label={labels['aria-label']}
       aria-labelledby={labels['aria-labelledby']}
+      aria-describedby={labels['aria-describedby']}
       data-slot="chip-group"
       className={cn('flex flex-wrap gap-2', className)}
     >
@@ -127,7 +130,9 @@ export function ChipGroup<T extends string = string>({
             {...press}
             transition={still ? undefined : { ...press.transition, layout: springs.snappy }}
             className={cn(
-              'inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-3 text-ui whitespace-nowrap transition-colors touch:min-h-11',
+              // A label wider than the row (a long industry on a phone) wraps inside its chip
+              // instead of running out of the card; any other chip stays on one line.
+              'inline-flex min-h-8 max-w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1 text-left text-ui transition-colors touch:min-h-11',
               picked
                 ? 'border-accent-strong bg-accent-soft pl-2.5 font-semibold text-accent-ink'
                 : 'border-input bg-card text-foreground hover:bg-muted',
