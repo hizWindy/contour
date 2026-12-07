@@ -353,7 +353,7 @@ async def read_dashboard(
 ) -> DashboardOut:
     """One dashboard (see the module text)."""
     module = find(key, modules)
-    if module is None:
+    if module is None or (module.hidden and not can_feature(access.auth, module.feature)):
         raise dashboard_not_found()
     access.check_feature(module.feature)
     if scope not in module.scopes:
@@ -387,7 +387,7 @@ async def save_star(
         raise star_needs_sign_in()
     if module_key is not None:
         module = find(module_key, modules)
-        if module is None:
+        if module is None or (module.hidden and not can_feature(access.auth, module.feature)):
             raise dashboard_not_found()
         access.check_feature(module.feature)
     await save_pref(session, access.auth.user.id, STAR_KEY, module_key)

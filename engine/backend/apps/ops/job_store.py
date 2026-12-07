@@ -37,6 +37,7 @@ class JobFilters:
     handover_from: date | None = None  # the handover day, from this day ...
     handover_to: date | None = None  # ... to this one, both counted
     company_id: str | None = None  # the HubSpot company's id
+    deal_id: str | None = None  # the HubSpot deal it came from
     q: str | None = None  # a word in the client, the site or the deal's name
     include_deleted: bool = False  # an admin's Show deleted (the API checks who)
     sort: Sort = "handover"
@@ -121,6 +122,8 @@ def _records(today: date, filters: JobFilters) -> tuple[Select[Any], Any]:
         query = query.where(day <= filters.handover_to)
     if filters.company_id is not None:
         query = query.where(Job.hubspot_company_id == filters.company_id)
+    if filters.deal_id is not None:
+        query = query.where(Job.hubspot_deal_id == filters.deal_id)
     word = (filters.q or "").strip()
     if word:
         pattern = _like(word)

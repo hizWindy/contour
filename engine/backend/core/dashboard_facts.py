@@ -23,12 +23,20 @@ copy's calls), so a record on an edge falls in one window only, and a call made 
 
 Every record holds ids, times and states only: never a name, a note's text, an email address or
 a phone number. The Dashboards take names from our HubSpot copy.
+
+A fourth reader, `jobs` (PLAN-V35 T4-4), is for a project that keeps jobs (Ops). It is called
+with (session, now) and gives how the jobs stand today (`JobFacts`): every open job, and the Done
+jobs Reporting still counts. Each job comes with what the project's own rules say about it (late,
+over budget, its handover day), so Reporting never works those out a second way and its numbers
+match the project's own list. A job is the one record here that carries names: its client and
+site, and its project manager's name, because a job's client can be typed by hand and so isn't
+always in our HubSpot copy. Never an email address, a phone number or a note's text.
 """
 
 import uuid
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,6 +85,58 @@ class FactsReader[T](Protocol):
 
 
 @dataclass(frozen=True)
+class WaitingVariation:
+    """A change to a job that still waits for the client's yes or no."""
+
+    id: str
+    amount_cents: int  # below zero: a credit
+    sent_on: date
+
+
+@dataclass(frozen=True)
+class JobFact:
+    """A job as it stands today, with what its project's own rules say about it."""
+
+    id: str
+    client_name: str
+    site_address: str
+    hubspot_company_id: str | None  # none: the client was typed by hand
+    manager_id: uuid.UUID | None  # the project manager's account; none: nobody yet
+    manager_name: str | None
+    stage: str
+    stage_label: str  # the stage in the words on screen
+    open: bool  # not Done
+    agreed_handover: date | None
+    handover_day: date | None  # the day handed over, else expected, else agreed; none: no date
+    handed_over_on: date | None  # the day it moved to Done, kept with the stage history
+    late: bool  # by the project's rule; an open job only
+    days_late: int
+    budget_cents: int | None  # with the approved variations; none: no budget yet
+    spent_cents: int
+    percent_done: int  # 0 to 100
+    over_budget: bool  # by the project's rule
+    waiting: tuple[WaitingVariation, ...] = ()  # the oldest sent first
+
+
+@dataclass(frozen=True)
+class JobFacts:
+    """How a project's jobs stand on `today` (a Melbourne day)."""
+
+    today: date
+    # The stages an open job moves through, in order: each one's key and its words on screen.
+    stages: tuple[tuple[str, str], ...] = ()
+    # Every open job, and each Done job handed over in the last 3 months or with a variation
+    # still waiting. Never a deleted one.
+    jobs: tuple[JobFact, ...] = ()
+
+
+class JobsReader(Protocol):
+    """(session, now): how the jobs stand today. It only reads."""
+
+    def __call__(self, session: AsyncSession, now: datetime, /) -> Awaitable[JobFacts]: ...
+
+
+@dataclass(frozen=True)
 class DashboardFacts:
     """The hook (see the module text). `app` is the project that gives these records."""
 
@@ -84,3 +144,4 @@ class DashboardFacts:
     calls: FactsReader[LoggedCall] | None = None
     pre_reads: FactsReader[PreRead] | None = None
     sent_leads: FactsReader[SentLead] | None = None
+    jobs: JobsReader | None = None

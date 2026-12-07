@@ -217,6 +217,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client-jobs/by-company/{company_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A company's jobs, for the company's page
+         * @description The jobs whose client is this HubSpot company: open ones first, the soonest handover first, then the Done ones. A job whose client was typed by hand isn't linked to a company, so it isn't here. Any signed-in person may ask. Without the Ops tick, or while Ops is off, it answers no jobs and `can_see` false: never an error. Free: it reads our own tables only.
+         */
+        get: operations["jobs_of_company"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-jobs/by-deal/{deal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A deal's job, for the deal's page
+         * @description The job a won deal became, with its stage and handover: one job, or none when the deal has no job yet or its job was deleted. Any signed-in person may ask. Without the Ops tick, or while Ops is off, it answers no jobs and `can_see` false: never an error. Free: it reads our own tables only.
+         */
+        get: operations["jobs_of_deal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies": {
         parameters: {
             query?: never;
@@ -4267,7 +4307,7 @@ export interface components {
         ActionOut: {
             /**
              * Action
-             * @description draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: a HubSpot task to hand a won deal over to Ops (`reminder`), for the person to pick who and confirm
+             * @description draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: the won deal's job in Ops: POST /ops/jobs/from-deal/{deal_id} finds it or makes it, then its page opens (/ops/jobs?job=<id>). Only on a won Sales Pipeline deal, for someone with the Ops tick who isn't a Viewer. Nothing goes to HubSpot
              * @enum {string}
              */
             action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder" | "draft_nudge" | "send_proposal" | "move_date" | "hand_over";
@@ -4276,7 +4316,7 @@ export interface components {
              * @example Draft a follow-up
              */
             label: string;
-            /** @description Only for set_reminder and hand_over */
+            /** @description Only for set_reminder */
             reminder: components["schemas"]["ReminderOut"] | null;
         };
         /** ActivityItem */
@@ -5552,7 +5592,7 @@ export interface components {
         BarOut: {
             /**
              * Key
-             * @description A HubSpot owner's id, or a week's last day
+             * @description A HubSpot owner's id, a week's last day, or a job stage's key
              */
             key: string;
             /**
@@ -5560,6 +5600,12 @@ export interface components {
              * @example Jo Sample
              */
             label: string;
+            /**
+             * Link
+             * @description The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the bar counts, like the Jobs list at that stage. A click on the bar opens it, and it has no `rows`. Empty on every other bar
+             * @example /ops/jobs?stage=on_site
+             */
+            link?: string | null;
             /**
              * Rows
              * @description The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first
@@ -7148,7 +7194,7 @@ export interface components {
             hubspot_url: string | null;
             /**
              * Link
-             * @description Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. Empty for a HubSpot company
+             * @description Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own page, /ops/jobs?job=<id>. Empty for a HubSpot company on any other row
              * @example /leads/3f2b9c1d-0000-4000-8000-000000000000
              */
             link?: string | null;
@@ -8045,9 +8091,9 @@ export interface components {
             answer: components["schemas"]["AnswerOut"];
             /**
              * Charts
-             * @description The main chart first, then the side chart. None on the Overview
+             * @description The main chart first, then the side chart. None on the Overview. The Ops report's are `bars` (open jobs by stage) and `progress` (budget used against work done)
              */
-            charts: (components["schemas"]["FunnelChart"] | components["schemas"]["BarsChart"] | components["schemas"]["PaceChart"] | components["schemas"]["StagesChart"])[];
+            charts: (components["schemas"]["FunnelChart"] | components["schemas"]["BarsChart"] | components["schemas"]["PaceChart"] | components["schemas"]["StagesChart"] | components["schemas"]["ProgressChart"])[];
             /**
              * Counted At
              * Format: date-time
@@ -8063,7 +8109,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales";
+            key: "overview" | "bd" | "sales" | "ops";
             /**
              * Kpis
              * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
@@ -8118,14 +8164,14 @@ export interface components {
             just_me_note: string | null;
             /**
              * Modules
-             * @description Overview first, then BD pipeline, then Sales pipeline: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet
+             * @description Overview first, then BD pipeline, Sales pipeline and Ops: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet
              */
             modules: components["schemas"]["ModuleOut"][];
             /**
              * Opens
              * @description The module the tab opens on: the star if it is in the list, else the first
              */
-            opens: ("overview" | "bd" | "sales") | null;
+            opens: ("overview" | "bd" | "sales" | "ops") | null;
             /**
              * Scope
              * @description The scope the statuses above were worked out for
@@ -8136,7 +8182,7 @@ export interface components {
              * Star
              * @description The module this person starred, while it is in the list. Empty: none
              */
-            star: ("overview" | "bd" | "sales") | null;
+            star: ("overview" | "bd" | "sales" | "ops") | null;
         };
         /** DataColumnOut */
         DataColumnOut: {
@@ -10608,6 +10654,89 @@ export interface components {
             start_on?: string | null;
         };
         /**
+         * JobLineOut
+         * @description One job, as a row on a deal's or a company's page.
+         */
+        JobLineOut: {
+            /**
+             * Client Name
+             * @example Northwind
+             */
+            client_name: string;
+            /** Days Late */
+            days_late: number;
+            /**
+             * Done
+             * @description The job is Done
+             */
+            done: boolean;
+            /**
+             * Handover Day
+             * @description The day it was handed over, else the expected day, else the agreed one
+             */
+            handover_day: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Late */
+            late: boolean;
+            /**
+             * Line
+             * @description The job in one line, ready to show
+             * @example On site. Handover due Thu 10 Dec. On time.
+             */
+            line: string;
+            /**
+             * Link
+             * @description The job's own page
+             * @example /ops/jobs?job=3f2b9c1d
+             */
+            link: string;
+            /** Over Budget */
+            over_budget: boolean;
+            /**
+             * Site Address
+             * @example Level 3, 1 Sample Street, Melbourne
+             */
+            site_address: string;
+            /**
+             * Stage
+             * @description design_approvals, ordering, on_site, handover or done
+             */
+            stage: string;
+            /**
+             * Stage Label
+             * @example On site
+             */
+            stage_label: string;
+            /**
+             * Status Label
+             * @description On time, Late or Done
+             * @example On time
+             */
+            status_label: string;
+        };
+        /** JobLinesOut */
+        JobLinesOut: {
+            /**
+             * Can See
+             * @description I have the tick that opens jobs. False: show nothing about jobs here, and no link to them
+             */
+            can_see: boolean;
+            /**
+             * Jobs
+             * @description Open jobs first, the soonest handover first. At most 20. Never a deleted one
+             */
+            jobs: components["schemas"]["JobLineOut"][];
+            /**
+             * Total
+             * @description How many there are in all
+             */
+            total: number;
+        };
+        /**
          * JobOut
          * @description One job, with its note, its variations and its history.
          */
@@ -10988,6 +11117,12 @@ export interface components {
              */
             key: string;
             /**
+             * Link
+             * @description The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the number counts, with the same filter, like the Jobs list's late jobs. A click on the number opens it. Empty on every other card
+             * @example /ops/jobs?open=true&over_budget=true
+             */
+            link?: string | null;
+            /**
              * Lit
              * @description PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out
              */
@@ -11002,7 +11137,7 @@ export interface components {
              * Module
              * @description On the Overview: the module this card is the headline KPI of, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales") | null;
+            module?: ("overview" | "bd" | "sales" | "ops") | null;
             /**
              * Name
              * @example First meetings booked
@@ -12986,7 +13121,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales";
+            key: "overview" | "bd" | "sales" | "ops";
             /**
              * Question
              * @example Are we booking enough first meetings, and where do leads stall?
@@ -14252,6 +14387,105 @@ export interface components {
             url: string | null;
             /** What Happened */
             what_happened: string;
+        };
+        /**
+         * ProgressBar
+         * @description One job on the progress chart: the share of its budget spent beside the share of the work
+         *     done.
+         */
+        ProgressBar: {
+            /**
+             * Ahead
+             * @description The money is going faster than the work (`gap` above 0)
+             */
+            ahead: boolean;
+            /**
+             * Detail
+             * @description The job's site. Empty: none typed
+             * @example Level 3, 1 Sample Street, Melbourne
+             */
+            detail: string | null;
+            /**
+             * Gap
+             * @description `spent_share` less `percent_done`, in points. Above zero: the money is going faster than the work
+             * @example -5.8
+             */
+            gap: string;
+            /**
+             * Key
+             * @description The job's id
+             */
+            key: string;
+            /**
+             * Label
+             * @description The job's client
+             * @example Northwind
+             */
+            label: string;
+            /**
+             * Line
+             * @description The bar in words, ready to show
+             * @example 54% of the budget spent, 60% of the work done
+             */
+            line: string;
+            /**
+             * Link
+             * @description The job's own page
+             * @example /ops/jobs?job=3f2b9c1d
+             */
+            link: string;
+            /**
+             * Over Budget
+             * @description Spent is more than the budget with variations
+             */
+            over_budget: boolean;
+            /**
+             * Percent Done
+             * @description The share of the work done, 0 to 100
+             */
+            percent_done: number;
+            /**
+             * Spent Share
+             * @description Spent as a share of the budget with the approved variations, 0 and up, to one place: past 100 is over budget
+             * @example 54.2
+             */
+            spent_share: string;
+            /**
+             * Spent Text
+             * @example A$650K of A$1.2M
+             */
+            spent_text: string;
+        };
+        /**
+         * ProgressChart
+         * @description The Ops report's side chart (PLAN-V35 T4-4): budget used against work done, for each open
+         *     job that has a budget. The jobs whose money runs furthest ahead of the work come first.
+         */
+        ProgressChart: {
+            /**
+             * Bars
+             * @description At most 25 jobs, the widest gap first
+             */
+            bars: components["schemas"]["ProgressBar"][];
+            /** How To Read */
+            how_to_read: string;
+            /**
+             * Key
+             * @example budget_against_work
+             */
+            key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "progress";
+            /**
+             * More
+             * @description Jobs left out, past the first 25
+             */
+            more: number;
+            /** Title */
+            title: string;
         };
         /** ProgressData */
         ProgressData: {
@@ -16122,10 +16356,10 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`)
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "handover_due" | "late_job" | "variation_waiting";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.
@@ -16140,7 +16374,7 @@ export interface components {
              * Module
              * @description On the Overview's Needs you today: the module the row comes from, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales") | null;
+            module?: ("overview" | "bd" | "sales" | "ops") | null;
             /**
              * Owner
              * @description Its HubSpot owner's name
@@ -18504,14 +18738,14 @@ export interface components {
              * @description Empty: no star, so the first module opens
              * @example bd
              */
-            module: ("overview" | "bd" | "sales") | null;
+            module: ("overview" | "bd" | "sales" | "ops") | null;
         };
         /** StarOut */
         StarOut: {
             /** Opens */
-            opens: ("overview" | "bd" | "sales") | null;
+            opens: ("overview" | "bd" | "sales" | "ops") | null;
             /** Star */
-            star: ("overview" | "bd" | "sales") | null;
+            star: ("overview" | "bd" | "sales" | "ops") | null;
         };
         /** StepResult */
         StepResult: {
@@ -22392,6 +22626,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    jobs_of_company: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The company's id in HubSpot */
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLinesOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    jobs_of_deal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The deal's id in HubSpot */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLinesOut"];
                 };
             };
             /** @description The request can't be understood */

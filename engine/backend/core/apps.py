@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from core.dashboard_facts import DashboardFacts
     from core.data.edits import Editable
     from core.data.spec import DataTable
+    from core.job_lines import JobLines
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -144,6 +145,10 @@ class AppSpec:
     # and who asks (the person, their ticks and now), giving at most 5 items. It reads its own
     # tables only: no Claude, no HubSpot, no website. One that fails is left out, and Today opens.
     today_items: "TodayReader | None" = None
+    # PLAN-V35 T4-4: the jobs it keeps, as rows for the other tabs' pages (core/job_lines.py): a
+    # won deal's job on the deal's page, and a company's jobs on the company's page, only for
+    # someone with its jobs tick. Ops gives it. It reads its own tables only.
+    job_lines: "JobLines | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

@@ -186,6 +186,9 @@ ROUTES = [
     ("POST", f"{API}/people/{{user_id}}/sign-out"),
     ("PUT", f"{API}/people/{{user_id}}/hubspot-owner"),  # who a person is in HubSpot (PLAN-V17)
     ("GET", f"{API}/ai/work"),  # my AI work, for the top bar (PLAN-V31 T2-4)
+    # A deal's job and a company's jobs, for the other tabs' pages (PLAN-V35 T4-4)
+    ("GET", f"{API}/client-jobs/by-deal/{{deal_id}}"),
+    ("GET", f"{API}/client-jobs/by-company/{{company_id}}"),
     ("GET", f"{API}/data/tables"),  # PLAN-V26 T4-1
     ("GET", f"{API}/data/tables/{{table}}"),
     ("GET", f"{API}/data/tables/{{table}}/rows/{{row_id}}"),  # PLAN-V26 T4-3

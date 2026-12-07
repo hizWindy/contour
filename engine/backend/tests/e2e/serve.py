@@ -43,6 +43,15 @@ It is for clicking through the website (and for browser checks) without the real
   biggest drop, quiet deals and Needs you today. Dates are relative to today. Jo has an account
   (no one signs in as Jo) to have logged the call; with `--auth` the demo Admin is Pat in HubSpot,
   so Just me shows numbers. A sync from the fake HubSpot doesn't know these, and would drop them.
+- Ops (PLAN-V35 T4-4) gets seven made-up jobs at start (`add_sample_ops`), with dates relative
+  to today: two made from the Dashboards' won deals (Sample Property Group, a week late with two
+  variations waiting, and Sample Logistics West, due in two days and over budget), four added by
+  hand (one late with no budget and no project manager, one with no dates, one on time with a
+  credit, one handed over six days ago) and one from the old tool's file. So Ops' list, "This
+  week" and Reporting's Ops report show real-looking numbers. The won deal "Sample Clinic - Level
+  2" has no job yet, so "Hand over to Ops" makes one. Jo manages three of them, and with `--auth`
+  the demo Admin manages the two from won deals (so Today shows a handover and a variation that
+  waits). The job ids are the same on every start (`ops_job_id`).
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -94,6 +103,7 @@ WIPED_TABLES = (
     "core.coresignal_calls",
     "core.coresignal_changes",  # PLAN-V30 T2-3
     "core.abn_lookups",  # PLAN-V34 T6-2
+    "ops.jobs",  # PLAN-V35 T4-4: its variations and history go with it
 )
 
 
@@ -651,7 +661,8 @@ def demo_password() -> str:
 
 async def make_demo_admin(password: str) -> str:
     """Makes the demo Admin in the e2e database (the tables were just wiped). It is Pat Sample in
-    HubSpot (`DEMO_OWNER`), so the Dashboards' Just me shows numbers."""
+    HubSpot (`DEMO_OWNER`), so the Dashboards' Just me shows numbers, and the project manager of
+    two of Ops' made-up jobs, so Today shows their lines."""
     from datetime import UTC, datetime
 
     from core.auth import admin
@@ -670,6 +681,7 @@ async def make_demo_admin(password: str) -> str:
             )
             user.hubspot_owner_id = DEMO_OWNER
             user.hubspot_owner_matched_by = "person"
+            await give_ops_jobs(db, user.id)
             await db.commit()
     finally:
         await get_engine().dispose()
@@ -1495,6 +1507,227 @@ async def seed_dashboards_sample(now: datetime) -> str:
     return said
 
 
+# --- Ops' made-up jobs (PLAN-V35 T4-4) -----------------------------------------------------------
+
+OPS_NAMESPACE = uuid.UUID("0b5e35a0-0000-4000-8000-000000000035")
+
+
+def ops_job_id(key: str) -> uuid.UUID:
+    """A sample job's id, the same on every start, so a browser check can open the job."""
+    return uuid.uuid5(OPS_NAMESPACE, key)
+
+
+# Who manages a sample job: Jo's account, the demo Admin (with --auth; nobody without), or nobody.
+OPS_JO, OPS_DEMO = "jo", "demo"
+# Each job: its key, the client, where it came from, and what is set. Days count from today (a
+# minus is the past); money is whole dollars. `variations`: (what, dollars, sent, status, decided).
+OPS_JOBS: tuple[dict[str, Any], ...] = (
+    {
+        "key": "property",  # a week late, with two variations waiting (one for 16 days)
+        "client": "Sample Property Group",
+        "company": "990000231",
+        "deal": ("990000532", "Sample Property Group - Fitout"),
+        "site": "Level 4, 12 Sample Street, Melbourne VIC 3000",
+        "manager": OPS_DEMO,
+        "stage": "on_site",
+        "start": -30,
+        "agreed": 20,
+        "expected": 27,
+        "budget": 420_000,
+        "spent": 300_000,
+        "done": 60,
+        "note": "The client moved the boardroom wall. The new glass is on order.",
+        "variations": (
+            ("Extra power points in the boardroom", 12_000, -16, "waiting", None),
+            ("A stone top for the reception counter", 3_500, -4, "waiting", None),
+            ("Move the boardroom wall", 8_000, -25, "approved", -20),
+        ),
+    },
+    {
+        "key": "logistics",  # due in two days, and over its budget
+        "client": "Sample Logistics West",
+        "company": "990000234",
+        "deal": ("990000535", "Sample Logistics West - Warehouse office"),
+        "site": "Unit 3, 80 Sample Road, Perth WA 6000",
+        "manager": OPS_DEMO,
+        "stage": "handover",
+        "start": -70,
+        "agreed": 2,
+        "expected": 2,
+        "budget": 250_000,
+        "spent": 262_000,
+        "done": 95,
+    },
+    {
+        "key": "freight",  # late, with no budget and nobody on it
+        "client": "Sample Freight Pty Ltd",
+        "company": "990000103",
+        "site": "5 Sample Way, Sydney NSW 2000",
+        "stage": "ordering",
+        "start": -40,
+        "agreed": -3,
+    },
+    {
+        "key": "northwind",  # new: no dates yet
+        "client": "Northwind",
+        "site": "",
+        "manager": OPS_JO,
+        "stage": "design_approvals",
+        "budget": 150_000,
+    },
+    {
+        "key": "dental",  # on time, a day ahead, with a credit
+        "client": "Sample Dental Group",
+        "company": "990000202",
+        "site": "Shop 2, 40 Sample Parade, Brisbane QLD 4000",
+        "manager": OPS_JO,
+        "stage": "on_site",
+        "start": -20,
+        "agreed": 5,
+        "expected": 4,
+        "budget": 90_000,
+        "spent": 40_000,
+        "done": 50,
+        "variations": (("Leave out the second sink", -2_000, -10, "approved", -8),),
+    },
+    {
+        "key": "labs",  # handed over six days ago
+        "client": "Sample Labs",
+        "company": "990000221",
+        "site": "Level 1, 7 Sample Lane, Melbourne VIC 3000",
+        "manager": OPS_JO,
+        "stage": "done",
+        "start": -90,
+        "agreed": -7,
+        "expected": -6,
+        "handed_over": -6,
+        "budget": 300_000,
+        "spent": 295_000,
+        "done": 100,
+    },
+    {
+        "key": "council",  # from the old tool's file
+        "client": "Sample Council",
+        "company": "990000225",
+        "site": "1 Sample Square, Adelaide SA 5000",
+        "source": "csv",
+        "stage": "ordering",
+        "start": -10,
+        "agreed": 60,
+        "expected": 60,
+        "budget": 850_000,
+        "spent": 85_000,
+        "done": 10,
+    },
+)
+OPS_JOB_IDS = tuple(ops_job_id(job["key"]) for job in OPS_JOBS)
+OPS_DEMO_JOBS = tuple(ops_job_id(job["key"]) for job in OPS_JOBS if job.get("manager") == OPS_DEMO)
+
+
+async def add_sample_ops(session: Any, now: datetime) -> str:
+    """Ops' made-up jobs in the e2e database (see the module text), after the Dashboards' numbers
+    (their won deals and Jo's account). Written afresh: each job this made before is removed
+    first, with its variations and history."""
+    from sqlalchemy import delete, select
+
+    from apps.dashboards.words import melbourne_day
+    from apps.ops.tables import Job, JobChange, Variation
+    from core.auth.models import User
+
+    today = melbourne_day(now)
+
+    def day(days: int | None) -> date | None:
+        return None if days is None else today + timedelta(days=days)
+
+    def cents(dollars: int | None) -> int | None:
+        return None if dollars is None else dollars * 100
+
+    await session.execute(delete(Job).where(Job.id.in_(OPS_JOB_IDS)))
+    jo = await session.scalar(select(User).where(User.email == DASH_REP[0]))
+    if jo is not None and "ops.jobs" not in jo.features:
+        jo.features = [*jo.features, "ops.jobs"]  # a project manager has Ops' tick
+    variations = 0
+    for spec in OPS_JOBS:
+        job_id = ops_job_id(spec["key"])
+        deal_id, deal_name = spec.get("deal", (None, None))
+        source = spec.get("source", "deal" if deal_id else "hand")
+        stage = spec["stage"]
+        made_at = now - timedelta(days=-spec["start"] + 5 if "start" in spec else 1)
+        session.add(
+            Job(
+                id=job_id,
+                client_name=spec["client"],
+                hubspot_company_id=spec.get("company"),
+                hubspot_deal_id=deal_id,
+                deal_name=deal_name,
+                site_address=spec["site"],
+                manager_id=jo.id if jo is not None and spec.get("manager") == OPS_JO else None,
+                stage=stage,
+                start_on=day(spec.get("start")),
+                agreed_handover=day(spec.get("agreed")),
+                expected_handover=day(spec.get("expected")),
+                handed_over_on=day(spec.get("handed_over")),
+                budget_cents=cents(spec.get("budget")),
+                spent_cents=cents(spec.get("spent")) or 0,
+                percent_done=spec.get("done", 0),
+                note=spec.get("note", ""),
+                source=source,
+                created_at=made_at,
+                updated_at=made_at,
+            )
+        )
+        await session.flush()  # the job first: its history and variations point at it
+        first = "design_approvals" if source != "csv" else stage
+        session.add(JobChange(job_id=job_id, field="created", to_value=first, changed_at=made_at))
+        if stage != first:  # one move, to where it is now
+            moved = spec.get("handed_over", -2)
+            session.add(
+                JobChange(
+                    job_id=job_id,
+                    field="stage",
+                    from_value=first,
+                    to_value=stage,
+                    changed_at=now + timedelta(days=moved),
+                )
+            )
+        for what, dollars, sent, status, decided in spec.get("variations", ()):
+            variations += 1
+            session.add(
+                Variation(
+                    job_id=job_id,
+                    description=what,
+                    amount_cents=dollars * 100,
+                    sent_on=today + timedelta(days=sent),
+                    status=status,
+                    decided_on=day(decided),
+                )
+            )
+    await session.commit()
+    return f"Added Ops' made-up jobs: {len(OPS_JOBS)} jobs and {variations} variations."
+
+
+async def give_ops_jobs(session: Any, user_id: uuid.UUID) -> None:
+    """Makes a person the project manager of the sample jobs kept for the demo Admin. The caller
+    commits."""
+    from sqlalchemy import update
+
+    from apps.ops.tables import Job
+
+    await session.execute(update(Job).where(Job.id.in_(OPS_DEMO_JOBS)).values(manager_id=user_id))
+
+
+async def seed_ops_sample(now: datetime) -> str:
+    """Adds Ops' made-up jobs to the e2e database."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_ops(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -1568,6 +1801,8 @@ def main(argv: list[str] | None = None) -> int:
     print(growth, file=sys.stderr)
     dashboards = asyncio.run(seed_dashboards_sample(datetime.now(UTC)), loop_factory=loop_factory())
     print(dashboards, file=sys.stderr)
+    ops = asyncio.run(seed_ops_sample(datetime.now(UTC)), loop_factory=loop_factory())
+    print(ops, file=sys.stderr)
     if args.auth:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)

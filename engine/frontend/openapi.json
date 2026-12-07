@@ -605,7 +605,7 @@
         "description": "One button on a row. The first is the main one.",
         "properties": {
           "action": {
-            "description": "draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: a HubSpot task to hand a won deal over to Ops (`reminder`), for the person to pick who and confirm",
+            "description": "draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: the won deal's job in Ops: POST /ops/jobs/from-deal/{deal_id} finds it or makes it, then its page opens (/ops/jobs?job=<id>). Only on a won Sales Pipeline deal, for someone with the Ops tick who isn't a Viewer. Nothing goes to HubSpot",
             "enum": [
               "draft_follow_up",
               "draft_pre_read",
@@ -636,7 +636,7 @@
                 "type": "null"
               }
             ],
-            "description": "Only for set_reminder and hand_over"
+            "description": "Only for set_reminder"
           }
         },
         "required": [
@@ -3438,7 +3438,7 @@
         "description": "One bar, and the list behind it.",
         "properties": {
           "key": {
-            "description": "A HubSpot owner's id, or a week's last day",
+            "description": "A HubSpot owner's id, a week's last day, or a job stage's key",
             "title": "Key",
             "type": "string"
           },
@@ -3448,6 +3448,21 @@
             ],
             "title": "Label",
             "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the bar counts, like the Jobs list at that stage. A click on the bar opens it, and it has no `rows`. Empty on every other bar",
+            "examples": [
+              "/ops/jobs?stage=on_site"
+            ],
+            "title": "Link"
           },
           "rows": {
             "description": "The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first",
@@ -7200,7 +7215,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. Empty for a HubSpot company",
+            "description": "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own page, /ops/jobs?job=<id>. Empty for a HubSpot company on any other row",
             "examples": [
               "/leads/3f2b9c1d-0000-4000-8000-000000000000"
             ],
@@ -9124,13 +9139,14 @@
             "$ref": "#/components/schemas/AnswerOut"
           },
           "charts": {
-            "description": "The main chart first, then the side chart. None on the Overview",
+            "description": "The main chart first, then the side chart. None on the Overview. The Ops report's are `bars` (open jobs by stage) and `progress` (budget used against work done)",
             "items": {
               "discriminator": {
                 "mapping": {
                   "bars": "#/components/schemas/BarsChart",
                   "funnel": "#/components/schemas/FunnelChart",
                   "pace": "#/components/schemas/PaceChart",
+                  "progress": "#/components/schemas/ProgressChart",
                   "stages": "#/components/schemas/StagesChart"
                 },
                 "propertyName": "kind"
@@ -9147,6 +9163,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/StagesChart"
+                },
+                {
+                  "$ref": "#/components/schemas/ProgressChart"
                 }
               ]
             },
@@ -9171,7 +9190,8 @@
             "enum": [
               "overview",
               "bd",
-              "sales"
+              "sales",
+              "ops"
             ],
             "title": "Key",
             "type": "string"
@@ -9295,7 +9315,7 @@
             "title": "Just Me Note"
           },
           "modules": {
-            "description": "Overview first, then BD pipeline, then Sales pipeline: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet",
+            "description": "Overview first, then BD pipeline, Sales pipeline and Ops: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet",
             "items": {
               "$ref": "#/components/schemas/ModuleOut"
             },
@@ -9308,7 +9328,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -9334,7 +9355,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -14950,6 +14972,142 @@
         "title": "JobIn",
         "type": "object"
       },
+      "JobLineOut": {
+        "description": "One job, as a row on a deal's or a company's page.",
+        "properties": {
+          "client_name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Client Name",
+            "type": "string"
+          },
+          "days_late": {
+            "title": "Days Late",
+            "type": "integer"
+          },
+          "done": {
+            "description": "The job is Done",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "handover_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it was handed over, else the expected day, else the agreed one",
+            "title": "Handover Day"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "title": "Late",
+            "type": "boolean"
+          },
+          "line": {
+            "description": "The job in one line, ready to show",
+            "examples": [
+              "On site. Handover due Thu 10 Dec. On time."
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "link": {
+            "description": "The job's own page",
+            "examples": [
+              "/ops/jobs?job=3f2b9c1d"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "over_budget": {
+            "title": "Over Budget",
+            "type": "boolean"
+          },
+          "site_address": {
+            "examples": [
+              "Level 3, 1 Sample Street, Melbourne"
+            ],
+            "title": "Site Address",
+            "type": "string"
+          },
+          "stage": {
+            "description": "design_approvals, ordering, on_site, handover or done",
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "examples": [
+              "On site"
+            ],
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "status_label": {
+            "description": "On time, Late or Done",
+            "examples": [
+              "On time"
+            ],
+            "title": "Status Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "site_address",
+          "stage",
+          "stage_label",
+          "done",
+          "handover_day",
+          "late",
+          "days_late",
+          "over_budget",
+          "status_label",
+          "line",
+          "link"
+        ],
+        "title": "JobLineOut",
+        "type": "object"
+      },
+      "JobLinesOut": {
+        "properties": {
+          "can_see": {
+            "description": "I have the tick that opens jobs. False: show nothing about jobs here, and no link to them",
+            "title": "Can See",
+            "type": "boolean"
+          },
+          "jobs": {
+            "description": "Open jobs first, the soonest handover first. At most 20. Never a deleted one",
+            "items": {
+              "$ref": "#/components/schemas/JobLineOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "total": {
+            "description": "How many there are in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs",
+          "total",
+          "can_see"
+        ],
+        "title": "JobLinesOut",
+        "type": "object"
+      },
       "JobOut": {
         "description": "One job, with its note, its variations and its history.",
         "properties": {
@@ -15689,6 +15847,21 @@
             "title": "Key",
             "type": "string"
           },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the number counts, with the same filter, like the Jobs list's late jobs. A click on the number opens it. Empty on every other card",
+            "examples": [
+              "/ops/jobs?open=true&over_budget=true"
+            ],
+            "title": "Link"
+          },
           "lit": {
             "description": "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out",
             "title": "Lit",
@@ -15708,7 +15881,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -20419,7 +20593,8 @@
             "enum": [
               "overview",
               "bd",
-              "sales"
+              "sales",
+              "ops"
             ],
             "title": "Key",
             "type": "string"
@@ -23313,6 +23488,157 @@
           "url"
         ],
         "title": "ProfileSign",
+        "type": "object"
+      },
+      "ProgressBar": {
+        "description": "One job on the progress chart: the share of its budget spent beside the share of the work\ndone.",
+        "properties": {
+          "ahead": {
+            "description": "The money is going faster than the work (`gap` above 0)",
+            "title": "Ahead",
+            "type": "boolean"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job's site. Empty: none typed",
+            "examples": [
+              "Level 3, 1 Sample Street, Melbourne"
+            ],
+            "title": "Detail"
+          },
+          "gap": {
+            "description": "`spent_share` less `percent_done`, in points. Above zero: the money is going faster than the work",
+            "examples": [
+              "-5.8"
+            ],
+            "title": "Gap",
+            "type": "string"
+          },
+          "key": {
+            "description": "The job's id",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The job's client",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "line": {
+            "description": "The bar in words, ready to show",
+            "examples": [
+              "54% of the budget spent, 60% of the work done"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "link": {
+            "description": "The job's own page",
+            "examples": [
+              "/ops/jobs?job=3f2b9c1d"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "over_budget": {
+            "description": "Spent is more than the budget with variations",
+            "title": "Over Budget",
+            "type": "boolean"
+          },
+          "percent_done": {
+            "description": "The share of the work done, 0 to 100",
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "spent_share": {
+            "description": "Spent as a share of the budget with the approved variations, 0 and up, to one place: past 100 is over budget",
+            "examples": [
+              "54.2"
+            ],
+            "title": "Spent Share",
+            "type": "string"
+          },
+          "spent_text": {
+            "examples": [
+              "A$650K of A$1.2M"
+            ],
+            "title": "Spent Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "detail",
+          "spent_share",
+          "spent_text",
+          "percent_done",
+          "gap",
+          "ahead",
+          "over_budget",
+          "line",
+          "link"
+        ],
+        "title": "ProgressBar",
+        "type": "object"
+      },
+      "ProgressChart": {
+        "description": "The Ops report's side chart (PLAN-V35 T4-4): budget used against work done, for each open\njob that has a budget. The jobs whose money runs furthest ahead of the work come first.",
+        "properties": {
+          "bars": {
+            "description": "At most 25 jobs, the widest gap first",
+            "items": {
+              "$ref": "#/components/schemas/ProgressBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "how_to_read": {
+            "title": "How To Read",
+            "type": "string"
+          },
+          "key": {
+            "examples": [
+              "budget_against_work"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "progress",
+            "default": "progress",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "description": "Jobs left out, past the first 25",
+            "title": "More",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "title",
+          "how_to_read",
+          "bars",
+          "more"
+        ],
+        "title": "ProgressChart",
         "type": "object"
       },
       "ProgressData": {
@@ -27156,7 +27482,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`)",
+            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client",
             "enum": [
               "call",
               "follow_up",
@@ -27170,7 +27496,10 @@
               "won_deal",
               "deal",
               "met",
-              "big_move"
+              "big_move",
+              "handover_due",
+              "late_job",
+              "variation_waiting"
             ],
             "title": "Kind",
             "type": "string"
@@ -27200,7 +27529,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -32068,7 +32398,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -32097,7 +32428,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -32113,7 +32445,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -39203,6 +39536,308 @@
         "summary": "Your signed-in browsers",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/client-jobs/by-company/{company_id}": {
+      "get": {
+        "description": "The jobs whose client is this HubSpot company: open ones first, the soonest handover first, then the Done ones. A job whose client was typed by hand isn't linked to a company, so it isn't here. Any signed-in person may ask. Without the Ops tick, or while Ops is off, it answers no jobs and `can_see` false: never an error. Free: it reads our own tables only.",
+        "operationId": "jobs_of_company",
+        "parameters": [
+          {
+            "description": "The company's id in HubSpot",
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "description": "The company's id in HubSpot",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$",
+              "title": "Company Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobLinesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A company's jobs, for the company's page",
+        "tags": [
+          "client jobs"
+        ]
+      }
+    },
+    "/client-jobs/by-deal/{deal_id}": {
+      "get": {
+        "description": "The job a won deal became, with its stage and handover: one job, or none when the deal has no job yet or its job was deleted. Any signed-in person may ask. Without the Ops tick, or while Ops is off, it answers no jobs and `can_see` false: never an error. Free: it reads our own tables only.",
+        "operationId": "jobs_of_deal",
+        "parameters": [
+          {
+            "description": "The deal's id in HubSpot",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "The deal's id in HubSpot",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobLinesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A deal's job, for the deal's page",
+        "tags": [
+          "client jobs"
         ]
       }
     },

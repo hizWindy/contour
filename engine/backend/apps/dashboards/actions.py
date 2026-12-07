@@ -16,18 +16,19 @@ task card, for the person to check and confirm.
   the proposal the client asked for. As a follow-up: Call logs or Meetings.
 - `move_date` (Sales): the deal's page on the Deals tab, where its close date is moved in
   HubSpot. The Deals tick.
-- `hand_over` (Sales): a HubSpot task to hand a won deal over to Ops, through the task card
-  (`reminder`), for the person to pick who in Ops. As a reminder: Call logs or Meetings.
+- `hand_over` (Sales): the won deal's job in Ops, found or made (PLAN-V35 T4-4: `POST
+  /ops/jobs/from-deal/{deal_id}`), then the job opens. The Ops tick ("See and update jobs"), as
+  that route. Nothing goes to HubSpot.
 
 **A Viewer gets no button.** Each one leads to a write: a task, a pre-read, a prep, a deal or a
-date in HubSpot. The routes behind them refuse a Viewer (`viewer_read_only`), so a button would
-only lead to a refusal, and the project gives Viewers no start buttons elsewhere either (deal
-lines are never for a Viewer; Research has no start button for one).
+date in HubSpot, or a job in Ops. The routes behind them refuse a Viewer (`viewer_read_only`),
+so a button would only lead to a refusal, and the project gives Viewers no start buttons
+elsewhere either (deal lines are never for a Viewer; Research has no start button for one).
 
 **An account marked "No HubSpot user"** (PLAN-V23) gets no "Open a deal" and no "Set a reminder",
 as Today hides its tasks and deals for it: it has no HubSpot user to open a deal as, and a
 reminder for itself is refused (409 `no_hubspot_user`). The other task cards (a follow-up, a
-nudge, the proposal, the hand-over) ask it for a teammate, as the Assistant's card does.
+nudge, the proposal) ask it for a teammate, as the Assistant's card does.
 
 A dashboard is counted once for everyone in a scope (the 5-minute memory), then each person gets
 only the buttons they may use (`for_person`): a row keeps its place with fewer buttons.
@@ -88,7 +89,7 @@ NEEDS: Final[dict[ActionKey, Need]] = {
     "draft_nudge": Need(ASSISTANT),
     "send_proposal": Need(ASSISTANT),
     "move_date": Need(("companies.deals",)),
-    "hand_over": Need(ASSISTANT),
+    "hand_over": Need(("ops.jobs",)),
 }
 
 
