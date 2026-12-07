@@ -68,9 +68,11 @@ StepName = Literal["company", "note", "list"]  # the Lead Finder's steps
 # Finder's; an activity's (PLAN-V17): call, fields, task:1 ..., note, meeting, and fyi (the FYI
 # task for the company's owner, PLAN-V23 T2-2); a task's status (PLAN-V22 T1-4): status; a task
 # moved to another day (PLAN-V33 T3-3): due; and a person saved (PLAN-V34 T5-4): contact (a new
-# contact) or link (one HubSpot had, linked to the company).
+# contact) or link (one HubSpot had, linked to the company); and a meeting booked, moved or
+# cancelled (PLAN-V35 T6-1): book, move, cancel.
 STEP_NAME = (
-    r"^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link)$"
+    r"^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link"
+    r"|book|move|cancel)$"
 )
 StepStatus = Literal["done", "failed", "uncertain", "skipped"]
 WriteStatus = Literal["previewed", "writing", "done", "partial", "failed", "uncertain"]
@@ -197,6 +199,13 @@ class WritePlan(BaseModel):
             "meeting, or adding notes to meetings is switched off)"
         ),
     )
+    booking: str | None = Field(
+        None,
+        description=(
+            "PLAN-V35: a meeting booked in Calendar, in words: added, moved or marked cancelled. "
+            "null: this write has none"
+        ),
+    )
     person: str | None = Field(
         None,
         description=(
@@ -215,7 +224,9 @@ class StepResult(BaseModel):
             "the call is in HubSpot); status (a task ticked done or opened again); due (a task "
             "moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); "
             "contact (a new contact, linked to its company) or link (a contact HubSpot had, "
-            "linked to the company: Already in HubSpot, PLAN-V34)"
+            "linked to the company: Already in HubSpot, PLAN-V34); book, move or cancel (a "
+            "meeting booked in Outlook from Contour HQ, added to HubSpot, moved or marked "
+            "cancelled, PLAN-V35)"
         ),
         examples=["task:1"],
     )

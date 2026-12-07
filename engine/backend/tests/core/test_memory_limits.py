@@ -102,7 +102,8 @@ async def test_only_a_loaded_project_can_have_notes(
 
     assert problem_fields(response) == {
         "body.app": (
-            "That isn't a project this engine runs. Use one of: lead_finder, companies, dashboards."
+            "That isn't a project this engine runs. Use one of: lead_finder, companies, "
+            "dashboards, calendar."
         )
     }
 

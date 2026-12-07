@@ -26,7 +26,7 @@ The check leaves its answer in `request.state.auth` (`core.api.signin` reads it 
 request looks its session up once.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import FastAPI
@@ -52,6 +52,12 @@ PUBLIC = frozenset(
         ("GET", f"{API_PREFIX}/health"),
         ("HEAD", f"{API_PREFIX}/health"),
         ("POST", f"{API_PREFIX}/auth/login"),
+        # Where Microsoft sends a person's browser back after they connect their Outlook
+        # calendar (PLAN-V35 T6-2). The session cookie is SameSite=Strict, so it doesn't come
+        # with a request that arrives from another site. The route's check is the sign-in's own
+        # state: random, single-use, 10 minutes, tied to the person and to the browser that
+        # started it. It answers with a redirect to a page of the website and nothing else.
+        ("GET", f"{API_PREFIX}/calendar/connect/return"),
     }
 )
 # Routes whose last part is a secret, as written in the code: the secret is their check, since
@@ -181,6 +187,27 @@ class SessionGuard:
             return
         response = problem(status, title, detail, headers=headers, code=code, **extra)
         await response(scope, receive, send)  # it only sends: the request's body is never read
+
+
+def check_public_routes(specs: Sequence[Any]) -> None:
+    """The backend won't start while a project's `public_router` has a route `PUBLIC` doesn't
+    list by its full address. So a project can never open a route by itself: the list above is
+    the one place that says which routes need no session."""
+    unlisted: list[str] = []
+    for spec in specs:
+        router = getattr(spec, "public_router", None)
+        if router is None:
+            continue
+        for route in router.routes:
+            path = f"{API_PREFIX}{spec.route_prefix}{getattr(route, 'path', '')}"
+            for method in sorted(set(getattr(route, "methods", None) or ()) - {"HEAD"}):
+                if (method, path) not in PUBLIC:
+                    unlisted.append(f"{method} {path}")
+    if unlisted:
+        raise RuntimeError(
+            "A project's public route must be listed in core.api.guard.PUBLIC: "
+            + ", ".join(unlisted)
+        )
 
 
 def document_sign_in(schema: dict[str, Any]) -> None:

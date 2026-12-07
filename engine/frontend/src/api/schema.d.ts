@@ -217,6 +217,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar/clash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Is this time free?
+         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         */
+        post: operations["check_clash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/connect/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Back from Microsoft's sign-in
+         * @description Where Microsoft sends the browser after a person connects their Outlook calendar. No session is needed: the single-use `state` finds the person, and it must come back within 10 minutes in the browser that started. The code is exchanged, the tokens are saved locked, and the browser is sent to the Calendar tab with `?outlook=connected`, `cancelled`, `refused` (a wrong, used or too-old state: nothing is saved), `failed` (Microsoft didn't finish) or `off`. Never a token, a code or a state in that address.
+         */
+        get: operations["back_from_microsoft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/connect/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting my Outlook calendar
+         * @description Begins the Microsoft sign-in for me and answers the address to send the browser to (a full page load). The sign-in must be finished within 10 minutes, in the same browser. The browser comes back to the Calendar tab with `?outlook=connected`, `cancelled`, `refused`, `failed` or `off`. 409 `calendar_off` while Calendar isn't set up. 409 `outlook_needs_sign_in` where sign-in is off. 403 without the Book meetings tick, and for a Viewer.
+         */
+        post: operations["start_connecting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Outlook calendar
+         * @description Whether my own Outlook calendar is connected: `off` (Calendar isn't set up on this server, or sign-in is off), `not_connected`, `connected` or `reconnect` (Microsoft refused the saved sign-in). Never a token. 403 without the Book meetings tick.
+         */
+        get: operations["my_connection"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect my Outlook calendar
+         * @description Deletes my saved Microsoft sign-in for good. Contour HQ can't read or book in my calendar until I connect again. Meetings already booked stay in Outlook. Answers my connection as it is now. 403 without the Book meetings tick.
+         */
+        delete: operations["disconnect_mine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/connections/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A person's Outlook calendar, for an Admin
+         * @description Whether this person's Outlook calendar is connected, for People. Never a token. 403 `admin_only` for anyone but an Admin. 404 for an account that isn't there.
+         */
+        get: operations["their_connection"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a person's Outlook calendar, for an Admin
+         * @description Deletes this person's saved Microsoft sign-in for good, like their own Disconnect. Their Activity page shows who did it. Answers their connection as it is now. 403 `admin_only` for anyone but an Admin. 404 for an account that isn't there.
+         */
+        delete: operations["disconnect_theirs"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/free-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My best 3 free times
+         * @description The best 3 free times in my Outlook calendar over the next 5 working days, picked by code (no AI): within the working hours, never within the next hour, one on each of three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps the travel time free before and after it; with `place_kind` their_office or other, the new meeting needs that gap from every event. Tentative counts as busy; an all-day event blocks its day unless shown as free. Public holidays aren't known. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         */
+        get: operations["free_times_for_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My week in Outlook
+         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         */
+        get: operations["my_week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies": {
         parameters: {
             query?: never;
@@ -6167,6 +6315,76 @@ export interface components {
             /** Secondary */
             secondary: number;
         };
+        /** Clash */
+        Clash: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+            /**
+             * Travel
+             * @description True when only the travel time before or after it overlaps, not the event
+             */
+            travel: boolean;
+        };
+        /** ClashIn */
+        ClashIn: {
+            /**
+             * Ends At
+             * Format: date-time
+             * @example 2026-12-09T00:00:00Z
+             */
+            ends_at: string;
+            /**
+             * Ignore Event Id
+             * @description The event being moved, so it never clashes with itself
+             */
+            ignore_event_id?: string | null;
+            /**
+             * Place Kind
+             * @description Where the new meeting would be: travel time depends on it
+             * @default their_office
+             * @enum {string}
+             */
+            place_kind: "their_office" | "our_office" | "online" | "other";
+            /**
+             * Starts At
+             * Format: date-time
+             * @description With its time zone
+             * @example 2026-12-08T23:00:00Z
+             */
+            starts_at: string;
+        };
+        /** ClashOut */
+        ClashOut: {
+            /**
+             * Clashes
+             * @description Empty: the time is free
+             */
+            clashes: components["schemas"]["Clash"][];
+            /** Error */
+            error: string | null;
+            /** In Past */
+            in_past: boolean;
+            /**
+             * Outside Hours
+             * @description The time is outside the working day
+             */
+            outside_hours: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "not_connected" | "connected" | "reconnect";
+        };
         /** CompaniesLimit */
         CompaniesLimit: {
             /** Max */
@@ -7042,6 +7260,15 @@ export interface components {
             /** Staff Gap Ratio */
             staff_gap_ratio: number;
         };
+        /** ConnectStartOut */
+        ConnectStartOut: {
+            /**
+             * Address
+             * @description Microsoft's sign-in page for this person. Send the browser there (a full page load). It comes back to the Calendar tab with ?outlook=connected, cancelled, refused, failed or off
+             * @example https://login.microsoftonline.com/…/oauth2/v2.0/authorize?…
+             */
+            address: string;
+        };
         /** ConnectionCheck */
         ConnectionCheck: {
             /**
@@ -7071,6 +7298,41 @@ export interface components {
             problem?: string | null;
             /** Scopes */
             scopes: components["schemas"]["ScopeOut"][];
+        };
+        /**
+         * ConnectionOut
+         * @description One person's Outlook calendar, as a screen shows it.
+         */
+        ConnectionOut: {
+            /**
+             * Connected At
+             * @description Since when
+             */
+            connected_at: string | null;
+            /**
+             * Email
+             * @description Who they are at Microsoft: their own work address
+             * @example null
+             */
+            email: string | null;
+            /**
+             * Error
+             * @description The last thing that went wrong, in plain words
+             */
+            error: string | null;
+            /**
+             * State
+             * @description off: Calendar isn't set up on this server. not_connected: show "Connect Outlook calendar". connected: show "Outlook connected". reconnect: Microsoft refused the saved sign-in, so the person connects again
+             * @example connected
+             * @enum {string}
+             */
+            state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Time Zone
+             * @description Their time zone, from Outlook, else Melbourne's
+             * @example Australia/Melbourne
+             */
+            time_zone: string | null;
         };
         /** ContactPrice */
         ContactPrice: {
@@ -9233,6 +9495,36 @@ export interface components {
              * @description Empty until it is written
              */
             text: string;
+        };
+        /** FreeTimesOut */
+        FreeTimesOut: {
+            /**
+             * Error
+             * @description Why there are none, in plain words
+             */
+            error: string | null;
+            /**
+             * Minutes
+             * @description The meeting's length these fit
+             * @example 60
+             */
+            minutes: number;
+            /**
+             * Slots
+             * @description The best 3: the first good slot on three days
+             */
+            slots: components["schemas"]["Slot"][];
+            /**
+             * State
+             * @description Anything but connected: there are no slots, and the screen says why
+             * @enum {string}
+             */
+            state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Time Zone
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
         };
         /**
          * FundingRule
@@ -17225,6 +17517,36 @@ export interface components {
             type: "slice_started";
         };
         /**
+         * Slot
+         * @description A free time.
+         */
+        Slot: {
+            /**
+             * Day
+             * @description The day in the person's own time zone
+             * @example 2026-12-08
+             */
+            day: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Label
+             * @description In the person's own time zone, ready to show
+             * @example Tue 8 Dec, 10:00 am
+             */
+            label: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC
+             */
+            starts_at: string;
+        };
+        /**
          * SourceChecks
          * @description Where each tool stands for this company.
          */
@@ -17564,7 +17886,7 @@ export interface components {
             status: "done" | "failed" | "uncertain" | "skipped";
             /**
              * Step
-             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34)
+             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34); book, move or cancel (a meeting booked in Outlook from Contour HQ, added to HubSpot, moved or marked cancelled, PLAN-V35)
              * @example task:1
              */
             step: string;
@@ -17865,7 +18187,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "database" | "claude" | "hubspot" | "signalhire" | "coresignal" | "email" | "runs" | "schedules" | "api" | "property_daily" | "arealytics";
+            id: "database" | "claude" | "hubspot" | "signalhire" | "coresignal" | "email" | "outlook" | "runs" | "schedules" | "api" | "property_daily" | "arealytics";
             /**
              * Name
              * @example HubSpot
@@ -19753,6 +20075,97 @@ export interface components {
             /** Tbc */
             tbc: components["schemas"]["TbcNote"][];
         };
+        /**
+         * WeekEvent
+         * @description One event of the week view: only what the view needs.
+         */
+        WeekEvent: {
+            /** All Day */
+            all_day: boolean;
+            /**
+             * Booked Here
+             * @description A client meeting booked in Contour HQ
+             */
+            booked_here: boolean;
+            /**
+             * Booking Id
+             * @description Its booking here, when booked here
+             */
+            booking_id: string | null;
+            /**
+             * Busy
+             * @description False when Outlook shows the time as free
+             */
+            busy: boolean;
+            /**
+             * Company Name
+             * @description The client, when booked here
+             */
+            company_name: string | null;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Id
+             * @description Outlook's id for the event
+             */
+            id: string;
+            /** Place */
+            place: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC
+             */
+            starts_at: string;
+            /** Tentative */
+            tentative: boolean;
+            /** Title */
+            title: string;
+        };
+        /** WeekOut */
+        WeekOut: {
+            /**
+             * Day End
+             * @example 17:30
+             */
+            day_end: string;
+            /**
+             * Day Start
+             * @description The working day's start
+             * @example 08:30
+             */
+            day_start: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description The window's end, UTC
+             */
+            ends_at: string;
+            /** Error */
+            error: string | null;
+            /** Events */
+            events: components["schemas"]["WeekEvent"][];
+            /**
+             * Starts At
+             * Format: date-time
+             * @description The window's start, UTC
+             */
+            starts_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Time Zone
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+        };
         /** WhatChanged */
         WhatChanged: {
             /**
@@ -19966,6 +20379,11 @@ export interface components {
              * @enum {string}
              */
             action: "create" | "update";
+            /**
+             * Booking
+             * @description PLAN-V35: a meeting booked in Calendar, in words: added, moved or marked cancelled. null: this write has none
+             */
+            booking?: string | null;
             /**
              * Call
              * @description The call in words: its title, outcome and time
@@ -21142,6 +21560,1093 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    check_clash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClashIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClashOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    back_from_microsoft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the Calendar tab, with the plain result */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    start_connecting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectStartOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    my_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    disconnect_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    their_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The person's account */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    disconnect_theirs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The person's account */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    free_times_for_me: {
+        parameters: {
+            query?: {
+                /** @description The meeting's length. Left out: the Calendar setting */
+                minutes?: number | null;
+                /** @description Where the new meeting would be */
+                place_kind?: "their_office" | "our_office" | "online" | "other";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeTimesOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    my_week: {
+        parameters: {
+            query?: {
+                /** @description The first day, like 2026-12-07 */
+                start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekOut"];
                 };
             };
             /** @description The request can't be understood */

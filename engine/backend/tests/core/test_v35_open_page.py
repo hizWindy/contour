@@ -30,6 +30,7 @@ from core.api.access import (
     open_page,
 )
 from core.api.app import create_app
+from core.api.guard import PUBLIC
 from core.api.routes import api_route_dependants
 from core.apps import AppSpec, load_apps
 from core.auth import admin
@@ -312,7 +313,13 @@ def test_each_route_of_an_open_project_names_its_own_guard(
     # Every project that isn't open keeps its own guard at the router, as before.
     for name in Settings(_env_file=None).apps:
         prefix = next(spec.route_prefix for spec in app.state.apps if spec.name == name)
-        found = guards_by_route(app, f"{API}{prefix}")
+        found = {
+            route: guards
+            for route, guards in guards_by_route(app, f"{API}{prefix}").items()
+            # A route a browser reaches with no session (PLAN-V35 T6-2) has no guard at all:
+            # the guard's own list names each one.
+            if (route[0], f"{API}{prefix}{route[1]}") not in PUBLIC
+        }
         assert found and all(guards[0] == ("app", name) for guards in found.values()), name
 
 

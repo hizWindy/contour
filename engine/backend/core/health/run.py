@@ -28,6 +28,7 @@ SystemId = Literal[
     "signalhire",
     "coresignal",  # PLAN-V30 T1-2
     "email",
+    "outlook",  # PLAN-V35 T6-2: the Outlook calendar
     "runs",
     "schedules",
     "api",

@@ -42,6 +42,18 @@ SCHEMA_NOTES = {
 # What each table is for. Written by hand: a table that is missing here shows "(no description
 # yet)" and the script says so, so a new table gets a line when it is added.
 PURPOSE = {
+    "calendar.connections": (
+        "One row per person who connected their Outlook calendar (PLAN-V35 Part 6): who they "
+        "are at Microsoft, their tokens (locked text, never shown), when the access token runs "
+        "out, their time zone and the last error. Also a sign-in on its way: the hash of its "
+        "single-use state and of its browser's mark, for 10 minutes."
+    ),
+    "calendar.bookings": (
+        "One row per client meeting booked here (PLAN-V35 Part 6): who booked it, from where, "
+        "Outlook's event, HubSpot's meeting and write, the company, deal and contact (ids and "
+        "names, never the guest's email), the times, the place, its status, the pre-read and "
+        "the follow-up's state."
+    ),
     "core.runs": "One row per research run: its kind, status, settings, caps and cost.",
     "core.run_events": "The ordered event log of a run, which is what the live run page shows.",
     "core.searches": "The search log: every Claude request, with its tokens, sources and cost.",

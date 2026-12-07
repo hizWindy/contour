@@ -13,6 +13,7 @@ from core.hubspot.check import (
     CONTACTS_WRITE_SCOPE,
     DEALS_WRITE_SCOPE,
     KNOWN_SCOPES,
+    MEETINGS_WRITE_SCOPE,
     MISSING_DETAIL,
     PROBES,
     ConnectionCheck,
@@ -58,6 +59,7 @@ async def test_a_read_key_reads_yes_and_writes_no_and_nothing_is_written() -> No
         **dict.fromkeys(WRITE_SCOPES, "no"),
         PEOPLE_SCOPE: "no",  # contacts wait for the HubSpot admin (PLAN-V10 C1)
         DEALS_WRITE_SCOPE: "no",  # so do deal fields (PLAN-V29 A4)
+        MEETINGS_WRITE_SCOPE: "no",  # and Calendar's meetings (PLAN-V35 T6-1)
     }
     assert not any(call.startswith(("create", "update", "add_to")) for call in fake.calls)
 

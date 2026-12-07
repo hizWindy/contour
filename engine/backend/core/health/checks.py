@@ -31,6 +31,7 @@ from core.coresignal.client import get_coresignal
 from core.coresignal.errors import CoreSignalError, CoreSignalTimeout, CoreSignalUnavailable
 from core.coresignal.ledger import month_of
 from core.coresignal.usage import CoreSignalUsage, usage_of
+from core.health.outlook import OutlookFacts
 from core.health.run import Check, Finding
 from core.health.traffic import ApiTraffic, EndpointTraffic, Traffic
 from core.hubspot.check import ConnectionCheck
@@ -700,6 +701,53 @@ async def check_arealytics(ctx: Context) -> Finding:
     return Finding("off", AREALYTICS_OFF, AREALYTICS_NEXT)
 
 
+# --- Outlook calendar (PLAN-V35 T6-2) -----------------------------------------------------------
+
+OUTLOOK_NOT_LOADED = "Calendar isn't switched on for this backend."
+OUTLOOK_KEYS_NEXT = "Add them to the server's settings and restart the backend."
+OUTLOOK_RECONNECT_NEXT = "Each of them connects again from the profile menu."
+
+
+def outlook_finding(missing: Sequence[str], facts: OutlookFacts | None, now: datetime) -> Finding:
+    """From the settings and Calendar's own counts: Microsoft is never called. It names the
+    missing keys (only an admin reads this), how many people are connected, and the last error
+    in the plain words the person saw. Never a token, and never anyone's address."""
+    if facts is None:
+        return Finding("off", OUTLOOK_NOT_LOADED)
+    if missing:
+        names = " and ".join(missing)
+        return Finding(
+            "off",
+            f"Calendar is off: {names} {'is' if len(missing) == 1 else 'are'} not set, so "
+            "nobody can connect their Outlook calendar.",
+            OUTLOOK_KEYS_NEXT,
+        )
+    people = plural(facts.connected, "person has", "people have")
+    sentence = f"The Microsoft app's keys are set. {people} connected their Outlook calendar."
+    last = ""
+    if facts.last_error:
+        when = f" ({when_text(facts.last_error_at, now)})" if facts.last_error_at else ""
+        last = f" Last error{when}: {facts.last_error}"
+    if facts.reconnect:
+        again = plural(facts.reconnect, "person needs", "people need")
+        return Finding(
+            "watch", f"{sentence} {again} to connect again.{last}", OUTLOOK_RECONNECT_NEXT
+        )
+    return Finding("ok", sentence + last)
+
+
+async def check_outlook(ctx: Context) -> Finding:
+    reader = next(
+        (spec.outlook_health for spec in ctx.app.state.apps if spec.outlook_health is not None),
+        None,
+    )
+    if reader is None:
+        return outlook_finding((), None, ctx.now)
+    async with ctx.sessions() as session:
+        facts = await reader(session)
+    return outlook_finding(ctx.settings.calendar_missing, facts, ctx.now)
+
+
 # --- Schedules --------------------------------------------------------------------------------
 
 
@@ -986,6 +1034,7 @@ def all_checks(ctx: Context) -> list[Check]:
         Check("signalhire", "Signal Hire", lambda: check_signalhire(ctx)),
         Check("coresignal", "Core Signal", lambda: check_coresignal(ctx)),
         Check("email", "Email", lambda: check_email(ctx)),
+        Check("outlook", "Outlook calendar", lambda: check_outlook(ctx)),
         Check("property_daily", "Property Daily", lambda: check_property_daily(ctx)),
         Check("arealytics", "Arealytics", lambda: check_arealytics(ctx)),
         Check("runs", "Runs", lambda: check_runs(ctx)),

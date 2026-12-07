@@ -17,7 +17,8 @@ link to a HubSpot owner, or None, and HubSpot then shows the call as unassigned)
    isn't what the rep saw (`seen`; None means the rep saw the field empty). The request is kept
    in the plan, so the write sends exactly what was previewed. It works while writing is off.
 2. **Write** (`apply_activity`), after a person confirms: `call`, `fields`, `task:1`, `task:2`
-   ..., `note`, `meeting`, in that order, each saved as it lands. A failed step never stops the
+   ..., `note`, `book`, `move` or `cancel`, `meeting`, in that order, each saved as it lands.
+   A failed step never stops the
    others (each record is separate), and the write's status comes from all of them. Applying a
    partial or uncertain write again redoes only the steps that aren't done. The note is the
    rep's: it carries the owner, as the call and the tasks do.
@@ -76,6 +77,21 @@ link to a HubSpot owner, or None, and HubSpot then shows the call as unassigned)
    its result is kept in the step log and the log line, but never changes the write's status or
    its error, so the rep's call reads as sent. Being a step, it is written once only, like the
    others: a timed-out create is looked for, never sent again blind.
+
+9. **A meeting booked, moved or cancelled** (PLAN-V35 T6-1, choice 43: Calendar's bookings).
+   - `book` makes a meeting (`MeetingBookIn`: its title, start, end, place and the invite's
+     text), linked to the company, the contact and the deal, with the rep as its owner. It is a
+     create like the call: one that timed out is looked for by its start time, owner and title,
+     and never sent again blind. More than one meeting can't be told apart by HubSpot's search,
+     so then it is "uncertain" until a person says.
+   - `move` and `cancel` change a meeting HubSpot has (`MeetingChangeIn`). They read the
+     meeting first and send only what differs: a meeting already at the new time (or already
+     cancelled) is done and nothing is sent, so running one again is safe (`RUN_AGAIN`). A
+     change that timed out is read again: there is done, not there is failed. A cancel sets
+     HubSpot's outcome to cancelled; the meeting is never deleted. Only the times, the place
+     and the outcome are ever sent: never the notes or the text.
+   HubSpot's field names are the ones the meetings copy reads (PLAN-V17 T1-2); writing them is
+   **TBC** until the laptop's probe and one made-up meeting (PLAN-V35 A5).
 
 Log lines hold ids, step names and states only: never a call's text, a field's value, an email
 or a phone number.
@@ -182,7 +198,21 @@ MEETING_BREAK = "<p><br></p>"
 # Steps that read HubSpot before they send, so a write taken over just runs them again: a field
 # change sent twice can't double anything, and the meeting step adds the note only when the
 # meeting doesn't hold it yet.
-RUN_AGAIN = frozenset({"fields", MEETING})
+BOOK = "book"  # a new meeting (PLAN-V35 T6-1)
+MOVE = "move"  # a meeting moved to another time
+CANCEL = "cancel"  # a meeting marked cancelled
+RUN_AGAIN = frozenset({"fields", MEETING, MOVE, CANCEL})
+# A meeting's fields a booking writes, by HubSpot's names (the ones the meetings copy reads).
+MEETING_TITLE = "hs_meeting_title"
+MEETING_START = "hs_meeting_start_time"
+MEETING_END = "hs_meeting_end_time"
+MEETING_PLACE = "hs_meeting_location"
+MEETING_TEXT = "hs_meeting_body"
+MEETING_OUTCOME = "hs_meeting_outcome"
+MEETING_BOOKED = "SCHEDULED"  # HubSpot's outcomes (TBC at the laptop)
+MEETING_MOVED = "RESCHEDULED"
+MEETING_CANCELLED = "CANCELED"
+MEETING_MOMENTS = frozenset({"hs_timestamp", MEETING_START, MEETING_END})
 LOOKS = 3  # a create that timed out is looked for this many times,
 LOOK_GAP_SECONDS = 15.0  # this far apart: about 30 seconds in all, as HubSpot's search lags
 SETTLE_SECONDS = 5.0  # the most a cut-off apply waits to settle its write
@@ -244,6 +274,14 @@ MEETING_UNREAD_DETAIL = (
     "twice."
 )
 MEETING_EMPTY_DETAIL = "The note has no text to add to the meeting."
+BOOKED_DETAIL = "Added the meeting."
+MOVED_DETAIL = "Moved the meeting."
+CANCELLED_DETAIL = "Marked the meeting cancelled."
+CHANGE_THERE_DETAIL = "HubSpot already has this, so nothing was sent."
+CHANGE_GONE_DETAIL = "This meeting isn't in HubSpot. It may have been deleted there."
+CHANGE_UNREAD_DETAIL = (
+    "HubSpot didn't answer. Send it again: the meeting is read first, so nothing is changed twice."
+)
 FYI_DONE_DETAIL = "Told the company's owner, with an FYI task."
 UNNAMED = "This company"
 
@@ -330,6 +368,47 @@ class NoteIn(BaseModel):
     body: str = Field(min_length=1, max_length=BODY_MAX_CHARS, description="Plain text")
 
 
+class MeetingBookIn(BaseModel):
+    """A meeting to put in HubSpot (PLAN-V35 T6-1): one booked in Outlook from Contour HQ."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str = Field(min_length=1, max_length=300)
+    start: datetime = Field(description="With its time zone")
+    end: datetime
+    place: str | None = Field(None, max_length=500, description="The address, or how it is held")
+    body: str = Field(
+        "", max_length=BODY_MAX_CHARS, description="The invite's text, plain. Never private notes"
+    )
+
+    @model_validator(mode="after")
+    def _ends_after_it_starts(self) -> "MeetingBookIn":
+        if _utc(self.end) <= _utc(self.start):
+            raise ValueError("a meeting ends after it starts")
+        return self
+
+
+class MeetingChangeIn(BaseModel):
+    """A change to a meeting HubSpot has (PLAN-V35 T6-1): moved to another time, or cancelled."""
+
+    model_config = ConfigDict(frozen=True)
+
+    meeting_id: str = Field(min_length=1, max_length=64, description="The meeting in HubSpot")
+    kind: Literal["move", "cancel"]
+    start: datetime | None = Field(None, description="A move: the new start, with its time zone")
+    end: datetime | None = None
+    place: str | None = Field(None, max_length=500, description="A move: the new place, if any")
+
+    @model_validator(mode="after")
+    def _a_move_has_times(self) -> "MeetingChangeIn":
+        if self.kind == "move":
+            if self.start is None or self.end is None:
+                raise ValueError("a move needs the new start and end")
+            if _utc(self.end) <= _utc(self.start):
+                raise ValueError("a meeting ends after it starts")
+        return self
+
+
 class ActivityRequest(BaseModel):
     """What one project asks to write on one company."""
 
@@ -361,10 +440,24 @@ class ActivityRequest(BaseModel):
         ),
     )
 
+    book: MeetingBookIn | None = Field(
+        None, description="PLAN-V35 T6-1: a new meeting, linked to the company, contact and deal"
+    )
+    change: MeetingChangeIn | None = Field(
+        None, description="PLAN-V35 T6-1: a meeting HubSpot has, moved or cancelled"
+    )
+
     @model_validator(mode="after")
     def _something_to_write(self) -> "ActivityRequest":
-        if self.call is None and not self.tasks and not self.fields and self.note is None:
-            raise ValueError("an activity needs a call, a task, a field or a note")
+        if (
+            self.call is None
+            and not self.tasks
+            and not self.fields
+            and self.note is None
+            and self.book is None
+            and self.change is None
+        ):
+            raise ValueError("an activity needs a call, a task, a field, a note or a meeting")
         return self
 
     @model_validator(mode="after")
@@ -399,6 +492,8 @@ def planned_steps(request: ActivityRequest, *, on_meeting: bool = False) -> list
     names += ["fields"] if request.fields else []
     names += [f"task:{number}" for number in range(1, len(request.tasks) + 1)]
     names += ["note"] if request.note is not None else []
+    names += [BOOK] if request.book is not None else []
+    names += [request.change.kind] if request.change is not None else []
     if on_meeting and request.note is not None and request.meeting_id is not None:
         names.append(MEETING)
     if request.fyi is not None and request.call is not None:
@@ -476,7 +571,9 @@ async def preview_activity(
         if info is not None:
             kinds[item.property] = field_kind(info)
 
-    unassigned = request.owner_id is None and (request.call is not None or bool(request.tasks))
+    unassigned = request.owner_id is None and (
+        request.call is not None or bool(request.tasks) or request.book is not None
+    )
     on_meeting = MEETING in planned_steps(
         request, on_meeting=get_settings().meeting_note_on_meeting
     )
@@ -497,8 +594,9 @@ async def preview_activity(
         owner_id=request.owner_id,
         call=_call_words(request.call) if request.call is not None else None,
         tasks=[_task_words(task, owners, request.owner_id) for task in request.tasks],
-        meeting_id=request.meeting_id,
+        meeting_id=request.meeting_id or (request.change.meeting_id if request.change else None),
         meeting=MEETING_PLAN_DETAIL if on_meeting else None,
+        booking=_booking_words(request),
     )
     # The request rides along in the plan (WritePlan doesn't read it), so the write sends exactly
     # what was previewed, with each field's kind for comparing values, and whether the note goes
@@ -530,6 +628,8 @@ def _check_ids(request: ActivityRequest) -> None:
         if other is not None and not _digits(other):
             raise HubSpotRejected(NOT_HUBSPOT_IDS_TITLE, NOT_HUBSPOT_IDS_DETAIL)
     if request.meeting_id is not None and not _digits(request.meeting_id):
+        raise HubSpotRejected(NOT_HUBSPOT_IDS_TITLE, NOT_A_MEETING_DETAIL)
+    if request.change is not None and not _digits(request.change.meeting_id):
         raise HubSpotRejected(NOT_HUBSPOT_IDS_TITLE, NOT_A_MEETING_DETAIL)
 
 
@@ -718,6 +818,21 @@ def _call_words(call: CallIn) -> str:
         parts.append(call.outcome)
     parts.append(_time_words(call.at))
     return ". ".join(parts) + "."
+
+
+def _booking_words(request: ActivityRequest) -> str | None:
+    """A booking's meeting in words, for the preview: added, moved or cancelled. None: the
+    request has none."""
+    parts: list[str] = []
+    if request.book is not None:
+        title = request.book.title.strip().rstrip(".")
+        parts.append(f"Adds the meeting: {title}. {_time_words(request.book.start)}.")
+    change = request.change
+    if change is not None and change.kind == "move" and change.start is not None:
+        parts.append(f"Moves the meeting to {_time_words(change.start)}.")
+    elif change is not None and change.kind == "cancel":
+        parts.append("Marks the meeting cancelled.")
+    return " ".join(parts) or None
 
 
 def _task_words(task: TaskIn, owners: Mapping[str, str | None], rep: str | None) -> str:
@@ -978,6 +1093,8 @@ async def _write_steps(session: AsyncSession, hubspot: HubSpot, run: _Run, pause
             result = await _fields_step(session, hubspot, run)
         elif name == MEETING:
             result = await _meeting_step(session, hubspot, run)
+        elif name in (MOVE, CANCEL):
+            result = await _meeting_change_step(session, hubspot, run, name)
         else:
             result, record = await _create_step(session, hubspot, run, name, before, pause)
         run.steps[name] = result
@@ -1086,6 +1203,23 @@ def _create_of(run: _Run, name: str) -> _Create:
         filters = [*_found_by(at, fyi.owner_id), Filter("hs_task_subject", "EQ", fyi.subject)]
         links = [Link("companies", company)]  # the company only: the task is the owner's
         return _Create("tasks", properties, links, filters, FYI_DONE_DETAIL)
+    if name == BOOK and request.book is not None:
+        book = request.book
+        at = _ms(book.start)
+        properties = {
+            "hs_timestamp": at,
+            MEETING_TITLE: book.title,
+            MEETING_START: at,
+            MEETING_END: _ms(book.end),
+            MEETING_OUTCOME: MEETING_BOOKED,
+        }
+        _put(properties, MEETING_PLACE, book.place)
+        _put(properties, MEETING_TEXT, note_html(book.body))
+        _put(properties, "hubspot_owner_id", request.owner_id)
+        links = _links(request, company, person=True)
+        # The title too: the rep may have another meeting at the same time.
+        filters = [*_found_by(at, request.owner_id), Filter(MEETING_TITLE, "EQ", book.title)]
+        return _Create("meetings", properties, links, filters, BOOKED_DETAIL)
     if name == "note" and request.note is not None:
         at = str(run.plan.get("note_at") or _ms(datetime.now(UTC)))
         properties = {"hs_timestamp": at, "hs_note_body": note_html(request.note.body)}
@@ -1321,6 +1455,101 @@ async def _meeting_step(session: AsyncSession, hubspot: HubSpot, run: _Run) -> S
     except HubSpotError as error:
         return failed_step(MEETING, error)
     return StepResult(step=MEETING, status="done", detail=MEETING_DONE_DETAIL)
+
+
+def _change_values(change: MeetingChangeIn) -> dict[str, str]:
+    """What a move or a cancel sets on the meeting: the times, the place and the outcome only."""
+    if change.kind == "cancel" or change.start is None or change.end is None:
+        return {MEETING_OUTCOME: MEETING_CANCELLED}
+    at = _ms(change.start)
+    values = {
+        "hs_timestamp": at,
+        MEETING_START: at,
+        MEETING_END: _ms(change.end),
+        MEETING_OUTCOME: MEETING_MOVED,
+    }
+    _put(values, MEETING_PLACE, change.place)
+    return values
+
+
+def _moment_of(value: str | None) -> datetime | None:
+    """HubSpot gives a moment as ISO text or as milliseconds."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    try:
+        if text.isdigit():
+            return EPOCH + timedelta(milliseconds=int(text))
+        return _utc(datetime.fromisoformat(text.replace("Z", "+00:00")))
+    except (ValueError, OverflowError):
+        return None
+
+
+def _has(found: HubSpotObject, wanted: Mapping[str, str]) -> bool:
+    """Whether the meeting already holds every value a change sets. A time is compared as a
+    moment: HubSpot may give back ISO text for the milliseconds it was sent."""
+    for name, value in wanted.items():
+        there = found.properties.get(name)
+        if name in MEETING_MOMENTS:
+            if _moment_of(there) != _moment_of(value):
+                return False
+        elif (there or "").strip() != value.strip():
+            return False
+    return True
+
+
+async def _meeting_change_step(
+    session: AsyncSession, hubspot: HubSpot, run: _Run, name: str
+) -> StepResult:
+    """A meeting moved or cancelled (PLAN-V35 T6-1). It reads the meeting first: one that
+    already holds the change is done, and nothing is sent, so running it again changes nothing
+    twice. Only the times, the place and the outcome are sent."""
+    change = run.request.change
+    if change is None:
+        return StepResult(step=name, status="skipped", detail=NOTHING_DETAIL)
+    meeting_id = change.meeting_id.strip()
+    wanted = _change_values(change)
+    done = CANCELLED_DETAIL if name == CANCEL else MOVED_DETAIL
+    try:
+        found = await hubspot.get_object("meetings", meeting_id, properties=list(wanted))
+    except HubSpotError as error:
+        return failed_step(name, error)
+    except ValueError:  # the client refused an id that isn't HubSpot's, before sending
+        return StepResult(step=name, status="failed", detail=NOT_A_MEETING_DETAIL)
+    if found is None:
+        return StepResult(step=name, status="failed", detail=CHANGE_GONE_DETAIL)
+    if _has(found, wanted):
+        return StepResult(
+            step=name, status="done", detail=CHANGE_THERE_DETAIL, hubspot_id=meeting_id
+        )
+    run.sending = name
+    await run.save(session)  # still this apply's: nothing is sent once another holds the write
+    try:
+        await hubspot.update_object("meetings", meeting_id, wanted)
+    except HubSpotWriteUncertain:
+        return await _change_checked(hubspot, name, meeting_id, wanted)
+    except HubSpotNotFound:
+        return StepResult(step=name, status="failed", detail=CHANGE_GONE_DETAIL)
+    except HubSpotError as error:
+        return failed_step(name, error)
+    return StepResult(step=name, status="done", detail=done, hubspot_id=meeting_id)
+
+
+async def _change_checked(
+    hubspot: HubSpot, name: str, meeting_id: str, wanted: Mapping[str, str]
+) -> StepResult:
+    """After a change that timed out: the meeting is read again. It holds the change: done.
+    It doesn't: failed, as a change that didn't land changed nothing, and sending it again reads
+    the meeting first."""
+    try:
+        found = await hubspot.get_object("meetings", meeting_id, properties=list(wanted))
+    except HubSpotError:
+        return StepResult(step=name, status="failed", detail=CHANGE_UNREAD_DETAIL)
+    if found is None:
+        return StepResult(step=name, status="failed", detail=CHANGE_GONE_DETAIL)
+    if _has(found, wanted):
+        return StepResult(step=name, status="done", detail=FOUND_DETAIL, hubspot_id=meeting_id)
+    return StepResult(step=name, status="failed", detail=PATCH_UNSURE_DETAIL)
 
 
 async def _meeting_checked(hubspot: HubSpot, meeting_id: str, wanted: str) -> StepResult:

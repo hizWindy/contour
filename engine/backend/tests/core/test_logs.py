@@ -567,6 +567,28 @@ def test_the_first_admins_password_from_the_environment_never_reaches_the_log(
         get_settings.cache_clear()  # no later test sees what this one set
 
 
+def test_the_calendars_two_secrets_never_reach_the_log(
+    monkeypatch: pytest.MonkeyPatch, output: io.StringIO
+) -> None:
+    """Microsoft's app secret and the key that locks the Outlook tokens (PLAN-V35 T6-1)."""
+    app_secret = "made-up-outlook-app-secret"
+    token_key = "made-up-key-that-locks-the-outlook-tokens"
+    settings = make_settings(ms_client_secret=app_secret, calendar_token_key=token_key)
+    monkeypatch.setattr("core.logs.get_settings", lambda: settings)
+
+    try:
+        raise RuntimeError(f"the sign-in failed with client_secret={app_secret}")
+    except RuntimeError:
+        log.exception("could not unlock with %s", token_key)
+
+    written = output.getvalue()
+    assert app_secret not in written
+    assert token_key not in written
+    (entry,) = lines(output)
+    assert entry["message"] == f"could not unlock with {REDACTED}"
+    assert f"client_secret={REDACTED}" in entry["error"]
+
+
 @pytest.fixture
 def root_logger_restored() -> Iterator[logging.Logger]:
     root = logging.getLogger()

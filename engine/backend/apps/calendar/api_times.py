@@ -1,0 +1,169 @@
+"""Free times, the week view and the clash check: the routes, under /api/v1/calendar (PLAN-V35
+T6-3, choices 41 and 47).
+
+- `GET /free-times`: the best 3 free times over the next 5 working days, picked by code.
+- `GET /week`: the week's Outlook events (start, end, title, place, and whether each is a
+  client meeting booked here), for the week view.
+- `POST /clash`: whether one time is free, for the booking card.
+
+Each needs the "Book meetings in Outlook" tick. A person who hasn't connected gets a 200 with a
+`state` and plain words ("Connect your Outlook calendar first."), so a box on another page can
+show a Connect button without handling an error. Outlook not answering is 503
+`outlook_unavailable`. Free: no AI.
+"""
+
+import uuid
+from datetime import date
+from typing import Annotated, Final, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from apps.calendar import connect, times
+from apps.calendar.deps import SIGN_IN_FIRST, outlook_of, outlook_problem
+from apps.calendar.microsoft import MicrosoftError
+from apps.calendar.schemas import ClashIn, ClashOut, FreeTimesOut, WeekOut
+from core.api.access import need
+from core.api.deps import SessionDep, SettingsDep
+from core.api.errors import Problem
+from core.api.signin import MaybeAuthDep, NowDep
+
+router = APIRouter()
+
+BOOK: Final = connect.BOOK_TICK
+PlaceKind = Literal["their_office", "our_office", "online", "other"]
+
+
+@router.get(
+    "/free-times",
+    response_model=FreeTimesOut,
+    summary="My best 3 free times",
+    description=(
+        "The best 3 free times in my Outlook calendar over the next 5 working days, picked by "
+        "code (no AI): within the working hours, never within the next hour, one on each of "
+        "three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps "
+        "the travel time free before and after it; with `place_kind` their_office or other, the "
+        "new meeting needs that gap from every event. Tentative counts as busy; an all-day "
+        "event blocks its day unless shown as free. Public holidays aren't known. `state` says "
+        "why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when "
+        "Outlook doesn't answer."
+    ),
+    dependencies=[Depends(need(BOOK))],
+)
+async def free_times_for_me(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: MaybeAuthDep,
+    now: NowDep,
+    minutes: Annotated[
+        int | None,
+        Query(ge=15, le=240, description="The meeting's length. Left out: the Calendar setting"),
+    ] = None,
+    place_kind: Annotated[
+        PlaceKind, Query(description="Where the new meeting would be")
+    ] = "their_office",
+) -> FreeTimesOut:
+    length = minutes or settings.calendar_meeting_minutes
+    if auth is None:
+        return FreeTimesOut(
+            state="off",
+            time_zone=times.DEFAULT_ZONE,
+            minutes=length,
+            slots=[],
+            error=connect.OFF_WORDS if settings.calendar_missing else SIGN_IN_FIRST,
+        )
+    try:
+        return await times.best(
+            session,
+            settings,
+            outlook_of(request, settings),
+            auth.user.id,
+            now,
+            minutes=minutes,
+            place_kind=place_kind,
+        )
+    except MicrosoftError as error:
+        raise outlook_problem(error) from None
+
+
+@router.get(
+    "/week",
+    response_model=WeekOut,
+    summary="My week in Outlook",
+    description=(
+        "My own Outlook events for 7 days from `start` (a day in my time zone; left out: this "
+        "week's Monday), for the week view: each event's start, end, title and place, whether "
+        "it holds the time, and whether it is a client meeting booked here (with its booking "
+        "and the client's name). Never an event's text or its guests. `state` says why there "
+        "are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook "
+        "doesn't answer."
+    ),
+    dependencies=[Depends(need(BOOK))],
+)
+async def my_week(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: MaybeAuthDep,
+    now: NowDep,
+    start: Annotated[
+        date | None, Query(description="The first day, like 2026-12-07", examples=["2026-12-07"])
+    ] = None,
+) -> WeekOut:
+    try:
+        if auth is None:
+            found = await times.week(session, settings, None, uuid.UUID(int=0), now, start=start)
+            words = connect.OFF_WORDS if settings.calendar_missing else SIGN_IN_FIRST
+            return found.model_copy(update={"error": words})
+        return await times.week(
+            session, settings, outlook_of(request, settings), auth.user.id, now, start=start
+        )
+    except MicrosoftError as error:
+        raise outlook_problem(error) from None
+
+
+@router.post(
+    "/clash",
+    response_model=ClashOut,
+    summary="Is this time free?",
+    description=(
+        "Checks one time against my Outlook calendar, for the booking card: the events it "
+        "overlaps, and the events whose travel time it cuts into (`travel`: true). Also says "
+        "whether it is outside the working day, or in the past. Nothing is changed. "
+        "`ignore_event_id`: the event being moved. `state` says why it couldn't check: off, "
+        "not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer."
+    ),
+    dependencies=[Depends(need(BOOK, write=True))],
+)
+async def check_clash(
+    body: ClashIn,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: MaybeAuthDep,
+    now: NowDep,
+) -> ClashOut:
+    if (
+        body.starts_at.tzinfo is None
+        or body.ends_at.tzinfo is None
+        or (body.ends_at <= body.starts_at)
+    ):
+        raise Problem(
+            422,
+            "Check the times",
+            "A meeting needs a start and an end with their time zone, and ends after it starts.",
+        )
+    if auth is None:
+        return ClashOut(
+            state="off",
+            clashes=[],
+            outside_hours=False,
+            in_past=body.starts_at < now,
+            error=connect.OFF_WORDS if settings.calendar_missing else SIGN_IN_FIRST,
+        )
+    try:
+        return await times.clash(
+            session, settings, outlook_of(request, settings), auth.user.id, now, body
+        )
+    except MicrosoftError as error:
+        raise outlook_problem(error) from None
