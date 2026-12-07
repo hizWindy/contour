@@ -298,10 +298,19 @@ export function meetingAtWords(time: string): string {
  * ("4 claims to approve", "Card statement: 37 lines to code, due Tue"), isn't given it twice.
  */
 export function itemTitleWords(title: string, count: number | null): string {
-  if (count === null || count <= 1) return title
-  const number = formatNumber(count)
-  const saysIt = new RegExp(`(^|[^\\d,])${number}([^\\d,]|$)`).test(title)
-  return saysIt ? title : `${number} ${title}`
+  const first = itemCountFirst(title, count)
+  return first === null ? title : `${formatNumber(first)} ${title}`
+}
+
+/**
+ * The number to say in front of an item's title, or null for the title alone: one thing, or a
+ * title that already says the number. A row of Waiting on you draws it bigger (`waiting.tsx`), by
+ * this same rule, so no place says "3 3 claims to approve".
+ */
+export function itemCountFirst(title: string, count: number | null): number | null {
+  if (count === null || count <= 1) return null
+  const saysIt = new RegExp(`(^|[^\\d,])${formatNumber(count)}([^\\d,]|$)`).test(title)
+  return saysIt ? null : count
 }
 
 /**

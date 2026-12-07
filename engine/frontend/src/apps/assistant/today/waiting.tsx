@@ -37,6 +37,7 @@ import {
   callsNeedLookTail,
   callsToConfirmTail,
   dealStepsTail,
+  itemCountFirst,
   NOTHING_WAITING,
   preReadsForYouTail,
   WAITING_ON_YOU,
@@ -115,7 +116,7 @@ function ItemLine({
   const said = item.line?.trim()
   const due = itemDue(item, day, now)
   const late = itemLate(item, now)
-  const count = item.count !== null && item.count > 1 ? item.count : null
+  const count = itemCountFirst(item.title, item.count)
   return (
     <RowShell
       {...base}
