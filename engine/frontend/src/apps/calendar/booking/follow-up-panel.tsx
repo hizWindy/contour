@@ -9,7 +9,7 @@
  *    rep's own words to finish by hand, and it says so.
  * 3. **The rep checks the card** and changes what is wrong: the same follow-up fields as a call
  *    note's (`TaskList`). "Send to HubSpot", or Enter when no box has it, starts the 5-second hold
- *    with Undo. Then HubSpot gets the outcome, the note and the tasks, once.
+ *    with Undo (a double press sends once, `hold-undo.tsx`). Then HubSpot gets the outcome, the note and the tasks, once.
  * 4. **Or "Don't ask again"**, which closes the question with nothing sent.
  *
  * What happened is said in place: sent (the panel closes, and Today's item goes), only part of it
@@ -53,6 +53,7 @@ import { HOLD_MS } from '@/lib/hold'
 import { toastProblem } from '@/lib/problems'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { HoldUndo } from './hold-undo'
 import { PanelShell } from './panel-shell'
 import {
   ANSWER_HELP,
@@ -87,7 +88,6 @@ import {
   SORT_IT,
   SORTED_BY_YOU,
   START_AGAIN,
-  UNDO,
   WENT,
   WENT_WORDS,
 } from './words'
@@ -205,6 +205,7 @@ function CardToCheck({
     if (
       event.key !== 'Enter' ||
       event.defaultPrevented ||
+      event.repeat ||
       event.nativeEvent.isComposing ||
       event.ctrlKey ||
       event.metaKey ||
@@ -338,9 +339,7 @@ function CardToCheck({
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
           {hold.holding ? (
-            <Button ref={undoButton} type="button" variant="outline" onClick={hold.undo}>
-              {UNDO}
-            </Button>
+            <HoldUndo ref={undoButton} onUndo={hold.undo} />
           ) : (
             <>
               <Button type="button" variant="ghost" disabled={busy} onClick={onStartAgain}>

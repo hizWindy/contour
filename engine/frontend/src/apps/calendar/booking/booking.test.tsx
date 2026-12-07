@@ -14,7 +14,7 @@
  *
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
  */
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,7 @@ import { noWeek, NOT_CONNECTED, NOW } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
 import { bookingServer, FREE_TIMES_PATH, type BookingServer } from './fake-server'
+import { UNDO_GUARD_MS } from './hold-undo'
 import {
   bookingOut,
   BOOKING_WORDS,
@@ -201,11 +202,38 @@ describe('the booking card on a laptop', () => {
     expect(server.booked()).toHaveLength(1)
   })
 
+  it('books once on a double press: the second one lands on Undo and changes nothing', async () => {
+    renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    // A double click: the second press is on Undo, which took the button's place.
+    fireEvent.click(bookIt(dialog))
+    const undo = within(dialog).getByRole('button', { name: 'Undo' })
+    fireEvent.click(undo)
+    expect(within(dialog).getByRole('button', { name: 'Undo' })).toBeVisible()
+    // A key held down since the first press never undoes it either.
+    fireEvent.keyDown(undo, { key: 'Enter', repeat: true })
+    expect(within(dialog).getByRole('button', { name: 'Undo' })).toBeVisible()
+    await pass(5000)
+    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(server.booked()).toHaveLength(1)
+  })
+
+  it('books nothing while Enter is held down on the card', async () => {
+    renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    const card = dialog.querySelector<HTMLElement>('[data-slot="booking-flow"]')
+    if (!card) throw new Error('No card')
+    fireEvent.keyDown(card, { key: 'Enter', repeat: true })
+    expect(within(dialog).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(bookIt(dialog)).toBeEnabled()
+  })
+
   it('sends nothing after Undo, after Esc in the hold, or when the card is closed', async () => {
     const { user } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()
 
     await user.click(bookIt(dialog))
+    await pass(UNDO_GUARD_MS)
     await user.click(within(dialog).getByRole('button', { name: 'Undo' }))
     await pass(6000)
     expect(server.booked()).toEqual([])
@@ -223,6 +251,7 @@ describe('the booking card on a laptop', () => {
 
     // Esc again closes it, and still nothing goes.
     await user.click(bookIt(dialog))
+    await pass(UNDO_GUARD_MS)
     await user.click(within(dialog).getByRole('button', { name: 'Undo' }))
     await user.keyboard('{Escape}')
     await waitFor(() => {

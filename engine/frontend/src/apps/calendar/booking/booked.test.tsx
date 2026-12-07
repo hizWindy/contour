@@ -12,7 +12,7 @@
  *
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
  */
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,7 @@ import { event, NORTHWIND, NOW, weekOut } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
 import { bookingServer, type BookingServer } from './fake-server'
+import { UNDO_GUARD_MS } from './hold-undo'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -568,7 +569,11 @@ describe('"How did it go?" after a meeting', () => {
 
   it('sends nothing after Undo, and Enter on the card starts the send', async () => {
     const { box, user } = await sorted()
-    await user.click(within(box).getByRole('button', { name: 'Send to HubSpot' }))
+    // A double press sends once: the second one lands on Undo and changes nothing.
+    fireEvent.click(within(box).getByRole('button', { name: 'Send to HubSpot' }))
+    fireEvent.click(within(box).getByRole('button', { name: 'Undo' }))
+    expect(within(box).getByRole('button', { name: 'Undo' })).toBeVisible()
+    await pass(UNDO_GUARD_MS)
     await user.click(within(box).getByRole('button', { name: 'Undo' }))
     await pass(6000)
     expect(server.wrote('follow-up/send')).toEqual([])
@@ -581,7 +586,6 @@ describe('"How did it go?" after a meeting', () => {
     act(() => {
       within(box).getByRole('heading', { level: 3, name: 'How it went' }).click()
     })
-    const { fireEvent } = await import('@testing-library/react')
     fireEvent.keyDown(card, { key: 'Enter' })
     expect(await within(box).findByRole('button', { name: 'Undo' })).toBeVisible()
     await pass(5000)

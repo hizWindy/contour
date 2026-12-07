@@ -31,6 +31,8 @@ export interface BookingStart {
   saidAt?: string | null
   minutes?: number | null
   placeKind?: PlaceKind | null
+  /** The place as said, for "somewhere else". */
+  place?: string | null
   dealId?: string | null
 }
 
@@ -79,7 +81,7 @@ export function fieldsFrom(start: BookingStart): BookingFields {
     time: text(start.time),
     minutes: start.minutes ?? null,
     placeKind: start.placeKind ?? null,
-    place: null,
+    place: text(start.place),
     title: null,
     logToHubspot: null,
   }

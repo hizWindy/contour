@@ -20,6 +20,11 @@
  * - **A move** changes the time and, when asked, the place. Its people and title stay.
  * - **Closing** is the box's own button (the dialog's, or the sheet's), and Esc: the card adds no
  *   second "Close" of its own.
+ * - **A double press books once.** The second press of a double Enter or a double tap lands on
+ *   Undo, which took the first one's place: Undo takes no press for the first 400 ms of the hold,
+ *   and never a key held down (`hold-undo.tsx`). Esc still undoes at once.
+ * - **By voice** (the Assistant's card, `apps/assistant/card/booking.tsx`): what holds the card can
+ *   press its button, change a part and undo (`BookingFlowHandle`), and hears how it ended.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, TriangleAlert } from 'lucide-react'
@@ -56,8 +61,18 @@ import { Kbd } from '@/components/ui/kbd'
 import { useDebounced } from '@/hooks/useDebounced'
 import { HOLD_MS } from '@/lib/hold'
 import { CALENDAR_PATH } from '../words'
+import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
-import { draftBody, fieldsFrom, type BookingFields, type BookingStart } from './start'
+import { HoldUndo } from './hold-undo'
+import {
+  clockOf,
+  draftBody,
+  fieldsFrom,
+  isClock,
+  isDay,
+  type BookingFields,
+  type BookingStart,
+} from './start'
 import {
   alreadyBooked,
   BOOK_IT,
@@ -84,7 +99,6 @@ import {
   OPEN_CALENDAR,
   SENDING_TITLE,
   TRY_AGAIN,
-  UNDO,
   unfinishedWords,
   UNSURE_TITLE,
   UNSURE_WORDS,
@@ -92,6 +106,7 @@ import {
 
 /** A draft waits this long after the last key, so one request goes out per pause. */
 const SETTLE_MS = 250
+
 
 /** Refusals the person can fix on the card: it opens again. Anything else is tried again as is. */
 function fixable(problem: ApiProblem): boolean {
@@ -108,11 +123,34 @@ function keepsEnter(target: EventTarget | null): boolean {
   )
 }
 
+/** How a confirm ended, for what pressed it from outside (a spoken "send it"). */
+export type BookingOutcome =
+  /** Booked or moved: the card has closed. */
+  | { kind: 'done'; booking: Booking; moved: boolean }
+  /** Undo, Esc or the card closing in the 5 seconds: nothing was sent. */
+  | { kind: 'undone' }
+  /** It didn't go through, or not all of it: the card stays and says this. */
+  | { kind: 'trouble'; words: string }
+
 export interface BookingFlowHandle {
   /** Esc: Undo while the hold runs, and true then. False: the card may close. */
   escape: () => boolean
   /** True while it is being sent: the card stays until the server answers. */
   busy: () => boolean
+  /** True while the 5 seconds run. */
+  holding: () => boolean
+  /**
+   * As the card's button pressed: the hold starts, and the promise says how it ended. The hold
+   * already running gives the same promise. Null: the card can't be sent yet.
+   */
+  confirm: () => Promise<BookingOutcome> | null
+  /** A part changed from outside the card. False: the card is locked (the hold, a send). */
+  change: (changes: Partial<BookingFields>) => boolean
+  /**
+   * Another day, another time of day, or both, as `2026-12-08` and `15:00`. The half not given
+   * stays as the card has it. False: the card is locked, or the value isn't a day or a time.
+   */
+  setWhen: (day: string | null, time: string | null) => boolean
 }
 
 export interface BookingFlowProps {
@@ -172,6 +210,16 @@ export function BookingFlow({
   // A refusal the person can fix: shown over the button until the card changes.
   const [refused, setRefused] = useState<ApiProblem | null>(null)
   const confirmed = useRef<BookingDraft | null>(null)
+  // Who waits to hear how this confirm ends (a spoken "send it").
+  const waiting = useRef<{
+    promise: Promise<BookingOutcome>
+    tell: (outcome: BookingOutcome) => void
+  } | null>(null)
+  const tell = (outcome: BookingOutcome): void => {
+    const told = waiting.current
+    waiting.current = null
+    told?.tell(outcome)
+  }
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
   const undoButton = useRef<HTMLButtonElement>(null)
@@ -180,14 +228,21 @@ export function BookingFlow({
   const locked = hold.holding || sending || finish.isPending || trouble !== null
   const canSend = current && draft.ready && !locked
 
-  useImperativeHandle(ref, () => ({
-    escape: () => {
-      if (!hold.holding) return false
-      hold.undo()
-      return true
+  // Closing the card in the 5 seconds sends nothing, and says so to who waits.
+  useEffect(
+    () => () => {
+      const told = waiting.current
+      waiting.current = null
+      told?.tell({ kind: 'undone' })
     },
-    busy: () => sending || finish.isPending,
-  }))
+    [],
+  )
+
+  const undo = (): void => {
+    if (!hold.holding) return
+    hold.undo()
+    tell({ kind: 'undone' })
+  }
 
   // Undo takes the focus as the hold starts, and the card gets it back after (WCAG 2.4.3).
   const wasHolding = useRef(false)
@@ -203,6 +258,7 @@ export function BookingFlow({
   }
 
   const done = (booking: Booking, repeated: boolean): void => {
+    tell({ kind: 'done', booking, moved: moving })
     const title = repeated ? alreadyBooked(booking) : moving ? MOVED : BOOKED
     const description = repeated ? undefined : moving ? movedLine(booking) : bookedLine(booking)
     toast.success(title, {
@@ -223,10 +279,12 @@ export function BookingFlow({
   const settle = (booking: Booking, repeated = false): void => {
     if (booking.status === 'cancelled') {
       setTrouble({ kind: 'cancelled' })
+      tell({ kind: 'trouble', words: `${CANCELLED_TITLE} ${CANCELLED_WORDS}` })
       return
     }
     if (booking.needs_finish || booking.status === 'sending' || booking.status === 'failed') {
       setTrouble({ kind: 'unfinished', booking })
+      tell({ kind: 'trouble', words: unfinishedWords(booking) })
       return
     }
     done(booking, repeated)
@@ -236,11 +294,16 @@ export function BookingFlow({
     const problem = toApiProblem(error)
     if (fixable(problem)) {
       setRefused(problem)
+      tell({ kind: 'trouble', words: problem.detail ?? `${problem.title}. ${NOT_SENT}` })
       // What the server refused may have changed since the draft: it is checked again.
       void client.invalidateQueries({ queryKey: bookingKeys.drafts() })
       return
     }
     setTrouble({ kind: 'retry', error: problem })
+    tell({
+      kind: 'trouble',
+      words: problem.status === 0 ? UNSURE_WORDS : (problem.detail ?? FAILED_WORDS),
+    })
   }
 
   const send = (): void => {
@@ -298,6 +361,47 @@ export function BookingFlow({
     hold.start(send)
   }
 
+  useImperativeHandle(ref, () => ({
+    escape: () => {
+      if (!hold.holding) return false
+      undo()
+      return true
+    },
+    busy: () => sending || finish.isPending,
+    holding: () => hold.holding,
+    confirm: () => {
+      if (waiting.current && (hold.holding || sending)) return waiting.current.promise
+      if (!canSend) return null
+      let resolve: (outcome: BookingOutcome) => void = () => undefined
+      const promise = new Promise<BookingOutcome>((settled) => {
+        resolve = settled
+      })
+      waiting.current = { promise, tell: resolve }
+      confirm()
+      return promise
+    },
+    change: (changes) => {
+      if (locked) return false
+      change(changes)
+      return true
+    },
+    setWhen: (day, time) => {
+      if (locked || (day !== null && !isDay(day)) || (time !== null && !isClock(time))) {
+        return false
+      }
+      if (day === null && time === null) return false
+      // The half that wasn't said stays as the card shows it: the draft's own, in its time zone.
+      const wall = draft?.starts_at ? wallTime(draft.starts_at, safeZone(draft.time_zone)) : null
+      change({
+        startsAt: null,
+        day: day ?? (isDay(fields.day) ? fields.day : (wall?.day ?? fields.day)),
+        time:
+          time ?? (isClock(fields.time) ? fields.time : wall ? clockOf(wall.minutes) : fields.time),
+      })
+      return true
+    },
+  }))
+
   const finishIt = (booking: Booking): void => {
     if (finish.isPending) return
     finish.mutate(booking.id, {
@@ -318,6 +422,8 @@ export function BookingFlow({
     if (
       event.key !== 'Enter' ||
       event.defaultPrevented ||
+      // A key held down books nothing: only a press does.
+      event.repeat ||
       event.nativeEvent.isComposing ||
       event.ctrlKey ||
       event.metaKey ||
@@ -409,9 +515,7 @@ export function BookingFlow({
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
           {hold.holding ? (
-            <Button ref={undoButton} type="button" variant="outline" onClick={hold.undo}>
-              {UNDO}
-            </Button>
+            <HoldUndo ref={undoButton} onUndo={undo} />
           ) : trouble?.kind === 'unfinished' ? (
             <Button
               type="button"
