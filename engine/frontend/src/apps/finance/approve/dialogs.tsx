@@ -5,9 +5,10 @@
  *   The server's refusal (already approved, your own claim) shows under the note in its own words.
  *   The note goes with the claim's change mark, as the panel showed it: a claim that changed
  *   since isn't sent back, and the dialog says to look again.
- * - **Mark paid:** the pay date, today in Melbourne unless changed, and never after today. Contour
- *   pays no one: this only records it. A claim the server leaves as it was (a pay date before the
- *   day of the spend) is listed on the page with why.
+ * - **Mark paid:** the pay date, today in Melbourne unless changed. Never after today, and never
+ *   before a picked claim's day of the spend or the Melbourne day it was sent (`payFloor`): the
+ *   date field stops there, and says which day and why. Contour pays no one: this only records
+ *   it. A claim the server still leaves as it was is listed on the page with why.
  *
  * Each has one Navy button that says what happens, and Enter in its field does the same.
  */
@@ -26,7 +27,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { melbourneDate } from '@/lib/format'
+import { formatDate, melbourneDate } from '@/lib/format'
 import { changeDetail } from '@/lib/problems'
 import {
   CANCEL,
@@ -36,6 +37,7 @@ import {
   PAY_DATE_EMPTY,
   PAY_DATE_HINT,
   PAY_DATE_LATE,
+  payDateEarly,
   SAVING,
   SEND_BACK_EMPTY,
   SEND_BACK_FAILED,
@@ -46,6 +48,7 @@ import {
   SKIP_WORDS,
   WHAT_NEEDS_FIXING,
 } from '../words'
+import { payFloor } from './pay-floor'
 
 /** The most letters a send-back note takes (the server's limit). */
 const NOTE_MAX = 2000
@@ -162,35 +165,38 @@ function SendBackForm({
 }
 
 export interface PayDialogProps {
-  /** How many claims to mark paid. 0 while the dialog is shut. */
-  count: number
+  /** The claims to mark paid, as the page shows them. Null while the dialog is shut. */
+  claims: readonly Claim[] | null
   busy: boolean
   /** `paidOn` is a day, YYYY-MM-DD. */
   onPay: (paidOn: string) => void
   onClose: () => void
 }
 
-export function PayDialog({ count, busy, onPay, onClose }: PayDialogProps) {
+export function PayDialog({ claims, busy, onPay, onClose }: PayDialogProps) {
+  const open = claims !== null && claims.length > 0
   return (
     <Dialog
-      open={count > 0}
+      open={open}
       onOpenChange={(next) => {
         if (!next && !busy) onClose()
       }}
     >
       <DialogContent data-slot="pay-dialog" className="sm:max-w-md">
-        {count > 0 ? <PayForm count={count} busy={busy} onPay={onPay} onClose={onClose} /> : null}
+        {open ? <PayForm claims={claims} busy={busy} onPay={onPay} onClose={onClose} /> : null}
       </DialogContent>
     </Dialog>
   )
 }
 
-function PayForm({ count, busy, onPay, onClose }: PayDialogProps) {
+function PayForm({ claims, busy, onPay, onClose }: PayDialogProps & { claims: readonly Claim[] }) {
+  const count = claims.length
   // Today in Melbourne, read as the dialog opens.
   const [today] = useState(() => melbourneDate())
   const [day, setDay] = useState(today)
   const [error, setError] = useState<string | null>(null)
   const id = useId()
+  const floor = payFloor(claims)
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     if (busy) return
@@ -200,6 +206,10 @@ function PayForm({ count, busy, onPay, onClose }: PayDialogProps) {
     }
     if (day > today) {
       setError(PAY_DATE_LATE)
+      return
+    }
+    if (floor && day < floor.day) {
+      setError(payDateEarly(formatDate(floor.day), floor.why, count))
       return
     }
     setError(null)
@@ -219,6 +229,7 @@ function PayForm({ count, busy, onPay, onClose }: PayDialogProps) {
           id={id}
           type="date"
           value={day}
+          min={floor && floor.day <= today ? floor.day : undefined}
           max={today}
           required
           disabled={busy}

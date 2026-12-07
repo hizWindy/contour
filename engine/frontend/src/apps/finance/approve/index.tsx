@@ -394,7 +394,7 @@ function ApproveClaims() {
       />
 
       <PayDialog
-        count={paying?.length ?? 0}
+        claims={paying}
         busy={decide.busy}
         onPay={(paidOn) => {
           if (!paying) return

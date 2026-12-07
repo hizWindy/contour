@@ -2415,7 +2415,7 @@ export interface paths {
         put?: never;
         /**
          * Approve claims
-         * @description Approves the claims among these that are Sent. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Approves the claims among these that are Sent. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["approve_claims"];
         delete?: never;
@@ -2435,7 +2435,7 @@ export interface paths {
         put?: never;
         /**
          * Mark claims paid
-         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`). Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Marks the claims among these that are Approved as Paid, with the pay date: today in Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day of the spend is after the pay date is skipped (`pay_date_before_claim`), and so is one that was last sent after the pay date, by Melbourne's days (`pay_date_before_sent`). Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["pay_claims"];
         delete?: never;
@@ -2455,7 +2455,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an approval
-         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
+         * @description Takes the claims among these that are Approved back to Sent, only while they aren't paid. The time they were sent stays. Up to 100 claims, as `claims`: an `id` and an `updated_at` each. Each claim goes with its `updated_at` as I last read it (the change mark in every claim's answer). A claim that changed since then, like a new amount or its receipt taken away, is left as it was with the reason `changed`: I decide only what I read. Each claim is changed only if it is still in the right step, checked in the same statement, so a second click or a second approver changes nothing. `done` has the claims that changed; `skipped` has the rest, each with why in plain words (`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, `withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). My own claims are always skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while sign-in is off.
          */
         post: operations["undo_approvals"];
         delete?: never;
@@ -17751,7 +17751,7 @@ export interface components {
             claims: components["schemas"]["ClaimSeenIn"][];
             /**
              * Paid On
-             * @description The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend
+             * @description The pay date. Left out: today in Melbourne. Never after today, and never before a claim's own day of the spend or the Melbourne day it was last sent
              */
             paid_on?: string | null;
         };
@@ -22634,7 +22634,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "own_claim" | "not_found" | "already_approved" | "already_paid" | "already_sent_back" | "withdrawn" | "not_approved" | "pay_date_before_claim" | "changed";
+            reason: "own_claim" | "not_found" | "already_approved" | "already_paid" | "already_sent_back" | "withdrawn" | "not_approved" | "pay_date_before_claim" | "pay_date_before_sent" | "changed";
         };
         /** SliceDoneData */
         SliceDoneData: {

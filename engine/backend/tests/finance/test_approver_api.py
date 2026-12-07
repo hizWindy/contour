@@ -247,6 +247,8 @@ async def test_the_pay_date_can_be_an_earlier_day_and_is_melbournes_today_by_def
 ) -> None:
     await person(world, "pat", APPROVE)
     await person(world, "jo")
+    # Sent at 11:30 pm on 2 December in Melbourne (12:30 pm in UTC).
+    world.clock.now = datetime(2026, 12, 2, 12, 30, tzinfo=UTC)
     async with as_person(world, "jo") as browser:
         first = await sent(browser, spent_on="2026-12-01")
         second = await sent(browser, spent_on="2026-12-01")
@@ -256,8 +258,61 @@ async def test_the_pay_date_can_be_an_earlier_day_and_is_melbournes_today_by_def
         assert len(done(await post(browser, "approve", first["id"], second["id"]))) == 2
         paid = await post(browser, "pay", first["id"])
         assert paid.json()["done"][0]["paid_on"] == "2026-12-04"
+        # The day it was sent, in Melbourne, is the earliest pay date.
         chosen = await post(browser, "pay", second["id"], paid_on="2026-12-02")
         assert chosen.json()["done"][0]["paid_on"] == "2026-12-02"
+
+
+async def test_a_pay_date_before_the_day_the_claim_was_sent_is_left_with_why(
+    world: World, boss: User
+) -> None:
+    """Spent on 1 December, sent on 8 December: a pay date of 2 December would count 0 days to
+    repay for a claim that waited. It is left, in a batch too, and the rest is paid."""
+    await person(world, "pat", APPROVE)
+    await person(world, "jo")
+    world.clock.now = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)
+    async with as_person(world, "jo") as browser:
+        early = (await sent(browser, spent_on="2026-12-01", what_for="Sent on the 1st"))["id"]
+    # 8 am on 8 December in Melbourne, which is still 7 December in UTC.
+    world.clock.now = datetime(2026, 12, 7, 21, 0, tzinfo=UTC)
+    async with as_person(world, "jo") as browser:
+        late = (await sent(browser, spent_on="2026-12-01", what_for="Sent on the 8th"))["id"]
+    world.clock.now = datetime(2026, 12, 9, 1, 0, tzinfo=UTC)
+    async with as_person(world, "pat") as browser:
+        assert done(await post(browser, "approve", early, late)) == [early, late]
+        answer = await post(browser, "pay", early, late, paid_on="2026-12-02")
+        assert done(answer) == [early] and skipped(answer) == {late: "pay_date_before_sent"}
+        assert answer.json()["skipped"][0]["detail"] == (
+            "The pay date is before the day the claim was sent."
+        )
+        row = await claim_row(world, late)
+        assert (row.status, row.paid_on) == ("approved", None)
+        # The 7th is the day before it was sent in Melbourne (though the same day in UTC).
+        day_before = await post(browser, "pay", late, paid_on="2026-12-07")
+        assert skipped(day_before) == {late: "pay_date_before_sent"}
+        # The day it was sent is early enough.
+        paid = await post(browser, "pay", late, paid_on="2026-12-08")
+        assert done(paid) == [late] and paid.json()["done"][0]["paid_on"] == "2026-12-08"
+
+
+async def test_a_claim_sent_again_cant_be_paid_before_its_last_send(
+    world: World, boss: User
+) -> None:
+    await person(world, "pat", APPROVE)
+    await person(world, "jo")
+    world.clock.now = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)
+    async with as_person(world, "jo") as browser:
+        one = (await sent(browser, spent_on="2026-12-01"))["id"]
+    async with as_person(world, "pat") as browser:
+        assert (await send_back(browser, one)).status_code == 200
+    world.clock.now = datetime(2026, 12, 5, 3, 0, tzinfo=UTC)
+    async with as_person(world, "jo") as browser:  # fixed on the 5th: sent again from then
+        assert (await browser.patch(f"{API}/claims/{one}", json={})).json()["status"] == "sent"
+    async with as_person(world, "pat") as browser:
+        assert done(await post(browser, "approve", one)) == [one]
+        early = await post(browser, "pay", one, paid_on="2026-12-03")
+        assert skipped(early) == {one: "pay_date_before_sent"}
+        assert done(await post(browser, "pay", one, paid_on="2026-12-05")) == [one]
 
 
 async def test_a_claim_sent_back_needs_a_note_and_its_fix_sends_it_again(
@@ -638,6 +693,8 @@ async def test_the_list_filters_by_step_person_category_and_month_and_adds_up(
         pens = await sent(
             browser, what_for="Pens", amount="50.00", category="office", spent_on="2026-12-02"
         )
+    # Pens was sent on 2 December, so it can be paid on the 3rd.
+    await set_claim(world, pens["id"], sent_at=datetime(2026, 12, 2, 3, 0, tzinfo=UTC))
     async with as_person(world, "pat") as browser:
         assert len(done(await post(browser, "approve", taxi["id"], pens["id"]))) == 2
         assert done(await post(browser, "pay", pens["id"], paid_on="2026-12-03")) == [pens["id"]]

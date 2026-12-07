@@ -126,7 +126,8 @@ BATCH: Final = (
     "checked in the same statement, so a second click or a second approver changes nothing. "
     "`done` has the claims that changed; `skipped` has the rest, each with why in plain words "
     "(`own_claim`, `not_found`, `already_approved`, `already_paid`, `already_sent_back`, "
-    "`withdrawn`, `not_approved`, `pay_date_before_claim`, `changed`). My own claims are always "
+    "`withdrawn`, `not_approved`, `pay_date_before_claim`, `pay_date_before_sent`, `changed`). "
+    "My own claims are always "
     "skipped: an approver never decides their own. With one claim asked for: 403 `own_claim` "
     "for my own, 404 `claim_not_found` for one that isn't there. 403 `viewer_read_only` for a "
     "Viewer, 403 `feature_not_allowed` without the Approve claims tick, 409 `no_account` while "
@@ -544,7 +545,9 @@ async def undo_approvals(
     description=(
         "Marks the claims among these that are Approved as Paid, with the pay date: today in "
         "Melbourne unless `paid_on` is given. 422 for a pay date after today. A claim whose day "
-        "of the spend is after the pay date is skipped (`pay_date_before_claim`). " + BATCH
+        "of the spend is after the pay date is skipped (`pay_date_before_claim`), and so is one "
+        "that was last sent after the pay date, by Melbourne's days (`pay_date_before_sent`). "
+        + BATCH
     ),
 )
 async def pay_claims(

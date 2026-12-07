@@ -28,7 +28,9 @@ import {
   skipped,
   toApprove,
 } from '../fixtures'
+import { payDateEarly } from '../words'
 import ApproveClaimsPage from './index'
+import { payFloor } from './pay-floor'
 
 const LIST = '/api/v1/finance/approver/claims'
 const APPROVE = `${LIST}/approve`
@@ -409,8 +411,15 @@ describe('Claims to approve, the list', () => {
   })
 
   it('marks the picked claims paid on the pay date', async () => {
-    const first = approved()
-    const second = approved({ id: SECOND_ID, what_for: 'Paint samples' })
+    // Spent on 27 November. One was sent that day, the other on the 28th in Melbourne.
+    const first = approved({ spent_on: '2026-11-27', sent_at: '2026-11-27T03:10:00Z' })
+    const second = approved({
+      id: SECOND_ID,
+      what_for: 'Paint samples',
+      spent_on: '2026-11-27',
+      // 9:30 pm on the 27th in UTC is 8:30 am on the 28th in Melbourne.
+      sent_at: '2026-11-27T21:30:00Z',
+    })
     const { user, calls } = show(
       {
         [LIST]: approverPage([first, second]),
@@ -428,6 +437,8 @@ describe('Claims to approve, the list', () => {
     const date = within(dialog).getByLabelText('Pay date')
     expect(date).toHaveValue(melbourneDate())
     expect(date).toHaveAttribute('max', melbourneDate())
+    // Never before the day the last of them was sent, in Melbourne.
+    expect(date).toHaveAttribute('min', '2026-11-28')
     expect(sent(calls, 'POST', PAY)).toHaveLength(0)
 
     // A day after today is refused before anything is sent.
@@ -436,6 +447,15 @@ describe('Claims to approve, the list', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Mark 2 claims paid' }))
     expect(within(dialog).getByRole('alert')).toHaveTextContent(
       "The pay date can't be after today.",
+    )
+    expect(sent(calls, 'POST', PAY)).toHaveLength(0)
+
+    // So is a day before one of them was sent: the 27th suits the first claim only.
+    await user.clear(date)
+    await user.type(date, '2026-11-27')
+    await user.click(within(dialog).getByRole('button', { name: 'Mark 2 claims paid' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Pick 28 Nov 2026 or later. One of these claims was sent that day.',
     )
     expect(sent(calls, 'POST', PAY)).toHaveLength(0)
 
@@ -454,6 +474,32 @@ describe('Claims to approve, the list', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Mark 2 claims paid?' })).not.toBeInTheDocument()
     })
+  })
+
+  it("says the server's reason for a pay date before the claim was sent", async () => {
+    const one = approved()
+    const { user } = show({
+      [LIST]: approverPage([one]),
+      [PAY]: {
+        done: [],
+        skipped: [skipped(CLAIM_ID, 'pay_date_before_sent', 'The pay date is too early.')],
+      },
+    })
+
+    await screen.findByRole('link', { name: 'Taxi to the Northwind site' })
+    await user.click(screen.getByRole('checkbox', { name: /^Pick Jo Sample's claim/ }))
+    await user.click(screen.getByRole('button', { name: 'Mark 1 claim paid' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Mark 1 claim paid?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Mark 1 claim paid' }))
+
+    const box = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-slot="claims-skipped"]')
+      if (!found) throw new Error('no box yet')
+      return found
+    })
+    expect(box).toHaveTextContent(
+      'Jo Sample, Taxi to the Northwind site: The pay date is before the day the claim was sent.',
+    )
   })
 
   it('downloads the pay run as the file the server names', async () => {
@@ -489,6 +535,41 @@ describe('Claims to approve, the list', () => {
     expect(clicked[0]?.download).toBe('pay-run-2026-12-07.csv')
     expect(clicked[0]?.getAttribute('href')).toBe('blob:pay-run')
     expect(screen.getByRole('button', { name: 'Download for the pay run' })).toBeEnabled()
+  })
+})
+
+describe('The earliest pay date', () => {
+  it('is the Melbourne day the claim was sent, or its day of the spend when that is later', () => {
+    expect(payFloor([])).toBeNull()
+    // 9:30 pm on 7 December in UTC is 8:30 am on the 8th in Melbourne.
+    expect(payFloor([{ spent_on: '2026-12-01', sent_at: '2026-12-07T21:30:00Z' }])).toEqual({
+      day: '2026-12-08',
+      why: 'sent',
+    })
+    // The day of the spend was changed to a later day after it was sent.
+    expect(payFloor([{ spent_on: '2026-12-06', sent_at: '2026-12-04T03:10:00Z' }])).toEqual({
+      day: '2026-12-06',
+      why: 'spent',
+    })
+  })
+
+  it('is the latest of a few claims, so one date suits them all', () => {
+    expect(
+      payFloor([
+        { spent_on: '2026-12-01', sent_at: '2026-12-02T03:00:00Z' },
+        { spent_on: '2026-12-05', sent_at: '2026-12-05T03:00:00Z' },
+        { spent_on: '2026-11-20', sent_at: '2026-11-21T03:00:00Z' },
+      ]),
+    ).toEqual({ day: '2026-12-05', why: 'sent' })
+  })
+
+  it('says which day and why, for one claim and for a few', () => {
+    expect(payDateEarly('8 Dec 2026', 'sent', 1)).toBe(
+      'Pick 8 Dec 2026 or later. The claim was sent that day.',
+    )
+    expect(payDateEarly('6 Dec 2026', 'spent', 3)).toBe(
+      'Pick 6 Dec 2026 or later. One of these claims was spent that day.',
+    )
   })
 })
 

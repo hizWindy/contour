@@ -25,8 +25,10 @@ back and mark paid each take the mark the approver last read, and the guarded st
 it. So a claim its person changed after the approver opened it (a new amount, the receipt taken
 away) is left as it was, with the reason `changed`, and the approver looks again.
 
-**The pay date** is today in Melbourne unless one is given. It is never after today, and never
-before a claim's own day of the spend: nothing is paid back before it was spent (TBC).
+**The pay date** is today in Melbourne unless one is given. It is never after today, never
+before a claim's own day of the spend, and never before the Melbourne day the claim was last
+sent: nothing is paid back before it was spent or asked for (TBC). So "days to repay" (the last
+send to the pay date) never counts a pay date from before the send.
 
 **Words a person typed** (what it was for, the note, the send-back note) are kept with any email
 address, key or passcode hidden: Finance stores no contact details. Numbers stay, because an
@@ -169,6 +171,7 @@ REASONS: Final[dict[SkipReason, str]] = {
     "withdrawn": "Its person withdrew it.",
     "not_approved": "It isn't approved.",
     "pay_date_before_claim": "The pay date is before the day of the spend.",
+    "pay_date_before_sent": "The pay date is before the day the claim was sent.",
     "changed": "It changed since it was last read. Open it again.",
 }
 # What its own person reads when their claim can't change any more.
@@ -215,8 +218,11 @@ def why_not(
     # It is in the right step, and it isn't the approver's own.
     if state.updated_at != seen:
         return "changed"  # it isn't as the approver read it
-    if action == "pay" and paid_on is not None and paid_on < state.spent_on:
-        return "pay_date_before_claim"
+    if action == "pay" and paid_on is not None:
+        if paid_on < state.spent_on:
+            return "pay_date_before_claim"
+        if paid_on < melbourne_day(state.sent_at):
+            return "pay_date_before_sent"
     return "changed"  # someone's step landed between the two statements
 
 

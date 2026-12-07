@@ -44,7 +44,7 @@ from sqlalchemy.orm import aliased
 
 from apps.finance.tables import Claim, Receipt
 from core.auth.models import User
-from core.claim_flags import OPEN_STATUSES, WAIT_DAYS, melbourne_day, waiting_before
+from core.claim_flags import MELBOURNE, OPEN_STATUSES, WAIT_DAYS, melbourne_day, waiting_before
 
 EDITABLE_STATUSES: Final = ("sent", "sent_back")  # its person may still change or withdraw it
 MARK_STEP: Final = timedelta(microseconds=1)  # the least a claim's change mark moves
@@ -112,6 +112,13 @@ def month_days(month: str) -> tuple[date, date]:
     year, number = int(month[:4]), int(month[5:7])
     following = date(year + 1, 1, 1) if number == 12 else date(year, number + 1, 1)
     return date(year, number, 1), following
+
+
+def day_after(day: date) -> datetime:
+    """Midnight in Melbourne at the end of this day: a claim sent before it was sent on this
+    Melbourne day or an earlier one."""
+    following = day + timedelta(days=1)
+    return datetime(following.year, following.month, following.day, tzinfo=MELBOURNE)
 
 
 def is_waiting(now: datetime) -> ColumnElement[bool]:
@@ -446,7 +453,9 @@ async def pay(
 ) -> list[uuid.UUID]:
     """Approved claims of other people become Paid on `paid_on`, each only as it was read. A
     claim whose day of the spend is after the pay date is left: nothing is paid back before it
-    was spent."""
+    was spent. So is one that was last sent after the pay date, by Melbourne's days: nothing is
+    paid back before it was asked for, and "days to repay" never counts a pay date before the
+    send."""
     if not seen:
         return []
     return await _step(
@@ -456,6 +465,7 @@ async def pay(
             Claim.status == "approved",
             Claim.person_id != by,
             Claim.spent_on <= paid_on,
+            Claim.sent_at < day_after(paid_on),
         ],
         {"status": "paid", "paid_on": paid_on, "paid_by": by, "paid_at": now},
         now=now,

@@ -32,7 +32,8 @@ SkipReason = Literal[
     "already_sent_back",
     "withdrawn",
     "not_approved",
-    "pay_date_before_claim",
+    "pay_date_before_claim",  # the pay date is before the day of the spend
+    "pay_date_before_sent",  # the pay date is before the Melbourne day it was last sent
     "changed",  # it isn't as the approver last read it, or someone's step landed first
 ]
 
@@ -340,7 +341,7 @@ class PayIn(BaseModel):
         None,
         description=(
             "The pay date. Left out: today in Melbourne. Never after today, and never before a "
-            "claim's own day of the spend"
+            "claim's own day of the spend or the Melbourne day it was last sent"
         ),
     )
 
