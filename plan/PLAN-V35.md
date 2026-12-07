@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 12 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 13 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -469,10 +469,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - HubSpot: create and move a meeting, with its links, in the activity writer, each with a `hubspot_writes` row and the never-twice rule. A meetings write probe in `PROBES`.
   - **Done when:** the migration's checks pass, and tests with the fake Microsoft and fake HubSpot show a token refresh, a refused state, and a meeting created once after a timeout.
   - **Built on 7 Dec 2026** (`72b11d71`, `fb55b19c`). Not tried against Microsoft or HubSpot: the addresses are in the Log, all TBC until one real sign-in and one real booking at the laptop.
-- [ ] **T6-2. Connect Outlook.** (`apps/calendar/api_connect.py`; F the profile menu's `accountItems`; F Edit person; `core/health/checks.py`.) Choice 40.
+- [x] **T6-2. Connect Outlook.** (`apps/calendar/api_connect.py`; F the profile menu's `accountItems`; F Edit person; `core/health/checks.py`.) Choice 40.
   - Connect, Disconnect, and an admin's Disconnect. A Health row, "Outlook calendar": the app's keys set, how many people are connected, and the last error.
   - The Calendar settings group: working hours, travel time, meeting length, and `calendar_log_to_hubspot`.
   - **Done when:** tests show the tokens are never in a reply, a log line or the Activity page; Disconnect deletes them; and a person without `calendar.book` can't connect. Built, waiting for a look.
+  - **Built on 7 Dec 2026** (`72b11d71` backend, `8d834b62` website), waiting for a look. Not tried with a real Microsoft sign-in.
 - [x] **T6-3. Free times.** (`apps/calendar/free_times.py`, `api_times.py`.) Choice 41.
   - **Done when:** tests with fixed calendars show the best 3, the travel time, working hours, and a person in Perth's time zone.
   - **Built on 7 Dec 2026** (`72b11d71`). The rules are TBC at the look.
@@ -658,3 +659,9 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **The schema maps** `SCHEMA-0047` to `SCHEMA-0051` were made at the joins, from a database with the run checkpoints' tables, so each lists only its own new tables. The chain is `0046`, `0047` (claims), `0049` (ops), `0050` (AI helpers), `0051` (calendar); `0048` (card coding) goes in with Part 3.
   - **Checks at the joins:** each join's commit ran ruff, mypy and the fast tests (all passed). The joined folders with the database (Finance, Ops, Calendar, Reporting, the AI helpers and the touched core tests): 892 passed and 2 failed, both the memory model. The website's type check passes.
   - **Building now:** Card coding's backend, the AI helpers' second half (T5-4 to T5-6), and the screens for Claims, Ops, Calendar and the AI helpers.
+- 7 Dec 2026, **Calendar's tab, week view and Connect Outlook on the website, joined** (`ec08d47b`): T6-2's website half and T6-9 without the "Book a meeting" entries, which come with the booking card (T6-4).
+  - **Built:** the Calendar tab after the Assistant, the week view with every state (not connected, sign in again, not set up, Outlook unreachable, an empty week), Home's Calendar card, the profile menu's Outlook rows, Edit person's Outlook line with the admin's Disconnect, the Calendar settings group, Health's row and Activity's words. Home's "To be developed" shows Company hub only.
+  - **Decided in the lane (TBC):** a grid from 1024 px and a day list below; the week is in the address (`?week=`); J and K move between events and an event opens a small card; "Booked here" has an accent tint, "Tentative" a dashed edge and "Free" an outline; Connect opens only `login.microsoftonline.com`.
+  - **For Al-khair's look (A1 again):** the side menu draws Calendar above the Assistant's group, by the menu's existing rule for one-page projects.
+  - **Checks:** the whole website suite on the joined branch: 5,888 tests passed in 347 files; lint and types clean. The lane's Chromium script (`scripts/calendar-week.js`): 149 checks at 1440, 1280 and 390 px, light and dark, by keyboard. Calendar loads late (18 kB gzip); the first visit is 266 kB gzip.
+  - **Not checked:** a real backend, a real Microsoft sign-in, another browser.
