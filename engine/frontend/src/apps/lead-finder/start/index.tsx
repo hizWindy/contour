@@ -12,7 +12,7 @@
  *   `discovery.tsx`. It searches the web only: Property Daily is a trigger the research reads for
  *   each company, not a place to find companies, so there is no "where to look" (PLAN-V27 choice
  *   8). How many companies to research (PLAN-V21 T3-3) is in `target.tsx`.
- * - Levi's top industries (PLAN-V29 T2-2), an optional choice under the signs, are in
+ * - Industries (PLAN-V29 T2-2) come first, with Levi's top 5 already picked (7 Dec 2026), in
  *   `industries.tsx`. Industries the run's search cap would leave out are named in the estimate's
  *   notes, in the cost box beside Start.
  * - Under 1024px the cost and Start follow you in a bar at the bottom. On a phone that bar is
@@ -161,6 +161,14 @@ function StartFormView({ options }: { options: RunOptions }) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="flex min-w-0 flex-col gap-6">
         <>
+          {/* First, with Levi's top 5 already picked: what to look for, then where (7 Dec 2026,
+              Al-khair: nothing to scroll to, nothing to choose unless you want to). */}
+          {(options.industries ?? []).length > 0 ? (
+            <Section title="Industries">
+              <IndustryChoices options={options} form={form} update={update} errors={errors} />
+            </Section>
+          ) : null}
+
           <Section title="Where">
             <WhereChoices options={options} form={form} update={update} errors={errors} />
           </Section>
@@ -218,12 +226,6 @@ function StartFormView({ options }: { options: RunOptions }) {
               </div>
             </Field>
           </Section>
-
-          {(options.industries ?? []).length > 0 ? (
-            <Section title="Industries">
-              <IndustryChoices options={options} form={form} update={update} errors={errors} />
-            </Section>
-          ) : null}
 
           <Section title="How many companies">
             <TargetChoices
