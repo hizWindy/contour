@@ -616,8 +616,11 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                       </Button>
                     </div>
                   ) : null}
-                  {/* Today's first line (PLAN-V35 T5-3): only for one of my first calls today. */}
-                  <TodaysFirstLine call={prep.data?.first_call} />
+                  {/* Today's first line (PLAN-V35 T5-3): only for one of my first calls today. The
+                      facts carry it too, so it shows with call scripts switched off (T5-7). */}
+                  <TodaysFirstLine
+                    call={prep.data?.first_call ?? facts.data?.first_call ?? quick.data?.first_call}
+                  />
                   <LastTalk company={company.data} facts={facts.data} />
                   {guide ? (
                     <section

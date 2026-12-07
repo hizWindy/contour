@@ -141,9 +141,24 @@ export const DRAFT_WORDS: Readonly<Record<DraftKind, string>> = {
   again: 'Draft it again',
 }
 
-/** What "Draft it now" does, under it: true whether AI is switched on or off. */
+/** What "Draft it now" does, under it, when the page doesn't know whether AI is switched on. */
 export const DRAFT_NOTE =
   "Contour counts your week's numbers. AI drafts the three answers when it is switched on. You check them before you send."
+
+/** With AI drafting switched on. */
+export const DRAFT_NOTE_AI =
+  "Contour counts your week's numbers, and AI drafts the three answers. You check them before you send."
+
+/** With AI drafting switched off: the report starts with code's numbers only (PLAN-V35 T5-7). */
+export const DRAFT_NOTE_NO_AI =
+  "AI drafting is switched off. Contour counts your week's numbers, and you write the three answers."
+
+/** What "Draft it now" does, by the server's word on AI drafting (`ai_enabled`). */
+export function draftNote(aiEnabled: boolean | null | undefined): string {
+  if (aiEnabled === true) return DRAFT_NOTE_AI
+  if (aiEnabled === false) return DRAFT_NOTE_NO_AI
+  return DRAFT_NOTE
+}
 
 /** A week with no report yet, in the serif voice. */
 export function noReportWords(which: WeekWhich): string {

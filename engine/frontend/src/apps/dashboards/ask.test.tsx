@@ -61,6 +61,40 @@ function posted(server: ReturnType<typeof open>['server']): unknown[] {
   return asked(server, 'POST', ASK).map((one) => one.body)
 }
 
+describe('Ask your numbers for someone who can’t type a question (a Viewer)', () => {
+  it('has no text box and no Ask button, and a picked question still answers', async () => {
+    asLaptop()
+    const { user, server } = open({ list: { ...NUMBERS_LIST, can_type: false } })
+    await shown(BD.question)
+    const panel = await panelOf(user)
+    expect(within(panel).queryByRole('textbox')).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Ask' })).toBeNull()
+    // The panel says how to ask, and never offers typing.
+    expect(panel).toHaveTextContent(
+      'Pick a question. Each number is counted the same way as on its report.',
+    )
+    expect(panel).not.toHaveTextContent('type your own')
+    // Whose numbers and when are still there, and the list is the way in.
+    expect(within(panel).getByRole('radio', { name: 'A week ago' })).toBeInTheDocument()
+    await user.click(
+      within(panel).getByRole('button', { name: 'How many first meetings have we booked?' }),
+    )
+    await waitFor(() => {
+      expect(answerBox(panel).querySelector('[data-slot=numbers-value]')).toHaveTextContent(/^3$/)
+    })
+    expect(posted(server)).toEqual([{ question: 'bd.first_meetings' }])
+  })
+
+  it('keeps the text box when the server doesn’t say (an older server), or says yes', async () => {
+    asLaptop()
+    const { user } = open({ list: { ...NUMBERS_LIST, can_type: true } })
+    await shown(BD.question)
+    const panel = await panelOf(user)
+    expect(within(panel).getByRole('textbox', { name: 'Your question' })).toHaveFocus()
+    expect(panel).toHaveTextContent('Pick a question, or type your own.')
+  })
+})
+
 describe.each([
   ['a laptop (one screen)', asLaptop],
   ['a phone (390px)', asPhone],

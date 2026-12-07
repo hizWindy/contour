@@ -20,6 +20,9 @@ import { actionsOf, type RowAccess } from './actions'
 /** The note's title, when the server sends none. */
 export const WHAT_CHANGED = 'What changed'
 
+/** On one screen the note is one line: this button opens every line (PLAN-V35 T5-7). */
+export const READ_ALL = 'Read all'
+
 /**
  * When the note was written: "As of 7 Dec". The note is Monday's and the answer line is today's,
  * so the day keeps the two from looking like they disagree. `today` is for tests.

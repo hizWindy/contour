@@ -14,20 +14,25 @@
  *   the page keeps its one Navy button. With no such row for this person, there is no button.
  * - **On the Overview** each line is about one report, so it starts with that report's name, as a
  *   link that opens it.
- * - **On one screen** (`compact`) the lines run on as one paragraph of two lines at most; a longer
- *   note ends with "..." and shows whole on hover and to a screen reader, as the strip's other
- *   notes do. The page that scrolls shows every line.
+ * - **On one screen** (`compact`) the lines run on as one paragraph of two lines at most. On a
+ *   short screen (`SHORT_SCREEN`, like 1280 by 800) the note is one row: its title, its day, one
+ *   line and the button, so the chart and Do next keep their room (PLAN-V35 T5-7). A note that is
+ *   cut ends with "..." and has "Read all", which opens every line in a small box over the page: a
+ *   click, or Enter or Space from the keyboard, and Esc closes it. A screen reader hears the whole
+ *   note either way, and a hover shows it too. The page that scrolls shows every line.
  * - **No note, no box:** the view draws this only when the report has a note with a line.
  */
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 import type { ReportNote as Note } from '@/api/hooks/report-helpers'
 import type { DashboardRow } from '@/api/types'
 import { AiMadeMark } from '@/components/ai-working'
 import { NextStepButton } from '@/components/next-step/button'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { asOfWords, noteLines, WHAT_CHANGED, type NoteButton } from './note'
-import { useOneScreen } from './one-screen'
+import { asOfWords, noteLines, READ_ALL, WHAT_CHANGED, type NoteButton } from './note'
+import { useOneScreen, useShortScreen } from './one-screen'
 
 export interface ReportNoteProps {
   note: Note
@@ -46,6 +51,33 @@ export interface ReportNoteProps {
   today?: string
 }
 
+/**
+ * Whether a box's words are cut ("..."): wider than its one line, or taller than its two. Checked
+ * again when the box changes size, like a window made narrower, and when its words or its shape
+ * change (`key`).
+ */
+function useCut(on: boolean, key: string): [RefObject<HTMLUListElement | null>, boolean] {
+  const box = useRef<HTMLUListElement>(null)
+  const [cut, setCut] = useState(false)
+  useEffect(() => {
+    const shown = box.current
+    if (!on || !shown) return
+    const look = () => {
+      setCut(
+        shown.scrollWidth > shown.clientWidth + 1 || shown.scrollHeight > shown.clientHeight + 1,
+      )
+    }
+    look()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(look)
+    observer.observe(shown)
+    return () => {
+      observer.disconnect()
+    }
+  }, [on, key])
+  return [box, cut]
+}
+
 export function ReportNote({
   note,
   button,
@@ -58,20 +90,30 @@ export function ReportNote({
   const oneScreen = useOneScreen()
   const compact = asked ?? oneScreen
   const lines = noteLines(note)
+  const short = useShortScreen() && compact
+  const whole = lines.map((line) => line.text).join(' ')
+  const [box, cut] = useCut(compact, `${short ? 'row' : 'lines'}|${whole}`)
   if (lines.length === 0) return null
   const reason = note.ai_written ? null : note.reason?.trim() || null
-  const whole = lines.map((line) => line.text).join(' ')
+  const title = note.title.trim() || WHAT_CHANGED
 
+  const heading = (
+    <h3
+      id={titleId}
+      className={cn('shrink-0 font-semibold text-foreground', compact ? 'text-caption' : 'text-ui')}
+    >
+      {title}
+    </h3>
+  )
+  const mark = note.ai_written ? <AiMadeMark brief /> : null
+  const asOf = (
+    <p className="shrink-0 text-caption text-muted-foreground">{asOfWords(note.made_at, today)}</p>
+  )
   const head = (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-      <h3
-        id={titleId}
-        className={cn('font-semibold text-foreground', compact ? 'text-caption' : 'text-ui')}
-      >
-        {note.title.trim() || WHAT_CHANGED}
-      </h3>
-      {note.ai_written ? <AiMadeMark brief /> : null}
-      <p className="text-caption text-muted-foreground">{asOfWords(note.made_at, today)}</p>
+      {heading}
+      {mark}
+      {asOf}
       {reason ? (
         <p data-slot="note-reason" className="text-caption text-pretty text-muted-foreground">
           {reason}
@@ -80,41 +122,37 @@ export function ReportNote({
     </div>
   )
 
-  const list = (
-    <ul
-      data-slot="note-lines"
-      // One screen: one paragraph, two lines at most, whole on hover and to a screen reader.
-      title={compact ? whole : undefined}
-      className={cn(
-        'text-ui text-pretty text-foreground',
-        compact ? 'line-clamp-2' : 'flex max-w-prose flex-col gap-1',
-      )}
-    >
-      {lines.map((line, index) => {
-        const report = line.module && reportOf ? reportOf(line.module) : null
-        return (
-          <li key={index} className={compact ? 'inline' : undefined}>
-            {report ? (
-              <>
-                <Link
-                  to={report.href}
-                  className="rounded-sm font-semibold text-link underline-offset-4 hover:underline"
-                >
-                  {report.title}
-                </Link>
-                {': '}
-              </>
-            ) : null}
-            {line.text}
-            {compact && index < lines.length - 1 ? ' ' : null}
-          </li>
-        )
-      })}
-    </ul>
-  )
+  const items = (inline: boolean): ReactNode =>
+    lines.map((line, index) => {
+      const report = line.module && reportOf ? reportOf(line.module) : null
+      return (
+        <li key={index} className={inline ? 'inline' : undefined}>
+          {report ? (
+            <>
+              <Link
+                to={report.href}
+                className="rounded-sm font-semibold text-link underline-offset-4 hover:underline"
+              >
+                {report.title}
+              </Link>
+              {': '}
+            </>
+          ) : null}
+          {line.text}
+          {inline && index < lines.length - 1 ? ' ' : null}
+        </li>
+      )
+    })
 
   const act = button ? (
-    <div className="shrink-0">
+    // On a short screen's row the button is 24px high, as the extra-small buttons are.
+    <div
+      className={cn(
+        'shrink-0',
+        short &&
+          '[&_[data-action]]:h-6 [&_[data-action]]:rounded-md [&_[data-action]]:px-2 [&_[data-action]]:text-caption',
+      )}
+    >
       <NextStepButton
         action={button.button}
         context={button.name}
@@ -127,6 +165,68 @@ export function ReportNote({
   ) : null
 
   if (compact) {
+    // On a short screen the reason has no room on the row: it is in the box, so the box is there.
+    const more =
+      cut || (short && reason) ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="ghost" size="xs" className="shrink-0">
+              {READ_ALL}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            aria-label={title}
+            className="w-96 max-w-[calc(100vw-2rem)] gap-2"
+          >
+            <p className="text-caption text-muted-foreground">
+              {asOfWords(note.made_at, today)}
+              {reason ? ` ${reason}` : null}
+            </p>
+            <ul data-slot="note-all" className="flex flex-col gap-1 text-pretty">
+              {items(false)}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null
+    const words = (
+      <ul
+        ref={box}
+        data-slot="note-lines"
+        // Whole to a screen reader, on hover, and one press away ("Read all").
+        title={whole}
+        className={cn(
+          'min-w-0 text-ui text-foreground',
+          short ? 'flex-1 truncate' : 'line-clamp-2 text-pretty',
+        )}
+      >
+        {items(true)}
+      </ul>
+    )
+    if (short) {
+      return (
+        <section
+          aria-labelledby={titleId}
+          data-slot="report-note"
+          data-compact=""
+          data-short=""
+          // One row, pulled 4px into the card's gaps: the chart under it keeps its height.
+          className="-my-1 flex min-h-6 items-center gap-x-3 px-(--card-spacing)"
+        >
+          {heading}
+          {mark}
+          {asOf}
+          {reason ? (
+            <p data-slot="note-reason" className="sr-only">
+              {reason}
+            </p>
+          ) : null}
+          {words}
+          {more}
+          {act}
+        </section>
+      )
+    }
     return (
       <section
         aria-labelledby={titleId}
@@ -136,7 +236,10 @@ export function ReportNote({
       >
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {head}
-          {list}
+          <div className="flex min-w-0 items-end gap-x-2">
+            {words}
+            {more}
+          </div>
         </div>
         {act}
       </section>
@@ -149,7 +252,12 @@ export function ReportNote({
       className="flex flex-col gap-2 border-t px-6 pt-4"
     >
       {head}
-      {list}
+      <ul
+        data-slot="note-lines"
+        className="flex max-w-prose flex-col gap-1 text-ui text-pretty text-foreground"
+      >
+        {items(false)}
+      </ul>
       {act}
     </section>
   )
