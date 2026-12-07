@@ -8,19 +8,24 @@ first line (choice 21), and `unsure` a short line when something wasn't clear or
   three are unknown (choice 14).
 - **Unclear words stop before the card** (PLAN-V23 choice 4), on a card or not: `unclear`, with
   the words as heard in the read-back, for the bar's text line, and the stop line in `unsure`.
+- **A meeting to book, move or cancel** (PLAN-V35 T6-4) has its own builder
+  (assistant_bookings.py). Without the Calendar tick, or with Outlook not connected, its card
+  says so in plain words.
 - Nothing here writes or sends: the review card does that, through the routes that exist.
 """
 
 import re
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from typing import Any, Final, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.assistant_bookings import ACTIONS as BOOKING_ACTIONS
+from apps.companies.assistant_bookings import booking_command, clock_words, may_book
 from apps.companies.assistant_deals import open_deal_command
 from apps.companies.assistant_find import (
-    SAME_PERSON,
+    NO_COMPANY,
     Context,
     OnScreen,
     clean_line,
@@ -29,12 +34,10 @@ from apps.companies.assistant_find import (
     day_words,
     email_recipients,
     find_company,
+    find_company_and_person,
     find_meeting,
-    find_person_anywhere,
-    find_person_at,
     follow_up_day,
     heard,
-    means_same,
     note_after_cut,
     on_screen,
     task_due,
@@ -64,6 +67,7 @@ from apps.companies.note_dates import next_working_day
 from apps.companies.notes import MELBOURNE
 from core.api.access import can_feature, feature_not_allowed
 from core.auth import users
+from core.said_when import Unreadable, clock_text, read_time
 
 UNSURE_CHARS: Final = 200  # Claude's own unsure line
 UNCLEAR_CHARS: Final = 300  # the words as heard, shown back when they were unclear
@@ -88,7 +92,6 @@ def unclear_line(words: str) -> str:
     return f"We didn't catch that clearly. You said: '{words}'. Say it again, or fix the words."
 
 
-NO_COMPANY = "No company was named. Pick the company."
 NO_ONE = "No teammate was named. Pick who gets it."
 OTHER_BOX = "That isn't one of this card's boxes."
 NOT_A_CALL_TYPE = (
@@ -173,6 +176,7 @@ def can_do(ctx: Context) -> str:
     things += ["add a task", "email teammates", "research a company"]
     things += ["open a deal"] if can_feature(ctx.auth, DEALS) else []  # PLAN-V29 T5-6
     things += ["answer a question about your numbers"] if may_ask_numbers(ctx) else []
+    things += ["book a meeting"] if may_book(ctx) else []  # PLAN-V35 T6-4: move and cancel too
     things += ["open a page"]
     return f"The Assistant can {join_words(things, 'or')}. Try saying it as one of those."
 
@@ -224,6 +228,8 @@ async def settle(session: AsyncSession, answer: CommandAnswer, ctx: Context) -> 
         return await open_deal_command(session, answer, ctx)
     if action == "ask_numbers":  # PLAN-V35 T5-5: Reporting answers, through core's hook
         return await numbers_command(session, ctx)
+    if action in BOOKING_ACTIONS:  # PLAN-V35 T6-4: the card only; Calendar's routes book
+        return await booking_command(session, answer, ctx, claude)
     return await open_page(session, answer, ctx, claude)
 
 
@@ -254,10 +260,25 @@ def on_card(answer: CommandAnswer, ctx: Context, claude: str | None) -> Assistan
         change = AssistantChange(box=box, value=kind, day=None)
         return command("change", f"Change the call type to {kind}.", change=change, unsure=claude)
     day = day_of(answer.when, ctx.today)
-    words = day_words(day, ctx.today) if day is not None else value
+    # "Make it 3 pm" on a meeting's card (PLAN-V35 T6-4). The other cards have no time of day.
+    on_meeting = ctx.card is not None and ctx.card.action in BOOKING_ACTIONS
+    at = time_said(answer.time) if on_meeting else None
+    said = [day_words(day, ctx.today)] if day is not None else []
+    said += [f"at {clock_words(at)}" if said else clock_words(at)] if at is not None else []
+    words = " ".join(said) or value
     read_back = f"Change {box.replace('_', ' ')} to {words}." if words else f"Clear {box}."
-    change = AssistantChange(box=box, value=value, day=day)
+    change = AssistantChange(
+        box=box, value=value, day=day, time=clock_text(at) if at is not None else None
+    )
     return command("change", read_back, change=change, unsure=claude)
+
+
+def time_said(words: str) -> time | None:
+    """The time of day the words say, or None for no time or one code can't read."""
+    try:
+        return read_time(words)
+    except Unreadable:
+        return None
 
 
 async def pre_read(
@@ -300,15 +321,9 @@ def pre_read_words(company: AssistantCompany, meeting: AssistantMeeting, ctx: Co
 async def log_call(
     session: AsyncSession, answer: CommandAnswer, ctx: Context, claude: str | None
 ) -> AssistantCommand:
-    screen = await on_screen(session, ctx)
-    company, company_line = await find_company(session, answer.company, screen.company, ctx)
-    person, person_line = await find_person_at(session, answer.person, company, ctx.last)
-    if person_first(company, person):
-        anywhere, anywhere_line = await find_person_anywhere(session, answer.person, ctx)
-        if anywhere.choices or company.found is None:
-            # Found elsewhere, or no company at all: the person comes first (PLAN-V25 T2-1).
-            company = AssistantCompany(heard="", from_page=False, found=None, choices=[])
-            person, person_line, company_line = anywhere, anywhere_line, None
+    company, company_line, person, person_line = await find_company_and_person(
+        session, answer.company, answer.person, ctx
+    )
     follow_up = follow_up_day(answer.when, ctx.today)
     who = person.found.name if person.found is not None else person.heard
     where = company.found.name if company.found is not None else company.heard
@@ -341,15 +356,6 @@ async def log_call(
         quick=quick,
         follow_up_day=next_working_day(ctx.today),
     )
-
-
-def person_first(company: AssistantCompany, person: AssistantPerson) -> bool:
-    """A person named with no company said (PLAN-V25 choice 8) is searched for everywhere when
-    there is no company, or when the one on screen doesn't have them. A company said still wins
-    (T2-1)."""
-    if company.heard or not person.heard or means_same(person.heard, SAME_PERSON):
-        return False
-    return company.found is None or (person.found is None and not person.choices)
 
 
 async def add_task(

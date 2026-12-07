@@ -120,7 +120,12 @@ async def test_make_it_a_follow_up_call_changes_it_on_the_card(
         card=card,
     )
     assert changed["action"] == "change"
-    assert changed["change"] == {"box": "call_type", "value": "Follow Up Call", "day": None}
+    assert changed["change"] == {
+        "box": "call_type",
+        "value": "Follow Up Call",
+        "day": None,
+        "time": None,
+    }
     assert refused["action"] == "unknown"
     assert refused["unsure"].startswith("That isn't one of HubSpot's call types")
 

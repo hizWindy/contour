@@ -654,7 +654,12 @@ async def test_on_a_card_only_change_send_and_cancel(
         cancel = await ask(client, "Scrap that", card=card)
         send = await ask(client, "Send it.", card=card)
         no_card = await ask(client, "Send it.")
-    assert change["change"] == {"box": "due", "value": "Monday", "day": "2026-11-09"}
+    assert change["change"] == {
+        "box": "due",
+        "value": "Monday",
+        "day": "2026-11-09",
+        "time": None,  # PLAN-V35 T6-4: a time of day, for a meeting's card
+    }
     assert (change["action"], change["read_back"]) == ("change", "Change due to Mon 9 Nov.")
     assert (other_box["action"], other_box["read_back"]) == ("unknown", CAN_ON_CARD)
     assert other_box["unsure"] == "That isn't one of this card's boxes."
@@ -732,7 +737,7 @@ async def test_no_command_writes_to_hubspot_sends_an_email_or_keeps_the_words(
     assert {row.user_id for row in logged} == {mia}  # who asked (PLAN-V26 T3-1)
     for row in logged:
         assert (row.app, row.step) == ("companies", "assistant:command")
-        assert row.prompt_version == "assistant-7"
+        assert row.prompt_version == "assistant-8"
         no_words = (row.queries, row.sources, row.subject, row.note, row.job_id)
         assert no_words == ([], [], None, None, None)
         assert row.cost_usd == Decimal("0.0001") and row.answer_ok
