@@ -499,11 +499,22 @@ async def test_the_list_filters_by_step_person_category_and_month_and_adds_up(
         assert await page(month="2026-12", status=["sent", "paid"]) == (["Lunch", "Pens"], "80.00")
         assert await page(paid_month="2026-12") == (["Pens"], "50.00")
         assert await page(paid_month="2026-11") == ([], "0.00")
+        # Paid in the last N Melbourne days, today (4 Dec) included: the Claims report's link.
+        assert await page(paid_days=2) == (["Pens"], "50.00")
+        assert await page(paid_days=1) == ([], "0.00")
+        assert await page(paid_days=30, status="paid") == (["Pens"], "50.00")
         # The totals are for everything that matches, not only the page.
         first = (await browser.get(LIST, params={"limit": 1})).json()
         assert (len(first["items"]), first["total"], first["amount_total"]) == (1, 4, "105.00")
         assert [who["name"] for who in first["people"]] == ["Jo Sample", "Sam Sample"]
-        for wrong in ({"month": "2026-13"}, {"status": "lost"}, {"flag": "odd"}, {"age": "9"}):
+        for wrong in (
+            {"month": "2026-13"},
+            {"status": "lost"},
+            {"flag": "odd"},
+            {"age": "9"},
+            {"paid_days": "0"},
+            {"paid_days": "367"},
+        ):
             assert (await browser.get(LIST, params=wrong)).status_code == 422, wrong
     assert lunch["status"] == "sent"
 

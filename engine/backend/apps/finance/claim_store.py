@@ -17,7 +17,7 @@ The caller commits.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, update
@@ -26,7 +26,7 @@ from sqlalchemy.orm import aliased
 
 from apps.finance.tables import Claim, Receipt
 from core.auth.models import User
-from core.claim_flags import OPEN_STATUSES, WAIT_DAYS, waiting_before
+from core.claim_flags import OPEN_STATUSES, WAIT_DAYS, melbourne_day, waiting_before
 
 EDITABLE_STATUSES: Final = ("sent", "sent_back")  # its person may still change or withdraw it
 PAY_RUN_MAX: Final = 5000  # the most lines one pay run file holds
@@ -51,6 +51,7 @@ class Filters:
     category: str | None = None
     month: str | None = None  # the day of the spend, as YYYY-MM
     paid_month: str | None = None  # the pay date, as YYYY-MM
+    paid_days: int | None = None  # the pay date is in the last N Melbourne days, today included
     age: str | None = None  # Melbourne days since it was sent: 0-2, 3-7 or 8+
     newest_first: bool = False
 
@@ -131,6 +132,9 @@ def conditions(filters: Filters, *, now: datetime, limit_cents: int) -> list[Col
     if filters.paid_month:
         first, following = month_days(filters.paid_month)
         found.append(and_(Claim.paid_on >= first, Claim.paid_on < following))
+    if filters.paid_days:
+        first = melbourne_day(now) - timedelta(days=filters.paid_days - 1)
+        found.append(and_(Claim.paid_on >= first, Claim.paid_on <= melbourne_day(now)))
     if filters.age:
         found.append(age_is(filters.age, now))
     return found

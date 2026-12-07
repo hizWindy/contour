@@ -7,6 +7,7 @@ request: a claim's client job is picked from our copy of HubSpot's companies.
 
 from apps.finance.activity import ACTIVITY
 from apps.finance.api import router
+from apps.finance.dashboard_facts import FACTS
 from apps.finance.data_tables import DATA_TABLES
 from apps.finance.editables import EDITABLES
 from apps.finance.today import items as today_items
@@ -30,4 +31,5 @@ APP = AppSpec(
     editables=EDITABLES,  # the Data tab may rename a category or switch it off
     activity=ACTIVITY,  # a person's Activity page: claims sent, approved and marked paid
     today_items=today_items,  # Today: claims to approve, and a claim sent back to fix
+    dashboard_facts=FACTS,  # Reporting's Claims module: ids, cents, days and steps only
 )

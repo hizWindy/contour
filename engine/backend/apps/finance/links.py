@@ -6,8 +6,8 @@ here, in one place, so the website builds its two pages to these addresses:
 - `/finance/claims`: My claims. `?claim=<id>` opens one claim.
 - `/finance/approve`: Claims to approve. Its query is the approver's list's own filters, by the
   same names and values as `GET /finance/approver/claims` takes (`status` may repeat, `person`,
-  `flag`, `category`, `month`, `paid_month`, `age`), so a link opens the list with the filter that
-  a number counted. `?claim=<id>` opens one claim there.
+  `flag`, `category`, `month`, `paid_month`, `paid_days`, `age`), so a link opens the list with
+  the filter that a number counted. `?claim=<id>` opens one claim there.
 
 Reporting's Claims module makes the same links itself (`apps/dashboards/claims.py`): it can't
 import this project, and a test checks the two agree.

@@ -219,7 +219,7 @@ async def test_with_the_overview_tick_alone_there_is_nothing_to_show_yet() -> No
         "open to you yet."
     )
     assert alone.notices == [
-        "A Platform admin can tick BD pipeline or Sales pipeline for you in People."
+        "A Platform admin can tick BD pipeline, Sales pipeline or Claims for you in People."
     ]
 
 

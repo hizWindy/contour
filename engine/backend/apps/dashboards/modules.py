@@ -1,12 +1,15 @@
 """The Dashboards' modules (PLAN-V30 choices 1, 2 and 18 to 20): each one's tick, title, question,
 place, scopes, and how it is counted.
 
-- **The order:** Overview first, then BD pipeline, then Sales pipeline (`ORDER`, choice 2).
-- **Only built modules are listed** (`MODULES`): Overview (T4-3), BD pipeline (T4-1) and Sales
-  pipeline (T4-2). Claims, Card coding and Ops join with PLAN-V35's Parts 2 to 4, each with a
-  `ModuleSpec` like `BD`. Their ticks are in core already (`dashboards.claims`,
-  `dashboards.card_coding`, `dashboards.ops`, PLAN-V35 T1-1): a tick whose module isn't built
+- **The order:** Overview first, then BD pipeline, then Sales pipeline, then Claims (`ORDER`,
+  choice 2).
+- **Only built modules are listed** (`MODULES`): Overview (T4-3), BD pipeline (T4-1), Sales
+  pipeline (T4-2) and Claims (PLAN-V35 T2-5). Card coding and Ops join with PLAN-V35's Parts 3
+  and 4, each with a `ModuleSpec` like `BD`. Their ticks are in core already
+  (`dashboards.card_coding`, `dashboards.ops`, PLAN-V35 T1-1): a tick whose module isn't built
   opens nothing yet.
+- **Claims** has the whole team only (`scopes`): Just me leaves it out of the Overview, and its
+  own page answers 409 `scope_not_offered` for it.
 - **Building one** (`ModuleSpec.build`, with a `BuildContext`): the module reads its facts, the
   read ends (no database connection is held while counting), and the numbers are counted in a
   thread. The answer is the same for everyone in a scope, so it is kept for 5 minutes
@@ -29,7 +32,7 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import bd, gather, overview, sales
+from apps.dashboards import bd, claims, gather, overview, sales
 from apps.dashboards.facts import BigMove, Who, me_who, team_who, whole_team
 from apps.dashboards.schemas import DashboardOut, ModuleKey, Scope
 from core.apps import AppSpec
@@ -38,7 +41,7 @@ from core.config import Settings
 
 log = logging.getLogger(__name__)
 
-ORDER: Final[tuple[ModuleKey, ...]] = ("overview", "bd", "sales")
+ORDER: Final[tuple[ModuleKey, ...]] = ("overview", "bd", "sales", "claims")
 
 
 @dataclass(frozen=True)
@@ -97,8 +100,19 @@ async def build_sales(context: BuildContext) -> DashboardOut:
     return await asyncio.to_thread(sales.build, facts, who, context.scope, context.settings)
 
 
+async def build_claims(context: BuildContext) -> DashboardOut:
+    """Claims (`claims.py`, PLAN-V35 T2-5): Finance's claims, through core's hook."""
+    facts = await gather.claims_facts(context.session, context.specs, context.now)
+    await context.session.rollback()  # the read is over: no connection is held while counting
+    return await asyncio.to_thread(claims.build, facts, context.scope, context.settings)
+
+
 # The modules the Overview may gather, by key, for a card that couldn't be counted.
-TITLES: Final[dict[ModuleKey, str]] = {"bd": bd.TITLE, "sales": sales.TITLE}
+TITLES: Final[dict[ModuleKey, str]] = {
+    "bd": bd.TITLE,
+    "sales": sales.TITLE,
+    "claims": claims.TITLE,
+}
 
 
 async def build_overview(context: BuildContext) -> DashboardOut:
@@ -166,6 +180,16 @@ SALES: Final = ModuleSpec(
     build=build_sales,
 )
 
+CLAIMS: Final = ModuleSpec(
+    key="claims",
+    title=claims.TITLE,
+    question=claims.QUESTION,
+    feature="dashboards.claims",
+    scopes=claims.SCOPES,  # the whole team only: a claim has no HubSpot owner
+    settings_used=("claims_days_to_repay_target", "claim_limit_aud"),
+    build=build_claims,
+)
+
 OVERVIEW: Final = ModuleSpec(
     key="overview",
     title=overview.TITLE,
@@ -178,11 +202,11 @@ OVERVIEW: Final = ModuleSpec(
 )
 
 # The built modules, in any order: `ordered` puts them in `ORDER`.
-MODULES: Final[tuple[ModuleSpec, ...]] = (OVERVIEW, BD, SALES)
+MODULES: Final[tuple[ModuleSpec, ...]] = (OVERVIEW, BD, SALES, CLAIMS)
 
 
 def ordered(modules: Sequence[ModuleSpec]) -> list[ModuleSpec]:
-    """Overview first, then BD pipeline, then Sales pipeline."""
+    """Overview first, then BD pipeline, then Sales pipeline, then Claims."""
     return sorted(modules, key=lambda module: ORDER.index(module.key))
 
 

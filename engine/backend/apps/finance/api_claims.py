@@ -447,8 +447,9 @@ async def read_receipt(claim_id: ClaimId, session: SessionDep, asker: AskerDep) 
         "must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, "
         "`over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more "
         "Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), "
-        "`paid_month` (the pay date) and `age` (Melbourne days since it was sent: `0-2`, `3-7` "
-        "or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. "
+        "`paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) "
+        "and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, "
+        "every step is listed. A Viewer with the tick may look. "
         "403 `feature_not_allowed` without the Approve claims tick."
     ),
 )
@@ -472,6 +473,10 @@ async def list_claims(
     paid_month: Annotated[
         MonthText | None, Query(description="The pay date's month", examples=["2026-12"])
     ] = None,
+    paid_days: Annotated[
+        int | None,
+        Query(ge=1, le=366, description="The pay date is in the last N days, today included"),
+    ] = None,
     age: Annotated[AgeFilter | None, Query(description="Melbourne days since it was sent")] = None,
     sort: Annotated[ListOrder, Query(description="oldest: the longest wait first")] = "oldest",
     limit: LimitQuery = PAGE_DEFAULT,
@@ -484,6 +489,7 @@ async def list_claims(
         category=category,
         month=month,
         paid_month=paid_month,
+        paid_days=paid_days,
         age=age,
         newest_first=sort == "newest",
     )

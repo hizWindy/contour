@@ -31,6 +31,11 @@ nudge, the proposal, the hand-over) ask it for a teammate, as the Assistant's ca
 
 A dashboard is counted once for everyone in a scope (the 5-minute memory), then each person gets
 only the buttons they may use (`for_person`): a row keeps its place with fewer buttons.
+
+**A claim's row** (Claims' Do next, PLAN-V35 T2-5) has no button: it opens the claim in Finance,
+and Reporting changes nothing. It is one person's name and amount, so only someone who may
+approve that claim gets the row: the Approve claims tick, not a Viewer, and never the claim's own
+person (`may_approve`). Anyone else's Do next is without it, on Claims and on the Overview.
 """
 
 from dataclasses import dataclass
@@ -66,6 +71,8 @@ LABELS: Final[dict[ActionKey, str]] = {
 }
 
 ASSISTANT: Final[tuple[Feature, ...]] = ("companies.call_logs", "companies.meetings")
+APPROVE_CLAIMS: Final[Feature] = "finance.approve"
+CLAIM: Final = "claim"  # a row about a claim to approve (Claims, PLAN-V35 T2-5)
 
 
 @dataclass(frozen=True)
@@ -141,8 +148,27 @@ def _chart_kept(chart: Chart, allowed: frozenset[ActionKey]) -> Chart:
     return chart
 
 
+def may_approve(auth: AuthContext | None, row: RowOut) -> bool:
+    """This person may approve the claim a row is about (PLAN-V35 T2-5): the Approve claims
+    tick, not a Viewer, and never the claim's own person. Everyone may while sign-in is off."""
+    if auth is None:
+        return True
+    if is_viewer(auth.user.role) or not can_feature(auth, APPROVE_CLAIMS):
+        return False
+    return row.person_id != auth.user.id
+
+
+def _mine(rows: list[RowOut], auth: AuthContext | None) -> list[RowOut]:
+    """The rows without the claims this person can't approve."""
+    return [row for row in rows if row.kind != CLAIM or may_approve(auth, row)]
+
+
 def for_person(dashboard: DashboardOut, auth: AuthContext | None) -> DashboardOut:
-    """The dashboard with only the buttons this person may use (see the module text)."""
+    """The dashboard with only the buttons this person may use, and only the claims they may
+    approve (see the module text)."""
+    do_next = _mine(dashboard.do_next, auth)
+    if len(do_next) != len(dashboard.do_next):
+        dashboard = dashboard.model_copy(update={"do_next": do_next})
     allowed = frozenset(key for key in NEEDS if may_use(auth, key))
     if allowed == frozenset(NEEDS):
         return dashboard

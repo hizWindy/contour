@@ -117,12 +117,14 @@ def test_overview_comes_first_then_bd_then_sales() -> None:
     assert keys(service.visible(None, ALL_THREE)) == ["overview", "bd", "sales"]  # sign-in off
 
 
-def test_the_built_modules_are_overview_bd_pipeline_and_sales_pipeline() -> None:
-    assert keys(ordered(MODULES)) == ["overview", "bd", "sales"]
-    assert keys(service.visible(person("admin", []))) == ["overview", "bd", "sales"]
+def test_the_built_modules_are_overview_bd_pipeline_sales_pipeline_and_claims() -> None:
+    assert keys(ordered(MODULES)) == ["overview", "bd", "sales", "claims"]
+    assert keys(service.visible(person("admin", []))) == ["overview", "bd", "sales", "claims"]
     seller = person("staff", ["dashboards.overview", "dashboards.sales"])
     assert keys(service.visible(seller)) == ["overview", "sales"]
-    assert [module.gathers for module in ordered(MODULES)] == [True, False, False]
+    payer = person("staff", ["dashboards.claims"])  # PLAN-V35 T2-5: its own tick
+    assert keys(service.visible(payer)) == ["claims"]
+    assert [module.gathers for module in ordered(MODULES)] == [True, False, False, False]
 
 
 def test_the_dashboards_ticks_are_opt_in() -> None:

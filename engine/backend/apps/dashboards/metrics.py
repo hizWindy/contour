@@ -37,7 +37,8 @@ target (Sales' question, T4-2); Not yet when it is short. No verdict while the h
 status: no target, or a pace still at 0.
 
 **The BD pipeline's KPIs** (T4-1, choice 24) and **the Sales pipeline's** (T4-2, choice 25) are at
-the end, with how each is counted.
+the end, with how each is counted. **Claims'** (PLAN-V35 T2-5) are in `claims.py`, made with the
+same `KpiSpec` and `evaluate`.
 
 **Nudges** (PLAN-V31 T4-4, choice 31): a count or money with a target says what is left
 (`to_go_line`, "4 to go") until it is hit (`target_hit`); and one number on a page is lit, the
@@ -149,6 +150,9 @@ class KpiSpec[F]:
     # The money at risk behind the card, as of now, for its main line (Sales' quiet deals,
     # PLAN-V31 choice 30). None from it: its setting is off.
     risk: Callable[[F, Who, Settings], AtRisk | None] | None = None
+    # The target line's own words, when "Target 7" wouldn't say it, like "Goal: 7 days or fewer"
+    # (Claims' days to repay, PLAN-V35 T2-5). None: the usual line.
+    target_words: Callable[[Decimal], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -246,6 +250,8 @@ def target_line[F](
         return "Target: none"
     if target is None or each is None:
         return None
+    if spec.target_words is not None:
+        return spec.target_words(target)
     if spec.per_rep and who.basis == "me":
         return f"Target {amount_text(spec.unit, each)} {spec.per_words}".rstrip()
     if spec.per_rep:

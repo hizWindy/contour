@@ -1694,7 +1694,7 @@ export interface paths {
         };
         /**
          * The dashboards open to me
-         * @description The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.
+         * @description The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, then Claims, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.
          */
         get: operations["list_dashboards"];
         put?: never;
@@ -1734,7 +1734,7 @@ export interface paths {
         };
         /**
          * One dashboard
-         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
+         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). Claims' are two `bars` charts (money waiting by how long, and spend by category this month beside last); its cards and bars each carry a `link` that opens Finance's list with the same filter, its Do next is the claims I may approve (never my own, none without the Approve claims tick), and it has the whole team only. The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
          */
         get: operations["read_dashboard"];
         put?: never;
@@ -1853,7 +1853,7 @@ export interface paths {
         };
         /**
          * Everyone's claims, for an approver
-         * @description Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.
+         * @description Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.
          */
         get: operations["list_claims"];
         put?: never;
@@ -5564,13 +5564,29 @@ export interface components {
              */
             label: string;
             /**
+             * Link
+             * @description The page of this app that lists what the bar counts, with the same filter (Claims, PLAN-V35 T2-5). Empty: the bar's own click list, or none
+             * @example /finance/approve?status=sent&status=approved&age=8%2B
+             */
+            link?: string | null;
+            /**
+             * Previous
+             * @description The same bar one period before, like a category's spend last month beside this month's (Claims). Empty: the chart compares nothing
+             */
+            previous?: string | null;
+            /**
+             * Previous Text
+             * @example A$310
+             */
+            previous_text?: string | null;
+            /**
              * Rows
              * @description The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first
              */
             rows?: components["schemas"]["RowOut"][];
             /**
              * Rows Total
-             * @description How many first meetings it counts in all
+             * @description How many first meetings it counts in all. On Claims' bars: how many claims the bar counts (it has no click list: `link` opens them)
              */
             rows_total?: number;
             /** Status */
@@ -5589,7 +5605,8 @@ export interface components {
         };
         /**
          * BarsChart
-         * @description Bars against a target line.
+         * @description Bars against a target line. Claims' charts (PLAN-V35 T2-5) have no target line: each bar
+         *     is money, with a `link`, and Spend by category has each bar's value one period before.
          */
         BarsChart: {
             /** Bars */
@@ -5612,6 +5629,12 @@ export interface components {
              */
             more: number;
             /**
+             * Previous Label
+             * @description What each bar's `previous` is, like 'November'. Empty: nothing compared
+             * @example November
+             */
+            previous_label?: string | null;
+            /**
              * Target
              * @description Each bar's target. Empty: no line
              */
@@ -5620,6 +5643,12 @@ export interface components {
             target_line: string | null;
             /** Title */
             title: string;
+            /**
+             * Value Label
+             * @description What each bar's value is, when the chart compares two, like 'December'
+             * @example December
+             */
+            value_label?: string | null;
         };
         /**
          * BatchOut
@@ -8158,7 +8187,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales";
+            key: "overview" | "bd" | "sales" | "claims";
             /**
              * Kpis
              * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
@@ -8220,7 +8249,7 @@ export interface components {
              * Opens
              * @description The module the tab opens on: the star if it is in the list, else the first
              */
-            opens: ("overview" | "bd" | "sales") | null;
+            opens: ("overview" | "bd" | "sales" | "claims") | null;
             /**
              * Scope
              * @description The scope the statuses above were worked out for
@@ -8231,7 +8260,7 @@ export interface components {
              * Star
              * @description The module this person starred, while it is in the list. Empty: none
              */
-            star: ("overview" | "bd" | "sales") | null;
+            star: ("overview" | "bd" | "sales" | "claims") | null;
         };
         /** DataColumnOut */
         DataColumnOut: {
@@ -10684,6 +10713,12 @@ export interface components {
              */
             key: string;
             /**
+             * Link
+             * @description The page of this app that lists what the number counts, with the same filter, like Finance's list of claims not paid yet (Claims, PLAN-V35 T2-5). Empty: no list
+             * @example /finance/approve?status=sent&status=approved
+             */
+            link?: string | null;
+            /**
              * Lit
              * @description PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out
              */
@@ -10698,7 +10733,7 @@ export interface components {
              * Module
              * @description On the Overview: the module this card is the headline KPI of, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales") | null;
+            module?: ("overview" | "bd" | "sales" | "claims") | null;
             /**
              * Name
              * @example First meetings booked
@@ -12682,7 +12717,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "bd" | "sales";
+            key: "overview" | "bd" | "sales" | "claims";
             /**
              * Question
              * @example Are we booking enough first meetings, and where do leads stall?
@@ -15940,7 +15975,7 @@ export interface components {
              * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`)
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move" | "claim";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.
@@ -15955,7 +15990,7 @@ export interface components {
              * Module
              * @description On the Overview's Needs you today: the module the row comes from, to open it. Empty on the module's own page
              */
-            module?: ("overview" | "bd" | "sales") | null;
+            module?: ("overview" | "bd" | "sales" | "claims") | null;
             /**
              * Owner
              * @description Its HubSpot owner's name
@@ -15967,6 +16002,11 @@ export interface components {
              * @description Its HubSpot owner's id
              */
             owner_id: string | null;
+            /**
+             * Person Id
+             * @description On a claim's row (Claims, PLAN-V35 T2-5): the account the claim is for. The row's `company` then holds that person's name and, as `link`, Finance's page for the claim. Only someone who may approve it gets the row: never its own person. Empty on every other row
+             */
+            person_id?: string | null;
         };
         /** RuleCheck */
         RuleCheck: {
@@ -18300,14 +18340,14 @@ export interface components {
              * @description Empty: no star, so the first module opens
              * @example bd
              */
-            module: ("overview" | "bd" | "sales") | null;
+            module: ("overview" | "bd" | "sales" | "claims") | null;
         };
         /** StarOut */
         StarOut: {
             /** Opens */
-            opens: ("overview" | "bd" | "sales") | null;
+            opens: ("overview" | "bd" | "sales" | "claims") | null;
             /** Star */
-            star: ("overview" | "bd" | "sales") | null;
+            star: ("overview" | "bd" | "sales" | "claims") | null;
         };
         /** StepResult */
         StepResult: {
@@ -32571,7 +32611,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The module: overview, bd or sales */
+                /** @description The module: overview, bd, sales or claims */
                 module: string;
             };
             cookie?: never;
@@ -33561,6 +33601,8 @@ export interface operations {
                 month?: string | null;
                 /** @description The pay date's month */
                 paid_month?: string | null;
+                /** @description The pay date is in the last N days, today included */
+                paid_days?: number | null;
                 /** @description Melbourne days since it was sent */
                 age?: ("0-2" | "3-7" | "8+") | null;
                 /** @description oldest: the longest wait first */

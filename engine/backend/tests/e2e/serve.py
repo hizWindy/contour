@@ -43,6 +43,12 @@ It is for clicking through the website (and for browser checks) without the real
   biggest drop, quiet deals and Needs you today. Dates are relative to today. Jo has an account
   (no one signs in as Jo) to have logged the call; with `--auth` the demo Admin is Pat in HubSpot,
   so Just me shows numbers. A sync from the fake HubSpot doesn't know these, and would drop them.
+- Finance (PLAN-V35 T2-5) gets a few made-up claims at start (`add_sample_claims`): Jo's and
+  Pat's, at every step (sent, approved, paid this month and last, sent back), one with no receipt
+  and one over the limit that has waited 10 days, so Finance's lists and Reporting's Claims page
+  show numbers and problems to check. Pat has an account that approves and pays (no one signs in
+  as Pat). With `--auth` the demo Admin has two claims of its own, one sent back to fix, so My
+  claims and Today show them. A receipt is a small grey picture.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -94,6 +100,7 @@ WIPED_TABLES = (
     "core.coresignal_calls",
     "core.coresignal_changes",  # PLAN-V30 T2-3
     "core.abn_lookups",  # PLAN-V34 T6-2
+    "finance.claims",  # PLAN-V35 T2-5 (their receipts go with them)
 )
 
 
@@ -1293,11 +1300,12 @@ async def add_sample_dashboards(session: Any, now: datetime) -> str:
     on every start: each row this made before is removed first."""
     import secrets
 
-    from sqlalchemy import delete, func, select
+    from sqlalchemy import delete, func, or_, select
     from sqlalchemy.dialects.postgresql import insert
 
     from apps.companies.tables import CallNote, MeetingForm
     from apps.dashboards.words import melbourne_day
+    from apps.finance.tables import Claim
     from apps.lead_finder.tables import Lead
     from core.auth import admin
     from core.auth.models import User
@@ -1327,6 +1335,11 @@ async def add_sample_dashboards(session: Any, now: datetime) -> str:
     await session.execute(delete(HubSpotCompany).where(HubSpotCompany.hubspot_id.in_(companies)))
     await session.execute(delete(HubSpotOwnerTeam).where(HubSpotOwnerTeam.owner_id.in_(owners)))
     await session.execute(delete(Lead).where(Lead.hubspot_id == "990000208"))
+    # Jo's claims go first (PLAN-V35): an account with a claim can't be deleted.
+    jo = select(User.id).where(User.email == DASH_REP[0]).scalar_subquery()
+    await session.execute(
+        delete(Claim).where(or_(Claim.person_id == jo, Claim.decided_by == jo, Claim.paid_by == jo))
+    )
     await session.execute(delete(User).where(User.email == DASH_REP[0]))
     for owner, name, team, team_name in DASH_OWNERS:
         row = insert(HubSpotOwner).values(owner_id=owner, name=name, archived=False)
@@ -1495,6 +1508,146 @@ async def seed_dashboards_sample(now: datetime) -> str:
     return said
 
 
+# --- Finance's made-up claims (PLAN-V35 T2-5) ----------------------------------------------------
+
+CLAIMS_APPROVER = ("pat.sample@example.test", "patsample", "Pat Sample")  # approves and pays
+CLAIMS_JOB = ("990000221", "Sample Labs")  # a client company from the Dashboards' sample
+# Jo's and Pat's claims: (who, what for, category, dollars, sent days ago, step, receipt, the
+# client job). A paid claim was approved 2 days after it was sent and paid the day after that, or
+# today if that is sooner.
+# - Jo's parking and lunch wait for an approver; the lunch has no receipt.
+# - Pat's boards are over the A$500 limit and have waited 10 days: two problems to check.
+# - Jo's paid claims: the taxi today (2 days to repay), the train 3 days ago (3 days) and the
+#   pens 35 days ago (too old for "days to repay"; last month's spend).
+SAMPLE_CLAIMS: tuple[tuple[str, str, str, str, int, str, bool, bool], ...] = (
+    ("jo", "Parking at Northwind's site", "travel", "18.00", 1, "sent", True, True),
+    ("jo", "Lunch with Sample Logistics Pty Ltd", "meals", "96.40", 5, "sent", False, True),
+    ("pat", "Sample boards for a pitch", "materials", "640.00", 10, "sent", True, False),
+    ("jo", "Printer paper", "office", "49.00", 4, "approved", True, False),
+    ("jo", "Taxi to Northwind's site", "travel", "36.00", 2, "paid", True, True),
+    ("jo", "Train to a site visit", "travel", "132.50", 6, "paid", True, True),
+    ("jo", "Pens and folders", "office", "58.00", 38, "paid", True, False),
+    ("jo", "Coffee with a client", "meals", "42.00", 3, "sent_back", False, False),
+)
+# The demo Admin's own (--auth): one to fix, on My claims and Today, and one that waits.
+DEMO_CLAIMS: tuple[tuple[str, str, str, str, int, str, bool, bool], ...] = (
+    ("demo", "Team lunch", "meals", "85.00", 4, "sent_back", True, False),
+    ("demo", "Parking in the city", "travel", "24.00", 2, "sent", True, False),
+)
+SEND_BACK_NOTE = "Add the receipt and the client job, please."
+
+
+def sample_receipt() -> bytes:
+    """A small grey picture (a real PNG), so a receipt opens in the browser."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    width, height = 120, 160
+    rows = (b"\x00" + b"\xd9" * width) * height  # one grey a pixel, no filter
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+async def add_sample_claims(session: Any, now: datetime) -> str:
+    """A few made-up claims in the e2e database, so Finance's lists and Reporting's Claims page
+    show something: Jo's (the Dashboards' sample made the account), Pat's, who approves and pays,
+    and the demo Admin's own when there is one (`--auth`). Written afresh on every start."""
+    import secrets
+
+    from sqlalchemy import delete, or_, select
+
+    from apps.dashboards.words import melbourne_day
+    from apps.finance import category_store, files, receipt_store
+    from apps.finance.tables import Claim
+    from core.auth import admin
+    from core.auth.models import User
+
+    async def account(email: str) -> Any | None:
+        found: Any | None = await session.scalar(select(User).where(User.email == email))
+        return found
+
+    today = melbourne_day(now)
+    email, username, name = CLAIMS_APPROVER
+    emails = [DASH_REP[0], email, DEMO_EMAIL]
+    ours = select(User.id).where(User.email.in_(emails))
+    await session.execute(
+        delete(Claim).where(
+            or_(Claim.person_id.in_(ours), Claim.decided_by.in_(ours), Claim.paid_by.in_(ours))
+        )
+    )
+    await session.execute(delete(User).where(User.email == email))
+    pat = await admin.create_person(
+        session,
+        email=email,
+        username=username,
+        name=name,
+        role="staff",
+        password=f"Sample-{secrets.token_urlsafe(24)}",  # nobody signs in as Pat
+        now=now,
+        features=["finance.approve", "dashboards.claims"],
+    )
+    jo, demo = await account(DASH_REP[0]), await account(DEMO_EMAIL)
+    if jo is None:
+        raise SystemExit("The claims sample needs Jo's account: add the Dashboards' sample first.")
+    people = {"jo": jo, "pat": pat, "demo": demo}
+    wanted = SAMPLE_CLAIMS + (DEMO_CLAIMS if demo is not None else ())
+    await category_store.put_first(session)  # the migration's eight, if they aren't there
+    upload = files.checked(sample_receipt())
+    job_id, job_label = CLAIMS_JOB
+    for who, what_for, category, dollars, days, step, receipt, job in wanted:
+        cents = int(Decimal(dollars) * 100)
+        sent_at = now - timedelta(days=days)
+        decided, paid = step in ("approved", "paid", "sent_back"), step == "paid"
+        claim = Claim(
+            person_id=people[who].id,
+            spent_on=today - timedelta(days=days + 1),
+            what_for=what_for,
+            category=category,
+            job_kind="hubspot_company" if job else "none",
+            job_id=job_id if job else None,
+            job_label=job_label if job else None,
+            amount_cents=cents,
+            gst_cents=round(cents / 11),
+            status=step,
+            sent_at=sent_at,
+            decided_by=pat.id if decided else None,
+            decided_at=sent_at + timedelta(days=1 if step == "sent_back" else 2)
+            if decided
+            else None,
+            send_back_note=SEND_BACK_NOTE if step == "sent_back" else None,
+            paid_on=today - timedelta(days=max(days - 3, 0)) if paid else None,
+            paid_by=pat.id if paid else None,
+            paid_at=min(sent_at + timedelta(days=3), now) if paid else None,
+        )
+        session.add(claim)
+        await session.flush()
+        if receipt:
+            await receipt_store.put(session, claim.id, upload, sent_at)
+    await session.commit()
+    names = "Jo Sample, Pat Sample and the demo Admin" if demo else "Jo Sample and Pat Sample"
+    return f"Added {len(wanted)} made-up claims for {names} (all fake)."
+
+
+async def seed_claims_sample(now: datetime) -> str:
+    """Adds Finance's made-up claims to the e2e database."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_claims(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -1572,6 +1725,9 @@ def main(argv: list[str] | None = None) -> int:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)
         print(f"Sign in with the password: {password}", file=sys.stderr)  # a throwaway one
+    # After the demo Admin, so it has claims of its own.
+    claims = asyncio.run(seed_claims_sample(datetime.now(UTC)), loop_factory=loop_factory())
+    print(claims, file=sys.stderr)
     app = build_app(fake_claude(date.today()))
     print(f"Fake backend on http://127.0.0.1:8000 (database {DATABASE}).", file=sys.stderr)
     asyncio.run(serve(app), loop_factory=loop_factory())

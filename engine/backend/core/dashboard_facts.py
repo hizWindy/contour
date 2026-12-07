@@ -6,7 +6,7 @@ through an `AppSpec` hook, `dashboard_facts`, so the Dashboards never import a p
 project added later joins with no change to them. This is the same pattern as
 `core/company_leads.py`.
 
-Three readers, each optional. Each is called with (session, since, until) and gives the records
+Four readers, each optional. Each is called with (session, since, until) and gives the records
 in that window, oldest first. The window is `(since, until]`: after `since`, up to and including
 `until`, the way the Dashboards count every window (`since < at <= until`, like our HubSpot
 copy's calls), so a record on an edge falls in one window only, and a call made at `now` counts:
@@ -20,15 +20,21 @@ copy's calls), so a record on an edge falls in one window only, and a call made 
   each was sent (none while it is a draft).
 - `sent_leads`: the companies the project sent to HubSpot (`SentLead`), by when the send
   finished.
+- `claims` (PLAN-V35 T2-5): the claims for Reporting's Claims module (`ClaimFact`). Every claim
+  not paid yet (sent or approved), whatever its age, since money that waits is counted however old
+  it is; and every other claim that was sent, paid or spent in the window (`(since, until]` by
+  its sent time or its paid time, or the day of the spend from `since`'s Melbourne day). Withdrawn
+  and deleted claims are left out. A category is its key and its name, which is not private.
 
-Every record holds ids, times and states only: never a name, a note's text, an email address or
-a phone number. The Dashboards take names from our HubSpot copy.
+Every record holds ids, times, states and amounts only: never a person's name, a note's text,
+what a claim was for, a receipt, an email address or a phone number. The Dashboards take names
+from our HubSpot copy, and a person's from `core.users`.
 """
 
 import uuid
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,6 +73,22 @@ class SentLead:
     sent_at: datetime
 
 
+@dataclass(frozen=True)
+class ClaimFact:
+    """A claim, as Reporting counts it (PLAN-V35 T2-5). Money is whole cents."""
+
+    id: str  # Finance's own id for it
+    person_id: uuid.UUID  # the account it is for
+    status: str  # sent, approved, paid or sent_back
+    spent_on: date  # the day of the spend
+    category: str  # the category's key, like "travel"
+    category_name: str  # its name, like "Travel and parking"
+    amount_cents: int  # what was paid, GST included
+    sent_at: datetime  # when it was last sent
+    paid_on: date | None  # the pay date, a Melbourne day; none while it isn't paid
+    has_receipt: bool
+
+
 class FactsReader[T](Protocol):
     """(session, since, until): the records after `since`, up to and including `until`, oldest
     first (`(since, until]`, see the module text). It only reads."""
@@ -84,3 +106,4 @@ class DashboardFacts:
     calls: FactsReader[LoggedCall] | None = None
     pre_reads: FactsReader[PreRead] | None = None
     sent_leads: FactsReader[SentLead] | None = None
+    claims: FactsReader[ClaimFact] | None = None

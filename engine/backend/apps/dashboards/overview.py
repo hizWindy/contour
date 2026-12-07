@@ -55,7 +55,9 @@ NOTHING_LINE: Final = (
     "Nothing to show yet. The Overview gathers the other reports you can see, and none is "
     "open to you yet."
 )
-NOTHING_NOTICE: Final = "A Platform admin can tick BD pipeline or Sales pipeline for you in People."
+NOTHING_NOTICE: Final = (
+    "A Platform admin can tick BD pipeline, Sales pipeline or Claims for you in People."
+)
 NONE_COUNTED_LINE: Final = (
     "Nothing to show just now: the reports couldn't be counted. Try again in a few minutes."
 )

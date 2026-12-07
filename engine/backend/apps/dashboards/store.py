@@ -158,6 +158,18 @@ async def owner_names(session: AsyncSession) -> dict[str, str]:
     return {owner_id: name for owner_id, name in rows.all() if name}
 
 
+async def account_names(
+    session: AsyncSession, user_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """Each account's name, for a claim's row (PLAN-V35 T2-5): never an email address."""
+    if not user_ids:
+        return {}
+    rows = await session.execute(
+        select(User.id, User.name).where(User.id.in_(sorted(set(user_ids))))
+    )
+    return {user_id: name for user_id, name in rows.all() if name}
+
+
 async def owner_links(session: AsyncSession, user_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Each account's HubSpot owner (PLAN-V17 T1-4), for the accounts linked to one."""
     if not user_ids:

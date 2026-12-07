@@ -3515,6 +3515,47 @@
             "title": "Label",
             "type": "string"
           },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page of this app that lists what the bar counts, with the same filter (Claims, PLAN-V35 T2-5). Empty: the bar's own click list, or none",
+            "examples": [
+              "/finance/approve?status=sent&status=approved&age=8%2B"
+            ],
+            "title": "Link"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same bar one period before, like a category's spend last month beside this month's (Claims). Empty: the chart compares nothing",
+            "title": "Previous"
+          },
+          "previous_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "A$310"
+            ],
+            "title": "Previous Text"
+          },
           "rows": {
             "description": "The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first",
             "items": {
@@ -3524,7 +3565,7 @@
             "type": "array"
           },
           "rows_total": {
-            "description": "How many first meetings it counts in all",
+            "description": "How many first meetings it counts in all. On Claims' bars: how many claims the bar counts (it has no click list: `link` opens them)",
             "title": "Rows Total",
             "type": "integer"
           },
@@ -3582,7 +3623,7 @@
         "type": "object"
       },
       "BarsChart": {
-        "description": "Bars against a target line.",
+        "description": "Bars against a target line. Claims' charts (PLAN-V35 T2-5) have no target line: each bar\nis money, with a `link`, and Spend by category has each bar's value one period before.",
         "properties": {
           "bars": {
             "items": {
@@ -3613,6 +3654,21 @@
             "title": "More",
             "type": "integer"
           },
+          "previous_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each bar's `previous` is, like 'November'. Empty: nothing compared",
+            "examples": [
+              "November"
+            ],
+            "title": "Previous Label"
+          },
           "target": {
             "anyOf": [
               {
@@ -3639,6 +3695,21 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "value_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each bar's value is, when the chart compares two, like 'December'",
+            "examples": [
+              "December"
+            ],
+            "title": "Value Label"
           }
         },
         "required": [
@@ -9465,7 +9536,8 @@
             "enum": [
               "overview",
               "bd",
-              "sales"
+              "sales",
+              "claims"
             ],
             "title": "Key",
             "type": "string"
@@ -9602,7 +9674,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -9628,7 +9701,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -15083,6 +15157,21 @@
             "title": "Key",
             "type": "string"
           },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page of this app that lists what the number counts, with the same filter, like Finance's list of claims not paid yet (Claims, PLAN-V35 T2-5). Empty: no list",
+            "examples": [
+              "/finance/approve?status=sent&status=approved"
+            ],
+            "title": "Link"
+          },
           "lit": {
             "description": "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out",
             "title": "Lit",
@@ -15102,7 +15191,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -19813,7 +19903,8 @@
             "enum": [
               "overview",
               "bd",
-              "sales"
+              "sales",
+              "claims"
             ],
             "title": "Key",
             "type": "string"
@@ -26805,7 +26896,8 @@
               "won_deal",
               "deal",
               "met",
-              "big_move"
+              "big_move",
+              "claim"
             ],
             "title": "Kind",
             "type": "string"
@@ -26835,7 +26927,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -26872,6 +26965,19 @@
             ],
             "description": "Its HubSpot owner's id",
             "title": "Owner Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a claim's row (Claims, PLAN-V35 T2-5): the account the claim is for. The row's `company` then holds that person's name and, as `link`, Finance's page for the claim. Only someone who may approve it gets the row: never its own person. Empty on every other row",
+            "title": "Person Id"
           }
         },
         "required": [
@@ -31667,7 +31773,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -31696,7 +31803,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -31712,7 +31820,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "claims"
                 ],
                 "type": "string"
               },
@@ -51765,7 +51874,7 @@
     },
     "/dashboards": {
       "get": {
-        "description": "The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.",
+        "description": "The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, then Claims, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.",
         "operationId": "list_dashboards",
         "parameters": [
           {
@@ -52067,16 +52176,16 @@
     },
     "/dashboards/{module}": {
       "get": {
-        "description": "The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.",
+        "description": "The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). Claims' are two `bars` charts (money waiting by how long, and spend by category this month beside last); its cards and bars each carry a `link` that opens Finance's list with the same filter, its Do next is the claims I may approve (never my own, none without the Approve claims tick), and it has the whole team only. The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.",
         "operationId": "read_dashboard",
         "parameters": [
           {
-            "description": "The module: overview, bd or sales",
+            "description": "The module: overview, bd, sales or claims",
             "in": "path",
             "name": "module",
             "required": true,
             "schema": {
-              "description": "The module: overview, bd or sales",
+              "description": "The module: overview, bd, sales or claims",
               "examples": [
                 "sales"
               ],
@@ -53394,7 +53503,7 @@
     },
     "/finance/approver/claims": {
       "get": {
-        "description": "Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.",
+        "description": "Every claim that matches the filters, the longest wait first (`sort=newest` turns it round), each with its flags and what I may do with it: never anything for my own claim. With `total` and `amount_total` for everything that matches, not only this page, and the people who have claims for the person filter. The filters add up (all must hold): `status` (may repeat), `person`, `category`, `flag` (`no_receipt`, `over_limit`: over the claim limit, `waiting`: Sent or Approved and sent 8 or more Melbourne days ago, or `any` of the three), `month` (the day of the spend, YYYY-MM), `paid_month` (the pay date), `paid_days` (the pay date is in the last N Melbourne days) and `age` (Melbourne days since it was sent: `0-2`, `3-7` or `8+`). With no `status`, every step is listed. A Viewer with the tick may look. 403 `feature_not_allowed` without the Approve claims tick.",
         "operationId": "list_claims",
         "parameters": [
           {
@@ -53530,6 +53639,26 @@
                 "2026-12"
               ],
               "title": "Paid Month"
+            }
+          },
+          {
+            "description": "The pay date is in the last N days, today included",
+            "in": "query",
+            "name": "paid_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The pay date is in the last N days, today included",
+              "title": "Paid Days"
             }
           },
           {
