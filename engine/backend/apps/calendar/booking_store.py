@@ -46,6 +46,15 @@ async def add(session: AsyncSession, **values: Any) -> Booking:
     return found
 
 
+async def drop(session: AsyncSession, row: Booking) -> None:
+    """Deletes a booking that never reached Outlook: no invite went, so there is nothing to
+    finish, move or cancel, and its send key is free for a new booking. Never a booked one."""
+    if row.status in LIVE or row.status == "cancelled" or row.outlook_event_id:
+        raise ValueError("a booked meeting's row is never deleted")
+    await session.delete(row)
+    await session.flush()
+
+
 async def by_events(
     session: AsyncSession, user_id: uuid.UUID, event_ids: Sequence[str]
 ) -> dict[str, Booking]:

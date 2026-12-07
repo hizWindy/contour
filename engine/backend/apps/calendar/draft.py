@@ -10,11 +10,15 @@ title and the invite's text, and what still stops Book it.
 - **Who.** A contact id, or a name as said: looked up among the company's people in our copy
   (with no company, among everyone, by the whole name). One fit is the guest. None, or more
   than one, gives up to 5 people to pick from: code never picks between two. The email is read
-  here from our copy for the person to see; the booking itself reads it again at the send.
+  here from our copy for the person to see; the booking itself reads it again at the send. A
+  contact our copy links to a different company than the card's stops it
+  (`contact_not_at_company`), as the booking would.
 - **When.** An exact start, or a day and a time as said, read by `core/said_when.py` in the
   person's own time zone (from Outlook, else Melbourne's) against the day it was said. A day
   with no time, or a time with no day, is missing: code never picks one. A move keeps the
-  booking's own day or time when only the other was said.
+  booking's own day or time when only the other was said. A time as a zero-padded 24-hour
+  `HH:MM` ("06:30", what the card's time box sends) is the exact clock time; any other form
+  is words as said, where "at 6" is 6 pm.
 - **Where.** Their office (the address from our copy, when it has one), our office, online, or
   the person's own words.
 - **The clash** is one read of Outlook (`times.clash`). A clash never stops the booking: it
@@ -35,7 +39,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar import booking_store, connect, times
-from apps.calendar.booking import PlaceKind, invite_text
+from apps.calendar.booking import PlaceKind, invite_text, wrong_company_words
 from apps.calendar.booking_schemas import (
     BookingCompany,
     BookingDraftContact,
@@ -51,7 +55,7 @@ from apps.calendar.tables import Booking
 from core.config import Settings
 from core.hubspot.deals import active_deals
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotDeal
-from core.said_when import Unreadable, meeting_day, moment, read_time, read_when
+from core.said_when import Unreadable, meeting_day, moment, read_clock, read_time, read_when
 
 MOST_CHOICES: Final = 5
 PEOPLE_READ: Final = 200  # the most of one company's people looked through for a name
@@ -219,7 +223,10 @@ def read_start(
         card.stop("day_missing", DAY_MISSING_WORDS)
     if not _blank(clock):
         try:
-            at = read_time(clock or "")
+            # The card's time box (and a time code already read) is exact: 06:30 is the
+            # morning. Anything else is words as said, where "at 6" is 6 pm.
+            exact = read_clock(clock or "")
+            at = exact if exact is not None else read_time(clock or "")
         except Unreadable:
             at = None
             card.stop("time_unreadable", TIME_UNREADABLE_WORDS)
@@ -324,6 +331,14 @@ async def build(
         if not contact_out(contact).has_email:
             card.stop("guest_no_email", NO_EMAIL_WORDS.format(name=contact.name or "This person"))
     company = await session.get(HubSpotCompany, company_id) if company_id else None
+    # A new booking's guest belongs to its company: one our copy links to another company
+    # stops the card, as the booking itself would (a contact with no company there passes).
+    theirs = contact.hubspot_company_id if contact is not None else None
+    if was is None and contact is not None and theirs and company_id and theirs != company_id:
+        card.stop(
+            "contact_not_at_company",
+            wrong_company_words(contact.name, company.name if company is not None else None),
+        )
 
     minutes = body.minutes or (
         round((was.ends_at - was.starts_at).total_seconds() / 60)

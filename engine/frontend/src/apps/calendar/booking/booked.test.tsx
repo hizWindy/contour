@@ -361,6 +361,38 @@ describe('the brief before a meeting', () => {
     expect(server.sent.every((call) => call.method === 'GET')).toBe(true)
   })
 
+  it.each([
+    ['RESCHEDULED', 'Moved'],
+    ['COMPLETED', 'Held'],
+    ['NO_SHOW', 'No-show'],
+    ['CANCELED', 'Cancelled'],
+    ['SCHEDULED', 'No outcome logged'],
+    ['SITE_WALK_DONE', 'Site walk done'],
+  ])(
+    'says a last meeting’s outcome %s in plain words, never HubSpot’s code',
+    async (code, words) => {
+      server.set({
+        brief: briefOut({
+          booking: NORTHWIND_BOOKING,
+          last_contact: {
+            kind: 'meeting',
+            at: '2026-12-02T01:00:00Z',
+            by: 'Pat Sample',
+            outcome: code,
+            title: 'First look at the floor',
+            said: null,
+          },
+        }),
+      })
+      renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+      const brief = await panel()
+      expect(
+        await within(brief).findByText(`Meeting · Wed 2 Dec · by Pat Sample · ${words}`),
+      ).toBeVisible()
+      expect(brief).not.toHaveTextContent(code)
+    },
+  )
+
   it('says so when there is nobody, no last contact, no deal and no news', async () => {
     server.set({
       brief: briefOut({
@@ -677,6 +709,52 @@ describe('"How did it go?" after a meeting', () => {
     })
   })
 
+  it('holds Send while someone with no HubSpot user has follow-up tasks on the card', async () => {
+    server.set({ hubspot: 'none' })
+    const { box, user } = await sorted()
+    const why = box.querySelector('[data-slot="follow-up-no-user"]')
+    expect(why).toHaveTextContent(
+      "You don't have a HubSpot user, so follow-up tasks from you can't go to HubSpot. Take them off and send the rest, then ask a teammate to add them.",
+    )
+    const send = within(box).getByRole('button', { name: 'Send to HubSpot' })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription(why?.textContent ?? 'none')
+    // With the tasks off, the outcome and the notes go.
+    await user.click(within(box).getByRole('button', { name: /^Remove .*: Send the proposal$/ }))
+    await user.click(within(box).getByRole('button', { name: /^Remove .*: Call Jo Sample$/ }))
+    expect(box.querySelector('[data-slot="follow-up-no-user"]')).toBeNull()
+    await user.click(within(box).getByRole('button', { name: 'Send to HubSpot' }))
+    await pass(5000)
+    await waitFor(() => {
+      expect(server.wrote('follow-up/send').map((call) => call.body)).toEqual([
+        expect.objectContaining({ went: 'held', tasks: [] }),
+      ])
+    })
+  })
+
+  it('says the server’s refusal of tasks from someone with no HubSpot user, and keeps the card', async () => {
+    // This browser still thinks the person has a HubSpot user: the server knows better.
+    server.set({
+      sendFollowUp: () =>
+        refused(
+          409,
+          'no_hubspot_user',
+          "You don't have a HubSpot user",
+          "Follow-up tasks from you can't go to HubSpot. Take them off and send the rest, then ask a teammate to add them.",
+        ),
+    })
+    const { box, user } = await sorted()
+    await user.click(within(box).getByRole('button', { name: 'Send to HubSpot' }))
+    await pass(5000)
+    await waitFor(() => {
+      expect(box.querySelector('[data-slot="follow-up-refused"]')).toHaveTextContent(
+        "You don't have a HubSpot user. Follow-up tasks from you can't go to HubSpot. Take them off and send the rest, then ask a teammate to add them.",
+      )
+    })
+    expect(within(box).getByDisplayValue('Send the proposal')).toBeVisible()
+    expect(within(box).getByRole('button', { name: 'Send to HubSpot' })).toBeEnabled()
+  })
+
   it.each([
     ['done', { follow_up: 'done' as const }, 'This follow-up is done.'],
     ['skipped', { follow_up: 'skipped' as const }, 'This follow-up was closed without sending.'],
@@ -712,5 +790,42 @@ describe('"How did it go?" after a meeting', () => {
     const box = await panel()
     expect(box).toHaveAttribute('data-slot', 'bottom-sheet')
     expect(await within(box).findByRole('button', { name: 'Sort it' })).toBeVisible()
+  })
+
+  const footOf = (box: HTMLElement): HTMLElement => {
+    const foot = box.querySelector<HTMLElement>('[data-slot="follow-up-actions"]')
+    if (!foot) throw new Error('No row of buttons')
+    return foot
+  }
+  const namesIn = (row: HTMLElement): (string | null)[] =>
+    within(row)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+
+  it('keeps the card’s buttons to one row on a phone, with "Start again" at the top of the card', async () => {
+    // Three buttons one under the other took a fifth of the screen, over the card.
+    asPhone()
+    const { box, user } = await sorted()
+    const foot = footOf(box)
+    // (The "Enter" hint is in the page and hidden on touch by its style.)
+    expect(namesIn(foot)).toEqual(["Don't ask again", 'Send to HubSpotEnter'])
+    expect(foot).toHaveClass('max-sm:flex-nowrap')
+    expect(foot).not.toHaveClass('max-sm:flex-col-reverse')
+    // "Start again" is still one tap away, above the card's fields, and keeps the answer.
+    const again = within(box).getByRole('button', { name: 'Start again' })
+    expect(foot.contains(again)).toBe(false)
+    await user.click(again)
+    expect(await within(box).findByLabelText('What happened, in your own words')).toHaveValue(
+      ANSWER,
+    )
+    // The answer's own two buttons share a row too.
+    const first = within(box).getByRole('button', { name: 'Sort it' }).parentElement
+    expect(first).toHaveClass('max-sm:flex-nowrap')
+    expect(first).not.toHaveClass('max-sm:flex-col-reverse')
+  })
+
+  it('keeps all three buttons in the card’s foot on a laptop', async () => {
+    const { box } = await sorted()
+    expect(namesIn(footOf(box))).toEqual(['Start again', "Don't ask again", 'Send to HubSpotEnter'])
   })
 })

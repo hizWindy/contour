@@ -221,9 +221,11 @@ class Outlook:
     async def start(
         self, session: AsyncSession, settings: Settings, user_id: uuid.UUID, now: datetime
     ) -> Started:
-        """Begins a sign-in for this person. Commits."""
+        """Begins a sign-in for this person. Commits. Sign-ins nobody finished, anyone's, are
+        tidied away first: a state past its time can't be used."""
         if settings.calendar_missing:
             raise CalendarOff
+        await store.tidy_sign_ins(session, now)
         state, verifier, browser = new_state(), new_verifier(), secrets.token_urlsafe(32)
         await store.start_sign_in(
             session,

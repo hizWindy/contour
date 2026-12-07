@@ -337,6 +337,24 @@ describe('the booking card on a laptop', () => {
     expect(server.drafts().at(-1)).toEqual({ contact_id: JO.id })
   })
 
+  it('says a guest from another company under Who, and lets the person be changed', async () => {
+    const words =
+      'Pat Sample is with another company in HubSpot, not Northwind. Pick someone at Northwind, or change the company.'
+    server.set({
+      draft: draftOut({
+        ready: false,
+        contact: { ...PAT, email: 'pat.sample@example.test', has_email: true },
+        problems: [{ code: 'contact_not_at_company', words }],
+      }),
+    })
+    renderCalendar('/calendar?book=1')
+    const dialog = await screen.findByRole('dialog', { name: 'Book a meeting' }, { timeout: LAZY })
+    const who = within(dialog).getByRole('region', { name: 'Who' })
+    expect(await within(who).findByText(words)).toBeVisible()
+    expect(within(who).getByRole('button', { name: 'Change the person' })).toBeEnabled()
+    expect(bookIt(dialog)).toBeDisabled()
+  })
+
   it('says a time has passed in the server’s words, and blocks it', async () => {
     server.set({
       draft: draftOut({
@@ -397,6 +415,22 @@ describe('the booking card on a laptop', () => {
       expect(within(dialog).getByLabelText('Day')).toHaveValue('2026-12-10')
     })
     expect(within(dialog).getByLabelText('Time')).toHaveValue('14:00')
+  })
+
+  it('sends a morning time from the time box as the exact clock time, never as words', async () => {
+    renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    // 6:30 in the morning: the server reads a zero-padded 24-hour time as exact (said aloud,
+    // "6:30" is the evening, which booked this 12 hours late).
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '06:30' } })
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).toEqual({ day: '2026-12-09', time: '06:30' })
+    })
+    // A browser that adds seconds still sends hours and minutes only.
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '01:15:00' } })
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).toEqual({ day: '2026-12-09', time: '01:15' })
+    })
   })
 
   it('asks the draft again as the day, the time, the length, the place and the title change', async () => {
@@ -625,5 +659,22 @@ describe('the booking card on a phone', () => {
     await pass(5000)
     expect(await screen.findByText('Meeting booked.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
+  })
+
+  it('lays the four places out two by two, with nothing to swipe to', async () => {
+    // Four places in a row are wider than a phone's card: "Somewhere else" was off its edge.
+    bookingServer()
+    const { user } = renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    const places = within(dialog).getByRole('radiogroup', { name: 'Where' })
+    expect(places).toHaveClass('max-sm:grid', 'max-sm:grid-cols-2', 'max-sm:w-full')
+    expect(places).not.toHaveClass('overflow-x-auto')
+    expect(
+      within(places)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Their office', 'Our office', 'Online', 'Somewhere else'])
+    await user.click(within(places).getByRole('radio', { name: 'Somewhere else' }))
+    expect(within(places).getByRole('radio', { name: 'Somewhere else' })).toBeChecked()
   })
 })

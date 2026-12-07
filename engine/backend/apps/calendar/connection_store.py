@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,6 +99,27 @@ async def drop_unfinished(session: AsyncSession, user_id: uuid.UUID) -> None:
     await session.execute(
         delete(Connection)
         .where(Connection.user_id == user_id, Connection.status == "connecting")
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def tidy_sign_ins(session: AsyncSession, now: datetime) -> None:
+    """Sign-ins nobody finished (the person closed Microsoft's page, or came back with a state
+    that wasn't theirs): once a state's time is up it can't be used, so what it left goes. A
+    row that was only ever a sign-in is deleted. A connection keeps everything but the state.
+    One still inside its time is left alone, so a slow sign-in can finish."""
+    over = and_(Connection.state_expires_at.is_not(None), Connection.state_expires_at <= now)
+    await session.execute(
+        delete(Connection)
+        .where(over, Connection.status == "connecting")
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(
+        update(Connection)
+        .where(over)
+        .values(
+            state_hash=None, state_browser_hash=None, state_verifier=None, state_expires_at=None
+        )
         .execution_options(synchronize_session=False)
     )
 

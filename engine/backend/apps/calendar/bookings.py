@@ -39,6 +39,7 @@ def booking_out(row: Booking) -> BookingOut:
         id=row.id,
         status=row.status,
         source=row.source,
+        source_ref=row.source_ref,
         title=row.title,
         starts_at=row.starts_at,
         ends_at=row.ends_at,

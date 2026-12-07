@@ -19,6 +19,7 @@ cards read whether a person can book and their own bookings through `own_booking
 """
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -65,6 +66,14 @@ async def person_zone(session: AsyncSession, user_id: uuid.UUID) -> str | None:
     return known_zone(row.time_zone) if row is not None else None
 
 
+async def meetings_refreshed(session: AsyncSession, now: datetime) -> int:
+    """With each read of HubSpot's meetings (every 15 minutes, and Sync): the meetings to ask
+    "How did it go?" about are marked, and sign-ins nobody finished are tidied away. Says how
+    many meetings were asked about. The caller commits."""
+    await connection_store.tidy_sign_ins(session, now)
+    return await follow_up.mark_due(session, now)
+
+
 async def close_outlook(app: FastAPI) -> None:
     """At backend stop: the Microsoft client is closed."""
     outlook: Outlook | None = getattr(app.state, "outlook", None)
@@ -89,7 +98,7 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     today_items=today.today_items,  # the brief before, and "How did it go?" after
     booked_here=booking_store.by_hubspot_meetings,  # Meetings' "Booked here" mark
-    meetings_refreshed=follow_up.mark_due,  # with the 15-minute meetings refresh
+    meetings_refreshed=meetings_refreshed,  # with the 15-minute meetings refresh
     person_zone=person_zone,
     own_bookings=own_bookings.DESK,  # the Assistant's book, move and cancel cards (T6-4)
 )

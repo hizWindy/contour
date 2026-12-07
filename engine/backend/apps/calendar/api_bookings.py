@@ -191,12 +191,20 @@ async def draft_a_booking(
     description=(
         "Books a client meeting: my Outlook makes the event and sends the invite to the "
         'contact, HubSpot gets the meeting (while "Also log in HubSpot" is on), and the '
-        "pre-read starts. `send_key` is made by the card, once: the same key again books "
-        "nothing new and answers 200 with the first booking, doing only what was missing. "
+        "pre-read starts. `send_key` is made by the card, once: a key whose meeting is "
+        "booked books nothing new and answers 200 with that booking, doing only what was "
+        "missing. A key means one meeting. A send that never reached Outlook (409 "
+        "`outlook_not_connected`, `outlook_reconnect` or `calendar_off`) keeps nothing, so "
+        "the key can be sent again with other details. A send Outlook refused (`failed`) "
+        "sent again as it was is tried again (it looks in the calendar first); with other "
+        "details it is a new booking. A send Outlook never confirmed (`sending`) sent again "
+        "with other details is 409 `booking_unfinished`: finish it, then move it. "
         "The answer's `status` is booked, or sending when Outlook didn't answer in time "
         "(finish it: there is never a second invite). `hubspot_state` says how HubSpot's half "
         "went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` "
-        "(nothing is booked) or `in_past`. " + OUTLOOK_ERRORS
+        "(nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of "
+        "HubSpot links the contact to a different company (a contact with no company in our "
+        "copy is taken). " + OUTLOOK_ERRORS
     ),
     responses={200: {"model": BookingOut, "description": "This key booked it before"}},
     dependencies=WRITE,
@@ -211,8 +219,9 @@ async def book_a_meeting(
     now: NowDep,
 ) -> BookingOut:
     user_id = _me(auth)
-    if await store.by_send_key(session, user_id, body.send_key) is not None:
-        response.status_code = 200
+    before = await store.by_send_key(session, user_id, body.send_key)
+    if before is not None and before.status not in booking.UNSENT:
+        response.status_code = 200  # this key's meeting was in Outlook before this send
     async with _context(request, session, settings, user_id, now) as ctx:
         return await _done(booking.book(ctx, body))
 
@@ -400,7 +409,9 @@ async def sort_a_follow_up(
         "lands twice. `status` done: the Today item is gone. partial, failed or waiting: send "
         "it again. The deal's own Next step field is not changed. "
         + MINE
-        + " 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`."
+        + " 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`. 409 "
+        '`no_hubspot_user`: the card has follow-up tasks and I\'m marked "No HubSpot user", '
+        "so they would have no owner. Nothing is written: take the tasks off and send again."
     ),
     dependencies=WRITE,
 )

@@ -8,14 +8,21 @@
  *   length and the place when they were said. A day or a time that wasn't said is named, and the
  *   server's own words say what still needs a pick (`why`). Code never picks a time.
  * - **A Viewer reads it** and can't book.
- * - **Booked:** the part says so, with the time and a link to the brief. The booking's answer
- *   doesn't carry its note, so this browser remembers it (`note-bookings.ts`).
+ * - **Booked:** the part says so, with the time and a link to the brief, on every device: a
+ *   booking carries the note it came from (`source_ref`), and my bookings are read once for all
+ *   the cards on the page. The server wins. This browser's own memory (`note-bookings.ts`) is
+ *   the fast path: it shows "Booked" before the list arrives, and stands in while the list has
+ *   no booking for the note (the list holds my newest 100).
+ * - **Cancelled:** the server says so, and "Book it" comes back, whatever this browser remembers.
+ * - **Not finished** (Outlook hasn't confirmed it, or refused it): the part says so and points to
+ *   Calendar, where Finish is. It offers no second booking, so the meeting is never booked twice.
  *
  * The booking card loads late (`late.tsx`): Call logs doesn't carry it.
  */
-import { CalendarCheck, CalendarPlus } from 'lucide-react'
+import { CalendarCheck, CalendarPlus, TriangleAlert } from 'lucide-react'
 import { Suspense, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useMyBookings, type Booking } from '@/api/hooks/bookings'
 import type { CallNoteOut } from '@/api/types'
 import { useCan, useCanWrite } from '@/auth/can'
 import { Button } from '@/components/ui/button'
@@ -37,11 +44,13 @@ import { hubspotIdOf, type BookingStart } from './start'
 import {
   BOOK_THIS_MEETING,
   bookNoteMeeting,
+  FINISH_IN_CALENDAR,
   lengthWords,
   MEETING_AGREED,
   NO_DAY_SAID,
   NO_TIME_SAID,
   NOTE_BOOKED,
+  NOTE_NOT_FINISHED,
   OPEN_BRIEF,
   PLACE_WORDS,
   saidWhen,
@@ -79,6 +88,38 @@ function meetingLine(meeting: NoteMeetingData): string {
     .join(' · ')
 }
 
+/** How the note's meeting stands: booked, or a booking Outlook hasn't confirmed or refused. */
+interface Standing {
+  id: string
+  when: string
+  finished: boolean
+}
+
+/**
+ * The note's meeting, as the server and this browser know it. A live booking on the server wins.
+ * With none there, this browser's memory stands, unless the server says that very booking was
+ * cancelled.
+ */
+function standingOf(
+  mine: readonly Booking[] | undefined,
+  noteId: string,
+  local: NoteBooking | null,
+): Standing | null {
+  const fromNote = (mine ?? []).filter(
+    (booking) => booking.source === 'call_note' && booking.source_ref === noteId,
+  )
+  const live = fromNote.find((booking) => booking.status !== 'cancelled')
+  if (live) {
+    return {
+      id: live.id,
+      when: live.when_label,
+      finished: live.status !== 'sending' && live.status !== 'failed',
+    }
+  }
+  if (local === null || fromNote.some((booking) => booking.id === local.id)) return null
+  return { id: local.id, when: local.when, finished: true }
+}
+
 export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: boolean }) {
   const canSee = useCan('calendar.book')
   const canBook = useCanWrite('calendar.book') && !readOnly
@@ -87,9 +128,13 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
   const heading = useRef<HTMLHeadingElement>(null)
   const [start, setStart] = useState<BookingStart | null>(null)
   const [opened, setOpened] = useState(false)
-  const [booked, setBooked] = useState<NoteBooking | null>(() => noteBooking(note.id))
+  const [local, setLocal] = useState<NoteBooking | null>(() => noteBooking(note.id))
   const meeting = note.meeting
+  // One read for every card on the page (the same query), and only where a meeting was agreed.
+  const mine = useMyBookings('all', canSee && Boolean(meeting))
   if (!meeting || !canSee) return null
+  const booked = standingOf(mine.data?.items, note.id, local)
+  const unfinished = booked !== null && !booked.finished
   const company = note.company_name?.trim() || null
   const line = meetingLine(meeting)
 
@@ -126,16 +171,22 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
             tabIndex={-1}
             className="flex items-center gap-2 font-semibold outline-none"
           >
-            {booked ? (
+            {unfinished ? (
+              <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-review-ink" />
+            ) : booked ? (
               <CalendarCheck aria-hidden="true" className="size-4 shrink-0 text-pass-ink" />
             ) : (
               <CalendarPlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             )}
-            {booked ? NOTE_BOOKED : MEETING_AGREED}
+            {unfinished ? NOTE_NOT_FINISHED : booked ? NOTE_BOOKED : MEETING_AGREED}
           </h3>
           <p className="tabular-nums">{booked ? booked.when : line}</p>
         </div>
-        {booked ? (
+        {unfinished ? (
+          <Button asChild variant="outline" size="sm" className="touch:h-11">
+            <Link to={CALENDAR_PATH}>{FINISH_IN_CALENDAR}</Link>
+          </Button>
+        ) : booked ? (
           <Button asChild variant="outline" size="sm" className="touch:h-11">
             <Link to={`${CALENDAR_PATH}?${BRIEF_PARAM}=${encodeURIComponent(booked.id)}`}>
               {OPEN_BRIEF}
@@ -169,7 +220,7 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
               onDone={(booking) => {
                 const kept = { id: booking.id, when: booking.when_label }
                 rememberNoteBooking(note.id, kept)
-                setBooked({ ...kept, at: Date.now() })
+                setLocal({ ...kept, at: Date.now() })
               }}
               onClose={() => {
                 setStart(null)

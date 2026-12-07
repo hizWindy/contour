@@ -28,6 +28,11 @@ meeting), so tests can fix it.
 1 to 6 is the afternoon ("at 2" is 2:00 pm). 13 to 23 is the 24-hour clock. With am or pm said,
 that is kept as said. Minutes are whole. `moment` puts a day and a time in a time zone.
 
+**A time box's value** (`read_clock`, PLAN-V35 T6-10). A zero-padded 24-hour `HH:MM`, like
+"06:30", is what a browser's time box sends and what `clock_text` writes after code has read a
+time. It is the exact time on the clock, midnight too, and never read as spoken words: 06:30 is
+6:30 in the morning. A caller that may get either tries `read_clock` first.
+
 Anything else is `Unreadable`, and never guessed.
 """
 
@@ -279,6 +284,17 @@ def read_time(words: str) -> time | None:
 def clock_text(at: time) -> str:
     """A time as HH:MM on the 24-hour clock, as the cards keep it."""
     return f"{at.hour:02d}:{at.minute:02d}"
+
+
+_CLOCK: Final = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+
+
+def read_clock(text: str) -> time | None:
+    """The exact time a time box sends: a zero-padded 24-hour HH:MM, like "06:30" or "14:00",
+    as `clock_text` writes it. None for anything else (spoken words: use `read_time`). Nothing
+    is guessed here: 06:30 is the morning, and 00:00 is midnight."""
+    found = _CLOCK.fullmatch(text.strip())
+    return time(int(found[1]), int(found[2])) if found is not None else None
 
 
 def moment(day: date, at: time, zone: ZoneInfo) -> datetime:

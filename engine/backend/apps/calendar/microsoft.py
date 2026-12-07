@@ -798,15 +798,42 @@ async def find_created(
     return None
 
 
-async def create_once(client: Microsoft, access: str, new: NewEvent) -> Event:
+@dataclass
+class Attempt:
+    """What one `create_once` did, for its caller to read when it raises. `unsure`: a create
+    was sent and Outlook never said how it ended, so the event may be in the calendar."""
+
+    unsure: bool = False
+
+
+async def create_once(
+    client: Microsoft,
+    access: str,
+    new: NewEvent,
+    *,
+    look_first: bool = False,
+    attempt: Attempt | None = None,
+) -> Event:
     """Makes the event, once. When Outlook doesn't answer, the calendar is read first: the
     event there (by our id) is the answer. Only when it isn't there is the same request sent
     once more, with the same id, so Microsoft can't make a second one. Still no answer:
-    `MicrosoftUncertain`, and the caller keeps the booking as "sending"."""
+    `MicrosoftUncertain`, and the caller keeps the booking as "sending".
+
+    `look_first`: a create that may have landed before (a booking sent again) is looked for
+    before anything is sent, as `move_once` does: found, nothing is posted. The id
+    (`transactionId`) stays the second guard."""
+    if look_first:
+        try:
+            found = await find_created(client, access, new)
+        except MicrosoftUnavailable:
+            raise MicrosoftUncertain from None  # we couldn't look, so we don't send
+        if found is not None:
+            return found
     try:
         return await client.create_event(access, new)
     except MicrosoftUncertain:
-        pass
+        if attempt is not None:
+            attempt.unsure = True
     try:
         found = await find_created(client, access, new)
     except MicrosoftUnavailable:

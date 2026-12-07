@@ -33,6 +33,8 @@ export interface CalendarServerOptions {
   role?: Role | null
   /** Their ticks. Default: only "Book meetings in Outlook". */
   features?: string[]
+  /** Their HubSpot user (PLAN-V23 T3-1). Default: not said, as an older backend. */
+  hubspot?: 'linked' | 'none' | 'not_set'
   connection?: OutlookConnection
   /** The week for a `start` (null: none given), or a Response for a failure. */
   week?: CalendarWeek | ((start: string | null) => CalendarWeek | Response)
@@ -115,6 +117,7 @@ export function calendarServer(options: CalendarServerOptions = {}): CalendarSer
             role,
             apps: ['calendar'],
             features: state.features ?? ['calendar.book'],
+            ...(state.hubspot ? { hubspot: state.hubspot } : {}),
           },
           session: null,
           platform_admin_name: 'Pat Sample',

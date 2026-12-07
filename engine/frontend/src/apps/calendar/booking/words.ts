@@ -205,6 +205,9 @@ export function bookSlot(label: string): string {
 export const MEETING_AGREED = 'Meeting agreed'
 export const BOOK_THIS_MEETING = 'Book it'
 export const NOTE_BOOKED = 'Booked'
+/** Outlook hasn't confirmed the note's booking, or refused it: Finish is on the Calendar tab. */
+export const NOTE_NOT_FINISHED = 'Booking not finished'
+export const FINISH_IN_CALENDAR = 'Finish it in Calendar'
 export const NO_TIME_SAID = 'no time said'
 export const NO_DAY_SAID = 'no day said'
 export const OPEN_BRIEF = 'Open the brief'
@@ -251,8 +254,38 @@ export function startsIn(minutes: number | null): string {
 
 export const TALK_KIND = { call: 'Call', meeting: 'Meeting' } as const
 
+/** HubSpot's own codes for how a meeting went (`hs_meeting_outcome`), in plain words. */
+const MEETING_OUTCOME: Record<string, string> = {
+  SCHEDULED: 'No outcome logged',
+  COMPLETED: 'Held',
+  RESCHEDULED: 'Moved',
+  NO_SHOW: 'No-show',
+  CANCELED: 'Cancelled',
+  CANCELLED: 'Cancelled',
+}
+const A_CODE = /^[A-Z0-9]+(?:_[A-Z0-9]+)*$/
+
+/**
+ * How the last call or meeting went, as words. A meeting's outcome comes as HubSpot's code
+ * ("RESCHEDULED"), and a portal can add its own ("SITE_WALK_DONE" reads "Site walk done"). A
+ * call's outcome is words already and stays as it is.
+ */
+export function outcomeWords(kind: keyof typeof TALK_KIND, outcome: string | null): string | null {
+  const value = outcome?.trim() ?? ''
+  if (value === '') return null
+  if (kind === 'meeting' && MEETING_OUTCOME[value.toUpperCase()]) {
+    return MEETING_OUTCOME[value.toUpperCase()] ?? null
+  }
+  if (!A_CODE.test(value)) return value
+  const words = value.toLowerCase().replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 // --- How did it go? (T6-8) ----------------------------------------------------------------------
 
+/** Follow-up tasks from someone with no HubSpot user: nobody would own them (PLAN-V23 choice 15). */
+export const TASKS_NEED_A_HUBSPOT_USER =
+  "You don't have a HubSpot user, so follow-up tasks from you can't go to HubSpot. Take them off and send the rest, then ask a teammate to add them."
 export const ANSWER_LABEL = 'What happened, in your own words'
 export const ANSWER_PLACEHOLDER =
   'Like: went well, they want a proposal by Friday, call Jo next week.'

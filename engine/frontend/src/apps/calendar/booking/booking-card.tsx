@@ -97,7 +97,12 @@ const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
 const PLACES: readonly PlaceKind[] = ['their_office', 'our_office', 'online', 'other']
 
 /** Which part of the card a problem belongs to. Anything else is said at the top. */
-const WHO_CODES = new Set(['contact_not_found', 'contact_unclear', 'guest_no_email'])
+const WHO_CODES = new Set([
+  'contact_not_found',
+  'contact_unclear',
+  'contact_not_at_company',
+  'guest_no_email',
+])
 const WHEN_CODES = new Set([
   'day_missing',
   'day_unreadable',
@@ -225,7 +230,10 @@ export function BookingCard({
     onChange({ startsAt: null, day: value || null, time: time || fields.time })
   }
   const setTime = (value: string): void => {
-    onChange({ startsAt: null, day: day || fields.day, time: value || null })
+    // The box's value goes up as it is, a zero-padded 24-hour `06:30`: the server reads that
+    // form as the exact time on the clock, never as words ("6:30" said aloud is the evening).
+    // A browser that adds seconds has them cut.
+    onChange({ startsAt: null, day: day || fields.day, time: value.slice(0, 5) || null })
   }
 
   return (
@@ -472,6 +480,10 @@ export function BookingCard({
         </h3>
         <Segmented
           aria-labelledby={whereId}
+          // Four places in a row are wider than a phone's card, and the last was off its edge.
+          // Under 640px they sit two by two, each a full 44px, with nothing to swipe to.
+          scroll={false}
+          className="max-sm:grid max-sm:w-full max-sm:grid-cols-2"
           options={PLACES.map((kind) => ({
             value: kind,
             label: PLACE_WORDS[kind],

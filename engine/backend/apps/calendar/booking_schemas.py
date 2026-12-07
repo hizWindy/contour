@@ -57,6 +57,13 @@ class BookingOut(OutModel):
         )
     )
     source: Source = Field(description="Where it was booked from")
+    source_ref: str | None = Field(
+        description=(
+            "What it was booked from, when the caller said: the call note's id for a "
+            "`call_note` booking. A note card reads it to show its meeting as booked on "
+            "every device"
+        )
+    )
     title: str
     starts_at: datetime = Field(description="UTC")
     ends_at: datetime = Field(description="UTC")
@@ -153,8 +160,10 @@ class BookingDraftIn(BaseModel):
     time: SafeText | None = Field(
         None,
         max_length=WORDS_MAX,
-        description='The time of day as said: "10", "10am", "2:30 pm", "14:00" or "noon". With '
-        "no am or pm, 7 to 11 is the morning and 1 to 6 the afternoon",
+        description='The time of day. A zero-padded 24-hour HH:MM, like "06:30" or "14:00" '
+        "(what a time box sends), is the exact time on the clock. Anything else is the time "
+        'as said: "10", "10am", "2:30 pm" or "noon", where with no am or pm 7 to 11 is the '
+        "morning and 1 to 6 the afternoon",
         examples=["10:00"],
     )
     said_at: AwareDatetime | None = Field(
@@ -196,7 +205,7 @@ class BookingDraftProblem(OutModel):
         description=(
             "calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, "
             "booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, "
-            "guest_no_email, "
+            "contact_not_at_company, guest_no_email, "
             "day_missing, day_unreadable, time_missing, time_unreadable or in_past"
         ),
         examples=["guest_no_email"],

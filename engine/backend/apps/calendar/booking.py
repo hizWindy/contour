@@ -7,13 +7,20 @@ note's meeting card and the Calendar tab. A caller builds a `Context` and calls 
 **Book** (`book`), in this order (choice 43):
 
 1. The row is saved first, as "sending", under the caller's **send key**. A second click with
-   the same key finds the first row and makes nothing new.
+   the same key finds the first row and makes nothing new. A key only ever means one meeting:
+   - a send that never reached Outlook (not connected, a sign-in Microsoft refused, Calendar
+     off) leaves no row, so the key is free for what the person sends next;
+   - a row Outlook refused (`failed`: no invite went) sent again with other details is deleted
+     and booked afresh, under a new id for Outlook;
+   - a row still on its way (`sending`: it may be in Outlook) sent again with other details is
+     refused (`booking_unfinished`), and never booked with the old details.
 2. **Outlook** makes the event, with the contact as a guest, so the invite comes from the rep.
    The guest's email is read from our HubSpot copy here, at the send, and goes to Microsoft
    only: it is never saved on the booking, never logged and never sent to Claude. The event
    carries the booking's own id (`transactionId`), so however often it is sent Microsoft makes
    one event and sends one invite. No answer from Outlook: the row stays "sending", and sending
-   again (the same key, or `finish`) looks in the calendar first.
+   again (the same key, or `finish`) looks in the calendar first and posts only when the event
+   isn't there.
 3. **HubSpot** gets the meeting, linked to the contact, the company and the deal, through the
    activity writer (a `hubspot_writes` row, the never-twice rule), when "Also log in HubSpot" is
    on. If that fails, the booking stays booked and says so (`hubspot_state`: waiting or failed).
@@ -27,7 +34,9 @@ asks "How did it go?" afresh, after the new time, and tells the pre-read's proje
 
 A new meeting, or a move, to a time that has passed is refused, and so is a meeting longer than
 8 hours. A booking with a contact and no company takes the contact's own company from our copy,
-so HubSpot's half has a company to write on.
+so HubSpot's half has a company to write on. A contact our copy links to a different company
+than the one sent is refused (`contact_not_at_company`); a contact with no company in our copy
+is let through, because a thin copy mustn't stop a real booking.
 
 The invite's text is built by code from the title, the place and one fixed line. It never
 carries notes.
@@ -51,6 +60,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.calendar import booking_store as store
 from apps.calendar.connect import CalendarOff, NeedsReconnect, NotConnected, Outlook
 from apps.calendar.microsoft import (
+    Attempt,
     Event,
     Guest,
     Microsoft,
@@ -126,6 +136,35 @@ def no_such_contact() -> BookingProblem:
         "No such person",
         "This person isn't in our copy of HubSpot. Sync HubSpot, then try again.",
         404,
+    )
+
+
+def wrong_company_words(name: str | None, company: str | None) -> str:
+    """One sentence, for the card's draft and for the refusal."""
+    who, where = name or "This person", company or "this company"
+    return (
+        f"{who} is with another company in HubSpot, not {where}. Pick someone at {where}, or "
+        "change the company."
+    )
+
+
+def contact_not_at_company(name: str | None, company: str | None) -> BookingProblem:
+    return BookingProblem(
+        "contact_not_at_company",
+        "That person isn't at this company",
+        wrong_company_words(name, company),
+        422,
+    )
+
+
+def still_on_its_way() -> BookingProblem:
+    """The key's first booking may be in Outlook already, and this send asks for another
+    meeting: it is never booked with the old details, and never booked twice."""
+    return BookingProblem(
+        "booking_unfinished",
+        "The first booking isn't finished",
+        "Outlook hasn't confirmed this card's first booking yet, and the details have changed "
+        "since. Finish it in Calendar, then move it.",
     )
 
 
@@ -252,10 +291,11 @@ def place_text(place_kind: str, place: str | None) -> str | None:
 
 
 async def _guest(
-    session: AsyncSession, contact_id: str | None
+    session: AsyncSession, contact_id: str | None, company_id: str | None = None
 ) -> tuple[Guest | None, str | None, str | None]:
     """The guest, from our HubSpot copy, their name and their own company. The email stays in
-    this call."""
+    this call. With a `company_id` (a new booking's), a contact our copy links to another
+    company is refused. One with no company in our copy passes."""
     if contact_id is None:
         return None, None, None
     row = (
@@ -267,10 +307,12 @@ async def _guest(
     ).first()
     if row is None:
         raise no_such_contact()
-    name, email, company_id = row
+    name, email, own_company = row
+    if company_id and own_company and own_company != company_id:
+        raise contact_not_at_company(name, await _company_name(session, company_id))
     if not email or "@" not in email:
         raise no_guest_email(name)
-    return Guest(email=email.strip(), name=name), name, company_id
+    return Guest(email=email.strip(), name=name), name, own_company
 
 
 async def _company_name(session: AsyncSession, company_id: str | None) -> str | None:
@@ -307,6 +349,24 @@ def _words(error: Exception) -> str:
 # --- Book ---------------------------------------------------------------------------------------
 
 
+UNSENT: Final = ("sending", "failed")  # saved here, and not known to be in Outlook
+
+
+def same_details(row: Booking, body: BookIn) -> bool:
+    """Whether this send asks for the meeting the row already holds: the same time, title,
+    place and people. A company left out matches (the row took the contact's own)."""
+    return (
+        row.starts_at == body.starts_at.astimezone(UTC)
+        and row.ends_at == body.ends_at.astimezone(UTC)
+        and row.title == body.title.strip()
+        and row.place_kind == body.place_kind
+        and row.place == ((body.place or "").strip() or None)
+        and row.hubspot_contact_id == body.contact_id
+        and body.company_id in (None, row.hubspot_company_id)
+        and row.hubspot_deal_id == body.deal_id
+    )
+
+
 async def book(ctx: Context, body: BookIn) -> Booking:
     """Books the meeting: Outlook, then HubSpot, then the pre-read. Gives the booking as it is
     now: `status` is booked, or sending (Outlook didn't answer: send again). Raises
@@ -314,51 +374,82 @@ async def book(ctx: Context, body: BookIn) -> Booking:
     `MicrosoftError` when Outlook refused: then nothing is booked."""
     session = ctx.session
     row = await store.by_send_key(session, ctx.user_id, body.send_key)
-    if row is not None and row.status not in ("sending", "failed"):
-        return await _after_outlook(ctx, row)  # done before: only what is missing is done
-    contact_id = row.hubspot_contact_id if row is not None else body.contact_id
-    guest, contact_name, own_company = await _guest(session, contact_id)
+    if row is not None and row.status == "failed" and not same_details(row, body):
+        # Outlook refused the first send, so no invite went. Other details are another
+        # meeting: the refused row goes, and this one starts afresh (a new id for Outlook).
+        await store.drop(session, row)
+        await session.commit()
+        row = None
+    if row is not None:
+        return await _again(ctx, row, body)
+    guest, contact_name, own_company = await _guest(session, body.contact_id, body.company_id)
     await ctx.outlook.token(session, ctx.settings, ctx.user_id, ctx.now)  # connected, or it raises
-    if row is None:
-        if body.starts_at <= ctx.now:
-            raise in_the_past()
-        company_id = body.company_id or own_company
-        logging_on = (
-            body.log_to_hubspot
-            if body.log_to_hubspot is not None
-            else ctx.settings.calendar_log_to_hubspot
-        )
-        row = await store.add(
-            session,
-            id=uuid.uuid4(),
-            user_id=ctx.user_id,
-            source=body.source,
-            source_ref=body.source_ref,
-            send_key=body.send_key,
-            status="sending",
-            title=body.title.strip(),
-            starts_at=body.starts_at.astimezone(UTC),
-            ends_at=body.ends_at.astimezone(UTC),
-            time_zone=await ctx.outlook.time_zone(session, ctx.user_id),
-            place_kind=body.place_kind,
-            place=(body.place or "").strip() or None,
-            hubspot_company_id=company_id,
-            hubspot_deal_id=body.deal_id,
-            hubspot_contact_id=body.contact_id,
-            company_name=await _company_name(session, company_id),
-            contact_name=contact_name,
-            hubspot_state="waiting" if logging_on and company_id else "off",
-            created_at=ctx.now,
-            updated_at=ctx.now,
-        )
+    if body.starts_at <= ctx.now:
+        raise in_the_past()
+    company_id = body.company_id or own_company
+    logging_on = (
+        body.log_to_hubspot
+        if body.log_to_hubspot is not None
+        else ctx.settings.calendar_log_to_hubspot
+    )
+    new_id = uuid.uuid4()
+    row = await store.add(
+        session,
+        id=new_id,
+        user_id=ctx.user_id,
+        source=body.source,
+        source_ref=body.source_ref,
+        send_key=body.send_key,
+        status="sending",
+        title=body.title.strip(),
+        starts_at=body.starts_at.astimezone(UTC),
+        ends_at=body.ends_at.astimezone(UTC),
+        time_zone=await ctx.outlook.time_zone(session, ctx.user_id),
+        place_kind=body.place_kind,
+        place=(body.place or "").strip() or None,
+        hubspot_company_id=company_id,
+        hubspot_deal_id=body.deal_id,
+        hubspot_contact_id=body.contact_id,
+        company_name=await _company_name(session, company_id),
+        contact_name=contact_name,
+        hubspot_state="waiting" if logging_on and company_id else "off",
+        created_at=ctx.now,
+        updated_at=ctx.now,
+    )
     await session.commit()
-    if row.status not in ("sending", "failed"):  # another click got there first
-        return await _after_outlook(ctx, row)
+    if row.id != new_id:  # another click with this key got there first: its row
+        return await _again(ctx, row, body)
+    return await _send(ctx, row, guest, fresh=True)
 
+
+async def _again(ctx: Context, row: Booking, body: BookIn) -> Booking:
+    """The same send key again. Booked before: only what is missing is done. Not in Outlook
+    yet: the same meeting is sent again (it looks first); another meeting is refused."""
+    if row.status not in UNSENT:
+        return await _after_outlook(ctx, row)
+    if not same_details(row, body):
+        raise still_on_its_way()
+    return await send_again(ctx, row)
+
+
+async def send_again(ctx: Context, row: Booking) -> Booking:
+    """Outlook's half once more, for a row that isn't known to be in Outlook (`sending` or
+    `failed`), exactly as it was saved. The guest's email is read again from our copy."""
+    guest, _, _ = await _guest(ctx.session, row.hubspot_contact_id)
+    await ctx.outlook.token(ctx.session, ctx.settings, ctx.user_id, ctx.now)  # connected?
+    return await _send(ctx, row, guest, fresh=False)
+
+
+async def _send(ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool) -> Booking:
+    """Makes the event in Outlook, then what follows. `fresh`: the row was made by this call,
+    so nothing can be in Outlook yet. Otherwise an earlier send may have landed: the calendar
+    is looked at first, and the event is posted only when it isn't there."""
+    session = ctx.session
     new = _new_event(row, guest)
+    attempt = Attempt()
 
     async def make(client: Microsoft, access: str) -> Event:
-        return await create_once(client, access, new)
+        return await create_once(client, access, new, look_first=not fresh, attempt=attempt)
 
     try:
         event = await ctx.outlook.call(session, ctx.settings, ctx.user_id, ctx.now, make)
@@ -366,7 +457,18 @@ async def book(ctx: Context, body: BookIn) -> Booking:
         await _save(ctx, row, status="sending", error=UNSURE_WORDS)
         log.warning("calendar_booking_unsure", extra={"booking_id": str(row.id)})
         return row
-    except (MicrosoftError, CalendarOff, NotConnected, NeedsReconnect) as error:
+    except (CalendarOff, NotConnected, NeedsReconnect) as error:
+        # The sign-in was refused before Outlook took anything. A row this call made is
+        # deleted, so the same key books whatever the person sends next (the card opens again
+        # for this refusal). A row that may be in Outlook from an earlier send is kept.
+        if fresh and not attempt.unsure:
+            await store.drop(session, row)
+            await session.commit()
+        else:
+            status = "sending" if attempt.unsure else row.status
+            await _save(ctx, row, status=status, error=_words(error))
+        raise
+    except MicrosoftError as error:
         await _save(ctx, row, status="failed", error=_words(error))
         raise
     await _save(
@@ -634,16 +736,8 @@ async def finish(ctx: Context, booking_id: uuid.UUID) -> Booking:
     Outlook never answered (it looks first, so there is never a second invite), a move or a
     cancel that was on its way, then HubSpot's half and the pre-read."""
     row = await _mine(ctx, booking_id)
-    if row.status in ("sending", "failed"):
-        again = BookIn(
-            send_key=row.send_key,
-            source=row.source,
-            title=row.title,
-            starts_at=row.starts_at,
-            ends_at=row.ends_at,
-            place_kind=row.place_kind,
-        )
-        return await book(ctx, again)
+    if row.status in UNSENT:
+        return await send_again(ctx, row)
     pending = row.pending_change or {}
     key = pending.get("key")
     if isinstance(key, str) and pending.get("kind") == "cancel":

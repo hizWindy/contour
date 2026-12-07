@@ -1,8 +1,10 @@
 /**
- * Which call note's meeting was booked (PLAN-V35 T6-6), kept in this browser: a booking's answer
- * doesn't carry the note it came from, so the note card remembers it here and shows "Booked"
- * instead of offering "Book it" twice. Only the booking's id and its time in words are kept: no
- * name, no email. The 200 newest stay.
+ * Which call note's meeting was booked (PLAN-V35 T6-6), kept in this browser as the fast path.
+ * The server says it for every device: a booking carries the note it came from (`source_ref`),
+ * and the note card reads my bookings and believes them first (`note-meeting.tsx`). This memory
+ * shows "Booked" before that list arrives, and stands in while the list has no booking for the
+ * note. Only the booking's id and its time in words are kept: no name, no email. The 200 newest
+ * stay.
  */
 const STORAGE_KEY = 'calendar.note-bookings'
 const MAX_KEPT = 200

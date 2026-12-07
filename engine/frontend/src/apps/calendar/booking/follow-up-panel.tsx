@@ -12,6 +12,9 @@
  *    with Undo (a double press sends once, `hold-undo.tsx`). Then HubSpot gets the outcome, the note and the tasks, once.
  * 4. **Or "Don't ask again"**, which closes the question with nothing sent.
  *
+ * On a phone each step's buttons are one row (44px each), so the card isn't hidden under them:
+ * "Don't ask again" beside the main button. "Start again" sits at the top of the card there.
+ *
  * What happened is said in place: sent (the panel closes, and Today's item goes), only part of it
  * sent (the server's words, and Send again writes only what is missing), or a refusal in the
  * server's own sentence. A follow-up that is already done, closed or not yet due says so, with
@@ -37,6 +40,7 @@ import { TaskList } from '@/apps/companies/call-logs/note-parts'
 import { NoteMic } from '@/apps/companies/call-notes/note-mic'
 import { useDialogHold } from '@/apps/deals/use-hold'
 import { useCan, useCanWrite } from '@/auth/can'
+import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { AiMadeMark, AiWorking, aiTask } from '@/components/ai-working'
 import { Countdown } from '@/components/countdown'
 import { EmptyState } from '@/components/empty-state'
@@ -88,6 +92,7 @@ import {
   SORT_IT,
   SORTED_BY_YOU,
   START_AGAIN,
+  TASKS_NEED_A_HUBSPOT_USER,
   WENT,
   WENT_WORDS,
 } from './words'
@@ -173,6 +178,11 @@ function CardToCheck({
   const sendButton = useRef<HTMLButtonElement>(null)
   const today = melbourneDate()
   const busy = hold.holding || send.isPending || skipping
+  const onPhone = useMediaQuery(PHONE)
+  // Someone with no HubSpot user can't own a HubSpot task, and this card has no "For" box. The
+  // server refuses the send (409 `no_hubspot_user`), so Send waits here until the tasks are off.
+  const noUserId = useId()
+  const noUser = useNoHubSpotUser() && rows.length > 0
 
   const wasHolding = useRef(false)
   useEffect(() => {
@@ -196,7 +206,7 @@ function CardToCheck({
     )
   }
   const confirm = (): void => {
-    if (busy) return
+    if (busy || noUser) return
     setTrouble(null)
     setRefused(null)
     hold.start(sendNow)
@@ -229,13 +239,28 @@ function CardToCheck({
           </span>
         </p>
       ) : null}
-      {card.sorted_by === 'person' ? (
-        <p data-slot="sorted-by-you" className="text-muted-foreground">
-          {SORTED_BY_YOU}
-        </p>
-      ) : (
-        <AiMadeMark edited={edited} />
-      )}
+      <div className="flex items-start justify-between gap-2">
+        {card.sorted_by === 'person' ? (
+          <p data-slot="sorted-by-you" className="min-w-0 text-muted-foreground">
+            {SORTED_BY_YOU}
+          </p>
+        ) : (
+          <AiMadeMark edited={edited} className="min-w-0" />
+        )}
+        {/* On a phone the foot holds two buttons in one row, so this one sits up here. */}
+        {onPhone ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            className="-mt-2 -mr-2 shrink-0 touch:h-11"
+            onClick={onStartAgain}
+          >
+            {START_AGAIN}
+          </Button>
+        ) : null}
+      </div>
 
       <section aria-labelledby={wentId} className="flex flex-col gap-2">
         <h3 id={wentId} className="text-ui font-semibold text-foreground">
@@ -287,6 +312,16 @@ function CardToCheck({
           }}
           onCancel={() => undefined}
         />
+        {noUser ? (
+          <p
+            id={noUserId}
+            data-slot="follow-up-no-user"
+            className="mt-2 flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-review-ink"
+          >
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 break-words">{TASKS_NEED_A_HUBSPOT_USER}</span>
+          </p>
+        ) : null}
       </fieldset>
 
       <div className="flex flex-col gap-1.5">
@@ -341,22 +376,36 @@ function CardToCheck({
         <p role="status" aria-live="polite" className="sr-only">
           {send.isPending ? SENDING_TO_HUBSPOT : ''}
         </p>
-        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+        <div
+          data-slot="follow-up-actions"
+          // Undo takes the whole row on a phone, as the buttons it replaces did.
+          className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-nowrap max-sm:[&>[data-slot=hold-undo]]:flex-1"
+        >
           {hold.holding ? (
             <HoldUndo ref={undoButton} onUndo={hold.undo} />
           ) : (
             <>
-              <Button type="button" variant="ghost" disabled={busy} onClick={onStartAgain}>
-                {START_AGAIN}
-              </Button>
-              <Button type="button" variant="outline" disabled={busy} onClick={onSkip}>
+              {onPhone ? null : (
+                <Button type="button" variant="ghost" disabled={busy} onClick={onStartAgain}>
+                  {START_AGAIN}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                className="max-sm:shrink-0"
+                onClick={onSkip}
+              >
                 {skipping ? SKIPPING : SKIP}
               </Button>
               <Button
                 ref={sendButton}
                 type="button"
-                disabled={busy}
+                className="max-sm:min-w-0 max-sm:flex-1"
+                disabled={busy || noUser}
                 aria-busy={send.isPending || undefined}
+                aria-describedby={noUser ? noUserId : undefined}
                 aria-keyshortcuts="Enter"
                 onClick={confirm}
               >
@@ -514,11 +563,17 @@ function FollowUp({
       </div>
       {sort.error ? <ErrorState error={sort.error} context={SORT_FAILED} onRetry={sortIt} /> : null}
       {canWrite ? (
-        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-          <Button type="button" variant="outline" disabled={skip.isPending} onClick={skipIt}>
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-nowrap">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={skip.isPending}
+            className="max-sm:shrink-0"
+            onClick={skipIt}
+          >
             {skip.isPending ? SKIPPING : SKIP}
           </Button>
-          <Button type="button" onClick={sortIt}>
+          <Button type="button" className="max-sm:min-w-0 max-sm:flex-1" onClick={sortIt}>
             {SORT_IT}
           </Button>
         </div>
