@@ -13,8 +13,10 @@ saved before its company was found gets its company through the PATCH (note_comp
 import uuid
 from datetime import date
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import note_company, note_store
 from apps.companies.deps import LeadsDep
@@ -44,6 +46,7 @@ from core.config import Settings
 from core.db.engine import get_sessionmaker
 from core.hubspot.client import HubSpotWritesOff
 from core.hubspot.connection import open_hubspot
+from core.person_zone import zone_for
 
 router = APIRouter()
 PAGE_SIZE = 50
@@ -55,9 +58,15 @@ def note_sorter(request: Request) -> NoteSorter:
     """The app's note sorter, made on first use. A test puts its own in app.state."""
     sorter: NoteSorter | None = getattr(request.app.state, "note_sorter", None)
     if sorter is None:
-        sessions = getattr(request.app.state, "session_factory", None) or get_sessionmaker()
-        sorter = NoteSorter(sessions=sessions, claude=get_claude)
-        request.app.state.note_sorter = sorter
+        app = request.app
+        sessions = getattr(app.state, "session_factory", None) or get_sessionmaker()
+
+        async def zone(session: AsyncSession, user_id: uuid.UUID | None) -> ZoneInfo:
+            # The rep's own time zone, for a meeting agreed on a call (PLAN-V35 T6-6).
+            return await zone_for(session, getattr(app.state, "apps", ()), user_id)
+
+        sorter = NoteSorter(sessions=sessions, claude=get_claude, zone=zone)
+        app.state.note_sorter = sorter
     return sorter
 
 

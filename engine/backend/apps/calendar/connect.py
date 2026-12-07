@@ -115,6 +115,8 @@ class Status:
     connected_at: datetime | None = None
     time_zone: str | None = None
     error: str | None = None
+    # Locked tokens are still kept here, whatever the state: Disconnect deletes them.
+    saved: bool = False
 
 
 def may_book(user: User, now: datetime) -> bool:
@@ -126,9 +128,23 @@ def may_book(user: User, now: datetime) -> bool:
 
 
 def status_of(row: Connection | None, settings: Settings) -> Status:
+    known = row is not None and row.status != "connecting"
+    # Locked tokens are kept here. A sign-in Microsoft refused has none left: only its row.
+    saved = known and row is not None and bool(row.refresh_token or row.access_token)
     if settings.calendar_missing:
+        # Calendar was switched off after people connected: what is saved is still here, so the
+        # screen says whose it is and offers Disconnect.
+        if row is not None and known:
+            return Status(
+                "off",
+                email=row.email,
+                connected_at=row.connected_at,
+                time_zone=row.time_zone,
+                error=OFF_WORDS,
+                saved=saved,
+            )
         return Status("off", error=OFF_WORDS)
-    if row is None or row.status == "connecting":
+    if row is None or not known:
         return Status("not_connected")
     if row.status == "reconnect":
         return Status(
@@ -137,6 +153,7 @@ def status_of(row: Connection | None, settings: Settings) -> Status:
             connected_at=row.connected_at,
             time_zone=row.time_zone,
             error=row.last_error or RECONNECT_WORDS,
+            saved=saved,
         )
     return Status(
         "connected",
@@ -144,6 +161,7 @@ def status_of(row: Connection | None, settings: Settings) -> Status:
         connected_at=row.connected_at,
         time_zone=row.time_zone,
         error=row.last_error,
+        saved=saved,
     )
 
 

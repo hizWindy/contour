@@ -12,7 +12,7 @@ in api_deals.py.
 
 from typing import Annotated, Final
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 
 from apps.companies import (
     api_assistant,
@@ -194,6 +194,7 @@ router.include_router(api_weekly.router)  # PLAN-V35 T5-2: the weekly report
     ),
 )
 async def get_company(
+    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     leads: LeadsDep,
@@ -215,4 +216,5 @@ async def get_company(
         now=now,
         me=await meeting_store.my_owner(session, auth, source),
     )
+    await meeting_store.mark_booked_here(session, request.app.state.apps, detail.meetings)
     return detail

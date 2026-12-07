@@ -274,6 +274,11 @@ EDITABLE_KEYS: Final[list[str]] = [
     "effort_leads_worked",
     "think_first_leads_worked",
     "max_tokens_leads_worked",
+    # PLAN-V35 T6-8: Calendar's "How did it go?" has its own row in Admin's AI tasks
+    "model_meeting_follow_up",
+    "effort_meeting_follow_up",
+    "think_first_meeting_follow_up",
+    "max_tokens_meeting_follow_up",
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -921,6 +926,13 @@ class Settings(BaseSettings):
     effort_leads_worked: ClaudeEffort = "low"
     think_first_leads_worked: StrictBool = True
     max_tokens_leads_worked: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # PLAN-V35 T6-8: sorting a rep's answer to "How did it go?" after a booked meeting. Its row
+    # in Admin's AI tasks. Blank model: model_notes, as call notes. Its switch and its cap are
+    # call notes' own (call_notes_ai_enabled, notes_cap_usd).
+    model_meeting_follow_up: ClaudeModel | None = None
+    effort_meeting_follow_up: ClaudeEffort = "medium"
+    think_first_meeting_follow_up: StrictBool = True
+    max_tokens_meeting_follow_up: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
 
     # --- AI tasks (PLAN-V31 choice 11): Admin's AI tasks, one row for each kind of request to
     # Claude (core/ai_tasks.py; each project lists its own rows). Each row has its own four
@@ -1135,6 +1147,7 @@ class Settings(BaseSettings):
         "think_first_what_changed",
         "think_first_ask_numbers",
         "think_first_leads_worked",
+        "think_first_meeting_follow_up",
         mode="before",
     )
     @classmethod

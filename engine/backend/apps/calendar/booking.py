@@ -22,7 +22,12 @@ note's meeting card and the Calendar tab. A caller builds a `Context` and calls 
    imports Companies. The id the hook answers is kept as `meeting_form_id`.
 
 **Move** and **cancel** change Outlook first (Outlook tells the guest), then HubSpot, the same
-way, each under its own key (`last_change_key`): a second click of one changes nothing.
+way, each under its own key (`last_change_key`): a second click of one changes nothing. A move
+asks "How did it go?" afresh, after the new time, and tells the pre-read's project the new time.
+
+A new meeting, or a move, to a time that has passed is refused, and so is a meeting longer than
+8 hours. A booking with a contact and no company takes the contact's own company from our copy,
+so HubSpot's half has a company to write on.
 
 The invite's text is built by code from the title, the place and one fixed line. It never
 carries notes.
@@ -35,7 +40,7 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal
 
 from fastapi import FastAPI
@@ -58,6 +63,7 @@ from apps.calendar.microsoft import (
     move_once,
 )
 from apps.calendar.tables import Booking
+from core.api.models import SafeText
 from core.apps import AppSpec
 from core.booked_meetings import BookedMeeting, tell_projects
 from core.config import Settings
@@ -83,6 +89,7 @@ PLACE_WORDS: Final = {
     "other": "",
 }
 CANCEL_COMMENT: Final = "This meeting has been cancelled."
+LONGEST: Final = timedelta(hours=8)
 
 # What a person reads.
 UNSURE_WORDS: Final = "Outlook didn't answer in time. Send it again: it can't be booked twice."
@@ -122,6 +129,10 @@ def no_such_contact() -> BookingProblem:
     )
 
 
+def in_the_past() -> BookingProblem:
+    return BookingProblem("in_past", "That time has passed", "Pick a later time.")
+
+
 def no_such_booking() -> BookingProblem:
     return BookingProblem(
         "booking_not_found", "No such booking", "This meeting wasn't booked here.", 404
@@ -152,12 +163,14 @@ class BookIn(BaseModel):
         description="Made by the caller, once a card. The same key again books nothing new",
     )
     source: Source = "calendar"
-    source_ref: str | None = Field(None, max_length=80, description="Like the call note's id")
-    title: str = Field(min_length=1, max_length=300)
+    source_ref: str | None = Field(
+        None, max_length=80, pattern=r"^[A-Za-z0-9_.:-]+$", description="Like the call note's id"
+    )
+    title: SafeText = Field(min_length=1, max_length=300)
     starts_at: datetime = Field(description="With its time zone")
     ends_at: datetime
     place_kind: PlaceKind = "their_office"
-    place: str | None = Field(None, max_length=500, description="The address, or a few words")
+    place: SafeText | None = Field(None, max_length=500, description="The address, or a few words")
     company_id: str | None = Field(None, max_length=32, pattern=r"^[0-9]+$")
     contact_id: str | None = Field(None, max_length=32, pattern=r"^[0-9]+$")
     deal_id: str | None = Field(None, max_length=32, pattern=r"^[0-9]+$")
@@ -171,6 +184,8 @@ class BookIn(BaseModel):
             raise ValueError("the times need their time zone")
         if self.ends_at <= self.starts_at:
             raise ValueError("a meeting ends after it starts")
+        if self.ends_at - self.starts_at > LONGEST:
+            raise ValueError("a meeting is at most 8 hours long")
         return self
 
 
@@ -181,7 +196,7 @@ class MoveIn(BaseModel):
     starts_at: datetime = Field(description="With its time zone")
     ends_at: datetime
     place_kind: PlaceKind | None = Field(None, description="null: the place stays")
-    place: str | None = Field(None, max_length=500)
+    place: SafeText | None = Field(None, max_length=500)
 
     @model_validator(mode="after")
     def _checked(self) -> "MoveIn":
@@ -189,6 +204,8 @@ class MoveIn(BaseModel):
             raise ValueError("the times need their time zone")
         if self.ends_at <= self.starts_at:
             raise ValueError("a meeting ends after it starts")
+        if self.ends_at - self.starts_at > LONGEST:
+            raise ValueError("a meeting is at most 8 hours long")
         return self
 
 
@@ -234,23 +251,26 @@ def place_text(place_kind: str, place: str | None) -> str | None:
     )
 
 
-async def _guest(session: AsyncSession, contact_id: str | None) -> tuple[Guest | None, str | None]:
-    """The guest, from our HubSpot copy, and their name. The email stays in this call."""
+async def _guest(
+    session: AsyncSession, contact_id: str | None
+) -> tuple[Guest | None, str | None, str | None]:
+    """The guest, from our HubSpot copy, their name and their own company. The email stays in
+    this call."""
     if contact_id is None:
-        return None, None
+        return None, None, None
     row = (
         await session.execute(
-            select(HubSpotContact.name, HubSpotContact.email).where(
-                HubSpotContact.hubspot_id == contact_id
-            )
+            select(
+                HubSpotContact.name, HubSpotContact.email, HubSpotContact.hubspot_company_id
+            ).where(HubSpotContact.hubspot_id == contact_id)
         )
     ).first()
     if row is None:
         raise no_such_contact()
-    name, email = row
+    name, email, company_id = row
     if not email or "@" not in email:
         raise no_guest_email(name)
-    return Guest(email=email.strip(), name=name), name
+    return Guest(email=email.strip(), name=name), name, company_id
 
 
 async def _company_name(session: AsyncSession, company_id: str | None) -> str | None:
@@ -297,9 +317,12 @@ async def book(ctx: Context, body: BookIn) -> Booking:
     if row is not None and row.status not in ("sending", "failed"):
         return await _after_outlook(ctx, row)  # done before: only what is missing is done
     contact_id = row.hubspot_contact_id if row is not None else body.contact_id
-    guest, contact_name = await _guest(session, contact_id)
+    guest, contact_name, own_company = await _guest(session, contact_id)
     await ctx.outlook.token(session, ctx.settings, ctx.user_id, ctx.now)  # connected, or it raises
     if row is None:
+        if body.starts_at <= ctx.now:
+            raise in_the_past()
+        company_id = body.company_id or own_company
         logging_on = (
             body.log_to_hubspot
             if body.log_to_hubspot is not None
@@ -319,12 +342,12 @@ async def book(ctx: Context, body: BookIn) -> Booking:
             time_zone=await ctx.outlook.time_zone(session, ctx.user_id),
             place_kind=body.place_kind,
             place=(body.place or "").strip() or None,
-            hubspot_company_id=body.company_id,
+            hubspot_company_id=company_id,
             hubspot_deal_id=body.deal_id,
             hubspot_contact_id=body.contact_id,
-            company_name=await _company_name(session, body.company_id),
+            company_name=await _company_name(session, company_id),
             contact_name=contact_name,
-            hubspot_state="waiting" if logging_on and body.company_id else "off",
+            hubspot_state="waiting" if logging_on and company_id else "off",
             created_at=ctx.now,
             updated_at=ctx.now,
         )
@@ -360,12 +383,15 @@ async def _save(ctx: Context, row: Booking, **values: Any) -> None:
     await ctx.session.commit()
 
 
-async def _after_outlook(ctx: Context, row: Booking) -> Booking:
+async def _after_outlook(ctx: Context, row: Booking, *, changed: bool = False) -> Booking:
     """What follows Outlook, each part only while it is missing: HubSpot's half, then the
-    pre-read."""
+    pre-read. The projects are told again when the meeting changed (`changed`: it moved) or
+    when its HubSpot meeting arrived after the pre-read had started."""
+    had_meeting = row.hubspot_meeting_id is not None
     if row.status in store.LIVE or row.status == "cancelled":
         await _hubspot_half(ctx, row)
-    if row.status in store.LIVE and row.meeting_form_id is None:
+    arrived = not had_meeting and row.hubspot_meeting_id is not None
+    if row.status in store.LIVE and (row.meeting_form_id is None or changed or arrived):
         await _pre_read(ctx, row)
     return row
 
@@ -490,9 +516,10 @@ async def _pre_read(ctx: Context, row: Booking) -> None:
         contact_id=row.hubspot_contact_id,
         deal_id=row.hubspot_deal_id,
         hubspot_meeting_id=row.hubspot_meeting_id,
+        form_id=row.meeting_form_id,
     )
     form_id = await tell_projects(ctx.app, ctx.session, ctx.specs, booked)
-    if form_id is not None:
+    if form_id is not None and form_id != row.meeting_form_id:
         await _save(ctx, row, meeting_form_id=form_id)
 
 
@@ -515,6 +542,10 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
     if row.status not in store.LIVE or not row.outlook_event_id:
         raise not_changeable(row)
     start, end = body.starts_at.astimezone(UTC), body.ends_at.astimezone(UTC)
+    # The same move on its way before (Outlook never answered): look before sending again.
+    before = (row.pending_change or {}).get("key") == body.change_key
+    if start <= ctx.now and not before:
+        raise in_the_past()
     place_kind = body.place_kind or row.place_kind
     place = ((body.place or "").strip() or None) if body.place_kind else row.place
     pending = {
@@ -525,8 +556,6 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
         "place_kind": place_kind,
         "place": place,
     }
-    # The same move on its way before (Outlook never answered): look before sending again.
-    before = (row.pending_change or {}).get("key") == body.change_key
     await _save(ctx, row, pending_change=pending)
     event_id = row.outlook_event_id
     shown = place_text(place_kind, place) if body.place_kind else None
@@ -556,10 +585,12 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
         pending_change=None,
         last_change_key=body.change_key,
         hubspot_state="off" if row.hubspot_state == "off" else "waiting",
+        # "How did it go?" is asked afresh, once the new time has been.
+        follow_up="done" if row.follow_up == "done" else "none",
         error=None,
     )
     log.info("calendar_moved", extra={"booking_id": str(row.id)})
-    return await _after_outlook(ctx, row)
+    return await _after_outlook(ctx, row, changed=True)
 
 
 async def cancel(ctx: Context, booking_id: uuid.UUID, body: CancelIn) -> Booking:

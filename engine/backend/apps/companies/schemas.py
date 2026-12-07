@@ -789,11 +789,44 @@ class CallNoteStep(Out):
     words: str = Field(description="What happened, in plain words, like 'Call logged.'")
 
 
+class CallNoteMeeting(Out):
+    """A meeting the client agreed to on the call (PLAN-V35 T6-6), for the meeting card beside
+    the call. Nothing is booked from the note: the card opens Calendar's booking card
+    (`POST /calendar/bookings/draft`), which checks the guest, the clash and the time again."""
+
+    day: date | None = Field(
+        description="The day it is on, read by code in my own time zone against the day of the "
+        "call. None: no day was said, or code couldn't read it"
+    )
+    day_words: str = Field(description="The rep's own words for the day, like Tuesday")
+    time: str | None = Field(
+        description="The time of day as HH:MM on the 24-hour clock, in `time_zone`. None: no "
+        "time was said. Code never picks one",
+        examples=["10:00"],
+    )
+    time_words: str = Field(description="The rep's own words for the time, like at 10")
+    starts_at: datetime | None = Field(
+        description="The start in UTC, once both the day and the time are known"
+    )
+    time_zone: str = Field(
+        description="The time zone the day and the time are in: the rep's own, from their "
+        "Outlook calendar, else Melbourne's",
+        examples=["Australia/Perth"],
+    )
+    minutes: int | None = Field(description="The length, when one was said")
+    place_kind: Literal["their_office", "our_office", "online"] | None = Field(
+        description="Where, when it was said"
+    )
+    why: str | None = Field(
+        description="What still needs a pick before it can be booked, in plain words"
+    )
+
+
 class CallNoteOut(Out):
-    # company_heard was added in PLAN-V24, and stage and usual_seconds in PLAN-V31: the API always
-    # sends them, and the website's types leave them optional.
+    # company_heard was added in PLAN-V24, stage and usual_seconds in PLAN-V31, and meeting in
+    # PLAN-V35: the API always sends them, and the website's types leave them optional.
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("company_heard", "stage", "usual_seconds")
+        json_schema_extra=optional_in_types("company_heard", "stage", "usual_seconds", "meeting")
     )
 
     id: uuid.UUID
@@ -823,6 +856,12 @@ class CallNoteOut(Out):
     call: CallNoteCall
     changes: list[CallNoteChange]
     tasks: list[CallNoteTask]
+    meeting: CallNoteMeeting | None = Field(
+        None,
+        description="A meeting the client agreed to on the call (PLAN-V35 T6-6), for a meeting "
+        "card next to the call. None: no meeting was agreed, or the AI didn't sort the note",
+        json_schema_extra=no_default_in_types,
+    )
     left_out: bool = Field(description="True when it is left out of the next send")
     steps: list[CallNoteStep] = Field(description="Each step of the send, empty until it is sent")
     hubspot_url: str | None = Field(description="The call in HubSpot, once it is logged")
@@ -1051,7 +1090,9 @@ class TeamMember(Out):
 class MeetingItem(Out):
     """One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is."""
 
-    model_config = ConfigDict(json_schema_extra=optional_in_types("owner_name", "mine"))
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("owner_name", "mine", "booked_here")
+    )
 
     meeting: Meeting
     company_name: str = Field(description="The company it is linked to, from our copy")
@@ -1075,6 +1116,13 @@ class MeetingItem(Out):
         False,
         description="True when I own the meeting or am on it as a Contour person in HubSpot. A "
         "typed one is always mine. False for everyone with sign-in off",
+    )
+    booked_here: bool = Field(
+        False,
+        description="True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): "
+        'the list shows a "Booked here" mark. False for a typed one, and in the Assistant\'s '
+        "lists",
+        json_schema_extra=no_default_in_types,
     )
 
 

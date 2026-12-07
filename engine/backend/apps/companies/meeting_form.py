@@ -802,6 +802,20 @@ async def start_form(
     start gives back the first. A typed meeting needs a company this person can see, and the
     same one typed again by the same person gives back its first form too."""
     maker = auth.user.id if auth is not None else None
+    return await start_form_for(session, body, maker, source=source, runner=runner, leads=leads)
+
+
+async def start_form_for(
+    session: AsyncSession,
+    body: MeetingFormStart,
+    maker: uuid.UUID | None,
+    *,
+    source: MeetingSource,
+    runner: MeetingFormRunner,
+    leads: Sequence[CompanyLeads],
+) -> tuple[MeetingForm, bool]:
+    """`start_form` for a person known by their id: a route's signed-in person, or the person
+    who booked a meeting in Calendar (`meeting_booked.py`)."""
     if body.meeting_id is not None:
         first = await session.scalar(
             select(MeetingForm).where(MeetingForm.meeting_id == body.meeting_id)

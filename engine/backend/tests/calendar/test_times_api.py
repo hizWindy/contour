@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from apps.calendar.links import outlook_link
 from apps.calendar.tables import Booking
 from tests.calendar.world import API, Cal
 
@@ -125,8 +126,80 @@ async def test_the_week_shows_events_and_marks_the_ones_booked_here(cal: Cal) ->
         "booked_here",
         "booking_id",
         "company_name",
+        "outlook_link",
     }  # only what the view needs: never a text or a guest
+    assert first["outlook_link"] == f"https://outlook.office365.com/owa/?itemid={client.id}"
     assert [item["title"] for item in later["events"]] == ["Next week"]
+
+
+def _day(year: int, month: int, day: int) -> datetime:
+    """An all-day event's midnight, as Outlook sends it: a day, not a moment."""
+    return datetime(year, month, day, tzinfo=UTC)
+
+
+async def test_an_all_day_event_belongs_to_its_own_day(cal: Cal) -> None:
+    """Outlook sends all-day events as midnight to midnight UTC. Melbourne's week starts at
+    13:00 UTC on Sunday, while Sunday's all-day event is still going in UTC: it isn't in the
+    week. The week's own Monday and Sunday are."""
+    await cal.person()
+    add = cal.fake.add_event
+    add("Sunday before", _day(2026, 11, 1), _day(2026, 11, 2), all_day=True)
+    add("Monday", _day(2026, 11, 2), _day(2026, 11, 3), all_day=True)
+    add("Sunday", _day(2026, 11, 8), _day(2026, 11, 9), all_day=True)
+    add("Monday after", _day(2026, 11, 9), _day(2026, 11, 10), all_day=True)
+    add("Away", _day(2026, 10, 30), _day(2026, 11, 4), all_day=True)  # Friday to Tuesday
+    add("No length", _day(2026, 11, 4), _day(2026, 11, 4), all_day=True)  # still one day
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        week = (await browser.get(f"{API}/week")).json()
+        before = (await browser.get(f"{API}/week", params={"start": "2026-10-26"})).json()
+        after = (await browser.get(f"{API}/week", params={"start": "2026-11-09"})).json()
+    assert week["starts_at"] == "2026-11-01T13:00:00Z"  # Monday 2 Nov in Melbourne
+    assert sorted(item["title"] for item in week["events"]) == [
+        "Away",
+        "Monday",
+        "No length",
+        "Sunday",
+    ]
+    assert all(item["all_day"] for item in week["events"])
+    assert sorted(item["title"] for item in before["events"]) == ["Away", "Sunday before"]
+    assert [item["title"] for item in after["events"]] == ["Monday after"]
+
+
+async def test_an_all_day_event_west_of_utc_stays_out_of_the_week_before(cal: Cal) -> None:
+    """West of UTC the week ends after the next Monday's all-day event has begun in UTC."""
+    await cal.person()
+    cal.fake.zone_name = "America/Los_Angeles"  # UTC-8 in November
+    cal.fake.add_event("Monday after", _day(2026, 11, 9), _day(2026, 11, 10), all_day=True)
+    cal.fake.add_event("Monday", _day(2026, 11, 2), _day(2026, 11, 3), all_day=True)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        week = (await browser.get(f"{API}/week", params={"start": "2026-11-02"})).json()
+    assert week["time_zone"] == "America/Los_Angeles"
+    assert [item["title"] for item in week["events"]] == ["Monday"]
+
+
+def test_only_outlooks_own_https_address_is_passed_on() -> None:
+    good = "https://outlook.office365.com/owa/?itemid=AAMk%2Fx&exvsurl=1&path=/calendar/item"
+    assert outlook_link(good) == good
+    assert outlook_link("https://outlook.office.com/calendar/item/AAMk") is not None
+    assert outlook_link("https://outlook.live.com/calendar/item/AAMk") is not None
+    for bad in (
+        None,
+        "",
+        "http://outlook.office365.com/owa/?itemid=1",  # not https
+        "https://outlook.office365.com.evil.example/owa/",  # another site
+        "https://evil.example/?next=outlook.office365.com",
+        "https://outlook.office365.com@evil.example/owa/",  # a name inside the address
+        "https://user:pw@outlook.office365.com/owa/",
+        "https://outlook.office365.com:8443/owa/",  # a port
+        "javascript:alert(1)",
+        "//outlook.office365.com/owa/",
+        "https://outlook.office365.com/owa/ ?x",  # a space
+        "https://outlook.office365.com/" + "a" * 2_000,
+        "https://[bad/owa",
+    ):
+        assert outlook_link(bad) is None, bad
 
 
 async def test_the_clash_check(cal: Cal) -> None:

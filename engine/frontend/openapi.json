@@ -4238,6 +4238,1544 @@
         "title": "Body_send_claim",
         "type": "object"
       },
+      "BookingBriefDeal": {
+        "properties": {
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Aud"
+          },
+          "close_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "amount_aud",
+          "close_date",
+          "next_step"
+        ],
+        "title": "BookingBriefDeal",
+        "type": "object"
+      },
+      "BookingBriefNews": {
+        "properties": {
+          "found_at": {
+            "format": "date-time",
+            "title": "Found At",
+            "type": "string"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it happened, when known",
+            "title": "On"
+          },
+          "words": {
+            "description": "One big move, in plain words",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words",
+          "on",
+          "found_at"
+        ],
+        "title": "BookingBriefNews",
+        "type": "object"
+      },
+      "BookingBriefOut": {
+        "description": "The brief for a booked client meeting, built by code from saved data only: no AI and no\nHubSpot request.",
+        "properties": {
+          "booking": {
+            "$ref": "#/components/schemas/BookingOut"
+          },
+          "deal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingBriefDeal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingBriefTalk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "description": "The brief in one line, as Today shows it",
+            "title": "Line",
+            "type": "string"
+          },
+          "meeting_form_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pre-read to open, if one started",
+            "title": "Meeting Form Id"
+          },
+          "news": {
+            "description": "Big moves at the company since the last contact (or the last 31 days)",
+            "items": {
+              "$ref": "#/components/schemas/BookingBriefNews"
+            },
+            "title": "News",
+            "type": "array"
+          },
+          "news_since": {
+            "format": "date-time",
+            "title": "News Since",
+            "type": "string"
+          },
+          "starts_in_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null once it has started",
+            "title": "Starts In Minutes"
+          },
+          "who": {
+            "description": "Who is coming from the client",
+            "items": {
+              "$ref": "#/components/schemas/BookingBriefPerson"
+            },
+            "title": "Who",
+            "type": "array"
+          }
+        },
+        "required": [
+          "booking",
+          "starts_in_minutes",
+          "who",
+          "last_contact",
+          "deal",
+          "news",
+          "news_since",
+          "meeting_form_id",
+          "line"
+        ],
+        "title": "BookingBriefOut",
+        "type": "object"
+      },
+      "BookingBriefPerson": {
+        "properties": {
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "job_title"
+        ],
+        "title": "BookingBriefPerson",
+        "type": "object"
+      },
+      "BookingBriefTalk": {
+        "description": "The last contact with the company, from our copy of HubSpot.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who at Contour, when our copy knows",
+            "title": "By"
+          },
+          "kind": {
+            "enum": [
+              "call",
+              "meeting"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was said, cut short, with emails and phone numbers left out",
+            "title": "Said"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "kind",
+          "at",
+          "by",
+          "title",
+          "outcome",
+          "said"
+        ],
+        "title": "BookingBriefTalk",
+        "type": "object"
+      },
+      "BookingCancelIn": {
+        "additionalProperties": false,
+        "description": "A cancel, under its own key: the same key again cancels nothing more.",
+        "properties": {
+          "change_key": {
+            "maxLength": 80,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "title": "Change Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_key"
+        ],
+        "title": "BookingCancelIn",
+        "type": "object"
+      },
+      "BookingCompany": {
+        "properties": {
+          "id": {
+            "description": "The company in HubSpot",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its name, from our copy",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BookingCompany",
+        "type": "object"
+      },
+      "BookingContact": {
+        "description": "The guest, by name. Never their email.",
+        "properties": {
+          "id": {
+            "description": "The contact in HubSpot",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BookingContact",
+        "type": "object"
+      },
+      "BookingDraftContact": {
+        "description": "A person the invite can go to. `email` is from our copy of HubSpot, for the person about\nto send the invite to see: it is never sent back by the browser.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: HubSpot has no email for them",
+            "title": "Email"
+          },
+          "has_email": {
+            "title": "Has Email",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "job_title",
+          "email",
+          "has_email"
+        ],
+        "title": "BookingDraftContact",
+        "type": "object"
+      },
+      "BookingDraftDeal": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BookingDraftDeal",
+        "type": "object"
+      },
+      "BookingDraftIn": {
+        "additionalProperties": false,
+        "description": "Who, when and where, as the card knows them so far. Every part may be left out: the\ndraft says what is still missing. The time is either exact (`starts_at`, like a free time\nthat was clicked) or as it was said (`day` and `time`), which code reads in my own time\nzone.",
+        "properties": {
+          "booking_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A move: my booking this draft changes. Its own event never clashes with it, and its people, place and title are kept unless sent",
+            "title": "Booking Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day as said, in a simple form: \"today\", \"tomorrow\", \"this tuesday\", \"next tuesday\", \"8 december\", or 2026-12-08",
+            "examples": [
+              "next tuesday"
+            ],
+            "title": "Day"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Id"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "maximum": 480.0,
+                "minimum": 15.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: the Calendar setting",
+            "title": "Minutes"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "place_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "their_office",
+                  "our_office",
+                  "online",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: their office",
+            "title": "Place Kind"
+          },
+          "said_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the day was said, like a call's time: \"tuesday\" counts from that day. Left out: now",
+            "title": "Said At"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The exact start, with its time zone. It wins over `day` and `time`",
+            "title": "Starts At"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time of day as said: \"10\", \"10am\", \"2:30 pm\", \"14:00\" or \"noon\". With no am or pm, 7 to 11 is the morning and 1 to 6 the afternoon",
+            "examples": [
+              "10:00"
+            ],
+            "title": "Time"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: code writes one",
+            "title": "Title"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's name as said, when there is no `contact_id`: looked up among the company's people in our copy of HubSpot",
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Who"
+          }
+        },
+        "title": "BookingDraftIn",
+        "type": "object"
+      },
+      "BookingDraftOut": {
+        "description": "The booking card, checked by code: who, when (with any clash), where, the title and the\ninvite's text. Nothing is saved or sent.",
+        "properties": {
+          "clashes": {
+            "description": "What the time clashes with. Empty: it is free",
+            "items": {
+              "$ref": "#/components/schemas/Clash"
+            },
+            "title": "Clashes",
+            "type": "array"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingCompany"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingDraftContact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The guest, when one is chosen"
+          },
+          "contact_choices": {
+            "description": "The people to pick from (at most 5) when the name said fits none or more than one, or when nobody was named",
+            "items": {
+              "$ref": "#/components/schemas/BookingDraftContact"
+            },
+            "title": "Contact Choices",
+            "type": "array"
+          },
+          "deal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingDraftDeal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal the meeting is linked to: the one sent, else the company's only open deal"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "in_past": {
+            "title": "In Past",
+            "type": "boolean"
+          },
+          "invite_text": {
+            "description": "The invite's text, as the guest will read it: the title, where, and one fixed line. Built by code: never notes",
+            "title": "Invite Text",
+            "type": "string"
+          },
+          "log_to_hubspot": {
+            "description": "\"Also log in HubSpot\", as the setting has it",
+            "title": "Log To Hubspot",
+            "type": "boolean"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "outside_hours": {
+            "title": "Outside Hours",
+            "type": "boolean"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "place_kind": {
+            "enum": [
+              "their_office",
+              "our_office",
+              "online",
+              "other"
+            ],
+            "title": "Place Kind",
+            "type": "string"
+          },
+          "problems": {
+            "description": "What stops Book it, if anything",
+            "items": {
+              "$ref": "#/components/schemas/BookingDraftProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "ready": {
+            "description": "Nothing stops Book it. A clash doesn't: it is shown",
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC. null: the day or the time is missing",
+            "title": "Starts At"
+          },
+          "state": {
+            "description": "My Outlook calendar: anything but connected means the clash couldn't be checked, and nothing can be booked yet",
+            "enum": [
+              "off",
+              "not_connected",
+              "connected",
+              "reconnect"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "My own, from Outlook, else Melbourne's",
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "when_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Tue 8 Dec, 10:00 am"
+            ],
+            "title": "When Label"
+          }
+        },
+        "required": [
+          "ready",
+          "problems",
+          "state",
+          "time_zone",
+          "company",
+          "contact",
+          "contact_choices",
+          "deal",
+          "starts_at",
+          "ends_at",
+          "minutes",
+          "when_label",
+          "place_kind",
+          "place",
+          "title",
+          "invite_text",
+          "clashes",
+          "outside_hours",
+          "in_past",
+          "log_to_hubspot"
+        ],
+        "title": "BookingDraftOut",
+        "type": "object"
+      },
+      "BookingDraftProblem": {
+        "properties": {
+          "code": {
+            "description": "calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable or in_past",
+            "examples": [
+              "guest_no_email"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "words": {
+            "description": "What to do about it, in plain words",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "words"
+        ],
+        "title": "BookingDraftProblem",
+        "type": "object"
+      },
+      "BookingFollowUpCard": {
+        "description": "The answer, sorted into one card for the rep to check. Nothing is saved or sent yet.",
+        "properties": {
+          "booking_id": {
+            "format": "uuid",
+            "title": "Booking Id",
+            "type": "string"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's next step, in a few words, if said",
+            "title": "Next Step"
+          },
+          "notes": {
+            "description": "What happened, in a few plain lines",
+            "title": "Notes",
+            "type": "string"
+          },
+          "sorted_by": {
+            "description": "person: the AI is off or couldn't sort it, so the notes are the rep's own words and the rest is added by hand",
+            "enum": [
+              "ai",
+              "person"
+            ],
+            "title": "Sorted By",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/BookingFollowUpTask"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "unsure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain sentence when something needs a look",
+            "title": "Unsure"
+          },
+          "went": {
+            "description": "held, or no_show: the client didn't come",
+            "enum": [
+              "held",
+              "no_show"
+            ],
+            "title": "Went",
+            "type": "string"
+          }
+        },
+        "required": [
+          "booking_id",
+          "went",
+          "notes",
+          "tasks",
+          "next_step",
+          "unsure",
+          "sorted_by"
+        ],
+        "title": "BookingFollowUpCard",
+        "type": "object"
+      },
+      "BookingFollowUpIn": {
+        "additionalProperties": false,
+        "description": "What the rep says or types when asked \"How did it go?\".",
+        "properties": {
+          "source": {
+            "default": "typed",
+            "enum": [
+              "mic",
+              "typed"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 6000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "BookingFollowUpIn",
+        "type": "object"
+      },
+      "BookingFollowUpSend": {
+        "additionalProperties": false,
+        "description": "The card as the rep confirmed it.",
+        "properties": {
+          "next_step": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 6000,
+            "pattern": "^[^\\x00]*$",
+            "title": "Notes",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/BookingFollowUpTask"
+            },
+            "maxItems": 10,
+            "title": "Tasks",
+            "type": "array"
+          },
+          "went": {
+            "default": "held",
+            "enum": [
+              "held",
+              "no_show"
+            ],
+            "title": "Went",
+            "type": "string"
+          }
+        },
+        "title": "BookingFollowUpSend",
+        "type": "object"
+      },
+      "BookingFollowUpSent": {
+        "properties": {
+          "booking": {
+            "$ref": "#/components/schemas/BookingOut"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong, in plain words",
+            "title": "Detail"
+          },
+          "status": {
+            "description": "done: HubSpot has it, and the Today item is gone. partial or failed: send it again, and only what is missing is written. waiting: HubSpot isn't taking writes yet. nothing: the meeting isn't in HubSpot and has no company, so the follow-up was only closed here",
+            "enum": [
+              "done",
+              "partial",
+              "failed",
+              "waiting",
+              "nothing"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "booking",
+          "status",
+          "detail"
+        ],
+        "title": "BookingFollowUpSent",
+        "type": "object"
+      },
+      "BookingFollowUpTask": {
+        "properties": {
+          "due": {
+            "format": "date",
+            "title": "Due",
+            "type": "string"
+          },
+          "due_words": {
+            "default": "",
+            "description": "The rep's own words for when",
+            "maxLength": 120,
+            "title": "Due Words",
+            "type": "string"
+          },
+          "kind": {
+            "default": "todo",
+            "enum": [
+              "call",
+              "email",
+              "todo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "due"
+        ],
+        "title": "BookingFollowUpTask",
+        "type": "object"
+      },
+      "BookingIn": {
+        "additionalProperties": false,
+        "description": "A meeting to book, as the booking card sends it. The guest is a contact's id: their\nemail is read from our copy of HubSpot on the server, and there is no field for one here.\nThere is no field for notes either, so the invite can't carry any.",
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Id"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "log_to_hubspot": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\"Also log in HubSpot\". null: as the Calendar setting says",
+            "title": "Log To Hubspot"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address, or a few words",
+            "title": "Place"
+          },
+          "place_kind": {
+            "default": "their_office",
+            "enum": [
+              "their_office",
+              "our_office",
+              "online",
+              "other"
+            ],
+            "title": "Place Kind",
+            "type": "string"
+          },
+          "send_key": {
+            "description": "Made by the caller, once a card. The same key again books nothing new",
+            "maxLength": 80,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "title": "Send Key",
+            "type": "string"
+          },
+          "source": {
+            "default": "calendar",
+            "enum": [
+              "assistant",
+              "call_prep",
+              "call_note",
+              "calendar"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Like the call note's id",
+            "title": "Source Ref"
+          },
+          "starts_at": {
+            "description": "With its time zone",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "send_key",
+          "title",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "BookingIn",
+        "type": "object"
+      },
+      "BookingMoveIn": {
+        "additionalProperties": false,
+        "description": "The new time for a booking, and the new place when it changes.",
+        "properties": {
+          "change_key": {
+            "maxLength": 80,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "title": "Change Key",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "place_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "their_office",
+                  "our_office",
+                  "online",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the place stays",
+            "title": "Place Kind"
+          },
+          "starts_at": {
+            "description": "With its time zone",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_key",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "BookingMoveIn",
+        "type": "object"
+      },
+      "BookingOut": {
+        "description": "One meeting booked here, as it stands.",
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingCompany"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookingContact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal in HubSpot, if it has one",
+            "title": "Deal Id"
+          },
+          "ends_at": {
+            "description": "UTC",
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong last, in plain words",
+            "title": "Error"
+          },
+          "follow_up": {
+            "description": "\"How did it go?\": none (not asked), asked, done, or skipped",
+            "enum": [
+              "none",
+              "asked",
+              "done",
+              "skipped"
+            ],
+            "title": "Follow Up",
+            "type": "string"
+          },
+          "hubspot_meeting_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hubspot Meeting Id"
+          },
+          "hubspot_state": {
+            "description": "Its copy in HubSpot. off: not logged there. waiting: still to be written. done. failed: HubSpot didn't take it (finish sends only that half again)",
+            "enum": [
+              "off",
+              "waiting",
+              "done",
+              "failed"
+            ],
+            "title": "Hubspot State",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "meeting_form_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its pre-read, once one has started",
+            "title": "Meeting Form Id"
+          },
+          "needs_finish": {
+            "description": "Something is half-done: Outlook never answered, a move or a cancel is on its way, or HubSpot's half is missing. `POST /bookings/{id}/finish` does only what is missing, and never sends a second invite",
+            "title": "Needs Finish",
+            "type": "boolean"
+          },
+          "outlook_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event's own page in Outlook on the web: an https address on one of Outlook's own hosts, else null",
+            "title": "Outlook Link"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address, or a few words",
+            "title": "Place"
+          },
+          "place_kind": {
+            "enum": [
+              "their_office",
+              "our_office",
+              "online",
+              "other"
+            ],
+            "title": "Place Kind",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where it was booked from",
+            "enum": [
+              "assistant",
+              "call_prep",
+              "call_note",
+              "calendar"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "UTC",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "status": {
+            "description": "sending: saved here, and Outlook hasn't confirmed the event (finish it). booked. moved: booked, at a later-chosen time. cancelled. failed: Outlook refused it, so no invite went (finish sends it again)",
+            "enum": [
+              "sending",
+              "booked",
+              "moved",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "The zone it was booked in",
+            "examples": [
+              "Australia/Melbourne"
+            ],
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "when_label": {
+            "description": "The start in that zone, ready to show",
+            "examples": [
+              "Tue 8 Dec, 10:00 am"
+            ],
+            "title": "When Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "source",
+          "title",
+          "starts_at",
+          "ends_at",
+          "time_zone",
+          "when_label",
+          "place_kind",
+          "place",
+          "company",
+          "contact",
+          "deal_id",
+          "outlook_link",
+          "hubspot_state",
+          "hubspot_meeting_id",
+          "meeting_form_id",
+          "follow_up",
+          "needs_finish",
+          "error",
+          "cancelled_at",
+          "created_at"
+        ],
+        "title": "BookingOut",
+        "type": "object"
+      },
+      "BookingPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many match, on every page",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "BookingPage",
+        "type": "object"
+      },
       "BoosterFound": {
         "properties": {
           "evidence": {
@@ -4666,6 +6204,124 @@
         "title": "CallNoteIn",
         "type": "object"
       },
+      "CallNoteMeeting": {
+        "description": "A meeting the client agreed to on the call (PLAN-V35 T6-6), for the meeting card beside\nthe call. Nothing is booked from the note: the card opens Calendar's booking card\n(`POST /calendar/bookings/draft`), which checks the guest, the clash and the time again.",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it is on, read by code in my own time zone against the day of the call. None: no day was said, or code couldn't read it",
+            "title": "Day"
+          },
+          "day_words": {
+            "description": "The rep's own words for the day, like Tuesday",
+            "title": "Day Words",
+            "type": "string"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The length, when one was said",
+            "title": "Minutes"
+          },
+          "place_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "their_office",
+                  "our_office",
+                  "online"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where, when it was said",
+            "title": "Place Kind"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The start in UTC, once both the day and the time are known",
+            "title": "Starts At"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time of day as HH:MM on the 24-hour clock, in `time_zone`. None: no time was said. Code never picks one",
+            "examples": [
+              "10:00"
+            ],
+            "title": "Time"
+          },
+          "time_words": {
+            "description": "The rep's own words for the time, like at 10",
+            "title": "Time Words",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "The time zone the day and the time are in: the rep's own, from their Outlook calendar, else Melbourne's",
+            "examples": [
+              "Australia/Perth"
+            ],
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What still needs a pick before it can be booked, in plain words",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "day",
+          "day_words",
+          "time",
+          "time_words",
+          "starts_at",
+          "time_zone",
+          "minutes",
+          "place_kind",
+          "why"
+        ],
+        "title": "CallNoteMeeting",
+        "type": "object"
+      },
       "CallNoteOptions": {
         "properties": {
           "ai_enabled": {
@@ -4875,6 +6531,17 @@
             ],
             "description": "Who logged it. None with sign-in off",
             "title": "Made By"
+          },
+          "meeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CallNoteMeeting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A meeting the client agreed to on the call (PLAN-V35 T6-6), for a meeting card next to the call. None: no meeting was agreed, or the AI didn't sort the note"
           },
           "person": {
             "anyOf": [
@@ -8794,6 +10461,14 @@
             ],
             "description": "The last thing that went wrong, in plain words",
             "title": "Error"
+          },
+          "saved": {
+            "description": "A sign-in is still saved on this server (its locked tokens), whatever `state` says: true for connected, and for off when the person connected before Calendar was switched off (then `email` and `connected_at` say whose and since when). False for reconnect: Microsoft refused the saved sign-in, so it was deleted. Show Disconnect while it is true: it deletes the saved sign-in for good",
+            "examples": [
+              true
+            ],
+            "title": "Saved",
+            "type": "boolean"
           },
           "state": {
             "description": "off: Calendar isn't set up on this server. not_connected: show \"Connect Outlook calendar\". connected: show \"Outlook connected\". reconnect: Microsoft refused the saved sign-in, so the person connects again",
@@ -21603,6 +23278,11 @@
       "MeetingItem": {
         "description": "One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is.",
         "properties": {
+          "booked_here": {
+            "description": "True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): the list shows a \"Booked here\" mark. False for a typed one, and in the Assistant's lists",
+            "title": "Booked Here",
+            "type": "boolean"
+          },
           "company_name": {
             "description": "The company it is linked to, from our copy",
             "title": "Company Name",
@@ -35115,11 +36795,11 @@
             "type": "string"
           },
           "step": {
-            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34); book, move or cancel (a meeting booked in Outlook from Contour HQ, added to HubSpot, moved or marked cancelled, PLAN-V35)",
+            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34); book, move, cancel or outcome (a meeting booked in Outlook from Contour HQ, added to HubSpot, moved, marked cancelled, or marked as held or a no-show once it has been, PLAN-V35)",
             "examples": [
               "task:1"
             ],
-            "pattern": "^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link|book|move|cancel)$",
+            "pattern": "^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link|book|move|cancel|outcome)$",
             "title": "Step",
             "type": "string"
           }
@@ -40146,6 +41826,21 @@
             "title": "Id",
             "type": "string"
           },
+          "outlook_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event's own page in Outlook on the web, as Microsoft sent it: always an https address on one of Outlook's own hosts. null when Microsoft sent none, or anything else",
+            "examples": [
+              "https://outlook.office365.com/owa/?itemid=AAMk"
+            ],
+            "title": "Outlook Link"
+          },
           "place": {
             "anyOf": [
               {
@@ -42890,6 +44585,1736 @@
         "summary": "Your signed-in browsers",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/calendar/bookings": {
+      "get": {
+        "description": "The meetings I booked here. `when`: upcoming (not ended, not cancelled, the soonest first), past (ended or cancelled, the newest first) or all. Never anyone else's, and never a guest's email.",
+        "operationId": "my_bookings",
+        "parameters": [
+          {
+            "description": "Which ones",
+            "in": "query",
+            "name": "when",
+            "required": false,
+            "schema": {
+              "default": "upcoming",
+              "description": "Which ones",
+              "enum": [
+                "upcoming",
+                "past",
+                "all"
+              ],
+              "title": "When",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My bookings",
+        "tags": [
+          "Calendar"
+        ]
+      },
+      "post": {
+        "description": "Books a client meeting: my Outlook makes the event and sends the invite to the contact, HubSpot gets the meeting (while \"Also log in HubSpot\" is on), and the pre-read starts. `send_key` is made by the card, once: the same key again books nothing new and answers 200 with the first booking, doing only what was missing. The answer's `status` is booked, or sending when Outlook didn't answer in time (finish it: there is never a second invite). `hubspot_state` says how HubSpot's half went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` (nothing is booked) or `in_past`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.",
+        "operationId": "book_a_meeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "This key booked it before"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Book a meeting",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/draft": {
+      "post": {
+        "description": "The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, any clash in my Outlook calendar, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move: that booking's own event never clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when Outlook doesn't answer.",
+        "operationId": "draft_a_booking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Check a booking before it is sent",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}": {
+      "get": {
+        "description": "One meeting I booked, as it stands. Only for a meeting I booked myself: anyone else's answers 404.",
+        "operationId": "one_booking",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One booking",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/brief": {
+      "get": {
+        "description": "The brief for a meeting I booked, built by code from saved data only (no AI, and no HubSpot request): who is coming, the last contact and what was said, the deal, the news since, and the pre-read to open. Emails and phone numbers are left out of every text. Today links here an hour before the meeting. Only for a meeting I booked myself: anyone else's answers 404.",
+        "operationId": "brief_for_a_booking",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingBriefOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The brief before a meeting",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/cancel": {
+      "post": {
+        "description": "Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no brief and no \"How did it go?\". Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_not_sent`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.",
+        "operationId": "cancel_a_booking",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCancelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Cancel a booking",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/finish": {
+      "post": {
+        "description": "Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.",
+        "operationId": "finish_a_booking",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Finish a half-sent booking",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/follow-up/send": {
+      "post": {
+        "description": "Sends the card as I confirmed it to HubSpot, once: the meeting's outcome (held or a no-show), the notes as a note on the company (with the next step as a line), and the follow-up tasks. A second click, or a retry, writes only what is missing: nothing lands twice. `status` done: the Today item is gone. partial, failed or waiting: send it again. The deal's own Next step field is not changed. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`.",
+        "operationId": "send_a_follow_up",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingFollowUpSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingFollowUpSent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send the follow-up to HubSpot",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/follow-up/skip": {
+      "post": {
+        "description": "Closes \"How did it go?\" for this meeting without sending anything: the Today item goes. A follow-up that is already in HubSpot stays as it is. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`.",
+        "operationId": "skip_a_follow_up",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Don't ask how it went",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/follow-up/sort": {
+      "post": {
+        "description": "Sorts what I say or type after a meeting into one card to check: how it went, the notes, the follow-up tasks (each with its day, worked out by code) and the deal's next step. Nothing is saved or sent. One Claude request, with emails and phone numbers removed and no company or person named, under call notes' own switch and cap. With the AI off, or when the sort fails, the card is my own words to finish by hand (`sorted_by`: person). The same words again within 10 minutes cost nothing. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled`, `booking_not_sent` or `follow_up_done`.",
+        "operationId": "sort_a_follow_up",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingFollowUpIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingFollowUpCard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Sort my answer to \"How did it go?\"",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/calendar/bookings/{booking_id}/move": {
+      "post": {
+        "description": "Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. \"How did it go?\" is asked afresh after the new time. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.",
+        "operationId": "move_a_booking",
+        "parameters": [
+          {
+            "description": "The booking",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "The booking",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move a booking",
+        "tags": [
+          "Calendar"
         ]
       }
     },

@@ -24,6 +24,7 @@ from apps.calendar.connect import (
     Outlook,
 )
 from apps.calendar.free_times import Hours
+from apps.calendar.links import outlook_link
 from apps.calendar.microsoft import Event, Microsoft
 from apps.calendar.schemas import (
     Clash,
@@ -130,6 +131,25 @@ def week_window(now: datetime, zone: ZoneInfo, start: date | None) -> tuple[date
     return begins, ends
 
 
+def all_day_days(event: Event) -> tuple[date, date]:
+    """The days an all-day event covers: its first day, and the day after its last. Its two
+    times are midnights that name days, not moments (`microsoft.Event`)."""
+    first, after = event.start.astimezone(UTC).date(), event.end.astimezone(UTC).date()
+    return first, max(after, first + timedelta(days=1))
+
+
+def in_week(event: Event, first: date) -> bool:
+    """Whether an event Outlook sent belongs to the 7 days from `first`. A timed event does:
+    Outlook sends only the ones that touch the window. An all-day event belongs to its own
+    days: Outlook also sends the one of the day before the week (east of UTC, the week starts
+    while that day's midnight-to-midnight UTC is still going), or of the day after it (west of
+    UTC), and those are left out."""
+    if not event.all_day:
+        return True
+    starts, after = all_day_days(event)
+    return starts < first + WEEK and after > first
+
+
 async def week(
     session: AsyncSession,
     settings: Settings,
@@ -164,11 +184,11 @@ async def week(
     except (CalendarOff, NotConnected, NeedsReconnect) as error:
         state, words = _state(error)
         return answer(state, [], words)
+    first_day = begins.astimezone(zone).date()
+    events = [event for event in events if not event.cancelled and in_week(event, first_day)]
     booked = await booking_store.by_events(session, user_id, [event.id for event in events])
     shown: list[WeekEvent] = []
     for event in events:
-        if event.cancelled:
-            continue
         booking = booked.get(event.id)
         kind = event.show_as.strip().lower()
         shown.append(
@@ -184,6 +204,7 @@ async def week(
                 booked_here=booking is not None,
                 booking_id=booking.id if booking is not None else None,
                 company_name=booking.company_name if booking is not None else None,
+                outlook_link=outlook_link(event.link),
             )
         )
     return answer("connected", shown, None)

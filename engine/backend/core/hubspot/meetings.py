@@ -38,7 +38,7 @@ import contextlib
 import logging
 import re
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -56,6 +56,7 @@ from sqlalchemy import (
     or_,
     select,
     tuple_,
+    update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -414,6 +415,82 @@ def meeting_of(
 def window(now: datetime) -> tuple[datetime, datetime]:
     """The meetings our copy keeps start in [start, end)."""
     return now - timedelta(days=DAYS_BACK), now + timedelta(days=DAYS_AHEAD)
+
+
+# --- Our copy at once, after our own write (PLAN-V35 T6-4) --------------------------------------
+# A meeting booked, moved or cancelled from Contour HQ goes into our copy in the same step as
+# the HubSpot write, so Meetings, Today and the pre-read see it before the next refresh. The
+# refresh still decides in the end: it writes HubSpot's own values over these.
+
+
+async def keep_booked(
+    session: AsyncSession,
+    *,
+    meeting_id: str,
+    company_id: str,
+    contact_id: str | None,
+    owner_id: str | None,
+    title: str,
+    starts_at: datetime,
+    ends_at: datetime,
+    place: str | None,
+    outcome: str,
+    url: str | None,
+    now: datetime,
+) -> bool:
+    """Adds a meeting we just made in HubSpot to our copy. True when it was added: not one
+    outside the window our copy keeps (a full read would only remove it again), and not one the
+    refresh brought first. The caller commits."""
+    first, last = window(now)
+    if not first <= starts_at < last:
+        return False
+    meeting = Meeting(
+        id=meeting_id,
+        company_id=_id(company_id),
+        contact_ids=_ids([contact_id]),
+        owner_id=_id(owner_id),
+        title=_line(title, TITLE_CHARS) or UNTITLED,
+        starts_at=starts_at,
+        ends_at=ends_at if ends_at >= starts_at else None,
+        where=where_of(None, place),
+        location=_line(place, LOCATION_CHARS),
+        outcome=outcome[:OUTCOME_CHARS],
+        hubspot_url=url,
+    )
+    added = await session.execute(
+        insert(HubSpotMeeting)
+        .values(_values(meeting, None))
+        .on_conflict_do_nothing(index_elements=[HubSpotMeeting.hubspot_id])
+        .returning(HubSpotMeeting.hubspot_id)
+    )
+    return added.first() is not None
+
+
+async def keep_changed(
+    session: AsyncSession,
+    meeting_id: str,
+    *,
+    outcome: str,
+    starts_at: datetime | None = None,
+    ends_at: datetime | None = None,
+    place: str | None = None,
+) -> bool:
+    """Changes a meeting in our copy as we just changed it in HubSpot: its outcome, and for a
+    move its times (and its place, when a new one was sent). True when our copy has the
+    meeting. The caller commits."""
+    values: dict[str, Any] = {"outcome": outcome[:OUTCOME_CHARS], "imported_at": func.now()}
+    if starts_at is not None and ends_at is not None:
+        values |= {"starts_at": starts_at, "ends_at": ends_at}
+        if place:
+            values |= {"where": where_of(None, place), "location": _line(place, LOCATION_CHARS)}
+    changed = await session.execute(
+        update(HubSpotMeeting)
+        .where(HubSpotMeeting.hubspot_id == meeting_id)
+        .values(values)
+        .returning(HubSpotMeeting.hubspot_id)
+        .execution_options(synchronize_session=False)
+    )
+    return changed.first() is not None
 
 
 # --- The reads: our copy only -------------------------------------------------------------------
@@ -972,7 +1049,10 @@ class MeetingsRefresher:
     one at a time, a check at most every `ASK_EVERY` seconds, and stopped when the backend stops.
     The 15-minute rule itself is `refresh`'s, in the database. It also runs Sync on Meetings
     (`sync_now`, PLAN-V18 T1-5). `hubspot` makes a client (None when there is no key), which is
-    closed after each read. `clock` and `monotonic` are for tests."""
+    closed after each read. `after` is called once each read has ended, with the time (PLAN-V35
+    T6-8: the projects' `meetings_refreshed` hooks, so Calendar asks "How did it go?" without
+    the core importing it); what it raises is logged and changes nothing. `clock` and
+    `monotonic` are for tests."""
 
     def __init__(
         self,
@@ -981,11 +1061,13 @@ class MeetingsRefresher:
         hubspot: Callable[[], HubSpot | None],
         clock: Clock = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
+        after: Callable[[datetime], Awaitable[None]] | None = None,
     ) -> None:
         self._sessions = sessions
         self._hubspot = hubspot
         self._clock = clock
         self._monotonic = monotonic
+        self._after = after
         self._task: asyncio.Task[None] | None = None
         self._sync: asyncio.Task[None] | None = None
         self._asked_at: float | None = None
@@ -1046,6 +1128,16 @@ class MeetingsRefresher:
         finally:
             with contextlib.suppress(Exception):
                 await client.aclose()
+        await self._tell()
+
+    async def _tell(self) -> None:
+        """After a read: the projects that asked to know. Never raises."""
+        if self._after is None:
+            return
+        try:
+            await self._after(self._clock())
+        except Exception as error:
+            log.warning("hubspot_meetings_after_failed", extra={"error": type(error).__name__})
 
     def soon(self) -> bool:
         """Starts a refresh in the background and answers at once. True when one started; False
@@ -1073,6 +1165,7 @@ class MeetingsRefresher:
             if client is not None:
                 with contextlib.suppress(Exception):
                     await client.aclose()
+        await self._tell()
 
     async def wait(self) -> None:
         """Waits for the running refresh and Sync, if any, to end (for tests and the command

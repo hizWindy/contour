@@ -7,13 +7,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.api.models import OutModel
+from core.api.models import OutModel, optional_in_types
 
 ConnectionState = Literal["off", "not_connected", "connected", "reconnect"]
 
 
 class ConnectionOut(OutModel):
     """One person's Outlook calendar, as a screen shows it."""
+
+    # Added with PLAN-V35 T6-4: the API always sends it; the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("saved"))
 
     state: ConnectionState = Field(
         description=(
@@ -32,6 +35,16 @@ class ConnectionOut(OutModel):
         examples=["Australia/Melbourne"],
     )
     error: str | None = Field(description="The last thing that went wrong, in plain words")
+    saved: bool = Field(
+        description=(
+            "A sign-in is still saved on this server (its locked tokens), whatever `state` "
+            "says: true for connected, and for off when the person connected before Calendar "
+            "was switched off (then `email` and `connected_at` say whose and since when). False "
+            "for reconnect: Microsoft refused the saved sign-in, so it was deleted. Show "
+            "Disconnect while it is true: it deletes the saved sign-in for good"
+        ),
+        examples=[True],
+    )
 
 
 class ConnectStartOut(OutModel):
@@ -69,6 +82,9 @@ class FreeTimesOut(OutModel):
 class WeekEvent(OutModel):
     """One event of the week view: only what the view needs."""
 
+    # Added with PLAN-V35 T6-4: the API always sends it; the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("outlook_link"))
+
     id: str = Field(description="Outlook's id for the event")
     title: str
     starts_at: datetime = Field(description="UTC")
@@ -80,6 +96,14 @@ class WeekEvent(OutModel):
     booked_here: bool = Field(description="A client meeting booked in Contour HQ")
     booking_id: uuid.UUID | None = Field(description="Its booking here, when booked here")
     company_name: str | None = Field(description="The client, when booked here")
+    outlook_link: str | None = Field(
+        description=(
+            "The event's own page in Outlook on the web, as Microsoft sent it: always an https "
+            "address on one of Outlook's own hosts. null when Microsoft sent none, or anything "
+            "else"
+        ),
+        examples=["https://outlook.office365.com/owa/?itemid=AAMk"],
+    )
 
 
 class WeekOut(OutModel):

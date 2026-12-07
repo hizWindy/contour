@@ -25,6 +25,7 @@ from apps.companies.first_calls_job import stop_first_calls
 from apps.companies.jobs import JOBS
 from apps.companies.live_voice.messages import CONTRACT as LIVE_VOICE_MESSAGES
 from apps.companies.live_voice.service import stop_live_voice
+from apps.companies.meeting_booked import meeting_booked
 from apps.companies.meeting_form import MeetingFormRunner
 from apps.companies.note_batch import NoteSender
 from apps.companies.note_fields import check_note_fields
@@ -194,4 +195,6 @@ APP = AppSpec(
     ai_work=AI_WORK,
     # Friday's "Check and send your weekly report" in Today (PLAN-V35 T5-2), through the hook
     today_items=weekly_today_items,
+    # A meeting booked in Calendar starts its pre-read (PLAN-V35 choice 43), through the hook
+    meeting_booked=meeting_booked,
 )
