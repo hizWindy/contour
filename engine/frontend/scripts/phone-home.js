@@ -727,7 +727,16 @@ const NO_TODAY = {
   },
 }
 
-/** What a made-up project, "sample", adds to Today for them: two to do, one that waits. */
+/**
+ * Someone who sees Reporting alone (PLAN-V35 T1-5): a project that isn't among the phone's quick
+ * actions. They get the card at every width, a phone's too.
+ */
+const REPORTING_ONLY = {
+  ...ME,
+  user: { ...ME.user, role: 'staff', apps: ['dashboards'], features: ['dashboards.bd'] },
+}
+
+/** What a made-up project, "sample", adds to Today for them: two to do, two that wait. */
 const ITEMS = {
   items: [
     day.item({ due_at: '2026-11-18T21:30:00Z', button: 'Fix it' }),
@@ -739,6 +748,36 @@ const ITEMS = {
       link: '/sample/report',
     }),
     day.waitingItem(),
+    day.waitingItem({
+      id: 'sample:statement',
+      title: 'Card statement to code',
+      count: null,
+      link: '/sample/statement',
+    }),
+  ],
+}
+
+/** The most the server sends: 5 to do and 5 that wait. Every one shows (PLAN-V35 T1-5). */
+const TEN_ITEMS = {
+  items: [
+    ...ITEMS.items.slice(0, 2),
+    ...['Finish the handover', 'Check the quote', 'Add the site photos'].map((title, index) =>
+      day.item({
+        id: `sample:todo-${index.toString()}`,
+        title,
+        line: null,
+        link: `/sample/todo-${index.toString()}`,
+      }),
+    ),
+    ...ITEMS.items.slice(2),
+    ...['Old variations', 'Jobs with no manager', 'Timesheets to sign'].map((title, index) =>
+      day.waitingItem({
+        id: `sample:wait-${index.toString()}`,
+        title,
+        count: index + 2,
+        link: `/sample/wait-${index.toString()}`,
+      }),
+    ),
   ],
 }
 
@@ -774,10 +813,13 @@ function plannedTop(page) {
 
 /**
  * Home for someone who can't open Today (PLAN-V35 T1-4): their items come late, after the other
- * cards, and none of those moves.
+ * cards, and none of those moves. Every item shows, with no count of "more" (T1-5). `who`: the
+ * person, the name of a card of theirs on a laptop, and a word for the report.
  */
-async function openHomeItems(browser, viewport, phone) {
-  const at = `Home without Today ${phone ? 'on a phone' : `at ${viewport.width.toString()}px`}`
+async function openHomeItems(browser, viewport, phone, who = {}) {
+  const { me = NO_TODAY, firstCard = 'Lead Finder', items = ITEMS, label = '' } = who
+  const at = `Home without Today${label} ${phone ? 'on a phone' : `at ${viewport.width.toString()}px`}`
+  const count = items.items.length
   const page = await newPage(browser, viewport, phone)
   let release = () => undefined
   const held = new Promise((resolve) => {
@@ -785,19 +827,19 @@ async function openHomeItems(browser, viewport, phone) {
   })
   let askedToday = 0
   // The last routes added are asked first.
-  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 200, json: NO_TODAY }))
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 200, json: me }))
   await page.route('**/api/v1/companies/assistant/today*', async (route) => {
     askedToday += 1
     await answer(route)
   })
   await page.route('**/api/v1/today/items', async (route) => {
     await held
-    await route.fulfill({ status: 200, json: ITEMS })
+    await route.fulfill({ status: 200, json: items })
   })
   await page.goto(base)
   await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 60_000 })
   await page
-    .getByRole('region', { name: phone ? 'Your work' : 'Lead Finder' })
+    .getByRole('region', { name: phone ? 'Your work' : firstCard })
     .getByRole('link')
     .first()
     .waitFor()
@@ -851,9 +893,42 @@ async function openHomeItems(browser, viewport, phone) {
       () => page.getByRole('button', { name: /needs? you today$/ }).click(),
       '/',
     )
+    // The sheet again: every item is in it, each with one button, and nothing says "more".
+    await page.getByRole('button', { name: /needs? you today$/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Needs you today' })
+    await sheet.waitFor()
+    await page.waitForTimeout(SETTLE_MS)
+    const rows = await sheet.getByRole('listitem').count()
+    const links = await sheet.getByRole('listitem').getByRole('link').count()
+    check(
+      rows === count && links === count,
+      `${at}: the sheet lists all ${count.toString()} items, each with one button (${rows.toString()} rows, ${links.toString()} buttons)`,
+    )
+    check(
+      !/\bmore\b/.test((await sheet.textContent()) ?? ''),
+      `${at}: the sheet has no "more" line`,
+    )
+    // The last one can be reached: the sheet scrolls when they don't all fit.
+    const last = sheet.getByRole('listitem').last().getByRole('link')
+    await last.scrollIntoViewIfNeeded()
+    const lastBox = await last.boundingBox()
+    const sheetBox = await page.locator('[data-slot="bottom-sheet"]').boundingBox()
+    check(
+      lastBox !== null &&
+        sheetBox !== null &&
+        lastBox.y >= sheetBox.y &&
+        lastBox.y + lastBox.height <= Math.min(sheetBox.y + sheetBox.height, viewport.height) + 1,
+      `${at}: the last item's button can be reached in the sheet`,
+    )
+    if (count > 4) await shot(page, `${at} sheet end`)
   } else {
     const rows = await card.getByRole('listitem').count()
-    check(rows === 3, `${at}: its 3 items are rows, each a link (${rows.toString()})`)
+    const links = await card.getByRole('listitem').getByRole('link').count()
+    check(
+      rows === count && links === count,
+      `${at}: all ${count.toString()} items are rows, each a link (${rows.toString()} rows, ${links.toString()} links)`,
+    )
+    check(!/\bmore\b/.test((await card.textContent()) ?? ''), `${at}: the card has no "more" line`)
     await shot(page, at, true)
   }
   await page.context().close()
@@ -1001,6 +1076,16 @@ try {
   // 3. Home for someone who can't open Today: their projects' items (PLAN-V35 T1-4).
   await openHomeItems(browser, PHONE, true)
   await openHomeItems(browser, { width: 1440, height: WIDE_HEIGHT }, false)
+  // The same answer at every width for someone who sees Reporting alone (T1-5).
+  const reportingOnly = { me: REPORTING_ONLY, firstCard: 'Reporting', label: ', Reporting only,' }
+  await openHomeItems(browser, PHONE, true, reportingOnly)
+  for (const width of [1280, 1440]) {
+    await openHomeItems(browser, { width, height: WIDE_HEIGHT }, false, reportingOnly)
+  }
+  // The most the server sends, 10 items: every one shows, and the phone's sheet scrolls.
+  const ten = { items: TEN_ITEMS, label: ', 10 items,' }
+  await openHomeItems(browser, PHONE, true, ten)
+  await openHomeItems(browser, { width: 1440, height: WIDE_HEIGHT }, false, ten)
 } finally {
   await browser.close()
   await server.close()

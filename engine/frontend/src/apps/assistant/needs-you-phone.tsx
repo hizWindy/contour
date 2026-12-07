@@ -26,7 +26,8 @@
  *   never imports the frame, so the build keeps the first visit as it is (`needs-you-shape.ts`).
  * - **Someone who can't open Today** (PLAN-V35 T1-4) gets the same number and sheet from their
  *   projects' items alone (`needs-you-open.tsx`), which takes `BigNumber` and `NeedsYouSheet`
- *   from here, with no "See all in Today".
+ *   from here. Their sheet lists every item, with no "See all in Today": it is the only place
+ *   they have for them (PLAN-V35 T1-5).
  */
 import { ChevronRight } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
@@ -56,7 +57,7 @@ import {
   type NextUpItem,
 } from './today/rows'
 import { useTaskDone } from './today/use-done'
-import { ADD_A_STEP, CONFIRM, DONE, moreItemsWords, NEEDS_YOU_FAILED, OPEN } from './today/words'
+import { ADD_A_STEP, CONFIRM, DONE, NEEDS_YOU_FAILED, OPEN } from './today/words'
 import { NEEDS_YOU_TODAY, SEE_ALL_IN_TODAY } from './words'
 
 /** "See all in Today" in the frame: the focus goes there when the number has gone. */
@@ -145,8 +146,9 @@ function SheetItem({
 }
 
 /**
- * The sheet: the top 3 of Next up's list, each with its one button, then "See all in Today"
- * (`seeAll`: not for someone who can't open Today, who gets how many more there are instead).
+ * The sheet: the top 3 of Next up's list, each with its one button, then "See all in Today", the
+ * way to the rest. Without `seeAll`, for someone who can't open Today, it lists every item
+ * instead, so none is left behind a count that leads nowhere (PLAN-V35 T1-5).
  */
 export function NeedsYouSheet({
   open,
@@ -164,7 +166,7 @@ export function NeedsYouSheet({
   const viewer = useIsViewer()
   const done = useTaskDone()
   const day = melbourneDate()
-  const more = items.length - NEEDS_YOU_COUNT
+  const shown = seeAll ? items.slice(0, NEEDS_YOU_COUNT) : items
   const onDone = (task: TodayTask): void => {
     // The sheet goes first: its toast's Undo can't be reached while a sheet covers the page.
     onOpenChange(false)
@@ -178,7 +180,7 @@ export function NeedsYouSheet({
       returnFocus={seeAllInToday}
     >
       <ul className="flex flex-col divide-y border-y">
-        {items.slice(0, NEEDS_YOU_COUNT).map((item) => {
+        {shown.map((item) => {
           const line = lineOf(item.row, day, canCompanies)
           return line ? (
             <SheetItem key={item.id} item={item} line={line} viewer={viewer} onDone={onDone} />
@@ -193,8 +195,6 @@ export function NeedsYouSheet({
           {SEE_ALL_IN_TODAY}
           <ChevronRight aria-hidden="true" className="size-4" />
         </Link>
-      ) : more > 0 ? (
-        <p className="mt-3 text-ui text-muted-foreground">{moreItemsWords(more)}</p>
       ) : null}
     </BottomSheet>
   )

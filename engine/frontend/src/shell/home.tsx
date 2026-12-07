@@ -196,6 +196,12 @@ interface Placed {
   key: string
   wide: boolean
   late: boolean
+  /**
+   * True for a late card that starts a row of its own on a laptop (the first column of the next
+   * free row). A late card that joined a row made that row as tall as itself, and the cards
+   * beside it grew with it: with up to 10 items, "Needs you today" without Today is the tallest.
+   */
+  newRow?: boolean
   node: ReactNode
 }
 
@@ -204,7 +210,8 @@ interface Placed {
  * its plain card) in Home's order (`HOME_ORDER`), then Runs and cost, then the cards that come late
  * (`HomeCard.late`), so their coming moves none of the others. The wide card leads whatever the
  * order, so the narrow cards stack beside it: Companies', then Reporting's (PLAN-V31 choice 25).
- * Last of all, "Needs you today" for someone who can't open Today (`open`, PLAN-V35 T1-4).
+ * Last of all, "Needs you today" for someone who can't open Today (`open`, PLAN-V35 T1-4), on a
+ * row of its own (`newRow`), so no card beside it grows when it comes.
  */
 function placeCards(
   modules: readonly AppModule[],
@@ -230,7 +237,9 @@ function placeCards(
     // "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): nothing until it has an
     // item, so it comes last, like the other late cards.
     ...open.flatMap(({ id, homeTodayOpen: Open }) =>
-      Open ? [{ key: `today-open-${id}`, wide: false, late: true, node: <Open /> }] : [],
+      Open
+        ? [{ key: `today-open-${id}`, wide: false, late: true, newRow: true, node: <Open /> }]
+        : [],
     ),
   ]
   return modules.length > 0 && showRunsCost
@@ -307,7 +316,13 @@ function Cards({ modules, first }: { modules: readonly AppModule[]; first: numbe
         card.late ? (
           // It brings its own fade when it comes, and takes no place while it draws nothing. Its
           // code may load late: nothing shows till then, and the rest of Home never waits for it.
-          <div key={card.key} className="min-w-0 empty:hidden">
+          // Every card before it fills the first column of a row first, so the first column of
+          // the next free row is always a row of its own (`newRow`).
+          <div
+            key={card.key}
+            data-new-row={card.newRow ? '' : undefined}
+            className={cn('min-w-0 empty:hidden', card.newRow && 'lg:col-start-1')}
+          >
             <Suspense fallback={null}>{card.node}</Suspense>
           </div>
         ) : (
