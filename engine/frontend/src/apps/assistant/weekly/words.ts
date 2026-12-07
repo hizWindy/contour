@@ -232,3 +232,31 @@ export function weeksCutWords(shown: number): string {
 
 /** The server's own title for someone who gets no weekly report. */
 export const NOT_FOR_YOU = "Weekly reports aren't set up for you"
+
+// --- Reporting's past weeks (BD pipeline) --------------------------------------------------------
+
+export const TEAM_TITLE = 'Weekly reports'
+export const TEAM_HOW = "Each person's report, by week. Open a sent one to read its answers."
+export const LOADING_TEAM = 'Loading the weekly reports.'
+export const TEAM_FAILED = "The weekly reports couldn't be loaded."
+/** No week has a report yet, in the serif voice, and what brings one. */
+export const NO_TEAM_WEEKS = 'No weekly reports yet.'
+export const NO_TEAM_WEEKS_NEXT = 'They show here from the first week someone has a report.'
+
+/** "3 of 4 sent", beside a week's dates. */
+export function sentOfWords(sent: number, people: number): string {
+  return `${formatNumber(sent)} of ${formatNumber(people)} sent`
+}
+
+/** A person's report that isn't sent: said in words, and never shown as empty answers. */
+export const NOT_SENT = 'Not sent'
+
+/** "Sent 11 Dec": when a person sent theirs. */
+export function sentDayWords(at: string | null, today?: string): string {
+  return at ? `Sent ${formatShortDate(at, today)}` : 'Sent'
+}
+
+/** The list is cut at half a year of weeks. */
+export function teamCutWords(shown: number): string {
+  return `Showing the newest ${formatNumber(shown)} weeks.`
+}

@@ -1,0 +1,160 @@
+/**
+ * Everyone's past weekly reports under Reporting's BD pipeline (PLAN-V35 T5-2) against the fake
+ * server: by week with how many are sent, each person's numbers, a sent report that opens to its
+ * answers, one that isn't sent shown as "Not sent" (never as empty answers), paging, and where it
+ * sits (a tab asked for only when opened on one screen; a card under the charts otherwise). Then
+ * none yet, and a read that fails. Made-up names only: Jo Sample and Pat Sample.
+ */
+import { screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import {
+  AI_LINES,
+  LAST_WEEK,
+  QUESTIONS,
+  teamReport,
+  teamWeek,
+  teamWeeks,
+} from '@/apps/assistant/weekly/fixtures'
+import { asLaptop, asPhone } from '@/test/screen'
+import { asked, problem } from './fake-server'
+import { BD, BD_MODULE, listOf, OVERVIEW_MODULE, SALES_MODULE } from './fixtures'
+import { ADMIN, renderAt, shown } from './test-page'
+
+const ALL = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
+const WEEKS = '/dashboards/bd/weekly-reports'
+
+/** The card on a narrow screen, where every part of the report is drawn. */
+async function openNarrow(weeks: Parameters<typeof renderAt>[1] = {}) {
+  asPhone()
+  const view = renderAt('/reporting/bd', { me: ADMIN, list: ALL, weeks: teamWeeks(), ...weeks })
+  await shown(BD.question)
+  const card = await screen.findByRole('region', { name: 'Weekly reports' })
+  return { ...view, card: within(card), box: card }
+}
+
+describe("the BD pipeline's past weekly reports", () => {
+  it('lists each week, the newest first, with how many are sent', async () => {
+    const { card } = await openNarrow()
+    const weeks = await card.findAllByRole('heading', { level: 4 })
+    expect(weeks.map((week) => week.textContent)).toEqual(['7 Dec to 13 Dec', '30 Nov to 6 Dec'])
+    expect(card.getAllByText('1 of 2 sent')).toHaveLength(2)
+    expect(
+      card.getByText("Each person's report, by week. Open a sent one to read its answers."),
+    ).toBeInTheDocument()
+  })
+
+  it("shows each person's numbers, and opens a sent report to its answers", async () => {
+    const { card, user } = await openNarrow({ weeks: teamWeeks({ weeks: [teamWeek()] }) })
+    const jo = await card.findByRole('button', { name: /Jo Sample/ })
+    expect(jo).toHaveTextContent('12 calls, 2 first meetings, 1 pre-read sent, 3 deals moved')
+    expect(jo).toHaveTextContent('Sent 11 Dec')
+    expect(jo).toHaveAttribute('aria-expanded', 'false')
+    // Folded: the answers aren't on screen yet.
+    expect(card.queryByText(QUESTIONS.wins)).toBeNull()
+    await user.click(jo)
+    expect(jo).toHaveAttribute('aria-expanded', 'true')
+    for (const key of ['wins', 'help', 'focus'] as const) {
+      const question = card.getByText(QUESTIONS[key])
+      expect(question.tagName).toBe('DT')
+      expect(question.nextElementSibling).toHaveTextContent(AI_LINES[key].join(' '))
+    }
+  })
+
+  it('shows a report that is not sent as "Not sent", never as empty answers', async () => {
+    const { card } = await openNarrow({ weeks: teamWeeks({ weeks: [teamWeek()] }) })
+    const row = (await card.findByText('Pat Sample')).closest('li')
+    expect(row).toHaveAttribute('data-sent', 'false')
+    expect(row).toHaveTextContent('Not sent')
+    // Code's numbers still show: they aren't the person's answers.
+    expect(row).toHaveTextContent('4 calls, 0 first meetings, 0 pre-reads sent, 1 deal moved')
+    // Nothing to open, and no answer text of any kind.
+    expect(within(row as HTMLElement).queryByRole('button')).toBeNull()
+    expect(card.queryByText('No answer.')).toBeNull()
+  })
+
+  it('says "No answer." for an answer a sent report left empty', async () => {
+    const sent = teamReport({
+      answers: [
+        { key: 'wins', question: QUESTIONS.wins, text: 'Two first meetings.' },
+        { key: 'help', question: QUESTIONS.help, text: '' },
+        { key: 'focus', question: QUESTIONS.focus, text: '  ' },
+      ],
+    })
+    const { card, user } = await openNarrow({
+      weeks: teamWeeks({ weeks: [teamWeek({ reports: [sent] })] }),
+    })
+    await user.click(await card.findByRole('button', { name: /Jo Sample/ }))
+    expect(card.getByText('Two first meetings.')).toBeInTheDocument()
+    expect(card.getAllByText('No answer.')).toHaveLength(2)
+  })
+
+  it('asks for four weeks, then four more with Show earlier weeks, and keeps the list meanwhile', async () => {
+    const all = teamWeeks({
+      weeks: [teamWeek(), teamWeek({ week_start: LAST_WEEK })],
+      total: 6,
+    })
+    const { card, user, server } = await openNarrow({ weeks: all })
+    await card.findAllByRole('heading', { level: 4 })
+    expect(asked(server, 'GET', WEEKS).map((one) => one.search)).toEqual(['?limit=4'])
+    await user.click(card.getByRole('button', { name: 'Show earlier weeks' }))
+    await waitFor(() => {
+      expect(asked(server, 'GET', WEEKS).map((one) => one.search)).toEqual(['?limit=4', '?limit=8'])
+    })
+    expect(card.getAllByRole('heading', { level: 4 })).toHaveLength(2)
+  })
+
+  it('has no Show earlier weeks when every week is listed', async () => {
+    const { card } = await openNarrow()
+    await card.findAllByRole('heading', { level: 4 })
+    expect(card.queryByRole('button', { name: 'Show earlier weeks' })).toBeNull()
+  })
+
+  it('says there are none yet, in plain words', async () => {
+    const { card } = await openNarrow({ weeks: teamWeeks({ weeks: [] }) })
+    expect(await card.findByText('No weekly reports yet.')).toBeInTheDocument()
+    expect(
+      card.getByText('They show here from the first week someone has a report.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says it could not be loaded, with Try again, and the rest of the report stays', async () => {
+    let fail = true
+    const { card, user } = await openNarrow({
+      weeks: () =>
+        fail ? problem(500, 'Something went wrong', 'Try again in a moment.') : teamWeeks(),
+    })
+    expect(await card.findByText("The weekly reports couldn't be loaded.")).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: BD.question })).toBeInTheDocument()
+    fail = false
+    await user.click(card.getByRole('button', { name: 'Try again' }))
+    expect(await card.findAllByRole('heading', { level: 4 })).toHaveLength(2)
+  })
+
+  it('on a narrow screen is a card as wide as the page, under the charts', async () => {
+    const { box } = await openNarrow()
+    expect(box).toHaveClass('col-span-full')
+    expect(box.closest('[data-slot="dashboard-charts"]')).not.toBeNull()
+  })
+})
+
+describe('the past weekly reports on one screen', () => {
+  it('are a tab of the chart card, asked for only when the tab opens', async () => {
+    asLaptop()
+    const { user, server } = renderAt('/reporting/bd', {
+      me: ADMIN,
+      list: ALL,
+      weeks: teamWeeks(),
+    })
+    await shown(BD.question)
+    const tabs = within(screen.getByRole('tablist', { name: 'Charts' }))
+    const tab = tabs.getByRole('tab', { name: 'Weekly reports' })
+    expect(tab).toHaveAttribute('aria-selected', 'false')
+    // Not asked for until it is opened.
+    expect(asked(server, 'GET', WEEKS)).toHaveLength(0)
+    await user.click(tab)
+    const group = within(await screen.findByRole('group', { name: 'Weekly reports' }))
+    expect(await group.findAllByRole('heading', { level: 4 })).toHaveLength(2)
+    expect(asked(server, 'GET', WEEKS)).toHaveLength(1)
+    expect(group.getAllByRole('button', { name: /Jo Sample/ })).toHaveLength(2)
+  })
+})

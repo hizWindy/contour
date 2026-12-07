@@ -112,6 +112,8 @@ describe('the BD pipeline on one screen', () => {
     expect(tabs.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       FUNNEL.title,
       REPS.title,
+      // Everyone's past weekly reports (PLAN-V35 T5-2, `team-weeks.test.tsx`).
+      'Weekly reports',
     ])
     expect(tabs.getByRole('tab', { name: FUNNEL.title })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: /^Called: 8 leads/ })).toBeInTheDocument()

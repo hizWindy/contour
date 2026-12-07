@@ -6,9 +6,12 @@
  */
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
+import { TEAM_TITLE } from '@/apps/assistant/weekly/words'
 import { OverviewView } from './overview-view'
+import type { ReportChart } from './report-layout'
 import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
+import { TeamWeeksCard } from './team-weeks'
 
 export interface ModuleView {
   /** Draws the module's dashboard. */
@@ -23,6 +26,15 @@ export interface ModuleView {
   charts: boolean
 }
 
+/** After the BD pipeline's charts: everyone's past weekly reports (PLAN-V35 T5-2). */
+const BD_EXTRA: readonly ReportChart[] = [
+  {
+    key: 'weekly-reports',
+    title: TEAM_TITLE,
+    draw: (compact) => <TeamWeeksCard compact={compact} />,
+  },
+]
+
 /** The Overview's cards: one for each other dashboard on the list. */
 function otherModules(list: DashboardsOut | undefined): number {
   return list ? list.modules.filter((module) => module.key !== 'overview').length : 2
@@ -35,7 +47,13 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
     cards: otherModules,
     charts: false,
   },
-  bd: { draw: (props) => <StandardView {...props} />, scoped: true, cards: () => 4, charts: true },
+  // The BD pipeline, with everyone's past weekly reports after its charts (PLAN-V35 T5-2).
+  bd: {
+    draw: (props) => <StandardView {...props} extra={BD_EXTRA} />,
+    scoped: true,
+    cards: () => 4,
+    charts: true,
+  },
   sales: { draw: (props) => <SalesView {...props} />, scoped: true, cards: () => 4, charts: true },
 }
 

@@ -12,7 +12,9 @@
  *    inside instead;
  * 2. "See all 8" opens the side panel with all 8 rows, and the side chart opens on a click, with
  *    the page still not scrolling;
- * 3. a phone (390 by 844) scrolls.
+ * 3. the BD pipeline's past weekly reports (PLAN-V35 T5-2) open as a tab and scroll inside the
+ *    card, and one that isn't sent says "Not sent";
+ * 4. a phone (390 by 844) scrolls, with the weekly reports as a card that fits its width.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -52,6 +54,7 @@ const server = await createServer({
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5301/'
 const fx = await server.ssrLoadModule('/src/apps/dashboards/fixtures.ts')
+const weekly = await server.ssrLoadModule('/src/apps/assistant/weekly/fixtures.ts')
 
 /** Long names, as a big client's records have them. */
 const LONG = [
@@ -98,6 +101,26 @@ const SALES = { ...fx.SALES, do_next: eight(fx.SALES.do_next) }
 const REPORTS = { bd: BD, sales: SALES, overview: fx.OVERVIEW }
 const LIST = fx.listOf([fx.OVERVIEW_MODULE, fx.BD_MODULE, fx.SALES_MODULE])
 
+/** Everyone's past weekly reports (PLAN-V35 T5-2): four weeks, five people each, long names. */
+const PEOPLE = [
+  'Jo Sample',
+  'Pat Sample',
+  'Alexandra Sample-Worthington',
+  'Sam Sample',
+  'Al Sample',
+]
+const TEAM_WEEKS = weekly.teamWeeks({
+  weeks: ['2026-12-07', '2026-11-30', '2026-11-23', '2026-11-16'].map((week_start) =>
+    weekly.teamWeek({
+      week_start,
+      reports: PEOPLE.map((person, index) =>
+        weekly.teamReport({ id: `${week_start}-${index.toString()}`, person, sent: index !== 1 }),
+      ),
+    }),
+  ),
+  total: 9,
+})
+
 /** Answers the website's API calls from the samples above. */
 async function answer(route) {
   const url = new URL(route.request().url())
@@ -105,6 +128,7 @@ async function answer(route) {
   const json = (body, status = 200) => route.fulfill({ status, json: body })
   if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
   if (path === '/dashboards') return json(LIST)
+  if (path === '/dashboards/bd/weekly-reports') return json(TEAM_WEEKS)
   const report = /^\/dashboards\/([a-z_]+)$/.exec(path)?.[1]
   if (report && report in REPORTS) return json(REPORTS[report])
   return json(
@@ -177,6 +201,31 @@ try {
       )
       if (after.inside.length > 0) console.log(`      scrolls inside: ${after.inside.join(', ')}`)
       await shot(page, `${key}-${at}-side`)
+
+      // The BD pipeline's past weekly reports open as a tab, and scroll inside the card.
+      if (key === 'bd') {
+        await page.getByRole('tab', { name: 'Weekly reports' }).click()
+        const weeks = page.getByRole('group', { name: 'Weekly reports' })
+        await weeks.getByRole('heading', { name: '7 Dec to 13 Dec' }).waitFor()
+        await weeks
+          .getByRole('button', { name: /^Jo Sample/ })
+          .first()
+          .click()
+        await weeks.getByText('What went well this week?').first().waitFor()
+        await page.waitForTimeout(300)
+        const open = await measure(page)
+        check(
+          open.height <= open.view,
+          `bd at ${at}: weekly reports open in a tab, page ${open.height}px`,
+        )
+        check(
+          open.inside.includes('tabs-content'),
+          `bd at ${at}: the weekly reports scroll inside the card`,
+        )
+        const notSent = await weeks.locator('[data-sent=false]').first().innerText()
+        check(/Not sent/.test(notSent), `bd at ${at}: a report that isn't sent says "Not sent"`)
+        await shot(page, `bd-${at}-weekly-reports`)
+      }
     }
     await page.close()
   }
@@ -191,6 +240,15 @@ try {
   })
   const moved = await phone.evaluate(() => window.scrollY)
   check(tall.height > tall.view && moved > 0, `bd on a phone scrolls: page ${tall.height}px`)
+  // On a phone the past weekly reports are a card of their own, and nothing is wider than the page.
+  const card = phone.getByRole('region', { name: 'Weekly reports' })
+  await card.getByRole('heading', { name: '7 Dec to 13 Dec' }).waitFor()
+  await card.scrollIntoViewIfNeeded()
+  const wide = await phone.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  )
+  check(!wide, 'bd on a phone: the weekly reports card fits the width')
+  await shot(phone, 'bd-phone-weekly-reports')
   await shot(phone, 'bd-phone')
   await phone.close()
 } finally {
