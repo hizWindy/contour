@@ -1,5 +1,6 @@
 """The shared fixtures in tests/conftest.py do what the other tests rely on."""
 
+import hashlib
 import os
 import uuid
 from collections.abc import AsyncIterator
@@ -37,6 +38,7 @@ from apps.companies.tables import (
     ScriptPref,
     ScriptStyle,
 )
+from apps.finance.tables import Category, Claim, Receipt
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
 from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
@@ -309,7 +311,30 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     found_at=datetime.now(UTC),
                 ),
                 HubSpotDealContact(hubspot_deal_id="9", hubspot_contact_id="c1"),
+                Category(key="travel", name="Travel and parking"),  # PLAN-V35 T2-1
             ]
+        )
+        await db_session.flush()
+        claim = Claim(
+            person_id=person.id,
+            spent_on=date(2026, 12, 1),
+            what_for="Taxi to site",
+            category="travel",
+            amount_cents=2740,
+            gst_cents=249,
+            sent_at=datetime.now(UTC),
+        )
+        db_session.add(claim)
+        await db_session.flush()
+        receipt = b"\xff\xd8\xff" + b"0" * 9  # a made-up file: never a real receipt
+        db_session.add(
+            Receipt(
+                claim_id=claim.id,
+                content=receipt,
+                content_type="image/jpeg",
+                size_bytes=len(receipt),
+                sha256=hashlib.sha256(receipt).hexdigest(),
+            )
         )
         await db_session.commit()
 
@@ -346,7 +371,7 @@ async def test_every_test_table_is_listed_in_the_guard(engine: AsyncEngine) -> N
             await connection.execute(
                 text(
                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-                    "WHERE table_schema IN ('core', 'lead_finder', 'companies') "
+                    "WHERE table_schema IN ('core', 'lead_finder', 'companies', 'finance') "
                     "AND table_type = 'BASE TABLE'"
                 )
             )

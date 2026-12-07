@@ -365,7 +365,8 @@ class Settings(BaseSettings):
     # companies: PLAN-V10. dashboards: PLAN-V30. PLAN-V35 adds "finance", "ops" and "calendar"
     # here, in that order after "dashboards", each with its own folder (its lane adds the name).
     # Their ticks and titles are in core already (core/auth/features.py, core/api/access.py).
-    apps: list[str] = ["lead_finder", "companies", "dashboards"]
+    # finance: PLAN-V35 Part 2 (claims).
+    apps: list[str] = ["lead_finder", "companies", "dashboards", "finance"]
 
     # --- API (env-only) ----------------------------------------------------------------
     api_host: str = "127.0.0.1"  # must be this computer; the engine is not for a network

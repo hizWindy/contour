@@ -34,7 +34,6 @@ from core.api.routes import api_route_dependants
 from core.apps import AppSpec, load_apps
 from core.auth import admin
 from core.auth.models import User
-from core.config import Settings
 from tests.core.auth_world import FAST, GOOD, World, build_world, make_platform_admin, me, sign_in
 
 API = "/api/v1"
@@ -259,8 +258,22 @@ async def test_me_and_the_sign_in_answer_list_the_open_project(world: World) -> 
 
 
 @pytest.mark.integration
-async def test_with_no_open_project_loaded_the_list_is_empty(session_factory: Any) -> None:
-    plain = build_world(session_factory)  # the backend as it is: no project is open yet
+async def test_the_backend_as_it_is_lists_only_finance_as_open(session_factory: Any) -> None:
+    plain = build_world(session_factory)  # the backend as it is: Finance is the one open project
+    assert [spec.name for spec in plain.app.state.apps if spec.open_to_all] == ["finance"]
+    await make_platform_admin(plain)
+    async with plain.browser() as client:
+        assert (await sign_in(client)).json()["open_apps"] == ["finance"]
+        assert (await me(client)).json()["open_apps"] == ["finance"]
+
+
+@pytest.mark.integration
+async def test_with_no_open_project_loaded_the_list_is_empty(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A made-up Finance with no open page, in place of the real one.
+    with_projects(monkeypatch, project("finance", ops_router(), open_to_all=False))
+    plain = build_world(session_factory)
     assert not [spec for spec in plain.app.state.apps if spec.open_to_all]
     await make_platform_admin(plain)
     async with plain.browser() as client:
@@ -310,7 +323,7 @@ def test_each_route_of_an_open_project_names_its_own_guard(
         ],
     }
     # Every project that isn't open keeps its own guard at the router, as before.
-    for name in Settings(_env_file=None).apps:
+    for name in (spec.name for spec in app.state.apps if not spec.open_to_all):
         prefix = next(spec.route_prefix for spec in app.state.apps if spec.name == name)
         found = guards_by_route(app, f"{API}{prefix}")
         assert found and all(guards[0] == ("app", name) for guards in found.values()), name

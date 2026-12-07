@@ -1,0 +1,27 @@
+"""Tells the core about Finance (PLAN-V35 Parts 2 and 3): its name, endpoints, schema and tables.
+
+Finance's tab shows to everyone signed in, because "My claims" needs no tick (`open_to_all`,
+choice 4). Each route then names its own guard (`api.py`). It uses no Claude and no HubSpot
+request: a claim's client job is picked from our copy of HubSpot's companies.
+"""
+
+from apps.finance.api import router
+from apps.finance.data_tables import DATA_TABLES
+from core.apps import AppSpec
+
+
+def check_rules() -> None:
+    """Finance has no rules files: its rules are code (`claims.py`) and the Admin settings."""
+
+
+APP = AppSpec(
+    name="finance",
+    title="Finance",
+    route_prefix="/finance",
+    db_schema="finance",
+    router=router,
+    check_rules=check_rules,
+    tables_module="apps.finance.tables",
+    open_to_all=True,  # "My claims" needs no tick (choice 4): every route names its own guard
+    data_tables=DATA_TABLES,  # Admin's Data tab: categories, claims, and receipts without files
+)

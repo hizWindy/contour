@@ -87,6 +87,9 @@ os.environ["LIVE_VOICE_SERVICE"] = "gemini_api"
 get_settings.cache_clear()
 
 TEST_TABLES = (
+    "finance.receipts",  # PLAN-V35 T2-1
+    "finance.claims",
+    "finance.categories",  # emptied too: a test that needs them puts the first eight back
     "companies.account_scans",  # PLAN-V29 T4-1
     "companies.account_news",
     "companies.account_picks",

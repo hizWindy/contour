@@ -34,6 +34,7 @@ DELETE_RULES = {"a": "", "r": "restrict", "c": "cascade", "n": "set null", "d": 
 SCHEMA_NOTES = {
     "core": "Shared by every project.",
     "lead_finder": "The Lead Finder only.",
+    "finance": "Finance only: claims, their receipts and their categories.",
     "langgraph": (
         "LangGraph's own checkpoint tables. LangGraph creates and updates them, not our migrations."
     ),
@@ -214,6 +215,24 @@ PURPOSE = {
         "shows again (7 days on). One a person and deal; with sign-in off, nobody signed in has "
         "one of their own."
     ),
+    "finance.categories": (
+        "What a claim can be for, like Travel and parking (PLAN-V35). The first eight come with "
+        "the migration. An admin renames one or switches it off in the Data tab; one that claims "
+        "use is never deleted."
+    ),
+    "finance.claims": (
+        "One row for each claim (PLAN-V35): who it is for, the day of the spend, what for, the "
+        "category, the client job (a kind, an id as text and a label), the amount and GST in "
+        "whole cents, and its step: sent, approved, paid, sent back or withdrawn. An approved, "
+        "paid or sent-back claim says who decided and when; a paid one has its pay date and who "
+        "marked it. A deleted claim stays, with deleted_at set."
+    ),
+    "finance.receipts": (
+        "A claim's receipt, the file itself (PLAN-V35): a JPEG, PNG or PDF of 2 MB at most, its "
+        "size and the SHA-256 of its bytes, to spot the same receipt twice. One a claim, in its "
+        "own table so listing claims never loads a file. Only the claimant and the approvers "
+        "can open one."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -281,6 +300,10 @@ COLUMN_NOTES = {
     "core.hubspot_deals.custom_fields": (
         "Contour's own deal fields by our name, as HubSpot shows them. No email or phone number."
     ),
+    "finance.claims.amount_cents": "What was paid, GST included, in whole cents: A$84.50 is 8450.",
+    "finance.claims.sent_at": "When it was last sent: the first time, or again after a fix.",
+    "finance.claims.job_label": "The job's or company's name as it was when the claim was sent.",
+    "finance.claims.send_back_note": "What needs fixing. It stays after the claim is sent again.",
 }
 
 # Columns that hold another table's key but have no foreign key, so nothing in the database
@@ -347,6 +370,12 @@ SOFT_LINKS = (
         "core.coresignal_changes.hubspot_company_id",
         "core.hubspot_companies.hubspot_id",
         "the same reason",
+    ),
+    (
+        "finance.claims.job_id",
+        "core.hubspot_companies.hubspot_id",
+        "by design: the id of a HubSpot company or of an Ops job (job_kind says which), and a "
+        "claim keeps its label when either is gone",
     ),
 )
 
