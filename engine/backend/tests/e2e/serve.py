@@ -58,6 +58,14 @@ It is for clicking through the website (and for browser checks) without the real
   show numbers and problems to check. Pat has an account that approves and pays (no one signs in
   as Pat). With `--auth` the demo Admin has two claims of its own, one sent back to fix, so My
   claims and Today show them. A receipt is a small grey picture.
+- Reporting's AI helpers (PLAN-V35 T5-7) get made-up rows at start (`add_sample_report_helpers`):
+  this week's What changed note under BD pipeline and Sales pipeline (their first lines are code's
+  own count of the made-up numbers, so they agree with the page), and four months of Leads that
+  worked, so it shows ranked groups, groups with too few leads and what to look for more. Ask
+  your numbers is switched on here: a question from its list costs nothing, and for other words
+  a small fake Claude (`HelperClaude`) picks first meetings, calls or won this quarter by a word
+  in the question, and says "not on the list" for anything else. It also writes the two notes
+  when their jobs are started by hand, in words that hold no number.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -129,6 +137,7 @@ E2E_ENV_NAMES = (
     "HUBSPOT_SYNC_MAX_AGE_HOURS",
     "AUTH_REQUIRED",
     "SESSION_COOKIE_SECURE",
+    "AI_ASK_NUMBERS_ENABLED",  # PLAN-V35 T5-7
     "MS_TENANT_ID",  # PLAN-V35 Part 6: Calendar
     "MS_CLIENT_ID",
     "MS_CLIENT_SECRET",
@@ -173,6 +182,9 @@ def use_e2e_database(
     os.environ["HUBSPOT_WRITE_ENABLED"] = "true"
     os.environ["HUBSPOT_SYNC_MAX_AGE_HOURS"] = "0"
     os.environ.update(CALENDAR_ENV)  # Calendar is on, against the fake Microsoft only
+    # Ask your numbers is on here (PLAN-V35 T5-7), answered by the fake Claude only: it has no
+    # saved rows to show, so it can only be tried switched on.
+    os.environ["AI_ASK_NUMBERS_ENABLED"] = "true"
     from core.config import get_settings
 
     get_settings.cache_clear()
@@ -614,6 +626,8 @@ def build_app(claude: "FakeClaude") -> "FastAPI":
 
     app = create_app()
     app.state.claude_provider = lambda: claude
+    helper = HelperClaude(claude)  # for Reporting's AI helpers only (PLAN-V35 T5-7)
+    app.state.report_claude_provider = lambda: helper
     app.dependency_overrides[claude_dependency] = lambda: claude
     hubspot = fake_hubspot()
     app.state.hubspot_provider = lambda: hubspot
@@ -2208,6 +2222,227 @@ async def seed_ai_helpers(now: datetime) -> str:
     return said
 
 
+# --- Reporting's AI helpers (PLAN-V35 T5-7) -----------------------------------------------------
+
+# What the made-up note says after code's own first line: words only, so no number can be wrong.
+NOTE_WHY = {
+    "bd": "The numbers suggest leads wait longest between the first call and a meeting.",
+    "sales": "The numbers suggest the open deals that have gone quiet hold the forecast back.",
+}
+NOTE_NEXT = "Start with the rows at the top of Do next."
+# Leads that worked, by month, the newest first: (key, leads sent, had a meeting, had a deal).
+# New CEO stays under 5 leads in all, so it shows as too few to judge though each one met.
+WORKED_SOURCES = (
+    (("web", 9, 4, 1), ("property_daily", 6, 1, 0), ("newsletter", 2, 0, 0)),
+    (("web", 8, 3, 1), ("property_daily", 5, 1, 0), ("unknown", 2, 0, 0)),
+    (("web", 7, 3, 0), ("property_daily", 6, 0, 0)),
+    (("web", 6, 2, 1), ("property_daily", 4, 1, 0), ("newsletter", 1, 0, 0)),
+)
+WORKED_SIGNS = (
+    (("fast_growth", 7, 4, 1), ("lease_ending", 6, 1, 0), ("capital_raise", 3, 0, 0)),
+    (("fast_growth", 6, 3, 1), ("lease_ending", 5, 1, 0), ("new_ceo", 1, 1, 0)),
+    (("fast_growth", 5, 2, 0), ("lease_ending", 6, 1, 0), ("new_ceo", 1, 1, 0)),
+    (("fast_growth", 5, 2, 1), ("lease_ending", 4, 1, 0), ("capital_raise", 1, 0, 0)),
+)
+WORKED_SOURCE_WORDS = {
+    "web": "Web search",
+    "property_daily": "Property Daily",
+    "newsletter": "Newsletters",
+    "unknown": "The watchlist, a typed name or an older lead",
+}
+WORKED_LINES = (
+    "Fast growth and Web search brought the most meetings.",
+    "Look for more companies that are growing fast, and read the small groups with care.",
+)
+# A word in a question, and the question the fake Claude picks for it.
+ASK_WORDS = (
+    ("meeting", "bd.first_meetings"),
+    ("call", "bd.calls_made"),
+    ("won", "sales.won_quarter"),
+    ("win", "sales.win_rate"),
+)
+
+
+class HelperClaude:
+    """The fake Claude for Reporting's AI helpers, in front of the Lead Finder's fake one, which
+    answers everything else. No request leaves this computer.
+
+    - Ask your numbers: it picks a question by a word in what was asked (`ASK_WORDS`), "me" when
+      the words say "my" or "I", and "none" for anything else.
+    - What changed and Leads that worked: a few words that hold no number, so the number check
+      keeps them, and the first button or group on code's list.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def ask(self, *, system: str, prompt: str, form: Any, **more: Any) -> Any:
+        from apps.dashboards.ask import NumbersPick
+        from apps.dashboards.leads_worked import LeadsWorkedAnswer
+        from apps.dashboards.notes import WhatChangedAnswer
+        from core.claude.client import Reply
+        from core.claude.pricing import Usage
+
+        parsed: Any
+        if form is NumbersPick:
+            asked = prompt.rsplit("<asked>", 1)[-1].casefold()
+            listed = prompt.split("</questions>", 1)[0]
+            key = next((key for word, key in ASK_WORDS if word in asked and key in listed), "none")
+            words = set(asked.replace("?", " ").split())
+            mine = bool(words & {"my", "i", "mine"})
+            week = "last week" in asked or "week ago" in asked
+            parsed = NumbersPick(
+                question=key, scope="me" if mine else "team", when="week_ago" if week else "now"
+            )
+        elif form is WhatChangedAnswer:
+            module = "sales" if "Sales pipeline" in prompt else "bd"
+            parsed = WhatChangedAnswer(lines=[NOTE_WHY[module], NOTE_NEXT], action="a1")
+        elif form is LeadsWorkedAnswer:
+            parsed = LeadsWorkedAnswer(lines=list(WORKED_LINES), look_for=["g1"])
+        else:
+            return await self._inner.ask(system=system, prompt=prompt, form=form, **more)
+        await asyncio.sleep(0.3)  # long enough to see the page wait
+        return Reply(
+            model=more.get("model") or "claude-haiku-5-5",
+            stop_reason="end_turn",
+            parsed=parsed,
+            text=parsed.model_dump_json(),
+            sources=(),
+            queries=(),
+            usage=Usage(input_tokens=600, output_tokens=80),
+            cost_usd=Decimal("0.002"),
+        )
+
+
+def sample_worked_months(now: datetime) -> list[Any]:
+    """Four made-up months of Leads that worked, the newest first (`WORKED_SOURCES`)."""
+    from apps.dashboards import leads_worked as lw
+    from apps.lead_finder.found_by import sign_words
+
+    newest = lw.cohort_of(lw.month_of(now))
+    months = []
+    for back, (sources, signs) in enumerate(zip(WORKED_SOURCES, WORKED_SIGNS, strict=True)):
+        months.append(
+            lw.MonthCounts(
+                month=lw.months_before(newest, back),
+                sent=sum(sent for _, sent, _, _ in sources),
+                met=sum(met for _, _, met, _ in sources),
+                deals=sum(deals for _, _, _, deals in sources),
+                source=[
+                    lw.GroupCount(
+                        key=key, label=WORKED_SOURCE_WORDS[key], sent=sent, met=met, deals=deals
+                    )
+                    for key, sent, met, deals in sources
+                ],
+                sign=[
+                    lw.GroupCount(key=key, label=sign_words(key), sent=sent, met=met, deals=deals)
+                    for key, sent, met, deals in signs
+                ],
+            )
+        )
+    return months
+
+
+async def add_sample_report_helpers(session: Any, now: datetime) -> str:
+    """Reporting's AI helpers' made-up rows in the e2e database (see the module text), after the
+    Dashboards' numbers: this week's What changed notes, and four months of Leads that worked.
+    Written afresh on every start. No Claude request: every word here is made up, and every
+    number in a line is code's own count."""
+    from sqlalchemy import delete
+
+    from apps.dashboards import leads_worked as lw
+    from apps.dashboards import notes, service
+    from apps.dashboards.cache import DashboardCache
+    from apps.dashboards.modules import MODULES, find
+    from apps.dashboards.tables import DashboardNote
+    from core.apps import load_apps
+    from core.config import get_settings
+    from core.prefs.service import effective_settings
+
+    await session.execute(delete(DashboardNote))
+    await session.commit()  # counting a report ends its read, so nothing may wait unsaved
+    settings = await effective_settings(session)
+    specs = load_apps(get_settings().apps)
+    cache = DashboardCache()
+    rows: list[Any] = []
+    for key in notes.NOTED:
+        module = find(key, MODULES)
+        if module is None:
+            continue
+        dashboard = await service.counted(
+            module,
+            cache=cache,
+            session=session,
+            specs=specs,
+            settings=settings,
+            now=now,
+            scope="team",
+            owner_id=None,
+        )
+        changes = notes.changes_of(dashboard, now)
+        if changes is None:
+            continue
+        rows.append(
+            DashboardNote(
+                module=key,
+                kind=notes.KIND,
+                period_start=notes.week_start(now),
+                status="ready",
+                facts={"sample": True},
+                code_lines=list(changes.code_lines),
+                lines=[changes.code_lines[0], NOTE_WHY[key], NOTE_NEXT],
+                extra={"action": notes.saved_action(changes.code_action), "action_by": "code"},
+                ai_written=True,
+                finished_at=now,
+            )
+        )
+    written = len(rows)
+    months = sample_worked_months(now)
+    period = lw.month_of(now)
+    for back, counts in enumerate(months):
+        window = lw.window_of(months[back:])  # as it stood when that month was written
+        newest = back == 0
+        rows.append(
+            DashboardNote(
+                module=lw.MODULE,
+                kind=lw.KIND,
+                period_start=lw.months_before(period, back),
+                status="ready",
+                facts={"sample": True},
+                code_lines=lw.code_lines(window),
+                lines=[lw.code_lines(window)[0], *WORKED_LINES] if newest else None,
+                extra={
+                    "month": counts.model_dump(mode="json"),
+                    "look_for": lw.saved_picks(lw.code_look_for(window)),
+                    "look_for_by": "ai" if newest else "code",
+                },
+                ai_written=newest,
+                finished_at=now,
+            )
+        )
+    session.add_all(rows)
+    await session.commit()
+    return (
+        f"Added Reporting's made-up notes: {written} What changed notes and {len(months)} "
+        "months of Leads that worked. Ask your numbers is on."
+    )
+
+
+async def seed_report_helpers(now: datetime) -> str:
+    """Adds Reporting's AI helpers' made-up rows to the e2e database (after the Dashboards')."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_report_helpers(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -2294,6 +2529,8 @@ def main(argv: list[str] | None = None) -> int:
     print(claims, file=sys.stderr)
     helpers = asyncio.run(seed_ai_helpers(datetime.now(UTC)), loop_factory=loop_factory())
     print(helpers, file=sys.stderr)
+    notes = asyncio.run(seed_report_helpers(datetime.now(UTC)), loop_factory=loop_factory())
+    print(notes, file=sys.stderr)
     app = build_app(fake_claude(date.today()))
     print(f"Fake backend on http://127.0.0.1:8000 (database {DATABASE}).", file=sys.stderr)
     asyncio.run(serve(app), loop_factory=loop_factory())
