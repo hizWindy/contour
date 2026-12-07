@@ -155,6 +155,16 @@ export const AI_TASKS = {
     steps: [],
     subject: (name: string) => name,
   },
+  /**
+   * "Writing your weekly report for the week of 7 December": a rep's own "Draft it now" (PLAN-V35
+   * T5-2). Code counts the week's four numbers first, then AI drafts the three answers. The name
+   * is the week, as the server's AI work list says it.
+   */
+  weekly_report: {
+    verb: 'Writing',
+    steps: ['Counting your week', 'Writing the draft'],
+    subject: (name: string) => `your weekly report for ${name}`,
+  },
 } as const satisfies Record<string, AiTask>
 
 export type AiTaskKind = keyof typeof AI_TASKS
@@ -210,7 +220,7 @@ export const EDITED_BY_YOU = 'Edited by you'
 // ------------------------------------------------------------------------------------------------
 // The top bar's sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20). A section of its
 // own, apart from `AI_TASKS` above. It names the server's kinds of AI work (`GET /ai/work`): the
-// six in `AI_TASKS`, whose verbs and steps it uses.
+// seven in `AI_TASKS`, whose verbs and steps it uses.
 // ------------------------------------------------------------------------------------------------
 
 /** What each kind of AI work is called in a notice: "Deal review ready: Northwind". */
@@ -221,7 +231,7 @@ export const AI_WORK_NAMES = {
   call_notes: 'Call note',
   research: 'Research report',
   lead_finder_run: 'Lead Finder run',
-  // A rep's own "Draft it now" (PLAN-V35 T5-2). Its verb and steps come with its page.
+  // A rep's own "Draft it now" (PLAN-V35 T5-2).
   weekly_report: 'Weekly report',
 } as const
 

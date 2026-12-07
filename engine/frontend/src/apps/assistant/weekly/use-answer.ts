@@ -1,0 +1,250 @@
+/**
+ * One answer of the weekly report as the person types it, and its save to the server (PLAN-V35
+ * T5-2: "save as you go without losing words").
+ *
+ * - **It saves as you go:** 1.5 seconds after the last key, and when the box is left. Only what
+ *   changed is sent, one answer at a time (the server keeps the others as they are).
+ * - **One save at a time.** A save waits for the one before it, then sends the newest words, so an
+ *   older save can never land on top of a newer one.
+ * - **A failed save keeps the words** and says why, with Try again. The words also stay in the
+ *   browser (`kept.ts`) until the server has them, through a refresh or a closed tab. A save that
+ *   fails after the page is gone says so in a toast.
+ * - **The box never changes under the cursor.** The server tidies what it keeps (it trims spaces,
+ *   and blanks an email address or a phone number). The box shows the server's words once it is
+ *   left, never while it is being typed in.
+ * - **The box follows the server** while nothing in it is unsaved and it isn't in use: a draft
+ *   that arrives writes AI's words in.
+ * - **`flush`** saves what isn't saved and says whether the server has it all: "Send my report"
+ *   waits for it, and sends nothing when it fails.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import {
+  useEditWeeklyReport,
+  type WeeklyAnswerKey,
+  type WeeklyReport,
+} from '@/api/hooks/weekly-reports'
+import { notSavedWords } from '@/apps/companies/meetings/pre-read/words'
+import { forgetText, keepText, keptText } from './kept'
+import { ANSWER_MAX_CHARS } from './rules'
+import { leftNotSavedWords } from './words'
+
+export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
+
+/** How long after the last key an answer saves by itself. */
+export const SAVE_AFTER_MS = 1_500
+
+export interface AnswerBox {
+  key: WeeklyAnswerKey
+  text: string
+  change: (text: string) => void
+  /** The box took the focus. */
+  enter: () => void
+  /** The box was left: save it if it changed, and show what the server keeps. */
+  leave: () => void
+  /** Save it again after a failure. */
+  retry: () => void
+  state: SaveState
+  /** Why the last save didn't go, in plain words. */
+  problem: string | null
+  tooLong: boolean
+  /** Saves what isn't saved. True when the server has every word. */
+  flush: () => Promise<boolean>
+}
+
+function serverTextOf(report: WeeklyReport, key: WeeklyAnswerKey): string {
+  return report.answers.find((answer) => answer.key === key)?.text ?? ''
+}
+
+function same(a: string, b: string): boolean {
+  return a.trim() === b.trim()
+}
+
+/**
+ * One answer's box. `label` names it in the toast of a save that fails once the page is gone.
+ * `editable` false (a sent report, a Viewer, or while AI drafts) saves nothing.
+ */
+export function useAnswer(
+  report: WeeklyReport,
+  key: WeeklyAnswerKey,
+  label: string,
+  editable: boolean,
+): AnswerBox {
+  const edit = useEditWeeklyReport(report.id)
+  const serverText = serverTextOf(report, key)
+  // Words the server never got on an earlier visit come back, as not saved.
+  const [text, setText] = useState(() => (editable ? keptText(report.id, key) : null) ?? serverText)
+  // The words that need no save: the server's, or the ones it last took as they were typed.
+  const [base, setBase] = useState(serverText)
+  // The server's words as last seen, to tell when they change.
+  const [seen, setSeen] = useState(serverText)
+  const [state, setState] = useState<SaveState>('idle')
+  const [problem, setProblem] = useState<string | null>(null)
+  const [focused, setFocused] = useState(false)
+
+  // What the saving loop reads: it outlives a render, and the page.
+  const textNow = useRef(text)
+  const baseNow = useRef(base)
+  const focusedNow = useRef(false)
+  const shownNow = useRef(true)
+  const running = useRef<Promise<boolean> | null>(null)
+  const editNow = useRef(edit.mutateAsync)
+  useEffect(() => {
+    editNow.current = edit.mutateAsync
+  })
+
+  // The server's words changed (a draft wrote them, or a save tidied them): the box follows,
+  // unless it is in use or holds words that aren't saved yet.
+  if (serverText !== seen && state !== 'saving') {
+    setSeen(serverText)
+    if (same(text, base) && !focused) {
+      setText(serverText)
+      setBase(serverText)
+    }
+  }
+  useEffect(() => {
+    textNow.current = text
+  }, [text])
+  useEffect(() => {
+    baseNow.current = base
+  }, [base])
+
+  const tooLong = text.trim().length > ANSWER_MAX_CHARS
+
+  /** Sends the newest words until the server has them, one save at a time. */
+  const drain = useCallback((): Promise<boolean> => {
+    if (running.current) return running.current
+    const job = (async (): Promise<boolean> => {
+      let saved = false
+      for (;;) {
+        const value = textNow.current
+        if (same(value, baseNow.current)) {
+          // Nothing more to send: the words are the ones the server took.
+          forgetText(report.id, key)
+          if (saved && shownNow.current) setState('saved')
+          return true
+        }
+        if (value.trim().length > ANSWER_MAX_CHARS) return false
+        if (shownNow.current) {
+          setState('saving')
+          setProblem(null)
+        }
+        try {
+          const answer = await editNow.current({ key, text: value })
+          saved = true
+          baseNow.current = value
+          if (shownNow.current) setBase(value)
+          if (textNow.current !== value) continue // typed on since: save the newer words too
+          forgetText(report.id, key)
+          if (shownNow.current) {
+            setState('saved')
+            if (!focusedNow.current) {
+              // Out of use: show what the server keeps.
+              const kept = serverTextOf(answer, key)
+              textNow.current = kept
+              baseNow.current = kept
+              setText(kept)
+              setBase(kept)
+            }
+          }
+          return true
+        } catch (error) {
+          if (shownNow.current) {
+            setState('failed')
+            setProblem(notSavedWords(error))
+          } else {
+            const words = leftNotSavedWords(label, error)
+            toast.error(words.title, { description: words.description })
+          }
+          return false
+        }
+      }
+    })()
+    running.current = job
+    void job.finally(() => {
+      if (running.current === job) running.current = null
+    })
+    return job
+  }, [key, label, report.id])
+
+  // Saves by itself a moment after the last key.
+  useEffect(() => {
+    if (!editable || same(text, base) || text.trim().length > ANSWER_MAX_CHARS) return undefined
+    const timer = window.setTimeout(() => {
+      void drain()
+    }, SAVE_AFTER_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [text, base, editable, drain])
+
+  // The page is going: what isn't saved is sent now, and stays in the browser if that fails.
+  // Only when the box itself goes: a draft that starts keeps the box, and saves nothing.
+  const leaving = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    leaving.current = () => {
+      if (editable) void drain()
+    }
+  })
+  useEffect(() => {
+    shownNow.current = true
+    return () => {
+      shownNow.current = false
+      leaving.current()
+    }
+  }, [])
+
+  const change = (value: string): void => {
+    textNow.current = value
+    setText(value)
+    if (state === 'saved') setState('idle')
+    if (same(value, baseNow.current)) forgetText(report.id, key)
+    else keepText(report.id, key, value)
+  }
+
+  const enter = (): void => {
+    focusedNow.current = true
+    setFocused(true)
+  }
+
+  const leave = (): void => {
+    focusedNow.current = false
+    setFocused(false)
+    if (!editable) return
+    if (!same(text, base)) {
+      void drain()
+      return
+    }
+    // Nothing to save: the box shows the server's words, tidied as it keeps them.
+    if (state !== 'saving' && text !== seen) {
+      textNow.current = seen
+      baseNow.current = seen
+      setText(seen)
+      setBase(seen)
+    }
+    if (state === 'failed') {
+      setState('idle')
+      setProblem(null)
+    }
+  }
+
+  const flush = useCallback((): Promise<boolean> => {
+    if (!editable) return Promise.resolve(true)
+    return drain()
+  }, [editable, drain])
+
+  return {
+    key,
+    text,
+    change,
+    enter,
+    leave,
+    retry: () => {
+      void drain()
+    },
+    state,
+    problem,
+    tooLong,
+    flush,
+  }
+}

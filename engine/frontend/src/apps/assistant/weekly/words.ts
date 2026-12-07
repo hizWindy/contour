@@ -1,0 +1,238 @@
+/**
+ * The weekly report's words (PLAN-V35 T5-2, choice 33, "Words on screen"), in one file: its page,
+ * Home's card and Reporting's past weeks say a thing the same way. Plain, sentence case and no em
+ * dash; the screen-words test reads them. The wording is Al-khair's to change.
+ *
+ * The plan's own words are kept as written: "Your weekly report is ready to check", "Send my
+ * report" and "Written by AI. Check it before you send it." (the shared AI-made mark).
+ */
+import { toApiProblem } from '@/api/client'
+import type { WeeklyAnswer, WeekNumbers } from '@/api/hooks/weekly-reports'
+import {
+  formatDateTime,
+  formatNumber,
+  formatShortDate,
+  formatShortRange,
+  pluralise,
+} from '@/lib/format'
+import type { DraftKind, SendBlock, WeekState, WeekWhich } from './rules'
+
+// --- The page ------------------------------------------------------------------------------------
+
+/** For a screen reader while the page's first read is on its way. Plain data, so "Loading". */
+export const LOADING_REPORT = 'Loading your weekly report.'
+export const REPORT_FAILED = "Your weekly report couldn't be loaded."
+
+/** "7 Dec to 13 Dec": a week, Monday to Sunday. */
+export function weekRange(start: string, end: string, today?: string): string {
+  return formatShortRange(start, end, today)
+}
+
+/** The week's title over its report: "This week, 7 Dec to 13 Dec". */
+export function weekHeading(which: WeekWhich, start: string, end: string, today?: string): string {
+  const range = weekRange(start, end, today)
+  if (which === 'this') return `This week, ${range}`
+  return which === 'last' ? `Last week, ${range}` : `Week of ${range}`
+}
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const
+
+/**
+ * "the week of 7 December": the week as the top bar's AI work list names it (the server's own
+ * subject), so the page and the list say the same task the same way.
+ */
+export function weekOfWords(start: string): string {
+  const [, month, day] = start.split('-').map(Number)
+  const name = month ? MONTHS[month - 1] : undefined
+  return name && day ? `the week of ${String(day)} ${name}` : 'this week'
+}
+
+// --- The four numbers ----------------------------------------------------------------------------
+
+export const NUMBERS_TITLE = 'Your week in numbers'
+
+/** The four numbers, in the server's order, each with its name. */
+export const NUMBER_NAMES: readonly { key: keyof WeekNumbers; label: string }[] = [
+  { key: 'calls', label: 'Calls' },
+  { key: 'first_meetings', label: 'First meetings' },
+  { key: 'pre_reads_sent', label: 'Pre-reads sent' },
+  { key: 'deals_moved', label: 'Deals moved' },
+]
+
+/** Where the numbers come from, in one plain sentence (DESIGN.md "Explain the numbers"). */
+export const NUMBERS_NOTE =
+  'Contour counts these from HubSpot and your call logs. AI never writes them.'
+
+/** "Counted 7 Dec 2026, 9:02 am." */
+export function countedWords(at: string | null): string | null {
+  return at ? `Counted ${formatDateTime(at)}.` : null
+}
+
+/** Under an unsent report's numbers: they may still move. */
+export const COUNTED_AGAIN = 'They are counted once more when you send it.'
+
+/** The four numbers as one line: "12 calls, 2 first meetings, 1 pre-read sent, 3 deals moved". */
+export function numbersLine(numbers: WeekNumbers): string {
+  return [
+    pluralise(numbers.calls, 'call'),
+    pluralise(numbers.first_meetings, 'first meeting'),
+    `${pluralise(numbers.pre_reads_sent, 'pre-read')} sent`,
+    `${pluralise(numbers.deals_moved, 'deal')} moved`,
+  ].join(', ')
+}
+
+// --- The three answers ---------------------------------------------------------------------------
+
+export const ANSWERS_TITLE = 'Your answers'
+export const ANSWER_PLACEHOLDER = 'Write your answer here.'
+/** A sent report's answer that was left empty. */
+export const NO_ANSWER = 'No answer.'
+/** A question the report has no words for (an old report): the answer's place in the order. */
+export const QUESTION_FALLBACKS = {
+  wins: 'Wins this week',
+  help: 'Where I need help',
+  focus: "Next week's focus",
+} as const
+
+/** The question as the report has it, else the answer's plain name (an old report). */
+export function questionOf(answer: Pick<WeeklyAnswer, 'key' | 'question'>): string {
+  return answer.question.trim() || QUESTION_FALLBACKS[answer.key]
+}
+
+/**
+ * An answer whose save failed after the person left the page, for a toast, since the page that
+ * would say so is gone: what wasn't saved, why, and where the words are.
+ */
+export function leftNotSavedWords(
+  what: string,
+  error: unknown,
+): { title: string; description: string } {
+  const why = toApiProblem(error).title.trim()
+  return {
+    title: `"${what}" wasn't saved`,
+    description: [
+      why ? (/[.!?]$/.test(why) ? why : `${why}.`) : null,
+      'Your words are kept in this browser. Open Weekly report to save them.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  }
+}
+
+// --- Drafting ------------------------------------------------------------------------------------
+
+/** The Draft button, by what it does (`draftOf`). */
+export const DRAFT_WORDS: Readonly<Record<DraftKind, string>> = {
+  first: 'Draft it now',
+  again: 'Draft it again',
+}
+
+/** What "Draft it now" does, under it: true whether AI is switched on or off. */
+export const DRAFT_NOTE =
+  "Contour counts your week's numbers. AI drafts the three answers when it is switched on. You check them before you send."
+
+/** A week with no report yet, in the serif voice. */
+export function noReportWords(which: WeekWhich): string {
+  return which === 'last' ? 'No report for last week yet.' : 'No report for this week yet.'
+}
+
+/** Under AI's work while it drafts: the page's own promise. */
+export const CHECK_BEFORE_SENDING = 'Nothing is sent until you check it and press Send my report.'
+
+// --- Sending -------------------------------------------------------------------------------------
+
+/** The plan's words. */
+export const SEND_MY_REPORT = 'Send my report'
+export const SENDING = 'Sending…'
+export const KEEP_EDITING = 'Keep editing'
+
+/** The confirmation's title: "Send your report for 30 Nov to 6 Dec?" */
+export function sendTitle(start: string, end: string, today?: string): string {
+  return `Send your report for ${weekRange(start, end, today)}?`
+}
+
+/** What sending does, and that it can't be undone. */
+export const SEND_DETAIL =
+  "It shows under Reporting's BD pipeline, and Monday's email lists it as sent. A sent report can't be changed."
+
+/** Why Send can't be pressed. */
+export const SEND_BLOCKS: Readonly<Record<SendBlock, string>> = {
+  empty: 'Write at least one answer before you send.',
+  too_long: 'Shorten the answer that is too long before you send.',
+}
+
+/** An answer couldn't be saved, so the report wasn't sent. */
+export const NOT_SENT_UNSAVED = "An answer couldn't be saved, so nothing was sent. Try again."
+
+/** The toast after a send. */
+export const REPORT_SENT = 'Report sent.'
+
+/** "Sent 7 Dec 2026, 9:14 am." */
+export function sentWords(at: string | null): string {
+  return at ? `Sent ${formatDateTime(at)}.` : 'Sent.'
+}
+
+export const SENT_READ_ONLY = "A sent report can't be changed."
+
+/** The report's badge. */
+export const BADGE_WORDS = {
+  draft: 'Draft',
+  sent: 'Sent',
+} as const
+
+/** A Viewer reads the report and changes nothing. */
+export const VIEWER_NOTE = "You can read this report. A Viewer can't change or send it."
+
+// --- The weeks -----------------------------------------------------------------------------------
+
+export const WEEKS_TITLE = 'Your weeks'
+export const SHOW_EARLIER = 'Show earlier weeks'
+export const LOADING_WEEKS = 'Loading earlier weeks.'
+
+/** A week's row: "This week", "Last week", or its dates. */
+export function weekName(which: WeekWhich, start: string, end: string, today?: string): string {
+  if (which === 'this') return 'This week'
+  return which === 'last' ? 'Last week' : weekRange(start, end, today)
+}
+
+/** What a week's row says about its report: "Sent 7 Dec". */
+export function weekStateWords(state: WeekState, sentAt: string | null, today?: string): string {
+  switch (state) {
+    case 'none':
+      return 'Not started'
+    case 'drafting':
+      return 'Being written'
+    case 'unsent':
+      return 'Not sent yet'
+    case 'sent':
+      return sentAt ? `Sent ${formatShortDate(sentAt, today)}` : 'Sent'
+  }
+}
+
+/** The list is cut at a year of weeks. */
+export function weeksCutWords(shown: number): string {
+  return `Showing the newest ${formatNumber(shown)} weeks.`
+}
+
+// --- Not on the list -----------------------------------------------------------------------------
+
+/** The server's own title for someone who gets no weekly report. */
+export const NOT_FOR_YOU = "Weekly reports aren't set up for you"
+
+// --- Home's card (the plan's words) --------------------------------------------------------------
+
+export const READY_TO_CHECK = 'Your weekly report is ready to check'
+export const CHECK_IT = 'Check it'

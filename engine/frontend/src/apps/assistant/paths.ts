@@ -39,3 +39,10 @@ export const CALL_LOGS_PATH = '/assistant/call-logs'
  * apart from the first visit (a test keeps the two the same).
  */
 export const LOG_A_CALL_HREF = `${CALL_LOGS_PATH}?log=1`
+
+/**
+ * Weekly report (PLAN-V35 T5-2, choice 33): my own weeks, this week's to check and send. The
+ * backend's Today item links here (`PAGE_LINK` in `apps/companies/weekly_report.py`), so the two
+ * must stay the same. The week on screen is in the query (`weekly/rules.ts`).
+ */
+export const WEEKLY_REPORT_PATH = '/assistant/weekly-report'

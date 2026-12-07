@@ -32,6 +32,15 @@ export const TASKS = 'Tasks'
 export const TASKS_PURPOSE =
   'All your open HubSpot tasks, with or without a due date, and the ones you finished lately.'
 
+// --- Weekly report (PLAN-V35 T5-2, choice 33) ----------------------------------------------------
+
+/** Its name in the menu, Ctrl+K, the breadcrumbs and its title. */
+export const WEEKLY_REPORT = 'Weekly report'
+
+/** What it is for, under its title and in Ctrl+K. */
+export const WEEKLY_REPORT_PURPOSE =
+  'Your week in four numbers and three answers. Check it, then send it.'
+
 /** Today's link to it, in Today's header. */
 export const SEE_ALL_TASKS = 'See all tasks'
 
