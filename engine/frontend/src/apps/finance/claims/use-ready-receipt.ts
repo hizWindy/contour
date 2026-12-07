@@ -5,11 +5,17 @@
  */
 import { useRef, useState } from 'react'
 import { FILE_WORDS, fileTooBig } from '../words'
-import { readyReceipt, sizeWords, type PickedReceipt, type ShrinkTools } from './receipt'
+import {
+  overSizeWords,
+  readyReceipt,
+  sizeWords,
+  type PickedReceipt,
+  type ShrinkTools,
+} from './receipt'
 
 /** What the server's refusal would be, said before anything is sent. */
 function refusalWords(why: 'kind' | 'empty' | 'size', size: number, maxBytes: number): string {
-  if (why === 'size') return fileTooBig(sizeWords(size), sizeWords(maxBytes))
+  if (why === 'size') return fileTooBig(overSizeWords(size, maxBytes), sizeWords(maxBytes))
   return FILE_WORDS[why]
 }
 

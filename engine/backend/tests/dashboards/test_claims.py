@@ -314,6 +314,68 @@ def test_a_person_who_left_still_has_a_row() -> None:
 # --- The dates ---------------------------------------------------------------------------------
 
 
+# --- Who gets the links --------------------------------------------------------------------------
+
+
+def test_an_approver_gets_every_link_and_hint() -> None:
+    found = board()
+    fitted = claims.for_reader(found, opens=True)
+    assert fitted is found  # nothing is taken out
+    assert all(item.link is not None and claims.opens_approve(item.link) for item in fitted.kpis)
+    for key in ("waiting_by_age", "spend_by_category"):
+        chart = bars(fitted, key)
+        assert chart.how_to_read.endswith("Click a bar to open its claims in Finance.")
+        assert all(bar.link is not None for bar in chart.bars)
+    assert all(row.company.link is not None for row in fitted.do_next)
+
+
+def test_a_reader_who_cant_approve_gets_the_numbers_with_no_way_into_finance() -> None:
+    found = board()
+    before = found.model_dump(mode="json")
+    fitted = claims.for_reader(found, opens=False)
+    # No link on a card, a bar or a row, and no "Click ..." sentence.
+    assert [item.link for item in fitted.kpis] == [None, None, None, None]
+    assert [bar.link for bar in bars(fitted, "waiting_by_age").bars] == [None, None, None]
+    assert {bar.link for bar in bars(fitted, "spend_by_category").bars} == {None}
+    assert bars(fitted, "waiting_by_age").how_to_read == (
+        "Each bar is the money in claims that are sent or approved and not paid yet, by the "
+        "days since each was sent. The last bar should be empty: those have waited 8 days or "
+        "more."
+    )
+    assert bars(fitted, "spend_by_category").how_to_read == (
+        "Each bar is what was spent in a category this month, by the day of the spend, beside "
+        "last month. It counts claims that are sent, approved or paid."
+    )
+    assert fitted.do_next and {row.company.link for row in fitted.do_next} == {None}
+    assert "/finance/approve" not in fitted.model_dump_json()
+    assert "Click" not in fitted.model_dump_json()
+    # Everything else is the same: the numbers, the words, the rows and their order.
+    plain = fitted.model_dump(mode="json")
+    for item in (*before["kpis"], *plain["kpis"]):
+        item.pop("link")
+    for chart in (*before["charts"], *plain["charts"]):
+        chart.pop("how_to_read")
+        for bar in chart["bars"]:
+            bar.pop("link")
+    for row in (*before["do_next"], *plain["do_next"]):
+        row["company"].pop("link")
+    assert plain == before
+    # The copy counted for everyone (the 5-minute memory) is not changed.
+    assert found.kpis[0].link == "/finance/approve?status=paid&paid_days=30"
+    assert bars(found, "waiting_by_age").how_to_read.endswith("in Finance.")
+
+
+def test_only_an_address_into_finances_list_is_taken_off() -> None:
+    found = board()
+    other = found.model_copy(
+        update={"kpis": [found.kpis[0].model_copy(update={"link": "/ops/jobs?open=true"})]}
+    )
+    assert claims.for_reader(other, opens=False).kpis[0].link == "/ops/jobs?open=true"
+    assert claims.opens_approve("/finance/approve")
+    assert claims.opens_approve("/finance/approve?claim=abc")
+    assert not claims.opens_approve("/finance/approved") and not claims.opens_approve(None)
+
+
 @pytest.mark.parametrize(
     ("now", "then"),
     [

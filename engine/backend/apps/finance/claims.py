@@ -19,12 +19,27 @@ and so sends again. Or Withdrawn by its person. Undo takes an Approved claim bac
 while it isn't paid. Each step is one guarded statement (`claim_store.py`), so a second click, or
 a second approver, changes nothing and reads why in plain words.
 
-**The pay date** is today in Melbourne unless one is given. It is never after today, and never
-before a claim's own day of the spend: nothing is paid back before it was spent (TBC).
+**An approver decides what they read.** Every answer carries the claim's change mark
+(`updated_at`), which moves with every change to the claim or its receipt. Approve, undo, send
+back and mark paid each take the mark the approver last read, and the guarded statement compares
+it. So a claim its person changed after the approver opened it (a new amount, the receipt taken
+away) is left as it was, with the reason `changed`, and the approver looks again.
+
+**The pay date** is today in Melbourne unless one is given. It is never after today, never
+before a claim's own day of the spend, and never before the Melbourne day the claim was last
+sent: nothing is paid back before it was spent or asked for (TBC). So "days to repay" (the last
+send to the pay date) never counts a pay date from before the send.
 
 **Words a person typed** (what it was for, the note, the send-back note) are kept with any email
 address, key or passcode hidden: Finance stores no contact details. Numbers stay, because an
 invoice number matters.
+
+**The same send twice makes one claim.** The website sends a claim once. A second, identical
+post from the same person inside 10 minutes (the same receipt file, day, amount, GST, words,
+category, client job and note, while the first is still Sent, Approved or Paid) answers with the
+first claim and makes nothing. Only a claim with a receipt is matched: the file's SHA-256 is the
+proof that it is the same one. One person's sends take turns, so two posts at once can't both
+get through.
 
 Every function commits its own work.
 """
@@ -32,14 +47,14 @@ Every function commits its own work.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.finance import category_store, claim_store, jobs, receipt_store
-from apps.finance.claim_store import EDITABLE_STATUSES, Filters, Row, State
+from apps.finance.claim_store import EDITABLE_STATUSES, Filters, Row, Seen, State
 from apps.finance.files import MAX_BYTES, Upload
 from apps.finance.schemas import (
     AMOUNT_MAX,
@@ -53,6 +68,7 @@ from apps.finance.schemas import (
     ClaimJobOut,
     ClaimOut,
     ClaimPatch,
+    ClaimSeenIn,
     ClaimsOut,
     PersonRef,
     ReceiptOut,
@@ -79,6 +95,16 @@ from core.data.masking import hide_contacts
 RECEIPT_URL: Final = "/api/v1/finance/claims/{id}/receipt"
 FIX_TITLE: Final = "Some fields need a fix"
 GONE: Final = "Someone who has left"  # an account that is gone: a claim keeps its row
+SAME_SEND: Final = timedelta(minutes=10)  # an identical send this soon is the first one again
+
+
+@dataclass(frozen=True)
+class Sent:
+    """What a send gave: the claim, and whether it is the claim an identical send made a moment
+    ago (`again`), so nothing new was made."""
+
+    claim: ClaimOut
+    again: bool = False
 
 
 @dataclass(frozen=True)
@@ -162,7 +188,8 @@ REASONS: Final[dict[SkipReason, str]] = {
     "withdrawn": "Its person withdrew it.",
     "not_approved": "It isn't approved.",
     "pay_date_before_claim": "The pay date is before the day of the spend.",
-    "changed": "It changed just now. Open it again.",
+    "pay_date_before_sent": "The pay date is before the day the claim was sent.",
+    "changed": "It changed since it was last read. Open it again.",
 }
 # What its own person reads when their claim can't change any more.
 LOCKED: Final = {
@@ -180,8 +207,16 @@ def locked(status: str) -> Problem:
     return Problem(409, "This claim can't change now", detail, code=code)
 
 
-def why_not(action: str, state: State | None, *, by: uuid.UUID) -> SkipReason:
-    """Why an approver's step left this claim as it was."""
+def why_not(
+    action: str,
+    state: State | None,
+    *,
+    by: uuid.UUID,
+    seen: datetime,
+    paid_on: date | None = None,
+) -> SkipReason:
+    """Why an approver's step left this claim as it was. `seen` is the change mark the approver
+    read; `paid_on` is the pay date that was asked, for mark paid."""
     if state is None:
         return "not_found"
     if state.person_id == by:
@@ -193,11 +228,19 @@ def why_not(action: str, state: State | None, *, by: uuid.UUID) -> SkipReason:
         return "already_paid"
     if status == "sent_back":
         return "already_sent_back"
-    if status == "approved":
-        if action == "pay":
-            return "pay_date_before_claim"  # approved, not mine: only the date can have stopped it
-        return "changed" if action == "undo" else "already_approved"
-    return "not_approved" if action in ("pay", "undo") else "changed"  # it is Sent
+    if status == "approved" and action in ("approve", "send_back"):
+        return "already_approved"
+    if status == "sent" and action in ("pay", "undo"):
+        return "not_approved"
+    # It is in the right step, and it isn't the approver's own.
+    if state.updated_at != seen:
+        return "changed"  # it isn't as the approver read it
+    if action == "pay" and paid_on is not None:
+        if paid_on < state.spent_on:
+            return "pay_date_before_claim"
+        if paid_on < melbourne_day(state.sent_at):
+            return "pay_date_before_sent"
+    return "changed"  # someone's step landed between the two statements
 
 
 def step_problem(reason: SkipReason) -> Problem:
@@ -303,6 +346,7 @@ def _out(
         status=claim.status,
         status_word=STATUS_WORDS[claim.status],
         sent_at=claim.sent_at,
+        updated_at=claim.updated_at,
         days_waiting=(days_waited(claim.sent_at, now) if claim.status in OPEN_STATUSES else None),
         decided_by=person(claim.decided_by),
         decided_at=claim.decided_at,
@@ -427,6 +471,7 @@ async def approver_list(
         session, filters, now=now, limit_cents=cents_limit, limit=limit, offset=offset
     )
     people = await claim_store.claimants(session)
+    waiting, _ = await claim_store.to_approve(session, not_by=asker.user_id)
     return ApproverClaimsOut(
         items=await outs(session, rows, asker=asker, settings=settings, now=now),
         total=total,
@@ -435,6 +480,7 @@ async def approver_list(
         offset=offset,
         people=[PersonRef(id=user_id, name=name) for user_id, name in people],
         claim_limit=settings.claim_limit_aud.quantize(Decimal("0.01")),
+        to_approve=waiting,
         can_decide=asker.can_decide,
     )
 
@@ -504,35 +550,41 @@ async def send(
     job_id: str | None,
     note: str | None,
     upload: Upload | None,
-) -> ClaimOut:
-    """Sends a new claim for the person who asks, with its receipt if one came."""
+) -> Sent:
+    """Sends a new claim for the person who asks, with its receipt if one came. The same send
+    again inside 10 minutes gives the first claim back and makes nothing (see the module
+    text)."""
     me = _me(asker)
     amount_cents, gst_cents = _money(amount, gst)
     job = await jobs.checked(session, specs, job_kind, job_id)
-    claim = await claim_store.add(
-        session,
-        Claim(
-            person_id=me,
-            spent_on=_spent_on(spent_on, now),
-            what_for=_what_for(what_for),
-            category=await _category_key(session, category),
-            job_kind=job.kind,
-            job_id=job.id,
-            job_label=job.label,
-            amount_cents=amount_cents,
-            gst_cents=gst_cents,
-            note=_note(note),
-            status="sent",
-            sent_at=now,
-            created_at=now,
-            updated_at=now,
-        ),
+    claim = Claim(
+        person_id=me,
+        spent_on=_spent_on(spent_on, now),
+        what_for=_what_for(what_for),
+        category=await _category_key(session, category),
+        job_kind=job.kind,
+        job_id=job.id,
+        job_label=job.label,
+        amount_cents=amount_cents,
+        gst_cents=gst_cents,
+        note=_note(note),
+        status="sent",
+        sent_at=now,
+        created_at=now,
+        updated_at=now,
     )
-    claim_id = claim.id
+    if upload is not None:
+        await claim_store.one_send_at_a_time(session, me)
+        first = await claim_store.same_send(session, claim, upload.sha256, since=now - SAME_SEND)
+        if first is not None:
+            await session.rollback()  # nothing was written: this lets the person's turn go
+            again = await _one(session, first, asker=asker, settings=settings, now=now)
+            return Sent(claim=again, again=True)
+    claim_id = (await claim_store.add(session, claim)).id
     if upload is not None:
         await receipt_store.put(session, claim_id, upload, now)
     await session.commit()
-    return await _one(session, claim_id, asker=asker, settings=settings, now=now)
+    return Sent(claim=await _one(session, claim_id, asker=asker, settings=settings, now=now))
 
 
 async def _changes(
@@ -653,27 +705,44 @@ async def remove_receipt(
 # --- An approver ---------------------------------------------------------------------------------
 
 
-def _unique(ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
-    return list(dict.fromkeys(ids))
+def _as_read(claims: Sequence[ClaimSeenIn]) -> dict[uuid.UUID, datetime]:
+    """Each claim once, in the order asked, with the change mark the approver read for it. A
+    claim named twice counts once: the first one."""
+    wanted: dict[uuid.UUID, datetime] = {}
+    for claim in claims:
+        wanted.setdefault(claim.id, claim.updated_at)
+    return wanted
+
+
+def _seen_list(wanted: dict[uuid.UUID, datetime]) -> list[Seen]:
+    return list(wanted.items())
 
 
 async def _batch(
     session: AsyncSession,
     action: str,
-    ids: Sequence[uuid.UUID],
+    wanted: dict[uuid.UUID, datetime],
     changed: Sequence[uuid.UUID],
     *,
     by: uuid.UUID,
     asker: Asker,
     settings: Settings,
     now: datetime,
+    paid_on: date | None = None,
 ) -> BatchOut:
     """What a batch did, and why each claim it left was left. One claim asked for, and it was
     the approver's own or isn't there: that is a refusal, not a batch."""
+    ids = list(wanted)
     done = set(changed)
     left = [claim_id for claim_id in ids if claim_id not in done]
     found = await claim_store.states(session, left)
-    skipped = [(claim_id, why_not(action, found.get(claim_id), by=by)) for claim_id in left]
+    skipped = [
+        (
+            claim_id,
+            why_not(action, found.get(claim_id), by=by, seen=wanted[claim_id], paid_on=paid_on),
+        )
+        for claim_id in left
+    ]
     if len(ids) == 1 and skipped and skipped[0][1] in ("own_claim", "not_found"):
         await session.rollback()
         raise step_problem(skipped[0][1])
@@ -690,15 +759,16 @@ async def _batch(
 
 async def approve(
     session: AsyncSession,
-    ids: Sequence[uuid.UUID],
+    claims: Sequence[ClaimSeenIn],
     *,
     asker: Asker,
     settings: Settings,
     now: datetime,
 ) -> BatchOut:
-    """Approves the Sent claims among these, never the approver's own."""
-    by, wanted = _decider(asker), _unique(ids)
-    changed = await claim_store.approve(session, wanted, by=by, now=now)
+    """Approves the Sent claims among these, each only as the approver read it, and never the
+    approver's own."""
+    by, wanted = _decider(asker), _as_read(claims)
+    changed = await claim_store.approve(session, _seen_list(wanted), by=by, now=now)
     return await _batch(
         session, "approve", wanted, changed, by=by, asker=asker, settings=settings, now=now
     )
@@ -706,15 +776,16 @@ async def approve(
 
 async def undo_approve(
     session: AsyncSession,
-    ids: Sequence[uuid.UUID],
+    claims: Sequence[ClaimSeenIn],
     *,
     asker: Asker,
     settings: Settings,
     now: datetime,
 ) -> BatchOut:
-    """Takes the Approved claims among these back to Sent, while they aren't paid."""
-    by, wanted = _decider(asker), _unique(ids)
-    changed = await claim_store.undo_approve(session, wanted, by=by, now=now)
+    """Takes the Approved claims among these back to Sent, while they aren't paid, each only as
+    the approver read it."""
+    by, wanted = _decider(asker), _as_read(claims)
+    changed = await claim_store.undo_approve(session, _seen_list(wanted), by=by, now=now)
     return await _batch(
         session, "undo", wanted, changed, by=by, asker=asker, settings=settings, now=now
     )
@@ -722,7 +793,7 @@ async def undo_approve(
 
 async def pay(
     session: AsyncSession,
-    ids: Sequence[uuid.UUID],
+    claims: Sequence[ClaimSeenIn],
     paid_on: date | None,
     *,
     asker: Asker,
@@ -730,15 +801,23 @@ async def pay(
     now: datetime,
 ) -> BatchOut:
     """Marks the Approved claims among these paid, on the pay date (today in Melbourne unless
-    one is given)."""
-    by, wanted = _decider(asker), _unique(ids)
+    one is given), each only as the approver read it."""
+    by, wanted = _decider(asker), _as_read(claims)
     today = melbourne_day(now)
     day = paid_on or today
     if day > today:
         raise field_problem("paid_on", "The pay date can't be after today.")
-    changed = await claim_store.pay(session, wanted, by=by, paid_on=day, now=now)
+    changed = await claim_store.pay(session, _seen_list(wanted), by=by, paid_on=day, now=now)
     return await _batch(
-        session, "pay", wanted, changed, by=by, asker=asker, settings=settings, now=now
+        session,
+        "pay",
+        wanted,
+        changed,
+        by=by,
+        asker=asker,
+        settings=settings,
+        now=now,
+        paid_on=day,
     )
 
 
@@ -746,19 +825,24 @@ async def send_back(
     session: AsyncSession,
     claim_id: uuid.UUID,
     note: str,
+    seen: datetime,
     *,
     asker: Asker,
     settings: Settings,
     now: datetime,
 ) -> ClaimOut:
-    """Sends a Sent claim back to its person with what needs fixing."""
+    """Sends a Sent claim back to its person with what needs fixing, only as the approver read
+    it (`seen`, its change mark)."""
     by = _decider(asker)
     words_kept = clean_text(note, LIMITS["claim.send_back_note"])
     if not words_kept:
         raise field_problem("note", "Say what needs fixing.")
-    if not await claim_store.send_back(session, claim_id, by=by, note=words_kept, now=now):
+    sent_back = await claim_store.send_back(
+        session, (claim_id, seen), by=by, note=words_kept, now=now
+    )
+    if not sent_back:
         state = (await claim_store.states(session, [claim_id])).get(claim_id)
         await session.rollback()
-        raise step_problem(why_not("send_back", state, by=by))
+        raise step_problem(why_not("send_back", state, by=by, seen=seen))
     await session.commit()
     return await _one(session, claim_id, asker=asker, settings=settings, now=now)

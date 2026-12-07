@@ -19,7 +19,8 @@ function Claims({ approver }: { approver: boolean }) {
     { count: countOf(sentBack, (page) => page.total), ...CLAIMS_SENT_BACK },
   ]
   if (approver) {
-    facts.push({ count: countOf(waiting, (page) => page.total), ...CLAIMS_TO_APPROVE_FACT })
+    // The server's own count, without my own claims: the same number as on Today.
+    facts.push({ count: countOf(waiting, (page) => page.to_approve), ...CLAIMS_TO_APPROVE_FACT })
   }
   return <StatusLine facts={facts} />
 }

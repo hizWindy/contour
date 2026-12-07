@@ -255,7 +255,7 @@ async def test_the_overview_shows_the_claims_card_only_with_its_tick(
     card = mine["kpis"][0]
     assert (card["value_text"], card["status"], card["headline"]) == ("3 days", "on_track", True)
     assert card["why"].startswith("Mostly. Claims paid in the last 30 days took 3 days")
-    assert card["link"] == "/finance/approve?status=paid&paid_days=30"
+    assert card["link"] is None  # no Approve claims tick: Finance's list would refuse them
     assert mine["answer"]["line"].startswith("Mostly. Look first at Claims: Claims paid")
     assert mine["do_next"] == []  # no Approve claims tick: no claim's row
     async with as_person(world, "other") as browser:
@@ -276,6 +276,8 @@ async def test_the_overview_shows_the_claims_card_only_with_its_tick(
         "ops",
     ]
     assert "claims" in [card["module"] for card in everything["kpis"]]
+    links_of = {card["module"]: card["link"] for card in everything["kpis"]}
+    assert links_of["claims"] == "/finance/approve?status=paid&paid_days=30"
     assert ("claims", "claim") in [(row["module"], row["kind"]) for row in everything["do_next"]]
     # Just me leaves Claims out of the Overview: it has the whole team only.
     async with as_person(world, "both") as browser:
@@ -328,6 +330,49 @@ async def test_do_next_goes_only_to_someone_who_may_approve_that_claim(
             assert name not in text, login
         assert str(ids["sam"]) not in text
         assert "A$745" in text  # the numbers are there
+
+
+async def test_only_an_approver_gets_the_links_into_finance(world: World, boss: User) -> None:
+    await the_sample(world, boss)
+    await person(world, "reader", ["dashboards.claims"])  # the report's tick, not Finance's
+    await person(world, "viewer", ["dashboards.claims", "finance.approve"], role="viewer")
+
+    async def report(login: str) -> tuple[dict[str, Any], str]:
+        async with as_person(world, login) as browser:
+            answer = await browser.get(f"{API}/claims")
+            assert answer.status_code == 200, answer.text
+            body: dict[str, Any] = answer.json()
+            return body, answer.text
+
+    # An approver, and a Viewer with the tick (who may look at the list): every link and hint.
+    full, _ = await report("patsample")
+    seen, _ = await report("viewer")
+    for body in (full, seen):
+        assert kpi(body, "money_waiting")["link"] == "/finance/approve?status=sent&status=approved"
+        for key in ("waiting_by_age", "spend_by_category"):
+            assert chart(body, key)["how_to_read"].endswith(
+                "Click a bar to open its claims in Finance."
+            )
+            assert all(bar["link"] for bar in chart(body, key)["bars"])
+
+    # The report's tick alone: the same numbers, and nothing that opens Finance's list.
+    plain, text = await report("reader")
+    assert "/finance/approve" not in text and "Click" not in text
+    assert [card["link"] for card in plain["kpis"]] == [None, None, None, None]
+    for key in ("waiting_by_age", "spend_by_category"):
+        assert {bar["link"] for bar in chart(plain, key)["bars"]} == {None}
+        assert [bar["value_text"] for bar in chart(plain, key)["bars"]] == [
+            bar["value_text"] for bar in chart(full, key)["bars"]
+        ]
+    assert [card["value_text"] for card in plain["kpis"]] == [
+        card["value_text"] for card in full["kpis"]
+    ]
+    # Finance's list does refuse them, so the link would have led nowhere.
+    async with as_person(world, "reader") as browser:
+        assert (await browser.get(FINANCE)).status_code == 403
+    # An approver's next read still has its links: the shared copy wasn't changed.
+    again, _ = await report("patsample")
+    assert kpi(again, "days_to_repay")["link"] == "/finance/approve?status=paid&paid_days=30"
 
 
 async def test_the_links_are_the_ones_finance_makes(world: World) -> None:

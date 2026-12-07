@@ -16,7 +16,17 @@ import pytest
 
 from core.auth.models import User
 from tests.core.auth_world import World, make_platform_admin
-from tests.finance.helpers import API, APPROVE, JPEG, NOW, as_person, person, send, sent
+from tests.finance.helpers import (
+    API,
+    APPROVE,
+    JPEG,
+    NOW,
+    as_person,
+    decide,
+    person,
+    send,
+    sent,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -113,10 +123,10 @@ async def test_activity_lists_the_claims_a_person_sent_approved_and_paid(
         await browser.post(f"{API}/claims/{gone['id']}/withdraw")
     world.clock.advance(minutes=5)
     async with as_person(world, "pat") as browser:
-        approved = await browser.post(f"{API}/approver/claims/approve", json={"ids": [taxi["id"]]})
+        approved = await decide(browser, "approve", taxi["id"])
         assert approved.status_code == 200
         world.clock.advance(minutes=5)
-        paid = await browser.post(f"{API}/approver/claims/pay", json={"ids": [taxi["id"]]})
+        paid = await decide(browser, "pay", taxi["id"])
         assert paid.status_code == 200
     async with as_person(world, "alkhair") as browser:
         mine = (await browser.get(f"/api/v1/people/{jo.id}/activity/sent")).json()

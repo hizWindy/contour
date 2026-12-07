@@ -6,6 +6,10 @@ The list has Ops jobs first (from whichever loaded project offers some, through
 word, then "No client (office cost)", always last. Nothing here asks HubSpot: the companies are
 the rows we already hold.
 
+**From 2 letters** (`SEARCH_MIN`). The rule is kept here, once, before any project's picks are
+asked: with fewer letters the list is "No client (office cost)" alone. So no project's jobs and
+no company are ever listed for an empty word, whatever a project's own search does with one.
+
 A claim saves the kind, the id and the label. The label always comes from our own read
 (`checked`), never from the browser, so a claim can't carry a name somebody typed.
 """
@@ -24,6 +28,7 @@ from core.api.errors import Problem
 from core.apps import AppSpec
 from core.hubspot.models import HubSpotCompany
 
+SEARCH_MIN: Final = 2  # the fewest letters a search word has before anything is looked up
 HUBSPOT: Final = "hubspot_company"
 NONE: Final = "none"
 PICK_TITLE: Final = "Some fields need a fix"
@@ -66,7 +71,7 @@ async def companies(
     a name that starts with the words first, then shorter names. With fewer than 2 letters: none,
     so the list never dumps every company."""
     words = " ".join(q.split())
-    if len(words) < 2:
+    if len(words) < SEARCH_MIN:
         return [], False
     starts = func.lower(HubSpotCompany.name).like(_like(words.lower())[1:], escape="\\")
     found = await session.execute(
@@ -94,19 +99,24 @@ async def picks(
 ) -> JobPicksOut:
     """The jobs to pick from for a search word. The first page: at most `limit` Ops jobs, then
     at most `limit` HubSpot companies, then "No client (office cost)". A later page (`offset`)
-    has the next HubSpot companies only."""
+    has the next HubSpot companies only. A word under 2 letters looks nothing up: the first page
+    is "No client (office cost)" alone."""
+    words = " ".join(q.split())
+    none = JobPickOut(kind="none", id=None, label=NO_CLIENT, detail=None)
+    if len(words) < SEARCH_MIN:
+        return JobPicksOut(picks=[none] if offset == 0 else [], more=False)
     listed: list[JobPickOut] = []
     if offset == 0:
-        offered = await job_picks.search(session, specs, q, limit)
+        offered = await job_picks.search(session, specs, words, limit)
         listed += [
             JobPickOut(kind="ops_job", id=pick.id, label=pick.label, detail=None)
             for pick in offered
             if pick.kind == "ops_job"
         ]
-    found, more = await companies(session, q, limit, offset)
+    found, more = await companies(session, words, limit, offset)
     listed += found
     if offset == 0:
-        listed.append(JobPickOut(kind="none", id=None, label=NO_CLIENT, detail=None))
+        listed.append(none)
     return JobPicksOut(picks=listed, more=more)
 
 

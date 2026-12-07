@@ -173,6 +173,17 @@ export function sizeWords(bytes: number): string {
   return `${Number.isInteger(tenths) ? tenths.toString() : tenths.toFixed(1)} MB`
 }
 
+/**
+ * The size of a file that is over the most: "3 MB", "2.4 MB", or "more than 2 MB" for one so
+ * little over that its rounded size reads the same as the most (2.04 MB against 2 MB), so the
+ * sentence never says "is 2 MB" beside "2 MB at most".
+ */
+export function overSizeWords(bytes: number, maxBytes: number): string {
+  const size = sizeWords(bytes)
+  const most = sizeWords(maxBytes)
+  return size === most ? `more than ${most}` : size
+}
+
 /** A picture's `data:` address for its preview, or null when it can't be read. */
 export function previewOf(file: Blob): Promise<string | null> {
   return new Promise((resolve) => {

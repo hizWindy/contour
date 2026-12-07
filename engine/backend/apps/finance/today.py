@@ -2,8 +2,15 @@
 
 - **"N claims to approve"**, in Waiting on you, for an approver who may decide (the Approve
   claims tick, signed in, not a Viewer). N is the claims that are Sent, without the approver's
-  own: they can never approve those. Its line says how long the oldest has waited. It opens the
-  approver's list on Sent. With none to approve, there is no item.
+  own: they can never approve those (`claim_store.to_approve`, the one count Home's Finance card
+  reads too). Its line says how long the oldest has waited. It opens the approver's list on
+  Sent. With none to approve, there is no item.
+
+**The number is said once.** The website puts an item's `count` in front of its `title` when
+the count is above 1, and shows the title alone otherwise (`itemTitleWords`). So for many
+claims the title is "claims to approve" with the count beside it ("32 claims to approve"), and
+for one it is "1 claim to approve" with no count. An item whose title already holds its number,
+like the card statement's, sends no count.
 - **"Claim sent back: fix it"**, in Next up, for the claim's own person: one item for each of
   their claims that was sent back (the 4 that have waited longest). Its line is what the claim
   was for, its amount, and what needs fixing. It opens that claim.
@@ -14,7 +21,7 @@
   month after it until every line is exported. While lines are To code it counts those; once all
   are coded it says "83 lines to export". Its line names the month and what else is left. It
   opens Card coding on that month with the same filter. Past its due day it says "was due" and
-  weighs more.
+  weighs more. It is one thing (one statement), so it has no `count`: its title says the number.
   - **"Card statement: load November's, due Tue"**: when last month has no statement yet, from
     the 1st working day of this month to its end, and only once a statement was loaded here
     before, so a team that doesn't code its card in Contour is never asked (TBC).
@@ -60,8 +67,13 @@ def waited(days: int) -> str:
     return f"The oldest has waited {days} day{'' if days == 1 else 's'}"
 
 
-def to_approve_title(count: int) -> str:
-    return f"{count:,} claim{'' if count == 1 else 's'} to approve"
+def to_approve_words(count: int) -> tuple[str, int | None]:
+    """The title and the count of "claims to approve" (see the module text): the website says
+    the count first when there is one. ("claims to approve", 32) reads "32 claims to approve";
+    one claim is ("1 claim to approve", None)."""
+    if count == 1:
+        return "1 claim to approve", None
+    return "claims to approve", min(count, COUNT_MAX)
 
 
 def sent_back_line(claim: Claim) -> str:
@@ -95,9 +107,7 @@ def card_item(month: date, stats: Stats | None, today: date, working_day: int) -
     when = due_words(due, today)
     name = f"{month:%B %Y}"
 
-    def item(
-        title: str, line: str, button: str, *, status: str | None = None, count: int | None = None
-    ) -> TodayItem:
+    def item(title: str, line: str, button: str, *, status: str | None = None) -> TodayItem:
         return TodayItem(
             key=f"{CARD_STATEMENT}:{links.month_text(month)}",
             kind=CARD_STATEMENT,
@@ -107,7 +117,6 @@ def card_item(month: date, stats: Stats | None, today: date, working_day: int) -
             line=line,
             due_at=datetime.combine(due, CARD_DUE_AT, tzinfo=MELBOURNE),
             weight=CARD_LATE_WEIGHT if today >= due else CARD_WEIGHT,
-            count=None if count is None else min(count, COUNT_MAX),
             button=button,
             needs=(CARD,),
         )
@@ -132,14 +141,12 @@ def card_item(month: date, stats: Stats | None, today: date, working_day: int) -
             ". ".join(part for part in (name, ready, missing) if part) + ".",
             "Code",
             status="to_code",
-            count=stats.to_code,
         )
     return item(
         f"Card statement: {_many(stats.coded, 'line', 'lines')} to export, {when}",
         ". ".join(part for part in (name, "Every line is coded", missing) if part) + ".",
         "Export",
         status="coded",
-        count=stats.coded,
     )
 
 
@@ -186,16 +193,17 @@ async def items(session: AsyncSession, ask: TodayAsk) -> list[TodayItem]:
         count, oldest = await claim_store.to_approve(session, not_by=me)
         if count and oldest is not None:
             days = days_waited(oldest, ask.now)
+            title, shown = to_approve_words(count)
             found.append(
                 TodayItem(
                     key=TO_APPROVE,
                     kind=TO_APPROVE,
-                    title=to_approve_title(count),
+                    title=title,
                     link=links.approve_list({"status": "sent"}),
                     place="waiting",
                     line=waited(days),
                     weight=70 if days >= WAIT_DAYS else 50,  # a long wait stays when Today is full
-                    count=min(count, COUNT_MAX),
+                    count=shown,
                     button="Approve",
                     needs=(APPROVE,),
                 )

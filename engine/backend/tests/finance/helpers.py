@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from itertools import count
 from typing import Any
 
 import httpx
@@ -87,12 +88,49 @@ async def send(
     return await browser.post(f"{API}/claims", data=fields(**changes), files=files)
 
 
+_photos = count(1)
+
+
 async def sent(browser: httpx.AsyncClient, **changes: Any) -> dict[str, Any]:
-    """A claim that was sent, as the API gave it back."""
+    """A claim that was sent, as the API gave it back. Its receipt is a photo of its own unless
+    a file is named: the same send twice is one claim (`claims.send`), and a test that sets a
+    scene with a few claims wants each one."""
+    if "file" not in changes:
+        changes["file"] = JPEG + f"photo {next(_photos)}".encode()
     answer = await send(browser, **changes)
     assert answer.status_code == 201, answer.text
     made: dict[str, Any] = answer.json()
     return made
+
+
+async def mark_of(browser: httpx.AsyncClient, claim_id: str) -> str:
+    """The claim's change mark (`updated_at`) as this person reads it now. For a claim they
+    can't read, or one that isn't there: a made-up mark."""
+    answer = await browser.get(f"{API}/claims/{claim_id}")
+    if answer.status_code != 200:
+        return NOW.isoformat()
+    mark: str = answer.json()["updated_at"]
+    return mark
+
+
+async def as_read(browser: httpx.AsyncClient, *ids: str) -> list[dict[str, str]]:
+    """These claims as an approver's request names them: each with the mark read just now."""
+    return [{"id": claim_id, "updated_at": await mark_of(browser, claim_id)} for claim_id in ids]
+
+
+async def decide(browser: httpx.AsyncClient, what: str, *ids: str, **more: Any) -> httpx.Response:
+    """Approve, undo-approve or pay these claims, as the website does: each claim is read first,
+    and goes with its change mark."""
+    body = {"claims": await as_read(browser, *ids), **more}
+    return await browser.post(f"{API}/approver/claims/{what}", json=body)
+
+
+async def send_back(
+    browser: httpx.AsyncClient, claim_id: str, note: str = "Fix it"
+) -> httpx.Response:
+    """Sends a claim back, as the website does: with the change mark read just now."""
+    body = {"note": note, "updated_at": await mark_of(browser, claim_id)}
+    return await browser.post(f"{API}/approver/claims/{claim_id}/send-back", json=body)
 
 
 async def claim_row(world: World, claim_id: str) -> Claim:
