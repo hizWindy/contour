@@ -218,9 +218,14 @@ async def test_hubspot_failing_half_way_keeps_the_booking_and_is_finished_later(
         assert len(hubspot.meetings) == 1 and done.hubspot_meeting_id
         # Never a second event or a second invite.
         assert cal.fake.count("POST /v1.0/me/events") == 1 and cal.fake.invites_sent == 1
+        # The pre-read started with no HubSpot meeting. Once the meeting is there, its project
+        # is told again, with the pre-read it already has, so it can join the two.
+        first, again = told.meetings
+        assert (first.hubspot_meeting_id, first.form_id) == (None, None)
+        assert (again.hubspot_meeting_id, again.form_id) == (done.hubspot_meeting_id, FORM_ID)
         # And finishing a finished booking does nothing.
         await booking.finish(ctx, row.id)
-        assert len(hubspot.meetings) == 1 and len(told.meetings) == 1
+        assert len(hubspot.meetings) == 1 and len(told.meetings) == 2
 
 
 async def test_hubspot_timing_out_makes_one_meeting(cal: Cal) -> None:

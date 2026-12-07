@@ -20,7 +20,13 @@ form has no free field that code acts on.
 - values: a field changes only for an office the company has, with a value code can read.
   Anything else is dropped into the call's text with the reason (`NoteCard.dropped`);
 - the person: when the note names none, code looks for exactly one of the company's people whose
-  full name is in it.
+  full name is in it;
+- a meeting (PLAN-V35 T6-6): "they agreed to meet Tuesday at 10" gives the card a meeting part
+  (`NoteCard.meeting`): the day and the time as said, worked out by code in the rep's own time
+  zone (from Calendar, through `core/person_zone.py`; else Melbourne's) against the day of the
+  call, the length and the place when said. Code never moves a meeting's day and never picks a
+  time. No meeting agreed gives no part. Nothing is booked from a note: the meeting card opens
+  Calendar's booking card, which the rep sends.
 
 A failure never loses the note: it goes to the rep's batch to be sorted by hand, with one plain
 sentence on the card. The route keeps the rep's own picks (the outcome) in `card` when it saves
@@ -73,6 +79,7 @@ from core.config import Settings
 from core.hubspot.activities import CALL_TYPES, DEFAULT_CALL_TYPE, OUTCOME_NAMES, TaskKind
 from core.hubspot.models import HubSpotOffice
 from core.prefs.service import effective_settings
+from core.said_when import TIME_FORMS, clock_text, meeting_day, moment, read_time
 from core.searches.service import log_reply
 
 log = logging.getLogger(__name__)
@@ -80,7 +87,7 @@ log = logging.getLogger(__name__)
 APP = "companies"
 STEP = "notes:sort"
 STEPS: Final = 2  # reading the note, sorting it (`CallNote.stage` counts them, PLAN-V31 T2-2)
-PROMPT_VERSION = "notes-1"
+PROMPT_VERSION = "notes-2"  # notes-2: a meeting the client agreed to (PLAN-V35 T6-6)
 # The sort's model and effort are its own settings: `model_call_notes` (blank: `model_notes`) and
 # `effort_call_notes` (medium, Claude Haiku 5.5's own default), so a higher effort for research
 # never raises what a sort costs. Its row in Admin's AI tasks (PLAN-V31 choice 11).
@@ -139,6 +146,29 @@ class NoteTask(BaseModel):
     )
 
 
+class NoteMeeting(BaseModel):
+    """A meeting the client agreed to on the call (PLAN-V35 T6-6). Code reads the day and the
+    time, in the rep's own time zone: Claude only copies them into a simple form."""
+
+    agreed: bool = Field(
+        description="true only when the client agreed to a meeting still to come, or the rep "
+        "says one is booked in. false for a maybe, a meeting that already happened, or none."
+    )
+    day_said: str = Field(
+        description="The rep's own words for the day, like 'Tuesday'. Empty if none."
+    )
+    day: str = Field(description="The day, in one simple date form from the list, or unknown.")
+    time_said: str = Field(
+        description="The rep's own words for the time, like 'at 10'. Empty if none."
+    )
+    time: str = Field(description="The time of day as HH:MM on the 24-hour clock, or unknown.")
+    minutes: int = Field(description="The length in minutes when the rep says one. 0 if none.")
+    place: Literal["their_office", "our_office", "online", "unknown"] = Field(
+        description="their_office at the client's office or site, our_office at Contour's, "
+        "online for a video or phone meeting, unknown when it isn't said."
+    )
+
+
 class NoteAnswer(BaseModel):
     summary: str = Field(description="What happened on the call, in at most two short lines.")
     outcome: Literal[
@@ -156,6 +186,10 @@ class NoteAnswer(BaseModel):
     )
     tasks: list[NoteTask] = Field(
         description="Each follow-up the rep says will happen. Empty if none."
+    )
+    meeting: NoteMeeting = Field(
+        description="The meeting the client agreed to, if any. With none: agreed false, the "
+        "words empty, the day and time unknown, and 0 minutes."
     )
     unsure: str = Field(
         description="One sentence when something in the note is unclear. Empty when it is clear."
@@ -177,6 +211,11 @@ em dashes.
 company's offices given. Use the field's id and the office's name exactly as given. Leave a \
 change out when you are not sure of the office, the field or the value: the note keeps it.
 - tasks: each follow-up the rep says will happen, like a call back or sending a plan.
+- meeting: agreed is true only when the client agreed on this call to a meeting still to come, \
+like "they agreed to meet Tuesday at 10", or the rep says one is booked in. A maybe ("might \
+catch up next month"), a meeting that already happened, and a call back are not a meeting: \
+agreed is false, the words are empty, the day and the time are unknown, and minutes is 0. A \
+meeting is never also a task. You book nothing: the rep checks the meeting and sends it.
 - unsure: one sentence when something is unclear, like two different dates for one lease. Empty \
 when it is clear.
 
@@ -186,7 +225,15 @@ In value and when, write the date in one of these forms: {DATE_FORMS}.
 - Examples: "call back Tuesday" gives this tuesday. "Tuesday week" gives next tuesday. "In a \
 fortnight" gives in 2 weeks. "The lease ends at the end of March 2028" gives 31 march 2028. \
 "Some time in 2028" gives 2028. No date said gives unknown.
-- Staff is a whole number, like 120. "About 120 people" gives 120."""
+- Staff is a whole number, like 120. "About 120 people" gives 120.
+
+A meeting's day and time:
+- In day_said and time_said, copy the rep's own words. In day, write the day in one of the date \
+forms above. In time, write {TIME_FORMS}. "Tuesday at 10" gives this tuesday and 10:00. "Half \
+past two on the 8th of December" gives 8 december and 14:30. No time said gives unknown.
+- minutes: the length in minutes when the rep says one, like 30 or 60. Else 0.
+- place: their_office at the client's office or site, our_office at Contour's, online for a \
+video or phone meeting, unknown when it isn't said."""
 
 SOURCE_WORDS: Final = {
     "mic": "The rep said this note out loud after the call, so a word may be misheard.",
@@ -264,10 +311,36 @@ class CardWrite(BaseModel):
     changes: list[str] = Field(default_factory=list)  # the card's change ids, in its fields step
 
 
+MeetingPlace = Literal["their_office", "our_office", "online"]
+MEETING_MINUTES_MIN: Final = 15
+MEETING_MINUTES_MAX: Final = 480
+
+
+class CardMeeting(BaseModel):
+    """A meeting the client agreed to on the call (PLAN-V35 T6-6): the meeting card beside the
+    call. Nothing is booked from here. The card opens Calendar's booking card, which checks the
+    guest, the clash and the time again, and the rep sends it.
+
+    The day and the time are read by code (`core/said_when.py`) in the rep's own time zone,
+    against the day of the call. Code never picks a day or a time that wasn't said: a part that
+    is missing or can't be read is None, with why in plain words."""
+
+    day: date | None = None  # the day it is on. None: not said, or code couldn't read it
+    day_words: str = ""  # the rep's own words for the day, like "Tuesday"
+    time: str | None = None  # HH:MM on the 24-hour clock, in `time_zone`. None: not said
+    time_words: str = ""  # the rep's own words for the time, like "at 10"
+    starts_at: datetime | None = None  # UTC, once both the day and the time are known
+    time_zone: str = "Australia/Melbourne"  # the rep's own, from Outlook, else Melbourne's
+    minutes: int | None = None  # the length, when one was said (15 minutes to 8 hours)
+    place_kind: MeetingPlace | None = None  # None: not said
+    why: str | None = None  # what the rep still needs to pick, like "Pick the time"
+
+
 class NoteCard(BaseModel):
     call: CardCall = Field(default_factory=CardCall)
     changes: list[CardChange] = Field(default_factory=list)
     tasks: list[CardTask] = Field(default_factory=list)
+    meeting: CardMeeting | None = None  # a meeting the client agreed to. None: none was
     unsure: str | None = None
     dropped: list[Dropped] = Field(default_factory=list)
     edited: bool = False  # the rep changed something; `sorted` keeps what the sorter made
@@ -505,14 +578,55 @@ class _Changes:
         ]
 
 
+def meeting_part(found: NoteMeeting, *, said_on: date, zone: ZoneInfo) -> CardMeeting | None:
+    """The meeting card from Claude's answer, or None when no meeting was agreed. `said_on` is
+    the day of the call in the rep's own time zone (`zone`): "Tuesday" counts from it, and
+    "at 10" is 10:00 on the rep's clock. Code never moves a meeting's day and never picks a
+    time: what it can't read stays empty, and `why` says what to pick."""
+    if not found.agreed:
+        return None
+    missing: list[str] = []
+    day: date | None = None
+    try:
+        day, why = meeting_day(read_when(found.day, said_on), said_on)
+    except Unreadable:
+        why = "the day couldn't be read"
+    if day is None:
+        missing.append(f"Pick the day: {why}.")
+    at = None
+    try:
+        at = read_time(found.time)
+    except Unreadable:
+        missing.append("Pick the time: it couldn't be read.")
+    else:
+        if at is None:
+            missing.append("Pick the time: none was said.")
+    minutes = found.minutes
+    return CardMeeting(
+        day=day,
+        day_words=_cut(found.day_said or found.day, SAID_CHARS),
+        time=clock_text(at) if at is not None else None,
+        time_words=_cut(found.time_said or found.time, SAID_CHARS),
+        starts_at=moment(day, at, zone) if day is not None and at is not None else None,
+        time_zone=zone.key,
+        minutes=minutes if MEETING_MINUTES_MIN <= minutes <= MEETING_MINUTES_MAX else None,
+        place_kind=None if found.place == "unknown" else found.place,
+        why=" ".join(missing) or None,
+    )
+
+
 def sort_answer(
     answer: NoteAnswer,
     *,
     today: date,
     offices: Sequence[OfficeChoice],
     in_hubspot: bool,
+    said_on: date | None = None,
+    zone: ZoneInfo | None = None,
 ) -> NoteCard:
-    """The card from Claude's answer, checked by code. `today` is Melbourne's date."""
+    """The card from Claude's answer, checked by code. `today` is Melbourne's date. `said_on`
+    is the day of the call in the rep's own time zone (`zone`), for the meeting part: left out,
+    it is `today` in Melbourne."""
     notes = [_sentence(_cut(answer.unsure, UNSURE_CHARS))]
     sorted_changes = _Changes(today, offices, in_hubspot=in_hubspot)
     for change in answer.changes[:MAX_CHANGES]:
@@ -550,6 +664,7 @@ def sort_answer(
         ),
         changes=sorted_changes.changes(),
         tasks=tasks,
+        meeting=meeting_part(answer.meeting, said_on=said_on or today, zone=zone or MELBOURNE),
         unsure=" ".join(note for note in notes if note) or None,
         dropped=dropped,
     )
@@ -661,6 +776,13 @@ def note_prompt(text: str, *, source: str, today: date, offices: Sequence[str]) 
 type ClaudeSource = Callable[[], Claude]
 type SettingsSource = Callable[[AsyncSession], Awaitable[Settings]]
 type Clock = Callable[[], datetime]
+# A person's own time zone (PLAN-V35 choice 44): Calendar knows it, through the core's hook.
+type ZoneSource = Callable[[AsyncSession, uuid.UUID | None], Awaitable[ZoneInfo]]
+
+
+async def melbourne_zone(session: AsyncSession, user_id: uuid.UUID | None) -> ZoneInfo:
+    """Everyone is on Melbourne's clock: the sorter's zone when no project knows better."""
+    return MELBOURNE
 
 
 def _utc_now() -> datetime:
@@ -671,7 +793,8 @@ class NoteSorter:
     """Sorts call notes in the background, one task each, and knows which are running.
 
     `settings` gives the settings in use (the Settings page's switches, read at each sort), and
-    `clock` the time, so tests can fix "today"."""
+    `clock` the time, so tests can fix "today". `zone` gives the time zone of the person who
+    logged the call, for a meeting's day and time (PLAN-V35 T6-6)."""
 
     def __init__(
         self,
@@ -680,11 +803,13 @@ class NoteSorter:
         claude: ClaudeSource,
         settings: SettingsSource = effective_settings,
         clock: Clock = _utc_now,
+        zone: ZoneSource = melbourne_zone,
     ) -> None:
         self.sessions = sessions
         self._claude = claude
         self._settings = settings
         self._clock = clock
+        self._zone = zone
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._busy: set[uuid.UUID] = set()
 
@@ -805,6 +930,9 @@ class NoteSorter:
                 else settings.notes_max_chars
             )
             today = self._clock().astimezone(MELBOURNE).date()
+            # A meeting's day counts from the day of the call, on the rep's own clock.
+            zone = await self._zone(session, note.made_by)
+            said_on = note.called_at.astimezone(zone).date()
             prompt = note_prompt(
                 scrub(note.text)[:limit],
                 source=note.source,
@@ -823,7 +951,14 @@ class NoteSorter:
                 reply = await self._ask(session, note_id, budget, retry, task, again=again)
             if reply.parsed is None:
                 raise ClaudeError("Claude's answer didn't fit the form", "It was tried twice.")
-            made = sort_answer(reply.parsed, today=today, offices=offices, in_hubspot=in_hubspot)
+            made = sort_answer(
+                reply.parsed,
+                today=today,
+                offices=offices,
+                in_hubspot=in_hubspot,
+                said_on=said_on,
+                zone=zone,
+            )
 
             note = await session.get(
                 CallNote, note_id, with_for_update=True, populate_existing=True

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -76,6 +76,54 @@ async def between(
     if live_only:
         query = query.where(Booking.status.in_(LIVE))
     return list(await session.scalars(query.order_by(Booking.starts_at, Booking.id)))
+
+
+async def starting(
+    session: AsyncSession, user_id: uuid.UUID, after: datetime, until: datetime
+) -> list[Booking]:
+    """This person's live bookings that start after `after` and no later than `until`, the
+    soonest first: the meetings a brief is due for."""
+    return list(
+        await session.scalars(
+            select(Booking)
+            .where(
+                Booking.user_id == user_id,
+                Booking.status.in_(LIVE),
+                Booking.starts_at > after,
+                Booking.starts_at <= until,
+            )
+            .order_by(Booking.starts_at, Booking.id)
+        )
+    )
+
+
+async def mine(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    now: datetime,
+    *,
+    when: str,
+    limit: int,
+    offset: int,
+) -> tuple[list[Booking], int]:
+    """One page of this person's bookings, and how many there are in all. `upcoming`: not
+    ended and not cancelled, the soonest first. `past`: ended or cancelled, the newest first.
+    `all`: every one, the newest first."""
+    mine_only = Booking.user_id == user_id
+    query = select(Booking).where(mine_only)
+    count = select(func.count()).select_from(Booking).where(mine_only)
+    if when == "upcoming":
+        ahead = and_(Booking.ends_at > now, Booking.status != "cancelled")
+        query = query.where(ahead).order_by(Booking.starts_at, Booking.id)
+        count = count.where(ahead)
+    elif when == "past":
+        behind = or_(Booking.ends_at <= now, Booking.status == "cancelled")
+        query = query.where(behind).order_by(Booking.starts_at.desc(), Booking.id)
+        count = count.where(behind)
+    else:
+        query = query.order_by(Booking.starts_at.desc(), Booking.id)
+    rows = list(await session.scalars(query.limit(limit).offset(offset)))
+    return rows, int(await session.scalar(count) or 0)
 
 
 async def for_company(

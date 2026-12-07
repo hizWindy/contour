@@ -56,9 +56,11 @@ from apps.companies.schemas import (
 )
 from apps.companies.tables import CallNote, MeetingForm
 from core.api.errors import Problem
+from core.apps import AppSpec
 from core.auth.features import feature_app, is_admin
 from core.auth.models import User
 from core.auth.sessions import AuthContext
+from core.booked_meetings import booked_here
 from core.config import Settings
 from core.hubspot import activities, connection
 from core.hubspot import meetings as hubspot_meetings
@@ -437,6 +439,18 @@ async def items_of(
         )
         for row in rows
     ]
+
+
+async def mark_booked_here(
+    session: AsyncSession, specs: Sequence[AppSpec], items: Sequence[MeetingItem]
+) -> None:
+    """Sets `booked_here` on the meetings that were booked in Contour HQ's Calendar (PLAN-V35
+    T6-7). Calendar answers through the core's hook (`core/booked_meetings.py`), so Companies
+    never imports it. With Calendar not loaded, or failing, no meeting is marked."""
+    ids = [item.meeting.id for item in items if not item.typed and item.meeting.id]
+    found = await booked_here(session, specs, ids)
+    for item in items:
+        item.booked_here = not item.typed and item.meeting.id in found
 
 
 @dataclass(frozen=True)

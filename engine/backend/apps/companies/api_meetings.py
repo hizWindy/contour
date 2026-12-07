@@ -175,7 +175,7 @@ async def list_meetings(
     ] = None,
 ) -> MeetingPage:
     refresh_meetings_soon(request.app)  # in the background, at most every 15 minutes
-    return await meeting_store.list_meetings(
+    page = await meeting_store.list_meetings(
         session,
         auth,
         source=source,
@@ -187,6 +187,9 @@ async def list_meetings(
         now=now,
         owner=owner,
     )
+    # "Booked here" (PLAN-V35 T6-7): Calendar says which, through the core's hook.
+    await meeting_store.mark_booked_here(session, request.app.state.apps, page.items)
+    return page
 
 
 @router.get(

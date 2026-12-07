@@ -38,7 +38,7 @@ import contextlib
 import logging
 import re
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -1049,7 +1049,10 @@ class MeetingsRefresher:
     one at a time, a check at most every `ASK_EVERY` seconds, and stopped when the backend stops.
     The 15-minute rule itself is `refresh`'s, in the database. It also runs Sync on Meetings
     (`sync_now`, PLAN-V18 T1-5). `hubspot` makes a client (None when there is no key), which is
-    closed after each read. `clock` and `monotonic` are for tests."""
+    closed after each read. `after` is called once each read has ended, with the time (PLAN-V35
+    T6-8: the projects' `meetings_refreshed` hooks, so Calendar asks "How did it go?" without
+    the core importing it); what it raises is logged and changes nothing. `clock` and
+    `monotonic` are for tests."""
 
     def __init__(
         self,
@@ -1058,11 +1061,13 @@ class MeetingsRefresher:
         hubspot: Callable[[], HubSpot | None],
         clock: Clock = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
+        after: Callable[[datetime], Awaitable[None]] | None = None,
     ) -> None:
         self._sessions = sessions
         self._hubspot = hubspot
         self._clock = clock
         self._monotonic = monotonic
+        self._after = after
         self._task: asyncio.Task[None] | None = None
         self._sync: asyncio.Task[None] | None = None
         self._asked_at: float | None = None
@@ -1123,6 +1128,16 @@ class MeetingsRefresher:
         finally:
             with contextlib.suppress(Exception):
                 await client.aclose()
+        await self._tell()
+
+    async def _tell(self) -> None:
+        """After a read: the projects that asked to know. Never raises."""
+        if self._after is None:
+            return
+        try:
+            await self._after(self._clock())
+        except Exception as error:
+            log.warning("hubspot_meetings_after_failed", extra={"error": type(error).__name__})
 
     def soon(self) -> bool:
         """Starts a refresh in the background and answers at once. True when one started; False
@@ -1150,6 +1165,7 @@ class MeetingsRefresher:
             if client is not None:
                 with contextlib.suppress(Exception):
                     await client.aclose()
+        await self._tell()
 
     async def wait(self) -> None:
         """Waits for the running refresh and Sync, if any, to end (for tests and the command

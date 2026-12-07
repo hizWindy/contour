@@ -7,17 +7,26 @@ back is kept on the booking as its pre-read.
 
 A hook reads and writes its own tables only. One that fails is logged (its kind only) and left
 out: the booking stands.
+
+Two more hooks go the other way, so nobody imports Calendar either:
+
+- `AppSpec.booked_here`: which of these HubSpot meetings were booked in Contour HQ, for the
+  Meetings list's "Booked here" mark (`booked_here`). Calendar answers from its bookings.
+- `AppSpec.meetings_refreshed`: called after each read of HubSpot's meetings (the 15-minute
+  refresh and Sync), with a session and the time (`after_refresh`). Calendar marks the meetings
+  to ask "How did it go?" about there. Each project gets its own session, saved after it. One
+  that fails is logged and left out.
 """
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 if TYPE_CHECKING:
     from core.apps import AppSpec
@@ -41,9 +50,15 @@ class BookedMeeting:
     contact_id: str | None
     deal_id: str | None
     hubspot_meeting_id: str | None  # None: not logged in HubSpot (yet)
+    # The pre-read this meeting already has: the project is told again because the meeting
+    # moved, or because its HubSpot meeting arrived after the pre-read started. None: the first
+    # time it is told.
+    form_id: uuid.UUID | None = None
 
 
 type OnMeetingBooked = Callable[[FastAPI, AsyncSession, BookedMeeting], Awaitable[uuid.UUID | None]]
+type BookedHere = Callable[[AsyncSession, Sequence[str]], Awaitable[Collection[str]]]
+type OnMeetingsRefreshed = Callable[[AsyncSession, datetime], Awaitable[object]]
 
 
 async def tell_projects(
@@ -71,3 +86,45 @@ async def tell_projects(
         if first is None and made is not None:
             first = made
     return first
+
+
+async def booked_here(
+    session: AsyncSession, specs: Sequence["AppSpec"], meeting_ids: Sequence[str]
+) -> set[str]:
+    """Which of these HubSpot meetings were booked in Contour HQ. A reader that fails adds
+    nothing: the list still shows, without the mark. Never raises."""
+    found: set[str] = set()
+    if not meeting_ids:
+        return found
+    for spec in specs:
+        reader = spec.booked_here
+        if reader is None:
+            continue
+        try:
+            async with session.begin_nested():
+                found.update(await reader(session, meeting_ids))
+        except Exception as error:
+            log.warning(
+                "booked_here_failed", extra={"app": spec.name, "error": type(error).__name__}
+            )
+    return found
+
+
+async def after_refresh(
+    sessions: async_sessionmaker[AsyncSession], specs: Sequence["AppSpec"], now: datetime
+) -> None:
+    """Tells each project with the hook that HubSpot's meetings were just read. Each gets its
+    own session, saved after it. Never raises."""
+    for spec in specs:
+        hook = spec.meetings_refreshed
+        if hook is None:
+            continue
+        try:
+            async with sessions() as session:
+                await hook(session, now)
+                await session.commit()
+        except Exception as error:
+            log.warning(
+                "meetings_refreshed_hook_failed",
+                extra={"app": spec.name, "error": type(error).__name__},
+            )

@@ -2,20 +2,40 @@
 
 Calendar connects each person's own Outlook calendar (Microsoft's sign-in, tokens saved locked),
 finds free times by code, and books, moves and cancels client meetings in Outlook and HubSpot.
-It never calls Claude. While the Microsoft app's keys aren't set, every route answers in plain
-words that Calendar isn't set up.
+It adds two kinds of item to Today: the brief an hour before a booked meeting (built by code),
+and "How did it go?" after one. It calls Claude for one thing only: sorting a rep's answer to
+"How did it go?" (`follow_up.py`, its row in Admin's AI tasks). While the Microsoft app's keys
+aren't set, every route answers in plain words that Calendar isn't set up.
+
+It never imports another project, and none imports it. The core's hooks join them: the
+pre-read starts through `meeting_booked`, Meetings' "Booked here" mark reads `booked_here`,
+"How did it go?" is marked after each meetings refresh through `meetings_refreshed`, and a call
+note reads the rep's time zone through `person_zone`.
 
 - `router`: the routes behind the "Book meetings in Outlook" tick (and an Admin's Disconnect).
 - `public_router`: the one route Microsoft sends the browser back to. It has no session, checks
   its own single-use state, and is listed by its address in `core.api.guard.PUBLIC`.
 """
 
-from fastapi import APIRouter, FastAPI
+import uuid
 
-from apps.calendar import api_connect, api_times
+from fastapi import APIRouter, FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.calendar import (
+    api_bookings,
+    api_connect,
+    api_times,
+    booking_store,
+    connection_store,
+    follow_up,
+    today,
+)
+from apps.calendar.ai_tasks import SPEND_KINDS, TASKS
 from apps.calendar.connect import Outlook
 from apps.calendar.data_tables import DATA_TABLES
 from apps.calendar.health import outlook_facts
+from apps.calendar.microsoft import known_zone
 from core.apps import AppSpec
 from core.hubspot.check import MEETINGS_WRITE_SCOPE
 from core.hubspot.needs import HubSpotNeeds
@@ -23,6 +43,7 @@ from core.hubspot.needs import HubSpotNeeds
 router = APIRouter()
 router.include_router(api_connect.router)
 router.include_router(api_times.router)
+router.include_router(api_bookings.router)
 
 # What Calendar uses HubSpot for. The guest's name and email come from our own copy, so it reads
 # nothing live. It writes the meeting a rep books, moves or cancels (PLAN-V35 T6-1).
@@ -30,9 +51,16 @@ HUBSPOT_NEEDS = HubSpotNeeds(
     write=(MEETINGS_WRITE_SCOPE,),
     uses=(
         "Adds a meeting a rep books in Outlook from Contour HQ, linked to the person, the "
-        "company and the deal, and moves it or marks it cancelled when the rep does."
+        "company and the deal, and moves it or marks it cancelled when the rep does. After the "
+        "meeting it saves how it went, a note and the follow-up tasks."
     ),
 )
+
+
+async def person_zone(session: AsyncSession, user_id: uuid.UUID) -> str | None:
+    """The person's time zone from their Outlook calendar, or None when they haven't connected."""
+    row = await connection_store.get(session, user_id)
+    return known_zone(row.time_zone) if row is not None else None
 
 
 async def close_outlook(app: FastAPI) -> None:
@@ -55,4 +83,10 @@ APP = AppSpec(
     data_tables=DATA_TABLES,
     on_shutdown=close_outlook,
     outlook_health=outlook_facts,
+    ai_tasks=TASKS,  # sorting an answer to "How did it go?" (T6-8)
+    spend_kinds=SPEND_KINDS,
+    today_items=today.today_items,  # the brief before, and "How did it go?" after
+    booked_here=booking_store.by_hubspot_meetings,  # Meetings' "Booked here" mark
+    meetings_refreshed=follow_up.mark_due,  # with the 15-minute meetings refresh
+    person_zone=person_zone,
 )

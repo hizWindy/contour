@@ -805,6 +805,17 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "think_first_first_calls": ("First calls: Think first", THINK_FIRST_WORDS),
     "max_tokens_first_calls": ("First calls: output limit", OUTPUT_LIMIT_WORDS),
+    "model_meeting_follow_up": (
+        "Meeting follow-up: model",
+        'The Claude model that sorts a rep\'s answer to "How did it go?" after a booked '
+        "meeting. Empty: the model for call notes.",
+    ),
+    "effort_meeting_follow_up": (
+        "Meeting follow-up: effort",
+        "How hard Claude thinks when it sorts the answer. Higher costs more and takes longer.",
+    ),
+    "think_first_meeting_follow_up": ("Meeting follow-up: Think first", THINK_FIRST_WORDS),
+    "max_tokens_meeting_follow_up": ("Meeting follow-up: output limit", OUTPUT_LIMIT_WORDS),
     "hubspot_names_to_claude_ok": (
         "HubSpot names may go to Claude",
         "The data approval from Levi. While it is off, no HubSpot company name is sent to "

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from core.ai_check import AICheck
     from core.ai_tasks import AITask
     from core.ai_work import AiWorkPart
-    from core.booked_meetings import OnMeetingBooked
+    from core.booked_meetings import BookedHere, OnMeetingBooked, OnMeetingsRefreshed
     from core.company_leads import CompanyLeads
     from core.config import Settings
     from core.coresignal.growth import GrowthMarks
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from core.health.outlook import OutlookReader
     from core.job_lines import JobLines
     from core.job_picks import JobPicks
+    from core.person_zone import PersonZone
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -161,6 +162,16 @@ class AppSpec:
     # with (the app, a session, the meeting). Companies starts the pre-read's draft there and
     # answers its id. A failure is logged and never changes the booking.
     meeting_booked: "OnMeetingBooked | None" = None
+    # PLAN-V35 T6-7: which of these HubSpot meetings were booked in Contour HQ, for Meetings'
+    # "Booked here" mark (core/booked_meetings.py). Calendar gives it, from its own tables.
+    booked_here: "BookedHere | None" = None
+    # PLAN-V35 T6-8: called after each read of HubSpot's meetings (the 15-minute refresh and
+    # Sync), with a session and the time. Calendar marks the meetings to ask "How did it go?"
+    # about. It writes its own tables only; a failure is logged and nothing else changes.
+    meetings_refreshed: "OnMeetingsRefreshed | None" = None
+    # PLAN-V35 choice 44: a person's own time zone as an IANA name, or None when it isn't known
+    # (core/person_zone.py). Calendar gives it, from the person's Outlook calendar.
+    person_zone: "PersonZone | None" = None
     # PLAN-V35 T4-4: the jobs it keeps, as rows for the other tabs' pages (core/job_lines.py): a
     # won deal's job on the deal's page, and a company's jobs on the company's page, only for
     # someone with its jobs tick. Ops gives it. It reads its own tables only.

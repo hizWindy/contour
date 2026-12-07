@@ -15,12 +15,14 @@ import logging
 import time
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.booked_meetings import after_refresh
 from core.config import Settings, get_settings
 from core.hubspot.check import ConnectionCheck, ScopeState, check_connection
 from core.hubspot.client import HubSpot, WriteScopeProbe, get_hubspot
@@ -98,8 +100,14 @@ def meetings_refresher(app: FastAPI) -> MeetingsRefresher:
     if refresher is None:
         from core.db.engine import get_sessionmaker
 
+        sessions = get_sessionmaker()
+
+        async def after(now: datetime) -> None:
+            # Each loaded project's `meetings_refreshed` hook (Calendar's "How did it go?").
+            await after_refresh(sessions, getattr(app.state, "apps", ()), now)
+
         refresher = MeetingsRefresher(
-            sessions=get_sessionmaker(), hubspot=lambda: hubspot_provider(app)()
+            sessions=sessions, hubspot=lambda: hubspot_provider(app)(), after=after
         )
         app.state.meetings_refresher = refresher
     return refresher

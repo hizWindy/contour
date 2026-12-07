@@ -96,6 +96,9 @@ CHOICE_KEYS = {
         for what in ("model", "effort")
         for task in ("weekly_report", "first_calls")
     ),
+    # PLAN-V35 T6-8: Calendar's "How did it go?"
+    "model_meeting_follow_up",
+    "effort_meeting_follow_up",
 }
 AI_TASKS = (
     "deal_review",
@@ -130,6 +133,7 @@ BOOL_KEYS = {  # a switch has no min or max
     *(f"ai_{helper}_enabled" for helper in ("weekly_report", "first_calls", "what_changed")),
     *(f"ai_{helper}_enabled" for helper in ("ask_numbers", "leads_worked")),
     *(f"think_first_{task}" for task in ("weekly_report", "first_calls")),
+    "think_first_meeting_follow_up",  # PLAN-V35 T6-8
 }
 TEXT_KEYS = {
     "bd_team_name",  # PLAN-V30 choice 5: a HubSpot team's name, or blank

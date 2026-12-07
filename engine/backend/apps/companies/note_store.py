@@ -78,6 +78,7 @@ from apps.companies.schemas import (
     CallNoteChangeIn,
     CallNoteConfirm,
     CallNoteIn,
+    CallNoteMeeting,
     CallNoteOptions,
     CallNoteOut,
     CallNotePage,
@@ -356,6 +357,9 @@ def note_out(
             )
             for task in card.tasks
         ],
+        meeting=(
+            CallNoteMeeting(**card.meeting.model_dump()) if card.meeting is not None else None
+        ),
         left_out=note.left_out,
         steps=steps_of(card, note.status, meeting=is_meeting(note)),
         hubspot_url=note.hubspot_url,

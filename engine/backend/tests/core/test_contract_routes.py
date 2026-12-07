@@ -189,6 +189,18 @@ ROUTES = [
     ("GET", f"{API}/calendar/free-times"),
     ("GET", f"{API}/calendar/week"),
     ("POST", f"{API}/calendar/clash"),
+    # PLAN-V35 T6-4, T6-7 and T6-8: booking, the brief before and the follow-up after
+    ("POST", f"{API}/calendar/bookings/draft"),
+    ("POST", f"{API}/calendar/bookings"),
+    ("GET", f"{API}/calendar/bookings"),
+    ("GET", f"{API}/calendar/bookings/{{booking_id}}"),
+    ("POST", f"{API}/calendar/bookings/{{booking_id}}/move"),
+    ("POST", f"{API}/calendar/bookings/{{booking_id}}/cancel"),
+    ("POST", f"{API}/calendar/bookings/{{booking_id}}/finish"),
+    ("GET", f"{API}/calendar/bookings/{{booking_id}}/brief"),
+    ("POST", f"{API}/calendar/bookings/{{booking_id}}/follow-up/sort"),
+    ("POST", f"{API}/calendar/bookings/{{booking_id}}/follow-up/send"),
+    ("POST", f"{API}/calendar/bookings/{{booking_id}}/follow-up/skip"),
     # The weekly report (PLAN-V35 T5-2): a rep's own, and everyone's weeks under BD pipeline.
     ("GET", f"{API}/companies/weekly-reports"),
     ("POST", f"{API}/companies/weekly-reports/draft"),

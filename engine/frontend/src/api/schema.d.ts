@@ -217,6 +217,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My bookings
+         * @description The meetings I booked here. `when`: upcoming (not ended, not cancelled, the soonest first), past (ended or cancelled, the newest first) or all. Never anyone else's, and never a guest's email.
+         */
+        get: operations["my_bookings"];
+        put?: never;
+        /**
+         * Book a meeting
+         * @description Books a client meeting: my Outlook makes the event and sends the invite to the contact, HubSpot gets the meeting (while "Also log in HubSpot" is on), and the pre-read starts. `send_key` is made by the card, once: the same key again books nothing new and answers 200 with the first booking, doing only what was missing. The answer's `status` is booked, or sending when Outlook didn't answer in time (finish it: there is never a second invite). `hubspot_state` says how HubSpot's half went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` (nothing is booked) or `in_past`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         */
+        post: operations["book_a_meeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a booking before it is sent
+         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, any clash in my Outlook calendar, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move: that booking's own event never clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when Outlook doesn't answer.
+         */
+        post: operations["draft_a_booking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One booking
+         * @description One meeting I booked, as it stands. Only for a meeting I booked myself: anyone else's answers 404.
+         */
+        get: operations["one_booking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The brief before a meeting
+         * @description The brief for a meeting I booked, built by code from saved data only (no AI, and no HubSpot request): who is coming, the last contact and what was said, the deal, the news since, and the pre-read to open. Emails and phone numbers are left out of every text. Today links here an hour before the meeting. Only for a meeting I booked myself: anyone else's answers 404.
+         */
+        get: operations["brief_for_a_booking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a booking
+         * @description Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no brief and no "How did it go?". Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_not_sent`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         */
+        post: operations["cancel_a_booking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a half-sent booking
+         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         */
+        post: operations["finish_a_booking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/follow-up/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the follow-up to HubSpot
+         * @description Sends the card as I confirmed it to HubSpot, once: the meeting's outcome (held or a no-show), the notes as a note on the company (with the next step as a line), and the follow-up tasks. A second click, or a retry, writes only what is missing: nothing lands twice. `status` done: the Today item is gone. partial, failed or waiting: send it again. The deal's own Next step field is not changed. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`.
+         */
+        post: operations["send_a_follow_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/follow-up/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Don't ask how it went
+         * @description Closes "How did it go?" for this meeting without sending anything: the Today item goes. A follow-up that is already in HubSpot stays as it is. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled` or `booking_not_sent`.
+         */
+        post: operations["skip_a_follow_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/follow-up/sort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sort my answer to "How did it go?"
+         * @description Sorts what I say or type after a meeting into one card to check: how it went, the notes, the follow-up tasks (each with its day, worked out by code) and the deal's next step. Nothing is saved or sent. One Claude request, with emails and phone numbers removed and no company or person named, under call notes' own switch and cap. With the AI off, or when the sort fails, the card is my own words to finish by hand (`sorted_by`: person). The same words again within 10 minutes cost nothing. Only for a meeting I booked myself: anyone else's answers 404. 409 `meeting_not_past`, `booking_cancelled`, `booking_not_sent` or `follow_up_done`.
+         */
+        post: operations["sort_a_follow_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/bookings/{booking_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a booking
+         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         */
+        post: operations["move_a_booking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/clash": {
         parameters: {
             query?: never;
@@ -6466,6 +6670,654 @@ export interface components {
              */
             what_for: string;
         };
+        /** BookingBriefDeal */
+        BookingBriefDeal: {
+            /** Amount Aud */
+            amount_aud: string | null;
+            /** Close Date */
+            close_date: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Next Step */
+            next_step: string | null;
+            /** Stage */
+            stage: string | null;
+        };
+        /** BookingBriefNews */
+        BookingBriefNews: {
+            /**
+             * Found At
+             * Format: date-time
+             */
+            found_at: string;
+            /**
+             * On
+             * @description The day it happened, when known
+             */
+            on: string | null;
+            /**
+             * Words
+             * @description One big move, in plain words
+             */
+            words: string;
+        };
+        /**
+         * BookingBriefOut
+         * @description The brief for a booked client meeting, built by code from saved data only: no AI and no
+         *     HubSpot request.
+         */
+        BookingBriefOut: {
+            booking: components["schemas"]["BookingOut"];
+            deal: components["schemas"]["BookingBriefDeal"] | null;
+            last_contact: components["schemas"]["BookingBriefTalk"] | null;
+            /**
+             * Line
+             * @description The brief in one line, as Today shows it
+             */
+            line: string;
+            /**
+             * Meeting Form Id
+             * @description The pre-read to open, if one started
+             */
+            meeting_form_id: string | null;
+            /**
+             * News
+             * @description Big moves at the company since the last contact (or the last 31 days)
+             */
+            news: components["schemas"]["BookingBriefNews"][];
+            /**
+             * News Since
+             * Format: date-time
+             */
+            news_since: string;
+            /**
+             * Starts In Minutes
+             * @description null once it has started
+             */
+            starts_in_minutes: number | null;
+            /**
+             * Who
+             * @description Who is coming from the client
+             */
+            who: components["schemas"]["BookingBriefPerson"][];
+        };
+        /** BookingBriefPerson */
+        BookingBriefPerson: {
+            /** Job Title */
+            job_title: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BookingBriefTalk
+         * @description The last contact with the company, from our copy of HubSpot.
+         */
+        BookingBriefTalk: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * By
+             * @description Who at Contour, when our copy knows
+             */
+            by: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "call" | "meeting";
+            /** Outcome */
+            outcome: string | null;
+            /**
+             * Said
+             * @description What was said, cut short, with emails and phone numbers left out
+             */
+            said: string | null;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * BookingCancelIn
+         * @description A cancel, under its own key: the same key again cancels nothing more.
+         */
+        BookingCancelIn: {
+            /** Change Key */
+            change_key: string;
+        };
+        /** BookingCompany */
+        BookingCompany: {
+            /**
+             * Id
+             * @description The company in HubSpot
+             */
+            id: string;
+            /**
+             * Name
+             * @description Its name, from our copy
+             */
+            name: string | null;
+        };
+        /**
+         * BookingContact
+         * @description The guest, by name. Never their email.
+         */
+        BookingContact: {
+            /**
+             * Id
+             * @description The contact in HubSpot
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * BookingDraftContact
+         * @description A person the invite can go to. `email` is from our copy of HubSpot, for the person about
+         *     to send the invite to see: it is never sent back by the browser.
+         */
+        BookingDraftContact: {
+            /**
+             * Email
+             * @description null: HubSpot has no email for them
+             */
+            email: string | null;
+            /** Has Email */
+            has_email: boolean;
+            /** Id */
+            id: string;
+            /** Job Title */
+            job_title: string | null;
+            /** Name */
+            name: string;
+        };
+        /** BookingDraftDeal */
+        BookingDraftDeal: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BookingDraftIn
+         * @description Who, when and where, as the card knows them so far. Every part may be left out: the
+         *     draft says what is still missing. The time is either exact (`starts_at`, like a free time
+         *     that was clicked) or as it was said (`day` and `time`), which code reads in my own time
+         *     zone.
+         */
+        BookingDraftIn: {
+            /**
+             * Booking Id
+             * @description A move: my booking this draft changes. Its own event never clashes with it, and its people, place and title are kept unless sent
+             */
+            booking_id?: string | null;
+            /** Company Id */
+            company_id?: string | null;
+            /** Contact Id */
+            contact_id?: string | null;
+            /**
+             * Day
+             * @description The day as said, in a simple form: "today", "tomorrow", "this tuesday", "next tuesday", "8 december", or 2026-12-08
+             * @example next tuesday
+             */
+            day?: string | null;
+            /** Deal Id */
+            deal_id?: string | null;
+            /**
+             * Minutes
+             * @description Left out: the Calendar setting
+             */
+            minutes?: number | null;
+            /** Place */
+            place?: string | null;
+            /**
+             * Place Kind
+             * @description Left out: their office
+             */
+            place_kind?: ("their_office" | "our_office" | "online" | "other") | null;
+            /**
+             * Said At
+             * @description When the day was said, like a call's time: "tuesday" counts from that day. Left out: now
+             */
+            said_at?: string | null;
+            /**
+             * Starts At
+             * @description The exact start, with its time zone. It wins over `day` and `time`
+             */
+            starts_at?: string | null;
+            /**
+             * Time
+             * @description The time of day as said: "10", "10am", "2:30 pm", "14:00" or "noon". With no am or pm, 7 to 11 is the morning and 1 to 6 the afternoon
+             * @example 10:00
+             */
+            time?: string | null;
+            /**
+             * Title
+             * @description Left out: code writes one
+             */
+            title?: string | null;
+            /**
+             * Who
+             * @description The person's name as said, when there is no `contact_id`: looked up among the company's people in our copy of HubSpot
+             * @example Jo Sample
+             */
+            who?: string | null;
+        };
+        /**
+         * BookingDraftOut
+         * @description The booking card, checked by code: who, when (with any clash), where, the title and the
+         *     invite's text. Nothing is saved or sent.
+         */
+        BookingDraftOut: {
+            /**
+             * Clashes
+             * @description What the time clashes with. Empty: it is free
+             */
+            clashes: components["schemas"]["Clash"][];
+            company: components["schemas"]["BookingCompany"] | null;
+            /** @description The guest, when one is chosen */
+            contact: components["schemas"]["BookingDraftContact"] | null;
+            /**
+             * Contact Choices
+             * @description The people to pick from (at most 5) when the name said fits none or more than one, or when nobody was named
+             */
+            contact_choices: components["schemas"]["BookingDraftContact"][];
+            /** @description The deal the meeting is linked to: the one sent, else the company's only open deal */
+            deal: components["schemas"]["BookingDraftDeal"] | null;
+            /** Ends At */
+            ends_at: string | null;
+            /** In Past */
+            in_past: boolean;
+            /**
+             * Invite Text
+             * @description The invite's text, as the guest will read it: the title, where, and one fixed line. Built by code: never notes
+             */
+            invite_text: string;
+            /**
+             * Log To Hubspot
+             * @description "Also log in HubSpot", as the setting has it
+             */
+            log_to_hubspot: boolean;
+            /** Minutes */
+            minutes: number;
+            /** Outside Hours */
+            outside_hours: boolean;
+            /** Place */
+            place: string | null;
+            /**
+             * Place Kind
+             * @enum {string}
+             */
+            place_kind: "their_office" | "our_office" | "online" | "other";
+            /**
+             * Problems
+             * @description What stops Book it, if anything
+             */
+            problems: components["schemas"]["BookingDraftProblem"][];
+            /**
+             * Ready
+             * @description Nothing stops Book it. A clash doesn't: it is shown
+             */
+            ready: boolean;
+            /**
+             * Starts At
+             * @description UTC. null: the day or the time is missing
+             */
+            starts_at: string | null;
+            /**
+             * State
+             * @description My Outlook calendar: anything but connected means the clash couldn't be checked, and nothing can be booked yet
+             * @enum {string}
+             */
+            state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Time Zone
+             * @description My own, from Outlook, else Melbourne's
+             */
+            time_zone: string;
+            /** Title */
+            title: string;
+            /**
+             * When Label
+             * @example Tue 8 Dec, 10:00 am
+             */
+            when_label: string | null;
+        };
+        /** BookingDraftProblem */
+        BookingDraftProblem: {
+            /**
+             * Code
+             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable or in_past
+             * @example guest_no_email
+             */
+            code: string;
+            /**
+             * Words
+             * @description What to do about it, in plain words
+             */
+            words: string;
+        };
+        /**
+         * BookingFollowUpCard
+         * @description The answer, sorted into one card for the rep to check. Nothing is saved or sent yet.
+         */
+        BookingFollowUpCard: {
+            /**
+             * Booking Id
+             * Format: uuid
+             */
+            booking_id: string;
+            /**
+             * Next Step
+             * @description The deal's next step, in a few words, if said
+             */
+            next_step: string | null;
+            /**
+             * Notes
+             * @description What happened, in a few plain lines
+             */
+            notes: string;
+            /**
+             * Sorted By
+             * @description person: the AI is off or couldn't sort it, so the notes are the rep's own words and the rest is added by hand
+             * @enum {string}
+             */
+            sorted_by: "ai" | "person";
+            /** Tasks */
+            tasks: components["schemas"]["BookingFollowUpTask"][];
+            /**
+             * Unsure
+             * @description One plain sentence when something needs a look
+             */
+            unsure: string | null;
+            /**
+             * Went
+             * @description held, or no_show: the client didn't come
+             * @enum {string}
+             */
+            went: "held" | "no_show";
+        };
+        /**
+         * BookingFollowUpIn
+         * @description What the rep says or types when asked "How did it go?".
+         */
+        BookingFollowUpIn: {
+            /**
+             * Source
+             * @default typed
+             * @enum {string}
+             */
+            source: "mic" | "typed";
+            /** Text */
+            text: string;
+        };
+        /**
+         * BookingFollowUpSend
+         * @description The card as the rep confirmed it.
+         */
+        BookingFollowUpSend: {
+            /** Next Step */
+            next_step?: string | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Tasks */
+            tasks?: components["schemas"]["BookingFollowUpTask"][];
+            /**
+             * Went
+             * @default held
+             * @enum {string}
+             */
+            went: "held" | "no_show";
+        };
+        /** BookingFollowUpSent */
+        BookingFollowUpSent: {
+            booking: components["schemas"]["BookingOut"];
+            /**
+             * Detail
+             * @description What went wrong, in plain words
+             */
+            detail: string | null;
+            /**
+             * Status
+             * @description done: HubSpot has it, and the Today item is gone. partial or failed: send it again, and only what is missing is written. waiting: HubSpot isn't taking writes yet. nothing: the meeting isn't in HubSpot and has no company, so the follow-up was only closed here
+             * @enum {string}
+             */
+            status: "done" | "partial" | "failed" | "waiting" | "nothing";
+        };
+        /** BookingFollowUpTask */
+        BookingFollowUpTask: {
+            /**
+             * Due
+             * Format: date
+             */
+            due: string;
+            /**
+             * Due Words
+             * @description The rep's own words for when
+             * @default
+             */
+            due_words: string;
+            /**
+             * Kind
+             * @default todo
+             * @enum {string}
+             */
+            kind: "call" | "email" | "todo";
+            /** Subject */
+            subject: string;
+        };
+        /**
+         * BookingIn
+         * @description A meeting to book, as the booking card sends it. The guest is a contact's id: their
+         *     email is read from our copy of HubSpot on the server, and there is no field for one here.
+         *     There is no field for notes either, so the invite can't carry any.
+         */
+        BookingIn: {
+            /** Company Id */
+            company_id?: string | null;
+            /** Contact Id */
+            contact_id?: string | null;
+            /** Deal Id */
+            deal_id?: string | null;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Log To Hubspot
+             * @description "Also log in HubSpot". null: as the Calendar setting says
+             */
+            log_to_hubspot?: boolean | null;
+            /**
+             * Place
+             * @description The address, or a few words
+             */
+            place?: string | null;
+            /**
+             * Place Kind
+             * @default their_office
+             * @enum {string}
+             */
+            place_kind: "their_office" | "our_office" | "online" | "other";
+            /**
+             * Send Key
+             * @description Made by the caller, once a card. The same key again books nothing new
+             */
+            send_key: string;
+            /**
+             * Source
+             * @default calendar
+             * @enum {string}
+             */
+            source: "assistant" | "call_prep" | "call_note" | "calendar";
+            /**
+             * Source Ref
+             * @description Like the call note's id
+             */
+            source_ref?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description With its time zone
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * BookingMoveIn
+         * @description The new time for a booking, and the new place when it changes.
+         */
+        BookingMoveIn: {
+            /** Change Key */
+            change_key: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Place */
+            place?: string | null;
+            /**
+             * Place Kind
+             * @description null: the place stays
+             */
+            place_kind?: ("their_office" | "our_office" | "online" | "other") | null;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description With its time zone
+             */
+            starts_at: string;
+        };
+        /**
+         * BookingOut
+         * @description One meeting booked here, as it stands.
+         */
+        BookingOut: {
+            /** Cancelled At */
+            cancelled_at: string | null;
+            company: components["schemas"]["BookingCompany"] | null;
+            contact: components["schemas"]["BookingContact"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Deal Id
+             * @description The deal in HubSpot, if it has one
+             */
+            deal_id: string | null;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Error
+             * @description What went wrong last, in plain words
+             */
+            error: string | null;
+            /**
+             * Follow Up
+             * @description "How did it go?": none (not asked), asked, done, or skipped
+             * @enum {string}
+             */
+            follow_up: "none" | "asked" | "done" | "skipped";
+            /** Hubspot Meeting Id */
+            hubspot_meeting_id: string | null;
+            /**
+             * Hubspot State
+             * @description Its copy in HubSpot. off: not logged there. waiting: still to be written. done. failed: HubSpot didn't take it (finish sends only that half again)
+             * @enum {string}
+             */
+            hubspot_state: "off" | "waiting" | "done" | "failed";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Meeting Form Id
+             * @description Its pre-read, once one has started
+             */
+            meeting_form_id: string | null;
+            /**
+             * Needs Finish
+             * @description Something is half-done: Outlook never answered, a move or a cancel is on its way, or HubSpot's half is missing. `POST /bookings/{id}/finish` does only what is missing, and never sends a second invite
+             */
+            needs_finish: boolean;
+            /**
+             * Outlook Link
+             * @description The event's own page in Outlook on the web: an https address on one of Outlook's own hosts, else null
+             */
+            outlook_link: string | null;
+            /**
+             * Place
+             * @description The address, or a few words
+             */
+            place: string | null;
+            /**
+             * Place Kind
+             * @enum {string}
+             */
+            place_kind: "their_office" | "our_office" | "online" | "other";
+            /**
+             * Source
+             * @description Where it was booked from
+             * @enum {string}
+             */
+            source: "assistant" | "call_prep" | "call_note" | "calendar";
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC
+             */
+            starts_at: string;
+            /**
+             * Status
+             * @description sending: saved here, and Outlook hasn't confirmed the event (finish it). booked. moved: booked, at a later-chosen time. cancelled. failed: Outlook refused it, so no invite went (finish sends it again)
+             * @enum {string}
+             */
+            status: "sending" | "booked" | "moved" | "cancelled" | "failed";
+            /**
+             * Time Zone
+             * @description The zone it was booked in
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+            /** Title */
+            title: string;
+            /**
+             * When Label
+             * @description The start in that zone, ready to show
+             * @example Tue 8 Dec, 10:00 am
+             */
+            when_label: string;
+        };
+        /** BookingPage */
+        BookingPage: {
+            /** Items */
+            items: components["schemas"]["BookingOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description How many match, on every page
+             */
+            total: number;
+        };
         /** BoosterFound */
         BoosterFound: {
             /**
@@ -6674,6 +7526,61 @@ export interface components {
              */
             text: string;
         };
+        /**
+         * CallNoteMeeting
+         * @description A meeting the client agreed to on the call (PLAN-V35 T6-6), for the meeting card beside
+         *     the call. Nothing is booked from the note: the card opens Calendar's booking card
+         *     (`POST /calendar/bookings/draft`), which checks the guest, the clash and the time again.
+         */
+        CallNoteMeeting: {
+            /**
+             * Day
+             * @description The day it is on, read by code in my own time zone against the day of the call. None: no day was said, or code couldn't read it
+             */
+            day: string | null;
+            /**
+             * Day Words
+             * @description The rep's own words for the day, like Tuesday
+             */
+            day_words: string;
+            /**
+             * Minutes
+             * @description The length, when one was said
+             */
+            minutes: number | null;
+            /**
+             * Place Kind
+             * @description Where, when it was said
+             */
+            place_kind: ("their_office" | "our_office" | "online") | null;
+            /**
+             * Starts At
+             * @description The start in UTC, once both the day and the time are known
+             */
+            starts_at: string | null;
+            /**
+             * Time
+             * @description The time of day as HH:MM on the 24-hour clock, in `time_zone`. None: no time was said. Code never picks one
+             * @example 10:00
+             */
+            time: string | null;
+            /**
+             * Time Words
+             * @description The rep's own words for the time, like at 10
+             */
+            time_words: string;
+            /**
+             * Time Zone
+             * @description The time zone the day and the time are in: the rep's own, from their Outlook calendar, else Melbourne's
+             * @example Australia/Perth
+             */
+            time_zone: string;
+            /**
+             * Why
+             * @description What still needs a pick before it can be booked, in plain words
+             */
+            why: string | null;
+        };
         /** CallNoteOptions */
         CallNoteOptions: {
             /**
@@ -6786,6 +7693,8 @@ export interface components {
              * @description Who logged it. None with sign-in off
              */
             made_by: string | null;
+            /** @description A meeting the client agreed to on the call (PLAN-V35 T6-6), for a meeting card next to the call. None: no meeting was agreed, or the AI didn't sort the note */
+            meeting?: components["schemas"]["CallNoteMeeting"] | null;
             person: components["schemas"]["PrepPerson"] | null;
             /**
              * Sorted By
@@ -13951,6 +14860,11 @@ export interface components {
          * @description One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is.
          */
         MeetingItem: {
+            /**
+             * Booked Here
+             * @description True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): the list shows a "Booked here" mark. False for a typed one, and in the Assistant's lists
+             */
+            booked_here?: boolean;
             /**
              * Company Name
              * @description The company it is linked to, from our copy
@@ -24394,6 +25308,1377 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    my_bookings: {
+        parameters: {
+            query?: {
+                /** @description Which ones */
+                when?: "upcoming" | "past" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    book_a_meeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingIn"];
+            };
+        };
+        responses: {
+            /** @description This key booked it before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    draft_a_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingDraftOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    one_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    brief_for_a_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingBriefOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancel_a_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingCancelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    finish_a_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_a_follow_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingFollowUpSend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingFollowUpSent"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    skip_a_follow_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    sort_a_follow_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingFollowUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingFollowUpCard"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    move_a_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The booking */
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
                 };
             };
             /** @description The request can't be understood */
