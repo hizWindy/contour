@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 33 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 36 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -409,16 +409,18 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - A background job in the Jobs lane, batches of 50, the answer form, and the plain line when it fails.
   - **Done when** tests with the fake Claude show: a "sure" line and a question line; nothing in the request but date, description, amount and the account list; a code that isn't on the list is refused and the line stays "To code"; a failure leaves every line codeable by hand; and the cost lands in the daily limit.
   - **Done on 7 Dec 2026** (`ee7cc786`). No real Claude run was made, so the suggestions' quality is **TBC**.
-- [ ] **T3-4. The Card coding page.** (F `apps/finance/card/`.) Choices 20 to 25. The `ui-build` skill.
+- [x] **T3-4. The Card coding page.** (F `apps/finance/card/`.) Choices 20 to 25. The `ui-build` skill.
   - The month, Load the card statement (with the column picking), the list with filters (status, account, card holder), Confirm all "sure" codes with Undo, the questions' two buttons, a code picker, Attach a receipt, and Export.
   - Ctrl+K: Load a card statement.
   - **Done when:** the website tests cover loading, a question answered, confirming many, a receipt attached and an export, and the words test passes. Built, waiting for a look.
-- [ ] **T3-5. The Card coding dashboard, and Today.** (`apps/dashboards/` `card_coding.py`; `apps/finance/dashboard_facts.py`, `today_items`.)
+  - **Done on 7 Dec 2026** (`8fd6d478`). Built, waiting for a look. No real bank, Xero or MYOB file was tried (**TBC**).
+- [x] **T3-5. The Card coding dashboard, and Today.** (`apps/dashboards/` `card_coding.py`; `apps/finance/dashboard_facts.py`, `today_items`.)
   - The question: "Is this month's card statement coded and ready to close?"
   - KPIs: lines left to code, lines ready to export, missing receipts, the export due date.
   - Charts: lines by status (to code, coded, exported); spend by account, this month against last.
   - Today, for people with `finance.card_coding`: "Card statement: 37 lines to code, due Tue" from the 1st working day until it's exported.
   - **Done when:** as T2-5, plus the Today item's dates. Built, waiting for a look.
+  - **Done on 7 Dec 2026** (`ee7cc786` backend, `8fd6d478` website). Built, waiting for a look.
 - [ ] **T3-6. The check of Part 3.** `flow-trace` on load, code and export; `security-check` (card numbers, what goes to Claude, the CSV's cells can't run as formulas in Excel); `user-sim` at 1440 px and by keyboard.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -470,10 +472,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 - [x] **T5-6. Leads that worked.** (`apps/dashboards/leads_worked.py`, its monthly job, a `DashboardFacts` reader for `found_by`; F BD pipeline; F Admin → Search log's link.) Choice 37.
   - **Done when** tests with made-up leads show the counts by source, sign and industry, "Not enough data yet" before 3 months, and a number check on Claude's lines. Built, waiting for a look.
   - **Done on 7 Dec 2026** (`2bfe8f2b` the backend, `8f600d39` the website). Built, waiting for a look.
-- [ ] **T5-7. Admin, and the check of Part 5.**
+- [x] **T5-7. Admin, and the check of Part 5.**
   - AI task rows, `AiKind`s, Activity's spend kinds, Part 5's six schedules (all off) with their estimates, and the settings group, each with plain words.
   - The `review-agent` runs `flow-trace` on each helper, `security-check` (names to Claude, emails, the fixed questions, words in call notes that try to steer the AI) and `user-sim` on Home, Today, Reporting and the Assistant.
   - **Done when:** the findings are fixed or in the Log.
+  - **Done on 7 Dec 2026** (`8506e8ca`): the review found one fault to fix and six worth fixing; 13 of its 14 points are fixed. The 14th (count a meeting by the time it was booked) needs a column we don't keep yet, and is in the Log.
 
 ## Part 6: Calendar
 
@@ -754,3 +757,14 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **For the backend (TBC, with T6-10's review):** `BookingOut` has no `source_ref`; a refused booking answers 503 with no booking id, and no route drops a `failed` booking; `GET /bookings` has no company filter.
   - **Checks:** the joined website suite, whole: 6,583 passed. `scripts/calendar-booking.js` in a browser (82 checks, 1440 by keyboard and 390 by touch) passed in the lane. The first visit is 268.6 kB gzip (0.8 kB more).
   - **Not checked here:** call prep's Free times and the note's meeting card in a browser, real speech, dark mode beyond the booking card, Safari or an iPhone. On a 390 phone the Assistant card's place row scrolls sideways.
+- 7 Dec 2026, **Card coding's screens, joined** (`8fd6d478`): T3-4, and the website of T3-5.
+  - **Built:** the Card coding page (the month, Load the card statement with the column picking, the list and its filters, Confirm, the questions' two buttons, the account picker, Attach a receipt, Export), its report in Reporting, and Card coding on Today, Home, Ctrl+K and Admin.
+  - **Decided in the lane (TBC):** the four card settings sit in Admin's "Finance" group. An address with no month shows the newest month. The Navy button follows the next step (Load, then Confirm, then Export). Export acts at once with Undo; "Undo export" and Delete ask first. "Confirm" with nothing picked takes up to 200 "sure" lines. Ctrl+K's entry shows only for someone who may change things. Home's line is the oldest open month. The report is for the team only, with "Months to close".
+  - **Checks:** the joined website suite, whole: 6,695 passed. `scripts/card-coding.js` in a browser passed in the lane (1440 by keyboard, 390 by touch, light and dark). The first visit is 271 kB gzip; the page loads late (61 kB more, only when opened).
+  - **Not checked here:** a real or fake backend behind the page, a real bank, Xero or MYOB file, Safari, a real phone.
+- 7 Dec 2026, **the Lead Finder's and Ops' tests with the database** (the first whole run stopped before them): 2,903 passed, 116 failed. 115 are the memory model this machine can't load. One was a miss from Calendar's join, fixed: HubSpot's status route now lists Calendar beside Companies and the Lead Finder, and its test said two.
+- 7 Dec 2026, **the fixes from the AI helpers' review, joined** (`8506e8ca`): T5-7.
+  - **Fixed:** 13 of the review's 14 points, backend and website. Four routes gained a field, each optional: `ai_enabled` on `GET /companies/weekly-reports`, `first_call` on `GET /companies/{key}/facts`, `tasks_note` on Today's first calls, and `can_type` on `GET /dashboards/ask`.
+  - **Not fixed:** point 14, count a meeting by the time it was booked. `core.hubspot_meetings` doesn't keep that time yet, so it needs a new synced column (its own step).
+  - **Decided in the lane (TBC):** "a few", "many" and "most" still pass the number check. A first name alone reaches Claude as typed. On a screen under 860 px high the short line shows. A Viewer's typed question answers "not on the list". A person may type 50 questions a Melbourne day, counted in memory. First calls' "Run now" may ask Claude once more.
+  - **Checks:** on the joined code, the companies, Reporting and AI notes tests the join touched, with the database: 641 passed. Website (Companies, Reporting, the Assistant, Home, shared parts): 3,225 passed. Type check and lint clean.
