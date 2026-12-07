@@ -463,6 +463,32 @@ TEXT: dict[str, tuple[str, str]] = {
         "over the first meetings of the last 90 days. It shows from 5 leads. On to start, TBC "
         "with Levi.",
     ),
+    # Calendar (PLAN-V35 T6-2, choices 41 and 42)
+    "calendar_day_start": (
+        "Calendar: working day starts",
+        "The earliest a free time may start, as a 24-hour time like 08:30, in each person's own "
+        "time zone (their Outlook's, else Melbourne's). TBC at the look.",
+    ),
+    "calendar_day_end": (
+        "Calendar: working day ends",
+        "The latest a meeting may end, as a 24-hour time like 17:30. The day must be at least "
+        "as long as one meeting.",
+    ),
+    "calendar_travel_minutes": (
+        "Calendar: travel time (minutes)",
+        "Kept free before and after a meeting somewhere else: one whose place isn't online and "
+        "isn't our office. 0 keeps no travel time.",
+    ),
+    "calendar_meeting_minutes": (
+        "Calendar: meeting length (minutes)",
+        "How long a new meeting is unless the person says another length.",
+    ),
+    "calendar_log_to_hubspot": (
+        "Calendar: also log in HubSpot",
+        'Whether the booking card starts with "Also log in HubSpot" ticked, so a meeting '
+        "booked here is added to HubSpot too. Turn it off if HubSpot already logs Outlook "
+        "meetings, or each one would show twice.",
+    ),
     "live_voice_month_cap_usd": (
         "Live voice: monthly limit (US$)",
         "The most every live voice talk together may cost in a month (Melbourne months). At the "

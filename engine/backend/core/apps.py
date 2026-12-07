@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from core.ai_check import AICheck
     from core.ai_tasks import AITask
     from core.ai_work import AiWorkPart
+    from core.booked_meetings import OnMeetingBooked
     from core.company_leads import CompanyLeads
     from core.config import Settings
     from core.coresignal.growth import GrowthMarks
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from core.dashboard_facts import DashboardFacts
     from core.data.edits import Editable
     from core.data.spec import DataTable
+    from core.health.outlook import OutlookReader
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -144,6 +146,19 @@ class AppSpec:
     # and who asks (the person, their ticks and now), giving at most 5 items. It reads its own
     # tables only: no Claude, no HubSpot, no website. One that fails is left out, and Today opens.
     today_items: "TodayReader | None" = None
+    # PLAN-V35 T6-2: routes a browser reaches when another site sends it back, like Microsoft
+    # after a person connects their Outlook calendar. The session cookie doesn't come with such
+    # a request (it is SameSite=Strict), so these routes are mounted with no guard and each
+    # checks its own secret (a single-use state). The core lists every one by its full address
+    # (`core.api.guard.PUBLIC`): the backend won't start with one that isn't listed there.
+    public_router: APIRouter | None = None
+    # PLAN-V35 T6-2: its facts for Admin's Health row "Outlook calendar" (core/health/outlook.py):
+    # how many people are connected and the last error. Read from its own tables only.
+    outlook_health: "OutlookReader | None" = None
+    # PLAN-V35 choice 43: called once a meeting is booked in Calendar (core/booked_meetings.py),
+    # with (the app, a session, the meeting). Companies starts the pre-read's draft there and
+    # answers its id. A failure is logged and never changes the booking.
+    meeting_booked: "OnMeetingBooked | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

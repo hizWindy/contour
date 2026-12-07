@@ -121,12 +121,14 @@ async def test_every_route_without_a_session_is_a_401_except_the_public_ones() -
                         "code": "auth_required",
                     }
     assert sorted(open_ones) == [
+        # PLAN-V35 T6-2: back from Microsoft's sign-in. Its single-use state is the check.
+        ("GET", f"{PREFIX}/calendar/connect/return"),
         ("GET", f"{PREFIX}/health"),
         ("POST", f"{PREFIX}/auth/login"),
         ("POST", f"{PREFIX}/coresignal/changes/{{secret}}"),
         ("POST", f"{PREFIX}/signalhire/person/{{secret}}"),
     ]
-    assert len(refused) == sum(len(route.methods) for route in routes) - 4
+    assert len(refused) == sum(len(route.methods) for route in routes) - 5
 
 
 async def test_the_sign_in_and_the_health_check_are_reached_without_a_session() -> None:

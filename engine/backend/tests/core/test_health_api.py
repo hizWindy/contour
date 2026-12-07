@@ -120,6 +120,7 @@ async def test_an_admin_gets_every_system(setup: Setup) -> None:
         "signalhire",
         "coresignal",  # PLAN-V30 T1-2
         "email",
+        "outlook",  # PLAN-V35 T6-2
         "property_daily",  # PLAN-V16 T2-8
         "arealytics",
         "runs",
@@ -140,6 +141,9 @@ async def test_an_admin_gets_every_system(setup: Setup) -> None:
     assert found["signalhire"]["sentence"] == "Key works. The account has 27 credits."
     assert (found["coresignal"]["state"], found["coresignal"]["name"]) == ("off", "Core Signal")
     assert found["email"]["state"] == "off"
+    # Calendar's Microsoft keys aren't set here: off, in words an admin can act on.
+    assert (found["outlook"]["state"], found["outlook"]["name"]) == ("off", "Outlook calendar")
+    assert found["outlook"]["sentence"].startswith("Calendar is off: MS_TENANT_ID")
     assert (found["schedules"]["state"], found["schedules"]["sentence"]) == (
         "off",
         "Every schedule is off.",

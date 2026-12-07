@@ -54,6 +54,10 @@ PUBLIC_ROUTES = {
     # PLAN-V34 T5-3: Signal Hire's answer to Get phone, the same way: its own secret in the
     # address, and a 404 while contacts on a click are off.
     ("POST", "/api/v1/signalhire/person/{secret}"),
+    # PLAN-V35 T6-2: where Microsoft sends a browser back after a person connects their Outlook
+    # calendar. The session cookie doesn't come with it (SameSite=Strict): its single-use state,
+    # tied to the person and to the browser that started, is the check.
+    ("GET", "/api/v1/calendar/connect/return"),
 }
 SELF_AUTH_ROUTES = {
     ("POST", "/api/v1/auth/logout"),

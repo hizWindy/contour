@@ -1,0 +1,632 @@
+"""Booking, moving and cancelling a client meeting (PLAN-V35 T6-4's service, choices 42 to 44).
+
+Every way to book calls this: the Assistant's booking card, call prep's free times, a call
+note's meeting card and the Calendar tab. A caller builds a `Context` and calls `book`, `move`,
+`cancel` or `finish`. Each gives back the `calendar.bookings` row as it is now.
+
+**Book** (`book`), in this order (choice 43):
+
+1. The row is saved first, as "sending", under the caller's **send key**. A second click with
+   the same key finds the first row and makes nothing new.
+2. **Outlook** makes the event, with the contact as a guest, so the invite comes from the rep.
+   The guest's email is read from our HubSpot copy here, at the send, and goes to Microsoft
+   only: it is never saved on the booking, never logged and never sent to Claude. The event
+   carries the booking's own id (`transactionId`), so however often it is sent Microsoft makes
+   one event and sends one invite. No answer from Outlook: the row stays "sending", and sending
+   again (the same key, or `finish`) looks in the calendar first.
+3. **HubSpot** gets the meeting, linked to the contact, the company and the deal, through the
+   activity writer (a `hubspot_writes` row, the never-twice rule), when "Also log in HubSpot" is
+   on. If that fails, the booking stays booked and says so (`hubspot_state`: waiting or failed).
+   `finish`, or the same key again, does only HubSpot's half: Outlook is never asked twice.
+4. **The pre-read** starts through the core's hook (`core/booked_meetings.py`): Calendar never
+   imports Companies. The id the hook answers is kept as `meeting_form_id`.
+
+**Move** and **cancel** change Outlook first (Outlook tells the guest), then HubSpot, the same
+way, each under its own key (`last_change_key`): a second click of one changes nothing.
+
+The invite's text is built by code from the title, the place and one fixed line. It never
+carries notes.
+
+Words a person reads are plain: no setting, file or command.
+"""
+
+import asyncio
+import logging
+import uuid
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Final, Literal
+
+from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.calendar import booking_store as store
+from apps.calendar.connect import CalendarOff, NeedsReconnect, NotConnected, Outlook
+from apps.calendar.microsoft import (
+    Event,
+    Guest,
+    Microsoft,
+    MicrosoftError,
+    MicrosoftNotFound,
+    MicrosoftUncertain,
+    NewEvent,
+    cancel_once,
+    create_once,
+    move_once,
+)
+from apps.calendar.tables import Booking
+from core.apps import AppSpec
+from core.booked_meetings import BookedMeeting, tell_projects
+from core.config import Settings
+from core.hubspot import activities
+from core.hubspot.activities import ActivityRequest, MeetingBookIn, MeetingChangeIn
+from core.hubspot.client import HubSpot, HubSpotError, HubSpotWritesOff
+from core.hubspot.models import HubSpotCompany, HubSpotContact
+from core.hubspot.writer import WriteInProgress, WriteOut
+
+log = logging.getLogger(__name__)
+
+APP: Final = "calendar"
+Source = Literal["assistant", "call_prep", "call_note", "calendar"]
+PlaceKind = Literal["their_office", "our_office", "online", "other"]
+Pause = Callable[[float], Awaitable[None]]
+
+# The invite's fixed line (choice 42: the invite never carries private notes).
+INVITE_LINE: Final = "If this time doesn't suit, reply to this invite and we'll find another."
+PLACE_WORDS: Final = {
+    "their_office": "At your office",
+    "our_office": "At our office",
+    "online": "Online",
+    "other": "",
+}
+CANCEL_COMMENT: Final = "This meeting has been cancelled."
+
+# What a person reads.
+UNSURE_WORDS: Final = "Outlook didn't answer in time. Send it again: it can't be booked twice."
+CHANGE_UNSURE_WORDS: Final = (
+    "Outlook didn't answer in time. Send it again: nothing is changed twice."
+)
+GONE_WORDS: Final = "This meeting isn't in the Outlook calendar any more."
+HUBSPOT_WAITING: Final = "Booked in Outlook. HubSpot isn't ready to take the meeting yet."
+HUBSPOT_FAILED: Final = "Booked in Outlook, but HubSpot didn't take the meeting. Send it again."
+HUBSPOT_NO_COMPANY: Final = "Not logged in HubSpot: the meeting has no HubSpot company."
+
+
+class BookingProblem(Exception):
+    """A booking that can't go ahead. `title` and `detail` are safe to show; `code` is for the
+    website."""
+
+    def __init__(self, code: str, title: str, detail: str, status: int = 409) -> None:
+        super().__init__(f"{title}: {detail}")
+        self.code, self.title, self.detail, self.status = code, title, detail, status
+
+
+def no_guest_email(name: str | None) -> BookingProblem:
+    who = name or "This person"
+    return BookingProblem(
+        "guest_no_email",
+        "No email for the guest",
+        f"{who} has no email in HubSpot, so Outlook can't invite them. Add it in HubSpot first.",
+    )
+
+
+def no_such_contact() -> BookingProblem:
+    return BookingProblem(
+        "contact_not_found",
+        "No such person",
+        "This person isn't in our copy of HubSpot. Sync HubSpot, then try again.",
+        404,
+    )
+
+
+def no_such_booking() -> BookingProblem:
+    return BookingProblem(
+        "booking_not_found", "No such booking", "This meeting wasn't booked here.", 404
+    )
+
+
+def not_changeable(row: Booking) -> BookingProblem:
+    if row.status == "cancelled":
+        return BookingProblem(
+            "booking_cancelled", "Already cancelled", "This meeting was cancelled."
+        )
+    return BookingProblem(
+        "booking_not_sent",
+        "Not booked yet",
+        "This meeting isn't in Outlook yet. Send the booking again first.",
+    )
+
+
+class BookIn(BaseModel):
+    """A meeting to book. The contact, company and deal are HubSpot's ids."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    send_key: str = Field(
+        min_length=8,
+        max_length=80,
+        pattern=r"^[A-Za-z0-9_.:-]+$",
+        description="Made by the caller, once a card. The same key again books nothing new",
+    )
+    source: Source = "calendar"
+    source_ref: str | None = Field(None, max_length=80, description="Like the call note's id")
+    title: str = Field(min_length=1, max_length=300)
+    starts_at: datetime = Field(description="With its time zone")
+    ends_at: datetime
+    place_kind: PlaceKind = "their_office"
+    place: str | None = Field(None, max_length=500, description="The address, or a few words")
+    company_id: str | None = Field(None, max_length=32, pattern=r"^[0-9]+$")
+    contact_id: str | None = Field(None, max_length=32, pattern=r"^[0-9]+$")
+    deal_id: str | None = Field(None, max_length=32, pattern=r"^[0-9]+$")
+    log_to_hubspot: bool | None = Field(
+        None, description='"Also log in HubSpot". null: as the Calendar setting says'
+    )
+
+    @model_validator(mode="after")
+    def _checked(self) -> "BookIn":
+        if self.starts_at.tzinfo is None or self.ends_at.tzinfo is None:
+            raise ValueError("the times need their time zone")
+        if self.ends_at <= self.starts_at:
+            raise ValueError("a meeting ends after it starts")
+        return self
+
+
+class MoveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    change_key: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_.:-]+$")
+    starts_at: datetime = Field(description="With its time zone")
+    ends_at: datetime
+    place_kind: PlaceKind | None = Field(None, description="null: the place stays")
+    place: str | None = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def _checked(self) -> "MoveIn":
+        if self.starts_at.tzinfo is None or self.ends_at.tzinfo is None:
+            raise ValueError("the times need their time zone")
+        if self.ends_at <= self.starts_at:
+            raise ValueError("a meeting ends after it starts")
+        return self
+
+
+class CancelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    change_key: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+@dataclass
+class Context:
+    """What one booking call works with. `hubspot` is None while HubSpot isn't connected. `app`
+    and `specs` are for the pre-read's hook (`request.app` and `request.app.state.apps`): left
+    out, no pre-read starts. `pause` waits between HubSpot's looks (tests give one that
+    doesn't)."""
+
+    session: AsyncSession
+    settings: Settings
+    outlook: Outlook
+    hubspot: HubSpot | None
+    user_id: uuid.UUID
+    now: datetime
+    app: FastAPI | None = None
+    specs: Sequence[AppSpec] = ()
+    pause: Pause = asyncio.sleep
+
+
+def invite_text(title: str, place_kind: str, place: str | None) -> str:
+    """The invite's text: the title, where, and one fixed line. Built by code only."""
+    where = " ".join(part for part in (PLACE_WORDS.get(place_kind, ""), place or "") if part)
+    if place_kind in ("their_office", "our_office") and place:
+        where = f"{PLACE_WORDS[place_kind]}: {place}"
+    lines = [title.strip(), where.strip(), INVITE_LINE]
+    return "\n\n".join(line for line in lines if line)
+
+
+def place_text(place_kind: str, place: str | None) -> str | None:
+    """What Outlook shows as the place."""
+    if place and place.strip():
+        return place.strip()
+    return {"online": "Online", "our_office": "Our office", "their_office": "Their office"}.get(
+        place_kind
+    )
+
+
+async def _guest(session: AsyncSession, contact_id: str | None) -> tuple[Guest | None, str | None]:
+    """The guest, from our HubSpot copy, and their name. The email stays in this call."""
+    if contact_id is None:
+        return None, None
+    row = (
+        await session.execute(
+            select(HubSpotContact.name, HubSpotContact.email).where(
+                HubSpotContact.hubspot_id == contact_id
+            )
+        )
+    ).first()
+    if row is None:
+        raise no_such_contact()
+    name, email = row
+    if not email or "@" not in email:
+        raise no_guest_email(name)
+    return Guest(email=email.strip(), name=name), name
+
+
+async def _company_name(session: AsyncSession, company_id: str | None) -> str | None:
+    if company_id is None:
+        return None
+    found: str | None = await session.scalar(
+        select(HubSpotCompany.name).where(HubSpotCompany.hubspot_id == company_id)
+    )
+    return found
+
+
+def _new_event(row: Booking, guest: Guest | None) -> NewEvent:
+    return NewEvent(
+        transaction_id=str(row.id),
+        title=row.title,
+        start=row.starts_at,
+        end=row.ends_at,
+        body=invite_text(row.title, row.place_kind, row.place),
+        place=place_text(row.place_kind, row.place),
+        guests=(guest,) if guest is not None else (),
+    )
+
+
+def _words(error: Exception) -> str:
+    if isinstance(error, MicrosoftError):
+        return f"{error.title}. {error.detail}"
+    if isinstance(error, NeedsReconnect):
+        return "Outlook needs reconnecting. Connect your Outlook calendar again."
+    if isinstance(error, NotConnected):
+        return "Connect your Outlook calendar first."
+    return "Calendar isn't set up yet."
+
+
+# --- Book ---------------------------------------------------------------------------------------
+
+
+async def book(ctx: Context, body: BookIn) -> Booking:
+    """Books the meeting: Outlook, then HubSpot, then the pre-read. Gives the booking as it is
+    now: `status` is booked, or sending (Outlook didn't answer: send again). Raises
+    `BookingProblem` (plain words), `CalendarOff`, `NotConnected`, `NeedsReconnect`, or a
+    `MicrosoftError` when Outlook refused: then nothing is booked."""
+    session = ctx.session
+    row = await store.by_send_key(session, ctx.user_id, body.send_key)
+    if row is not None and row.status not in ("sending", "failed"):
+        return await _after_outlook(ctx, row)  # done before: only what is missing is done
+    contact_id = row.hubspot_contact_id if row is not None else body.contact_id
+    guest, contact_name = await _guest(session, contact_id)
+    await ctx.outlook.token(session, ctx.settings, ctx.user_id, ctx.now)  # connected, or it raises
+    if row is None:
+        logging_on = (
+            body.log_to_hubspot
+            if body.log_to_hubspot is not None
+            else ctx.settings.calendar_log_to_hubspot
+        )
+        row = await store.add(
+            session,
+            id=uuid.uuid4(),
+            user_id=ctx.user_id,
+            source=body.source,
+            source_ref=body.source_ref,
+            send_key=body.send_key,
+            status="sending",
+            title=body.title.strip(),
+            starts_at=body.starts_at.astimezone(UTC),
+            ends_at=body.ends_at.astimezone(UTC),
+            time_zone=await ctx.outlook.time_zone(session, ctx.user_id),
+            place_kind=body.place_kind,
+            place=(body.place or "").strip() or None,
+            hubspot_company_id=body.company_id,
+            hubspot_deal_id=body.deal_id,
+            hubspot_contact_id=body.contact_id,
+            company_name=await _company_name(session, body.company_id),
+            contact_name=contact_name,
+            hubspot_state="waiting" if logging_on and body.company_id else "off",
+            created_at=ctx.now,
+            updated_at=ctx.now,
+        )
+    await session.commit()
+    if row.status not in ("sending", "failed"):  # another click got there first
+        return await _after_outlook(ctx, row)
+
+    new = _new_event(row, guest)
+
+    async def make(client: Microsoft, access: str) -> Event:
+        return await create_once(client, access, new)
+
+    try:
+        event = await ctx.outlook.call(session, ctx.settings, ctx.user_id, ctx.now, make)
+    except MicrosoftUncertain:
+        await _save(ctx, row, status="sending", error=UNSURE_WORDS)
+        log.warning("calendar_booking_unsure", extra={"booking_id": str(row.id)})
+        return row
+    except (MicrosoftError, CalendarOff, NotConnected, NeedsReconnect) as error:
+        await _save(ctx, row, status="failed", error=_words(error))
+        raise
+    await _save(
+        ctx, row, status="booked", outlook_event_id=event.id, outlook_link=event.link, error=None
+    )
+    log.info("calendar_booked", extra={"booking_id": str(row.id), "source": row.source})
+    return await _after_outlook(ctx, row)
+
+
+async def _save(ctx: Context, row: Booking, **values: Any) -> None:
+    for name, value in values.items():
+        setattr(row, name, value)
+    row.updated_at = ctx.now
+    await ctx.session.commit()
+
+
+async def _after_outlook(ctx: Context, row: Booking) -> Booking:
+    """What follows Outlook, each part only while it is missing: HubSpot's half, then the
+    pre-read."""
+    if row.status in store.LIVE or row.status == "cancelled":
+        await _hubspot_half(ctx, row)
+    if row.status in store.LIVE and row.meeting_form_id is None:
+        await _pre_read(ctx, row)
+    return row
+
+
+# --- HubSpot's half -------------------------------------------------------------------------------
+
+
+def _meeting_id(out: WriteOut, step: str) -> str | None:
+    for item in out.steps:
+        if item.step == step and item.status == "done":
+            return item.hubspot_id
+    return None
+
+
+async def _write(ctx: Context, hubspot: HubSpot, request: ActivityRequest) -> WriteOut:
+    """One activity write: previewed, then applied. A subject written before gives its write
+    back, so nothing is written twice."""
+    out = await activities.preview_activity(ctx.session, hubspot, request)
+    if out.status == "done":
+        return out
+    return await activities.apply_activity(ctx.session, hubspot, out.id, pause=ctx.pause)
+
+
+async def _hubspot_half(ctx: Context, row: Booking) -> None:
+    """Puts the booking in HubSpot as it is now: the meeting, then its move or its cancel. It
+    never raises: what went wrong is kept on the row (`hubspot_state`, `error`), and running it
+    again does only what is missing."""
+    if row.hubspot_state in ("off", "done"):
+        return
+    company = row.hubspot_company_id
+    if company is None:
+        await _save(ctx, row, hubspot_state="off", error=HUBSPOT_NO_COMPANY)
+        return
+    hubspot = ctx.hubspot
+    if hubspot is None:
+        await _save(ctx, row, hubspot_state="waiting", error=HUBSPOT_WAITING)
+        return
+    owner = await activities.owner_of(ctx.session, row.user_id)
+    base: dict[str, Any] = {
+        "app": APP,
+        "company_id": company,
+        "contact_id": row.hubspot_contact_id,
+        "deal_id": row.hubspot_deal_id,
+        "owner_id": owner,
+    }
+    try:
+        if row.hubspot_meeting_id is None:
+            if row.status == "cancelled":  # never reached HubSpot, and now there is nothing to add
+                await _save(ctx, row, hubspot_state="off")
+                return
+            request = ActivityRequest(
+                **base,
+                subject=f"booking:{row.id}",
+                book=MeetingBookIn(
+                    title=row.title,
+                    start=row.starts_at,
+                    end=row.ends_at,
+                    place=place_text(row.place_kind, row.place),
+                    body=invite_text(row.title, row.place_kind, row.place),
+                ),
+            )
+            out = await _write(ctx, hubspot, request)
+            meeting_id = _meeting_id(out, activities.BOOK)
+            if meeting_id is None:
+                await _save(
+                    ctx,
+                    row,
+                    hubspot_state="failed",
+                    hubspot_write_id=out.id,
+                    error=out.error or HUBSPOT_FAILED,
+                )
+                return
+            await _save(ctx, row, hubspot_meeting_id=meeting_id, hubspot_write_id=out.id)
+        if row.status in ("moved", "cancelled") and row.last_change_key:
+            kind: Literal["move", "cancel"] = "cancel" if row.status == "cancelled" else "move"
+            change = MeetingChangeIn(
+                meeting_id=row.hubspot_meeting_id or "",
+                kind=kind,
+                start=row.starts_at if kind == "move" else None,
+                end=row.ends_at if kind == "move" else None,
+                place=place_text(row.place_kind, row.place) if kind == "move" else None,
+            )
+            request = ActivityRequest(
+                **base, subject=f"booking:{row.id}:{kind}:{row.last_change_key}", change=change
+            )
+            out = await _write(ctx, hubspot, request)
+            if _meeting_id(out, kind) is None:
+                await _save(ctx, row, hubspot_state="failed", error=out.error or HUBSPOT_FAILED)
+                return
+    except (HubSpotWritesOff, WriteInProgress):
+        await _save(ctx, row, hubspot_state="waiting", error=HUBSPOT_WAITING)
+        return
+    except HubSpotError as error:
+        await ctx.session.rollback()
+        await _save(ctx, row, hubspot_state="failed", error=f"{error.title}. {error.detail}")
+        return
+    except Exception as error:  # the booking stands whatever HubSpot's half did
+        await ctx.session.rollback()
+        log.warning(
+            "calendar_hubspot_half_failed",
+            extra={"booking_id": str(row.id), "error": type(error).__name__},
+        )
+        await _save(ctx, row, hubspot_state="failed", error=HUBSPOT_FAILED)
+        return
+    await _save(ctx, row, hubspot_state="done", error=None)
+
+
+async def _pre_read(ctx: Context, row: Booking) -> None:
+    """Tells the other projects (Companies starts the pre-read). Never raises."""
+    if ctx.app is None or not ctx.specs or row.user_id is None:
+        return
+    booked = BookedMeeting(
+        booking_id=row.id,
+        user_id=row.user_id,
+        title=row.title,
+        starts_at=row.starts_at,
+        ends_at=row.ends_at,
+        place_kind=row.place_kind,
+        place=row.place,
+        company_id=row.hubspot_company_id,
+        company_name=row.company_name,
+        contact_id=row.hubspot_contact_id,
+        deal_id=row.hubspot_deal_id,
+        hubspot_meeting_id=row.hubspot_meeting_id,
+    )
+    form_id = await tell_projects(ctx.app, ctx.session, ctx.specs, booked)
+    if form_id is not None:
+        await _save(ctx, row, meeting_form_id=form_id)
+
+
+# --- Move, cancel, finish -------------------------------------------------------------------------
+
+
+async def _mine(ctx: Context, booking_id: uuid.UUID) -> Booking:
+    row = await store.get(ctx.session, booking_id)
+    if row is None or row.user_id != ctx.user_id:
+        raise no_such_booking()
+    return row
+
+
+async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
+    """Moves the meeting: Outlook first (it tells the guest), then HubSpot. The same
+    `change_key` again changes nothing. Raises as `book` does."""
+    row = await _mine(ctx, booking_id)
+    if row.last_change_key == body.change_key:
+        return await _after_outlook(ctx, row)
+    if row.status not in store.LIVE or not row.outlook_event_id:
+        raise not_changeable(row)
+    start, end = body.starts_at.astimezone(UTC), body.ends_at.astimezone(UTC)
+    place_kind = body.place_kind or row.place_kind
+    place = ((body.place or "").strip() or None) if body.place_kind else row.place
+    pending = {
+        "key": body.change_key,
+        "kind": "move",
+        "starts_at": start.isoformat(),
+        "ends_at": end.isoformat(),
+        "place_kind": place_kind,
+        "place": place,
+    }
+    # The same move on its way before (Outlook never answered): look before sending again.
+    before = (row.pending_change or {}).get("key") == body.change_key
+    await _save(ctx, row, pending_change=pending)
+    event_id = row.outlook_event_id
+    shown = place_text(place_kind, place) if body.place_kind else None
+
+    async def change(client: Microsoft, access: str) -> Event:
+        return await move_once(client, access, event_id, start, end, shown, look_first=before)
+
+    try:
+        await ctx.outlook.call(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
+    except MicrosoftUncertain:
+        await _save(ctx, row, error=CHANGE_UNSURE_WORDS)
+        return row
+    except MicrosoftNotFound:
+        await _save(ctx, row, pending_change=None, error=GONE_WORDS)
+        raise
+    except (MicrosoftError, CalendarOff, NotConnected, NeedsReconnect) as error:
+        await _save(ctx, row, pending_change=None, error=_words(error))
+        raise
+    await _save(
+        ctx,
+        row,
+        status="moved",
+        starts_at=start,
+        ends_at=end,
+        place_kind=place_kind,
+        place=place,
+        pending_change=None,
+        last_change_key=body.change_key,
+        hubspot_state="off" if row.hubspot_state == "off" else "waiting",
+        error=None,
+    )
+    log.info("calendar_moved", extra={"booking_id": str(row.id)})
+    return await _after_outlook(ctx, row)
+
+
+async def cancel(ctx: Context, booking_id: uuid.UUID, body: CancelIn) -> Booking:
+    """Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is
+    marked cancelled. The same `change_key` again changes nothing."""
+    row = await _mine(ctx, booking_id)
+    if row.last_change_key == body.change_key or row.status == "cancelled":
+        return await _after_outlook(ctx, row)
+    if row.status not in store.LIVE or not row.outlook_event_id:
+        raise not_changeable(row)
+    await _save(ctx, row, pending_change={"key": body.change_key, "kind": "cancel"})
+    event_id = row.outlook_event_id
+
+    async def change(client: Microsoft, access: str) -> None:
+        await cancel_once(client, access, event_id, CANCEL_COMMENT)
+
+    try:
+        await ctx.outlook.call(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
+    except MicrosoftUncertain:
+        await _save(ctx, row, error=CHANGE_UNSURE_WORDS)
+        return row
+    except (MicrosoftError, CalendarOff, NotConnected, NeedsReconnect) as error:
+        await _save(ctx, row, pending_change=None, error=_words(error))
+        raise
+    await _save(
+        ctx,
+        row,
+        status="cancelled",
+        cancelled_at=ctx.now,
+        pending_change=None,
+        last_change_key=body.change_key,
+        hubspot_state="off" if row.hubspot_state == "off" else "waiting",
+        error=None,
+    )
+    log.info("calendar_cancelled", extra={"booking_id": str(row.id)})
+    return await _after_outlook(ctx, row)
+
+
+async def finish(ctx: Context, booking_id: uuid.UUID) -> Booking:
+    """Finishes a booking left half-way, doing only what is missing: Outlook's half when
+    Outlook never answered (it looks first, so there is never a second invite), a move or a
+    cancel that was on its way, then HubSpot's half and the pre-read."""
+    row = await _mine(ctx, booking_id)
+    if row.status in ("sending", "failed"):
+        again = BookIn(
+            send_key=row.send_key,
+            source=row.source,
+            title=row.title,
+            starts_at=row.starts_at,
+            ends_at=row.ends_at,
+            place_kind=row.place_kind,
+        )
+        return await book(ctx, again)
+    pending = row.pending_change or {}
+    key = pending.get("key")
+    if isinstance(key, str) and pending.get("kind") == "cancel":
+        return await cancel(ctx, booking_id, CancelIn(change_key=key))
+    if isinstance(key, str) and pending.get("kind") == "move":
+        return await move(
+            ctx,
+            booking_id,
+            MoveIn(
+                change_key=key,
+                starts_at=datetime.fromisoformat(pending["starts_at"]),
+                ends_at=datetime.fromisoformat(pending["ends_at"]),
+                place_kind=pending.get("place_kind"),
+                place=pending.get("place"),
+            ),
+        )
+    return await _after_outlook(ctx, row)

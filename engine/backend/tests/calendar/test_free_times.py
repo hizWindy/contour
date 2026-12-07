@@ -1,0 +1,277 @@
+"""Free times, picked by code (PLAN-V35 T6-3, choice 41): fixed calendars, fixed clocks."""
+
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from apps.calendar import free_times
+from apps.calendar.free_times import Hours, Slot
+from apps.calendar.microsoft import Event
+
+MELBOURNE = ZoneInfo("Australia/Melbourne")
+PERTH = ZoneInfo("Australia/Perth")
+HOURS = Hours.of("08:30", "17:30")
+OFFICE = ("Contour",)
+MONDAY = date(2026, 12, 7)
+
+
+def at(day: date, clock: str, zone: ZoneInfo = MELBOURNE) -> datetime:
+    hour, minute = clock.split(":")
+    return datetime(day.year, day.month, day.day, int(hour), int(minute), tzinfo=zone)
+
+
+def event(
+    day: date,
+    start: str,
+    end: str,
+    *,
+    zone: ZoneInfo = MELBOURNE,
+    place: str | None = None,
+    **more: object,
+) -> Event:
+    return Event(
+        id=f"{day}-{start}",
+        title="Made-up event",
+        start=at(day, start, zone).astimezone(UTC),
+        end=at(day, end, zone).astimezone(UTC),
+        place=place,
+        **more,  # type: ignore[arg-type]
+    )
+
+
+def all_day(day: date, **more: object) -> Event:
+    """As Outlook gives it: midnight to midnight, as days, not moments."""
+    start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+    return Event(
+        id=f"all-{day}",
+        title="Away",
+        start=start,
+        end=start + timedelta(days=1),
+        all_day=True,
+        **more,  # type: ignore[arg-type]
+    )
+
+
+def best(
+    events: list[Event],
+    now: datetime,
+    *,
+    zone: ZoneInfo = MELBOURNE,
+    elsewhere: bool = False,
+    minutes: int = 60,
+) -> list[Slot]:
+    return free_times.best_slots(
+        free_times.busy_blocks(events, zone, OFFICE),
+        now=now,
+        zone=zone,
+        hours=HOURS,
+        minutes=minutes,
+        travel_minutes=30,
+        elsewhere=elsewhere,
+    )
+
+
+def local(slots: list[Slot], zone: ZoneInfo = MELBOURNE) -> list[str]:
+    return [slot.start.astimezone(zone).strftime("%a %H:%M") for slot in slots]
+
+
+def test_an_empty_week_gives_mid_morning_on_three_different_days() -> None:
+    slots = best([], at(MONDAY, "08:00"))
+    assert local(slots) == ["Mon 10:00", "Tue 10:00", "Wed 10:00"]
+    assert all(slot.end - slot.start == timedelta(minutes=60) for slot in slots)
+    assert [slot.day for slot in slots] == [MONDAY, date(2026, 12, 8), date(2026, 12, 9)]
+
+
+def test_mid_afternoon_when_mid_morning_is_taken() -> None:
+    tuesday = date(2026, 12, 8)
+    busy = [event(tuesday, "09:30", "11:00", place="Contour office")]
+    assert local(best(busy, at(MONDAY, "08:00")))[1] == "Tue 14:00"
+
+
+def test_never_in_the_past_and_never_within_the_next_hour() -> None:
+    assert local(best([], at(MONDAY, "13:30")))[0] == "Mon 14:30"
+    # 9:01: the 10:00 slot is under an hour away, so mid-afternoon is the best left today.
+    assert local(best([], at(MONDAY, "09:01")))[0] == "Mon 14:00"
+    # 13:01: both are gone or too soon, so the free slot nearest one of them.
+    assert local(best([], at(MONDAY, "13:01")))[0] == "Mon 14:30"
+    # Late in the day there is no room left: today is skipped.
+    assert local(best([], at(MONDAY, "17:00"))) == ["Tue 10:00", "Wed 10:00", "Thu 10:00"]
+
+
+def test_slots_stay_inside_the_working_hours() -> None:
+    slots = free_times.day_slots(
+        MONDAY,
+        [],
+        zone=MELBOURNE,
+        hours=HOURS,
+        minutes=60,
+        travel_minutes=30,
+        earliest=at(MONDAY, "00:00").astimezone(UTC),
+    )
+    assert local(slots)[0] == "Mon 08:30" and local(slots)[-1] == "Mon 16:30"
+    assert len(slots) == 17
+    # A meeting longer than the day finds nothing, and doesn't loop.
+    assert best([], at(MONDAY, "08:00"), minutes=600) == []
+
+
+def test_weekends_are_skipped() -> None:
+    friday = date(2026, 12, 11)
+    assert local(best([], at(friday, "08:00"))) == ["Fri 10:00", "Mon 10:00", "Tue 10:00"]
+    saturday = date(2026, 12, 12)
+    days = free_times.working_days(at(saturday, "10:00"), MELBOURNE)
+    assert days[0] == date(2026, 12, 14) and len(days) == 5 and days[-1] == date(2026, 12, 18)
+
+
+def test_travel_time_is_kept_before_and_after_a_meeting_somewhere_else() -> None:
+    tuesday = date(2026, 12, 8)
+    morning = event(tuesday, "08:30", "12:30", place="Microsoft Teams Meeting")
+    away = event(tuesday, "13:00", "14:00", place="1 Sample Street, Richmond")
+    here = event(tuesday, "13:00", "14:00", place="Contour, Level 2")
+    # An online meeting right after one across town waits for the 30 minutes back.
+    assert local(best([morning, away], at(MONDAY, "08:00")))[1] == "Tue 14:30"
+    # After a meeting in our own office there is nothing to wait for.
+    assert local(best([morning, here], at(MONDAY, "08:00")))[1] == "Tue 14:00"
+    # A new meeting at their office needs the gap from every event, an online one too.
+    assert local(best([morning, here], at(MONDAY, "08:00"), elsewhere=True))[1] == "Tue 14:30"
+    # Before it too: 12:30 would end at 13:30, inside the trip to the 13:00.
+    free = free_times.day_slots(
+        tuesday,
+        free_times.busy_blocks([away], MELBOURNE, OFFICE),
+        zone=MELBOURNE,
+        hours=HOURS,
+        minutes=60,
+        travel_minutes=30,
+        earliest=at(MONDAY, "00:00").astimezone(UTC),
+    )
+    starts = local(free)
+    assert "Tue 11:30" in starts and "Tue 12:00" not in starts and "Tue 14:00" not in starts
+
+
+def test_what_counts_as_somewhere_else() -> None:
+    def elsewhere(place: str | None, **more: Any) -> bool:
+        return free_times.is_elsewhere(event(MONDAY, "10:00", "11:00", place=place, **more), OFFICE)
+
+    assert elsewhere("1 Sample Street, Richmond")
+    assert not elsewhere(None)  # no place: nothing says anyone travels
+    assert not elsewhere("Contour office")
+    assert not elsewhere("https://teams.example/meet/abc")
+    assert not elsewhere("Zoom")
+    assert not elsewhere("1 Sample Street", online=True)
+
+
+def test_a_person_in_perth_gets_perth_times() -> None:
+    slots = best([], at(MONDAY, "07:00", PERTH), zone=PERTH)
+    assert local(slots, PERTH) == ["Mon 10:00", "Tue 10:00", "Wed 10:00"]
+    assert slots[0].start == datetime(2026, 12, 7, 2, 0, tzinfo=UTC)  # 10:00 in Perth is UTC+8
+    # The same moment in Melbourne (UTC+11) is 1:00 pm: the two people's days differ.
+    assert slots[0].start.astimezone(MELBOURNE).hour == 13
+    busy = [event(MONDAY, "09:00", "11:00", zone=PERTH)]
+    assert local(best(busy, at(MONDAY, "07:00", PERTH), zone=PERTH), PERTH)[0] == "Mon 14:00"
+
+
+def test_the_days_around_a_daylight_saving_change() -> None:
+    """Melbourne's clocks go back on Sunday 4 April 2027: Friday is UTC+11, Monday UTC+10. Each
+    slot is still 10:00 on the person's own clock."""
+    friday = date(2027, 4, 2)
+    slots = best([], at(friday, "08:00"))
+    assert local(slots) == ["Fri 10:00", "Mon 10:00", "Tue 10:00"]
+    assert slots[0].start == datetime(2027, 4, 1, 23, 0, tzinfo=UTC)
+    assert slots[1].start == datetime(2027, 4, 5, 0, 0, tzinfo=UTC)
+    # And forward on Sunday 4 October 2026: Friday UTC+10, Monday UTC+11.
+    slots = best([], at(date(2026, 10, 2), "08:00"))
+    assert slots[0].start == datetime(2026, 10, 2, 0, 0, tzinfo=UTC)
+    assert slots[1].start == datetime(2026, 10, 4, 23, 0, tzinfo=UTC)
+    # The change day itself still has a whole working day of slots, each an hour long.
+    sunday = free_times.day_slots(
+        date(2027, 4, 4),
+        [],
+        zone=MELBOURNE,
+        hours=HOURS,
+        minutes=60,
+        travel_minutes=30,
+        earliest=datetime(2027, 4, 1, tzinfo=UTC),
+    )
+    assert len(sunday) == 17 and local(sunday)[0] == "Sun 08:30"
+
+
+def test_an_all_day_event_blocks_its_day_unless_it_is_shown_as_free() -> None:
+    tuesday = date(2026, 12, 8)
+    assert local(best([all_day(tuesday)], at(MONDAY, "08:00"))) == [
+        "Mon 10:00",
+        "Wed 10:00",
+        "Thu 10:00",
+    ]
+    # The day is the person's own: in Perth too, the whole of Tuesday.
+    assert local(best([all_day(tuesday)], at(MONDAY, "07:00", PERTH), zone=PERTH), PERTH) == [
+        "Mon 10:00",
+        "Wed 10:00",
+        "Thu 10:00",
+    ]
+    free = all_day(tuesday, show_as="free")
+    assert local(best([free], at(MONDAY, "08:00")))[1] == "Tue 10:00"
+
+
+def test_tentative_is_busy_and_free_cancelled_and_working_elsewhere_are_not() -> None:
+    tuesday = date(2026, 12, 8)
+    now = at(MONDAY, "08:00")
+    assert (
+        local(best([event(tuesday, "09:30", "11:00", show_as="tentative")], now))[1] == "Tue 14:00"
+    )
+    assert local(best([event(tuesday, "09:30", "11:00", show_as="oof")], now))[1] == "Tue 14:00"
+    for quiet in (
+        event(tuesday, "09:30", "11:00", show_as="free"),
+        event(tuesday, "09:30", "11:00", show_as="workingElsewhere"),
+        event(tuesday, "09:30", "11:00", cancelled=True),
+    ):
+        assert local(best([quiet], now))[1] == "Tue 10:00"
+
+
+def test_a_day_with_no_room_is_skipped_and_a_full_week_gives_fewer() -> None:
+    days = free_times.working_days(at(MONDAY, "08:00"), MELBOURNE)
+    full = [event(day, "08:30", "17:30") for day in days[:4]]
+    assert local(best(full, at(MONDAY, "08:00"))) == ["Fri 10:00"]
+    assert best([*full, event(days[4], "08:30", "17:30")], at(MONDAY, "08:00")) == []
+
+
+def test_public_holidays_are_not_known() -> None:
+    """TBC: Christmas Day is offered like any Friday unless the calendar has it as an event."""
+    slots = best([], at(date(2026, 12, 24), "16:45"))
+    assert local(slots)[0] == "Fri 10:00" and slots[0].day == date(2026, 12, 25)
+
+
+def test_a_clash_says_whether_it_is_the_event_or_only_its_travel_time() -> None:
+    tuesday = date(2026, 12, 8)
+    away = event(tuesday, "13:00", "14:00", place="1 Sample Street")
+    blocks = free_times.busy_blocks([away], MELBOURNE, OFFICE)
+
+    def found(start: str, end: str, **more: object) -> list[bool]:
+        return [
+            item.travel
+            for item in free_times.clashes(
+                at(tuesday, start).astimezone(UTC),
+                at(tuesday, end).astimezone(UTC),
+                blocks,
+                travel_minutes=30,
+                **more,  # type: ignore[arg-type]
+            )
+        ]
+
+    assert found("13:30", "14:30") == [False]
+    assert found("14:00", "15:00") == [True]
+    assert found("14:30", "15:30") == []
+    assert found("13:30", "14:30", ignore_event_id=away.id) == []  # the event being moved
+
+
+def test_outside_the_working_day_and_the_label() -> None:
+    def outside(day: date, start: str, end: str) -> bool:
+        return free_times.outside_hours(
+            at(day, start).astimezone(UTC), at(day, end).astimezone(UTC), MELBOURNE, HOURS
+        )
+
+    assert not outside(MONDAY, "08:30", "09:30") and not outside(MONDAY, "16:30", "17:30")
+    assert outside(MONDAY, "08:00", "09:00") and outside(MONDAY, "17:00", "18:00")
+    assert outside(date(2026, 12, 12), "10:00", "11:00")  # a Saturday
+    assert free_times.label(at(date(2026, 12, 8), "10:00"), MELBOURNE) == "Tue 8 Dec, 10:00 am"
+    assert free_times.label(at(date(2026, 12, 8), "14:30"), PERTH) == "Tue 8 Dec, 11:30 am"
+    start, end = free_times.window(at(MONDAY, "09:00"), MELBOURNE)
+    assert end == at(date(2026, 12, 12), "00:00").astimezone(UTC) and start < end

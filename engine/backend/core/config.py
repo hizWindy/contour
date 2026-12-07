@@ -48,6 +48,22 @@ RESERVED_SCHEMAS = frozenset({"public", "core", "lead_finder", "information_sche
 _DOMAIN_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 PLAIN_DOMAIN = re.compile(rf"{_DOMAIN_LABEL}(?:\.{_DOMAIN_LABEL})+")  # like contourinteriors.com.au
 
+# A 24-hour time of day like 08:30 (PLAN-V35: Calendar's working hours)
+CLOCK_PATTERN: Final = r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+# Microsoft's ids (PLAN-V35 choice 39). The tenant goes into the sign-in address, so it is a GUID
+# or a domain name and nothing else. The key that locks saved calendar sign-ins is long enough
+# that nobody can guess it.
+MS_GUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+MS_TENANT = re.compile(rf"{MS_GUID.pattern}|{_DOMAIN_LABEL}(?:\.{_DOMAIN_LABEL})+")
+CALENDAR_KEY_MIN: Final = 32
+
+
+def clock_minutes(clock: str) -> int:
+    """Minutes after midnight of a time like 08:30."""
+    hours, minutes = clock.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
 ClaudeModel = Literal["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 ClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]
 # The mic's voice to text tool (PLAN-V18): a free model on the device (PLAN-V24), the
@@ -166,6 +182,13 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
     "sales_show_value_at_risk",
     "bd_show_days_to_first_meeting",
+    # Calendar (PLAN-V35 T6-2, choice 41): working hours, travel time, a meeting's length, and
+    # whether a booking is also logged in HubSpot (choice 42, A5)
+    "calendar_day_start",
+    "calendar_day_end",
+    "calendar_travel_minutes",
+    "calendar_meeting_minutes",
+    "calendar_log_to_hubspot",
     # Admin's AI tasks (PLAN-V31 choice 11): each task's own model, effort, Think first and output
     # limit. The rows reuse the older settings that belong to one task only (model_discover,
     # claude_effort_discover, model_search, model_extract and model_why), and the pre-read's model.
@@ -365,7 +388,7 @@ class Settings(BaseSettings):
     # companies: PLAN-V10. dashboards: PLAN-V30. PLAN-V35 adds "finance", "ops" and "calendar"
     # here, in that order after "dashboards", each with its own folder (its lane adds the name).
     # Their ticks and titles are in core already (core/auth/features.py, core/api/access.py).
-    apps: list[str] = ["lead_finder", "companies", "dashboards"]
+    apps: list[str] = ["lead_finder", "companies", "dashboards", "calendar"]
 
     # --- API (env-only) ----------------------------------------------------------------
     api_host: str = "127.0.0.1"  # must be this computer; the engine is not for a network
@@ -916,6 +939,29 @@ class Settings(BaseSettings):
     # side). TBC at S1.
     live_voice_usage_totals: StrictBool = False
 
+    # --- Calendar (PLAN-V35 Part 6, choices 39 to 44): apps/calendar ----------------------
+    # One Microsoft app in Contour's Microsoft 365, with delegated permissions only
+    # (Calendars.ReadWrite, User.Read and offline_access). Its three keys, and the key that
+    # locks each person's saved sign-in (Fernet, at least 32 characters, with no fallback:
+    # without it nobody can connect). Calendar is off until all four are set. Env-only.
+    ms_tenant_id: str | None = None  # the directory (tenant) id: a GUID, or a domain name
+    ms_client_id: str | None = None  # the application (client) id: a GUID
+    ms_client_secret: SecretStr | None = None
+    calendar_token_key: SecretStr | None = None
+    # A person's working day, in their own time zone (their Outlook's, else Melbourne's), as
+    # 24-hour times like 08:30. Free times fall inside it (choice 41). On the Settings page.
+    calendar_day_start: str = Field("08:30", pattern=CLOCK_PATTERN, max_length=5)
+    calendar_day_end: str = Field("17:30", pattern=CLOCK_PATTERN, max_length=5)
+    # Minutes kept free before and after a meeting somewhere else (not online, not our office).
+    calendar_travel_minutes: int = Field(30, ge=0, le=120)
+    calendar_meeting_minutes: int = Field(60, ge=15, le=240)  # a new meeting's length
+    # Whether a meeting booked here is also logged in HubSpot: the tick's starting value on the
+    # booking card (choice 42). A5: off if HubSpot already logs Outlook meetings.
+    calendar_log_to_hubspot: StrictBool = True
+    # Our own office, as an event's place may name it: a meeting there needs no travel time.
+    # A comma-separated list of words, matched in any case. TBC with Al-khair. Env-only.
+    calendar_office_words: Annotated[list[str], NoDecode] = ["Contour"]
+
     # --- Validators --------------------------------------------------------------------
 
     @field_validator(
@@ -942,6 +988,7 @@ class Settings(BaseSettings):
         "live_voice_ok",
         "live_voice_names_ok",
         "live_voice_usage_totals",
+        "calendar_log_to_hubspot",
         # PLAN-V31 choice 11: each AI task's Think first
         "think_first_deal_review",
         "think_first_prep_web",
@@ -984,6 +1031,8 @@ class Settings(BaseSettings):
         "signalhire_callback_secret",
         "abn_lookup_guid",
         "people_password_key",
+        "ms_client_secret",
+        "calendar_token_key",
         mode="before",
     )
     @classmethod
@@ -1352,6 +1401,76 @@ class Settings(BaseSettings):
             self.voice_tool = "browser_model"
         return self
 
+    @field_validator("ms_tenant_id", "ms_client_id", mode="before")
+    @classmethod
+    def _blank_microsoft_id_is_not_set(cls, value: Any) -> Any:
+        return value.strip() or None if isinstance(value, str) else value
+
+    @field_validator("ms_tenant_id")
+    @classmethod
+    def _microsoft_tenant(cls, value: str | None) -> str | None:
+        """It goes into Microsoft's sign-in address, so nothing but a GUID or a domain may."""
+        if value is not None and not MS_TENANT.fullmatch(value):
+            raise ValueError(
+                "ms_tenant_id must be the directory (tenant) id from Microsoft Entra: a GUID, or "
+                "a domain like contourinteriors.onmicrosoft.com"
+            )
+        return value
+
+    @field_validator("ms_client_id")
+    @classmethod
+    def _microsoft_client(cls, value: str | None) -> str | None:
+        if value is not None and not MS_GUID.fullmatch(value):
+            raise ValueError("ms_client_id must be the application (client) id: a GUID")
+        return value.lower() if value is not None else None
+
+    @field_validator("calendar_office_words", mode="before")
+    @classmethod
+    def _split_office_words(cls, value: Any) -> Any:
+        """A comma-separated list (or a JSON list). A word may hold spaces, like "Level 5"."""
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                try:
+                    return json.loads(text)
+                except json.JSONDecodeError as error:
+                    raise ValueError("calendar_office_words isn't a valid list") from error
+            return [part.strip() for part in text.split(",") if part.strip()]
+        return value
+
+    @field_validator("calendar_office_words")
+    @classmethod
+    def _office_words(cls, value: list[str]) -> list[str]:
+        cleaned = list(dict.fromkeys(" ".join(word.split()) for word in value if word.strip()))
+        if len(cleaned) > 10 or any(len(word) > 60 for word in cleaned):
+            raise ValueError("calendar_office_words takes up to 10 words of 60 characters each")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _the_working_day_ends_after_it_starts(self) -> "Settings":
+        """Calendar's working hours (PLAN-V35 choice 41): the day must have room for a meeting of
+        the set length, or no free time could ever be found. Both settings are named, so the
+        Settings page shows the words beside the one a person changed."""
+        keys = ("calendar_day_start", "calendar_day_end", "calendar_meeting_minutes")
+        room = clock_minutes(self.calendar_day_end) - clock_minutes(self.calendar_day_start)
+        if room < self.calendar_meeting_minutes:
+            text = (
+                f"The working day ({self.calendar_day_start} to {self.calendar_day_end}) must be "
+                f"at least as long as a meeting ({self.calendar_meeting_minutes} minutes)."
+            )
+            raise ValidationError.from_exception_data(
+                "Settings",
+                [
+                    InitErrorDetails(
+                        type=PydanticCustomError("day_too_short", "{message}", {"message": text}),
+                        loc=(key,),
+                        input=getattr(self, key),
+                    )
+                    for key in keys
+                ],
+            )
+        return self
+
     @model_validator(mode="after")
     def _reserves_fit_their_caps(self) -> "Settings":
         """A reserve bigger than the cap it is held from would make every request fail.
@@ -1405,6 +1524,30 @@ class Settings(BaseSettings):
     def public_host(self) -> str | None:
         """The host name of `public_origin`, in lower case, or None."""
         return urlsplit(self.public_origin).hostname if self.public_origin else None
+
+    @property
+    def calendar_missing(self) -> tuple[str, ...]:
+        """Which of Calendar's four keys aren't set (PLAN-V35 choice 39), by their names in the
+        server's settings, for Admin's Health row. A locking key under 32 characters counts as
+        not set: it never falls back to a key someone could guess."""
+        key = self.calendar_token_key
+        secret = self.ms_client_secret
+        found = (
+            ("MS_TENANT_ID", bool(self.ms_tenant_id)),
+            ("MS_CLIENT_ID", bool(self.ms_client_id)),
+            ("MS_CLIENT_SECRET", secret is not None and bool(secret.get_secret_value().strip())),
+            (
+                "CALENDAR_TOKEN_KEY",
+                key is not None and len(key.get_secret_value().strip()) >= CALENDAR_KEY_MIN,
+            ),
+        )
+        return tuple(name for name, there in found if not there)
+
+    @property
+    def calendar_ready(self) -> bool:
+        """Calendar is set up on this server: the Microsoft app's three keys and the locking key
+        are set, and the Calendar project is loaded. Each person still connects their own."""
+        return not self.calendar_missing and "calendar" in self.apps
 
     @property
     def live_voice_ready(self) -> bool:

@@ -119,8 +119,11 @@ BOOL_KEYS = {  # a switch has no min or max
     "sales_show_value_at_risk",  # PLAN-V31 choice 30
     "bd_show_days_to_first_meeting",
     *(f"think_first_{task}" for task in AI_TASKS),  # PLAN-V31 choice 11
+    "calendar_log_to_hubspot",  # PLAN-V35 choice 42
 }
-TEXT_KEYS = {"bd_team_name"}  # PLAN-V30 choice 5: a HubSpot team's name, or blank
+# PLAN-V30 choice 5: a HubSpot team's name, or blank. PLAN-V35 choice 41: Calendar's working
+# hours, each a time like 08:30.
+TEXT_KEYS = {"bd_team_name", "calendar_day_start", "calendar_day_end"}
 NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS
 
 

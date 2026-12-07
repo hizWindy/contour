@@ -84,9 +84,15 @@ os.environ["GEMINI_API_KEY"] = ""
 os.environ["LIVE_VOICE_OK"] = "false"
 os.environ["LIVE_VOICE_NAMES_OK"] = "false"
 os.environ["LIVE_VOICE_SERVICE"] = "gemini_api"
+# Calendar (PLAN-V35): whatever engine/.env holds, no test reads the real Microsoft keys or the
+# key that locks saved sign-ins. A test that wants Calendar on gives its own made-up ones.
+for _key in ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "CALENDAR_TOKEN_KEY"):
+    os.environ[_key] = ""
 get_settings.cache_clear()
 
 TEST_TABLES = (
+    "calendar.bookings",  # PLAN-V35 T6-1
+    "calendar.connections",
     "companies.account_scans",  # PLAN-V29 T4-1
     "companies.account_news",
     "companies.account_picks",

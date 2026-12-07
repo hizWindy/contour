@@ -35,7 +35,7 @@ from core.api import sources as source_routes
 from core.api import today as today_routes
 from core.api.access import check_open_projects, open_app, require_app
 from core.api.errors import PROBLEM_RESPONSES, add_error_handlers
-from core.api.guard import SessionGuard, document_sign_in
+from core.api.guard import SessionGuard, check_public_routes, document_sign_in
 from core.api.request_id import RequestIdMiddleware, install_log_ids
 from core.api.routes import api_routes
 from core.api.security import ProblemCORSMiddleware, add_security_layers
@@ -257,6 +257,10 @@ def create_app() -> FastAPI:
             tags=[spec.title],
             dependencies=[Depends(guard)],
         )
+        if spec.public_router is not None:
+            # Reached by a browser another site sends back, with no session cookie (PLAN-V35
+            # T6-2): no guard here, and each route checks its own single-use state.
+            api.include_router(spec.public_router, prefix=spec.route_prefix, tags=[spec.title])
     api.include_router(people.router)
     api.include_router(data.router)  # Admin's Data tab (PLAN-V26 Part 4)
     api.include_router(data_edits.router)  # its edit screens (PLAN-V26 T4-3)
@@ -266,4 +270,5 @@ def create_app() -> FastAPI:
     app.include_router(api)
     _check_operation_ids(app)
     check_open_projects(app)  # no route of an open project is left without its own guard
+    check_public_routes(specs)  # no project opens a route the guard doesn't list itself
     return app

@@ -1,0 +1,185 @@
+"""Free times, the week and the clash check over the API (PLAN-V35 T6-3), with the fake
+Microsoft's calendar."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+
+from apps.calendar.tables import Booking
+from tests.calendar.world import API, Cal
+
+pytestmark = pytest.mark.integration
+
+# The harness's clock starts on Wednesday 4 November 2026, 9:00 UTC: 8:00 pm in Melbourne.
+THURSDAY_10 = datetime(2026, 11, 4, 23, 0, tzinfo=UTC)  # Thursday 10:00 am in Melbourne
+
+
+async def test_the_best_three_for_a_connected_person(cal: Cal) -> None:
+    await cal.person()
+    cal.fake.add_event("Team catch-up", THURSDAY_10, THURSDAY_10 + timedelta(hours=1))
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        found = (await browser.get(f"{API}/free-times")).json()
+    assert found["state"] == "connected" and found["time_zone"] == "Australia/Melbourne"
+    assert found["minutes"] == 60 and found["error"] is None
+    assert [slot["label"] for slot in found["slots"]] == [
+        "Thu 5 Nov, 2:00 pm",  # 10:00 is taken, so mid-afternoon
+        "Fri 6 Nov, 10:00 am",
+        "Mon 9 Nov, 10:00 am",
+    ]
+    assert found["slots"][1]["starts_at"] == "2026-11-05T23:00:00Z"
+    assert found["slots"][1]["day"] == "2026-11-06"
+
+
+async def test_a_person_in_perth_gets_their_own_zone_from_outlook(cal: Cal) -> None:
+    await cal.person()
+    cal.fake.zone_name = "W. Australia Standard Time"
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        found = (await browser.get(f"{API}/free-times", params={"minutes": 30})).json()
+    assert found["time_zone"] == "Australia/Perth" and found["minutes"] == 30
+    # 9:00 UTC is 5:00 pm in Perth on Wednesday: the first slot is Thursday, 10:00 Perth time.
+    assert found["slots"][0]["starts_at"] == "2026-11-05T02:00:00Z"
+    assert found["slots"][0]["label"] == "Thu 5 Nov, 10:00 am"
+
+
+async def test_a_zone_outlook_does_not_give_is_melbourne(cal: Cal) -> None:
+    await cal.person()
+    cal.fake.zone_name = None
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        mine = (await browser.get(f"{API}/connection")).json()
+    assert mine["time_zone"] == "Australia/Melbourne"
+
+
+async def test_a_person_who_has_not_connected_is_told_to_connect_first(cal: Cal) -> None:
+    await cal.person()
+    async with cal.signed_in() as browser:
+        times = await browser.get(f"{API}/free-times")
+        week = await browser.get(f"{API}/week")
+        clash = await browser.post(
+            f"{API}/clash",
+            json={
+                "starts_at": THURSDAY_10.isoformat(),
+                "ends_at": (THURSDAY_10 + timedelta(hours=1)).isoformat(),
+            },
+        )
+    for answer in (times, week, clash):
+        assert answer.status_code == 200
+        assert answer.json()["state"] == "not_connected"
+        assert answer.json()["error"] == "Connect your Outlook calendar first."
+    assert times.json()["slots"] == [] and week.json()["events"] == []
+    assert cal.fake.requests == []
+
+
+async def test_the_week_shows_events_and_marks_the_ones_booked_here(cal: Cal) -> None:
+    jo = await cal.person()
+    client = cal.fake.add_event(
+        "Northwind and Contour", THURSDAY_10, THURSDAY_10 + timedelta(hours=1), place="1 Sample St"
+    )
+    cal.fake.add_event(
+        "Lunch", THURSDAY_10 + timedelta(hours=3), THURSDAY_10 + timedelta(hours=4), show_as="free"
+    )
+    cal.fake.add_event(
+        "Next week", THURSDAY_10 + timedelta(days=7), THURSDAY_10 + timedelta(days=7, hours=1)
+    )
+    async with cal.factory() as db:
+        db.add(
+            Booking(
+                user_id=jo.id,
+                source="calendar",
+                send_key="made-up-key-1",
+                status="booked",
+                title=client.subject,
+                starts_at=client.start,
+                ends_at=client.end,
+                time_zone="Australia/Melbourne",
+                place_kind="their_office",
+                outlook_event_id=client.id,
+                company_name="Northwind",
+            )
+        )
+        await db.commit()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        week = (await browser.get(f"{API}/week")).json()
+        later = (await browser.get(f"{API}/week", params={"start": "2026-11-09"})).json()
+    assert week["state"] == "connected"
+    assert week["starts_at"] == "2026-11-01T13:00:00Z"  # Monday 2 Nov, midnight in Melbourne
+    assert (week["day_start"], week["day_end"]) == ("08:30", "17:30")
+    first, second = week["events"]
+    assert first["title"] == "Northwind and Contour" and first["place"] == "1 Sample St"
+    assert first["booked_here"] is True and first["company_name"] == "Northwind"
+    assert first["busy"] is True and first["booking_id"]
+    assert second["title"] == "Lunch" and second["busy"] is False and second["booked_here"] is False
+    assert set(first) == {
+        "id",
+        "title",
+        "starts_at",
+        "ends_at",
+        "all_day",
+        "place",
+        "busy",
+        "tentative",
+        "booked_here",
+        "booking_id",
+        "company_name",
+    }  # only what the view needs: never a text or a guest
+    assert [item["title"] for item in later["events"]] == ["Next week"]
+
+
+async def test_the_clash_check(cal: Cal) -> None:
+    await cal.person()
+    away = cal.fake.add_event(
+        "Site visit", THURSDAY_10, THURSDAY_10 + timedelta(hours=1), place="1 Sample Street"
+    )
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+
+        async def check(start: datetime, **more: object) -> dict[str, Any]:
+            body = {
+                "starts_at": start.isoformat(),
+                "ends_at": (start + timedelta(hours=1)).isoformat(),
+                **more,
+            }
+            answer = await browser.post(f"{API}/clash", json=body)
+            assert answer.status_code == 200, answer.text
+            found: dict[str, Any] = answer.json()
+            return found
+
+        over = await check(THURSDAY_10 + timedelta(minutes=30))
+        assert over["clashes"] == [
+            {
+                "title": "Site visit",
+                "starts_at": "2026-11-04T23:00:00Z",
+                "ends_at": "2026-11-05T00:00:00Z",
+                "travel": False,
+            }
+        ]
+        trip = await check(THURSDAY_10 + timedelta(hours=1), place_kind="online")
+        assert [item["travel"] for item in trip["clashes"]] == [True]
+        free = await check(THURSDAY_10 + timedelta(hours=2))
+        assert free["clashes"] == [] and free["outside_hours"] is False and free["in_past"] is False
+        moved = await check(THURSDAY_10 + timedelta(minutes=30), ignore_event_id=away.id)
+        assert moved["clashes"] == []
+        early = await check(THURSDAY_10 - timedelta(hours=3))  # 7:00 am
+        assert early["outside_hours"] is True
+        past = await check(THURSDAY_10 - timedelta(days=2))
+        assert past["in_past"] is True
+        bad = await browser.post(
+            f"{API}/clash",
+            json={"starts_at": THURSDAY_10.isoformat(), "ends_at": THURSDAY_10.isoformat()},
+        )
+        assert bad.status_code == 422
+
+
+async def test_outlook_not_answering_is_plain_words(cal: Cal) -> None:
+    await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("events", "timeout", "timeout", "timeout")
+        answer = await browser.get(f"{API}/free-times")
+    assert answer.status_code == 503
+    assert answer.json()["code"] == "outlook_unavailable"
+    assert answer.json()["title"] == "Outlook can't be reached"

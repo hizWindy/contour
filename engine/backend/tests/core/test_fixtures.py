@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sse_starlette.sse import AppStatus, EventSourceResponse
 
+from apps.calendar.tables import Booking, Connection
 from apps.companies.accounts.models import AccountNews, AccountPick, AccountScan
 from apps.companies.deals.models import DealNotNow, DealReview
 from apps.companies.live_voice.models import VoiceSession
@@ -272,6 +273,17 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 ),
                 HubSpotDeal(hubspot_deal_id="9", hubspot_company_id="1", name="Acme fit-out"),
                 DealReview(hubspot_deal_id="9", made_by=person.id),
+                Connection(user_id=person.id, status="connecting"),  # PLAN-V35 T6-1
+                Booking(
+                    user_id=person.id,
+                    source="calendar",
+                    send_key="made-up-key",
+                    title="Acme and Contour",
+                    starts_at=datetime(2026, 12, 8, 23, tzinfo=UTC),
+                    ends_at=datetime(2026, 12, 9, 0, tzinfo=UTC),
+                    time_zone="Australia/Melbourne",
+                    place_kind="online",
+                ),
                 DealNotNow(
                     user_id=person.id,
                     hubspot_deal_id="9",
@@ -346,7 +358,7 @@ async def test_every_test_table_is_listed_in_the_guard(engine: AsyncEngine) -> N
             await connection.execute(
                 text(
                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-                    "WHERE table_schema IN ('core', 'lead_finder', 'companies') "
+                    "WHERE table_schema IN ('core', 'lead_finder', 'companies', 'calendar') "
                     "AND table_type = 'BASE TABLE'"
                 )
             )

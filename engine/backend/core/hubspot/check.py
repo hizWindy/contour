@@ -2,7 +2,7 @@
 
 HubSpot has no call that lists a service key's scopes, so the check tries one small thing for
 each and reads the answer. The probes run at the same time (the client's pacer keeps to HubSpot's
-rate, 8 requests a second), so the whole check, 19 requests, takes 2 to 3 seconds (an estimate),
+rate, 8 requests a second), so the whole check, 20 requests, takes 2 to 3 seconds (an estimate),
 not one after another (PLAN-V13 T1-2: Admin's Health tab gives each check 5 seconds). Free, and it
 changes nothing:
 - a read scope: read one record of that kind. A "missing scopes" answer means no, and the detail
@@ -59,6 +59,11 @@ CONTACTS_REFUSED = (
     "HubSpot refused saving people as contacts, so Save to HubSpot on a lead card waits for it. "
     "Calls, tasks and notes may be written."
 )
+# Booking, moving and cancelling a meeting from Calendar (PLAN-V35 T6-1). HubSpot's docs name no
+# write scope for meetings on their own, and HubSpot names a scope only when one is missing, so
+# this name is TBC (the laptop's check, A5). The probe tries a meeting itself (a change to
+# meeting 0), so its answer is right whatever the name turns out to be.
+MEETINGS_WRITE_SCOPE = "crm.objects.meetings.write"
 # Filling a deal's empty fields from the Deals tab (PLAN-V29 T5-4, A4). The key lacked it on
 # 15 Nov 2026 (its probe answered 403).
 DEALS_WRITE_SCOPE = "crm.objects.deals.write"
@@ -162,6 +167,12 @@ PROBES: tuple[Probe, ...] = (
         "write",
         "Log calls, tasks and notes, and save people as contacts (HubSpot's scope name TBC)",
         _write_activities,
+    ),
+    Probe(
+        MEETINGS_WRITE_SCOPE,
+        "write",
+        "Add, move and cancel meetings booked in Calendar (HubSpot's scope name TBC)",
+        lambda hubspot: _write(hubspot, "meetings"),
     ),
 )
 KNOWN_SCOPES = frozenset(probe.scope for probe in PROBES)
