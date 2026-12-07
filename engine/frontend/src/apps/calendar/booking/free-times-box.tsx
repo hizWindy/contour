@@ -4,7 +4,7 @@
  * the company and the person being called already filled in.
  *
  * - **Only with the Calendar tick.** Without it nothing is asked and nothing is drawn. Calendar
- *   switched off draws nothing either.
+ *   switched off draws nothing either, and nor does a backend with no Calendar (a 404).
  * - **Outlook not connected** (or a sign-in that ran out): one line and "Connect Outlook calendar".
  * - **A Viewer reads the times** and can't book: they are plain words, not buttons.
  * - **Its room is kept** while the times come: a title and one row, grey only after 200ms.
@@ -15,6 +15,7 @@
  * booking card itself loads late (`late.tsx`), so call prep doesn't carry it.
  */
 import { Suspense, useId, useRef, useState } from 'react'
+import { isMissing } from '@/api/client'
 import { isOutlookDown } from '@/api/hooks/calendar'
 import { useFreeTimes, type FreeSlot } from '@/api/hooks/bookings'
 import { useCan, useCanWrite } from '@/auth/can'
@@ -62,6 +63,8 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
   if (!canSee) return null
   const data = times.data
   if (data?.state === 'off') return null
+  // A backend with no Calendar at all (the route isn't there) is the same as off.
+  if (times.isError && isMissing(times.error)) return null
 
   const book = (slot: FreeSlot): void => {
     pressed.current = slot.starts_at

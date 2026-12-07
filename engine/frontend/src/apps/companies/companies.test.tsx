@@ -271,6 +271,8 @@ interface Backend {
   /** What GET /hubspot/syncs answers once a sync is started. */
   afterStart: HubSpotSync[]
   requests: Request[]
+  /** What `GET /calendar/free-times` answers (PLAN-V35 T6-5). Left out: no Calendar here (404). */
+  freeTimes?: unknown
 }
 
 function mockApi(changes: Partial<Backend> = {}): Backend {
@@ -318,6 +320,9 @@ function mockApi(changes: Partial<Backend> = {}): Backend {
       return Response.json(contact ? facts() : facts({ person: null, phone: '(08) 9000 0000' }))
     }
     if (path === `${API}/101`) return Response.json(backend.detail)
+    if (path === '/api/v1/calendar/free-times' && backend.freeTimes) {
+      return Response.json(backend.freeTimes)
+    }
     return Response.json({ title: 'Not found', status: 404 }, { status: 404 })
   }
   vi.stubGlobal(
@@ -512,6 +517,60 @@ describe('the prep box and the call prep', () => {
     const last = within(modal).getByText('Last time we talked')
     expect(look.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(line.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows my free times under "Calling", and one press opens the booking card for the person on the call (PLAN-V35 T6-5)', async () => {
+    const backend = mockApi({
+      freeTimes: {
+        state: 'connected',
+        error: null,
+        minutes: 60,
+        time_zone: 'Australia/Melbourne',
+        slots: [
+          {
+            day: '2026-12-09',
+            starts_at: '2026-12-08T23:00:00Z',
+            ends_at: '2026-12-09T00:00:00Z',
+            label: 'Wed 9 Dec, 10:00 am',
+          },
+        ],
+      },
+    })
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
+    const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
+    const times = await within(modal).findByRole('region', { name: 'Free times' })
+    // After who the call is with, and before the last call and the script.
+    const calling = modal.querySelector('[data-slot="calling-row"]')
+    const last = within(modal).getByText('Last time we talked')
+    expect(calling?.compareDocumentPosition(times)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(times.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.click(await within(times).findByRole('button', { name: 'Book Wed 9 Dec, 10:00 am' }))
+    expect(
+      await screen.findByRole(
+        'dialog',
+        { name: 'Book a meeting: ABC Logistics' },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        backend.requests.some((request) => request.url.endsWith('/calendar/bookings/draft')),
+      ).toBe(true)
+    })
+    const draft = backend.requests.find((request) =>
+      request.url.endsWith('/calendar/bookings/draft'),
+    )
+    expect(await draft?.clone().json()).toEqual({
+      company_id: '101',
+      contact_id: '201',
+      starts_at: '2026-12-08T23:00:00Z',
+      minutes: 60,
+      place_kind: 'their_office',
+    })
   })
 
   it.each([

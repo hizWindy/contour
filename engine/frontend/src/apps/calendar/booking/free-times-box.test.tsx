@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { outlookDown, sentTo, START_PATH } from '../fake-server'
+import { outlookDown, refused, sentTo, START_PATH } from '../fake-server'
 import { MICROSOFT_ADDRESS, NOW } from '../fixtures'
 import { connectingDone, outside } from '../use-connect'
 import { bookingServer, FREE_TIMES_PATH } from './fake-server'
@@ -196,6 +196,19 @@ describe('Free times in call prep', () => {
   it('draws nothing while Calendar is switched off', async () => {
     bookingServer({ freeTimes: noFreeTimes('off') })
     renderBox()
+    await waitFor(() => {
+      expect(box()).toBeNull()
+    })
+  })
+
+  it('draws nothing when the backend has no Calendar at all', async () => {
+    const server = bookingServer({
+      freeTimes: refused(404, 'not_found', 'Not found', 'Not on this backend.'),
+    })
+    renderBox()
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', FREE_TIMES_PATH).length).toBeGreaterThan(0)
+    })
     await waitFor(() => {
       expect(box()).toBeNull()
     })
