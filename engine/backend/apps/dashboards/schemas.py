@@ -25,6 +25,8 @@ PLAN-V35 T4-4 (the Ops report) only added: the module `ops`, a KPI's and a bar's
 list in Ops that the number counts, with the same filter), three row kinds (`handover_due`,
 `late_job` and `variation_waiting`), and one chart kind (`progress`: budget used against work
 done, for each job). Hand over to Ops now opens the deal's job in Ops, so it has no `reminder`.
+
+PLAN-V35 T5-4 (What changed) only added a dashboard's `note`, in the same way.
 """
 
 import uuid
@@ -730,8 +732,66 @@ class AnswerOut(OutModel):
     )
 
 
+class ReportNoteLine(OutModel):
+    """One line of a report's note."""
+
+    text: str = Field(examples=["First meetings booked rose from 10 to 12 since last week."])
+    module: ModuleKey | None = Field(
+        description="On the Overview: the report the line is about, to open it. Empty on a "
+        "report's own page"
+    )
+
+
+class ReportNoteAction(OutModel):
+    """The note's one thing to do: a button a Do next row of this page already has."""
+
+    action: ActionKey
+    label: str = Field(examples=["Draft a follow-up"])
+    row_key: str = Field(
+        description="The `key` of the Do next row whose button it is: the note's button does "
+        "what that row's button does",
+        examples=["follow_up:301"],
+    )
+    module: ModuleKey | None = Field(
+        description="On the Overview: the report the row comes from. Empty on its own page"
+    )
+
+
+class ReportNoteOut(OutModel):
+    """What changed (PLAN-V35 T5-4): the lines under a report's answer line, written ahead each
+    Monday and saved. Reading it never asks Claude."""
+
+    kind: Literal["what_changed"]
+    title: str = Field(examples=["What changed"])
+    week_start: date = Field(description="The Monday of the week it was written for (Melbourne)")
+    lines: list[ReportNoteLine] = Field(
+        description="1 to 3 lines: what moved since last week, why, and what to look at. On the "
+        "Overview: one line for each report I may see that has a note. Every number in a line "
+        "was given by code and checked"
+    )
+    ai_written: bool = Field(
+        description="True: the lines are Claude's, so the page marks them 'Written by AI'. "
+        "False: they are code's own count, with no mark"
+    )
+    reason: str | None = Field(
+        description="When the lines are code's own: why, in one plain sentence, like the helper "
+        "being switched off. Empty when AI wrote them"
+    )
+    action: ReportNoteAction | None = Field(
+        description="One thing to do: a button one of this page's Do next rows has for me now. "
+        "Empty: no row has it for me, or the note suggests none"
+    )
+    made_at: datetime = Field(description="When the note was written")
+
+
 class DashboardOut(OutModel):
     """One dashboard: the question, today's answer, the KPIs, the charts and Do next."""
+
+    # Added in PLAN-V35 T5-4: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("note"),
+    )
 
     key: ModuleKey
     title: str
@@ -770,6 +830,14 @@ class DashboardOut(OutModel):
             "the oldest of the modules it gathers, which may each have been kept for 5 minutes "
             "already, so it can be up to 10 minutes back"
         )
+    )
+    note: ReportNoteOut | None = Field(
+        default=None,
+        description=(
+            "What changed (PLAN-V35 T5-4): this week's lines under the answer line, for the "
+            "whole team. Empty: none was written this week, the scope is Just me, or the report "
+            "has no note (Claims and Ops). The answer line above it is always code's"
+        ),
     )
 
 

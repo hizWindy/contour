@@ -251,11 +251,16 @@ def test_every_dashboards_route_has_its_access_guard() -> None:
         ("GET", "/api/v1/dashboards/{module}"),
         ("PUT", "/api/v1/dashboards/star"),
         ("GET", "/api/v1/dashboards/bd/weekly-reports"),  # PLAN-V35 T5-2
+        ("GET", "/api/v1/dashboards/bd/leads-worked"),  # PLAN-V35 T5-6
+        ("GET", "/api/v1/dashboards/ask"),  # PLAN-V35 T5-5
+        ("POST", "/api/v1/dashboards/ask"),
     }
-    # Everyone's weekly reports name their one tick themselves: BD pipeline's.
-    weekly = found.pop(("GET", "/api/v1/dashboards/bd/weekly-reports"))
-    assert ("app", "dashboards") in weekly
-    assert ("feature", ("dashboards.bd",), False) in weekly
+    # Everyone's weekly reports and Leads that worked name their one tick themselves: BD
+    # pipeline's.
+    for under_bd in ("weekly-reports", "leads-worked"):
+        guards = found.pop(("GET", f"/api/v1/dashboards/bd/{under_bd}"))
+        assert ("app", "dashboards") in guards
+        assert ("feature", ("dashboards.bd",), False) in guards
     for guards in found.values():
         assert ("app", "dashboards") in guards
         assert ("app_access",) in guards

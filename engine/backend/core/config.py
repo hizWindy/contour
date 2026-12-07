@@ -261,6 +261,19 @@ EDITABLE_KEYS: Final[list[str]] = [
     "effort_first_calls",
     "think_first_first_calls",
     "max_tokens_first_calls",
+    # Reporting's three AI task rows (PLAN-V35 T5-7)
+    "model_what_changed",
+    "effort_what_changed",
+    "think_first_what_changed",
+    "max_tokens_what_changed",
+    "model_ask_numbers",
+    "effort_ask_numbers",
+    "think_first_ask_numbers",
+    "max_tokens_ask_numbers",
+    "model_leads_worked",
+    "effort_leads_worked",
+    "think_first_leads_worked",
+    "max_tokens_leads_worked",
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -893,6 +906,21 @@ class Settings(BaseSettings):
     effort_first_calls: ClaudeEffort = "low"
     think_first_first_calls: StrictBool = True
     max_tokens_first_calls: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # Reporting's helpers (T5-4 to T5-6): what changed and leads that worked write a few lines
+    # from code's own numbers; ask your numbers only picks a question from the fixed list, so it
+    # starts on the quickest model.
+    model_what_changed: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_what_changed: ClaudeEffort = "low"
+    think_first_what_changed: StrictBool = True
+    max_tokens_what_changed: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_ask_numbers: ClaudeModel | None = "claude-haiku-5-5"
+    effort_ask_numbers: ClaudeEffort = "low"
+    think_first_ask_numbers: StrictBool = True
+    max_tokens_ask_numbers: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_leads_worked: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_leads_worked: ClaudeEffort = "low"
+    think_first_leads_worked: StrictBool = True
+    max_tokens_leads_worked: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
 
     # --- AI tasks (PLAN-V31 choice 11): Admin's AI tasks, one row for each kind of request to
     # Claude (core/ai_tasks.py; each project lists its own rows). Each row has its own four
@@ -1104,6 +1132,9 @@ class Settings(BaseSettings):
         "ai_leads_worked_enabled",
         "think_first_weekly_report",
         "think_first_first_calls",
+        "think_first_what_changed",
+        "think_first_ask_numbers",
+        "think_first_leads_worked",
         mode="before",
     )
     @classmethod

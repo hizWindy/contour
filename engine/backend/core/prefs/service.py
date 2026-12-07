@@ -805,6 +805,40 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "think_first_first_calls": ("First calls: Think first", THINK_FIRST_WORDS),
     "max_tokens_first_calls": ("First calls: output limit", OUTPUT_LIMIT_WORDS),
+    "model_what_changed": (
+        "What changed: model",
+        "The Claude model that writes each report's What changed lines. Empty: the model for "
+        "call notes.",
+    ),
+    "effort_what_changed": (
+        "What changed: effort",
+        "How hard Claude thinks when it writes What changed. Higher costs more and takes longer.",
+    ),
+    "think_first_what_changed": ("What changed: Think first", THINK_FIRST_WORDS),
+    "max_tokens_what_changed": ("What changed: output limit", OUTPUT_LIMIT_WORDS),
+    "model_ask_numbers": (
+        "Ask your numbers: model",
+        "The Claude model that picks which question on the list was asked. Empty: the model for "
+        "call notes.",
+    ),
+    "effort_ask_numbers": (
+        "Ask your numbers: effort",
+        "How hard Claude thinks when it picks the question. Higher costs more and takes longer.",
+    ),
+    "think_first_ask_numbers": ("Ask your numbers: Think first", THINK_FIRST_WORDS),
+    "max_tokens_ask_numbers": ("Ask your numbers: output limit", OUTPUT_LIMIT_WORDS),
+    "model_leads_worked": (
+        "Leads that worked: model",
+        "The Claude model that writes the monthly Leads that worked lines. Empty: the model for "
+        "call notes.",
+    ),
+    "effort_leads_worked": (
+        "Leads that worked: effort",
+        "How hard Claude thinks when it writes Leads that worked. Higher costs more and takes "
+        "longer.",
+    ),
+    "think_first_leads_worked": ("Leads that worked: Think first", THINK_FIRST_WORDS),
+    "max_tokens_leads_worked": ("Leads that worked: output limit", OUTPUT_LIMIT_WORDS),
     "hubspot_names_to_claude_ok": (
         "HubSpot names may go to Claude",
         "The data approval from Levi. While it is off, no HubSpot company name is sent to "

@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from core.health.outlook import OutlookReader
     from core.job_lines import JobLines
     from core.job_picks import JobPicks
+    from core.number_questions import NumbersAsker
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -169,6 +170,10 @@ class AppSpec:
     # jobs for a claim: a search by a word and a look-up by id, each over its own tables. Finance
     # reads every loaded project's, so it never imports the project.
     job_picks: "JobPicks | None" = None
+    # PLAN-V35 T5-5: its answer to a question about the numbers (core/number_questions.py), like
+    # Reporting's Ask your numbers, so the Assistant offers it without importing the project. It
+    # checks the asker's own ticks, and always answers in plain words.
+    number_questions: "NumbersAsker | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

@@ -196,6 +196,10 @@ ROUTES = [
     ("PATCH", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("POST", f"{API}/companies/weekly-reports/{{report_id}}/send"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
+    # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
+    ("GET", f"{API}/dashboards/ask"),
+    ("POST", f"{API}/dashboards/ask"),
+    ("GET", f"{API}/dashboards/bd/leads-worked"),
     ("POST", f"{API}/auth/login"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),

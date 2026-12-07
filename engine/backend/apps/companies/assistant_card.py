@@ -44,6 +44,7 @@ from apps.companies.assistant_find import (
     which,
 )
 from apps.companies.assistant_form import CommandAnswer
+from apps.companies.assistant_numbers import may_ask_numbers, numbers_command
 from apps.companies.assistant_research import research_command
 from apps.companies.assistant_schemas import (
     AssistantAction,
@@ -171,6 +172,7 @@ def can_do(ctx: Context) -> str:
     things += ["log a call"] if may_log_call(ctx) else []
     things += ["add a task", "email teammates", "research a company"]
     things += ["open a deal"] if can_feature(ctx.auth, DEALS) else []  # PLAN-V29 T5-6
+    things += ["answer a question about your numbers"] if may_ask_numbers(ctx) else []
     things += ["open a page"]
     return f"The Assistant can {join_words(things, 'or')}. Try saying it as one of those."
 
@@ -220,6 +222,8 @@ async def settle(session: AsyncSession, answer: CommandAnswer, ctx: Context) -> 
         return await research_command(session, answer, ctx)
     if action == "open_deal":  # PLAN-V29 T5-6: free, from our copy
         return await open_deal_command(session, answer, ctx)
+    if action == "ask_numbers":  # PLAN-V35 T5-5: Reporting answers, through core's hook
+        return await numbers_command(session, ctx)
     return await open_page(session, answer, ctx, claude)
 
 

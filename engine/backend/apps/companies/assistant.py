@@ -70,7 +70,7 @@ log = logging.getLogger(__name__)
 
 APP = "companies"
 STEP = "assistant:command"
-PROMPT_VERSION = "assistant-6"  # PLAN-V33 T3-4: open my tasks (assistant-5: open_deal)
+PROMPT_VERSION = "assistant-7"  # PLAN-V35 T5-5: ask_numbers (assistant-6: open my tasks)
 # A short sort into one of a few actions, so the lowest effort, quick and cheap: `effort_assistant`
 # (low), with `model_assistant` (blank: `model_notes`), its row in Admin's AI tasks (PLAN-V31
 # choice 11). M2 checks it gets at least 18 of 20 right; if not, medium is next (TBC).

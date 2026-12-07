@@ -1219,6 +1219,7 @@
               "open",
               "research",
               "open_deal",
+              "ask_numbers",
               "change",
               "send",
               "cancel",
@@ -1322,6 +1323,17 @@
             ],
             "description": "For a call: the note, word for word as said, without the command words at its start",
             "title": "Note Text"
+          },
+          "numbers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NumbersAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For ask_numbers (PLAN-V35 T5-5): Reporting's answer, as its own route gives it. Its `text` is the read-back too. None for other actions"
           },
           "open": {
             "anyOf": [
@@ -9887,6 +9899,17 @@
             },
             "title": "Kpis",
             "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportNoteOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What changed (PLAN-V35 T5-4): this week's lines under the answer line, for the whole team. Empty: none was written this week, the scope is Just me, or the report has no note (Claims and Ops). The answer line above it is always code's"
           },
           "notices": {
             "description": "Plain sentences about how the numbers were counted, when it matters",
@@ -20121,6 +20144,360 @@
         "title": "LeadsRestored",
         "type": "object"
       },
+      "LeadsWorkedGroup": {
+        "description": "One source, sign or industry over the months shown.",
+        "properties": {
+          "best": {
+            "description": "It did best in its grouping: only among two or more groups with enough leads, with a meeting, and a higher share than the next. Never a small group",
+            "title": "Best",
+            "type": "boolean"
+          },
+          "deals": {
+            "description": "Of those, how many had a deal opened within 4 weeks",
+            "title": "Deals",
+            "type": "integer"
+          },
+          "enough": {
+            "description": "It has 5 leads or more, so its share can be judged",
+            "title": "Enough",
+            "type": "boolean"
+          },
+          "key": {
+            "examples": [
+              "fast_growth"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Fast growth"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "met": {
+            "description": "Of those, how many had a meeting within 4 weeks of being sent",
+            "title": "Met",
+            "type": "integer"
+          },
+          "met_share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share with a meeting, 0 to 100. Empty with too few leads",
+            "title": "Met Share"
+          },
+          "met_share_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "40%"
+            ],
+            "title": "Met Share Text"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it isn't judged, in plain words. Empty with enough leads",
+            "examples": [
+              "Only 2 leads: too few to judge."
+            ],
+            "title": "Note"
+          },
+          "sent": {
+            "description": "Leads sent to HubSpot",
+            "title": "Sent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "sent",
+          "met",
+          "deals",
+          "enough",
+          "met_share",
+          "met_share_text",
+          "note",
+          "best"
+        ],
+        "title": "LeadsWorkedGroup",
+        "type": "object"
+      },
+      "LeadsWorkedOut": {
+        "description": "Leads that worked, under BD pipeline (PLAN-V35 T5-6).",
+        "properties": {
+          "ai_written": {
+            "description": "True: the lines are Claude's, so the page marks them 'Written by AI'. False: they are code's own",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "by_industry": {
+            "description": "Only leads an industry's search found are in this grouping",
+            "items": {
+              "$ref": "#/components/schemas/LeadsWorkedGroup"
+            },
+            "title": "By Industry",
+            "type": "array"
+          },
+          "by_sign": {
+            "items": {
+              "$ref": "#/components/schemas/LeadsWorkedGroup"
+            },
+            "title": "By Sign",
+            "type": "array"
+          },
+          "by_source": {
+            "description": "Each grouping: the groups with enough leads first, by their share",
+            "items": {
+              "$ref": "#/components/schemas/LeadsWorkedGroup"
+            },
+            "title": "By Source",
+            "type": "array"
+          },
+          "deals": {
+            "description": "Of those, how many had a deal opened within 4 weeks",
+            "title": "Deals",
+            "type": "integer"
+          },
+          "first_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day of the oldest month counted",
+            "title": "First Month"
+          },
+          "how": {
+            "description": "How it is counted, in plain words, for the page",
+            "title": "How",
+            "type": "string"
+          },
+          "last_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day of the newest month counted",
+            "title": "Last Month"
+          },
+          "lines": {
+            "description": "Up to 3 lines to show. Never empty: with no month saved, one line says so",
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "link": {
+            "description": "Where it shows: BD pipeline",
+            "examples": [
+              "/reporting/bd"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "look_for": {
+            "description": "What the Lead Finder should look for more, the best first, at most 3: groups with enough leads and a meeting. Empty while not_enough. Also for the link on Admin's Search log",
+            "items": {
+              "$ref": "#/components/schemas/LeadsWorkedPick"
+            },
+            "title": "Look For",
+            "type": "array"
+          },
+          "made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the newest month was written",
+            "title": "Made At"
+          },
+          "met": {
+            "description": "Of those, how many had a meeting within 4 weeks of being sent",
+            "title": "Met",
+            "type": "integer"
+          },
+          "min_leads": {
+            "description": "A group needs this many leads to be judged",
+            "title": "Min Leads",
+            "type": "integer"
+          },
+          "months": {
+            "description": "How many months are counted, 6 at most",
+            "title": "Months",
+            "type": "integer"
+          },
+          "months_needed": {
+            "examples": [
+              3
+            ],
+            "title": "Months Needed",
+            "type": "integer"
+          },
+          "period_words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "August 2026 to October 2026"
+            ],
+            "title": "Period Words"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When AI was asked and the lines are still code's own: why, in one plain sentence. Empty otherwise",
+            "title": "Reason"
+          },
+          "sent": {
+            "description": "Leads sent to HubSpot in those months",
+            "title": "Sent",
+            "type": "integer"
+          },
+          "status": {
+            "description": "not_enough: fewer than 3 months are saved, so the page says 'Not enough data yet' and nothing is ranked. ready: 3 months or more",
+            "enum": [
+              "not_enough",
+              "ready"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'Not enough data yet' while not_enough. Empty when ready",
+            "title": "Status Words"
+          },
+          "title": {
+            "examples": [
+              "Leads that worked"
+            ],
+            "title": "Title",
+            "type": "string"
+          },
+          "within_days": {
+            "description": "A meeting or a deal counts this long",
+            "examples": [
+              28
+            ],
+            "title": "Within Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "status_words",
+          "months",
+          "months_needed",
+          "first_month",
+          "last_month",
+          "period_words",
+          "sent",
+          "met",
+          "deals",
+          "lines",
+          "ai_written",
+          "reason",
+          "made_at",
+          "by_source",
+          "by_sign",
+          "by_industry",
+          "look_for",
+          "how",
+          "min_leads",
+          "within_days",
+          "link"
+        ],
+        "title": "LeadsWorkedOut",
+        "type": "object"
+      },
+      "LeadsWorkedPick": {
+        "description": "One thing the Lead Finder should look for more.",
+        "properties": {
+          "by": {
+            "description": "source, sign or industry",
+            "enum": [
+              "source",
+              "sign",
+              "industry"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Fast growth"
+            ],
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "key",
+          "label"
+        ],
+        "title": "LeadsWorkedPick",
+        "type": "object"
+      },
       "LearnedNameIn": {
         "additionalProperties": false,
         "description": "A name the rep fixed on the card: the words as heard, and the company they picked.",
@@ -22417,6 +22794,392 @@
           "from_memory"
         ],
         "title": "NoteOut",
+        "type": "object"
+      },
+      "NumbersAnswer": {
+        "description": "What Ask your numbers says (PLAN-V35 T5-5). Every number in it was counted by code, from\nthe same count as the report's own page.",
+        "properties": {
+          "ai_picked": {
+            "description": "AI chose the question from the list. False: the words matched one, or the question was picked by its key, so nothing was asked of AI",
+            "title": "Ai Picked",
+            "type": "boolean"
+          },
+          "asked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That question in the list's own words",
+            "examples": [
+              "How many first meetings have we booked?"
+            ],
+            "title": "Asked"
+          },
+          "can_answer": {
+            "description": "The questions it can answer for this person, by their ticks: for 'I can answer questions like…'. Empty with no_access and off",
+            "items": {
+              "$ref": "#/components/schemas/NumbersQuestion"
+            },
+            "title": "Can Answer",
+            "type": "array"
+          },
+          "lines": {
+            "description": "More to show under the answer, each a short sentence from the report's own card: its target, its change, its status, and why another scope was used",
+            "examples": [
+              [
+                "Target 16: 4 a rep, 4 reps.",
+                "Up 2 on the 30 days before.",
+                "Behind."
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The report's page in this app, with the scope answered",
+            "examples": [
+              "/reporting/bd?scope=me"
+            ],
+            "title": "Link"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number's name on its report. Empty for a report's answer line",
+            "examples": [
+              "First meetings booked"
+            ],
+            "title": "Name"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period it counts",
+            "examples": [
+              "Last 30 days"
+            ],
+            "title": "Period"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The key of the question it answered. Empty unless answered",
+            "examples": [
+              "bd.first_meetings"
+            ],
+            "title": "Question"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The report's title",
+            "examples": [
+              "BD pipeline"
+            ],
+            "title": "Report"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "team",
+                  "me"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose number it is: team (the whole team) or me (just the asker)",
+            "title": "Scope"
+          },
+          "status": {
+            "description": "answered: `text` holds the number. not_on_list: nothing on the list fits, and `can_answer` lists what it can answer. no_access: this person has no Reporting tick. off: Ask your numbers is switched off. limit: AI can't read a new question until tomorrow, but one picked from `can_answer` still works. failed: it couldn't be read or counted just now",
+            "enum": [
+              "answered",
+              "not_on_list",
+              "no_access",
+              "off",
+              "limit",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "description": "The answer in one or two plain sentences, ready to show or say. Never empty",
+            "examples": [
+              "First meetings booked: 12 in the last 30 days, for the whole team."
+            ],
+            "title": "Text",
+            "type": "string"
+          },
+          "value_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number as its report shows it. Empty for a report's answer line, and when the number isn't kept for the time asked",
+            "examples": [
+              "12"
+            ],
+            "title": "Value Text"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "enum": [
+                  "now",
+                  "week_ago"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "now: as it stands. week_ago: as it stood a week ago, from the report's trend",
+            "title": "When"
+          }
+        },
+        "required": [
+          "status",
+          "text",
+          "question",
+          "asked",
+          "name",
+          "value_text",
+          "period",
+          "scope",
+          "when",
+          "lines",
+          "report",
+          "link",
+          "can_answer",
+          "ai_picked"
+        ],
+        "title": "NumbersAnswer",
+        "type": "object"
+      },
+      "NumbersAskIn": {
+        "additionalProperties": false,
+        "description": "One question for Ask your numbers: in my own words, or picked from the list.",
+        "properties": {
+          "question": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[a-z_]+\\.[a-z_]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A question's key from the list: answered without AI. It wins over `text`",
+            "examples": [
+              "bd.first_meetings"
+            ],
+            "title": "Question"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "team",
+                  "me"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "team or me. Left out: the whole team, unless the words ask for my own",
+            "title": "Scope"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The question in my own words. Leave out when `question` is given",
+            "examples": [
+              "How many first meetings have we booked?"
+            ],
+            "title": "Text"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "enum": [
+                  "now",
+                  "week_ago"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "now or week_ago. Left out: now, unless the words ask for a week ago",
+            "title": "When"
+          }
+        },
+        "title": "NumbersAskIn",
+        "type": "object"
+      },
+      "NumbersListOut": {
+        "description": "What Ask your numbers can answer for me (PLAN-V35 T5-5).",
+        "properties": {
+          "enabled": {
+            "description": "False: it is switched off, so the page shows no box, or `note` in its place",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "just_me": {
+            "description": "My own numbers can be asked for (my account's HubSpot user)",
+            "title": "Just Me",
+            "type": "boolean"
+          },
+          "lead": {
+            "description": "The line above the list",
+            "examples": [
+              "I can answer questions like…"
+            ],
+            "title": "Lead",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it can't be used, in plain words. Empty when it can",
+            "title": "Note"
+          },
+          "questions": {
+            "description": "The questions I may ask, by my Reporting ticks, in the reports' order",
+            "items": {
+              "$ref": "#/components/schemas/NumbersQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "text_max": {
+            "description": "A question's longest, in characters",
+            "examples": [
+              300
+            ],
+            "title": "Text Max",
+            "type": "integer"
+          },
+          "title": {
+            "examples": [
+              "Ask your numbers"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "lead",
+          "enabled",
+          "note",
+          "questions",
+          "just_me",
+          "text_max"
+        ],
+        "title": "NumbersListOut",
+        "type": "object"
+      },
+      "NumbersQuestion": {
+        "description": "One question Ask your numbers can answer for this person.",
+        "properties": {
+          "key": {
+            "description": "The question's own key, to ask it again",
+            "examples": [
+              "bd.calls"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "report": {
+            "description": "The report it is counted on",
+            "examples": [
+              "BD pipeline"
+            ],
+            "title": "Report",
+            "type": "string"
+          },
+          "words": {
+            "examples": [
+              "How many calls have we made?"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "words",
+          "report"
+        ],
+        "title": "NumbersQuestion",
         "type": "object"
       },
       "Objection": {
@@ -26298,6 +27061,182 @@
           "hubspot_url"
         ],
         "title": "ReportHubSpot",
+        "type": "object"
+      },
+      "ReportNoteAction": {
+        "description": "The note's one thing to do: a button a Do next row of this page already has.",
+        "properties": {
+          "action": {
+            "enum": [
+              "draft_follow_up",
+              "draft_pre_read",
+              "open_deal",
+              "call_now",
+              "set_reminder",
+              "draft_nudge",
+              "send_proposal",
+              "move_date",
+              "hand_over"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Draft a follow-up"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "module": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales",
+                  "claims",
+                  "ops"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On the Overview: the report the row comes from. Empty on its own page",
+            "title": "Module"
+          },
+          "row_key": {
+            "description": "The `key` of the Do next row whose button it is: the note's button does what that row's button does",
+            "examples": [
+              "follow_up:301"
+            ],
+            "title": "Row Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "row_key",
+          "module"
+        ],
+        "title": "ReportNoteAction",
+        "type": "object"
+      },
+      "ReportNoteLine": {
+        "description": "One line of a report's note.",
+        "properties": {
+          "module": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales",
+                  "claims",
+                  "ops"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On the Overview: the report the line is about, to open it. Empty on a report's own page",
+            "title": "Module"
+          },
+          "text": {
+            "examples": [
+              "First meetings booked rose from 10 to 12 since last week."
+            ],
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "module"
+        ],
+        "title": "ReportNoteLine",
+        "type": "object"
+      },
+      "ReportNoteOut": {
+        "description": "What changed (PLAN-V35 T5-4): the lines under a report's answer line, written ahead each\nMonday and saved. Reading it never asks Claude.",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportNoteAction"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One thing to do: a button one of this page's Do next rows has for me now. Empty: no row has it for me, or the note suggests none"
+          },
+          "ai_written": {
+            "description": "True: the lines are Claude's, so the page marks them 'Written by AI'. False: they are code's own count, with no mark",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "what_changed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lines": {
+            "description": "1 to 3 lines: what moved since last week, why, and what to look at. On the Overview: one line for each report I may see that has a note. Every number in a line was given by code and checked",
+            "items": {
+              "$ref": "#/components/schemas/ReportNoteLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "made_at": {
+            "description": "When the note was written",
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the lines are code's own: why, in one plain sentence, like the helper being switched off. Empty when AI wrote them",
+            "title": "Reason"
+          },
+          "title": {
+            "examples": [
+              "What changed"
+            ],
+            "title": "Title",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "The Monday of the week it was written for (Melbourne)",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "week_start",
+          "lines",
+          "ai_written",
+          "reason",
+          "action",
+          "made_at"
+        ],
+        "title": "ReportNoteOut",
         "type": "object"
       },
       "ReportOut": {
@@ -58029,6 +58968,425 @@
           }
         ],
         "summary": "The dashboards open to me",
+        "tags": [
+          "Reporting"
+        ]
+      }
+    },
+    "/dashboards/ask": {
+      "get": {
+        "description": "The fixed list of questions I may ask, by my Reporting ticks: each report's own question and one for each number on its cards, in the reports' order, for 'I can answer questions like…'. `enabled` is false while Ask your numbers is switched off (as it starts): then `questions` is empty and `note` says why. Free: no count and no AI request. 403 `feature_not_allowed` without any Reporting tick.",
+        "operationId": "list_number_questions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What Ask your numbers can answer for me",
+        "tags": [
+          "Reporting"
+        ]
+      },
+      "post": {
+        "description": "One question about Reporting's numbers, in my own words (`text`) or picked from the list (`question`, its key). It always answers 200 with words to show in `text`, and `status` says what happened: `answered` (the number, counted by code through the same 5-minute memory as its report's page, so the two agree), `not_on_list` (no question on my list fits: `can_answer` lists what does), `off` (switched off), `limit` (AI can't read a new question now: one picked by its key still works) or `failed` (it couldn't be read or counted just now). A question picked by its key, or typed in the list's own words, costs nothing. Other words cost one small AI request, in which AI only picks a question from my list: it never writes a number, and code checks its pick against my list again, so I can't get a number of a report I have no tick for. `scope` me needs my HubSpot user and a report that has Just me: otherwise the whole team's number comes back, and `lines` says why. `when` week_ago is the card's own trend. Emails and phone numbers are cut from the words before AI sees them. 403 `feature_not_allowed` without any Reporting tick. 422 with neither `text` nor `question`.",
+        "operationId": "ask_number_question",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersAskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Ask your numbers one question",
+        "tags": [
+          "Reporting"
+        ]
+      }
+    },
+    "/dashboards/bd/leads-worked": {
+      "get": {
+        "description": "Under BD pipeline (PLAN-V35): which sources, signs and industries brought the leads that became meetings and deals, over the last 6 saved months. A lead worked when its company had a meeting that wasn't cancelled, or a deal opened, within 4 weeks of being sent to HubSpot. `status` is `not_enough` until 3 months are saved: the page says 'Not enough data yet' and nothing is ranked. A group with fewer than 5 leads has `enough` false and a `note` that says so: it is never `best` and never in `look_for`. `lines` are AI's when `ai_written` (mark them 'Written by AI'), else code's own, with `reason` saying why when AI was asked. `look_for` is what the Lead Finder should look for more, also for the link on Admin's Search log. Free: saved rows only, written once a month by a job; never an AI request or a count when the page opens. 403 `feature_not_allowed` without the BD pipeline tick.",
+        "operationId": "read_leads_worked",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadsWorkedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Leads that worked",
         "tags": [
           "Reporting"
         ]

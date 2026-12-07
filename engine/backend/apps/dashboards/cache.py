@@ -13,6 +13,8 @@ from collections.abc import Awaitable, Callable, Hashable
 from datetime import datetime, timedelta
 from typing import Final
 
+from fastapi import FastAPI
+
 from apps.dashboards.schemas import DashboardOut
 
 KEEP: Final = timedelta(minutes=5)
@@ -64,3 +66,13 @@ class DashboardCache:
 
     def clear(self) -> None:
         self._kept.clear()
+
+
+def report_cache(app: FastAPI) -> DashboardCache:
+    """The app's 5-minute memory of the dashboards, made on first use. The routes, the Monday
+    notes and Ask your numbers all count through this one, so they give the same numbers."""
+    cache: DashboardCache | None = getattr(app.state, "dashboard_cache", None)
+    if cache is None:
+        cache = DashboardCache()
+        app.state.dashboard_cache = cache
+    return cache

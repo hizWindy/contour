@@ -32,6 +32,7 @@ from apps.companies.schemas import (
 )
 from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.coresignal.moves import MoveKind
+from core.number_questions import NumbersAnswer
 from core.today_items import TodayItemOut
 
 # unclear (PLAN-V23 choice 4): the words are too unclear to make a command. The bar stops before
@@ -45,6 +46,7 @@ AssistantAction = Literal[
     "open",
     "research",
     "open_deal",
+    "ask_numbers",
     "change",
     "send",
     "cancel",
@@ -599,7 +601,7 @@ class AssistantCommand(Out):
     # them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "call_type", "outcome", "quick", "follow_up_day", "research", "deal"
+            "call_type", "outcome", "quick", "follow_up_day", "research", "deal", "numbers"
         )
     )
 
@@ -661,6 +663,12 @@ class AssistantCommand(Out):
         None,
         description="For open_deal (PLAN-V29 T5-6): the deal to open, or the choices. None for "
         "other actions",
+        json_schema_extra=no_default_in_types,
+    )
+    numbers: NumbersAnswer | None = Field(
+        None,
+        description="For ask_numbers (PLAN-V35 T5-5): Reporting's answer, as its own route "
+        "gives it. Its `text` is the read-back too. None for other actions",
         json_schema_extra=no_default_in_types,
     )
 
