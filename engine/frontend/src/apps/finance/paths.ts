@@ -8,13 +8,16 @@
  *   API's names (`approve/params.ts`), and `?claim=<id>` opens one claim there.
  * - `/finance` goes on to My claims.
  *
- * Card coding (Part 3) adds its own address here, under `/finance`.
+ * - `/finance/card`: Card coding (Part 3). Its query is the line list's own filters, by the API's
+ *   names (`card/address.ts`); `?line=<id>` opens one line, and `?load=statement` opens the sheet
+ *   that loads a card statement (Ctrl+K uses it).
  *
  * This file is in the first visit (the menu reads the paths), so it holds addresses only.
  */
 export const FINANCE_PATH = '/finance'
 export const MY_CLAIMS_PATH = '/finance/claims'
 export const APPROVE_PATH = '/finance/approve'
+export const CARD_PATH = '/finance/card'
 
 /** My claims, with the New claim form open. */
 export const NEW_CLAIM_HREF = `${MY_CLAIMS_PATH}?new=1`
@@ -26,3 +29,6 @@ export const TO_APPROVE_HREF = `${APPROVE_PATH}?status=sent`
 export function myClaimHref(id: string): string {
   return `${MY_CLAIMS_PATH}?claim=${encodeURIComponent(id)}`
 }
+
+/** Card coding, with the sheet that loads a card statement open. */
+export const LOAD_STATEMENT_HREF = `${CARD_PATH}?load=statement`

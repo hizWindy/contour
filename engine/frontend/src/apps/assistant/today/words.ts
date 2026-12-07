@@ -294,10 +294,14 @@ export function meetingAtWords(time: string): string {
 
 /**
  * An item's title, with its number first when it stands for more than one thing: "4 Claims to
- * approve". One thing says its title alone.
+ * approve". One thing says its title alone. A title that already says its number, as Finance's do
+ * ("4 claims to approve", "Card statement: 37 lines to code, due Tue"), isn't given it twice.
  */
 export function itemTitleWords(title: string, count: number | null): string {
-  return count !== null && count > 1 ? `${formatNumber(count)} ${title}` : title
+  if (count === null || count <= 1) return title
+  const number = formatNumber(count)
+  const saysIt = new RegExp(`(^|[^\\d,])${number}([^\\d,]|$)`).test(title)
+  return saysIt ? title : `${number} ${title}`
 }
 
 /**

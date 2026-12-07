@@ -25,10 +25,17 @@ export const OLD_DASHBOARDS_PATH = '/dashboards'
 /**
  * The modules this website has built a page for (`views.tsx` holds the pages), in the switcher's
  * order. A module drops in as one more key here and one more entry there: Claims came with
- * PLAN-V35 T2-5 and Ops with T4-4, and Card coding comes with Part 3. Any other key shows "not
- * built yet", and is never asked for.
+ * PLAN-V35 T2-5, Card coding with T3-5 and Ops with T4-4. Any other key shows "not built yet",
+ * and is never asked for.
  */
-export const BUILT_MODULES: readonly string[] = ['overview', 'bd', 'sales', 'claims', 'ops']
+export const BUILT_MODULES: readonly string[] = [
+  'overview',
+  'bd',
+  'sales',
+  'claims',
+  'card_coding',
+  'ops',
+]
 
 export function isBuilt(key: string): boolean {
   return BUILT_MODULES.includes(key)
@@ -63,11 +70,11 @@ export function writeScope(search: URLSearchParams, scope: DashboardScope): URLS
 
 /**
  * The modules that count the whole team only (PLAN-V35 T4-4: Ops' jobs have a project manager, not
- * a HubSpot owner). The server refuses Just me for them (`scope_not_offered`), so the page and its
+ * a HubSpot owner; T3-5: a card line has no owner at all). The server refuses Just me for them (`scope_not_offered`), so the page and its
  * prefetch ask for the whole team, whatever the address says. The address keeps its scope, so the
  * next report still opens on Just me.
  */
-const TEAM_ONLY: readonly string[] = ['ops']
+const TEAM_ONLY: readonly string[] = ['ops', 'card_coding']
 
 /** Whose numbers a module is asked for: the address's, or the whole team for a team-only one. */
 export function scopeFor(key: string, scope: DashboardScope): DashboardScope {
@@ -86,6 +93,7 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   bd: 'BD pipeline',
   sales: 'Sales pipeline',
   claims: 'Claims',
+  card_coding: 'Card coding',
   ops: 'Ops',
 }
 

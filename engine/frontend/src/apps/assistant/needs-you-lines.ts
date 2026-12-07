@@ -25,6 +25,7 @@ import {
   Building2,
   CalendarCheck,
   ClipboardCheck,
+  CreditCard,
   FilePenLine,
   FileText,
   ListTodo,
@@ -84,6 +85,8 @@ export const ITEM_ICONS: Readonly<Record<string, LucideIcon | undefined>> = {
   // week view's own mark, and "How did it go?" after it.
   meeting_brief: CalendarCheck,
   meeting_follow_up: ClipboardCheck,
+  // The card statement to code or export (PLAN-V35 T3-5): Card coding's own icon.
+  card_statement: CreditCard,
 }
 
 /**

@@ -90,11 +90,16 @@ function unitWords(unit: Unit, value: number): string {
   return countWords(value)
 }
 
+/** A period that starts with a month's name keeps its capital: "November 2026". */
+const MONTH_FIRST =
+  /^(January|February|March|April|May|June|July|August|September|October|November|December)\b/
+
 /** "First meetings with new leads, last 30 days." */
 export function meaningOf(kpi: Pick<DashboardKpi, 'meaning' | 'period'>): string {
   const meaning = kpi.meaning.trim().replace(/[.]$/, '')
   const period = kpi.period?.trim()
   if (!period) return `${meaning}.`
+  if (MONTH_FIRST.test(period)) return `${meaning}, ${period}.`
   return `${meaning}, ${period.charAt(0).toLowerCase()}${period.slice(1)}.`
 }
 
