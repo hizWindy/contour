@@ -49,6 +49,7 @@ AiKind = Literal[
     "research",
     "lead_finder_run",
     "weekly_report",  # a rep's own "Draft it now" (PLAN-V35 T5-2), never Friday's job
+    "card_coding",  # Finance's code suggestions for a card statement (PLAN-V35 T3-3)
 ]
 AiStatus = Literal["running", "ready", "failed"]
 

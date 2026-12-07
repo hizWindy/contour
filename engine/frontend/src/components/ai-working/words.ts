@@ -223,6 +223,8 @@ export const AI_WORK_NAMES = {
   lead_finder_run: 'Lead Finder run',
   // A rep's own "Draft it now" (PLAN-V35 T5-2). Its verb and steps come with its page.
   weekly_report: 'Weekly report',
+  // Finance's code suggestions for a card statement (PLAN-V35 T3-3). Its page comes with T3-4.
+  card_coding: 'Card coding',
 } as const
 
 /** The server's kinds of AI work. */

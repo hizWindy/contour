@@ -5,12 +5,13 @@ reaches this router, and every route names its own guard, `open_page()` or `need
 backend won't start while one names neither.
 
 - Claims (`api_claims.py`, T2-2).
-- Card coding (`api_card.py`, T3-2) joins here next.
+- Card coding (`api_card.py`, T3-2 and T3-3), under `/card`.
 """
 
 from fastapi import APIRouter
 
-from apps.finance import api_claims
+from apps.finance import api_card, api_claims
 
 router = APIRouter()
 router.include_router(api_claims.router)
+router.include_router(api_card.router)

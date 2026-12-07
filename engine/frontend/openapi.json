@@ -760,7 +760,8 @@
               "call_notes",
               "research",
               "lead_finder_run",
-              "weekly_report"
+              "weekly_report",
+              "card_coding"
             ],
             "title": "Kind",
             "type": "string"
@@ -4020,6 +4021,185 @@
         "title": "Blocked",
         "type": "object"
       },
+      "Body_card_accounts_load": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The CSV file",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_card_accounts_load",
+        "type": "object"
+      },
+      "Body_card_accounts_preview": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The CSV file",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_card_accounts_preview",
+        "type": "object"
+      },
+      "Body_card_line_receipt_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The receipt: a JPEG, a PNG or a PDF of 2 MB at most",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_card_line_receipt_put",
+        "type": "object"
+      },
+      "Body_card_statement_load": {
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which column is which, as JSON: `date`, `description`, `amount` and, if the file has one, `card_holder`, each with a column name from `header`",
+            "examples": [
+              "{\"date\": \"Date\", \"description\": \"Narrative\", \"amount\": \"Amount\"}"
+            ],
+            "title": "Columns"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The CSV file",
+            "title": "File",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A name for it. Left out: like 'November 2026 card statement'",
+            "title": "Label"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The statement's month. Left out: the month most of its lines are in",
+            "title": "Month"
+          },
+          "spends_are": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How this file writes a spend: positive (above zero) or negative",
+            "title": "Spends Are"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_card_statement_load",
+        "type": "object"
+      },
+      "Body_card_statement_preview": {
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which column is which, as JSON: `date`, `description`, `amount` and, if the file has one, `card_holder`, each with a column name from `header`",
+            "examples": [
+              "{\"date\": \"Date\", \"description\": \"Narrative\", \"amount\": \"Amount\"}"
+            ],
+            "title": "Columns"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The CSV file",
+            "title": "File",
+            "type": "string"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The statement's month. Left out: the month most of its lines are in",
+            "title": "Month"
+          },
+          "spends_are": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How this file writes a spend: positive (above zero) or negative",
+            "title": "Spends Are"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_card_statement_preview",
+        "type": "object"
+      },
       "Body_import_export": {
         "properties": {
           "file": {
@@ -5521,6 +5701,1662 @@
           "data"
         ],
         "title": "CapReachedEvent",
+        "type": "object"
+      },
+      "CardAccountOut": {
+        "description": "One account of the account list.",
+        "properties": {
+          "active": {
+            "description": "It can be picked for a line. A line keeps one that was switched off",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "examples": [
+              "6-1200"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the file says it is, like Expense",
+            "examples": [
+              "Expense"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "examples": [
+              "Travel"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "kind",
+          "active"
+        ],
+        "title": "CardAccountOut",
+        "type": "object"
+      },
+      "CardAccountsLoadOut": {
+        "description": "What loading the account list did.",
+        "properties": {
+          "active_total": {
+            "description": "How many accounts can be picked now",
+            "title": "Active Total",
+            "type": "integer"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "layout": {
+            "enum": [
+              "xero",
+              "myob",
+              "other"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CardFileProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "switched_off": {
+            "title": "Switched Off",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "layout",
+          "new",
+          "changed",
+          "unchanged",
+          "switched_off",
+          "problems",
+          "problems_total",
+          "active_total"
+        ],
+        "title": "CardAccountsLoadOut",
+        "type": "object"
+      },
+      "CardAccountsOut": {
+        "description": "A page of the account list, by code.",
+        "properties": {
+          "active_total": {
+            "description": "How many accounts can be picked, whatever the filter",
+            "title": "Active Total",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardAccountOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many accounts match in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "active_total",
+          "limit",
+          "offset"
+        ],
+        "title": "CardAccountsOut",
+        "type": "object"
+      },
+      "CardAccountsPreviewOut": {
+        "description": "What loading this account list would do. Nothing is saved.",
+        "properties": {
+          "changed": {
+            "description": "Accounts whose name, kind or on and off would change",
+            "title": "Changed",
+            "type": "integer"
+          },
+          "layout": {
+            "description": "Whose export it looks like: xero, myob, or other (a code and a name column)",
+            "enum": [
+              "xero",
+              "myob",
+              "other"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
+          "new": {
+            "description": "Accounts we don't have yet",
+            "title": "New",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "Rows that can't be read (200 at most)",
+            "items": {
+              "$ref": "#/components/schemas/CardFileProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "rows": {
+            "description": "How many rows the file has, without its column names",
+            "title": "Rows",
+            "type": "integer"
+          },
+          "sample": {
+            "description": "The first 20 accounts as they would be",
+            "items": {
+              "$ref": "#/components/schemas/CardAccountOut"
+            },
+            "title": "Sample",
+            "type": "array"
+          },
+          "switched_off": {
+            "description": "Accounts that can be picked today and couldn't after: the file no longer has them, or marks them inactive. Lines that use them keep them",
+            "title": "Switched Off",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "layout",
+          "rows",
+          "new",
+          "changed",
+          "unchanged",
+          "switched_off",
+          "problems",
+          "problems_total",
+          "sample"
+        ],
+        "title": "CardAccountsPreviewOut",
+        "type": "object"
+      },
+      "CardBatchOut": {
+        "description": "What a batch did: the lines it changed, and the ones it left with why. Two people\nclicking at once never both act: the second finds its lines under `skipped`.",
+        "properties": {
+          "done": {
+            "description": "The lines that changed, as they are now",
+            "items": {
+              "$ref": "#/components/schemas/CardLineOut"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/CardSkippedOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "title": "CardBatchOut",
+        "type": "object"
+      },
+      "CardCountsOut": {
+        "description": "How many lines are at each step.",
+        "properties": {
+          "coded": {
+            "description": "Coded and not exported yet: ready to export",
+            "title": "Coded",
+            "type": "integer"
+          },
+          "exported": {
+            "title": "Exported",
+            "type": "integer"
+          },
+          "to_code": {
+            "title": "To Code",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "to_code",
+          "coded",
+          "exported"
+        ],
+        "title": "CardCountsOut",
+        "type": "object"
+      },
+      "CardExportIn": {
+        "additionalProperties": false,
+        "description": "Which month to export, and in which layout.",
+        "properties": {
+          "layout": {
+            "anyOf": [
+              {
+                "enum": [
+                  "xero",
+                  "myob"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: the layout set in Admin's settings",
+            "title": "Layout"
+          },
+          "month": {
+            "examples": [
+              "2026-11"
+            ],
+            "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CardExportIn",
+        "type": "object"
+      },
+      "CardExportOut": {
+        "description": "One export of a month's coded lines.",
+        "properties": {
+          "file_name": {
+            "examples": [
+              "card-coding-2026-11-xero-3f2b9c1d.csv"
+            ],
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "layout": {
+            "enum": [
+              "xero",
+              "myob"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "made_at": {
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "made_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "month_label": {
+            "title": "Month Label",
+            "type": "string"
+          },
+          "total": {
+            "description": "Spends less refunds of its lines, in A$",
+            "title": "Total",
+            "type": "string"
+          },
+          "url": {
+            "description": "The API path that gives the file. The same export always gives the same file",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "month_label",
+          "layout",
+          "line_count",
+          "total",
+          "made_by",
+          "made_at",
+          "file_name",
+          "url"
+        ],
+        "title": "CardExportOut",
+        "type": "object"
+      },
+      "CardExportsOut": {
+        "description": "A page of exports, the newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardExportOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CardExportsOut",
+        "type": "object"
+      },
+      "CardFileProblem": {
+        "description": "A row of a file that can't be read, and why in plain words.",
+        "properties": {
+          "reason": {
+            "examples": [
+              "The amount '12,5' isn't dollars and cents, like 27.40."
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "row": {
+            "description": "The row's number in the file. The first row is 1",
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "reason"
+        ],
+        "title": "CardFileProblem",
+        "type": "object"
+      },
+      "CardFormOut": {
+        "description": "What the Card coding page needs before it opens.",
+        "properties": {
+          "accounts_active": {
+            "description": "How many accounts can be picked. 0: load the account list first",
+            "title": "Accounts Active",
+            "type": "integer"
+          },
+          "accounts_max_bytes": {
+            "description": "The biggest account list file: 1 MB",
+            "title": "Accounts Max Bytes",
+            "type": "integer"
+          },
+          "ai_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, in one plain line. Empty while it may",
+            "title": "Ai Note"
+          },
+          "ai_on": {
+            "description": "Claude may be asked for suggestions now",
+            "title": "Ai On",
+            "type": "boolean"
+          },
+          "can_code": {
+            "description": "I may load, code and export. False: I can only look (a Viewer)",
+            "title": "Can Code",
+            "type": "boolean"
+          },
+          "export_layout": {
+            "description": "The layout the export starts on",
+            "enum": [
+              "xero",
+              "myob"
+            ],
+            "title": "Export Layout",
+            "type": "string"
+          },
+          "export_working_day": {
+            "description": "A month is due on this working day of the next month",
+            "examples": [
+              5
+            ],
+            "title": "Export Working Day",
+            "type": "integer"
+          },
+          "receipt_max_bytes": {
+            "description": "The biggest receipt: 2 MB",
+            "title": "Receipt Max Bytes",
+            "type": "integer"
+          },
+          "receipt_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Receipt Types",
+            "type": "array"
+          },
+          "statement_max_bytes": {
+            "description": "The biggest statement file: 5 MB",
+            "title": "Statement Max Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "can_code",
+          "accounts_active",
+          "export_layout",
+          "export_working_day",
+          "statement_max_bytes",
+          "accounts_max_bytes",
+          "receipt_max_bytes",
+          "receipt_types",
+          "ai_on",
+          "ai_note"
+        ],
+        "title": "CardFormOut",
+        "type": "object"
+      },
+      "CardLineOut": {
+        "description": "One card line.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardAccountOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account it is coded to"
+          },
+          "actions": {
+            "description": "What I may do now. code: pick or change its account, or its note. confirm: take its sure suggestion. uncode: back to To code. receipt: add, swap or remove its receipt. None for a Viewer; an exported line takes a receipt only",
+            "items": {
+              "enum": [
+                "code",
+                "confirm",
+                "uncode",
+                "receipt"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "amount": {
+            "description": "A spend above zero, a refund below",
+            "examples": [
+              "27.40"
+            ],
+            "title": "Amount",
+            "type": "string"
+          },
+          "card_holder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's last 4 digits, or a name",
+            "examples": [
+              "**** 1234"
+            ],
+            "title": "Card Holder"
+          },
+          "coded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coded At"
+          },
+          "coded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "examples": [
+              "SAMPLE TAXI MELBOURNE"
+            ],
+            "title": "Description",
+            "type": "string"
+          },
+          "export_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The export it went out in",
+            "title": "Export Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "missing_receipt": {
+            "description": "A spend with no receipt. A refund needs none",
+            "title": "Missing Receipt",
+            "type": "boolean"
+          },
+          "month": {
+            "description": "Its statement's month, as its first day",
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardReceiptOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refund": {
+            "description": "Money that came back: the amount is below zero",
+            "title": "Refund",
+            "type": "boolean"
+          },
+          "row": {
+            "description": "Its row in the file",
+            "title": "Row",
+            "type": "integer"
+          },
+          "spent_on": {
+            "format": "date",
+            "title": "Spent On",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "to_code",
+              "coded",
+              "exported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_word": {
+            "examples": [
+              "To code"
+            ],
+            "title": "Status Word",
+            "type": "string"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardSuggestionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "description": "Send it back with a change. It goes up every time the line changes",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "statement_id",
+          "month",
+          "row",
+          "spent_on",
+          "description",
+          "amount",
+          "refund",
+          "card_holder",
+          "status",
+          "status_word",
+          "suggestion",
+          "account",
+          "coded_by",
+          "coded_at",
+          "note",
+          "receipt",
+          "missing_receipt",
+          "export_id",
+          "actions"
+        ],
+        "title": "CardLineOut",
+        "type": "object"
+      },
+      "CardLinePatch": {
+        "additionalProperties": false,
+        "description": "A change to one line. Only the fields sent change.",
+        "properties": {
+          "account_code": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An account that can be picked. Sent empty: the line goes back to To code",
+            "examples": [
+              "6-1200"
+            ],
+            "title": "Account Code"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An empty note takes the note away",
+            "title": "Note"
+          },
+          "version": {
+            "description": "The line's version as I read it",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "CardLinePatch",
+        "type": "object"
+      },
+      "CardLineRef": {
+        "additionalProperties": false,
+        "description": "A line and the version I read.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "CardLineRef",
+        "type": "object"
+      },
+      "CardLinesIn": {
+        "additionalProperties": false,
+        "description": "The lines to confirm, or to take back to To code.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CardLineRef"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "CardLinesIn",
+        "type": "object"
+      },
+      "CardLinesOut": {
+        "description": "A page of card lines.",
+        "properties": {
+          "amount_total": {
+            "description": "Spends less refunds of every line that matches",
+            "title": "Amount Total",
+            "type": "string"
+          },
+          "can_code": {
+            "title": "Can Code",
+            "type": "boolean"
+          },
+          "card_holders": {
+            "description": "The card holders in the month or statement asked, for the filter (50 at most)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Card Holders",
+            "type": "array"
+          },
+          "confirmable": {
+            "description": "How many lines that match are To code with a sure suggestion whose account can still be picked: what 'Confirm 42 codes' would take",
+            "title": "Confirmable",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CardCountsOut",
+            "description": "Lines at each step for the month or statement asked, whatever the filters"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardLineOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many lines match the filters in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "amount_total",
+          "confirmable",
+          "counts",
+          "card_holders",
+          "limit",
+          "offset",
+          "can_code"
+        ],
+        "title": "CardLinesOut",
+        "type": "object"
+      },
+      "CardLoadOut": {
+        "description": "What loading a card statement did.",
+        "properties": {
+          "ai_started": {
+            "description": "Claude is being asked for the rest, in the background",
+            "title": "Ai Started",
+            "type": "boolean"
+          },
+          "already_loaded": {
+            "description": "Lines skipped: they were loaded before",
+            "title": "Already Loaded",
+            "type": "integer"
+          },
+          "loaded": {
+            "description": "Lines loaded",
+            "title": "Loaded",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CardFileProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/CardStatementOut"
+          },
+          "suggested_by_rule": {
+            "description": "Lines that got the code their merchant got last time, as a suggestion",
+            "title": "Suggested By Rule",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "statement",
+          "loaded",
+          "already_loaded",
+          "problems",
+          "problems_total",
+          "suggested_by_rule",
+          "ai_started"
+        ],
+        "title": "CardLoadOut",
+        "type": "object"
+      },
+      "CardMonthOut": {
+        "description": "One month's card statements, added up.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CardCountsOut"
+          },
+          "done": {
+            "description": "Every line of the month is exported",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "missing_receipts": {
+            "title": "Missing Receipts",
+            "type": "integer"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "month_label": {
+            "examples": [
+              "November 2026"
+            ],
+            "title": "Month Label",
+            "type": "string"
+          },
+          "opens_on": {
+            "description": "The 1st working day of the next month",
+            "format": "date",
+            "title": "Opens On",
+            "type": "string"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "statements": {
+            "description": "How many files were loaded for the month",
+            "title": "Statements",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "month_label",
+          "statements",
+          "lines",
+          "counts",
+          "missing_receipts",
+          "total",
+          "opens_on",
+          "due_on",
+          "overdue",
+          "done"
+        ],
+        "title": "CardMonthOut",
+        "type": "object"
+      },
+      "CardMonthsOut": {
+        "description": "The months that have a statement, the newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardMonthOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CardMonthsOut",
+        "type": "object"
+      },
+      "CardPreviewLine": {
+        "description": "One row of a statement file as the line it would load as.",
+        "properties": {
+          "already_loaded": {
+            "description": "This line is loaded already, so it would be skipped",
+            "title": "Already Loaded",
+            "type": "boolean"
+          },
+          "amount": {
+            "description": "A spend above zero, a refund below",
+            "examples": [
+              "27.40"
+            ],
+            "title": "Amount",
+            "type": "string"
+          },
+          "card_holder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's last 4 digits, or a name. Never a whole card number",
+            "examples": [
+              "**** 1234"
+            ],
+            "title": "Card Holder"
+          },
+          "description": {
+            "examples": [
+              "SAMPLE TAXI MELBOURNE"
+            ],
+            "title": "Description",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "spent_on": {
+            "format": "date",
+            "title": "Spent On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "spent_on",
+          "description",
+          "amount",
+          "card_holder",
+          "already_loaded"
+        ],
+        "title": "CardPreviewLine",
+        "type": "object"
+      },
+      "CardReceiptOut": {
+        "description": "A card line's receipt: what it is, never the file. The file comes from `url`.",
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "content_type": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "application/pdf"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "examples": [
+              "/api/v1/finance/card/lines/3f2b9c1d-0000-4000-8000-000000000000/receipt"
+            ],
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_type",
+          "size_bytes",
+          "added_at",
+          "url"
+        ],
+        "title": "CardReceiptOut",
+        "type": "object"
+      },
+      "CardSkippedOut": {
+        "description": "A line a batch left as it was, and why in plain words.",
+        "properties": {
+          "detail": {
+            "examples": [
+              "Someone changed it just now. Open it again."
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "not_found",
+              "changed",
+              "already_coded",
+              "exported",
+              "not_sure",
+              "account_off",
+              "not_coded"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "detail"
+        ],
+        "title": "CardSkippedOut",
+        "type": "object"
+      },
+      "CardStatementOut": {
+        "description": "One loaded card statement.",
+        "properties": {
+          "can_delete": {
+            "description": "It can be deleted: none of its lines is exported, and I may change things",
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CardCountsOut"
+          },
+          "done": {
+            "description": "Every line is exported",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "due_on": {
+            "description": "When its month is due: a working day of the next month",
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "export_layout": {
+            "anyOf": [
+              {
+                "enum": [
+                  "xero",
+                  "myob"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Layout"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last export that took its lines",
+            "title": "Exported At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "November 2026 card statement"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "line_count": {
+            "description": "How many lines it brought",
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "loaded_at": {
+            "format": "date-time",
+            "title": "Loaded At",
+            "type": "string"
+          },
+          "loaded_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_receipts": {
+            "description": "Spends with no receipt attached",
+            "title": "Missing Receipts",
+            "type": "integer"
+          },
+          "month": {
+            "description": "The statement's month, as its first day",
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "month_label": {
+            "examples": [
+              "November 2026"
+            ],
+            "title": "Month Label",
+            "type": "string"
+          },
+          "overdue": {
+            "description": "It is past its due day and still has lines not exported",
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "suggest": {
+            "$ref": "#/components/schemas/CardSuggestOut"
+          },
+          "total": {
+            "description": "Spends less refunds, in A$",
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "month_label",
+          "label",
+          "line_count",
+          "counts",
+          "missing_receipts",
+          "total",
+          "loaded_by",
+          "loaded_at",
+          "exported_at",
+          "export_layout",
+          "due_on",
+          "overdue",
+          "done",
+          "suggest",
+          "can_delete"
+        ],
+        "title": "CardStatementOut",
+        "type": "object"
+      },
+      "CardStatementPreviewOut": {
+        "description": "What loading this card statement would do. Nothing is saved.",
+        "properties": {
+          "already_loaded": {
+            "description": "Lines that are loaded already and would be skipped",
+            "title": "Already Loaded",
+            "type": "integer"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Which column is which, as used for this preview: the ones sent, else the ones remembered for this header, else a guess",
+            "examples": [
+              {
+                "amount": "Amount",
+                "date": "Date",
+                "description": "Narrative"
+              }
+            ],
+            "propertyNames": {
+              "enum": [
+                "date",
+                "description",
+                "amount",
+                "card_holder"
+              ]
+            },
+            "title": "Columns",
+            "type": "object"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earliest day among the lines that would load",
+            "title": "First Day"
+          },
+          "has_header": {
+            "description": "False: the file has no row of column names, so they are Column 1, Column 2 and so on",
+            "title": "Has Header",
+            "type": "boolean"
+          },
+          "header": {
+            "description": "The file's column names, to pick from",
+            "items": {
+              "type": "string"
+            },
+            "title": "Header",
+            "type": "array"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The statement's month as its first day: the one sent, else the month most of the new lines are in. Empty while nothing would load",
+            "title": "Month"
+          },
+          "month_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "November 2026"
+            ],
+            "title": "Month Label"
+          },
+          "needs_columns": {
+            "description": "True while the date, the description or the amount has no column: ask which column is which, then preview again. Nothing can load until then",
+            "title": "Needs Columns",
+            "type": "boolean"
+          },
+          "problems": {
+            "description": "Rows that can't be read (200 at most)",
+            "items": {
+              "$ref": "#/components/schemas/CardFileProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Lines that would load",
+            "title": "Ready",
+            "type": "integer"
+          },
+          "remembered": {
+            "description": "The columns were remembered from an earlier load of the same header",
+            "title": "Remembered",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "How many rows the file has, without its column names",
+            "title": "Rows",
+            "type": "integer"
+          },
+          "sample": {
+            "description": "The first 20 rows as lines",
+            "items": {
+              "$ref": "#/components/schemas/CardPreviewLine"
+            },
+            "title": "Sample",
+            "type": "array"
+          },
+          "sample_raw": {
+            "description": "The first 5 rows as the file has them, to help pick the columns. Any card number shows its last 4 digits only",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Sample Raw",
+            "type": "array"
+          },
+          "spends_are": {
+            "description": "How this file writes a spend: above zero (positive) or below (negative). The one sent, else the one remembered, else a guess from what most rows are",
+            "enum": [
+              "positive",
+              "negative"
+            ],
+            "title": "Spends Are",
+            "type": "string"
+          },
+          "total": {
+            "description": "Spends less refunds of the lines that would load, in A$",
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "header",
+          "has_header",
+          "columns",
+          "remembered",
+          "needs_columns",
+          "spends_are",
+          "rows",
+          "ready",
+          "already_loaded",
+          "problems",
+          "problems_total",
+          "sample",
+          "sample_raw",
+          "month",
+          "month_label",
+          "first_day",
+          "last_day",
+          "total"
+        ],
+        "title": "CardStatementPreviewOut",
+        "type": "object"
+      },
+      "CardStatementsOut": {
+        "description": "A page of loaded statements, the newest month first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardStatementOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CardStatementsOut",
+        "type": "object"
+      },
+      "CardSuggestOut": {
+        "description": "Where the code suggestions for a statement stand.",
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain line: why Claude wasn't asked, or why it stopped",
+            "examples": [
+              "AI suggestions are switched off. An admin can switch them on in Admin."
+            ],
+            "title": "Note"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "description": "none: Claude was never asked. running: it is being asked now. ready: done. failed: it stopped; the lines stay To code and can be coded by hand",
+            "enum": [
+              "none",
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "note",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "CardSuggestOut",
+        "type": "object"
+      },
+      "CardSuggestionOut": {
+        "description": "A line's suggestion: sure with one account, or one question with two answers.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardAccountOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account, when it is sure"
+          },
+          "answers": {
+            "description": "The two one-click answers to the question, each an account. Empty when sure",
+            "items": {
+              "$ref": "#/components/schemas/CardAccountOut"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "by": {
+            "description": "ai: Claude. rule: code's own rule, the code this merchant got last time",
+            "enum": [
+              "ai",
+              "rule"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "sure",
+              "question"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one question, when it isn't sure",
+            "examples": [
+              "Was a client there?"
+            ],
+            "title": "Question"
+          }
+        },
+        "required": [
+          "kind",
+          "by",
+          "account",
+          "question",
+          "answers"
+        ],
+        "title": "CardSuggestionOut",
+        "type": "object"
+      },
+      "CardUndoOut": {
+        "description": "What undoing an export did.",
+        "properties": {
+          "lines": {
+            "description": "How many lines are Coded again and can change",
+            "title": "Lines",
+            "type": "integer"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "lines"
+        ],
+        "title": "CardUndoOut",
         "type": "object"
       },
       "CategoryOut": {
@@ -60766,6 +62602,3763 @@
           }
         ],
         "summary": "The pay run, as a CSV file",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/accounts": {
+      "get": {
+        "description": "The accounts, by code. `q` matches a code or a name. `active=true` gives only the ones that can be picked: use it for the account picker. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_accounts",
+        "parameters": [
+          {
+            "description": "A code or a name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "A code or a name",
+              "maxLength": 120,
+              "pattern": "^[^\\x00]*$",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only on, or only off",
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only on, or only off",
+              "title": "Active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardAccountsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The account list",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/accounts/load": {
+      "post": {
+        "description": "Loads the file as the account list: new accounts are added, changed ones updated, and an account the file no longer has is switched off, never deleted, so lines coded to it keep it. Loading the same file again changes nothing. 422 `no_accounts` for a file with no account that can be read: nothing changes. The file is the account list as Xero or MYOB exports it, as CSV (`multipart/form-data`, field `file`): a code column and a name column at least, 1 MB and 2,000 rows at most. 413 `csv_too_large` for a bigger one (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file, one that isn't a CSV, or one with no code and name columns. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_accounts_load",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_card_accounts_load"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardAccountsLoadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Load the account list",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/accounts/preview": {
+      "post": {
+        "description": "What loading this file would do: how many accounts are new, changed, the same and switched off, the rows that can't be read with why, and the first 20 accounts. Nothing is saved. The file is the account list as Xero or MYOB exports it, as CSV (`multipart/form-data`, field `file`): a code column and a name column at least, 1 MB and 2,000 rows at most. 413 `csv_too_large` for a bigger one (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file, one that isn't a CSV, or one with no code and name columns. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_accounts_preview",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_card_accounts_preview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardAccountsPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Preview an account list file",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/exports": {
+      "get": {
+        "description": "The exports, the newest first, each with its lines, its total and its file. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_exports",
+        "parameters": [
+          {
+            "description": "Only this statement month",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this statement month",
+              "examples": [
+                "2026-11"
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "description": "How many a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "How many a page",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardExportsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The exports made",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "post": {
+        "description": "Makes an export of every Coded line of the month, for Xero or MYOB (`layout`; left out: the one in Admin's settings), and marks those lines Exported so they aren't exported twice. Lines still To code stay behind for a later export. The file comes from `url`, and the same export always gives the same file. Nothing is sent to the accounts: Finance imports the file. 409 `nothing_to_export` when no line of the month is Coded, so a second click makes no second export. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_export_make",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Export a month's coded lines",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/exports/{export_id}/file": {
+      "get": {
+        "description": "The export's lines in its layout, one line a card line, in a fixed order. Xero: Date, Amount (a spend below zero), Payee, Description, Reference, Account Code. MYOB: Date, Memo, Account Number, Debit Amount, Credit Amount. Money is exact, like -27.40. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads, is never cached, and is the same file every time. 404 `export_not_found`. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_export_file",
+        "parameters": [
+          {
+            "description": "The export's id",
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "description": "The export's id",
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The CSV file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "An export's file, as CSV",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/exports/{export_id}/undo": {
+      "post": {
+        "description": "Takes the export's lines back to Coded, so they can change and be exported again, and removes the export. For an import that went wrong. 404 `export_not_found` for one that was undone already, so a second click changes nothing. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_export_undo",
+        "parameters": [
+          {
+            "description": "The export's id",
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "description": "The export's id",
+              "format": "uuid",
+              "title": "Export Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardUndoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo an export",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/form": {
+      "get": {
+        "description": "Whether I may change things, how many accounts can be picked (0: load the account list first), the export's layout and due day, the file limits, and whether Claude may be asked for suggestions now, with why not in one plain line. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_form",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What the Card coding page needs",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/lines": {
+      "get": {
+        "description": "The lines that match, the oldest day first (`sort=newest` turns it round, `sort=biggest` puts the biggest amount first), each with its suggestion, its account, its receipt and what I may do with it. The filters add up (all must hold): `month` (the statement's month, YYYY-MM), `statement`, `status` (may repeat), `account` (the code it is coded to), `card_holder`, `suggestion` (`sure`, `question` or `none`), `receipt` (`missing`: a spend with none, or `attached`) and `q` (words in the description). With `total`, `amount_total` and `confirmable` for everything that matches, not only this page; `counts` and `card_holders` are for the month or statement asked, whatever the other filters. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_lines_list",
+        "parameters": [
+          {
+            "description": "Only this statement month",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this statement month",
+              "examples": [
+                "2026-11"
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "description": "Only this statement",
+            "in": "query",
+            "name": "statement",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this statement",
+              "title": "Statement"
+            }
+          },
+          {
+            "description": "Only these steps. It may repeat",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "to_code",
+                      "coded",
+                      "exported"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 3,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these steps. It may repeat",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only lines coded to this account, by code",
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only lines coded to this account, by code",
+              "title": "Account"
+            }
+          },
+          {
+            "description": "Only this card holder, as `card_holders` has it",
+            "in": "query",
+            "name": "card_holder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this card holder, as `card_holders` has it",
+              "title": "Card Holder"
+            }
+          },
+          {
+            "description": "Only lines with this kind of suggestion",
+            "in": "query",
+            "name": "suggestion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "sure",
+                    "question",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only lines with this kind of suggestion",
+              "title": "Suggestion"
+            }
+          },
+          {
+            "description": "missing: a spend with no receipt",
+            "in": "query",
+            "name": "receipt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "missing",
+                    "attached"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "missing: a spend with no receipt",
+              "title": "Receipt"
+            }
+          },
+          {
+            "description": "Words in the description",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Words in the description",
+              "maxLength": 120,
+              "pattern": "^[^\\x00]*$",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "oldest, newest or biggest",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "oldest",
+              "description": "oldest, newest or biggest",
+              "enum": [
+                "oldest",
+                "newest",
+                "biggest"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "How many a page",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLinesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Card lines",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/lines/confirm": {
+      "post": {
+        "description": "Codes each of these lines to its own sure suggestion: 'Confirm 42 codes'. The account is the one the line holds, never one the browser sent. A line with a question, with no suggestion, or whose suggested account was switched off is skipped. Up to 200 lines, each with the `version` that was read. A line changes only if it is still as it was read, checked in the same statement, so a second click or a second person changes nothing. `done` has the lines that changed; `skipped` has the rest, each with why in plain words (`not_found`, `changed`, `already_coded`, `exported`, `not_sure`, `account_off`, `not_coded`). 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_lines_confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardLinesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Confirm suggested codes",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/lines/uncode": {
+      "post": {
+        "description": "Takes the lines among these that are Coded back to To code: the Undo of a confirm. Each keeps its suggestion. Up to 200 lines, each with the `version` that was read. A line changes only if it is still as it was read, checked in the same statement, so a second click or a second person changes nothing. `done` has the lines that changed; `skipped` has the rest, each with why in plain words (`not_found`, `changed`, `already_coded`, `exported`, `not_sure`, `account_off`, `not_coded`). 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_lines_uncode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardLinesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Take lines back to To code",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/lines/{line_id}": {
+      "get": {
+        "description": "One line as it is now. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_line",
+        "parameters": [
+          {
+            "description": "The card line's id",
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "description": "The card line's id",
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One card line",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "patch": {
+        "description": "Only the fields sent change. `account_code`: the line is Coded to that account (a pick by hand, or one of its question's two answers); sent empty, the line goes back to To code. `note`: sent empty, the note goes; an email address or a phone number in it is hidden. 422 `account_not_found` for a code that isn't on the account list, 422 `account_off` for one that was switched off. Send the line's `version` as it was read. 409 `line_changed` when someone changed the line since: nothing changes, so read it again. 409 `line_exported` once an export took it. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_line_change",
+        "parameters": [
+          {
+            "description": "The card line's id",
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "description": "The card line's id",
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardLinePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Code a line, or change its note",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/lines/{line_id}/receipt": {
+      "delete": {
+        "description": "Removes the line's receipt; a spend is then Missing receipt. A line with none stays as it is. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_line_receipt_remove",
+        "parameters": [
+          {
+            "description": "The card line's id",
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "description": "The card line's id",
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Take a line's receipt away",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "get": {
+        "description": "The receipt itself, only for people with the tick. It comes with the type that was stored, `X-Content-Type-Options: nosniff`, no caching (`Cache-Control: no-store`), and a `Content-Disposition` with a name the server made: a photo shows in the page, a PDF downloads. 404 `card_line_not_found`, or `receipt_not_found` for a line with none. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_line_receipt",
+        "parameters": [
+          {
+            "description": "The card line's id",
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "description": "The card line's id",
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A line's receipt, the file",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "put": {
+        "description": "Keeps this file as the line's receipt, in place of the one it had. An Exported line takes one too. The file is a JPEG, a PNG or a PDF, by its first bytes, of 2 MB at most: 413 `receipt_too_big` for a bigger one (refused before it is read in), 422 `receipt_type` for any other kind, 422 `receipt_empty` for an empty one. 404 `card_line_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_line_receipt_put",
+        "parameters": [
+          {
+            "description": "The card line's id",
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "description": "The card line's id",
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_card_line_receipt_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add or swap a line's receipt",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/months": {
+      "get": {
+        "description": "The newest 24 months that have a statement, each with its lines counted by step, its missing receipts, its total, the day it is due and whether it is overdue. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_months",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardMonthsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The months that have a card statement",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/statements": {
+      "get": {
+        "description": "The loaded statements, the newest month first, each with its lines counted by step and where its suggestions stand. A month can have more than one: each loaded file is one. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_statements",
+        "parameters": [
+          {
+            "description": "Only this statement month",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(20\\d\\d)-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this statement month",
+              "examples": [
+                "2026-11"
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "description": "How many a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "How many a page",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "How many to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStatementsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The loaded card statements",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/statements/load": {
+      "post": {
+        "description": "Loads the file's lines that can be read and aren't loaded yet, as one statement, and remembers which column is which for this header. The file itself isn't kept. A line that is loaded already is skipped, so the same file never loads twice: 409 `nothing_new` when every line is loaded already. 422 `csv_columns` while the date, the description or the amount has no column. Each new line then gets, as a suggestion, the account its merchant got last time; and Claude is asked for the rest in the background, only while AI suggestions are on and within their limit (`ai_started`). The file is the bank's CSV (`multipart/form-data`, field `file`), 5 MB and 5,000 rows at most, with `columns` (JSON: which column is which), `spends_are` and `month` beside it if they are picked. With no `columns`, the choice remembered for this header is used, else a guess. A card number in any cell is cut to its last 4 digits before anything is kept or shown. 413 `csv_too_large` for a bigger file (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file or one that isn't a CSV. 422 `csv_columns` for a column that isn't in the file, or one used twice. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_statement_load",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_card_statement_load"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLoadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Load a card statement",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/statements/preview": {
+      "post": {
+        "description": "What loading this file would do: which column is which, how many lines would load, how many are loaded already, the rows that can't be read with why, and the first 20 lines. `needs_columns` is true while the date, the description or the amount has no column: ask, then preview again with `columns`. Nothing is saved. The file is the bank's CSV (`multipart/form-data`, field `file`), 5 MB and 5,000 rows at most, with `columns` (JSON: which column is which), `spends_are` and `month` beside it if they are picked. With no `columns`, the choice remembered for this header is used, else a guess. A card number in any cell is cut to its last 4 digits before anything is kept or shown. 413 `csv_too_large` for a bigger file (refused before it is read in). 422 `csv_unreadable` with why in plain words for an empty file or one that isn't a CSV. 422 `csv_columns` for a column that isn't in the file, or one used twice. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_statement_preview",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_card_statement_preview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStatementPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Preview a card statement file",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/statements/{statement_id}": {
+      "delete": {
+        "description": "Deletes the statement with its lines and their receipts, so the right file can be loaded. Only while none of its lines is exported: 409 `statement_exported` after that (undo the export first). 404 `statement_not_found`. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_statement_delete",
+        "parameters": [
+          {
+            "description": "The statement's id",
+            "in": "path",
+            "name": "statement_id",
+            "required": true,
+            "schema": {
+              "description": "The statement's id",
+              "format": "uuid",
+              "title": "Statement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete a statement loaded by mistake",
+        "tags": [
+          "Finance"
+        ]
+      },
+      "get": {
+        "description": "One statement, with its lines counted by step and where its suggestions stand (`suggest.status`: ask again every few seconds while it is `running`). 404 `statement_not_found`. 403 `feature_not_allowed` without the Code the card statement tick.",
+        "operationId": "card_statement",
+        "parameters": [
+          {
+            "description": "The statement's id",
+            "in": "path",
+            "name": "statement_id",
+            "required": true,
+            "schema": {
+              "description": "The statement's id",
+              "format": "uuid",
+              "title": "Statement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStatementOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One card statement",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/finance/card/statements/{statement_id}/suggest": {
+      "post": {
+        "description": "Starts the suggestions for the lines that are To code and have none, in the background: first the account each merchant got last time, then Claude for the rest, only while AI suggestions are on and within their limit. With AI off, only the first half runs, and `suggest.note` says so. Claude gets each line's date, description and amount and the account list: never a card holder or a card number. A second click while it runs starts nothing. Nothing is coded: a person confirms each suggestion. 404 `statement_not_found`. 409 `accounts_missing` before the account list is loaded. 403 `feature_not_allowed` without the Code the card statement tick. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "card_statement_suggest",
+        "parameters": [
+          {
+            "description": "The statement's id",
+            "in": "path",
+            "name": "statement_id",
+            "required": true,
+            "schema": {
+              "description": "The statement's id",
+              "format": "uuid",
+              "title": "Statement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardStatementOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Suggest codes for a statement's lines",
         "tags": [
           "Finance"
         ]

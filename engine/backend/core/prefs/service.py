@@ -476,6 +476,41 @@ TEXT: dict[str, tuple[str, str]] = {
         "shows the median for the claims paid in the last 30 days against it. Blank: no target "
         "line and no status on the card. 7 days to start, TBC.",
     ),
+    # PLAN-V35 Part 3: Card coding.
+    "card_export_format": (
+        "Card coding: the export's layout",
+        "The layout the Card coding page offers first when it exports a month's coded lines: "
+        "Xero's or MYOB's. Either can still be made. Xero to start.",
+    ),
+    "card_export_working_day": (
+        "Card coding: due on this working day",
+        "A month's card statement is due on this working day of the next month, Monday to "
+        "Friday. Today and the Card coding report count down to it. The 5th to start, TBC. "
+        "Public holidays aren't known.",
+    ),
+    "ai_card_coding_enabled": (
+        "AI suggests card codes",
+        "Lets Claude suggest an account for each card line, sure or with one question. It gets "
+        "the line's date, description and amount and the account list: never a card holder or "
+        "a card number. Under US$1 a month (estimate). Off: a line still gets the code its "
+        "merchant got last time, and Finance codes the rest by hand.",
+    ),
+    "ai_card_coding_cap_usd": (
+        "Card coding: AI limit for one day (US$)",
+        "The most the card code suggestions may cost in one day, from midnight in Melbourne. At "
+        "the limit, the lines left stay To code. It also counts in the cap for one day. US$1 to "
+        "start, TBC.",
+    ),
+    "model_card_coding": (
+        "Card coding: model",
+        "The Claude model that suggests card codes. Empty: the main model.",
+    ),
+    "effort_card_coding": (
+        "Card coding: effort",
+        "How hard Claude thinks when it suggests card codes. Higher costs more and takes longer.",
+    ),
+    "think_first_card_coding": ("Card coding: Think first", THINK_FIRST_WORDS),
+    "max_tokens_card_coding": ("Card coding: output limit", OUTPUT_LIMIT_WORDS),
     # PLAN-V35 Part 4: Ops.
     "ops_won_deal_days": (
         "Ops: how far back a won deal makes a job",

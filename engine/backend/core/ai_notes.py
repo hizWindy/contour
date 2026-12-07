@@ -71,7 +71,14 @@ MELBOURNE: Final = ZoneInfo("Australia/Melbourne")
 
 # --- The helpers ---------------------------------------------------------------------------------
 
-HelperKey = Literal["weekly_report", "first_calls", "what_changed", "ask_numbers", "leads_worked"]
+HelperKey = Literal[
+    "weekly_report",
+    "first_calls",
+    "what_changed",
+    "ask_numbers",
+    "leads_worked",
+    "card_coding",  # PLAN-V35 T3-3: not one of Part 5's five, but behind the same gate
+]
 
 
 @dataclass(frozen=True)
@@ -126,6 +133,16 @@ HELPERS: Final[Mapping[HelperKey, Helper]] = {
         "ai_leads_worked_cap_usd",
         "dashboards",
         ("leads_worked",),
+    ),
+    # Finance's card code suggestions (PLAN-V35 choice 23). They aren't written ahead for a page
+    # like the five above, but they ask this gate before every batch, so they refuse the same way.
+    "card_coding": Helper(
+        "card_coding",
+        "Card coding",
+        "ai_card_coding_enabled",
+        "ai_card_coding_cap_usd",
+        "finance",
+        ("card_coding",),
     ),
 }
 
