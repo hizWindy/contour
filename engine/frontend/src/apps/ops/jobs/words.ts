@@ -438,3 +438,13 @@ export function rowWords(row: number): string {
 export function andMore(count: number): string {
   return `And ${String(count)} more.`
 }
+
+// --- On the other tabs' pages (PLAN-V35 T4-4, `../job-lines.tsx`) ---------------------------------
+
+/** Before a won deal's job, on the deal's page: "Job in Ops: On site. Handover due ..." */
+export const JOB_IN_OPS = 'Job in Ops'
+
+/** A company's page lists 20 jobs at most: "See 3 more in Ops" */
+export function moreJobsInOps(count: number): string {
+  return `See ${String(count)} more in Ops`
+}

@@ -19,6 +19,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { JobLine } from '@/api/hooks/ops'
 import { CAN_LEAVE } from '@/components/ai-working'
 import { followAiWork } from '@/test/ai-work'
 import { factIdsShown } from '@/test/fact-ids'
@@ -108,6 +109,23 @@ function sampleServer(changes: Partial<DealServer> = {}) {
 }
 
 const SAMPLE_NAME = 'Northwind Logistics Sydney office'
+
+/** The deal's job in Ops, as `GET /client-jobs/by-deal/{deal_id}` words it (PLAN-V35 T4-4). */
+const JOB_LINE: JobLine = {
+  id: '3f2b9c1d-0000-4000-8000-000000000001',
+  client_name: 'Northwind Logistics',
+  site_address: 'Level 3, 1 Sample Street, Sydney',
+  stage: 'on_site',
+  stage_label: 'On site',
+  done: false,
+  handover_day: '2026-12-10',
+  late: false,
+  days_late: 0,
+  over_budget: false,
+  status_label: 'On time',
+  line: 'On site. Handover due Thu 10 Dec. On time.',
+  link: '/ops/jobs?job=3f2b9c1d-0000-4000-8000-000000000001',
+}
 
 async function opened(name = 'Northwind fitout'): Promise<void> {
   await screen.findByRole('heading', { level: 1, name })
@@ -762,9 +780,15 @@ describe.each([
     expect(screen.queryByRole('region', { name: 'Ask on the next call' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Suggested email' })).toBeNull()
     // It asked for nothing of its own: only reads, of who is signed in and of the deal's page
-    // (and the next deal's, fetched ahead as before), and no review yet.
+    // (and the next deal's, fetched ahead as before), and no review yet. Its job in Ops is one
+    // more free read of our own tables (PLAN-V35 T4-4).
     expect(sentTo(server, 'GET', RED_PAGE)).toHaveLength(1)
-    const reads = ['GET /api/v1/auth/me', `GET ${RED_PAGE}`, `GET ${DEALS_PATH}/${AMBER_ID}`]
+    const reads = [
+      'GET /api/v1/auth/me',
+      `GET ${RED_PAGE}`,
+      `GET ${DEALS_PATH}/${AMBER_ID}`,
+      `GET /api/v1/client-jobs/by-deal/${RED_ID}`,
+    ]
     for (const one of server.sent) expect(reads).toContain(`${one.method} ${one.path}`)
   })
 
@@ -997,6 +1021,45 @@ describe.each([
     expect(screen.getByText("This deal isn't active")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to Deals' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Do this week' })).toBeNull()
+  })
+
+  it('shows the deal’s job in Ops in one line under the header, when it has one (PLAN-V35 T4-4)', async () => {
+    size()
+    exactClock()
+    dealServer({ jobLines: { [RED_ID]: JOB_LINE } })
+    renderDeal()
+    await opened()
+    const link = await screen.findByRole('link', { name: JOB_LINE.line })
+    expect(link).toHaveAttribute('href', JOB_LINE.link)
+    expect(link.closest('[data-slot=deal-job-line]')).toHaveTextContent(
+      `Job in Ops: ${JOB_LINE.line}`,
+    )
+  })
+
+  it('says nothing about a job for a deal that has none', async () => {
+    size()
+    exactClock()
+    const server = dealServer()
+    renderDeal()
+    await opened()
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', `/api/v1/client-jobs/by-deal/${RED_ID}`)).toHaveLength(1)
+    })
+    await wait(50)
+    expect(document.querySelector('[data-slot=deal-job-line]')).toBeNull()
+    expect(screen.queryByText(/Job in Ops/)).toBeNull()
+  })
+
+  it('a won deal, closed in HubSpot, still leads to its job in Ops', async () => {
+    size()
+    exactClock()
+    dealServer({ closed: [RED_ID], jobLines: { [RED_ID]: JOB_LINE } })
+    renderDeal()
+    expect(await screen.findByText("This deal isn't active")).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: JOB_LINE.line })).toHaveAttribute(
+      'href',
+      JOB_LINE.link,
+    )
   })
 
   it('a start that fails for a reason that passes offers Try again, and Try again starts it', async () => {

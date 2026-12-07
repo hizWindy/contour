@@ -27,6 +27,7 @@ import type {
   DealRow,
   HubSpotWrite,
 } from '@/api/types'
+import type { JobLine } from '@/api/hooks/ops'
 import { makeWrite } from '@/components/hubspot/test-write'
 import { SAMPLE_USER } from '@/test/fake-auth'
 import {
@@ -135,6 +136,11 @@ export interface DealServer {
   /** Holds the picker's answer until `release` (a picker that loads slowly). */
   holdOwners: boolean
   release: (() => void) | null
+  /**
+   * Each deal's job in Ops, by deal id (`GET /client-jobs/by-deal/{deal_id}`, PLAN-V35 T4-4).
+   * A deal not named here has none.
+   */
+  jobLines: Record<string, JobLine>
 }
 
 function problem({ status, code, title, detail }: Refusal): Response {
@@ -429,6 +435,11 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
     if (server.signIn === 'staff') return signedIn({ role: 'staff' })
     return Response.json({ auth_required: false, user: null, session: null })
   }
+  // The deal's job in Ops: one, or none. Never an error (the route is open to anyone signed in).
+  if (path.startsWith('/api/v1/client-jobs/by-deal/')) {
+    const job = server.jobLines[decodeURIComponent(path.split('/').pop() ?? '')]
+    return Response.json({ jobs: job ? [job] : [], total: job ? 1 : 0, can_see: true })
+  }
   if (path === `${DEALS_PATH}/owners`) {
     if (server.holdOwners) {
       await new Promise<void>((resolve) => {
@@ -526,6 +537,7 @@ export function dealServer(changes: Partial<DealServer> = {}): DealServer {
     failList: false,
     holdOwners: false,
     release: null,
+    jobLines: {},
     ...changes,
   }
   vi.stubGlobal(
