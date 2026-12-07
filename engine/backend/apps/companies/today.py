@@ -81,6 +81,8 @@ from apps.companies.assistant_schemas import (
     TodayContextDeal,
     TodayDeal,
     TodayDealStep,
+    TodayFirstCall,
+    TodayFirstCalls,
     TodayMeeting,
     TodayMove,
     TodayPart,
@@ -90,6 +92,7 @@ from apps.companies.assistant_schemas import (
 from apps.companies.deals import not_now
 from apps.companies.deals import service as deals_service
 from apps.companies.deals.visibility import DealAccess
+from apps.companies.first_calls import picks_today
 from apps.companies.meeting_store import (
     MeetingSource,
     cancelled,
@@ -726,6 +729,35 @@ async def my_moves(
     return lines[:MOVES_CAP]
 
 
+async def my_first_calls(
+    session: AsyncSession, auth: AuthContext | None, now: datetime
+) -> TodayFirstCalls | None:
+    """My three first calls today (PLAN-V35 T5-3), from the row the morning job saved. One read
+    of our own table: no Claude request, no HubSpot request. None when none were picked for me."""
+    if auth is None:
+        return None
+    found = await picks_today(session, auth.user.id, now)
+    if found is None:
+        return None
+    return TodayFirstCalls(
+        day=found.day,
+        picks=[
+            TodayFirstCall(
+                company=TodayCompany(key=pick.key, name=pick.name),
+                why_now=pick.why_now,
+                first_line=pick.first_line,
+                reasons=list(pick.reasons),
+                kinds=list(pick.kinds),
+                ai_written=pick.ai_written,
+            )
+            for pick in found.picks
+        ],
+        ai_written=found.ai_written,
+        note=found.note,
+        made_at=found.made_at,
+    )
+
+
 @dataclass(frozen=True)
 class Listed:
     """Today's items that carry a context (PLAN-V33 T4-1)."""
@@ -860,6 +892,10 @@ async def build_today(
     week = await on_its_own(
         session, "my_week", lambda: my_week(session, viewer, settings, now), None
     )
+    # My first calls, as the morning job saved them (PLAN-V35 T5-3): never a Claude request here.
+    first_calls = await on_its_own(
+        session, "first_calls", lambda: my_first_calls(session, auth, now), None
+    )
     # What the other projects add (PLAN-V35 T1-4): our own tables only, each project on its own.
     items = await today_items.gather(
         session,
@@ -900,6 +936,7 @@ async def build_today(
             "deal_steps": len(deal_steps),
             "moves": len(moves),
             "items": len(items),
+            "first_calls": first_calls is not None,
             "since_yesterday": since is not None,
             "my_week": week is not None,
         },
@@ -920,6 +957,7 @@ async def build_today(
         since_yesterday=since,
         my_week=week,
         items=items,
+        first_calls=first_calls,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )

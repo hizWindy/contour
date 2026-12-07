@@ -13203,6 +13203,28 @@ export interface components {
             /** Staff */
             staff: number | null;
         };
+        /**
+         * PrepFirstCall
+         * @description Today's first line for this company (PLAN-V35 T5-3): it is one of the three first calls
+         *     picked for the person asking, this morning.
+         */
+        PrepFirstCall: {
+            /**
+             * Ai Written
+             * @description True when the words are AI's
+             */
+            ai_written: boolean;
+            /**
+             * First Line
+             * @description Today's first line: what to say when the call starts, written by AI this morning. null: the company was picked by our own rules, so there is no line
+             */
+            first_line: string | null;
+            /**
+             * Why Now
+             * @description Why this call matters today, in plain words
+             */
+            why_now: string;
+        };
         /** PrepOut */
         PrepOut: {
             /** Company Key */
@@ -13221,6 +13243,8 @@ export interface components {
             error: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** @description PLAN-V35 T5-3: set when this company is one of my three first calls today, with Today's first line. Read from what the morning job saved: no Claude request. It is the asker's own, whoever made the prep. null: it isn't one of my first calls today */
+            first_call?: components["schemas"]["PrepFirstCall"] | null;
             /**
              * Id
              * Format: uuid
@@ -18471,6 +18495,8 @@ export interface components {
              * @description More such deals beyond the ones listed (50 at most)
              */
             deals_more: number;
+            /** @description PLAN-V35 T5-3: my three first calls today, for the First calls tile, read from what the morning job saved (weekdays at 6:50): opening Today never asks AI. null: none were picked for me today (the job is off, it is the weekend, I am not on its list, sign-in is off, or it found nobody to call). It has no part of its own in `parts`: show the tile when it isn't null */
+            first_calls?: components["schemas"]["TodayFirstCalls"] | null;
             /**
              * Items
              * @description PLAN-V35 T1-4: what the other projects add to Today, like Finance's claims to approve (core/today_items.py), by fixed rules, with no AI and no HubSpot request. Each says where it goes (`place`): Next up's items first, then Waiting on you's, each the soonest due first, one with no due time after those, then the heaviest. At most 5 in each place, and 5 from one project: the heaviest stay. A project that can't be read is left out. It has no part of its own in `parts`: show them when there are some. Empty: no project added anything
@@ -18708,6 +18734,73 @@ export interface components {
              * @description The check in words, like 'Not contacted for 3 months: the CFO'
              */
             words: string;
+        };
+        /**
+         * TodayFirstCall
+         * @description One of my three first calls today (PLAN-V35 T5-3).
+         */
+        TodayFirstCall: {
+            /**
+             * Ai Written
+             * @description True when why now or the first line is AI's
+             */
+            ai_written: boolean;
+            /** @description The company to call. Its key opens it on the Companies page, and call prep */
+            company: components["schemas"]["TodayCompany"];
+            /**
+             * First Line
+             * @description A first line to say when the call starts, written by AI. null: picked by our own rules, or AI's line didn't pass the checks
+             */
+            first_line: string | null;
+            /**
+             * Kinds
+             * @description Where the reasons are from: late_task, deal, account_pick (Worth a call), new_lead (a lead sent to HubSpot)
+             */
+            kinds: ("late_task" | "deal" | "account_pick" | "new_lead")[];
+            /**
+             * Reasons
+             * @description What code found, in plain words: a late task, a deal that needs a nudge, a Worth a call reason, a new lead. Always code's
+             */
+            reasons: string[];
+            /**
+             * Why Now
+             * @description Why this call matters today, in plain words: AI's, when it passed our checks, else code's own reasons
+             * @example A task is late: it was due 2 Nov.
+             */
+            why_now: string;
+        };
+        /**
+         * TodayFirstCalls
+         * @description My first calls today, as they were saved this morning. Free: no Claude request.
+         */
+        TodayFirstCalls: {
+            /**
+             * Ai Written
+             * @description True when AI chose them and wrote their words
+             */
+            ai_written: boolean;
+            /**
+             * Day
+             * Format: date
+             * @description The day they are for, Melbourne time
+             */
+            day: string;
+            /**
+             * Made At
+             * Format: date-time
+             * @description When they were picked
+             */
+            made_at: string;
+            /**
+             * Note
+             * @description One plain line when they are picked by our own rules, saying why (AI is switched off, it reached its limit, or it couldn't answer). null: AI chose them
+             */
+            note: string | null;
+            /**
+             * Picks
+             * @description Up to 3, the best call first
+             */
+            picks: components["schemas"]["TodayFirstCall"][];
         };
         /**
          * TodayItemOut

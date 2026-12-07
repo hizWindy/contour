@@ -21374,6 +21374,40 @@
         "title": "PrepFacts",
         "type": "object"
       },
+      "PrepFirstCall": {
+        "description": "Today's first line for this company (PLAN-V35 T5-3): it is one of the three first calls\npicked for the person asking, this morning.",
+        "properties": {
+          "ai_written": {
+            "description": "True when the words are AI's",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "first_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Today's first line: what to say when the call starts, written by AI this morning. null: the company was picked by our own rules, so there is no line",
+            "title": "First Line"
+          },
+          "why_now": {
+            "description": "Why this call matters today, in plain words",
+            "title": "Why Now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_line",
+          "why_now",
+          "ai_written"
+        ],
+        "title": "PrepFirstCall",
+        "type": "object"
+      },
       "PrepOut": {
         "properties": {
           "company_key": {
@@ -21412,6 +21446,17 @@
               }
             ],
             "title": "Finished At"
+          },
+          "first_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepFirstCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V35 T5-3: set when this company is one of my three first calls today, with Today's first line. Read from what the morning job saved: no Claude request. It is the asker's own, whoever made the prep. null: it isn't one of my first calls today"
           },
           "id": {
             "format": "uuid",
@@ -32318,6 +32363,17 @@
             "title": "Deals More",
             "type": "integer"
           },
+          "first_calls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayFirstCalls"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V35 T5-3: my three first calls today, for the First calls tile, read from what the morning job saved (weekdays at 6:50): opening Today never asks AI. null: none were picked for me today (the job is off, it is the weekend, I am not on its list, sign-in is off, or it found nobody to call). It has no part of its own in `parts`: show the tile when it isn't null"
+          },
           "items": {
             "description": "PLAN-V35 T1-4: what the other projects add to Today, like Finance's claims to approve (core/today_items.py), by fixed rules, with no AI and no HubSpot request. Each says where it goes (`place`): Next up's items first, then Waiting on you's, each the soonest due first, one with no due time after those, then the heaviest. At most 5 in each place, and 5 from one project: the heaviest stay. A project that can't be read is left out. It has no part of its own in `parts`: show them when there are some. Empty: no project added anything",
             "items": {
@@ -32847,6 +32903,123 @@
           "hubspot_url"
         ],
         "title": "TodayDealStep",
+        "type": "object"
+      },
+      "TodayFirstCall": {
+        "description": "One of my three first calls today (PLAN-V35 T5-3).",
+        "properties": {
+          "ai_written": {
+            "description": "True when why now or the first line is AI's",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany",
+            "description": "The company to call. Its key opens it on the Companies page, and call prep"
+          },
+          "first_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A first line to say when the call starts, written by AI. null: picked by our own rules, or AI's line didn't pass the checks",
+            "title": "First Line"
+          },
+          "kinds": {
+            "description": "Where the reasons are from: late_task, deal, account_pick (Worth a call), new_lead (a lead sent to HubSpot)",
+            "items": {
+              "enum": [
+                "late_task",
+                "deal",
+                "account_pick",
+                "new_lead"
+              ],
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "reasons": {
+            "description": "What code found, in plain words: a late task, a deal that needs a nudge, a Worth a call reason, a new lead. Always code's",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "why_now": {
+            "description": "Why this call matters today, in plain words: AI's, when it passed our checks, else code's own reasons",
+            "examples": [
+              "A task is late: it was due 2 Nov."
+            ],
+            "title": "Why Now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "why_now",
+          "first_line",
+          "reasons",
+          "kinds",
+          "ai_written"
+        ],
+        "title": "TodayFirstCall",
+        "type": "object"
+      },
+      "TodayFirstCalls": {
+        "description": "My first calls today, as they were saved this morning. Free: no Claude request.",
+        "properties": {
+          "ai_written": {
+            "description": "True when AI chose them and wrote their words",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "day": {
+            "description": "The day they are for, Melbourne time",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "made_at": {
+            "description": "When they were picked",
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain line when they are picked by our own rules, saying why (AI is switched off, it reached its limit, or it couldn't answer). null: AI chose them",
+            "title": "Note"
+          },
+          "picks": {
+            "description": "Up to 3, the best call first",
+            "items": {
+              "$ref": "#/components/schemas/TodayFirstCall"
+            },
+            "title": "Picks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "picks",
+          "ai_written",
+          "note",
+          "made_at"
+        ],
+        "title": "TodayFirstCalls",
         "type": "object"
       },
       "TodayItemOut": {

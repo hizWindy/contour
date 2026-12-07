@@ -20,6 +20,8 @@ from apps.companies.deals.fills import check_fills
 from apps.companies.deals.playbook import load_playbook
 from apps.companies.deals.review import ReviewRunner
 from apps.companies.editables import EDITABLES
+from apps.companies.first_calls_job import JOBS as FIRST_CALLS_JOBS
+from apps.companies.first_calls_job import stop_first_calls
 from apps.companies.jobs import JOBS
 from apps.companies.live_voice.messages import CONTRACT as LIVE_VOICE_MESSAGES
 from apps.companies.live_voice.service import stop_live_voice
@@ -111,11 +113,15 @@ async def stop_deal_reviews(app: FastAPI) -> None:
 
 async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
-    and a draft being written fails in plain words, with its spend kept on its row."""
+    and a draft being written fails in plain words, with its spend kept on its row. The first
+    calls job stops too: the list it was on keeps code's three."""
     try:
         await stop_weekly_jobs(app)
     finally:
-        await stop_weekly_reports(app)
+        try:
+            await stop_weekly_reports(app)
+        finally:
+            await stop_first_calls(app)
 
 
 async def stop_background(app: FastAPI) -> None:
@@ -173,7 +179,7 @@ APP = AppSpec(
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
     # The morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29), and the AI helpers'
     # jobs (PLAN-V35 Part 5), all off until switched on
-    jobs=(*JOBS, *WEEKLY_JOBS),
+    jobs=(*JOBS, *WEEKLY_JOBS, *FIRST_CALLS_JOBS),
     on_shutdown=stop_background,  # running preps, reviews and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)

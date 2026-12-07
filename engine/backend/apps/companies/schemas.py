@@ -400,6 +400,18 @@ class StyleUsed(Out):
     team_notes: int = Field(0, description="How many team style notes went in")
 
 
+class PrepFirstCall(Out):
+    """Today's first line for this company (PLAN-V35 T5-3): it is one of the three first calls
+    picked for the person asking, this morning."""
+
+    first_line: str | None = Field(
+        description="Today's first line: what to say when the call starts, written by AI this "
+        "morning. null: the company was picked by our own rules, so there is no line"
+    )
+    why_now: str = Field(description="Why this call matters today, in plain words")
+    ai_written: bool = Field(description="True when the words are AI's")
+
+
 class PrepOut(Out):
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
@@ -411,6 +423,7 @@ class PrepOut(Out):
             "report_used",
             "stage_count",
             "usual_seconds",
+            "first_call",
         ),
     )
 
@@ -469,6 +482,13 @@ class PrepOut(Out):
         None,
         description="While it runs: how long a prep usually takes, in seconds (the median of the "
         "last 30 days). None with fewer than 5 timed preps, and once it ends",
+        json_schema_extra=no_default_in_types,
+    )
+    first_call: PrepFirstCall | None = Field(
+        None,
+        description="PLAN-V35 T5-3: set when this company is one of my three first calls today, "
+        "with Today's first line. Read from what the morning job saved: no Claude request. It "
+        "is the asker's own, whoever made the prep. null: it isn't one of my first calls today",
         json_schema_extra=no_default_in_types,
     )
 

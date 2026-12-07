@@ -65,6 +65,7 @@ from apps.companies.schemas import (
     GuidedQuestion,
     NewsLine,
     Objection,
+    PrepFirstCall,
     PrepOut,
     PrepPerson,
     PrepScript,
@@ -561,9 +562,15 @@ def usual_step(prep: Prep) -> str:
 
 
 def prep_out(
-    prep: Prep, *, made_by: str | None, reused: bool = False, usual_seconds: int | None = None
+    prep: Prep,
+    *,
+    made_by: str | None,
+    reused: bool = False,
+    usual_seconds: int | None = None,
+    first_call: PrepFirstCall | None = None,
 ) -> PrepOut:
-    """The prep as the contract has it. `usual_seconds` is sent only while it runs."""
+    """The prep as the contract has it. `usual_seconds` is sent only while it runs. `first_call`
+    is the asker's own first call for this company today, if it is one (PLAN-V35 T5-3)."""
     facts = prep.facts or {}
     running = prep.status == "searching"
     news = facts.get("news")
@@ -599,6 +606,7 @@ def prep_out(
         report_used=bool(facts.get("report_used")),
         stage_count=StageCount(what="news_items", count=news) if reading else None,
         usual_seconds=usual_seconds if running else None,
+        first_call=first_call,
     )
 
 

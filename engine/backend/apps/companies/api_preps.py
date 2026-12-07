@@ -12,7 +12,9 @@ the company's research report (R1, R2 ..., PLAN-V29 choice 20) is never shown to
 the Research tick, and only people with that tick get a report in their facts.
 """
 
+import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
@@ -25,6 +27,7 @@ from apps.companies import note_store, store
 from apps.companies.ai_tasks import PREP_SCRIPT, PREP_WEB
 from apps.companies.deps import LeadsDep
 from apps.companies.facts import build_facts, copy_finished_at, facts_out, report_rules
+from apps.companies.first_calls import pick_for
 from apps.companies.prep import (
     PrepContext,
     PrepRunner,
@@ -33,12 +36,13 @@ from apps.companies.prep import (
     prep_out,
     usual_step,
 )
-from apps.companies.schemas import PrepAsk, PrepChip, PrepFacts, PrepOut
+from apps.companies.schemas import PrepAsk, PrepChip, PrepFacts, PrepFirstCall, PrepOut
 from apps.companies.tables import Prep
 from core.ai_tasks import ai_task_settings
 from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.errors import Problem
+from core.api.signin import NowDep
 from core.auth.models import User
 from core.auth.sessions import AuthContext
 from core.claude.client import get_claude
@@ -48,6 +52,7 @@ from core.db.engine import get_sessionmaker
 from core.memory.embedder import get_embedder
 from core.searches.usual import usual_seconds
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 MELBOURNE = ZoneInfo("Australia/Melbourne")
 TODAY_LIMIT = 8
@@ -120,13 +125,45 @@ def may_see(prep: Prep, leads: list[CompanyLeads], research: bool) -> bool:
     return bool(leads) or not (used_leads or prep.company_key.startswith("lead:"))
 
 
-async def _out(session: SessionDep, prep: Prep, *, reused: bool = False) -> PrepOut:
+@dataclass(frozen=True)
+class Asker:
+    """Who asks for a prep, and when: for the asker's own first call today (PLAN-V35 T5-3)."""
+
+    auth: AuthContext | None
+    now: datetime
+
+
+async def first_call_of(session: SessionDep, prep: Prep, asker: Asker) -> PrepFirstCall | None:
+    """Today's first line for this prep's company, when it is one of the asker's three first
+    calls today. One read of the row the morning job saved: no Claude request."""
+    if asker.auth is None:
+        return None
+    try:
+        async with session.begin_nested():
+            pick = await pick_for(session, asker.auth.user.id, prep.company_key, asker.now)
+    except Exception as error:  # a fault here never stops call prep
+        log.warning("prep_first_call_unread", extra={"error": type(error).__name__})
+        return None
+    if pick is None:
+        return None
+    return PrepFirstCall(
+        first_line=pick.first_line, why_now=pick.why_now, ai_written=pick.ai_written
+    )
+
+
+async def _out(session: SessionDep, prep: Prep, asker: Asker, *, reused: bool = False) -> PrepOut:
     name = None
     if prep.made_by is not None:
         name = await session.scalar(select(User.name).where(User.id == prep.made_by))
     # While it runs: how long a prep usually takes (PLAN-V31 T2-2), kept for a minute.
     usual = await usual_seconds(session, usual_step(prep)) if prep.status == "searching" else None
-    return prep_out(prep, made_by=name, reused=reused, usual_seconds=usual)
+    return prep_out(
+        prep,
+        made_by=name,
+        reused=reused,
+        usual_seconds=usual,
+        first_call=await first_call_of(session, prep, asker),
+    )
 
 
 def context_for(settings: Settings, leads: list[CompanyLeads], research: bool) -> PrepContext:
@@ -192,6 +229,7 @@ async def get_prep(
     leads: LeadsDep,
     auth: SignedInDep,
     runner: RunnerDep,
+    clock: NowDep,
 ) -> PrepOut:
     prep = await session.get(Prep, prep_id)
     if prep is None or not may_see(prep, leads, may_research(auth)):
@@ -199,7 +237,7 @@ async def get_prep(
     if is_stuck(prep, runner, datetime.now(UTC)):
         fail_stuck(prep, datetime.now(UTC))
         await session.commit()
-    return await _out(session, prep)
+    return await _out(session, prep, Asker(auth, clock))
 
 
 async def _searching(
@@ -218,14 +256,14 @@ async def _searching(
 
 
 async def _join(
-    session: SessionDep, prep: Prep, leads: list[CompanyLeads], research: bool
+    session: SessionDep, prep: Prep, leads: list[CompanyLeads], research: bool, asker: Asker
 ) -> PrepOut:
     """The prep already searching for this call. One made with the Lead Finder's facts stays with
     its tick, and one made with a research report with the Research tick: anyone else is asked to
     try again."""
     if not may_see(prep, leads, research):
         raise prep_running()
-    return await _out(session, prep)
+    return await _out(session, prep, asker)
 
 
 @router.post(
@@ -250,11 +288,13 @@ async def start_prep(
     leads: LeadsDep,
     auth: SignedInDep,
     runner: RunnerDep,
+    clock: NowDep,
 ) -> PrepOut:
     if not store.valid_key(body.company_key):
         raise company_not_found()
     contact_id = None if body.cold else body.contact_id
     now = datetime.now(UTC)
+    asker = Asker(auth, clock)
     call = select(Prep).where(
         Prep.company_key == body.company_key,
         Prep.contact_id == contact_id if contact_id else Prep.contact_id.is_(None),
@@ -286,11 +326,11 @@ async def start_prep(
         )
         if ready is not None:
             response.status_code = 200
-            return await _out(session, ready, reused=True)
+            return await _out(session, ready, asker, reused=True)
     # One already running for this call comes back, even from another backend during a deploy.
     running = await _searching(session, call, runner, now)
     if running is not None:
-        return await _join(session, running, leads, research)
+        return await _join(session, running, leads, research, asker)
     if not settings.prep_enabled:
         raise prep_off()
     rules = report_rules(settings) if research else None
@@ -328,9 +368,9 @@ async def start_prep(
         running = await _searching(session, call, runner, now)
         if running is None:
             raise prep_running() from None
-        return await _join(session, running, leads, research)
+        return await _join(session, running, leads, research, asker)
     runner.start(prep.id, context_for(settings, leads, research))
-    return await _out(session, prep)
+    return await _out(session, prep, asker)
 
 
 @router.get(
