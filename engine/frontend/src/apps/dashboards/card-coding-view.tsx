@@ -8,12 +8,13 @@
  *   `company.link`), and the work is done there.
  * - **A link shows only to someone who can open the page it leads to** (`useOpenable`): without
  *   the "Code the card statement" tick the numbers are plain, and never lead to "Not open to you".
+ *   The server sends that reader no link and no "Click a bar ..." sentence either.
  * - **The cards:** lines left to code (the headline, "37 of 120", against none left by the due
  *   day), ready to export, missing receipts and the day the export is due, each with "See these
  *   lines".
  * - **The charts:** the month's lines by step (To code, Coded, Exported), and spend by account,
  *   this month's bar with the month before as a tick, both named by the server ("November",
- *   "October").
+ *   "October"), each with how many card lines it adds up ("2 lines").
  * - **Do next:** each month that isn't closed, the oldest first, with what is left and its due
  *   day. A row opens that month in Finance. It has no buttons.
  * - **Whole team only:** a card line has no HubSpot owner, so there is no Just me.
@@ -26,7 +27,7 @@ import { useNextStepAccess } from '@/components/next-step/access'
 import { appPath } from '@/lib/safe-href'
 import { useOpenable } from '@/shell/can-open'
 import { doNextGroups } from './actions'
-import { answerOf, claimBarsOf, kpisOf, linkBarsOf } from './map'
+import { answerOf, cardSpendBarsOf, kpisOf, linkBarsOf } from './map'
 import { ReportLayout, type ReportChart } from './report-layout'
 import type { ViewProps } from './standard-view'
 import { useTargetHitOnce } from './target-hit'
@@ -63,7 +64,7 @@ export function CardCodingView({ dashboard, scope }: ViewProps) {
     if (!isBars(chart)) return []
     const money = chart.key === SPEND_CHART
     const rows = money
-      ? claimBarsOf(chart, toPage).map((row) => ({ ...row, highlight: false }))
+      ? cardSpendBarsOf(chart, toPage)
       : linkBarsOf(chart).map((row) => ({ ...row, href: open(row.href) }))
     return [
       {

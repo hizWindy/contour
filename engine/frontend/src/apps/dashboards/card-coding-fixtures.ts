@@ -153,6 +153,7 @@ export const SPEND_BY_ACCOUNT: DashboardBars = {
       link: CARD_LINKS.travel,
       previous: '1210.00',
       previous_text: 'A$1,210',
+      rows_total: 2,
     },
     {
       key: '6-1410',
@@ -164,6 +165,7 @@ export const SPEND_BY_ACCOUNT: DashboardBars = {
       link: `${CARD}?month=2026-11&account=6-1410`,
       previous: '960.00',
       previous_text: 'A$960',
+      rows_total: 1,
     },
   ],
   target: null,

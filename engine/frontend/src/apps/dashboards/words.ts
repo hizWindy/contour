@@ -367,6 +367,11 @@ export function seeClaimsOf(name: string): string {
 
 // --- Card coding (PLAN-V35 T3-5) -------------------------------------------------------------------
 
+/** Under a bar of Card coding's "Spend by account": how many card lines it adds up. */
+export function cardLinesCounted(count: number): string {
+  return count === 1 ? '1 line' : `${count.toLocaleString('en-AU')} lines`
+}
+
 /** Under a Card coding card: the way to Finance's lines with the filter the number counted. */
 export const SEE_LINES = 'See these lines'
 
