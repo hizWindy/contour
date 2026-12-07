@@ -34,13 +34,20 @@ send to the pay date) never counts a pay date from before the send.
 address, key or passcode hidden: Finance stores no contact details. Numbers stay, because an
 invoice number matters.
 
+**The same send twice makes one claim.** The website sends a claim once. A second, identical
+post from the same person inside 10 minutes (the same receipt file, day, amount, GST, words,
+category, client job and note, while the first is still Sent, Approved or Paid) answers with the
+first claim and makes nothing. Only a claim with a receipt is matched: the file's SHA-256 is the
+proof that it is the same one. One person's sends take turns, so two posts at once can't both
+get through.
+
 Every function commits its own work.
 """
 
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
@@ -88,6 +95,16 @@ from core.data.masking import hide_contacts
 RECEIPT_URL: Final = "/api/v1/finance/claims/{id}/receipt"
 FIX_TITLE: Final = "Some fields need a fix"
 GONE: Final = "Someone who has left"  # an account that is gone: a claim keeps its row
+SAME_SEND: Final = timedelta(minutes=10)  # an identical send this soon is the first one again
+
+
+@dataclass(frozen=True)
+class Sent:
+    """What a send gave: the claim, and whether it is the claim an identical send made a moment
+    ago (`again`), so nothing new was made."""
+
+    claim: ClaimOut
+    again: bool = False
 
 
 @dataclass(frozen=True)
@@ -533,35 +550,41 @@ async def send(
     job_id: str | None,
     note: str | None,
     upload: Upload | None,
-) -> ClaimOut:
-    """Sends a new claim for the person who asks, with its receipt if one came."""
+) -> Sent:
+    """Sends a new claim for the person who asks, with its receipt if one came. The same send
+    again inside 10 minutes gives the first claim back and makes nothing (see the module
+    text)."""
     me = _me(asker)
     amount_cents, gst_cents = _money(amount, gst)
     job = await jobs.checked(session, specs, job_kind, job_id)
-    claim = await claim_store.add(
-        session,
-        Claim(
-            person_id=me,
-            spent_on=_spent_on(spent_on, now),
-            what_for=_what_for(what_for),
-            category=await _category_key(session, category),
-            job_kind=job.kind,
-            job_id=job.id,
-            job_label=job.label,
-            amount_cents=amount_cents,
-            gst_cents=gst_cents,
-            note=_note(note),
-            status="sent",
-            sent_at=now,
-            created_at=now,
-            updated_at=now,
-        ),
+    claim = Claim(
+        person_id=me,
+        spent_on=_spent_on(spent_on, now),
+        what_for=_what_for(what_for),
+        category=await _category_key(session, category),
+        job_kind=job.kind,
+        job_id=job.id,
+        job_label=job.label,
+        amount_cents=amount_cents,
+        gst_cents=gst_cents,
+        note=_note(note),
+        status="sent",
+        sent_at=now,
+        created_at=now,
+        updated_at=now,
     )
-    claim_id = claim.id
+    if upload is not None:
+        await claim_store.one_send_at_a_time(session, me)
+        first = await claim_store.same_send(session, claim, upload.sha256, since=now - SAME_SEND)
+        if first is not None:
+            await session.rollback()  # nothing was written: this lets the person's turn go
+            again = await _one(session, first, asker=asker, settings=settings, now=now)
+            return Sent(claim=again, again=True)
+    claim_id = (await claim_store.add(session, claim)).id
     if upload is not None:
         await receipt_store.put(session, claim_id, upload, now)
     await session.commit()
-    return await _one(session, claim_id, asker=asker, settings=settings, now=now)
+    return Sent(claim=await _one(session, claim_id, asker=asker, settings=settings, now=now))
 
 
 async def _changes(

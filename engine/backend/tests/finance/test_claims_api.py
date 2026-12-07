@@ -11,6 +11,7 @@
 Every name is made up.
 """
 
+import asyncio
 import hashlib
 import uuid
 from typing import Any
@@ -64,7 +65,7 @@ def problem(answer: httpx.Response) -> dict[str, Any]:
 async def test_anyone_signed_in_sends_a_claim_with_its_receipt(world: World, boss: User) -> None:
     jo = await person(world, "jo")
     async with as_person(world, "jo") as browser:
-        made = await sent(browser, note="Client visit")
+        made = await sent(browser, note="Client visit", file=JPEG)
         assert made["person"] == {"id": str(jo.id), "name": "Jo Sample"}
         assert made["mine"] is True
         assert (made["status"], made["status_word"]) == ("sent", "Sent")
@@ -170,6 +171,91 @@ async def test_a_claim_with_a_wrong_field_is_refused_with_the_field(
     assert await receipt_rows(world) == []
 
 
+# --- The same send twice -------------------------------------------------------------------------
+
+
+async def test_the_same_send_twice_makes_one_claim(world: World, boss: User) -> None:
+    """Two identical posts (the website sends once; a retry or a script might not): the second
+    answers with the first claim, 200 in place of 201, and makes nothing."""
+    await person(world, "jo")
+    async with as_person(world, "jo") as browser:
+        first = await send(browser, note="For the site visit")
+        assert first.status_code == 201
+        world.clock.advance(minutes=9)
+        again = await send(browser, note="For the site visit")
+        assert again.status_code == 200, again.text
+        assert again.json()["id"] == first.json()["id"]
+        assert again.json()["sent_at"] == first.json()["sent_at"]  # the first one, as it is
+        assert (await browser.get(f"{API}/claims")).json()["total"] == 1
+        assert len(await receipt_rows(world)) == 1
+
+        # Past 10 minutes it is a new claim: the same cost can come up twice.
+        world.clock.advance(minutes=2)
+        later = await send(browser, note="For the site visit")
+        assert later.status_code == 201 and later.json()["id"] != first.json()["id"]
+        assert (await browser.get(f"{API}/claims")).json()["total"] == 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount": "27.41"},
+        {"spent_on": "2026-12-03"},
+        {"what_for": "Taxi back"},
+        {"category": "meals"},
+        {"note": "Half for another job"},
+        {"gst": "0"},
+        {"file": PNG, "name": "receipt.png"},  # another file
+        {"file": None},  # no receipt: nothing proves it is the same one
+    ],
+)
+async def test_a_send_that_differs_in_anything_is_a_new_claim(
+    world: World, boss: User, changes: dict[str, Any]
+) -> None:
+    await person(world, "jo")
+    async with as_person(world, "jo") as browser:
+        first = await send(browser)
+        second = await send(browser, **changes)
+        assert (first.status_code, second.status_code) == (201, 201), second.text
+        assert second.json()["id"] != first.json()["id"]
+        if changes.get("file", JPEG) is None:  # two claims with no receipt are two claims too
+            third = await send(browser, file=None)
+            assert third.status_code == 201 and third.json()["id"] != second.json()["id"]
+
+
+async def test_the_same_send_is_new_for_another_person_a_withdrawn_claim_or_another_job(
+    world: World, boss: User
+) -> None:
+    async with world.factory() as db:
+        db.add(HubSpotCompany(hubspot_id="301", name="Northwind", source="api"))
+        await db.commit()
+    await person(world, "jo")
+    await person(world, "sam")
+    async with as_person(world, "jo") as browser:
+        first = await sent(browser)
+        # Half of one receipt for a client job: the same file and amount, another job.
+        split = await send(browser, job_kind="hubspot_company", job_id="301")
+        assert split.status_code == 201 and split.json()["id"] != first["id"]
+        assert (await send(browser, job_kind="hubspot_company", job_id="301")).status_code == 200
+        # Withdrawn, then sent anew: that is a new claim, as Withdraw's own words say.
+        assert (await browser.post(f"{API}/claims/{first['id']}/withdraw")).status_code == 200
+        anew = await send(browser)
+        assert anew.status_code == 201 and anew.json()["id"] != first["id"]
+    async with as_person(world, "sam") as browser:  # someone else's send is their own claim
+        theirs = await send(browser)
+        assert theirs.status_code == 201 and theirs.json()["person"]["name"] == "Sam Sample"
+
+
+async def test_two_identical_sends_at_once_make_one_claim(world: World, boss: User) -> None:
+    await person(world, "jo")
+    async with as_person(world, "jo") as one, as_person(world, "jo") as two:
+        answers = await asyncio.gather(send(one), send(two), send(one))
+        assert sorted(answer.status_code for answer in answers) == [200, 200, 201]
+        assert len({answer.json()["id"] for answer in answers}) == 1
+        assert (await one.get(f"{API}/claims")).json()["total"] == 1
+    assert len(await receipt_rows(world)) == 1
+
+
 async def test_the_client_job_is_a_hubspot_company_from_our_copy_with_our_label(
     world: World, boss: User
 ) -> None:
@@ -240,6 +326,19 @@ async def test_the_client_job_is_an_ops_job_first_with_the_label_ops_gives(
             ("hubspot_company", "301", "Northwind"),
             ("none", None, "No client (office cost)"),
         ]  # the deleted job is never offered
+
+        # From 2 letters: with none, or one, no job and no company is listed, only "No client".
+        for word in ("", " ", "n", " n "):
+            short = (await browser.get(f"{API}/jobs", params={"q": word})).json()
+            assert [pick["kind"] for pick in short["picks"]] == ["none"], word
+            assert short["more"] is False
+        no_word = (await browser.get(f"{API}/jobs")).json()
+        assert [pick["label"] for pick in no_word["picks"]] == ["No client (office cost)"]
+        later = (await browser.get(f"{API}/jobs", params={"q": "n", "offset": 1})).json()
+        assert later == {"picks": [], "more": False}
+        # Two letters are enough, and spaces around them don't count.
+        two = (await browser.get(f"{API}/jobs", params={"q": " no "})).json()
+        assert [pick["kind"] for pick in two["picks"]][:1] == ["ops_job"]
 
         made = await sent(browser, job_kind="ops_job", job_id=str(live.id))
         assert made["job"] == {
@@ -390,7 +489,7 @@ async def test_a_receipt_opens_to_its_person_and_the_approvers_and_nobody_else(
     await person(world, "vic", APPROVE, role="viewer")  # looks, never decides
     await person(world, "kim", ["finance.card_coding", "dashboards.claims"])  # other ticks
     async with as_person(world, "jo") as browser:
-        made = await sent(browser)
+        made = await sent(browser, file=JPEG)
         url, one = made["receipt"]["url"], f"{API}/claims/{made['id']}"
         assert (await browser.get(url)).content == JPEG
     for login in ("pat", "vic", "alkhair"):  # the approvers: the tick, or an admin

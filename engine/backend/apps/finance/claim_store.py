@@ -36,6 +36,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    text,
     tuple_,
     update,
 )
@@ -47,6 +48,11 @@ from core.auth.models import User
 from core.claim_flags import MELBOURNE, OPEN_STATUSES, WAIT_DAYS, melbourne_day, waiting_before
 
 EDITABLE_STATUSES: Final = ("sent", "sent_back")  # its person may still change or withdraw it
+# A claim in one of these steps is still asked for: the same send again makes no second claim.
+LIVE_STATUSES: Final = ("sent", "approved", "paid")
+# A Postgres advisory lock key, in the two-key form with hashtext(the person's id): one person's
+# sends take turns (the keys in use are listed in core/prefs/service.py).
+SEND_LOCK: Final = 7_244_711
 MARK_STEP: Final = timedelta(microseconds=1)  # the least a claim's change mark moves
 # A claim's id with the change mark (`updated_at`) an approver last read for it.
 type Seen = tuple[uuid.UUID, datetime]
@@ -364,6 +370,46 @@ async def sent_back_to(session: AsyncSession, person_id: uuid.UUID, *, limit: in
 
 
 # --- Writes --------------------------------------------------------------------------------------
+
+
+async def one_send_at_a_time(session: AsyncSession, person_id: uuid.UUID) -> None:
+    """This person's sends take turns until the transaction ends, so two identical posts that
+    arrive together can't both find no first claim."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(CAST(:space AS integer), hashtext(:key))"),
+        {"space": SEND_LOCK, "key": str(person_id)},
+    )
+
+
+async def same_send(
+    session: AsyncSession, claim: Claim, sha256: str, *, since: datetime
+) -> uuid.UUID | None:
+    """The claim this person made since `since` that `claim` (not saved yet) would repeat: the
+    same receipt file (by its SHA-256), day, amount, GST, words, category, client job and note,
+    and still Sent, Approved or Paid. The first one, or None. A withdrawn or sent-back claim
+    doesn't count: sending it anew is then what the person means."""
+    found = await session.scalar(
+        select(Claim.id)
+        .join(Receipt, Receipt.claim_id == Claim.id)
+        .where(
+            Claim.person_id == claim.person_id,
+            Claim.created_at >= since,
+            Claim.status.in_(LIVE_STATUSES),
+            NOT_DELETED,
+            Receipt.sha256 == sha256,
+            Claim.spent_on == claim.spent_on,
+            Claim.amount_cents == claim.amount_cents,
+            Claim.gst_cents == claim.gst_cents,
+            Claim.what_for == claim.what_for,
+            Claim.category == claim.category,
+            Claim.job_kind == claim.job_kind,
+            Claim.job_id.is_not_distinct_from(claim.job_id),
+            Claim.note.is_not_distinct_from(claim.note),
+        )
+        .order_by(Claim.created_at, Claim.id)
+        .limit(1)
+    )
+    return found
 
 
 async def add(session: AsyncSession, claim: Claim) -> Claim:

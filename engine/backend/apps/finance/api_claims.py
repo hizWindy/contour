@@ -160,8 +160,9 @@ async def read_form(session: SessionDep, settings: SettingsDep, asker: AskerDep)
     summary="The client jobs to pick from",
     description=(
         "For the claim's client job: Ops jobs first (once Ops is in), then HubSpot companies "
-        "from our copy whose name matches `q` (2 letters or more; never a HubSpot request), "
-        "then 'No client (office cost)', always last. `offset` gives the next HubSpot companies "
+        "from our copy, both by `q` (never a HubSpot request), then 'No client (office cost)', "
+        "always last. `q` needs 2 letters or more: with fewer, nothing is looked up and the "
+        "answer is 'No client (office cost)' alone. `offset` gives the next HubSpot companies "
         "while `more` is true. Only a name and a city are sent. Open to anyone signed in."
     ),
 )
@@ -181,6 +182,12 @@ async def list_job_picks(
     "/claims",
     response_model=ClaimOut,
     status_code=201,
+    responses={
+        200: {
+            "model": ClaimOut,
+            "description": "The claim this same send made a moment ago: nothing new was made",
+        }
+    },
     dependencies=OPEN,
     summary="Send a claim",
     description=(
@@ -191,12 +198,15 @@ async def list_job_picks(
         "`job_id` from `GET /finance/jobs`; its name is read from our own copy, never from the "
         "form (422 `job_not_found` for one that isn't in the list). 422 with the field for a "
         "day after today, a category that can't be picked, or GST over the amount. Words I "
-        "typed are kept with any email address hidden. Open to anyone signed in, a Viewer too. "
-        "409 `no_account` while sign-in is off."
+        "typed are kept with any email address hidden. The same send again inside 10 minutes "
+        "(the same receipt file and the same fields, while the first claim is still Sent, "
+        "Approved or Paid) makes no second claim: it answers 200 with the first one. Open to "
+        "anyone signed in, a Viewer too. 409 `no_account` while sign-in is off."
     ),
 )
 async def send_claim(
     request: Request,
+    response: Response,
     session: SessionDep,
     settings: SettingsDep,
     asker: AskerDep,
@@ -253,7 +263,7 @@ async def send_claim(
     ] = None,
 ) -> ClaimOut:
     upload = await files.read_upload(file)
-    return await claims.send(
+    made = await claims.send(
         session,
         asker=asker,
         specs=request.app.state.apps,
@@ -269,6 +279,9 @@ async def send_claim(
         note=note,
         upload=upload,
     )
+    if made.again:
+        response.status_code = 200  # the first claim again: nothing was created
+    return made.claim
 
 
 @router.get(

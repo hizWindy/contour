@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from itertools import count
 from typing import Any
 
 import httpx
@@ -87,8 +88,15 @@ async def send(
     return await browser.post(f"{API}/claims", data=fields(**changes), files=files)
 
 
+_photos = count(1)
+
+
 async def sent(browser: httpx.AsyncClient, **changes: Any) -> dict[str, Any]:
-    """A claim that was sent, as the API gave it back."""
+    """A claim that was sent, as the API gave it back. Its receipt is a photo of its own unless
+    a file is named: the same send twice is one claim (`claims.send`), and a test that sets a
+    scene with a few claims wants each one."""
+    if "file" not in changes:
+        changes["file"] = JPEG + f"photo {next(_photos)}".encode()
     answer = await send(browser, **changes)
     assert answer.status_code == 201, answer.text
     made: dict[str, Any] = answer.json()
