@@ -48,9 +48,11 @@ import {
 import { useNextStepAccess } from '@/components/next-step/access'
 import { doNextGroups, DRAFT_ALL, listGroup, stepGroup } from './actions'
 import { answerOf, barsOf, barsPickable, isWeekly, kpisOf, stepsOf, waitingCount } from './map'
+import { noteButtonOf } from './note'
 import { quickActionsOf } from './quick'
 import { QuickActions } from './quick-actions'
 import { ReportLayout, type ReportChart } from './report-layout'
+import { ReportNote } from './report-note'
 import { useTargetHitOnce } from './target-hit'
 import { useRowActions } from './use-row-actions'
 import { usePick } from './use-view'
@@ -220,6 +222,9 @@ export function StandardView({ dashboard, scope, extra = NO_EXTRA }: StandardVie
   const [head] = groups
   const main = step && head?.bulk ? head.key : null
   const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
+  // What changed (PLAN-V35 T5-4): its one button is a Do next row's own, clicked the same way.
+  const note = dashboard.note ?? null
+  const noteButton = noteButtonOf(note, dashboard.do_next, access, actions.busy)
 
   // The charts in the server's order, the funnel first. A kind this website doesn't know yet is
   // left out, never a crash.
@@ -274,6 +279,7 @@ export function StandardView({ dashboard, scope, extra = NO_EXTRA }: StandardVie
         answer: answerOf(dashboard.answer),
         asOf: countedWords(dashboard.counted_at),
         notes: dashboard.notices,
+        note: note ? <ReportNote note={note} button={noteButton} onAction={actions.onRow} /> : null,
       }}
       quick={
         <QuickActions

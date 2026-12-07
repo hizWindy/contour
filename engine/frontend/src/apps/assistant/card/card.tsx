@@ -71,6 +71,8 @@
  *   asks once, with the cost, and starts the run in the background.
  * - **Which deal** (PLAN-V29 T5-6): "What's next on the Northwind deal?" that isn't sure which
  *   deal opens its own small card to pick one (`deal.tsx`).
+ * - **Ask your numbers** (PLAN-V35 T5-5): a number's answer opens its own small card to read
+ *   (`numbers.tsx`). Nothing is sent from it.
  *
  * Its code loads with the voice bar's, late, never in the first visit (`host.tsx`).
  */
@@ -194,6 +196,7 @@ import { startHold } from './hold'
 import { CallLayout, EmailLayout, PreReadLayout, TaskLayout, type EditCall } from './layouts'
 import { cardLinesOf, unsureLeft } from './lines'
 import { listenForSendIt } from './listen'
+import { NumbersCard } from './numbers'
 import { ResearchCard } from './research'
 import { CARD_TIMES, type CardTimes } from './times'
 import { HintBar, ListenStrip, PartProblem, TOUCH, VoiceStrip } from './parts'
@@ -1888,14 +1891,19 @@ export default function ReviewCard(props: ReviewCardProps) {
   const research = request.kind === 'command' && request.command.action === 'research'
   // PLAN-V29 T5-6: which deal to open, when the command isn't sure.
   const deal = request.kind === 'command' && request.command.action === 'open_deal'
+  // PLAN-V35 T5-5: a number's answer, to read. Nothing is sent from it.
+  const numbers = request.kind === 'command' && request.command.action === 'ask_numbers'
   useEffect(() => {
-    if (!preRead && !research && !deal && first === null) onClose()
-  }, [preRead, research, deal, first, onClose])
+    if (!preRead && !research && !deal && !numbers && first === null) onClose()
+  }, [preRead, research, deal, numbers, first, onClose])
   if (request.kind === 'command' && preRead) {
     return <PreReadCard command={request.command} open={props.open} onClose={onClose} />
   }
   if (request.kind === 'command' && deal) {
     return <DealCard command={request.command} open={props.open} onClose={onClose} />
+  }
+  if (request.kind === 'command' && numbers) {
+    return <NumbersCard command={request.command} open={props.open} onClose={onClose} />
   }
   if (request.kind === 'command' && research) {
     return (

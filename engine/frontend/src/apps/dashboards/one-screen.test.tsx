@@ -27,6 +27,7 @@ import {
   SALES,
   SALES_MODULE,
 } from './fixtures'
+import { LEADS_WORKED } from './leads-worked-words'
 import { ADMIN, renderAt, shown } from './test-page'
 
 afterEach(() => {
@@ -112,6 +113,7 @@ describe('the BD pipeline on one screen', () => {
     expect(tabs.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       FUNNEL.title,
       REPS.title,
+      LEADS_WORKED,
       // Everyone's past weekly reports (PLAN-V35 T5-2, `team-weeks.test.tsx`).
       'Weekly reports',
     ])

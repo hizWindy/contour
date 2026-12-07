@@ -38,10 +38,12 @@ import { BarRows, type DoNextGroup } from '@/components/dashboards'
 import { useNextStepAccess } from '@/components/next-step/access'
 import { doNextGroups, DRAFT_ALL, listGroup } from './actions'
 import { answerOf, kpisOf, stageBarsOf } from './map'
+import { noteButtonOf } from './note'
 import { PaceChart } from './pace-chart'
 import { quickActionsOf } from './quick'
 import { QuickActions } from './quick-actions'
 import { ReportLayout, type ReportChart } from './report-layout'
+import { ReportNote } from './report-note'
 import type { ViewProps } from './standard-view'
 import { useTargetHitOnce } from './target-hit'
 import { useRowActions } from './use-row-actions'
@@ -137,6 +139,9 @@ export function SalesView({ dashboard, scope }: ViewProps) {
     groups = doNextGroups(rows, access, scope, actions.busy)
   }
   const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
+  // What changed (PLAN-V35 T5-4): its one button is a Do next row's own, clicked the same way.
+  const note = dashboard.note ?? null
+  const noteButton = noteButtonOf(note, dashboard.do_next, access, actions.busy)
 
   const charts: ReportChart[] = []
   if (pace) {
@@ -182,6 +187,7 @@ export function SalesView({ dashboard, scope }: ViewProps) {
         answer: answerOf(dashboard.answer),
         asOf: countedWords(dashboard.counted_at),
         notes: dashboard.notices,
+        note: note ? <ReportNote note={note} button={noteButton} onAction={actions.onRow} /> : null,
       }}
       quick={
         <QuickActions

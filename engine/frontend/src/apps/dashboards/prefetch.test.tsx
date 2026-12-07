@@ -32,6 +32,9 @@ function stalledBackend(): Map<string, number> {
   return calls
 }
 
+/** Ask your numbers' list (PLAN-V35 T5-5): asked for with every report, for its button. */
+const ASK = 'GET /dashboards/ask'
+
 interface PageCase {
   name: string
   address: string
@@ -54,35 +57,35 @@ const PAGES: PageCase[] = [
     address: '/reporting/bd',
     pattern: '/reporting/:module',
     page: () => import('./index'),
-    asks: ['GET /dashboards?scope=team', 'GET /dashboards/bd?scope=team'],
+    asks: ['GET /dashboards?scope=team', 'GET /dashboards/bd?scope=team', ASK],
   },
   {
     name: 'BD pipeline, Just me',
     address: '/reporting/bd?scope=me',
     pattern: '/reporting/:module',
     page: () => import('./index'),
-    asks: ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me'],
+    asks: ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me', ASK],
   },
   {
     name: 'Sales pipeline',
     address: '/reporting/sales',
     pattern: '/reporting/:module',
     page: () => import('./index'),
-    asks: ['GET /dashboards?scope=team', 'GET /dashboards/sales?scope=team'],
+    asks: ['GET /dashboards?scope=team', 'GET /dashboards/sales?scope=team', ASK],
   },
   {
     name: 'Overview, Just me',
     address: '/reporting/overview?scope=me',
     pattern: '/reporting/:module',
     page: () => import('./index'),
-    asks: ['GET /dashboards?scope=me', 'GET /dashboards/overview?scope=me'],
+    asks: ['GET /dashboards?scope=me', 'GET /dashboards/overview?scope=me', ASK],
   },
   {
     name: 'A module not built yet: the list only',
     address: '/reporting/card_coding',
     pattern: '/reporting/:module',
     page: () => import('./index'),
-    asks: ['GET /dashboards?scope=team'],
+    asks: ['GET /dashboards?scope=team', ASK],
   },
 ]
 
@@ -162,7 +165,11 @@ describe.each([
 describe('the old addresses', () => {
   it.each([
     ['/dashboards', '', ['GET /dashboards?scope=team']],
-    ['/dashboards/bd', '?scope=me', ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me']],
+    [
+      '/dashboards/bd',
+      '?scope=me',
+      ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me', ASK],
+    ],
   ])('%s%s starts what its new address asks for', async (pathname, search, asks) => {
     asLaptop()
     const calls = stalledBackend()

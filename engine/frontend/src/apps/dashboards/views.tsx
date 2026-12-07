@@ -7,6 +7,8 @@
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
 import { ClaimsView } from './claims-view'
+import { LeadsWorkedCard } from './leads-worked'
+import { LEADS_WORKED } from './leads-worked-words'
 import { OpsView } from './ops-view'
 import { TEAM_TITLE } from '@/apps/assistant/weekly/words'
 import { OverviewView } from './overview-view'
@@ -28,8 +30,16 @@ export interface ModuleView {
   charts: boolean
 }
 
-/** After the BD pipeline's charts: everyone's past weekly reports (PLAN-V35 T5-2). */
+/**
+ * After the BD pipeline's charts: Leads that worked (PLAN-V35 T5-6), then everyone's past weekly
+ * reports (T5-2).
+ */
 const BD_EXTRA: readonly ReportChart[] = [
+  {
+    key: 'leads-worked',
+    title: LEADS_WORKED,
+    draw: (compact) => <LeadsWorkedCard compact={compact} />,
+  },
   {
     key: 'weekly-reports',
     title: TEAM_TITLE,
@@ -49,7 +59,8 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
     cards: otherModules,
     charts: false,
   },
-  // The BD pipeline, with everyone's past weekly reports after its charts (PLAN-V35 T5-2).
+  // The BD pipeline, with Leads that worked and everyone's past weekly reports after its charts
+  // (PLAN-V35 T5-6 and T5-2).
   bd: {
     draw: (props) => <StandardView {...props} extra={BD_EXTRA} />,
     scoped: true,
