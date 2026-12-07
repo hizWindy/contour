@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 39 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 39 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4 (joined into `master` and pushed from the cloud on 7 Dec, on Al-khair's word; each step's laptop half is still open, see the Log).
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -793,3 +793,17 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC):** a real day like 03/11/2026 is kept, and a long reference number is cut too. A row's date must be from 2000 on and within 24 months of the statement's month. A question over 240 characters, or naming a site not in the line's words, is swapped. A note's draft is kept for the visit, not through a refresh. A failed suggestion run has no toast; the row says why.
   - **Checks:** in the lane, Finance and Reporting with the database: 747 passed; the website's Finance, Reporting and Today tests: 1,048 passed; `scripts/card-coding.js` in a browser: 162 checks passed. On the joined code: type check, lint and mypy clean; the whole suites are in the next entry.
   - **Not checked here:** a real Claude, a real bank file, a real Xero or MYOB import; the toast on Claims, Ops and Calendar by keyboard.
+- 7 Dec 2026, **the last checks before `master`** (on `a6a83bde`, the code that `master` takes; the `merge-check` skill):
+  - **The plan:** all 39 steps of Parts 1 to 6 are ticked with a date and a commit. Part 7 isn't built. Each part had its own independent review (T1-5, T2-6, T3-6, T4-5, T5-7, T6-10), and their fixes are joined.
+  - **`master` had moved:** two commits landed on `master` on 7 Dec (the Start page's industries as chips, `6876c45e` and `ff5727e1`). They are merged into the build (`5985a171`) with no clash, so `master` moves forward without a rewrite.
+  - **Backend, whole, with a fresh test database:** 9,030 passed, 136 failed, 91 skipped (1 h 16 min). All 136 are this machine's: the memory model that can't download here and the companies file kept off GitHub (115 in the Lead Finder, the same 115 as `master`'s own code here; 20 in the core; 1 in e2e). The three gate tests passed with `RUN_GATES=1`. Ruff, the format check and mypy are clean (965 files).
+  - **Website, whole:** 6,773 passed in 387 files. Type check and lint clean. `npx tsc -b && npx vite build` builds. The first visit is 272 kB gzip of JavaScript and 29 kB of CSS.
+  - **The joins:** one migration chain (`0046` to `0051_v35_calendar`), `alembic check` finds nothing to add, `SCHEMA-0051.md` matches the database, and the contract files match a fresh run. No new package: the lock files are unchanged. No key or secret in the diff; `.env.example` gained four empty Calendar names.
+  - **Notes, none of them a blocker:** the schema map warns that `core.hubspot_contacts` has no description (older than this plan). The toast's Tab loop (T3-6). The points marked TBC in each part's Log entry.
+  - **Not checked here (the laptop's half of M1):** `npm ci` and `npm run build`; the 136 tests that need the memory model or the companies file; the paid checks (about US$10 at most, on Al-khair's word); anything against real Outlook, HubSpot, Claude, a bank file, Xero or MYOB; Safari and a real phone.
+- 7 Dec 2026 (8 Dec in Melbourne), **`master` takes PLAN-V35, on Al-khair's word** ("after implementing merge to the main branch and then push to the github"): `master` moves forward to the build and is pushed. A push to `master` deploys.
+  - **M1:** the cloud's half is done (the entry above). The laptop's half is open.
+  - **M2:** the push is the deploy. Open at the laptop: the deploy is active, migrations `0047` to `0051` ran, and Finance, Ops, Calendar, Reporting, Today and Admin → People open. Nothing new is switched on by the deploy: the seven new ticks start unticked, the AI helpers and their schedules start off, and Calendar stays off until its four keys are set.
+  - **M3:** open, each switch on Al-khair's word.
+  - **M4:** `engine/DESIGN.md`, `engine/AGENTS.md`, the root `AGENTS.md`, `PROJECTS.md` and the run book are done. The AI Brain's note waits for the laptop.
+  - **S1** is open, and so is a look at each screen marked "waiting for a look".
