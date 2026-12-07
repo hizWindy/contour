@@ -156,6 +156,8 @@ ROUTES = [
     ("PATCH", f"{API}/people/{{user_id}}"),
     ("POST", f"{API}/people/{{user_id}}/password"),
     ("POST", f"{API}/people/{{user_id}}/unlock"),  # PLAN-V26 T2-4
+    ("POST", f"{API}/people/{{user_id}}/password/show"),  # 7 Dec 2026: Show password
+    ("GET", f"{API}/people/hubspot-email"),  # 7 Dec 2026: Add person's email from HubSpot
     ("GET", f"{API}/people/{{user_id}}/activity/sign-ins"),
     ("GET", f"{API}/people/{{user_id}}/activity/devices"),
     ("GET", f"{API}/people/{{user_id}}/activity/calls"),
@@ -503,6 +505,7 @@ def test_the_run_list_filters_are_declared(schema: dict[str, Any]) -> None:
         "limit",
         "offset",
         "include_deleted",  # PLAN-V34 T1-3: admins only
+        "reset_only",  # the Runs page's Reset tab
     }
     status = next(p for p in operation["parameters"] if p["name"] == "status")
     assert status["schema"]["anyOf"][0]["type"] == "array"

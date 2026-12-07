@@ -104,8 +104,8 @@ async def login(
         unknown.record(identifier, after)
         await hasher.aburn(password)  # as much work as a real check
         right, rehash = False, False
-    elif not user.active:
-        await hasher.aburn(password)
+    elif not user.active or users.expired(user, now):
+        await hasher.aburn(password)  # switched off, or its days are up (the People tab)
         right, rehash = False, False
     else:
         right, rehash = await hasher.averify(user.password_hash, password)
@@ -152,7 +152,15 @@ def _write_failure(
 ) -> None:
     """Adds a wrong try to the log: the try itself, and the lock if this try made one. The reason
     is for the Admin reading the log. It is never given to the person who tried."""
-    reason = "unknown_login" if user is None else "inactive" if not user.active else "wrong"
+    reason = (
+        "unknown_login"
+        if user is None
+        else "inactive"
+        if not user.active
+        else "expired"
+        if users.expired(user, now)
+        else "wrong"
+    )
     audit.add_entry(
         db,
         "sign_in_failed",

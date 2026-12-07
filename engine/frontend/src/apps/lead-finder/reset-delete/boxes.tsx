@@ -11,7 +11,7 @@
  * opened it after Cancel or Esc, and after its change to `focusAfter`, the place the change is seen
  * (the T1-6 check found the focus on the page's body after each).
  */
-import { RotateCcw, Trash2 } from 'lucide-react'
+import { RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useDeletePreview, useResetPreview } from '@/api/hooks/reset-delete'
 import { ErrorState } from '@/components/error-state'
 import { PendingText } from '@/components/skeletons'
@@ -40,6 +40,9 @@ import {
   resetNumbers,
   resetRunsWords,
   resetTitle,
+  RESTORE_RESET_NOTE,
+  restoreResetTitle,
+  restoreRunsWords,
 } from './words'
 
 /** Choice 11: what each of the three is for, where people choose. */
@@ -119,6 +122,39 @@ export function ResetBox({ runIds, open, onOpenChange, onDone, focusAfter }: Run
           >
             <RotateCcw aria-hidden="true" />
             {resetRunsWords(runIds.length)}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/**
+ * "Restore 3 runs from their Reset?", for the Reset tab's ticked runs (7 Dec 2026): what it does,
+ * then "Restore 3 runs" and "Cancel". Restore has no Undo, so many runs ask first; one run's own
+ * Restore in its row doesn't.
+ */
+export function RestoreResetBox({ runIds, open, onOpenChange, onDone, focusAfter }: RunBoxProps) {
+  const actions = useRunActions()
+  const focus = useBoxFocus(open, focusAfter)
+  const count = runIds.length
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent onCloseAutoFocus={focus.onCloseAutoFocus}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{restoreResetTitle(count)}</AlertDialogTitle>
+          <AlertDialogDescription>{RESTORE_RESET_NOTE}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{CANCEL}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={count === 0 || actions.pending}
+            onClick={() => {
+              focus.changed(actions.restoreReset(runIds).then(onDone))
+            }}
+          >
+            <Undo2 aria-hidden="true" />
+            {restoreRunsWords(count)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

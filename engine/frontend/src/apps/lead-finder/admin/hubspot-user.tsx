@@ -328,15 +328,20 @@ export function NewHubSpotUserField({
 
 // --- People's change ------------------------------------------------------------------------------
 
-/** People's field for one person: it saves at once, with a toast. */
+/**
+ * People's field for one person: it saves at once, with a toast. `onLinked` hears of a HubSpot
+ * user once it is saved, for "Fill in from HubSpot" (7 Dec 2026).
+ */
 export function HubSpotUserField({
   id,
   person,
   taken,
+  onLinked,
 }: {
   id: string
   person: Person
   taken: ReadonlyMap<string, string>
+  onLinked?: (owner: HubSpotOwnerOption) => void
 }) {
   const setOwner = useSetHubSpotOwner()
   const saved = choiceOf(person)
@@ -364,6 +369,7 @@ export function HubSpotUserField({
               ? `${person.name} has no HubSpot user now.`
               : `${person.name}'s HubSpot user is ${choice.owner.name} now.`,
           )
+          if (choice.kind === 'user') onLinked?.(choice.owner)
         },
         onError: toastProblem,
       },

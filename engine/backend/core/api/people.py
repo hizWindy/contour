@@ -12,13 +12,20 @@ person can be unlocked, and every change here records the admin, their address a
 (`audit.made_by`).
 
 PLAN-V28 T1-1: each person's live voice switch (`live_voice`, off), changed in Edit person.
+
+7 Dec 2026 (Al-khair's ask): an account may last a number of days (`days`, then `expires_at`: it
+can't sign in from then, as if switched off); the name can be changed here; the Platform admin may
+type the new password or let one be made; the password the Platform admin made or typed is kept
+encrypted (`core.auth.shown`) so Show password can give it back, and each look is in the log; and
+`GET /people/hubspot-email` reads a HubSpot user's email from HubSpot, to fill in Add person. That
+email is never saved or logged: only the account made with it keeps it, as its own email.
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,8 +34,8 @@ from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OutModel, SafeText, no_default_in_types, optional_in_types
 from core.api.signin import AuthSettingsDep, HasherDep, NowDep, PlatformAdminDep, client_ip
-from core.auth import audit, clean, sessions, users
-from core.auth.admin import BY_COMMAND, create_person, reset_password
+from core.auth import audit, clean, sessions, shown, users
+from core.auth.admin import BY_COMMAND, clean_name, create_person, reset_password
 from core.auth.features import (
     APPS_ORDER,
     FEATURES,
@@ -44,10 +51,14 @@ from core.auth.features import (
 )
 from core.auth.models import User
 from core.auth.passphrase import generate_password
+from core.auth.passwords import MAX_LENGTH as PASSWORD_MAX
+from core.auth.passwords import PasswordRefused, require_good_password
 from core.auth.sessions import AuthContext
 from core.auth.users import LoginTaken
 from core.config import Settings
 from core.hubspot import owners
+from core.hubspot.client import HubSpotError, email_key
+from core.hubspot.connection import open_hubspot
 from core.hubspot.owners import HUBSPOT_USER_HELP, HubSpotOwnerLink, HubSpotUser
 
 router = APIRouter(prefix="/people", tags=["people"])
@@ -57,6 +68,11 @@ BY_ADMIN = "admin"  # what the sign-in log says made an account from the People 
 # can be added, for someone who writes pre-reads.
 NO_HUBSPOT_USER_TICKS: tuple[Feature, ...] = ("companies.call_logs",)
 BOTH_CHOICES = "Pick one: their HubSpot user, or No HubSpot user."
+DAYS_MAX = 3650  # the longest an account can be given: ten years
+DAYS_HELP = (
+    "How many days the account lasts, from now. From then it can't sign in, as if switched off. "
+    "null: no end"
+)
 
 
 class LockOut(OutModel):
@@ -68,7 +84,11 @@ class PersonOut(OutModel):
     # `hubspot` (PLAN-V23 T3-1), `lock` (PLAN-V26 T2-4) and `live_voice` (PLAN-V28 T1-1): the API
     # always sends them, and the website's types leave them optional, so older test data still
     # type-checks.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("hubspot", "lock", "live_voice"))
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types(
+            "hubspot", "lock", "live_voice", "expires_at", "password_shown"
+        )
+    )
 
     id: uuid.UUID
     name: str
@@ -103,17 +123,52 @@ class PersonOut(OutModel):
         ),
         json_schema_extra=no_default_in_types,
     )
+    expires_at: datetime | None = Field(
+        None,
+        description=(
+            "When the account's days end (7 Dec 2026): from then it can't sign in. null: no end"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    password_shown: bool = Field(
+        False,
+        description=(
+            "Show password has a copy: the password the Platform admin made or typed last. false: "
+            "the person chose their own, or it was set before this was kept"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class PersonCreatedOut(PersonOut):
     starting_password: str = Field(
-        description="The generated starting password, returned once here and never kept."
+        description=(
+            "The starting password, typed or made. Show password gives it again later, from an "
+            "encrypted copy"
+        )
     )
 
 
 class ResetPasswordOut(OutModel):
     starting_password: str = Field(
-        description="The new generated password, returned once here and never kept."
+        description=(
+            "The new password, typed or made. Show password gives it again later, from an "
+            "encrypted copy"
+        )
+    )
+
+
+class ShownPasswordOut(OutModel):
+    login: str = Field(description="What they sign in with: their username, or their email")
+    password: str = Field(description="The password the Platform admin made or typed last")
+
+
+class HubSpotEmailOut(OutModel):
+    email: str | None = Field(
+        description=(
+            "The HubSpot user's email, read from HubSpot now and never saved here. null: HubSpot "
+            "has none for this user"
+        )
     )
 
 
@@ -125,6 +180,16 @@ class ResetPasswordIn(BaseModel):
         description=(
             "Sign them out everywhere. false: the new password works at once, and their open "
             "browsers stay signed in"
+        ),
+    )
+    password: str | None = Field(
+        None,
+        min_length=1,
+        max_length=PASSWORD_MAX,
+        json_schema_extra=no_default_in_types,
+        description=(
+            "The new password, typed by the Platform admin. Left out or null: one is made. It "
+            "must meet the password rules (422 with each problem)"
         ),
     )
 
@@ -165,6 +230,19 @@ class PersonIn(BaseModel):
             "go to HubSpot with no owner, and they get no HubSpot tasks"
         ),
     )
+    days: int | None = Field(
+        None, ge=1, le=DAYS_MAX, description=DAYS_HELP, json_schema_extra=no_default_in_types
+    )
+    password: str | None = Field(
+        None,
+        min_length=1,
+        max_length=PASSWORD_MAX,
+        json_schema_extra=no_default_in_types,
+        description=(
+            "The starting password, typed by the Platform admin. Left out or null: one is made. "
+            "It must meet the password rules (422 with each problem)"
+        ),
+    )
 
     @field_validator("features")
     @classmethod
@@ -183,6 +261,17 @@ class PersonPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     features: list[Feature] | None = Field(None, max_length=20)
+    name: SafeText | None = Field(
+        None,
+        max_length=120,
+        description="The name the top bar and the lists show (7 Dec 2026). It can't be empty",
+    )
+    days: int | None = Field(
+        None,
+        ge=1,
+        le=DAYS_MAX,
+        description=DAYS_HELP + ". Not for your own account or the Platform admin's",
+    )
     username: SafeText | None = Field(
         None,
         max_length=64,
@@ -265,6 +354,8 @@ def _out_fields(
         "hubspot": owners.hubspot_user(user),
         "lock": lock,
         "live_voice": bool(user.live_voice),
+        "expires_at": user.expires_at,
+        "password_shown": user.shown_password is not None,
     }
 
 
@@ -322,6 +413,31 @@ def hubspot_choice_missing() -> Problem:
     )
 
 
+def _password_refused(field: str, refused: PasswordRefused) -> Problem:
+    return Problem(
+        422,
+        "Pick a stronger password",
+        "Look at the password's problems.",
+        code="password_refused",
+        errors=[{"field": f"body.{field}", "message": problem} for problem in refused.problems],
+    )
+
+
+def _new_password(typed: str | None, *, email: str, username: str | None) -> str:
+    """The password the Platform admin typed, checked by the rules, or a made one."""
+    if typed is None:
+        return generate_password(email=email, username=username)
+    try:
+        require_good_password(typed, email=email, username=username)
+    except PasswordRefused as refused:
+        raise _password_refused("password", refused) from None
+    return typed
+
+
+def _ends(now: datetime, days: int | None) -> datetime | None:
+    return None if days is None else now + timedelta(days=days)
+
+
 def owner_not_active() -> Problem:
     return _invalid("owner_id", "This isn't an active HubSpot owner. Pick one from the list.")
 
@@ -341,7 +457,9 @@ async def list_people(
     response_model=PersonCreatedOut,
     summary="Add a person",
     description=(
-        "A new account with a generated starting password shown once in this answer. It needs "
+        "A new account with a starting password in this answer: the one typed in `password`, or "
+        "a made one. Show password gives it again later. `days`: how long the account lasts. It "
+        "needs "
         "one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET "
         "/hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 "
         "`hubspot_choice_missing` for neither, and a field error for both or an owner that isn't "
@@ -382,7 +500,7 @@ async def add_person(
             "hubspot_owner_id", "This isn't an active HubSpot owner. Pick one from the list."
         )
 
-    starting = generate_password(email=cleaned_email, username=cleaned_username)
+    starting = _new_password(body.password, email=cleaned_email, username=cleaned_username)
     if body.features is not None:
         chosen_features = [str(feature) for feature in body.features]
     elif body.no_hubspot_user:
@@ -405,6 +523,8 @@ async def add_person(
             hubspot_owner_id=body.hubspot_owner_id,
             no_hubspot_user=body.no_hubspot_user,
             made_by=_made_by(admin, request),
+            expires_at=_ends(now, body.days),
+            shown_password=shown.seal(starting, settings),
         )
     except LoginTaken as taken:
         raise _invalid(taken.field, f"This {taken.field} already has an account.") from None
@@ -416,9 +536,11 @@ async def add_person(
 @router.patch(
     "/{user_id}",
     response_model=PersonOut,
-    summary="Change a person's username, ticks, position, role or whether they can sign in",
+    summary="Change a person's name, username, ticks, position, role, days or sign-in",
     description=(
-        "A merge patch: only the fields sent change. `live_voice` (PLAN-V28) turns the paid live "
+        "A merge patch: only the fields sent change. `days` sets how long the account lasts from "
+        "now, and null takes the end away (not for your own account or the Platform admin's). "
+        "`live_voice` (PLAN-V28) turns the paid live "
         "voice on or off for this person; the sign-in log keeps who changed it. Platform admin "
         "only (403 `platform_admin_only`)."
     ),
@@ -443,6 +565,17 @@ async def change_person(
         raise _invalid("role", "The Platform admin role changes with a server command.")
     if (is_self or is_platform_admin(user.role)) and "active" in sent and body.active is False:
         raise _invalid("active", "You can't switch your own account off.")
+    if (is_self or is_platform_admin(user.role)) and "days" in sent and body.days is not None:
+        raise _invalid("days", "Your own account and the Platform admin's can't have an end.")
+    if "name" in sent:
+        try:
+            user.name = clean_name(body.name or "")
+        except ValueError as error:
+            raise _invalid("name", str(error)) from None
+    if "days" in sent:
+        user.expires_at = _ends(now, body.days)
+        if body.days is not None and users.expired(user, now):
+            await sessions.end_for_user(session, user.id, now)
     renamed: dict[str, str | None] = {}
     if "username" in sent:
         try:
@@ -484,6 +617,7 @@ async def change_person(
             "features": list(user.features or []),
             "apps": list(user.apps or []),
             "live_voice": bool(user.live_voice),
+            "expires_at": user.expires_at.isoformat() if user.expires_at else None,
             **renamed,
             **_made_by(admin, request),
         },
@@ -499,9 +633,10 @@ async def change_person(
     response_model=ResetPasswordOut,
     summary="Reset a person's password",
     description=(
-        "Generates a new starting password and returns it once. It works at once, and it lifts a "
-        "lock. `sign_out` (the default, also with no body) ends all open sessions of that "
-        "person; false keeps their open browsers signed in (PLAN-V26). Platform admin only."
+        "Sets the password typed in `password`, or makes one, and returns it. It works at once, "
+        "and it lifts a lock. Show password gives it again later. `sign_out` (the default, also "
+        "with no body) ends all open sessions of that person; false keeps their open browsers "
+        "signed in (PLAN-V26). Platform admin only."
     ),
 )
 async def reset_person_password(
@@ -512,12 +647,15 @@ async def reset_person_password(
     admin: PlatformAdminDep,
     now: NowDep,
     hasher: HasherDep,
+    settings: AuthSettingsDep,
     body: ResetPasswordIn | None = None,
 ) -> ResetPasswordOut:
     user = await session.get(User, user_id, with_for_update=True)
     if user is None:
         raise Problem(404, "No such person", "The account may have been removed.")
-    starting = generate_password(email=user.email, username=user.username)
+    starting = _new_password(
+        body.password if body else None, email=user.email, username=user.username
+    )
     await reset_password(
         session,
         user,
@@ -527,9 +665,102 @@ async def reset_person_password(
         by=BY_ADMIN if admin is not None else BY_COMMAND,
         sign_out=body.sign_out if body else True,
         made_by=_made_by(admin, request),
+        shown_password=shown.seal(starting, settings),
     )
     response.headers["Cache-Control"] = "no-store"
     return ResetPasswordOut(starting_password=starting)
+
+
+NO_COPY = Problem(
+    404,
+    "There's no copy of this password",
+    "They chose their own password, or it was set before copies were kept. Make a new one to see "
+    "it.",
+    code="no_password_copy",
+)
+
+
+@router.post(
+    "/{user_id}/password/show",
+    response_model=ShownPasswordOut,
+    summary="Show a person's password",
+    description=(
+        "The password the Platform admin made or typed last, from its encrypted copy, with what "
+        "they sign in with. Each look is in the sign-in log. 404 `no_password_copy` when there is "
+        "none: the person chose their own, it was set before copies were kept (7 Dec 2026), or "
+        "the server's key changed. Platform admin only."
+    ),
+)
+async def show_person_password(
+    user_id: Annotated[uuid.UUID, Path()],
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    admin: PlatformAdminDep,
+    now: NowDep,
+    settings: AuthSettingsDep,
+) -> ShownPasswordOut:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise Problem(404, "No such person", "The account may have been removed.")
+    password = shown.unseal(user.shown_password, settings)
+    if password is None:
+        raise NO_COPY
+    # The log's kinds are a fixed list in the database, so a look is an `account_changed` that
+    # changed no field. Never the password itself.
+    audit.add_entry(
+        session,
+        "account_changed",
+        user_id=user.id,
+        details={"fields": [], "looked_at": "sign_in_details", **_made_by(admin, request)},
+        at=now,
+    )
+    await session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return ShownPasswordOut(login=user.username or user.email, password=password)
+
+
+@router.get(
+    "/hubspot-email",
+    response_model=HubSpotEmailOut,
+    summary="A HubSpot user's email, to fill in Add person",
+    description=(
+        "Reads the active HubSpot users' emails from HubSpot now and gives back this one's. It is "
+        "never saved, logged or put in an error: only an account made with it keeps it, as its "
+        "own email. 503 `hubspot_not_set_up` without a key, 502 `hubspot_failed` when HubSpot "
+        "doesn't answer. Platform admin only."
+    ),
+)
+async def hubspot_email(
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    admin: PlatformAdminDep,
+    owner_id: Annotated[SafeText, Query(min_length=1, max_length=32, examples=["301"])],
+) -> HubSpotEmailOut:
+    wanted = owner_id.strip()
+    if not await owners.is_active(session, wanted):
+        raise owner_not_active()
+    async with open_hubspot(request.app) as client:
+        if client is None:
+            raise Problem(
+                503,
+                "HubSpot isn't set up",
+                "Type their email instead.",
+                code="hubspot_not_set_up",
+            )
+        try:
+            by_email = await client.owner_emails()
+        except HubSpotError as error:
+            raise Problem(
+                502,
+                "HubSpot didn't answer",
+                "Type their email, or try again in a minute.",
+                code="hubspot_failed",
+            ) from error
+    found = next((email for email, owner in by_email.items() if owner == wanted), None)
+    response.headers["Cache-Control"] = "no-store"
+    return HubSpotEmailOut(email=email_key(found))
 
 
 @router.post(

@@ -393,7 +393,7 @@ describe('PLAN-V19 T3-2: Platform admin vs Admin and plain role names', () => {
 
 describe('PLAN-V19 T3-3: Position, ticks, generated starting/reset passwords & Change password', () => {
   // Many steps, and the HubSpot user's (PLAN-V23 T3-4): 10 seconds, as other long tests have.
-  it('shows Position in People table, fills role starting ticks, creates a person without password input, shows starting_password once and wipes on close', async () => {
+  it('shows Position in People table, fills role starting ticks, creates a person with a made password when none is typed, shows it and wipes on close', async () => {
     const owner = makePerson({
       id: 'u-owner',
       email: 'platform.admin@example.test',
@@ -451,8 +451,8 @@ describe('PLAN-V19 T3-3: Position, ticks, generated starting/reset passwords & C
 
     await user.click(screen.getByRole('button', { name: 'Add a person' }))
     const sheet = await screen.findByRole('dialog', { name: 'Add a person' })
-    // Never a password input when adding a person.
-    expect(sheet.querySelector('input[type="password"]')).toBeNull()
+    // 7 Dec 2026: the password is optional. Left empty, the server makes one.
+    expect(within(sheet).getByLabelText('Password (optional)')).toHaveValue('')
 
     await user.type(within(sheet).getByLabelText('Name'), 'Jo Sample')
     await user.type(within(sheet).getByLabelText('Email'), 'jo@example.test')
@@ -496,7 +496,9 @@ describe('PLAN-V19 T3-3: Position, ticks, generated starting/reset passwords & C
     expect(post?.body).not.toHaveProperty('password')
 
     expect(
-      await within(sheet).findByText("Send this to Jo yourself. It won't show again."),
+      await within(sheet).findByText(
+        'Send this to Jo yourself. Password in the list shows it again.',
+      ),
     ).toBeInTheDocument()
     expect(within(sheet).getByText('amber cedar pine 42')).toBeInTheDocument()
 
@@ -521,7 +523,7 @@ Password: amber cedar pine 42`,
     expect(within(freshSheet).getByLabelText('Name')).toHaveValue('')
   }, 10_000)
 
-  it('asks for confirmation before Reset password, shows once, and wipes on Sheet close', async () => {
+  it('changes the password in one click, keeps them signed in, shows it, and wipes on Sheet close', async () => {
     const sam = makePerson({ id: 'u-sam', name: 'Sam Sample', email: 'sam@example.test' })
     const calls = mockApi({
       '/api/v1/auth/me': () =>
@@ -541,21 +543,18 @@ Password: amber cedar pine 42`,
     await user.click(screen.getByRole('button', { name: 'Edit Sam Sample' }))
     const sheet = await screen.findByRole('dialog', { name: 'Sam Sample' })
 
-    await user.click(within(sheet).getByRole('button', { name: 'Reset password' }))
-    const confirm = await screen.findByRole('alertdialog', { name: "Reset Sam Sample's password?" })
-    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
-    expect(calls.some((c) => c.path === '/api/v1/people/u-sam/password')).toBe(false)
-
-    await user.click(within(sheet).getByRole('button', { name: 'Reset password' }))
-    const confirm2 = await screen.findByRole('alertdialog', {
-      name: "Reset Sam Sample's password?",
-    })
-    await user.click(within(confirm2).getByRole('button', { name: 'Reset password' }))
+    // 7 Dec 2026: one click, no confirm box. Signing them out is a choice, off to start.
+    expect(
+      within(sheet).getByRole('switch', { name: /Sign them out everywhere/ }),
+    ).not.toBeChecked()
+    await user.click(within(sheet).getByRole('button', { name: 'Change password' }))
 
     expect(await within(sheet).findByText('oak river stone 99')).toBeInTheDocument()
     expect(
-      within(sheet).getByText("Send this to Sam yourself. It won't show again."),
+      within(sheet).getByText('Send this to Sam yourself. Password in the list shows it again.'),
     ).toBeInTheDocument()
+    const post = calls.find((c) => c.path === '/api/v1/people/u-sam/password')
+    expect(post?.body).toEqual({ sign_out: false })
 
     await user.click(within(sheet).getByRole('button', { name: 'Close' }))
     await waitFor(() => {

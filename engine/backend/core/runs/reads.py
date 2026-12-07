@@ -21,7 +21,9 @@ Two things named `RunEvent` exist: the table row in `core.runs.models` and the t
 A run and a page of runs carry the names of who reset the run and who deleted it (PLAN-V34), for
 its label "Reset 6 Dec by Jo Sample", read from the accounts in the same session. A page of runs
 leaves out the deleted ones (the recycle bin) unless `include_deleted` (an admin's Show deleted).
-The summary counts every run, deleted or not: its cost was spent.
+It also counts the reset runs that match the same filters (`reset_total`, the Runs page's Reset
+tab badge), and `reset_only` lists only those. The summary counts every run, deleted or not: its
+cost was spent.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -110,12 +112,15 @@ async def list_runs(
     limit: int = 50,
     offset: int = 0,
     include_deleted: bool = False,
+    reset_only: bool = False,
 ) -> RunPage:
     """Runs, newest first (ties by id, so a page is stable). `since` and `until` are
     Australia/Melbourne dates (the same kind of date as `summary`'s): a run counts when the
     Melbourne day of its `created_at` is on or after `since` and on or before `until`. The
     compare is in SQL (`melbourne_date`) rather than turning a date into a moment, so an
-    extreme date can't overflow. A deleted run is left out unless `include_deleted`."""
+    extreme date can't overflow. A deleted run is left out unless `include_deleted`.
+    `reset_only`: only the runs that are reset now. `reset_total` counts those with the same
+    filters, whatever `reset_only` says, for the Reset tab's badge."""
     filters: list[ColumnElement[bool]] = []
     if not include_deleted:
         filters.append(Run.deleted_at.is_(None))
@@ -133,12 +138,21 @@ async def list_runs(
         filters.append(melbourne_date(Run.created_at) <= until)
     limit = min(max(limit, 1), MAX_PAGE)
     offset = min(max(offset, 0), OFFSET_MAX)
+    is_reset = Run.reset_at.is_not(None)
+    shown = [*filters, is_reset] if reset_only else filters
 
     async with session_factory() as session:
-        total = await session.scalar(select(func.count()).select_from(Run).where(*filters))
+        total = await session.scalar(select(func.count()).select_from(Run).where(*shown))
+        reset_total = (
+            total
+            if reset_only
+            else await session.scalar(
+                select(func.count()).select_from(Run).where(*filters, is_reset)
+            )
+        )
         page = (
             select(Run)
-            .where(*filters)
+            .where(*shown)
             .order_by(Run.created_at.desc(), Run.id)
             .limit(limit)
             .offset(offset)
@@ -147,7 +161,11 @@ async def list_runs(
         names = await _names(
             session, [who for row in rows for who in (row.reset_by, row.deleted_by)]
         )
-        return RunPage(total=total or 0, items=[_out(row, names) for row in rows])
+        return RunPage(
+            total=total or 0,
+            items=[_out(row, names) for row in rows],
+            reset_total=reset_total or 0,
+        )
 
 
 async def event_log(

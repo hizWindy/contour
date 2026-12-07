@@ -1,6 +1,7 @@
 /**
  * Admin, People: PLAN-V26 Part 2, against the generated contract and a fake server. Copy sign-in
- * details, the reset's switch, the username and Unlock. Made-up names only.
+ * details, the password change's switch (off to start since 7 Dec 2026), the username and Unlock.
+ * Made-up names only.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -85,12 +86,15 @@ async function openJo() {
   return { ...tools, sheet: await screen.findByRole('dialog') }
 }
 
-async function reset(switchOff = false) {
+/** Change password in one click (7 Dec 2026), with "Sign them out everywhere" on if asked. */
+async function reset(signOut = false) {
   const opened = await openJo()
-  await opened.user.click(within(opened.sheet).getByRole('button', { name: 'Reset password' }))
-  const asked = await screen.findByRole('alertdialog')
-  if (switchOff) await opened.user.click(within(asked).getByRole('switch'))
-  await opened.user.click(within(asked).getByRole('button', { name: 'Reset password' }))
+  if (signOut) {
+    await opened.user.click(
+      within(opened.sheet).getByRole('switch', { name: /Sign them out everywhere/ }),
+    )
+  }
+  await opened.user.click(within(opened.sheet).getByRole('button', { name: 'Change password' }))
   await screen.findByText(PASSWORD)
   return opened
 }
@@ -159,29 +163,30 @@ describe('Copy sign-in details', () => {
 })
 
 describe('Sign them out everywhere', () => {
-  it('is on by default', async () => {
+  it('is off by default, so they stay signed in', async () => {
     const calls = serve(JO)
     const { user, sheet } = await openJo()
-    await user.click(within(sheet).getByRole('button', { name: 'Reset password' }))
-    const asked = await screen.findByRole('alertdialog')
-    expect(within(asked).getByRole('switch', { name: 'Sign them out everywhere' })).toBeChecked()
-    expect(asked).toHaveTextContent('sign them out on every device')
-    await user.click(within(asked).getByRole('button', { name: 'Reset password' }))
+    expect(
+      within(sheet).getByRole('switch', { name: /Sign them out everywhere/ }),
+    ).not.toBeChecked()
+    expect(sheet).toHaveTextContent('Off keeps their open browsers signed in.')
+    await user.click(within(sheet).getByRole('button', { name: 'Change password' }))
     await screen.findByText(PASSWORD)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(calls).toContainEqual({
       method: 'POST',
       path: `/people/${ID}/password`,
-      body: { sign_out: true },
+      body: { sign_out: false },
     })
   })
 
-  it('off sends it off', async () => {
+  it('on sends it on', async () => {
     const calls = serve(JO)
     await reset(true)
     expect(calls).toContainEqual({
       method: 'POST',
       path: `/people/${ID}/password`,
-      body: { sign_out: false },
+      body: { sign_out: true },
     })
   })
 })

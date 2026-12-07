@@ -527,6 +527,30 @@ async def test_the_routes_preview_reset_undo_and_restore_with_sign_in_off(
     assert too_many.status_code == 422
 
 
+@db
+async def test_the_runs_list_counts_reset_runs_and_lists_them_alone(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    session: AsyncSession,
+    make_lf_manager: MakeLeadFinderManager,
+) -> None:
+    """The Runs page's Reset tab: `reset_total` is its badge, and `reset_only` its list."""
+    app.state.run_manager = make_lf_manager(FakeClaude(), embedder=FakeEmbedder())
+    kept, reset = make_run(), make_run()
+    await add_all(session, kept, reset, make_lead("Northwind Advisory", run_id=reset.id))
+    assert (await client.post(RESET, json={"run_ids": [str(reset.id)]})).status_code == 200
+
+    every = (await client.get("/api/v1/runs", params={"app": APP})).json()
+    assert (every["total"], every["reset_total"]) == (2, 1)
+    alone = (await client.get("/api/v1/runs", params={"app": APP, "reset_only": True})).json()
+    assert (alone["total"], alone["reset_total"]) == (1, 1)
+    assert [item["id"] for item in alone["items"]] == [str(reset.id)]
+
+    assert (await client.post(RESTORE, json={"run_ids": [str(reset.id)]})).status_code == 200
+    after = (await client.get("/api/v1/runs", params={"app": APP, "reset_only": True})).json()
+    assert (after["total"], after["reset_total"], after["items"]) == (0, 0, [])
+
+
 @pytest.fixture
 def world(session_factory: async_sessionmaker[AsyncSession]) -> World:
     made = build_world(session_factory)  # sign-in on

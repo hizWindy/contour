@@ -8,6 +8,8 @@ dependencies = [
     "annotated-types>=0.8.0",
     "anthropic>=2.3.0",
     "argon2-cffi>=25.1.0",
+    # The People tab's Show password (7 Dec 2026): Fernet keeps it encrypted (core/auth/shown.py).
+    "cryptography>=46",
     "defusedxml>=0.7.1",
     "fastapi",
     "fastembed",

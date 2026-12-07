@@ -99,6 +99,41 @@ export function runGoingWords(started: string): string {
   return `The run of ${started} is still going. Reset or delete it once it ends.`
 }
 
+// --- The Runs page's tabs, a row's Reset and the Reset tab's Restore (7 Dec 2026) ----------------
+
+export const ALL_RUNS_TAB = 'All runs'
+export const RESET_RUNS_TAB = 'Reset runs'
+export const TICK_RESET_RUNS = 'Tick reset runs to restore them.'
+export const RESET_ROW = 'Reset'
+export const NO_RESET_RUNS = 'No reset runs.'
+export const NO_RESET_RUNS_NOTE = 'A run you reset shows here, with Restore.'
+
+/** The Reset tab's badge, read aloud: "3 reset runs". */
+export function resetCountWords(count: number): string {
+  return pluralise(count, 'reset run')
+}
+
+/** A row's Reset button, by the run's start: "Reset the run of 6 Dec, 9:14 am". */
+export function resetRowWords(started: string): string {
+  return `Reset the run of ${started}`
+}
+
+/** "Restore run" for one ticked run, "Restore 3 runs" for more, and "Restore runs" before any. */
+export function restoreRunsWords(count: number): string {
+  if (count === 1) return 'Restore run'
+  return count === 0 ? 'Restore runs' : `Restore ${pluralise(count, 'run')}`
+}
+
+export function restoreResetTitle(count: number): string {
+  return count === 1
+    ? 'Restore this run from its Reset?'
+    : `Restore ${pluralise(count, 'run')} from their Reset?`
+}
+
+/** What a Restore of reset runs does, before it is confirmed. */
+export const RESTORE_RESET_NOTE =
+  'Their test leads become normal leads again, so later runs skip these companies, as before the Reset. A company with a newer lead keeps the newer one.'
+
 // --- The Reset box (choice 4) -------------------------------------------------------------------
 
 export function resetTitle(count: number): string {

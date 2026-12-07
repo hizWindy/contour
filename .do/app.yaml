@@ -32,6 +32,9 @@
 #   phone stay off.
 #   ABN_LOOKUP_GUID (PLAN-V34 T6-2: ABN Lookup, free from the ABR). Without it, nothing is asked
 #   and the lead card's years trading say "Not known".
+#   PEOPLE_PASSWORD_KEY (7 Dec 2026: a long random one, which locks the People tab's password
+#   copies). Without it, the key is made from POSTGRES_PASSWORD. A new key makes the old copies
+#   unreadable, so set it once and keep it.
 # Paste the HubSpot key last, after Levi's OK to keep HubSpot data on a server in Sydney: with the
 # key in place the backend copies HubSpot into the database at start and every day.
 # Do not apply this file again over a running app with `doctl apps update` without first exporting

@@ -13,11 +13,16 @@
  *
  * Test spend (choice 3): a test set run's or a reset run's cost per good lead says "Test spend",
  * because cost per good lead leaves it out. Its cost stays in the Cost column.
+ *
+ * 7 Dec 2026 (Al-khair's ask): two tabs, "All runs" and "Reset runs" (`?view=reset`), the second
+ * with a badge of how many runs are reset now (`reset_total`, which every page of runs carries).
+ * Each row that can be reset has its own Reset button, which opens the same Reset box for that
+ * run. On the Reset tab the ticks restore: "Restore 3 runs" asks once, then restores them all.
  */
 import { createColumnHelper } from '@tanstack/react-table'
-import { ListChecks, RotateCcw, Trash2 } from 'lucide-react'
+import { ListChecks, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { createContext, useContext, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useRuns } from '@/api/hooks'
 import type { Run } from '@/api/types'
 import { useCanWrite, useIsAdmin } from '@/auth/can'
@@ -25,27 +30,39 @@ import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
+import { TabIndicator } from '@/components/motion'
 import { ScheduledMark } from '@/components/scheduled-mark'
 import { StatusBadge } from '@/components/status-badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatDateTime, formatNumber, shortId } from '@/lib/format'
 import { RUN_MODE_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { costPerGoodLead, goodLeads, NO_GOOD_LEADS } from '../good-leads-data'
-import { DeleteRunsBox, ResetBox } from '../reset-delete/boxes'
+import { DeleteRunsBox, ResetBox, RestoreResetBox } from '../reset-delete/boxes'
 import { RunMarks } from '../reset-delete/run-marks'
 import {
+  ALL_RUNS_TAB,
   CLEAR,
   DELETE,
+  NO_RESET_RUNS,
+  NO_RESET_RUNS_NOTE,
+  RESET_ROW,
+  RESET_RUNS_TAB,
+  resetCountWords,
+  resetRowWords,
   resetRunsWords,
+  restoreRunsWords,
   runGoingWords,
   runsTickedWords,
   SHOW_DELETED,
   TEST_SPEND,
   TICK_PAGE_OF_RUNS,
+  TICK_RESET_RUNS,
   TICK_RUNS,
   tickRunWords,
 } from '../reset-delete/words'
@@ -55,6 +72,18 @@ const PAGE_SIZE = RUNS_PAGE_SIZE
 
 /** A run that is still going: it can be reset or deleted once it ends (the backend's 409). */
 const GOING: ReadonlySet<Run['status']> = new Set(['queued', 'running'])
+
+/** The two tabs: every run, or only the reset ones (`?view=reset`). */
+type RunsView = 'all' | 'reset'
+
+function readView(params: URLSearchParams): RunsView {
+  return params.get('view') === 'reset' ? 'reset' : 'all'
+}
+
+/** The id of a row's start link, where the focus goes after that row's Reset. */
+function startId(run: Run): string {
+  return `run-start-${run.id}`
+}
 
 /** What the rows may do, and the ticks. Null ticks: this person may not Reset or Delete. */
 interface RowsAccess {
@@ -67,12 +96,15 @@ interface RowsAccess {
   } | null
   canChange: boolean
   canRestoreDeleted: boolean
+  /** A row's Reset button: opens the Reset box for that run. */
+  onReset: (run: Run) => void
 }
 
 const RowsContext = createContext<RowsAccess>({
   ticks: null,
   canChange: false,
   canRestoreDeleted: false,
+  onReset: () => undefined,
 })
 
 /** Stops the row's own click (which opens the run) when the tick box is clicked. */
@@ -134,6 +166,7 @@ function Started({ run }: { run: Run }) {
       <span className="flex flex-col items-start gap-1">
         <Link
           ref={link}
+          id={startId(run)}
           to={`/runs/${run.id}`}
           className="font-semibold underline-offset-4 hover:underline"
         >
@@ -149,6 +182,31 @@ function Started({ run }: { run: Run }) {
         />
       </span>
     </span>
+  )
+}
+
+/**
+ * A row's own Reset (7 Dec 2026): for someone who may Reset, on a run that ended and isn't reset
+ * or deleted. It opens the same box as the bar's Reset, for this run alone.
+ */
+function RowReset({ run }: { run: Run }) {
+  const { canChange, onReset } = useContext(RowsContext)
+  if (!canChange || run.reset_at || run.deleted_at || GOING.has(run.status)) return null
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-label={resetRowWords(formatDateTime(run.created_at))}
+      onClick={(event) => {
+        stop(event)
+        onReset(run)
+      }}
+      onKeyDown={stop}
+    >
+      <RotateCcw aria-hidden="true" />
+      {RESET_ROW}
+    </Button>
   )
 }
 
@@ -214,10 +272,17 @@ const columns = [
       )
     },
   }),
+  help.display({
+    id: 'actions',
+    header: () => <span className="sr-only">Actions</span>,
+    meta: { align: 'right', hideBelow: 'sm' },
+    cell: (info) => <RowReset run={info.row.original} />,
+  }),
 ]
 
 /** Over the table: how many runs are ticked, Reset, Delete and Clear, and Show deleted for admins. */
 function TickBar({
+  view,
   ticked,
   onClear,
   showDeleted,
@@ -225,6 +290,7 @@ function TickBar({
   canChange,
   isAdmin,
 }: {
+  view: RunsView
   ticked: readonly string[]
   onClear: () => void
   showDeleted: boolean
@@ -232,7 +298,7 @@ function TickBar({
   canChange: boolean
   isAdmin: boolean
 }) {
-  const [box, setBox] = useState<'reset' | 'delete' | null>(null)
+  const [box, setBox] = useState<'reset' | 'delete' | 'restore' | null>(null)
   // The bar's line: the focus lands here after a change, which clears the ticks.
   const status = useRef<HTMLSpanElement>(null)
   const focusAfter = (): (HTMLElement | null)[] => [status.current]
@@ -241,68 +307,113 @@ function TickBar({
   return (
     <>
       {canChange ? (
-        <div
-          role="group"
-          aria-label="Reset or delete the ticked runs"
-          className="flex min-h-9 flex-wrap items-center gap-2"
-        >
-          <span
-            ref={status}
-            tabIndex={-1}
-            aria-live="polite"
-            className={cn(
-              'rounded-sm text-ui',
-              none ? 'text-muted-foreground' : 'font-semibold tabular-nums',
-            )}
+        view === 'reset' ? (
+          <div
+            role="group"
+            aria-label="Restore the ticked runs"
+            className="flex min-h-9 flex-wrap items-center gap-2"
           >
-            {none ? TICK_RUNS : runsTickedWords(count)}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={none}
-            onClick={() => {
-              setBox('reset')
-            }}
-          >
-            <RotateCcw aria-hidden="true" />
-            {resetRunsWords(count)}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={none}
-            onClick={() => {
-              setBox('delete')
-            }}
-          >
-            <Trash2 aria-hidden="true" />
-            {DELETE}
-          </Button>
-          {none ? null : (
-            <Button type="button" variant="ghost" onClick={onClear}>
-              {CLEAR}
+            <span
+              ref={status}
+              tabIndex={-1}
+              aria-live="polite"
+              className={cn(
+                'rounded-sm text-ui',
+                none ? 'text-muted-foreground' : 'font-semibold tabular-nums',
+              )}
+            >
+              {none ? TICK_RESET_RUNS : runsTickedWords(count)}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={none}
+              onClick={() => {
+                setBox('restore')
+              }}
+            >
+              <Undo2 aria-hidden="true" />
+              {restoreRunsWords(count)}
             </Button>
-          )}
-          <ResetBox
-            runIds={ticked}
-            open={box === 'reset'}
-            onOpenChange={(open) => {
-              setBox(open ? 'reset' : null)
-            }}
-            onDone={onClear}
-            focusAfter={focusAfter}
-          />
-          <DeleteRunsBox
-            runIds={ticked}
-            open={box === 'delete'}
-            onOpenChange={(open) => {
-              setBox(open ? 'delete' : null)
-            }}
-            onDone={onClear}
-            focusAfter={focusAfter}
-          />
-        </div>
+            {none ? null : (
+              <Button type="button" variant="ghost" onClick={onClear}>
+                {CLEAR}
+              </Button>
+            )}
+            <RestoreResetBox
+              runIds={ticked}
+              open={box === 'restore'}
+              onOpenChange={(open) => {
+                setBox(open ? 'restore' : null)
+              }}
+              onDone={onClear}
+              focusAfter={focusAfter}
+            />
+          </div>
+        ) : (
+          <div
+            role="group"
+            aria-label="Reset or delete the ticked runs"
+            className="flex min-h-9 flex-wrap items-center gap-2"
+          >
+            <span
+              ref={status}
+              tabIndex={-1}
+              aria-live="polite"
+              className={cn(
+                'rounded-sm text-ui',
+                none ? 'text-muted-foreground' : 'font-semibold tabular-nums',
+              )}
+            >
+              {none ? TICK_RUNS : runsTickedWords(count)}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={none}
+              onClick={() => {
+                setBox('reset')
+              }}
+            >
+              <RotateCcw aria-hidden="true" />
+              {resetRunsWords(count)}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={none}
+              onClick={() => {
+                setBox('delete')
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              {DELETE}
+            </Button>
+            {none ? null : (
+              <Button type="button" variant="ghost" onClick={onClear}>
+                {CLEAR}
+              </Button>
+            )}
+            <ResetBox
+              runIds={ticked}
+              open={box === 'reset'}
+              onOpenChange={(open) => {
+                setBox(open ? 'reset' : null)
+              }}
+              onDone={onClear}
+              focusAfter={focusAfter}
+            />
+            <DeleteRunsBox
+              runIds={ticked}
+              open={box === 'delete'}
+              onOpenChange={(open) => {
+                setBox(open ? 'delete' : null)
+              }}
+              onDone={onClear}
+              focusAfter={focusAfter}
+            />
+          </div>
+        )
       ) : null}
       {isAdmin ? (
         <div className="ml-auto flex items-center gap-2">
@@ -316,26 +427,87 @@ function TickBar({
   )
 }
 
+/** "All runs" and "Reset runs", the second with its count in a badge. */
+function ViewTabs({
+  view,
+  resetCount,
+  onView,
+}: {
+  view: RunsView
+  resetCount: number | undefined
+  onView: (view: RunsView) => void
+}) {
+  return (
+    <Tabs
+      value={view}
+      onValueChange={(next) => {
+        onView(next === 'reset' ? 'reset' : 'all')
+      }}
+    >
+      <TabsList aria-label="Which runs" className="w-full justify-start">
+        <TabsTrigger value="all" className="flex-none touch:min-h-11">
+          {ALL_RUNS_TAB}
+          <TabIndicator group="runs-tabs" active={view === 'all'} />
+        </TabsTrigger>
+        <TabsTrigger value="reset" className="flex-none touch:min-h-11">
+          {RESET_RUNS_TAB}
+          {resetCount ? (
+            <Badge
+              variant="outline"
+              className="tabular-nums"
+              aria-label={resetCountWords(resetCount)}
+            >
+              {formatNumber(resetCount)}
+            </Badge>
+          ) : null}
+          <TabIndicator group="runs-tabs" active={view === 'reset'} />
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  )
+}
+
 export function RunsTable() {
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const view = readView(params)
   const canChange = useCanWrite('lead_finder.results')
   const isAdmin = useIsAdmin()
   const [pageIndex, setPageIndex] = useState(0)
   const [active, setActive] = useState<string | null>(null)
   const [showDeleted, setShowDeleted] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [resetting, setResetting] = useState<Run | null>(null)
   const withDeleted = isAdmin && showDeleted
-  // The first page asks for exactly what the early request did (`FIRST_RUNS_PAGE`), so they share.
+  // The first page of All runs asks for exactly what the early request did (`FIRST_RUNS_PAGE`),
+  // so they share.
   const runs = useRuns({
     limit: PAGE_SIZE,
     offset: pageIndex * PAGE_SIZE,
     ...(withDeleted ? { include_deleted: true } : {}),
+    ...(view === 'reset' ? { reset_only: true } : {}),
   })
   const items = useMemo(() => runs.data?.items ?? [], [runs.data])
   const pageIds = useMemo(
     () => items.filter((run) => !run.deleted_at && !GOING.has(run.status)).map((run) => run.id),
     [items],
   )
+  // The badge keeps its last number while the other tab's first page is on its way.
+  const resetCount = runs.data?.reset_total
+  const pickView = (next: RunsView): void => {
+    if (next === view) return
+    setSelected(new Set())
+    setPageIndex(0)
+    setParams(
+      (current) => {
+        const changed = new URLSearchParams(current)
+        if (next === 'reset') changed.set('view', 'reset')
+        else changed.delete('view')
+        return changed
+      },
+      { replace: true, preventScrollReset: true },
+    )
+  }
   const access: RowsAccess = useMemo(
     () => ({
       ticks: canChange
@@ -360,6 +532,7 @@ export function RunsTable() {
         : null,
       canChange,
       canRestoreDeleted: canChange && isAdmin,
+      onReset: setResetting,
     }),
     [canChange, isAdmin, selected, pageIds],
   )
@@ -374,8 +547,17 @@ export function RunsTable() {
   }
   return (
     <RowsContext value={access}>
+      <ViewTabs view={view} resetCount={resetCount} onView={pickView} />
+      <ResetBox
+        runIds={resetting ? [resetting.id] : []}
+        open={resetting !== null}
+        onOpenChange={(open) => {
+          if (!open) setResetting(null)
+        }}
+        focusAfter={() => [resetting ? document.getElementById(startId(resetting)) : null]}
+      />
       <DataTable
-        label="Runs"
+        label={view === 'reset' ? 'Reset runs' : 'Runs'}
         columns={columns}
         data={items}
         getRowId={(run) => run.id}
@@ -390,6 +572,7 @@ export function RunsTable() {
         toolbar={
           canChange || isAdmin ? (
             <TickBar
+              view={view}
               ticked={[...selected]}
               onClear={() => {
                 setSelected(new Set())
@@ -405,11 +588,15 @@ export function RunsTable() {
           ) : undefined
         }
         empty={
-          <EmptyState
-            icon={ListChecks}
-            title="No runs yet."
-            description="Start a run to find companies with a sign of an office change."
-          />
+          view === 'reset' ? (
+            <EmptyState icon={RotateCcw} title={NO_RESET_RUNS} description={NO_RESET_RUNS_NOTE} />
+          ) : (
+            <EmptyState
+              icon={ListChecks}
+              title="No runs yet."
+              description="Start a run to find companies with a sign of an office change."
+            />
+          )
         }
       />
     </RowsContext>

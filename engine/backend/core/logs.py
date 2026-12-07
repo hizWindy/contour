@@ -84,6 +84,7 @@ def _configured_secrets() -> tuple[str, ...]:
         settings.coresignal_alerts_secret,  # the alert route's secret (PLAN-V30 T2-5)
         settings.signalhire_callback_secret,  # Get phone's callback (PLAN-V34 T5-3)
         settings.abn_lookup_guid,  # ABN Lookup's GUID, in each request's address (PLAN-V34 T6-2)
+        settings.people_password_key,  # the People tab's Show password (7 Dec 2026)
         settings.hubspot_service_key,
         # The tools' logins (PLAN-V16 T2-8)
         settings.property_daily_username,

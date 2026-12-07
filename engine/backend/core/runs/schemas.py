@@ -218,6 +218,13 @@ class RunOut(OutModel):
 class RunPage(BaseModel):
     total: int
     items: list[RunOut]
+    reset_total: int = Field(
+        0,
+        description=(
+            "How many runs with the same filters are reset now, whatever `reset_only` says: the "
+            "Runs page's Reset tab badge"
+        ),
+    )
 
 
 class RunCreate(BaseModel):

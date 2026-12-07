@@ -17,6 +17,11 @@ of every sign-in (core.audit_log). PLAN-V6 B1.
   Never the owner's email. `core.hubspot.owners` keeps it.
 - **Live voice** (PLAN-V28 choice 16): each person's switch for the paid live voice, off until
   the Platform admin turns it on.
+- **How long an account lasts** (7 Dec 2026): `expires_at`, set from the People tab's days. From
+  that moment the account can't sign in and its sessions end, as if switched off. None: no end.
+- **The password to show** (7 Dec 2026): `shown_password` is the password the Platform admin made
+  or typed on the People tab, encrypted (`core.auth.shown`), so the tab can show and copy it. Any
+  other change of password clears it, so a password a person chose is never kept this way.
 """
 
 import uuid
@@ -136,6 +141,12 @@ class User(Base):
     # Platform admin in Edit person. Not a tick: an Admin gets every tick by itself, and this
     # turns on a paid service. It works only with the server's switch and the key too.
     live_voice: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # How long the account lasts (7 Dec 2026): from this moment it can't sign in and its sessions
+    # end. None: no end. Set from the People tab's days.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The password the Platform admin made or typed, encrypted (core.auth.shown), for the People
+    # tab's Show password. Never the plain text. Cleared by any other change of password.
+    shown_password: Mapped[str | None] = mapped_column(Text)
 
 
 class UserSession(Base):

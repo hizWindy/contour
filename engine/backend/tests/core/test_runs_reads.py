@@ -189,6 +189,7 @@ async def test_the_list_route_passes_every_filter_on(
             ("limit", "10"),
             ("offset", "5"),
             ("include_deleted", "true"),  # PLAN-V34 T1-3: open while sign-in is off
+            ("reset_only", "true"),  # the Runs page's Reset tab
         ],
     )
     assert response.status_code == 200
@@ -207,6 +208,7 @@ async def test_the_list_route_passes_every_filter_on(
                 "limit": 10,
                 "offset": 5,
                 "include_deleted": True,
+                "reset_only": True,
             },
         )
     ]
@@ -227,6 +229,7 @@ async def test_the_list_route_defaults(client: httpx.AsyncClient, manager: FakeM
                 "limit": 50,
                 "offset": 0,
                 "include_deleted": False,  # the recycle bin stays out
+                "reset_only": False,  # every run, reset or not
             },
         )
     ]

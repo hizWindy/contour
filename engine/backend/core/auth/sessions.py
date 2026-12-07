@@ -29,7 +29,7 @@ from typing import Literal
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.auth import clean
+from core.auth import clean, users
 from core.auth.models import User, UserSession
 from core.config import Settings
 
@@ -138,8 +138,8 @@ async def resolve(
         return Gone("unknown")
     session, user = row
     lasted = session.expires_at - session.created_at
-    if session.ended_at is not None or not user.active:
-        return Gone("ended", lasted)
+    if session.ended_at is not None or not user.active or users.expired(user, now):
+        return Gone("ended", lasted)  # an account whose days are up ends as one switched off
     if now >= session.expires_at:
         return Gone("expired", lasted)
     if not session.remember and now - session.last_seen_at >= limits.idle:

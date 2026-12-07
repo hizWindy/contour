@@ -122,10 +122,17 @@ async def change_username(db: AsyncSession, user: User, username: str | None) ->
 
 
 def set_password(user: User, password_hash: str, now: datetime) -> None:
-    """The new hash is the only password. A lock and the count of wrong tries start again."""
+    """The new hash is the only password. A lock and the count of wrong tries start again. The
+    copy the People tab could show goes too: the Platform admin's change saves its own after."""
     user.password_hash = password_hash
     user.password_changed_at = now
+    user.shown_password = None
     unlock(user)
+
+
+def expired(user: User, now: datetime) -> bool:
+    """The account's time is up (the People tab's days): it can't sign in, as if switched off."""
+    return user.expires_at is not None and user.expires_at <= now
 
 
 def unlock(user: User) -> None:

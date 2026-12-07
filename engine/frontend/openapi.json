@@ -13465,6 +13465,27 @@
         "title": "HubSpotCopy",
         "type": "object"
       },
+      "HubSpotEmailOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot user's email, read from HubSpot now and never saved here. null: HubSpot has none for this user",
+            "title": "Email"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "HubSpotEmailOut",
+        "type": "object"
+      },
       "HubSpotField": {
         "additionalProperties": false,
         "properties": {
@@ -20088,6 +20109,19 @@
             "title": "Email",
             "type": "string"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the account's days end (7 Dec 2026): from then it can't sign in. null: no end",
+            "title": "Expires At"
+          },
           "features": {
             "description": "The feature ticks enabled on this account",
             "items": {
@@ -20154,6 +20188,11 @@
             "title": "Name",
             "type": "string"
           },
+          "password_shown": {
+            "description": "Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept",
+            "title": "Password Shown",
+            "type": "boolean"
+          },
           "position": {
             "anyOf": [
               {
@@ -20177,7 +20216,7 @@
             "type": "string"
           },
           "starting_password": {
-            "description": "The generated starting password, returned once here and never kept.",
+            "description": "The starting password, typed or made. Show password gives it again later, from an encrypted copy",
             "title": "Starting Password",
             "type": "string"
           },
@@ -20268,6 +20307,20 @@
       "PersonIn": {
         "additionalProperties": false,
         "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many days the account lasts, from now. From then it can't sign in, as if switched off. null: no end",
+            "title": "Days"
+          },
           "email": {
             "examples": [
               "marcus@contourinteriors.com.au"
@@ -20341,6 +20394,20 @@
             "title": "No Hubspot User",
             "type": "boolean"
           },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The starting password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem)",
+            "title": "Password"
+          },
           "position": {
             "anyOf": [
               {
@@ -20409,6 +20476,19 @@
             "title": "Email",
             "type": "string"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the account's days end (7 Dec 2026): from then it can't sign in. null: no end",
+            "title": "Expires At"
+          },
           "features": {
             "description": "The feature ticks enabled on this account",
             "items": {
@@ -20474,6 +20554,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "password_shown": {
+            "description": "Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept",
+            "title": "Password Shown",
+            "type": "boolean"
           },
           "position": {
             "anyOf": [
@@ -20541,6 +20626,20 @@
             ],
             "title": "Active"
           },
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many days the account lasts, from now. From then it can't sign in, as if switched off. null: no end. Not for your own account or the Platform admin's",
+            "title": "Days"
+          },
           "features": {
             "anyOf": [
               {
@@ -20582,6 +20681,20 @@
             ],
             "description": "Live voice (paid by the minute) for this person (PLAN-V28 choice 16): true or false. It works only while the server has live voice on, and with the Call logs or the Meetings tick. A change applies to their next talk",
             "title": "Live Voice"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the top bar and the lists show (7 Dec 2026). It can't be empty",
+            "title": "Name"
           },
           "position": {
             "anyOf": [
@@ -24205,6 +24318,20 @@
       "ResetPasswordIn": {
         "additionalProperties": false,
         "properties": {
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem)",
+            "title": "Password"
+          },
           "sign_out": {
             "default": true,
             "description": "Sign them out everywhere. false: the new password works at once, and their open browsers stay signed in",
@@ -24218,7 +24345,7 @@
       "ResetPasswordOut": {
         "properties": {
           "starting_password": {
-            "description": "The new generated password, returned once here and never kept.",
+            "description": "The new password, typed or made. Show password gives it again later, from an encrypted copy",
             "title": "Starting Password",
             "type": "string"
           }
@@ -26906,6 +27033,12 @@
             "title": "Items",
             "type": "array"
           },
+          "reset_total": {
+            "default": 0,
+            "description": "How many runs with the same filters are reset now, whatever `reset_only` says: the Runs page's Reset tab badge",
+            "title": "Reset Total",
+            "type": "integer"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -28847,6 +28980,26 @@
           "values"
         ],
         "title": "SettingsPatch",
+        "type": "object"
+      },
+      "ShownPasswordOut": {
+        "properties": {
+          "login": {
+            "description": "What they sign in with: their username, or their email",
+            "title": "Login",
+            "type": "string"
+          },
+          "password": {
+            "description": "The password the Platform admin made or typed last",
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login",
+          "password"
+        ],
+        "title": "ShownPasswordOut",
         "type": "object"
       },
       "Sign": {
@@ -63598,7 +63751,7 @@
         ]
       },
       "post": {
-        "description": "A new account with a generated starting password shown once in this answer. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.",
+        "description": "A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.",
         "operationId": "add_person",
         "requestBody": {
           "content": {
@@ -63743,9 +63896,163 @@
         ]
       }
     },
+    "/people/hubspot-email": {
+      "get": {
+        "description": "Reads the active HubSpot users' emails from HubSpot now and gives back this one's. It is never saved, logged or put in an error: only an account made with it keeps it, as its own email. 503 `hubspot_not_set_up` without a key, 502 `hubspot_failed` when HubSpot doesn't answer. Platform admin only.",
+        "operationId": "hubspot_email",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "301"
+              ],
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "title": "Owner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubSpotEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A HubSpot user's email, to fill in Add person",
+        "tags": [
+          "people"
+        ]
+      }
+    },
     "/people/{user_id}": {
       "patch": {
-        "description": "A merge patch: only the fields sent change. `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. Platform admin only (403 `platform_admin_only`).",
+        "description": "A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. Platform admin only (403 `platform_admin_only`).",
         "operationId": "change_person",
         "parameters": [
           {
@@ -63896,7 +64203,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Change a person's username, ticks, position, role or whether they can sign in",
+        "summary": "Change a person's name, username, ticks, position, role, days or sign-in",
         "tags": [
           "people"
         ]
@@ -65196,7 +65503,7 @@
     },
     "/people/{user_id}/password": {
       "post": {
-        "description": "Generates a new starting password and returns it once. It works at once, and it lifts a lock. `sign_out` (the default, also with no body) ends all open sessions of that person; false keeps their open browsers signed in (PLAN-V26). Platform admin only.",
+        "description": "Sets the password typed in `password`, or makes one, and returns it. It works at once, and it lifts a lock. Show password gives it again later. `sign_out` (the default, also with no body) ends all open sessions of that person; false keeps their open browsers signed in (PLAN-V26). Platform admin only.",
         "operationId": "reset_person_password",
         "parameters": [
           {
@@ -65355,6 +65662,155 @@
           }
         ],
         "summary": "Reset a person's password",
+        "tags": [
+          "people"
+        ]
+      }
+    },
+    "/people/{user_id}/password/show": {
+      "post": {
+        "description": "The password the Platform admin made or typed last, from its encrypted copy, with what they sign in with. Each look is in the sign-in log. 404 `no_password_copy` when there is none: the person chose their own, it was set before copies were kept (7 Dec 2026), or the server's key changed. Platform admin only.",
+        "operationId": "show_person_password",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShownPasswordOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Show a person's password",
         "tags": [
           "people"
         ]
@@ -65659,7 +66115,7 @@
     },
     "/runs": {
       "get": {
-        "description": "`since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run (PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone else gets 403 `admin_only`.",
+        "description": "`since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run (PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone else gets 403 `admin_only`. `reset_only` lists only the runs that are reset now, and `reset_total` counts them with the same filters either way (the Reset tab's badge).",
         "operationId": "list_runs",
         "parameters": [
           {
@@ -65804,6 +66260,18 @@
               "default": false,
               "description": "Admins only: include the runs in the recycle bin",
               "title": "Include Deleted",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the runs that are reset now",
+            "in": "query",
+            "name": "reset_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the runs that are reset now",
+              "title": "Reset Only",
               "type": "boolean"
             }
           }

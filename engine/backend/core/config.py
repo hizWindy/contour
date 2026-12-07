@@ -565,6 +565,12 @@ class Settings(BaseSettings):
     # holds an address of ours, and core/logs.py removes the GUID from any line.
     abn_lookup_guid: SecretStr | None = None
 
+    # --- The People tab's Show password (7 Dec 2026, env-only): core/auth/shown.py ---------
+    # The key that encrypts the password the Platform admin made or typed for a person, so the
+    # People tab can show and copy it later. Empty (the default): a key made from POSTGRES_PASSWORD.
+    # A new key makes the saved copies unreadable: the tab then says to make a new password.
+    people_password_key: SecretStr | None = None
+
     # --- Email (PLAN-V9 C1, env-only): core/email/sender.py ---------------------------
     # log writes each email to the log and sends nothing (the laptop and the tests). resend sends
     # through Resend's web API, with EMAIL_API_KEY and EMAIL_FROM.
@@ -972,7 +978,11 @@ class Settings(BaseSettings):
         return None if value is None else _clean_public_origin(value)
 
     @field_validator(
-        "coresignal_alerts_secret", "signalhire_callback_secret", "abn_lookup_guid", mode="before"
+        "coresignal_alerts_secret",
+        "signalhire_callback_secret",
+        "abn_lookup_guid",
+        "people_password_key",
+        mode="before",
     )
     @classmethod
     def _blank_secret_is_not_set(cls, value: Any) -> Any:

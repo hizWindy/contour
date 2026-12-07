@@ -2988,9 +2988,29 @@ export interface paths {
         put?: never;
         /**
          * Add a person
-         * @description A new account with a generated starting password shown once in this answer. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.
+         * @description A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.
          */
         post: operations["add_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/hubspot-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A HubSpot user's email, to fill in Add person
+         * @description Reads the active HubSpot users' emails from HubSpot now and gives back this one's. It is never saved, logged or put in an error: only an account made with it keeps it, as its own email. 503 `hubspot_not_set_up` without a key, 502 `hubspot_failed` when HubSpot doesn't answer. Platform admin only.
+         */
+        get: operations["hubspot_email"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3011,8 +3031,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a person's username, ticks, position, role or whether they can sign in
-         * @description A merge patch: only the fields sent change. `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. Platform admin only (403 `platform_admin_only`).
+         * Change a person's name, username, ticks, position, role, days or sign-in
+         * @description A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. Platform admin only (403 `platform_admin_only`).
          */
         patch: operations["change_person"];
         trace?: never;
@@ -3176,9 +3196,29 @@ export interface paths {
         put?: never;
         /**
          * Reset a person's password
-         * @description Generates a new starting password and returns it once. It works at once, and it lifts a lock. `sign_out` (the default, also with no body) ends all open sessions of that person; false keeps their open browsers signed in (PLAN-V26). Platform admin only.
+         * @description Sets the password typed in `password`, or makes one, and returns it. It works at once, and it lifts a lock. Show password gives it again later. `sign_out` (the default, also with no body) ends all open sessions of that person; false keeps their open browsers signed in (PLAN-V26). Platform admin only.
          */
         post: operations["reset_person_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{user_id}/password/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show a person's password
+         * @description The password the Platform admin made or typed last, from its encrypted copy, with what they sign in with. Each look is in the sign-in log. 404 `no_password_copy` when there is none: the person chose their own, it was set before copies were kept (7 Dec 2026), or the server's key changed. Platform admin only.
+         */
+        post: operations["show_person_password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3231,7 +3271,7 @@ export interface paths {
         };
         /**
          * List runs, newest first
-         * @description `since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run (PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone else gets 403 `admin_only`.
+         * @description `since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run (PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone else gets 403 `admin_only`. `reset_only` lists only the runs that are reset now, and `reset_total` counts them with the same filters either way (the Reset tab's badge).
          */
         get: operations["list_runs"];
         put?: never;
@@ -9643,6 +9683,14 @@ export interface components {
              */
             state: "saved" | "waiting" | "off" | "failed";
         };
+        /** HubSpotEmailOut */
+        HubSpotEmailOut: {
+            /**
+             * Email
+             * @description The HubSpot user's email, read from HubSpot now and never saved here. null: HubSpot has none for this user
+             */
+            email: string | null;
+        };
         /** HubSpotField */
         HubSpotField: {
             /** Property */
@@ -12540,6 +12588,11 @@ export interface components {
             /** Email */
             email: string;
             /**
+             * Expires At
+             * @description When the account's days end (7 Dec 2026): from then it can't sign in. null: no end
+             */
+            expires_at?: string | null;
+            /**
              * Features
              * @description The feature ticks enabled on this account
              */
@@ -12569,6 +12622,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Password Shown
+             * @description Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept
+             */
+            password_shown?: boolean;
+            /**
              * Position
              * @description Optional job title, like Sales Director
              */
@@ -12580,7 +12638,7 @@ export interface components {
             role: "platform_admin" | "admin" | "staff" | "viewer";
             /**
              * Starting Password
-             * @description The generated starting password, returned once here and never kept.
+             * @description The starting password, typed or made. Show password gives it again later, from an encrypted copy
              */
             starting_password: string;
             /** Username */
@@ -12601,6 +12659,11 @@ export interface components {
         };
         /** PersonIn */
         PersonIn: {
+            /**
+             * Days
+             * @description How many days the account lasts, from now. From then it can't sign in, as if switched off. null: no end
+             */
+            days?: number | null;
             /**
              * Email
              * @example marcus@contourinteriors.com.au
@@ -12628,6 +12691,11 @@ export interface components {
              * @default false
              */
             no_hubspot_user: boolean;
+            /**
+             * Password
+             * @description The starting password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem)
+             */
+            password?: string | null;
             /** Position */
             position?: string | null;
             /**
@@ -12659,6 +12727,11 @@ export interface components {
             /** Email */
             email: string;
             /**
+             * Expires At
+             * @description When the account's days end (7 Dec 2026): from then it can't sign in. null: no end
+             */
+            expires_at?: string | null;
+            /**
              * Features
              * @description The feature ticks enabled on this account
              */
@@ -12688,6 +12761,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Password Shown
+             * @description Show password has a copy: the password the Platform admin made or typed last. false: the person chose their own, or it was set before this was kept
+             */
+            password_shown?: boolean;
+            /**
              * Position
              * @description Optional job title, like Sales Director
              */
@@ -12707,6 +12785,11 @@ export interface components {
         PersonPatch: {
             /** Active */
             active?: boolean | null;
+            /**
+             * Days
+             * @description How many days the account lasts, from now. From then it can't sign in, as if switched off. null: no end. Not for your own account or the Platform admin's
+             */
+            days?: number | null;
             /** Features */
             features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales")[] | null;
             /**
@@ -12714,6 +12797,11 @@ export interface components {
              * @description Live voice (paid by the minute) for this person (PLAN-V28 choice 16): true or false. It works only while the server has live voice on, and with the Call logs or the Meetings tick. A change applies to their next talk
              */
             live_voice?: boolean | null;
+            /**
+             * Name
+             * @description The name the top bar and the lists show (7 Dec 2026). It can't be empty
+             */
+            name?: string | null;
             /** Position */
             position?: string | null;
             /** Role */
@@ -14416,6 +14504,11 @@ export interface components {
         /** ResetPasswordIn */
         ResetPasswordIn: {
             /**
+             * Password
+             * @description The new password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem)
+             */
+            password?: string | null;
+            /**
              * Sign Out
              * @description Sign them out everywhere. false: the new password works at once, and their open browsers stay signed in
              * @default true
@@ -14426,7 +14519,7 @@ export interface components {
         ResetPasswordOut: {
             /**
              * Starting Password
-             * @description The new generated password, returned once here and never kept.
+             * @description The new password, typed or made. Show password gives it again later, from an encrypted copy
              */
             starting_password: string;
         };
@@ -15714,6 +15807,12 @@ export interface components {
         RunPage: {
             /** Items */
             items: components["schemas"]["RunOut"][];
+            /**
+             * Reset Total
+             * @description How many runs with the same filters are reset now, whatever `reset_only` says: the Runs page's Reset tab badge
+             * @default 0
+             */
+            reset_total: number;
             /** Total */
             total: number;
         };
@@ -16642,6 +16741,19 @@ export interface components {
             values: {
                 [key: string]: components["schemas"]["SettingValue"];
             };
+        };
+        /** ShownPasswordOut */
+        ShownPasswordOut: {
+            /**
+             * Login
+             * @description What they sign in with: their username, or their email
+             */
+            login: string;
+            /**
+             * Password
+             * @description The password the Platform admin made or typed last
+             */
+            password: string;
         };
         /**
          * Sign
@@ -40137,6 +40249,127 @@ export interface operations {
             };
         };
     };
+    hubspot_email: {
+        parameters: {
+            query: {
+                owner_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HubSpotEmailOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     change_person: {
         parameters: {
             query?: never;
@@ -41378,6 +41611,127 @@ export interface operations {
             };
         };
     };
+    show_person_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShownPasswordOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     sign_out_everywhere: {
         parameters: {
             query?: never;
@@ -41635,6 +41989,8 @@ export interface operations {
                 offset?: number;
                 /** @description Admins only: include the runs in the recycle bin */
                 include_deleted?: boolean;
+                /** @description Only the runs that are reset now */
+                reset_only?: boolean;
             };
             header?: never;
             path?: never;

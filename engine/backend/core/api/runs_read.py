@@ -77,7 +77,8 @@ async def estimate_run(
         "of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or "
         "after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run "
         "(PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone "
-        "else gets 403 `admin_only`."
+        "else gets 403 `admin_only`. `reset_only` lists only the runs that are reset now, and "
+        "`reset_total` counts them with the same filters either way (the Reset tab's badge)."
     ),
 )
 async def list_runs(
@@ -99,6 +100,7 @@ async def list_runs(
     include_deleted: Annotated[
         bool, Query(description="Admins only: include the runs in the recycle bin")
     ] = False,
+    reset_only: Annotated[bool, Query(description="Only the runs that are reset now")] = False,
 ) -> RunPage:
     check_include_deleted(access.auth, include_deleted)
     apps: list[str] | None = None
@@ -117,6 +119,7 @@ async def list_runs(
         limit=limit,
         offset=offset,
         include_deleted=include_deleted,
+        reset_only=reset_only,
     )
 
 

@@ -86,11 +86,14 @@ async def create_person(
     hubspot_owner_id: str | None = None,
     no_hubspot_user: bool = False,
     made_by: Mapping[str, Any] | None = None,
+    expires_at: datetime | None = None,
+    shown_password: str | None = None,
 ) -> User:
     """Makes an account with a role, optional position, and ticks (`PLAN-V19 T1-4, T1-5`). It may
     start linked to a HubSpot owner the caller has checked (set by hand), or marked "No HubSpot
     user" (PLAN-V23 T3-1), in the same transaction. `made_by` is the admin who did it, for the
-    log (`audit.made_by`)."""
+    log (`audit.made_by`). `expires_at`: when its days end (none: no end). `shown_password`: the
+    password's encrypted copy for the People tab (`core.auth.shown`), or none."""
     email = clean.email(email)
     username = clean.username(username)
     cleaned_position = clean.position(position)
@@ -123,7 +126,11 @@ async def create_person(
         user.hubspot_owner_matched_by = "person"  # an Admin picked it: the sync never changes it
     else:
         user.no_hubspot_user = no_hubspot_user
+    user.expires_at = expires_at
+    user.shown_password = shown_password
     details: dict[str, object] = {"by": by, "role": user.role, **(made_by or {})}
+    if expires_at is not None:
+        details["expires_at"] = expires_at.isoformat()
     if hubspot_owner_id is not None or no_hubspot_user:
         details["hubspot"] = "linked" if hubspot_owner_id is not None else "none"
     audit.add_entry(db, "account_created", user_id=user.id, details=details, at=now)
@@ -170,14 +177,18 @@ async def reset_password(
     by: str = BY_COMMAND,
     sign_out: bool = True,
     made_by: Mapping[str, Any] | None = None,
+    shown_password: str | None = None,
 ) -> int:
     """Gives a user a new password. With `sign_out` (the default) every session of that user
     ends, so whoever had the old password (or a stolen cookie) is out. Without it their open
     browsers stay signed in (PLAN-V26 choice 6). The lock, if there is one, is lifted. Returns
-    how many sessions ended. Raises `PasswordRefused` for a password that breaks the rules."""
+    how many sessions ended. Raises `PasswordRefused` for a password that breaks the rules.
+    `shown_password`: the new password's encrypted copy for the People tab, or none (a command's
+    reset keeps no copy)."""
     require_good_password(password, email=user.email, username=user.username)
     password_hash = await (hasher or get_hasher()).ahash(password)
     users.set_password(user, password_hash, now)
+    user.shown_password = shown_password
     ended = await sessions.end_for_user(db, user.id, now) if sign_out else 0
     audit.add_entry(
         db,

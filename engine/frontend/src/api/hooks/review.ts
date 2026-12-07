@@ -16,6 +16,7 @@ export type PersonCreated = Schemas['PersonCreatedOut']
 export type PersonIn = Schemas['PersonIn']
 export type PersonPatch = Schemas['PersonPatch']
 export type ResetPassword = Schemas['ResetPasswordOut']
+export type ShownPassword = Schemas['ShownPasswordOut']
 
 const KEYS = {
   review: (runId: string) => ['review', runId] as const,
@@ -96,20 +97,54 @@ export function useAddPerson() {
   })
 }
 
-/** A new password. `signOut` false keeps their open browsers signed in (PLAN-V26 choice 6). */
+/**
+ * A new password: the one typed in `password`, or a made one. `signOut` false keeps their open
+ * browsers signed in (PLAN-V26 choice 6).
+ */
 export function useResetPersonPassword() {
   const queryClient = useQueryClient()
-  return useMutation<ResetPassword, ApiProblem, { userId: string; signOut: boolean }>({
-    mutationFn: async ({ userId, signOut }) =>
+  return useMutation<
+    ResetPassword,
+    ApiProblem,
+    { userId: string; signOut: boolean; password?: string }
+  >({
+    mutationFn: async ({ userId, signOut, password }) =>
       unwrap(
         await api.POST('/people/{user_id}/password', {
           params: { path: { user_id: userId } },
-          body: { sign_out: signOut },
+          body: password ? { sign_out: signOut, password } : { sign_out: signOut },
         }),
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: KEYS.people })
     },
+  })
+}
+
+/**
+ * The password the Platform admin made or typed last, from its encrypted copy (7 Dec 2026). Each
+ * look is in the sign-in log, so it is asked for on a click, never kept in the cache.
+ */
+export function useShowPersonPassword() {
+  return useMutation<ShownPassword, ApiProblem, string>({
+    mutationFn: async (userId) =>
+      unwrap(
+        await api.POST('/people/{user_id}/password/show', {
+          params: { path: { user_id: userId } },
+        }),
+      ),
+  })
+}
+
+/**
+ * A HubSpot user's email, read from HubSpot when Add person picks them (7 Dec 2026), to fill in
+ * the email. Never cached: only the account made with it keeps it.
+ */
+export function useHubSpotEmail() {
+  return useMutation<string | null, ApiProblem, string>({
+    mutationFn: async (ownerId) =>
+      unwrap(await api.GET('/people/hubspot-email', { params: { query: { owner_id: ownerId } } }))
+        .email,
   })
 }
 

@@ -9,10 +9,13 @@
  *
  * PLAN-V28 T1-1: Edit person has "Live voice (paid by the minute)", a switch only the Platform
  * admin sets (this tab is theirs alone, and the server refuses anyone else).
+ *
+ * 7 Dec 2026 (Al-khair's ask, `people-extras.tsx`): "Fill in from HubSpot" fills the name and
+ * email from their HubSpot user, how long an account lasts, a typed or made password changed in
+ * one click (signing them out is a choice, off to start), the name can be changed, and Password in
+ * the list shows the last password the Platform admin set, with Copy sign-in details.
  */
 import {
-  Check,
-  Copy,
   Eye,
   History,
   KeyRound,
@@ -24,13 +27,14 @@ import {
   UserPlus,
   UserRound,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { isApiProblem } from '@/api/client'
 import {
   useAddPerson,
   useChangePerson,
+  useHubSpotEmail,
   useMe,
   usePeople,
   useResetPersonPassword,
@@ -46,17 +50,6 @@ import {
 } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { PendingCards } from '@/components/skeletons'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -106,6 +99,30 @@ import {
   NewHubSpotUserField,
   PICK_A_CHOICE,
 } from './hubspot-user'
+import {
+  CopySignIn,
+  DAYS_WRONG,
+  DaysField,
+  EMAIL_FAILED,
+  EMAIL_FROM_HUBSPOT,
+  EMAIL_NONE,
+  EMAIL_READING,
+  FILL_BOTH,
+  FillSwitch,
+  NameField,
+  NewDaysField,
+  PasswordInput,
+  ShowPassword,
+  SignInLines,
+} from './people-extras'
+import {
+  daysOf,
+  endsWords,
+  hasEnded,
+  useFillFromHubSpot,
+  type DaysChoice,
+  type SignIn,
+} from './people-rules'
 
 /** Each person's live voice switch (PLAN-V28 T1-1, "Words on screen"; the hint is TBC). */
 const LIVE_VOICE = 'Live voice (paid by the minute)'
@@ -230,79 +247,15 @@ function accessOf(person: Person): string {
   return parts.join(', ')
 }
 
-/** A new password with who signs in with it: their username, or their email without one. */
-interface SignIn {
-  name: string
-  login: string
-  password: string
-}
-
-/** What "Copy sign-in details" copies. The address is the site this admin is on (choice 7). */
-function signInDetails({ login, password }: SignIn): string {
-  return [
-    `Contour HQ: ${window.location.origin}`,
-    `Username: ${login}`,
-    `Password: ${password}`,
-  ].join('\n')
-}
-
+/** A new password, shown with Copy sign-in details. Password in the list shows it again. */
 function MadePasswordBox({ made, onDone }: { made: SignIn; onDone?: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const [copyFailed, setCopyFailed] = useState(false)
-  const timerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current)
-      }
-    }
-  }, [])
-
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(signInDetails(made))
-    } catch {
-      setCopyFailed(true) // the password is on screen, so it can still be selected
-      return
-    }
-    setCopyFailed(false)
-    setCopied(true)
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current)
-    }
-    timerRef.current = window.setTimeout(() => {
-      setCopied(false)
-      timerRef.current = null
-    }, 2000)
-  }
-
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <p className="text-ui text-foreground">
-        Send this to {firstName(made.name)} yourself. It won&apos;t show again.
+        Send this to {firstName(made.name)} yourself. Password in the list shows it again.
       </p>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-md border bg-muted/40 px-3 py-2">
-        <dt className="text-caption text-muted-foreground">Username</dt>
-        <dd className="text-ui break-all text-foreground select-all">{made.login}</dd>
-        <dt className="text-caption text-muted-foreground">Password</dt>
-        <dd className="min-w-0">
-          <code className="font-mono text-body font-semibold break-all text-foreground select-all">
-            {made.password}
-          </code>
-        </dd>
-      </dl>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {copied ? 'Copied' : 'Copy sign-in details'}
-        </Button>
-        {copyFailed ? (
-          <p role="alert" className="text-caption text-foreground">
-            Copying didn&apos;t work. Select the password and copy it.
-          </p>
-        ) : null}
-      </div>
+      <SignInLines made={made} />
+      <CopySignIn made={made} />
       {onDone ? (
         <div>
           <Button type="button" onClick={onDone}>
@@ -314,16 +267,14 @@ function MadePasswordBox({ made, onDone }: { made: SignIn; onDone?: () => void }
   )
 }
 
-/** What a reset does, before it is confirmed (PLAN-V26 choice 6). */
-function resetWords(name: string, self: boolean, signOut: boolean): string {
+/** What Change password did, for the toast (PLAN-V26 choice 6: signing out is a choice). */
+function changedWords(name: string, self: boolean, signOut: boolean): string {
   if (self) {
-    return signOut
-      ? "We'll make a new starting password for you and sign you out."
-      : "We'll make a new starting password for you. You stay signed in."
+    return signOut ? 'Your password is changed. Sign in again.' : 'Your password is changed.'
   }
   return signOut
-    ? `We'll make a new starting password for ${name} and sign them out on every device.`
-    : `We'll make a new starting password for ${name}. It works at once, and their open browsers stay signed in.`
+    ? `${name}'s password is changed, and they're signed out everywhere.`
+    : `${name}'s password is changed. Their open browsers stay signed in.`
 }
 
 /** The ticks a new person starts with: the role's, or Call logs only with no HubSpot user. */
@@ -451,9 +402,12 @@ function EditPerson({
   const change = useChangePerson()
   const resetPassword = useResetPersonPassword()
   const id = useId()
+  const [fill, setFill] = useFillFromHubSpot()
   const [open, setOpen] = useState(false)
-  const [confirmReset, setConfirmReset] = useState(false)
-  const [signOut, setSignOut] = useState(true)
+  const [typedPassword, setTypedPassword] = useState('')
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  // 7 Dec 2026: a change keeps their browsers signed in unless this is turned on.
+  const [signOut, setSignOut] = useState(false)
   const [resetResult, setResetResult] = useState<string | null>(null)
   const [positionDraft, setPositionDraft] = useState(person.position ?? '')
   const [positionError, setPositionError] = useState<string | null>(null)
@@ -464,7 +418,9 @@ function EditPerson({
       setPositionDraft(person.position ?? '')
       setPositionError(null)
     } else {
-      setConfirmReset(false)
+      setTypedPassword('')
+      setPasswordError(null)
+      setSignOut(false)
       setResetResult(null)
       setPositionError(null)
       resetPassword.reset()
@@ -522,13 +478,49 @@ function EditPerson({
     )
   }
 
-  const runReset = (): void => {
+  /** One click: the typed password, or a made one. Signing them out is the switch's choice. */
+  const changePassword = (): void => {
+    if (resetPassword.isPending) return
+    setPasswordError(null)
     resetPassword.mutate(
-      { userId: person.id, signOut },
+      { userId: person.id, signOut, password: typedPassword === '' ? undefined : typedPassword },
       {
         onSuccess: (answer) => {
-          setConfirmReset(false)
+          toast(changedWords(person.name, self, signOut))
+          setTypedPassword('')
           setResetResult(answer.starting_password)
+        },
+        onError: (problem) => {
+          const wrong = isApiProblem(problem)
+            ? problem.errors.find((item) => item.field.replace(/^body\./, '') === 'password')
+            : undefined
+          if (wrong) setPasswordError(wrong.message)
+          else toastProblem(problem)
+        },
+      },
+    )
+  }
+
+  /** "Fill in from HubSpot": a newly linked HubSpot user's name becomes theirs, with Undo. */
+  const nameFromHubSpot = (ownerName: string): void => {
+    const next = ownerName.trim()
+    if (!fill || next === '' || next === person.name) return
+    const before = person.name
+    change.mutate(
+      { userId: person.id, patch: { name: next } },
+      {
+        onSuccess: () => {
+          toast(`${before} is ${next} now, from HubSpot.`, {
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                change.mutate(
+                  { userId: person.id, patch: { name: before } },
+                  { onError: toastProblem },
+                )
+              },
+            },
+          })
         },
         onError: toastProblem,
       },
@@ -549,6 +541,10 @@ function EditPerson({
           <SheetDescription>{person.email}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4">
+          <FillSwitch id={`${id}-fill`} on={fill} onChange={setFill} />
+
+          <NameField key={person.name} id={`${id}-name`} person={person} />
+
           <Field>
             <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
             {isPlatformAdminPerson ? (
@@ -665,7 +661,21 @@ function EditPerson({
             />
           </label>
 
-          <HubSpotUserField id={`${id}-hubspot`} person={person} taken={taken} />
+          <HubSpotUserField
+            id={`${id}-hubspot`}
+            person={person}
+            taken={taken}
+            onLinked={(owner) => {
+              nameFromHubSpot(owner.name)
+            }}
+          />
+
+          <DaysField
+            key={person.expires_at ?? 'none'}
+            id={`${id}-days`}
+            person={person}
+            locked={self || isPlatformAdminPerson}
+          />
 
           <label
             htmlFor={`${id}-active`}
@@ -690,67 +700,55 @@ function EditPerson({
             />
           </label>
 
-          <div className="flex flex-col gap-3 border-t pt-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex flex-col">
-                <span className="text-ui font-semibold">Password</span>
-                <span className="text-caption text-muted-foreground">
-                  Make a new starting password. It works at once.
-                </span>
-              </div>
-              <AlertDialog
-                open={confirmReset}
-                onOpenChange={(next) => {
-                  if (next) setSignOut(true) // on by default, each time
-                  setConfirmReset(next)
+          <form
+            className="flex flex-col gap-3 border-t pt-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              changePassword()
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor={`${id}-password`}>Password</FieldLabel>
+              <PasswordInput
+                id={`${id}-password`}
+                value={typedPassword}
+                invalid={Boolean(passwordError)}
+                describedBy={`${id}-password-hint`}
+                disabled={resetPassword.isPending}
+                onChange={(value) => {
+                  setTypedPassword(value)
+                  setPasswordError(null)
                 }}
-              >
-                <AlertDialogTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={resetPassword.isPending}
-                  >
-                    <KeyRound aria-hidden="true" />
-                    Reset password
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Reset {person.name}&apos;s password?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {resetWords(person.name, self, signOut)}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <label
-                    htmlFor={`${id}-sign-out`}
-                    className="flex min-h-11 items-center justify-between gap-3 text-ui"
-                  >
-                    <span className="font-semibold">
-                      {self ? 'Sign me out everywhere' : 'Sign them out everywhere'}
-                    </span>
-                    <Switch
-                      id={`${id}-sign-out`}
-                      checked={signOut}
-                      disabled={resetPassword.isPending}
-                      onCheckedChange={setSignOut}
-                    />
-                  </label>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      disabled={resetPassword.isPending}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        runReset()
-                      }}
-                    >
-                      {resetPassword.isPending ? 'Resetting.' : 'Reset password'}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              />
+              <FieldDescription id={`${id}-password-hint`}>
+                Type a new one, or leave it empty and we make one. It works at once.
+              </FieldDescription>
+              {passwordError ? <FieldError>{passwordError}</FieldError> : null}
+            </Field>
+            <label
+              htmlFor={`${id}-sign-out`}
+              className="flex min-h-11 items-center justify-between gap-3 text-ui"
+            >
+              <span className="flex flex-col">
+                <span className="font-semibold">
+                  {self ? 'Sign me out everywhere' : 'Sign them out everywhere'}
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {self ? 'Off keeps you signed in.' : 'Off keeps their open browsers signed in.'}
+                </span>
+              </span>
+              <Switch
+                id={`${id}-sign-out`}
+                checked={signOut}
+                disabled={resetPassword.isPending}
+                onCheckedChange={setSignOut}
+              />
+            </label>
+            <div>
+              <Button type="submit" variant="outline" size="sm" disabled={resetPassword.isPending}>
+                <KeyRound aria-hidden="true" />
+                {resetPassword.isPending ? 'Changing.' : 'Change password'}
+              </Button>
             </div>
             {resetResult !== null ? (
               <MadePasswordBox
@@ -761,7 +759,7 @@ function EditPerson({
                 }}
               />
             ) : null}
-          </div>
+          </form>
         </div>
       </SheetContent>
     </Sheet>
@@ -812,6 +810,11 @@ function PeopleTable({ people, myId }: { people: Person[]; myId: string | null }
                 <span className="flex flex-wrap items-center gap-2">
                   <RoleBadge role={person.role} />
                   {!person.active ? <Badge variant="outline">Can&apos;t sign in</Badge> : null}
+                  {person.expires_at ? (
+                    <Badge variant={hasEnded(person) ? 'drop' : 'outline'}>
+                      {endsWords(person.expires_at)}
+                    </Badge>
+                  ) : null}
                 </span>
               </TableCell>
               <TableCell className="max-md:hidden">{accessOf(person)}</TableCell>
@@ -832,6 +835,7 @@ function PeopleTable({ people, myId }: { people: Person[]; myId: string | null }
                       Activity
                     </Link>
                   </Button>
+                  <ShowPassword person={person} />
                   <EditPerson person={person} self={self} taken={taken} />
                 </span>
               </TableCell>
@@ -846,12 +850,29 @@ function PeopleTable({ people, myId }: { people: Person[]; myId: string | null }
 /** The server's field names for the HubSpot choice, and its code for neither (PLAN-V23 T3-1). */
 const HUBSPOT_FIELDS = new Set(['hubspot_owner_id', 'no_hubspot_user'])
 
+/** Where the email came from, said under it while "Fill in from HubSpot" is at work. */
+type EmailNote = 'reading' | 'filled' | 'none' | 'failed' | null
+
+const EMAIL_NOTES: Record<Exclude<EmailNote, null>, string> = {
+  reading: EMAIL_READING,
+  filled: EMAIL_FROM_HUBSPOT,
+  none: EMAIL_NONE,
+  failed: EMAIL_FAILED,
+}
+
 function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
   const add = useAddPerson()
+  const readEmail = useHubSpotEmail()
   const id = useId()
+  const [fill, setFill] = useFillFromHubSpot()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  // What "Fill in from HubSpot" put in last: a field that still holds it can be filled again.
+  const [autoName, setAutoName] = useState<string | null>(null)
+  const [autoEmail, setAutoEmail] = useState<string | null>(null)
+  const [emailNote, setEmailNote] = useState<EmailNote>(null)
+  const emailAsk = useRef(0)
   const [position, setPosition] = useState('')
   const [role, setRole] = useState<AssignableRole>('staff')
   // PLAN-V23 choice 12: a new person needs their HubSpot user, or "No HubSpot user".
@@ -859,30 +880,85 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
   const [picked, setPicked] = useState<ReadonlySet<Feature>>(
     () => new Set(DEFAULT_FEATURES_BY_ROLE.staff),
   )
+  const [daysChoice, setDaysChoice] = useState<DaysChoice>('none')
+  const [otherDays, setOtherDays] = useState('')
+  const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [created, setCreated] = useState<SignIn | null>(null)
 
+  const clearError = (field: string): void => {
+    setErrors((now) => {
+      if (!(field in now)) return now
+      const next = { ...now }
+      delete next[field]
+      return next
+    })
+  }
+
   const resetForm = (): void => {
+    emailAsk.current += 1 // an answer still on its way is for the old form
     setName('')
     setEmail('')
+    setAutoName(null)
+    setAutoEmail(null)
+    setEmailNote(null)
     setPosition('')
     setRole('staff')
     setHubspot(null)
     setPicked(new Set(DEFAULT_FEATURES_BY_ROLE.staff))
+    setDaysChoice('none')
+    setOtherDays('')
+    setPassword('')
     setErrors({})
+  }
+
+  /** Their email from HubSpot. `force`: fill it even over one typed by hand. */
+  const fillEmail = (ownerId: string, force: boolean): void => {
+    if (!force && email.trim() !== '' && email !== autoEmail) return
+    const ask = (emailAsk.current += 1)
+    setEmailNote('reading')
+    readEmail.mutate(ownerId, {
+      onSuccess: (found) => {
+        if (ask !== emailAsk.current) return
+        if (found) {
+          setEmail(found)
+          setAutoEmail(found)
+          setEmailNote('filled')
+          clearError('email')
+        } else {
+          setEmailNote('none')
+        }
+      },
+      onError: () => {
+        if (ask === emailAsk.current) setEmailNote('failed')
+      },
+    })
+  }
+
+  /** Their name from HubSpot. `force`: fill it even over one typed by hand. */
+  const fillName = (ownerName: string, force: boolean): void => {
+    const next = ownerName.trim()
+    if (next === '') return
+    if (!force && name.trim() !== '' && name !== autoName) return
+    setName(next)
+    setAutoName(next)
+    clearError('name')
   }
 
   const pickHubspot = (choice: HubSpotChoice): void => {
     const wasNone = hubspot?.kind === 'none'
     const isNone = choice.kind === 'none'
     setHubspot(choice)
-    setErrors((now) => {
-      const next = { ...now }
-      delete next.hubspot
-      return next
-    })
+    clearError('hubspot')
     // Into or out of "No HubSpot user", the ticks start again, as a role change does.
     if (wasNone !== isNone) setPicked(new Set(startingTicks(role, isNone)))
+    if (choice.kind === 'user' && fill) {
+      fillName(choice.owner.name, false)
+      fillEmail(choice.owner.id, false)
+    } else {
+      emailAsk.current += 1
+      setEmailNote(null)
+    }
   }
 
   const handleOpenChange = (nextOpen: boolean): void => {
@@ -891,6 +967,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
       setCreated(null)
       resetForm()
       add.reset()
+      readEmail.reset()
     }
   }
 
@@ -899,6 +976,8 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
     if (name.trim() === '') missing.name = 'Give a name.'
     if (email.trim() === '') missing.email = 'Give an email.'
     if (hubspot === null) missing.hubspot = PICK_A_CHOICE
+    const days = daysOf(daysChoice, otherDays)
+    if (days === undefined) missing.days = DAYS_WRONG
     setErrors(missing)
     if (Object.keys(missing).length > 0 || hubspot === null) return
     const features =
@@ -914,6 +993,8 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
           ? { no_hubspot_user: true }
           : { hubspot_owner_id: hubspot.owner.id, no_hubspot_user: false }),
         features,
+        ...(typeof days === 'number' ? { days } : {}),
+        ...(password !== '' ? { password } : {}),
       },
       {
         onSuccess: (person) => {
@@ -947,6 +1028,12 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
 
   const selectedFeatures =
     role === 'admin' ? [...ALL_FEATURES] : ALL_FEATURES.filter((feature) => picked.has(feature))
+  const owner = hubspot?.kind === 'user' ? hubspot.owner : null
+  // "Use HubSpot's name and email": shown while either was typed by hand, or the switch is off.
+  const canFillBoth =
+    owner !== null &&
+    emailNote !== 'reading' &&
+    (name !== owner.name.trim() || (email !== autoEmail && emailNote !== 'none'))
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
@@ -960,7 +1047,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
         <SheetHeader>
           <SheetTitle>Add a person</SheetTitle>
           <SheetDescription>
-            We make a starting password for them once. Send it to them yourself.
+            Type their password, or we make one. Send it to them yourself.
           </SheetDescription>
         </SheetHeader>
         {created ? (
@@ -980,6 +1067,30 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
               submit()
             }}
           >
+            <FillSwitch id={`${id}-fill`} on={fill} onChange={setFill} />
+            <NewHubSpotUserField
+              id={`${id}-hubspot`}
+              name={name}
+              value={hubspot}
+              error={errors.hubspot}
+              taken={taken}
+              onPick={pickHubspot}
+            />
+            {owner && canFillBoth ? (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    fillName(owner.name, true)
+                    fillEmail(owner.id, true)
+                  }}
+                >
+                  {FILL_BOTH}
+                </Button>
+              </div>
+            ) : null}
             <Field>
               <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
               <Input
@@ -989,6 +1100,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
                 aria-invalid={errors.name ? true : undefined}
                 onChange={(event) => {
                   setName(event.target.value)
+                  clearError('name')
                 }}
               />
               {errors.name ? <FieldError>{errors.name}</FieldError> : null}
@@ -1001,10 +1113,22 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
                 value={email}
                 autoComplete="off"
                 aria-invalid={errors.email ? true : undefined}
+                aria-describedby={emailNote ? `${id}-email-note` : undefined}
                 onChange={(event) => {
+                  emailAsk.current += 1 // typing wins over an answer still on its way
                   setEmail(event.target.value)
+                  setEmailNote(null)
+                  clearError('email')
                 }}
               />
+              {emailNote ? (
+                <FieldDescription
+                  id={`${id}-email-note`}
+                  role={emailNote === 'reading' ? 'status' : undefined}
+                >
+                  {EMAIL_NOTES[emailNote]}
+                </FieldDescription>
+              ) : null}
               {errors.email ? <FieldError>{errors.email}</FieldError> : null}
             </Field>
             <Field>
@@ -1044,14 +1168,33 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
                 </SelectContent>
               </Select>
             </Field>
-            <NewHubSpotUserField
-              id={`${id}-hubspot`}
-              name={name}
-              value={hubspot}
-              error={errors.hubspot}
-              taken={taken}
-              onPick={pickHubspot}
+            <NewDaysField
+              id={`${id}-days`}
+              choice={daysChoice}
+              other={otherDays}
+              error={errors.days}
+              onChoice={(choice) => {
+                setDaysChoice(choice)
+                clearError('days')
+              }}
+              onOther={(value) => {
+                setOtherDays(value)
+                clearError('days')
+              }}
             />
+            <Field>
+              <FieldLabel htmlFor={`${id}-password`}>Password (optional)</FieldLabel>
+              <PasswordInput
+                id={`${id}-password`}
+                value={password}
+                invalid={Boolean(errors.password)}
+                onChange={(value) => {
+                  setPassword(value)
+                  clearError('password')
+                }}
+              />
+              {errors.password ? <FieldError>{errors.password}</FieldError> : null}
+            </Field>
             <FeatureGroups
               idPrefix={id}
               role={role}
@@ -1101,7 +1244,7 @@ export default function AdminPeopleTab() {
         <CardHeader>
           <CardTitle className="text-section font-semibold">Everyone with an account</CardTitle>
           <CardDescription>
-            Turn ticks on or off for each person, or reset their password.
+            Turn ticks on or off for each person, change their password or see it.
           </CardDescription>
           <CardAction>
             <AddPerson taken={takenUsers(people.data)} />
