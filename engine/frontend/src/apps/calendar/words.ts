@@ -41,7 +41,6 @@ export const DISCONNECT_OUTLOOK = 'Disconnect Outlook calendar'
 export const OUTLOOK_NEEDS_SIGN_IN = 'Outlook needs a new sign-in'
 export const DISCONNECTING = 'Disconnecting'
 
-/** The profile menu's line: "Outlook connected as jo@sample.example". */
 export const DISCONNECTED = 'Outlook calendar disconnected.'
 
 export const DISCONNECT_MINE_TITLE = 'Disconnect your Outlook calendar?'
@@ -164,7 +163,7 @@ export function moreWords(count: number): string {
   return `And ${String(count)} more.`
 }
 
-/** "Nothing left today, and nothing on Monday.", "Nothing left today, and nothing on tomorrow." */
+/** "Nothing left today, and nothing on Monday.", or "Nothing left today, and nothing tomorrow." */
 export function nothingOn(nextDay: string): string {
   return nextDay === TOMORROW
     ? 'Nothing left today, and nothing tomorrow.'
