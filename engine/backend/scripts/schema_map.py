@@ -214,6 +214,28 @@ PURPOSE = {
         "shows again (7 days on). One a person and deal; with sign-in off, nobody signed in has "
         "one of their own."
     ),
+    "ops.jobs": (
+        "One fit-out after its deal is won (PLAN-V35): the client (the HubSpot company's id as "
+        "our copy keeps it, and its name), the deal (one deal makes one job, deleted or not), "
+        "the site, the project manager, the stage, the start and handover dates, the budget and "
+        "what is spent in whole cents, how much is done, a note, where it came from (a won "
+        "deal, by hand or the old tool's file), a version that goes up at every change, and a "
+        "soft delete. No email address or phone number."
+    ),
+    "ops.variations": (
+        "A job's changes the client must approve (PLAN-V35): what, the amount in cents (a "
+        "credit is below zero), the day sent, waiting, approved or declined, and the day "
+        "decided."
+    ),
+    "ops.job_changes": (
+        "A job's history (PLAN-V35): who changed what and when, with the value before and "
+        "after as text. The stage's moves, the handover dates, the budget, the project manager, "
+        "and when it was added, deleted or brought back."
+    ),
+    "ops.csv_layouts": (
+        "Which column of the old tool's jobs file is which (PLAN-V35), kept by the hash of the "
+        "file's header, so the same header loads in one step next time."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",

@@ -38,6 +38,8 @@ from apps.companies.tables import (
     ScriptStyle,
 )
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
+from apps.ops.tables import CsvLayout, JobChange, Variation
+from apps.ops.tables import Job as OpsJob
 from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
 from core.config import get_settings
@@ -94,6 +96,7 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
     """One row in each of the tables in TEST_TABLES, committed."""
     run = Run(app="lead_finder", mode="company")
     person = User(email="al@example.test", name="Al", password_hash="$argon2id$not-a-real-hash")
+    ops_job = OpsJob(id=uuid.uuid4(), client_name="Acme", source="hand")  # PLAN-V35 T4-1
     async with factory() as db_session:
         db_session.add_all(
             [
@@ -271,6 +274,15 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     score=30,
                 ),
                 HubSpotDeal(hubspot_deal_id="9", hubspot_company_id="1", name="Acme fit-out"),
+                ops_job,
+                Variation(
+                    job_id=ops_job.id,
+                    description="More power points",
+                    amount_cents=250_000,
+                    sent_on=date(2026, 12, 1),
+                ),
+                JobChange(job_id=ops_job.id, field="created", to_value="design_approvals"),
+                CsvLayout(header_hash="0" * 64, columns={"client": "Client"}),
                 DealReview(hubspot_deal_id="9", made_by=person.id),
                 DealNotNow(
                     user_id=person.id,
@@ -346,7 +358,7 @@ async def test_every_test_table_is_listed_in_the_guard(engine: AsyncEngine) -> N
             await connection.execute(
                 text(
                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-                    "WHERE table_schema IN ('core', 'lead_finder', 'companies') "
+                    "WHERE table_schema IN ('core', 'lead_finder', 'companies', 'ops') "
                     "AND table_type = 'BASE TABLE'"
                 )
             )

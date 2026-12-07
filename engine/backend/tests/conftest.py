@@ -87,6 +87,10 @@ os.environ["LIVE_VOICE_SERVICE"] = "gemini_api"
 get_settings.cache_clear()
 
 TEST_TABLES = (
+    "ops.csv_layouts",  # PLAN-V35 T4-1
+    "ops.job_changes",
+    "ops.variations",
+    "ops.jobs",
     "companies.account_scans",  # PLAN-V29 T4-1
     "companies.account_news",
     "companies.account_picks",

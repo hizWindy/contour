@@ -144,6 +144,8 @@ ROUTES = [
     ("GET", f"{API}/dashboards"),
     ("GET", f"{API}/dashboards/{{module}}"),
     ("PUT", f"{API}/dashboards/star"),
+    # Ops (PLAN-V35 Part 4)
+    ("GET", f"{API}/ops/stages"),
     ("POST", f"{API}/auth/login"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),

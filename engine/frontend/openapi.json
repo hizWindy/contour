@@ -30505,6 +30505,42 @@
         "title": "StageCount",
         "type": "object"
       },
+      "StageOut": {
+        "description": "One stage a job moves through.",
+        "properties": {
+          "key": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The words on screen",
+            "examples": [
+              "Design and approvals"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "open": {
+            "description": "A job at this stage is still open. False for Done only",
+            "title": "Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "open"
+        ],
+        "title": "StageOut",
+        "type": "object"
+      },
       "StageSlice": {
         "description": "One HubSpot stage inside a bar.",
         "properties": {
@@ -30616,6 +30652,23 @@
           "counts_text"
         ],
         "title": "StagesChart",
+        "type": "object"
+      },
+      "StagesOut": {
+        "properties": {
+          "stages": {
+            "description": "In the order a job moves through them",
+            "items": {
+              "$ref": "#/components/schemas/StageOut"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stages"
+        ],
+        "title": "StagesOut",
         "type": "object"
       },
       "StarIn": {
@@ -63794,6 +63847,143 @@
         "summary": "Search memory by meaning",
         "tags": [
           "memory"
+        ]
+      }
+    },
+    "/ops/stages": {
+      "get": {
+        "description": "Design and approvals, Ordering, On site, Handover and Done, in that order, each with its key and the words on screen, for the list's filter and a job's stage picker. Free: fixed by code. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "list_stages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The stages a job moves through",
+        "tags": [
+          "Ops"
         ]
       }
     },
