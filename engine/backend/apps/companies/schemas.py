@@ -32,9 +32,18 @@ class Out(BaseModel):
 # --- The list ----------------------------------------------------------------------------------
 
 
+class CompanySign(Out):
+    """A fresh sign about a HubSpot company a project left out (PLAN-V36 choice 9)."""
+
+    text: str = Field(description="What the news said, in a summary (not a quote)")
+    url: str | None = Field(description="The news link")
+    date: Annotated[date | None, Field(description="The page's date, else the event's")]
+
+
 class CompanyRow(Out):
-    # Added in PLAN-V18: the API always sends it, and the website's types leave it optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("last_activity"))
+    # Added in PLAN-V18 and PLAN-V36: the API always sends them, and the website's types leave
+    # them optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("last_activity", "new_sign"))
 
     key: str = Field(description="The HubSpot id, or lead:<id> for a lead not in HubSpot yet")
     name: str
@@ -56,6 +65,12 @@ class CompanyRow(Out):
         None, description="The Lead Finder's newest result. Only with the Lead Finder tick."
     )
     lead_score: int | None = Field(None, description="Only with the Lead Finder tick")
+    new_sign: CompanySign | None = Field(
+        None,
+        description="The newest fresh sign a project kept about this HubSpot company when it left "
+        'it out (PLAN-V36): the row shows "New sign". Under 30 days old. None for most '
+        "companies, and for a lead",
+    )
 
 
 class CompanyPage(Out):

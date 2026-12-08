@@ -25,7 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { PREP_BUTTON } from './focus'
-import { DealMark, LastActivity, LeaseEnd } from './marks'
+import { DealMark, LastActivity, LeaseEnd, NewSignMark } from './marks'
 import { CompanySource } from './source'
 import { companyPlace } from './words'
 
@@ -81,6 +81,7 @@ function Card({
           </span>
         </span>
         <span id={`${id}-more`} className="flex w-full flex-col gap-2.5">
+          {row.new_sign ? <NewSignMark sign={row.new_sign} /> : null}
           {row.source === 'lead' ? (
             <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
               <CircleDashed aria-hidden="true" className="size-3.5" />

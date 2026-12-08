@@ -79,6 +79,7 @@ from apps.lead_finder.coresignal_trigger import (  # noqa: E402
 )
 from apps.lead_finder.goal import goal_for_run, good_of  # noqa: E402
 from apps.lead_finder.hubspot_live import LIVE_REASON, LiveCheck  # noqa: E402
+from apps.lead_finder.new_signs import LeftOut, keep_signs  # noqa: E402
 from apps.lead_finder.params import DiscoveryParams  # noqa: E402
 from apps.lead_finder.prompts import discover_prompt  # noqa: E402
 from apps.lead_finder.quiet import CAN_BE_QUIET, last_activity_of  # noqa: E402
@@ -520,6 +521,7 @@ async def choose(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
     in_hubspot: list[str] = []
     past_stage: list[str] = []
     chosen_keys: list[str] = []
+    new_signs: list[list[str]] = []
     if mode in ("company", "testset"):  # researched as asked, up to the limit
         chosen = list(state["known"][:limit])
         over = max(0, len(state["known"]) - limit)
@@ -546,6 +548,8 @@ async def choose(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
         )
         skipped = decision.skipped
         in_hubspot = decision.left_out_hubspot
+        if mode == "discovery":
+            new_signs = _left_out_with_signs(merged, matches, in_hubspot)
         past_stage = decision.left_out_past_stage
         over = decision.over_limit_count
         chosen_keys = [company.key for company in decision.chosen]
@@ -563,12 +567,27 @@ async def choose(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
             "past_stage": past_stage,
             "over": over,
             "chosen_keys": chosen_keys,
+            "new_signs": new_signs,
         },
         "more": False,
     }
     if mode == "discovery":
         found["more"] = await _end_of_sweep(run, state, len(chosen))
     return found
+
+
+def _left_out_with_signs(
+    merged: list[Merged], matches: dict[str, HubSpotMatch], in_hubspot: list[str]
+) -> list[list[str]]:
+    """[key, HubSpot id, HubSpot name] of each company left out as in HubSpot that discovery found
+    news about, for `settle` to keep its fresh signs (PLAN-V36 T2-4)."""
+    left = set(in_hubspot)
+    kept = []
+    for company in merged:
+        match = matches.get(company.key)
+        if company.name in left and company.signals and match and match.hubspot_id:
+            kept.append([company.key, match.hubspot_id, match.name or company.name])
+    return kept
 
 
 async def _end_of_sweep(run: RunCtx, state: State, companies: int) -> bool:
@@ -692,9 +711,32 @@ async def settle(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
             ],
             run_cities(ctx.params, run.rules),
         )
+        await _keep_new_signs(run, merged, decision.get("new_signs") or [], state["today"])
         await _say_if_short(run, len(chosen))
     counts.chosen = len(chosen)
     return {"chosen": chosen}
+
+
+async def _keep_new_signs(
+    run: RunCtx, merged: list[Merged], left_out: list[list[str]], today: str
+) -> None:
+    """The fresh signs of the HubSpot companies left out stay on each company, so Companies shows
+    "New sign" on its row (PLAN-V36 T2-4, choice 9). Free: a memory write, no Claude."""
+    by_key = {company.key: company for company in merged}
+    companies = [
+        LeftOut(hubspot_id=str(hubspot_id), name=str(name), signals=tuple(by_key[key].signals))
+        for key, hubspot_id, name in left_out
+        if key in by_key
+    ]
+    ctx = run.run
+    await keep_signs(
+        ctx.session,
+        ctx.embedder,
+        companies,
+        rules=run.rules,
+        today=day_of(today),
+        run_id=ctx.run_id,
+    )
 
 
 async def _say_if_short(run: RunCtx, chosen: int) -> None:

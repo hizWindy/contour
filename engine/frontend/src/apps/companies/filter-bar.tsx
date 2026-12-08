@@ -8,6 +8,9 @@
  * HubSpot companies the monthly scan picked, as My accounts lists them. A chip, as Results' "In
  * HubSpot": it is on or off, and a picked chip shows its tick.
  *
+ * For everyone, one more chip: "New sign" (PLAN-V36 choice 9), the HubSpot companies with fresh
+ * news the Lead Finder kept when it left them out.
+ *
  * On a phone (PLAN-V10 G1), as on Results: the search and one "Filters" button, which says how
  * many filters are in use and opens the rest in a sheet that rises from the bottom.
  */
@@ -40,6 +43,7 @@ import { formatNumber, pluralise } from '@/lib/format'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { activeFilterCount, type CompanyFilters, type Source } from './params'
+import { NEW_SIGN, NEW_SIGN_HINT } from './words'
 
 const ANY = 'any'
 
@@ -112,6 +116,30 @@ function WorthChip({
       value={on ? [WORTH] : []}
       onChange={(value) => {
         onChange(value.includes(WORTH))
+      }}
+    />
+  )
+}
+
+const NEW = 'new_sign'
+
+/** "New sign": on or off, as "Worth a call". On a laptop the hint is read with it. */
+function NewSignChip({
+  on,
+  onChange,
+  hinted,
+}: {
+  on: boolean
+  onChange: (on: boolean) => void
+  hinted?: boolean
+}) {
+  return (
+    <ChipGroup
+      aria-label={NEW_SIGN}
+      options={[{ value: NEW, label: NEW_SIGN, description: hinted ? NEW_SIGN_HINT : undefined }]}
+      value={on ? [NEW] : []}
+      onChange={(value) => {
+        onChange(value.includes(NEW))
       }}
     />
   )
@@ -304,6 +332,13 @@ export function FilterBar({
             }}
           />
         ) : null}
+        <NewSignChip
+          on={filters.newSign}
+          hinted
+          onChange={(newSign) => {
+            onChange({ newSign })
+          }}
+        />
         {active > 0 ? (
           <Button type="button" variant="ghost" size="sm" onClick={onClear}>
             <X aria-hidden="true" />
@@ -356,7 +391,9 @@ function PhoneFilters({
   const [open, setOpen] = useState(false)
   const inSheet =
     [filters.city, filters.owner, filters.deal, filters.source].filter((value) => value !== null)
-      .length + (filters.worthACall ? 1 : 0)
+      .length +
+    (filters.worthACall ? 1 : 0) +
+    (filters.newSign ? 1 : 0)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -436,6 +473,15 @@ function PhoneFilters({
               <p className="text-caption text-muted-foreground">{WORTH_HINT}</p>
             </div>
           ) : null}
+          <div className="flex flex-col items-start gap-1.5">
+            <NewSignChip
+              on={filters.newSign}
+              onChange={(newSign) => {
+                onChange({ newSign })
+              }}
+            />
+            <p className="text-caption text-muted-foreground">{NEW_SIGN_HINT}</p>
+          </div>
         </div>
         <SheetFooter className="sticky bottom-0 mt-auto flex-row justify-between border-t bg-popover pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Button type="button" variant="ghost" onClick={onClear}>

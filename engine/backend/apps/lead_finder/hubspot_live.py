@@ -5,7 +5,7 @@ before a Find new leads run researches a company it found on the web, one HubSpo
 for its website's domain. A hit is left out, not researched, and the run says once, at its end:
 "Checked HubSpot live: 2 more left out." (`LIVE_REASON`, worded by the website).
 
-- **Read only.** One search request a company (`domain` EQ the domain, one result, one field).
+- **Read only.** One search request a company (`domain` EQ the domain, one result, its name).
   It never writes to HubSpot, and the key is never logged (the client keeps it).
 - **Cheap.** No lookup for a company with no website, a test company or another kind of run, and
   none without a HubSpot key (and no feed line either: such a setup has no sync to be stale).
@@ -37,6 +37,14 @@ log = logging.getLogger(__name__)
 
 LIVE_REASON: Final = "found in HubSpot live"  # the outcome's reason and the feed line's
 LIVE_SECONDS: Final = 5.0  # the most one lookup may take, retries included
+
+
+@dataclass(frozen=True)
+class LiveHit:
+    """The HubSpot company found live: its id, and its name there (None when it has none)."""
+
+    hubspot_id: str
+    name: str | None
 
 
 def copy_age(then: datetime, now: datetime) -> str:
@@ -79,29 +87,32 @@ class LiveCheck:
             self._client = hubspot_client.get_hubspot(self.settings)
         return self._client
 
-    async def in_hubspot(self, website: str | None) -> bool:
-        """True when HubSpot has a company with this website's domain now. False when it hasn't,
-        when there is nothing to look up, and when HubSpot can't be reached."""
+    async def in_hubspot(self, website: str | None) -> LiveHit | None:
+        """The company HubSpot has with this website's domain now. None when it has none, when
+        there is nothing to look up, and when HubSpot can't be reached."""
         domain = normalize_domain(website)
         if domain is None or self._down:
-            return False
+            return None
         hubspot = self._hubspot()
         if hubspot is None:
-            return False
+            return None
         try:
             page = await asyncio.wait_for(
                 hubspot.search_objects(
                     "companies",
                     filters=[Filter("domain", "EQ", domain)],
-                    properties=["domain"],
+                    properties=["domain", "name"],
                     limit=1,
                 ),
                 LIVE_SECONDS,
             )
         except Exception as error:
             await self._went_down(error)
-            return False
-        return bool(page.results)
+            return None
+        if not page.results:
+            return None
+        found = page.results[0]
+        return LiveHit(hubspot_id=found.id, name=found.text("name"))
 
     async def _went_down(self, error: Exception) -> None:
         async with self._lock:

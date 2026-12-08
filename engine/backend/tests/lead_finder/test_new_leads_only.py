@@ -9,7 +9,9 @@ an embedder that needs no model.
 - T2-3: a run where 6 in 10 companies are in HubSpot sweeps on, past the old 4, until it has its
   target of new companies, and says why ("Sweep 5 of 8: looking for 2 more new companies.").
 - T2-4: after each HubSpot copy the Lead Finder judges its saved leads' labels again, so a quiet
-  lead leaves Results' default view; a failing step after the copy never changes the copy.
+  lead leaves Results' default view; a failing step after the copy never changes the copy. A
+  HubSpot company left out with a fresh sign keeps it: the note shows on its Companies panel, and
+  its row says "New sign", with a filter.
 """
 
 import asyncio
@@ -21,14 +23,20 @@ from typing import Any, Final, cast
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.schemas import CompanySign
+from apps.companies.store import ListQuery, list_companies, notes_about
 from apps.lead_finder import hubspot_live
 from apps.lead_finder.app import APP as LEAD_FINDER
+from apps.lead_finder.context import Signal
 from apps.lead_finder.hubspot_live import LIVE_REASON, copy_age
+from apps.lead_finder.new_signs import fresh_signs
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.steps.choose import IN_HUBSPOT_REASON
 from core.api.app import create_app
+from core.company_leads import NEW_SIGN_FOR
 from core.config import Settings
 from core.db.engine import get_session
 from core.hubspot import client as hubspot_client
@@ -36,10 +44,12 @@ from core.hubspot.client import Filter, HubSpotUnavailable, Page
 from core.hubspot.connection import after_sync
 from core.hubspot.models import HubSpotCompany, HubSpotSync
 from core.hubspot.sync import SyncOut, SyncRunner
+from core.memory.models import MemoryItem
+from core.memory.service import Note, remember_many
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
 from tests.core.test_hubspot_sync import CountingEmbedder, contour
-from tests.lead_finder.conftest import APP, MakeLeadFinderManager, lf_settings
+from tests.lead_finder.conftest import APP, RUN_DAY, MakeLeadFinderManager, lf_settings
 from tests.lead_finder.factories import FakeEmbedder, add_all, make_lead
 from tests.lead_finder.samples import FakeClaude, candidate
 from tests.lead_finder.test_quiet import choose as choose_with
@@ -427,3 +437,164 @@ async def test_the_step_after_a_copy_runs_once_the_copy_is_done_and_never_breaks
     second = await failing.start(trigger="website", mode="full")
     await failing.wait(second.id)
     assert seen == ["done"]  # a copy that failed has no step after it
+
+
+# --- T2-4: a left-out company keeps its sign ------------------------------------------------------
+
+
+def days_ago(days: int) -> str:
+    """`days` before the test run's day (`RUN_DAY`), as YYYY-MM-DD."""
+    return (date.fromisoformat(RUN_DAY) - timedelta(days=days)).isoformat()
+
+
+def a_sign(url: str, published: str | None, **more: Any) -> Signal:
+    return Signal("fast_growth", "Doubled its Perth team.", url, published=published, **more)
+
+
+def test_only_a_fresh_sign_is_kept() -> None:
+    today = date(2026, 12, 8)
+    signs = [
+        a_sign("https://news.example/fresh", "2026-12-01"),
+        a_sign("https://news.example/event-day", None, date="2026-11-20"),  # no page date
+        a_sign("https://news.example/old", "2026-10-01"),
+        a_sign("https://news.example/undated", None),
+        a_sign("https://news.example/later", "2026-12-20"),
+        a_sign("https://news.example/picked", "2026-12-02", office_news_only=True),
+        a_sign("ftp://news.example/odd", "2026-12-03"),
+        a_sign("https://www.propertydaily.com.au/news/item", "2026-12-04"),  # a property tool
+    ]
+    kept = fresh_signs(signs, today, RULES)
+    assert [sign.url for sign in kept] == [
+        "https://news.example/fresh",
+        "https://news.example/event-day",
+    ]
+
+
+async def a_note(
+    session: AsyncSession, subject: str, url: str, *, meta: dict[str, Any], age: timedelta
+) -> None:
+    await remember_many(
+        session,
+        FakeEmbedder(),
+        [Note(content=f"News at {url}", subject=subject, url=url, meta=meta)],
+        app=LEAD_FINDER.name,
+        kind="source_note",
+    )
+    await session.flush()
+    item = await session.scalar(select(MemoryItem).where(MemoryItem.url == url))
+    assert item is not None
+    item.created_at = datetime.now(UTC) - age
+    await session.commit()
+
+
+@db
+async def test_companies_marks_a_new_sign_under_30_days_old_and_filters_on_it(
+    session: AsyncSession,
+) -> None:
+    for name, id_ in (("Northwind", "711"), ("ABC Logistics", "712"), ("Sample Freight", "713")):
+        domain = f"{name.lower().replace(' ', '')}.example"
+        await in_our_copy(session, name, domain, last_activity=None, id_=id_)
+    sign = {NEW_SIGN_FOR: "711"}
+    for url, days in (("https://news.example/a", 9), ("https://news.example/b", 2)):
+        await a_note(session, "Northwind Pty Ltd", url, meta=sign, age=timedelta(days=days))
+    # ABC's only sign is 40 days old, and Sample Freight's note isn't a new sign
+    abc = {NEW_SIGN_FOR: "712"}
+    await a_note(
+        session, "ABC Logistics Pty Ltd", "https://news.example/c", meta=abc, age=timedelta(days=40)
+    )
+    await a_note(
+        session, "Sample Freight Pty Ltd", "https://news.example/d", meta={}, age=timedelta(days=1)
+    )
+
+    page = await list_companies(session, ListQuery(sort="name"), [])
+    marks = {row.key: row.new_sign for row in page.items}
+    assert marks["712"] is None and marks["713"] is None
+    newest = marks["711"]
+    assert newest is not None
+    assert (newest.text, newest.url) == ("News at https://news.example/b", "https://news.example/b")
+
+    only = await list_companies(session, ListQuery(new_sign=True), [])
+    assert (only.total, [row.key for row in only.items]) == (1, ["711"])
+
+
+@db
+async def test_a_left_out_hubspot_company_keeps_its_fresh_sign_on_its_companies_row(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    session: AsyncSession,
+) -> None:
+    await in_our_copy(
+        session,
+        OLD,
+        "northwindlogistics.example",
+        last_activity=datetime(2022, 3, 1, tzinfo=UTC),
+        id_="701",
+    )
+    news = "https://www.afr.com/companies/northwind-logistics-doubles-its-perth-team"
+    sign = candidate(
+        OLD,
+        "fast_growth",
+        website="northwindlogistics.example",
+        city="Perth",
+        what_happened="Northwind Logistics doubled its Perth team.",
+        url=news,
+        date=days_ago(5),
+        published=days_ago(4),
+    )
+    claude = FakeClaude(scenario={("fast_growth", "Perth"): [sign, found(NEW)]})
+    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    row = await run(manager, session_factory)
+
+    assert (row.status, row.error) == ("done", None)
+    assert claude.requests_for(OLD) == []  # left out, never researched
+    page = await list_companies(session, ListQuery(new_sign=True), [])
+    assert [(r.key, r.new_sign) for r in page.items] == [
+        (
+            "701",
+            CompanySign(
+                text="Northwind Logistics doubled its Perth team.",
+                url=news,
+                date=date.fromisoformat(days_ago(4)),
+            ),
+        )
+    ]
+    # The company's panel shows it with its other notes, under its HubSpot name
+    notes = await notes_about(session, [f"{OLD} Pty Ltd"], datetime.now(UTC))
+    assert [(note.url, note.found_by) for note in notes] == [(news, LEAD_FINDER.name)]
+
+    # The same news found again is not saved twice
+    again = await run(manager, session_factory)
+    assert again.status == "done"
+    count = await session.scalar(
+        select(func.count()).select_from(MemoryItem).where(MemoryItem.url == news)
+    )
+    assert count == 1
+
+
+@db
+async def test_a_company_found_in_hubspot_live_keeps_its_fresh_sign_too(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    session: AsyncSession,
+    hubspot: FakeHubSpot,
+) -> None:
+    news = "https://www.smh.com.au/business/harbour-analytics-opens-a-perth-office"
+    sign = candidate(
+        ADDED,
+        "fast_growth",
+        website="harbouranalytics.example",
+        city="Perth",
+        url=news,
+        date=days_ago(3),
+        published=days_ago(2),
+    )
+    claude = FakeClaude(scenario={("fast_growth", "Perth"): [sign, found(NEW)]})
+    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    row = await run(manager, session_factory)
+
+    assert (row.status, row.error) == ("done", None)
+    note = await session.scalar(select(MemoryItem).where(MemoryItem.url == news))
+    assert note is not None
+    # Under its name in HubSpot, with its id: once the next copy brings it, its row says so
+    assert (note.subject, note.meta[NEW_SIGN_FOR]) == ("Harbour Analytics Pty Ltd", "801")
+    assert hubspot.calls == ["search_companies", "search_companies"]  # still read only

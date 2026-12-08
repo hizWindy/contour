@@ -8,7 +8,8 @@ In order, for each company:
    good leads never skips a company: it is a number to report against (`goal.py`, PLAN-V20).
 4. A Find new leads run's company found on the web: one live HubSpot search for its website's
    domain (`hubspot_live.py`, PLAN-V36 T2-2). A hit is left out, counted, and said once at the
-   run's end. HubSpot down: the run carries on with the copy.
+   run's end; its fresh signs stay on the company (`new_signs.py`, T2-4). HubSpot down: the run
+   carries on with the copy.
 5. Count the company against `max_companies`, and hold the company cap in the run budget. When
    the run's money is used up, the run stops cleanly (`cap_reached`) and the rest is skipped.
 6. Save discovery's signals to memory under the name being researched (research then reads them).
@@ -29,7 +30,8 @@ from typing import Any
 from apps.lead_finder.context import OnFinding, ResearchContext, StepModels
 from apps.lead_finder.coresignal_company import is_core_signal_link
 from apps.lead_finder.found_by import found_by_words
-from apps.lead_finder.hubspot_live import LIVE_REASON
+from apps.lead_finder.hubspot_live import LIVE_REASON, LiveHit
+from apps.lead_finder.new_signs import LeftOut, keep_signs
 from apps.lead_finder.params import CompanyParams
 from apps.lead_finder.research import (
     APP,
@@ -84,10 +86,10 @@ async def _skip(run: RunCtx, task: CompanyTask, reason: str) -> dict[str, Any]:
     return outcome(task, "skipped", reason=reason)
 
 
-async def _in_hubspot_now(run: RunCtx, task: CompanyTask) -> bool:
+async def _in_hubspot_now(run: RunCtx, task: CompanyTask) -> LiveHit | None:
     """The live check (PLAN-V36 T2-2): only a company the run found on the web, never a test."""
     if run.live is None or task["origin"] != "web" or task["is_test"]:
-        return False
+        return None
     return await run.live.in_hubspot(task["website"])
 
 
@@ -257,8 +259,18 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
             and not _hubspot_names_approved(run)
         ):
             return await _skip(run, task, NOT_APPROVED)
-        if await _in_hubspot_now(run, task):
+        hit = await _in_hubspot_now(run, task)
+        if hit is not None:
             ctx.totals.counts.skipped += 1  # said once, as a count, at the run's end
+            # Its fresh signs stay on the company (PLAN-V36 T2-4): "New sign" on Companies
+            await keep_signs(
+                ctx.session,
+                ctx.embedder,
+                [LeftOut(hit.hubspot_id, hit.name or task["name"], signals_of(task))],
+                rules=run.rules,
+                today=day_of(task["today"]),
+                run_id=ctx.run_id,
+            )
             return outcome(task, "skipped", reason=LIVE_REASON)
         if not ctx.budget.start_company():
             return await _skip(run, task, OVER_LIMIT_REASON)

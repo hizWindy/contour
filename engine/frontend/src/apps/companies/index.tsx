@@ -60,6 +60,7 @@ import {
 } from './params'
 import { PrepBox, type PrepTarget } from './prep-box'
 import { PrepSheet } from './prep-sheet'
+import { NEW_SIGN_EMPTY, NEW_SIGN_EMPTY_WHY } from './words'
 
 const COMPACT_KEY = 'companies.compact'
 
@@ -83,6 +84,10 @@ function Empty({ filters, onClear }: { filters: CompanyFilters; onClear: () => v
   const filtered = activeFilterCount(filters)
   // "Worth a call" alone: none of my companies is picked, and My accounts says why (no HubSpot
   // user, the scan is off or hasn't run). With other filters too, they may be why.
+  // "New sign" alone: no company has one yet, and this says how one gets it.
+  if (filters.newSign && filtered === 1) {
+    return <EmptyState title={NEW_SIGN_EMPTY} description={NEW_SIGN_EMPTY_WHY} headingLevel={3} />
+  }
   if (filters.worthACall && filtered === 1) {
     return (
       <EmptyState

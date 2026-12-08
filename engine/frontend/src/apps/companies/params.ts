@@ -11,6 +11,9 @@
  * "Worth a call" (`?worth_a_call=1`, PLAN-V29 T4-2, choice 27) keeps only my HubSpot companies the
  * monthly scan picked, in the sort chosen. It needs the Research tick: for anyone else it is left
  * out of the request (`withAccess`), so an old link never asks for what would answer 403.
+ *
+ * "New sign" (`?new_sign=1`, PLAN-V36 choice 9) keeps only the HubSpot companies with fresh news
+ * the Lead Finder kept when it left them out. Everyone with Companies sees it.
  */
 import type { DealState, QueryOf } from '@/api/types'
 
@@ -52,6 +55,8 @@ export interface CompanyFilters {
   source: Source | null
   /** Only for people with the Research tick: my companies worth a call this month (T4-2). */
   worthACall: boolean
+  /** Only the HubSpot companies with a new sign (PLAN-V36 choice 9). */
+  newSign: boolean
 }
 
 export interface CompaniesState {
@@ -71,6 +76,7 @@ export const NO_FILTERS: CompanyFilters = {
   deal: null,
   source: null,
   worthACall: false,
+  newSign: false,
 }
 
 const MAX_TEXT = 200
@@ -96,6 +102,7 @@ export function readCompanies(params: URLSearchParams): CompaniesState {
       deal: pick(params.get('deal'), DEALS),
       source: pick(params.get('source'), SOURCES),
       worthACall: params.get('worth_a_call') === '1',
+      newSign: params.get('new_sign') === '1',
     },
     sort,
     order,
@@ -114,6 +121,7 @@ export function writeCompanies(state: CompaniesState): URLSearchParams {
   if (filters.deal) params.set('deal', filters.deal)
   if (filters.source) params.set('source', filters.source)
   if (filters.worthACall) params.set('worth_a_call', '1')
+  if (filters.newSign) params.set('new_sign', '1')
   if (state.sort !== DEFAULT_SORT) params.set('sort', state.sort)
   if (state.order !== FIRST_ORDER[state.sort]) params.set('order', state.order)
   if (state.page > 0) params.set('page', String(state.page + 1))
@@ -140,6 +148,7 @@ export function listQuery(state: CompaniesState): CompanyQuery {
   if (filters.deal) query.deal = filters.deal
   if (filters.source) query.source = filters.source
   if (filters.worthACall) query.worth_a_call = true
+  if (filters.newSign) query.new_sign = true
   return query
 }
 
@@ -161,5 +170,6 @@ export function activeFilterCount(filters: CompanyFilters): number {
     filters.deal !== null,
     filters.source !== null,
     filters.worthACall,
+    filters.newSign,
   ].filter(Boolean).length
 }

@@ -12371,6 +12371,17 @@
             "title": "Name",
             "type": "string"
           },
+          "new_sign": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanySign"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest fresh sign a project kept about this HubSpot company when it left it out (PLAN-V36): the row shows \"New sign\". Under 30 days old. None for most companies, and for a lead"
+          },
           "next_lease_end": {
             "anyOf": [
               {
@@ -12458,6 +12469,48 @@
           "companies"
         ],
         "title": "CompanySearch",
+        "type": "object"
+      },
+      "CompanySign": {
+        "description": "A fresh sign about a HubSpot company a project left out (PLAN-V36 choice 9).",
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page's date, else the event's",
+            "title": "Date"
+          },
+          "text": {
+            "description": "What the news said, in a summary (not a quote)",
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The news link",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "text",
+          "url",
+          "date"
+        ],
+        "title": "CompanySign",
         "type": "object"
       },
       "CompanySkippedData": {
@@ -50338,7 +50391,7 @@
     },
     "/companies": {
       "get": {
-        "description": "One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices. `worth_a_call` keeps only my HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds none.",
+        "description": "One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices. `worth_a_call` keeps only my HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds none. `new_sign` keeps only the HubSpot companies with a new sign: fresh news a project kept when it left the company out (PLAN-V36), shown on the row as `new_sign`.",
         "operationId": "list_companies",
         "parameters": [
           {
@@ -50506,6 +50559,18 @@
               "default": false,
               "description": "Only my companies worth a call this month (My accounts)",
               "title": "Worth A Call",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the HubSpot companies with a new sign (PLAN-V36)",
+            "in": "query",
+            "name": "new_sign",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the HubSpot companies with a new sign (PLAN-V36)",
+              "title": "New Sign",
               "type": "boolean"
             }
           }

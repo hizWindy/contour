@@ -618,7 +618,7 @@ export interface paths {
         };
         /**
          * List companies
-         * @description One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices. `worth_a_call` keeps only my HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds none.
+         * @description One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices. `worth_a_call` keeps only my HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds none. `new_sign` keeps only the HubSpot companies with a new sign: fresh news a project kept when it left the company out (PLAN-V36), shown on the row as `new_sign`.
          */
         get: operations["list_companies"];
         put?: never;
@@ -10789,6 +10789,8 @@ export interface components {
             lead_score: number | null;
             /** Name */
             name: string;
+            /** @description The newest fresh sign a project kept about this HubSpot company when it left it out (PLAN-V36): the row shows "New sign". Under 30 days old. None for most companies, and for a lead */
+            new_sign?: components["schemas"]["CompanySign"] | null;
             /**
              * Next Lease End
              * @description The nearest lease end still to come
@@ -10817,6 +10819,27 @@ export interface components {
             companies: components["schemas"]["CompanyHit"][];
             /** People */
             people: components["schemas"]["PersonHit"][];
+        };
+        /**
+         * CompanySign
+         * @description A fresh sign about a HubSpot company a project left out (PLAN-V36 choice 9).
+         */
+        CompanySign: {
+            /**
+             * Date
+             * @description The page's date, else the event's
+             */
+            date: string | null;
+            /**
+             * Text
+             * @description What the news said, in a summary (not a quote)
+             */
+            text: string;
+            /**
+             * Url
+             * @description The news link
+             */
+            url: string | null;
         };
         /** CompanySkippedData */
         CompanySkippedData: {
@@ -30252,6 +30275,8 @@ export interface operations {
                 offset?: number;
                 /** @description Only my companies worth a call this month (My accounts) */
                 worth_a_call?: boolean;
+                /** @description Only the HubSpot companies with a new sign (PLAN-V36) */
+                new_sign?: boolean;
             };
             header?: never;
             path?: never;
