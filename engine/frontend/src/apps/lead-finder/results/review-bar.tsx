@@ -24,6 +24,7 @@ import { Money } from '@/components/money'
 import { PendingText } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { formatNumber, pluralise } from '@/lib/format'
+import { RESULT_LABELS } from '@/lib/labels'
 import { toastProblem } from '@/lib/problems'
 import { RejectDialog } from '../reject-reasons'
 import { DeleteLeadsBox } from '../reset-delete/boxes'
@@ -99,8 +100,8 @@ export function ReviewBar({
         ) : data ? (
           <p className="text-muted-foreground">
             {data.cities.join(', ') || 'Lead Finder'}: {pluralise(data.good_leads, 'good lead')}{' '}
-            (Pass or Director review), {formatNumber(data.watch)} Watch, {formatNumber(data.drop)}{' '}
-            Drop. Cost <Money value={data.cost_usd} />
+            (Pass or Director review), {formatNumber(data.watch)} {RESULT_LABELS.watch},{' '}
+            {formatNumber(data.drop)} {RESULT_LABELS.drop}. Cost <Money value={data.cost_usd} />
             {data.test_spend ? (
               `. ${NO_PER_GOOD_FOR_TEST_SPEND}`
             ) : data.cost_per_good_lead_usd ? (

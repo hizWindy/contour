@@ -551,7 +551,7 @@ function RulesLoaded({ rules }: { rules: Rules }) {
             <Row label="Tier C: watch" tbc={tbc}>
               {c.score.tiers.c} to {c.score.tiers.b - 1}
             </Row>
-            <Row label="Discard: not listed" tbc={tbc}>
+            <Row label="Tier D: not now" tbc={tbc}>
               under {c.score.tiers.c}
             </Row>
             <Row label="A check that is not known yet earns" rule="score.unknown_share" tbc={tbc}>

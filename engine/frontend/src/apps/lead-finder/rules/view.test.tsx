@@ -403,7 +403,7 @@ describe('Rules', () => {
     expect(score).toHaveTextContent('Tier A: pursue now75 to 100')
     expect(score).toHaveTextContent('Tier B: nurture55 to 74')
     expect(score).toHaveTextContent('Tier C: watch40 to 54')
-    expect(score).toHaveTextContent('Discard: not listedunder 40')
+    expect(score).toHaveTextContent('Tier D: not nowunder 40')
     expect(score).toHaveTextContent('A strong dampener takes off20 points')
     expect(score).toHaveTextContent('A moderate dampener takes off10 points')
     const industries = document.getElementById('rules-industries') as HTMLElement

@@ -18,24 +18,29 @@ import { formatMonthYear, humanise, pluralise } from './format'
 
 /**
  * A lead's tier (PLAN-V16 T1-6, Levi's section 6), best first. The tier is the headline; the four
- * results stay (the plan's choice 1): A or B is a Pass or a Director review, C a Watch, Discard a
- * Drop. A tier is shown in words, never in colour: colour stays with the results (DESIGN.md).
+ * results stay (the plan's choice 1): A or B is a Pass or a Director review, C a Watch, D a Not
+ * now. A tier is shown in words, never in colour: colour stays with the results (DESIGN.md).
+ *
+ * Kinder words (PLAN-V36 T3-2, choice 10): the Discard tier shows as "D", its action ("Do not list"
+ * in Levi's words) as "Not now", and a Drop as "Not now". Only the words change: the stored values
+ * stay `discard` and `drop`, so filters, addresses, old runs and HubSpot are untouched. The
+ * backend's own list is `core/lead_words.py`.
  */
 export const TIER_ORDER: readonly Tier[] = ['A', 'B', 'C', 'discard']
 
-export const TIER_LABELS: Record<Tier, string> = { A: 'A', B: 'B', C: 'C', discard: 'Discard' }
+export const TIER_LABELS: Record<Tier, string> = { A: 'A', B: 'B', C: 'C', discard: 'D' }
 
 /** False for a lead saved before tiers and not yet judged again: it has no tier to show. */
 export function isTier(value: unknown): value is Tier {
   return typeof value === 'string' && Object.hasOwn(TIER_LABELS, value)
 }
 
-/** What each tier asks for, in Levi's words. */
+/** What each tier asks for, in Levi's words, but "Not now" for his "Do not list" (PLAN-V36). */
 export const TIER_ACTIONS: Record<Tier, string> = {
   A: 'Pursue now',
   B: 'Nurture',
   C: 'Watch',
-  discard: 'Do not list',
+  discard: 'Not now',
 }
 
 export const CONFIDENCE_ORDER: readonly Confidence[] = ['high', 'medium', 'low']
@@ -88,7 +93,7 @@ export const RESULT_LABELS: Record<LeadResult, string> = {
   pass: 'Pass',
   director_review: 'Director review',
   watch: 'Watch',
-  drop: 'Drop',
+  drop: 'Not now',
 }
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
@@ -198,7 +203,7 @@ export function isTerminalRunStatus(status: string | null | undefined): boolean 
 
 /**
  * Every tier and "no tier yet", for a page that counts or lists every lead: a run's own leads and
- * Home's bar of results. With no tier asked, the leads API leaves Discards out (PLAN-V21 T2-4).
+ * Home's bar of results. With no tier asked, the leads API leaves tier D out (PLAN-V21 T2-4).
  */
 export const EVERY_TIER: ('A' | 'B' | 'C' | 'discard' | 'none')[] = [
   'A',

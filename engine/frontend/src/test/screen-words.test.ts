@@ -288,3 +288,51 @@ describe("a deal's rating is in plain words (PLAN-V32 T1-1, choices 8 and 9)", (
     expect(hits).toEqual([])
   })
 })
+
+describe('kinder words for a result and a tier (PLAN-V36 T3-2, choice 10)', () => {
+  /**
+   * "Drop", "Discard" and "Do not list" in words a person reads. The lowercase `drop` and
+   * `discard` are the stored values: code, the API and the address, and a funnel's "Biggest drop"
+   * is another drop. "Discard changes" is a form's own button, not a tier.
+   */
+  const OLD_WORDS = /\bDrops?\b|\bDiscards?\b(?! changes)|\b[Dd]o not list\b/
+  function saysOldWord(text: string): boolean {
+    return OLD_WORDS.test(text.trim())
+  }
+
+  it('catches the old words, and leaves the stored values and other words alone', () => {
+    for (const said of [
+      'Drop',
+      'Discard',
+      'Do not list',
+      'Tier: Discard',
+      '3 Watch, 5 Drop.',
+      'it is a Drop.',
+      'Discard: not listed',
+    ]) {
+      expect(saysOldWord(said), said).toBe(true)
+    }
+    for (const plain of [
+      'drop',
+      'discard',
+      'DISCARD',
+      'Not now',
+      'D',
+      'Discard changes',
+      'Dropdown',
+      'Biggest drop',
+    ]) {
+      expect(saysOldWord(plain), plain).toBe(false)
+    }
+  })
+
+  it('no page says Drop, Discard or Do not list', () => {
+    const texts = files.flatMap(textsOf)
+    // It reads the new words, so it would see the old ones.
+    expect(texts.map(({ text }) => text)).toContain('Not now')
+    const hits = texts
+      .filter(({ text }) => saysOldWord(text))
+      .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
+    expect(hits).toEqual([])
+  })
+})

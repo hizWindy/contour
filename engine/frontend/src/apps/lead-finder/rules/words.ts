@@ -95,7 +95,7 @@ export const KEY_WORDS: Record<string, string> = {
   director_industries: 'Watchlist: the Director industries',
   not_office_based: 'Watchlist: industries skipped as not office based',
   // PLAN-V29
-  'move_stage.past_stage': 'Past the lead stage: a Drop or a Watch',
+  'move_stage.past_stage': 'Past the lead stage: Not now or Watch',
   'move_stage.in_market_sign': 'In the market for space: a supporting sign',
   'score.growth_signs': 'Growth first: the growth signs',
   automatic_look_back: 'How far back an automatic run looks',
@@ -270,7 +270,7 @@ export function sizeNote(staffFloor: number, estimatedFloor: number): string {
     estimatedFloor < staffFloor
       ? ` An estimate of ${low} to ${String(staffFloor - 1)} staff (LinkedIn doubled, Signal Hire or the research's guess) is a Watch with "check the size".`
       : ''
-  return `An overseas company that announces an office here big enough fits too. A known count under ${floor} is a Drop, unless the company is growing.${band} Only HubSpot's own count, for a sure match, stops a company before any paid search: under ${low} staff with no growth sign, unless Signal Hire counts ${low} or more. Signal Hire's count alone never stops one.`
+  return `An overseas company that announces an office here big enough fits too. A known count under ${floor} is Not now, unless the company is growing.${band} Only HubSpot's own count, for a sure match, stops a company before any paid search: under ${low} staff with no growth sign, unless Signal Hire counts ${low} or more. Signal Hire's count alone never stops one.`
 }
 
 /** "Melbourne, Adelaide and Perth". */

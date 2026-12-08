@@ -425,7 +425,7 @@ def test_discard_is_a_drop_that_says_why() -> None:
     assert result.score == 7 + 4 + (10 + 2)
     assert (result.tier, result.result, result.stage) == ("discard", "drop", "Not a target")
     (check,) = [c for c in result.checks if c.rule == TIER_CHECK]
-    assert (check.outcome, check.detail) == ("fail", "A score of 23 is under 40: Discard")
+    assert (check.outcome, check.detail) == ("fail", "A score of 23 is under 40: tier D")
 
 
 def test_an_unknown_fact_never_drops_a_lead_it_stays_a_watch() -> None:

@@ -185,7 +185,7 @@ export const VERDICTS: Readonly<Record<LeadResult, string>> = {
   pass: 'Worth a call now',
   director_review: 'Check with a director first',
   watch: 'Not yet, check again later',
-  drop: 'Not a lead',
+  drop: 'Not a fit for now',
 }
 /** The answer box, as a region's name for a screen reader. */
 export const ANSWER_LABEL = 'The answer'

@@ -377,14 +377,14 @@ describe.each([
         result: 'drop',
         report: companyReport({
           result: 'drop',
-          result_label: 'Drop',
+          result_label: 'Not now',
           tier: 'discard',
           left_out: 'Law firm. Its site says it is a law firm.',
         }),
       }),
     )
     const answer = screen.getByRole('region', { name: 'The answer' })
-    expect(within(answer).getByRole('heading', { level: 2 })).toHaveTextContent('Not a lead')
+    expect(within(answer).getByRole('heading', { level: 2 })).toHaveTextContent('Not a fit for now')
     expect(within(answer).getByText('Law firm. Its site says it is a law firm.')).toBeVisible()
   })
 

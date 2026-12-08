@@ -115,7 +115,7 @@ def card(
             card("discard", "drop", 20),
             card("C", "watch", 45, "new_ceo"),
             "downgraded",
-            "Down from C to Discard: a sign no longer counts, leadership change that changes "
+            "Down from C to D: a sign no longer counts, leadership change that changes "
             "direction or strategy.",
         ),
         # An old card has no tier: the results are compared

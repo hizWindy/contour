@@ -78,7 +78,7 @@ def test_a_done_run_says_the_numbers_the_top_leads_and_links_to_the_review() -> 
     email = build_email(run(), TOP, LINK)
     assert email.subject == "Lead Finder: 3 good leads in Melbourne"
     text = email.text
-    assert "3 good leads (Pass or Director review), 4 Watch, 5 Drop." in text
+    assert "3 good leads (Pass or Director review), 4 Watch, 5 Not now." in text
     assert "Cost US$3.60, US$1.20 per good lead." in text
     assert "1. Sample Energy (Pass, score 82): Sample Energy is hiring 120 engineers" in text
     assert "2. Sample Defence (Director review, score 70): Won a $40M navy contract." in text
