@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from apps.lead_finder.jobs import CITY_DAYS, city_words, run_page
+from apps.lead_finder.jobs import CITY_DAYS, city_words, discovery_running_many, run_page
 from core.api.app import create_app
 from core.auth import admin
 from core.auth.features import APP_FEATURES, DASHBOARD_FEATURES
@@ -34,8 +34,9 @@ from core.auth.models import User
 from core.runs.models import Run
 from core.schedules import runtime, service
 from core.schedules.core_jobs import CORE_JOBS
-from core.schedules.jobs import JobContext, JobSpec, at_work, running_while_at_work
+from core.schedules.jobs import JobContext, JobResult, JobSpec, at_work, running_while_at_work
 from core.schedules.models import Schedule
+from core.schedules.runner import Scheduler
 from core.schedules.runtime import all_jobs
 from core.schedules.shared import SCHEDULES_PAGE, EndWatch, link_of, may_see
 from tests.core import test_v31_ai_work as v31
@@ -108,22 +109,74 @@ async def test_a_job_that_works_inside_its_start_runs_while_a_start_is_under_way
     assert await running(context) is False
 
 
-def test_each_job_opens_a_page_its_ticks_open() -> None:
+# The ticks that open each page on the website (each module's `features`), for the check below.
+OPENS: dict[str, set[str]] = {
+    "/companies": COMPANIES,
+    "/results": {"lead_finder.results"},
+    "/runs": {"lead_finder.start_run", "lead_finder.results"},
+    "/deals": {"companies.deals"},
+    "/assistant": {"companies.call_logs", "companies.meetings"},
+    "/assistant/meetings": {"companies.meetings"},
+    "/assistant/call-logs": CALL_LOGS,
+    "/assistant/weekly-report": CALL_LOGS,
+    "/research": {"companies.research"},
+    "/ops/jobs": {"ops.jobs"},
+    "/reporting": REPORTING,
+    "/reporting/bd": {"dashboards.bd"},
+}
+
+
+def test_every_page_a_job_offers_opens_for_its_ticks() -> None:
+    """T5-3: each of a job's pages names only ticks that open it, so a row never leads to a page
+    that turns the person away."""
+    for spec in jobs_of(create_app()).values():
+        for page in spec.pages:
+            path = page.path(None) if callable(page.path) else page.path
+            assert set(page.ticks) <= OPENS[path.split("?")[0]], spec.title
+
+
+def test_each_row_links_to_the_first_page_the_persons_ticks_open() -> None:
     jobs = jobs_of(create_app())
     run_id = uuid.uuid4()
-    pages = {title: link_of(spec, None) for title, spec in jobs.items()}
 
+    def page(title: str, ticks: set[str], ref: str | None = None) -> str | None:
+        return link_of(jobs[title], ref, lambda tick: tick in ticks, everything=False)
+
+    # The Platform admin: each job's first page, or Admin, Schedules for one with none.
+    pages = {
+        title: link_of(spec, None, lambda _: False, everything=True) for title, spec in jobs.items()
+    }
     assert pages["Copy HubSpot"] == "/companies"
     assert pages["Deals: morning reviews"] == "/deals"
     assert pages["My accounts: the monthly scan"] == "/research?view=accounts"
     assert pages["Ops: jobs from won deals"] == "/ops/jobs"
     assert pages["Weekly report: Friday's draft"] == "/assistant/weekly-report"
     assert pages["Old sign-in records"] == SCHEDULES_PAGE
-    # Find new leads opens the run its last start made, else the Runs list.
-    assert link_of(jobs["Find new leads: Sydney"], str(run_id)) == f"/runs/{run_id}"
-    assert run_page("sync:12") == "/runs"
+    assert all(
+        page is not None and page.startswith("/") and not page.startswith("//")
+        for page in pages.values()
+    )
+    # Find new leads opens the run its last start made, else the Runs list, for someone who may
+    # open Runs. Lead Finder's Rules alone open neither.
+    sydney = "Find new leads: Sydney"
+    assert page(sydney, {"lead_finder.results"}, str(run_id)) == f"/runs/{run_id}"
+    assert page(sydney, {"lead_finder.start_run"}, "sync:12") == "/runs"
+    assert page(sydney, {"lead_finder.rules"}, str(run_id)) is None
     assert run_page(None) == "/runs"
-    assert all(page.startswith("/") and not page.startswith("//") for page in pages.values())
+    # Core Signal: Companies, else Results for the Lead Finder only, else none.
+    tracking = "Core Signal: the monthly tracking"
+    assert page(tracking, {"companies.companies", "lead_finder.results"}) == "/companies"
+    assert page(tracking, {"lead_finder.results"}) == "/results"
+    assert page(tracking, {"lead_finder.rules"}) is None
+    # Leads that worked: BD pipeline, else Reporting.
+    worked = "Leads that worked: the month's count"
+    assert page(worked, {"dashboards.bd"}) == "/reporting/bd"
+    assert page(worked, {"dashboards.overview"}) == "/reporting"
+    # The rest: their one page, or none.
+    assert page("Read the newsletters", {"lead_finder.send_to_hubspot"}) is None
+    assert page("Call prep: search ahead", {"companies.call_prep"}) is None
+    assert page("First calls: who to call today", {"companies.meetings"}) == "/assistant"
+    assert page("Old sign-in records", set(OPENS["/reporting"]) | COMPANIES) is None
 
 
 def test_who_may_see_a_job() -> None:
@@ -202,7 +255,7 @@ async def running_for(world: World, login: str) -> dict[str, Any]:
 
 def every_job_runs(world: World, monkeypatch: pytest.MonkeyPatch, *, only: str = "") -> None:
     """Each job says it runs, the core's and every project's: all of them, or the one titled
-    `only`."""
+    `only`. Its `running` hook answers, never Find new leads' one read (`running_many`)."""
 
     async def yes(context: JobContext) -> bool:
         return True
@@ -211,7 +264,7 @@ def every_job_runs(world: World, monkeypatch: pytest.MonkeyPatch, *, only: str =
         return False
 
     def runs(job: JobSpec) -> JobSpec:
-        return replace(job, running=yes if not only or job.title == only else no)
+        return replace(job, running=yes if not only or job.title == only else no, running_many=None)
 
     monkeypatch.setattr(runtime, "CORE_JOBS", tuple(runs(job) for job in CORE_JOBS))
     world.app.state.apps = [
@@ -409,11 +462,11 @@ async def test_run_now_says_by_hand(world: World, monkeypatch: pytest.MonkeyPatc
     async with world.factory() as db:
         row = next(row for row in await service.all_schedules(db) if row.job == "core.hubspot_sync")
 
-    class Scheduler:
+    class FakeScheduler:
         def started_by_hand(self, schedule_id: uuid.UUID, at: datetime | None) -> bool:
             return schedule_id == row.id and at == row.last_run_at
 
-    world.app.state.scheduler = Scheduler()
+    world.app.state.scheduler = FakeScheduler()
     await a_person(world, "mia")
 
     shared = (await running_for(world, "mia"))["shared"]
@@ -467,6 +520,137 @@ async def test_the_route_needs_sign_in_and_ai_work_still_answers(world: World) -
         old = await client.get("/api/v1/ai/work")  # kept for one release (choice 22)
     assert old.status_code == 200
     assert old.json() == {"items": [], "running": 0}
+
+
+@pytest.mark.integration
+async def test_run_now_through_the_scheduler_says_by_hand_and_keeps_the_start_while_it_runs(
+    world: World,
+) -> None:
+    """T5-3: "Run now" through the real `Scheduler.run_now` says "by hand". A "Run now" while the
+    job still runs is skipped, and replaces the schedule's last start, so the row keeps the start
+    that began the work, its "by hand" mark and its run, until it ends and after."""
+    run_id = uuid.uuid4()
+    going: list[bool] = []
+
+    async def start(context: JobContext) -> JobResult:
+        going.append(True)
+        return JobResult(ref=str(run_id))
+
+    async def running(context: JobContext) -> bool:
+        return bool(going)
+
+    sydney = "Find new leads: Sydney"
+
+    def patched(job: JobSpec) -> JobSpec:
+        if job.title != sydney:
+            return job
+        return replace(job, start=start, running=running, running_many=None)
+
+    world.app.state.apps = [
+        replace(spec, jobs=tuple(patched(job) for job in spec.jobs))
+        for spec in world.app.state.apps
+    ]
+    await schedules(world)
+    scheduler = Scheduler(
+        app=world.app, sessions=world.factory, jobs=all_jobs(world.app), clock=world.clock
+    )
+    world.app.state.scheduler = scheduler
+    async with world.factory() as db:
+        row = next(row for row in await service.all_schedules(db) if row.name == sydney)
+    await a_person(world, "mia")
+
+    async def sydneys_row() -> dict[str, Any]:
+        shared = (await running_for(world, "mia"))["shared"]
+        return next(job for job in shared if job["title"] == sydney)
+
+    assert (await scheduler.run_now(row.id)).status == "started"
+    first = await sydneys_row()
+    assert (first["status"], first["by_hand"], first["link"]) == (
+        "running",
+        True,
+        f"/runs/{run_id}",
+    )
+    assert datetime.fromisoformat(first["started_at"]) == START
+
+    world.clock.advance(minutes=3)
+    assert (await scheduler.run_now(row.id)).status == "skipped"  # it still runs
+    assert await sydneys_row() == first
+
+    going.clear()
+    world.clock.advance(minutes=1)
+    ended = await sydneys_row()
+    assert {**ended, "status": "running"} == first
+    assert ended["status"] == "ended"
+
+
+@pytest.mark.integration
+async def test_find_new_leads_asks_every_city_in_one_read(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T5-3: the Running list reads every city's live runs in one query of its own session, not
+    one database session a city."""
+    every_job_runs(world, monkeypatch, only="nothing")
+    asked: list[uuid.UUID] = []
+
+    async def one_at_a_time(context: JobContext) -> bool:
+        asked.append(context.schedule_id)
+        return False
+
+    def in_one_read(job: JobSpec) -> JobSpec:
+        if job.project != "lead_finder":
+            return job
+        return replace(job, running=one_at_a_time, running_many=discovery_running_many)
+
+    world.app.state.apps = [
+        replace(spec, jobs=tuple(in_one_read(job) for job in spec.jobs))
+        for spec in world.app.state.apps
+    ]
+    await schedules(world)
+    async with world.factory() as db:
+        rows = {row.name: row for row in await service.all_schedules(db)}
+    await add(
+        world,
+        a_run(None, schedule_id=rows["Find new leads: Sydney"].id),
+        a_run(None, "done", schedule_id=rows["Find new leads: Perth"].id),
+    )
+    await a_person(world, "mia")
+
+    answer = await running_for(world, "mia")
+
+    assert [(job["title"], job["status"]) for job in answer["shared"]] == [
+        ("Find new leads: Sydney", "running")
+    ]
+    assert asked == []  # never one city at a time
+
+
+@pytest.mark.integration
+async def test_a_row_links_only_to_a_page_the_persons_ticks_open(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T5-3: a row whose pages the person's ticks don't open has no link."""
+    every_job_runs(world, monkeypatch)
+    await schedules(world, started=START - timedelta(minutes=5))
+    await a_person(world, "val", ticks=["lead_finder.rules"])
+    await a_person(world, "lia", ticks=["lead_finder.results"])
+    await a_person(world, "ria", ticks=["dashboards.overview"])
+
+    def links(answer: dict[str, Any]) -> dict[str, str | None]:
+        return {job["title"]: job["link"] for job in answer["shared"]}
+
+    rules_only = links(await running_for(world, "val"))
+    assert rules_only["Core Signal: the monthly tracking"] is None
+    assert rules_only["Find new leads: Sydney"] is None
+    assert rules_only["Read the newsletters"] is None
+    assert set(rules_only.values()) == {None}
+
+    results = links(await running_for(world, "lia"))
+    assert results["Core Signal: the monthly tracking"] == "/results"
+    assert results["Find new leads: Sydney"] == "/runs"
+    assert results["Read Property Daily's daily email"] == "/results"
+
+    reporting = links(await running_for(world, "ria"))
+    assert reporting["Leads that worked: the month's count"] == "/reporting"
+    assert reporting["What changed: the notes under each report"] == "/reporting"
 
 
 @pytest.mark.integration

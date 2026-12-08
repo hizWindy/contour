@@ -8,6 +8,7 @@ One answer, three lists, each with the same roles and ticks as today (choice 17)
 - **`shared`:** the shared jobs (the schedules) running now or ended in the last 10 minutes that
   you may see: one of the job's ticks, or the Platform admin for a job with none
   (`core/schedules/shared.py`). Title, start and page only: never a person's name or a number.
+  The page is one your ticks open, or none.
 - **`everyone`:** the Platform admin's "Everyone's work": everyone else's own work, with who
   started it, as on the Activity page. Null for anyone else, and with sign-in off.
 
@@ -73,8 +74,9 @@ class SharedJobItem(OutModel):
         "earlier start"
     )
     by_hand: bool = Field(description="Started with Run now, not by the schedule. Never who")
-    link: str = Field(
-        description="The website page that shows what it does, like '/companies'",
+    link: str | None = Field(
+        description="The website page that shows what it does, like '/companies': only a page "
+        "your ticks open. None: none of its pages is one you may open",
         examples=["/companies", "/runs"],
     )
 

@@ -29,11 +29,13 @@
  *
  * The sign is the shell's own, beside the projects' buttons in the top bar, which loads this file
  * late, so the first visit stays as it was. It is a button with its words as its name ("Running:
- * 2"); on a phone it shows the count beside the icon.
+ * 2"); on a phone it shows the count beside the icon, and it is at least 44px wide on touch.
+ * Opening the list puts the focus on its first row's link, never on Stop. A row links only to a
+ * page the person's ticks open: the server leaves the link out otherwise.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, CircleCheck, Cpu, Square, TriangleAlert } from 'lucide-react'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useCancelRun, useMe, type SignIn } from '@/api/hooks'
@@ -158,7 +160,7 @@ function Row({
   status: Standing
   title: string
   lines: readonly Line[]
-  link: string
+  link: string | null
   onOpen: () => void
   action?: ReactNode
 }) {
@@ -185,7 +187,7 @@ function Row({
   )
   const row = 'flex min-w-0 flex-1 items-start gap-3 rounded-sm px-2 py-2'
   return (
-    <li className="flex items-start gap-1">
+    <li data-running-row className="flex items-start gap-1">
       {to ? (
         <Link
           to={to}
@@ -306,6 +308,7 @@ export function AiWorkSign() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const titleId = useId()
+  const panel = useRef<HTMLDivElement>(null)
   const work = useRunning({
     enabled: who !== null,
     keepAsking: (answer) => who !== null && missingYet(client, who, answer.yours, Date.now()),
@@ -342,7 +345,7 @@ export function AiWorkSign() {
           variant="outline"
           size="sm"
           aria-label={label}
-          className="shrink-0 gap-2 text-muted-foreground touch:h-11 max-sm:px-2.5"
+          className="shrink-0 gap-2 text-muted-foreground touch:h-11 touch:min-w-11 max-sm:px-2.5"
         >
           <Cpu aria-hidden="true" />
           <span aria-hidden="true" className="max-sm:hidden">
@@ -356,8 +359,16 @@ export function AiWorkSign() {
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={panel}
         align="end"
         aria-labelledby={titleId}
+        // The first row's link takes the focus, never Stop, so Enter twice can't stop a run
+        // (PLAN-V36 T5-3). A first row with no link: the list itself, named "Running".
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          const first = panel.current?.querySelector('[data-running-row]')
+          ;(first?.querySelector<HTMLElement>('a[href]') ?? panel.current)?.focus()
+        }}
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto p-2"
       >
         <PopoverTitle id={titleId} className="px-2 pt-1">

@@ -37369,13 +37369,20 @@
             "type": "string"
           },
           "link": {
-            "description": "The website page that shows what it does, like '/companies'",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The website page that shows what it does, like '/companies': only a page your ticks open. None: none of its pages is one you may open",
             "examples": [
               "/companies",
               "/runs"
             ],
-            "title": "Link",
-            "type": "string"
+            "title": "Link"
           },
           "started_at": {
             "anyOf": [

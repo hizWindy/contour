@@ -61,6 +61,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -521,6 +522,7 @@ def describe_email_job(settings: dict[str, Any]) -> str:
 
 # Who sees the three run, in the top bar's Running list (PLAN-V36 choice 18).
 CALL_LOGS: Final = ("companies.call_logs",)
+PAGES: Final = (JobPage(PAGE_LINK, CALL_LOGS),)  # the Weekly report page
 
 JOBS: Final = (
     JobSpec(
@@ -536,7 +538,7 @@ JOBS: Final = (
         describe=describe_draft_job,
         check_settings=_no_choices,
         ticks=CALL_LOGS,
-        link=PAGE_LINK,
+        pages=PAGES,
     ),
     JobSpec(
         key=NUDGE_JOB,
@@ -551,7 +553,7 @@ JOBS: Final = (
         describe=describe_nudge_job,
         check_settings=_no_choices,
         ticks=CALL_LOGS,
-        link=PAGE_LINK,
+        pages=PAGES,
     ),
     JobSpec(
         key=EMAIL_JOB,
@@ -566,7 +568,7 @@ JOBS: Final = (
         describe=describe_email_job,
         check_settings=_no_choices,
         ticks=CALL_LOGS,
-        link=PAGE_LINK,
+        pages=PAGES,
     ),
 )
 

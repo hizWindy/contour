@@ -36,6 +36,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -189,5 +190,5 @@ JOB: Final = JobSpec(
     default=DefaultSchedule(cadence=Cadence(every=1, unit="days", at=AT), enabled=False),
     # Who sees it run (PLAN-V36 choice 18): any Lead Finder tick. Its companies reach Results.
     ticks=APP_FEATURES["lead_finder"],
-    link="/results",
+    pages=(JobPage("/results", ("lead_finder.results",)),),
 )

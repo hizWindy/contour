@@ -22324,11 +22324,11 @@ export interface components {
             job: string;
             /**
              * Link
-             * @description The website page that shows what it does, like '/companies'
+             * @description The website page that shows what it does, like '/companies': only a page your ticks open. None: none of its pages is one you may open
              * @example /companies
              * @example /runs
              */
-            link: string;
+            link: string | null;
             /**
              * Started At
              * @description When its last start began. None when that isn't known: it ran on from an earlier start

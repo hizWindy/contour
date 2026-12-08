@@ -53,6 +53,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSpec,
@@ -315,6 +316,6 @@ JOBS: Final = (
         describe=describe,
         check_settings=check_settings,
         ticks=("ops.jobs",),  # PLAN-V36 choice 18
-        link="/ops/jobs",
+        pages=(JobPage("/ops/jobs", ("ops.jobs",)),),
     ),
 )

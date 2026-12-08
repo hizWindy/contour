@@ -75,6 +75,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -408,6 +409,19 @@ async def discovery_running(context: JobContext) -> bool:
         )
 
 
+async def discovery_running_many(
+    session: AsyncSession, schedule_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """`discovery_running` for every city's schedule in one read of the caller's session, for the
+    top bar's Running list (PLAN-V36 T5-3): it asks every few seconds."""
+    found = await session.scalars(
+        select(Run.schedule_id)
+        .where(Run.schedule_id.in_(schedule_ids), Run.status.not_in(TERMINAL_RUN_STATUSES))
+        .distinct()
+    )
+    return {schedule_id for schedule_id in found if schedule_id is not None}
+
+
 def run_page(ref: str | None) -> str:
     """The page a Find new leads row opens in the top bar's Running list (PLAN-V36 T5-1): the run
     its last start made, else the Runs list."""
@@ -429,7 +443,9 @@ def _discovery_job(key: str, title: str, default: DefaultSchedule | None) -> Job
         check_settings=check_discovery_settings,
         default=default,
         ticks=APP_FEATURES[APP],  # any Lead Finder tick (PLAN-V36 choice 18)
-        link=run_page,
+        running_many=discovery_running_many,
+        # Its run, for someone who may open Runs (PLAN-V36 T5-3)
+        pages=(JobPage(run_page, ("lead_finder.start_run", "lead_finder.results")),),
     )
 
 

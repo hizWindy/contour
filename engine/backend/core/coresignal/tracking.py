@@ -81,6 +81,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -639,7 +640,11 @@ JOB: Final = JobSpec(
     # Who sees it run (PLAN-V36 choice 18): Companies or any Lead Finder tick. Its growth signs
     # show on Companies.
     ticks=("companies.companies", *APP_FEATURES["lead_finder"]),
-    link="/companies",
+    # Companies, or else Results for someone with the Lead Finder only (PLAN-V36 T5-3)
+    pages=(
+        JobPage("/companies", ("companies.companies",)),
+        JobPage("/results", ("lead_finder.results",)),
+    ),
 )
 
 

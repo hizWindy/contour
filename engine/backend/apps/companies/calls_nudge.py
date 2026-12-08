@@ -45,6 +45,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -303,5 +304,5 @@ JOB = JobSpec(
     describe=describe_calls_nudge,
     check_settings=check_calls_nudge_settings,
     ticks=("companies.call_logs",),  # who sees it run (PLAN-V36 choice 18)
-    link="/assistant/call-logs",
+    pages=(JobPage("/assistant/call-logs", (CALL_LOGS,)),),
 )

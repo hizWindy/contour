@@ -52,6 +52,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -447,7 +448,7 @@ JOBS: Final = (
         describe=describe_what_changed,
         check_settings=_no_choices,
         ticks=DASHBOARD_FEATURES,  # any Reporting tick (PLAN-V36 choice 18)
-        link="/reporting",
+        pages=(JobPage("/reporting", DASHBOARD_FEATURES),),
     ),
     JobSpec(
         key=LEADS_WORKED_JOB,
@@ -462,7 +463,11 @@ JOBS: Final = (
         describe=describe_leads_worked,
         check_settings=_no_choices,
         ticks=DASHBOARD_FEATURES,
-        link="/reporting/bd",  # Leads that worked is under BD pipeline
+        # Leads that worked is under BD pipeline, else Reporting (PLAN-V36 T5-3)
+        pages=(
+            JobPage("/reporting/bd", ("dashboards.bd",)),
+            JobPage("/reporting", DASHBOARD_FEATURES),
+        ),
     ),
 )
 

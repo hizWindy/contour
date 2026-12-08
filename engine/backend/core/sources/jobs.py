@@ -27,6 +27,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSkipped,
     JobSpec,
@@ -115,7 +116,7 @@ async def _lease_endings(sources: Sources, settings: Settings) -> object:
 
 # Who sees them run (PLAN-V36 choice 18): any Lead Finder tick. They bring leads to Results.
 LEAD_FINDER_TICKS: Final = APP_FEATURES["lead_finder"]
-LEADS_PAGE: Final = "/results"
+LEADS_PAGES: Final = (JobPage("/results", ("lead_finder.results",)),)  # Results
 
 SOURCE_JOBS = (
     JobSpec(
@@ -130,7 +131,7 @@ SOURCE_JOBS = (
             cadence=Cadence(every=1, unit="days", at=time(6, 15)), enabled=False
         ),
         ticks=LEAD_FINDER_TICKS,
-        link=LEADS_PAGE,
+        pages=LEADS_PAGES,
     ),
     JobSpec(
         key=LEASE_ENDINGS,
@@ -147,6 +148,6 @@ SOURCE_JOBS = (
             cadence=Cadence(every=1, unit="weeks", weekday=0, at=time(6, 45)), enabled=False
         ),
         ticks=LEAD_FINDER_TICKS,
-        link=LEADS_PAGE,
+        pages=LEADS_PAGES,
     ),
 )

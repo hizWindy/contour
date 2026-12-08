@@ -152,7 +152,7 @@ interface Server {
 const SIGN_IN_OFF = { auth_required: false, user: null, session: null }
 
 /**
- * The backend: `/ai/work` says what `answer` holds when it is asked. `me` is who is signed in:
+ * The backend: `/running` says what `answer` holds when it is asked. `me` is who is signed in:
  * an answer's JSON, or a function for a whole Response.
  */
 function workServer(answer: RunningOut, me: unknown = SIGN_IN_OFF): Server {
@@ -687,6 +687,74 @@ describe('the list, for each role (choices 17, 19 and 20)', () => {
     ).toHaveLength(1)
     expect(asks(server)).toBe(2)
     expect(within(list).getByText('Lead Finder run failed: new leads in Perth')).toBeInTheDocument()
+  })
+
+  it.each(['click', 'keyboard'] as const)(
+    'opening it by %s puts the focus on the first row, never on Stop (T5-3)',
+    async (how) => {
+      exactClock()
+      const server = workServer(
+        withRest(answerOf(run()), [copyHubSpot()]),
+        signedInAs('staff', ['lead_finder.start_run']),
+      )
+      const { user } = renderSign()
+      await settled()
+      const button = screen.getByRole('button', { name: 'Running: 1' })
+      if (how === 'click') {
+        await user.click(button)
+      } else {
+        button.focus()
+        await user.keyboard('{Enter}')
+      }
+      const list = screen.getByRole('dialog', { name: 'Running' })
+
+      const stop = within(list).getByRole('button', { name: 'Stop researching new leads in Perth' })
+      expect(stop).not.toHaveFocus()
+      expect(
+        within(list).getByRole('link', { name: /^Researching new leads in Perth/ }),
+      ).toHaveFocus()
+
+      // Enter, Enter: the second opens the run, and never stops it.
+      await user.keyboard('{Enter}')
+      await wait(10)
+      expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    },
+  )
+
+  it('puts the focus on the list itself when its first row has no link (T5-3)', async () => {
+    exactClock()
+    workServer(withRest(answerOf(), [copyHubSpot({ link: null })]))
+    const { user } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running')
+
+    expect(list).toHaveFocus()
+    const shared = within(list).getByRole('region', { name: 'Running for everyone' })
+    expect(within(shared).queryByRole('link')).toBeNull()
+    expect(within(shared).getByText('Copy HubSpot')).toBeInTheDocument()
+  })
+
+  it('shows a shared row with no link as words only, when no page it has opens for you (T5-3)', async () => {
+    exactClock()
+    workServer(
+      withRest(answerOf(review()), [
+        copyHubSpot({ link: null }),
+        copyHubSpot({ job: 'x', title: 'Read the newsletters' }),
+      ]),
+      signedInAs('staff', ['lead_finder.rules']),
+    )
+    const { user } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running: 1')
+
+    const [, shared] = within(list).getAllByRole('region')
+    expect(within(shared).getAllByRole('listitem')).toHaveLength(2)
+    expect(
+      within(shared)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/companies'])
+    expect(within(shared).getByText('Copy HubSpot').closest('a')).toBeNull()
   })
 
   it('says "Nothing is running now." while the list is open and nothing is left', async () => {
