@@ -200,7 +200,14 @@ const ESTIMATE = {
 /** The answers, by method and path (without `/api/v1` and the query). */
 const ANSWERS = {
   'GET /auth/me': ME,
-  'GET /ai/work': { items: [], running: 0 },
+  'GET /running': {
+    yours: [],
+    running: 0,
+    shared: [],
+    shared_running: 0,
+    everyone: null,
+    everyone_running: 0,
+  },
   'GET /companies/assistant/today': TODAY,
   'GET /companies/assistant/names': { names: [] },
   'GET /companies/accounts/picks': picksPage(),

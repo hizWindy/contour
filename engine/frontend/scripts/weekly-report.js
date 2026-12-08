@@ -107,7 +107,7 @@ function serverFor(start) {
     const method = request.method()
     const json = (body, status = 200) => route.fulfill({ status, json: body })
     if (path === '/auth/me') return json(ME)
-    if (path === '/ai/work') {
+    if (path === '/running') {
       const items = state.list.reports
         .filter((one) => one.status === 'drafting')
         .map((one) => ({
@@ -122,7 +122,14 @@ function serverFor(start) {
           error: null,
           link: '/assistant/weekly-report',
         }))
-      return json({ items, running: items.length })
+      return json({
+        yours: items.map((item) => ({ ...item, can_stop: false })),
+        running: items.length,
+        shared: [],
+        shared_running: 0,
+        everyone: null,
+        everyone_running: 0,
+      })
     }
     if (path === LIST) return json(state.list)
     if (path === `${LIST}/draft` && method === 'POST') {

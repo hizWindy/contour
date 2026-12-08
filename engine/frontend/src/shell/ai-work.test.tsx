@@ -1,7 +1,9 @@
 /**
- * The top bar's sign of AI work and the "done" notice (PLAN-V31 T2-4, choices 19 and 20): what it
- * shows, when it asks the server, and when it tells. A made-up backend answers `GET /ai/work`
- * with what `server.answer` holds at the time, and counts each ask. Made-up names only.
+ * The top bar's "Running" sign and the "done" notice (PLAN-V36 T5-2, choices 19 to 21; from
+ * PLAN-V31 T2-4, choices 19 and 20): what it shows, its three groups for each role, when it asks
+ * the server (5 seconds for your own work, 30 for the rest), and when it tells. A made-up backend
+ * answers `GET /running` with what `server.answer` holds at the time, and counts each ask.
+ * Made-up names only (Northwind, Sample Logistics Pty Ltd, Jo Sample, Mia Sample).
  */
 import { act, screen, within } from '@testing-library/react'
 import { MutationObserver, type QueryClient } from '@tanstack/react-query'
@@ -9,7 +11,13 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, unwrap } from '@/api/client'
-import type { AiWorkItem, AiWorkOut } from '@/api/hooks/ai-work'
+import type {
+  AiWorkItem,
+  RunningOut,
+  SharedJobItem,
+  TheirWorkItem,
+  YourWorkItem,
+} from '@/api/hooks/ai-work'
 import { SAMPLE_USER, signInOff, stubAuthBackend } from '@/test/fake-auth'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders, startManualClock } from '@/test/render'
@@ -17,7 +25,7 @@ import { AiWorkSign } from './ai-work'
 import { MISSING_FOR_MS, onItsPage } from './ai-work-memory'
 import { AppFrame } from './app-frame'
 
-const WORK = '/api/v1/ai/work'
+const WORK = '/api/v1/running'
 const RESEARCH = '/api/v1/companies/assistant/research'
 
 /** A write that starts AI work, as the Assistant's research sends it: throws when refused. */
@@ -94,12 +102,49 @@ const failed = (item: AiWorkItem, error: string | null): AiWorkItem => ({
   error,
 })
 
-function answerOf(...items: AiWorkItem[]): AiWorkOut {
-  return { items, running: items.filter((item) => item.status === 'running').length }
+/** Your own tasks, as the server lists them: Stop shows where it says so. */
+function answerOf(...items: (AiWorkItem | YourWorkItem)[]): RunningOut {
+  const yours = items.map((item): YourWorkItem => ({ can_stop: false, ...item }))
+  return {
+    yours,
+    running: yours.filter((item) => item.status === 'running').length,
+    shared: [],
+    shared_running: 0,
+    everyone: null,
+    everyone_running: 0,
+  }
+}
+
+/** The same answer, with these shared jobs and, for the Platform admin, someone else's work. */
+function withRest(
+  answer: RunningOut,
+  shared: SharedJobItem[],
+  everyone: TheirWorkItem[] | null = null,
+): RunningOut {
+  return {
+    ...answer,
+    shared,
+    shared_running: shared.filter((job) => job.status === 'running').length,
+    everyone,
+    everyone_running: (everyone ?? []).filter((item) => item.status === 'running').length,
+  }
+}
+
+/** Copy HubSpot, started by the schedule at 11:30 am today (Melbourne). */
+function copyHubSpot(change: Partial<SharedJobItem> = {}): SharedJobItem {
+  return {
+    job: 'core.hubspot_sync',
+    title: 'Copy HubSpot',
+    status: 'running',
+    started_at: minutesAgo(30),
+    by_hand: false,
+    link: '/companies',
+    ...change,
+  }
 }
 
 interface Server {
-  answer: AiWorkOut
+  answer: RunningOut
   calls: Call[]
 }
 
@@ -110,7 +155,7 @@ const SIGN_IN_OFF = { auth_required: false, user: null, session: null }
  * The backend: `/ai/work` says what `answer` holds when it is asked. `me` is who is signed in:
  * an answer's JSON, or a function for a whole Response.
  */
-function workServer(answer: AiWorkOut, me: unknown = SIGN_IN_OFF): Server {
+function workServer(answer: RunningOut, me: unknown = SIGN_IN_OFF): Server {
   const server: Server = { answer, calls: [] }
   server.calls = mockApi({ [WORK]: () => Response.json(server.answer), '/api/v1/auth/me': me })
   return server
@@ -155,7 +200,7 @@ async function wait(ms: number): Promise<void> {
 const settled = (): Promise<void> => wait(10)
 
 function sign(): HTMLElement | null {
-  return screen.queryByRole('button', { name: /^AI work/ })
+  return screen.queryByRole('button', { name: /^Running/ })
 }
 
 function exactClock(): void {
@@ -172,19 +217,19 @@ afterEach(() => {
   toast.dismiss()
 })
 
-describe('the sign: "AI working: 2" (choice 19)', () => {
+describe('the sign: "Running: 2" (choice 19)', () => {
   it('shows how many are running, from the server, and again after a reload', async () => {
     exactClock()
     const server = workServer(answerOf(review(), research()))
     const first = renderSign()
     await settled()
-    expect(screen.getByRole('button', { name: 'AI working: 2' })).toHaveTextContent('AI working: 2')
+    expect(screen.getByRole('button', { name: 'Running: 2' })).toHaveTextContent('Running: 2')
 
     // A reload: a new page, a new cache. The sign comes back from the server's answer.
     first.unmount()
     renderSign()
     await settled()
-    expect(screen.getByRole('button', { name: 'AI working: 2' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running: 2' })).toBeInTheDocument()
     expect(asks(server)).toBe(2)
   })
 
@@ -246,7 +291,7 @@ describe('the sign: "AI working: 2" (choice 19)', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(asks(server)).toBe(2)
-    expect(screen.getByRole('button', { name: 'AI working: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running: 1' })).toBeInTheDocument()
 
     refuse = true
     server.answer = answerOf()
@@ -278,7 +323,7 @@ describe('the sign: "AI working: 2" (choice 19)', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(asks(server)).toBe(2)
-    expect(screen.getByRole('button', { name: 'AI working: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running: 1' })).toBeInTheDocument()
   })
 
   it('asks again when the window gets focus', async () => {
@@ -294,7 +339,7 @@ describe('the sign: "AI working: 2" (choice 19)', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(asks(server)).toBe(2)
-    expect(screen.getByRole('button', { name: 'AI working: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running: 1' })).toBeInTheDocument()
   })
 
   it('shows nothing and asks nothing when no one is signed in', async () => {
@@ -322,7 +367,7 @@ describe('the sign: "AI working: 2" (choice 19)', () => {
     renderSign()
     await settled()
     expect(asks(server)).toBe(1)
-    expect(screen.getByRole('button', { name: 'AI working: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running: 1' })).toBeInTheDocument()
   })
 })
 
@@ -348,10 +393,10 @@ describe('the list behind the sign', () => {
     const { user, router } = renderSign()
     await settled()
 
-    await user.click(screen.getByRole('button', { name: 'AI working: 2' }))
-    const list = screen.getByRole('dialog', { name: 'AI work' })
-    const running = within(list).getByRole('region', { name: 'Running now' })
-    const [first, second] = within(running).getAllByRole('link')
+    await user.click(screen.getByRole('button', { name: 'Running: 2' }))
+    const list = screen.getByRole('dialog', { name: 'Running' })
+    const yours = within(list).getByRole('region', { name: 'Yours' })
+    const [first, second, done, broke] = within(yours).getAllByRole('link')
     expect(first).toHaveAccessibleName(
       "Reviewing Northwind's deal. Step 2 of 3: Checking HubSpot. Started 2 minutes ago.",
     )
@@ -360,8 +405,7 @@ describe('the list behind the sign', () => {
     expect(second).toHaveAccessibleName('Researching Sample Logistics Pty Ltd. Started just now.')
     expect(second).toHaveAttribute('href', `/research/${RESEARCH_ID}`)
 
-    const ended = within(list).getByRole('region', { name: 'Ended in the last 10 minutes' })
-    const [done, broke] = within(ended).getAllByRole('link')
+    // What ended in the last 10 minutes comes after, in the same group.
     expect(done).toHaveAccessibleName(
       'Call prep ready: Sample Logistics Pty Ltd. Ended 4 minutes ago.',
     )
@@ -380,13 +424,13 @@ describe('the list behind the sign', () => {
     workServer(answerOf(review()))
     const { user } = renderSign()
     await settled()
-    const button = screen.getByRole('button', { name: 'AI working: 1' })
+    const button = screen.getByRole('button', { name: 'Running: 1' })
     expect(button).toHaveAttribute('aria-haspopup', 'dialog')
     expect(button).toHaveAttribute('aria-expanded', 'false')
 
     button.focus()
     await user.keyboard('{Enter}')
-    expect(screen.getByRole('dialog', { name: 'AI work' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Running' })).toBeInTheDocument()
     expect(button).toHaveAttribute('aria-expanded', 'true')
 
     await user.keyboard('{Escape}')
@@ -399,17 +443,285 @@ describe('the list behind the sign', () => {
     const server = workServer(answerOf(review()))
     const { user } = renderSign('/deals/501')
     await settled()
-    await user.click(screen.getByRole('button', { name: 'AI working: 1' }))
+    await user.click(screen.getByRole('button', { name: 'Running: 1' }))
 
     server.answer = answerOf(ready(review()))
     await wait(5_000)
-    const list = screen.getByRole('dialog', { name: 'AI work' })
+    const list = screen.getByRole('dialog', { name: 'Running' })
     expect(within(list).getByText('Nothing is running now.')).toBeInTheDocument()
     expect(within(list).getByText('Deal review ready: Northwind')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'AI work' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running' })).toBeInTheDocument()
 
     await user.keyboard('{Escape}')
     expect(sign()).toBeNull()
+  })
+})
+
+/** Who is signed in, with a role and ticks, as `/auth/me` answers. */
+function signedInAs(
+  role: 'platform_admin' | 'admin' | 'staff' | 'viewer',
+  features: string[] = [],
+) {
+  return {
+    auth_required: true,
+    user: { ...SAMPLE_USER, role, apps: [], features },
+    session: null,
+  }
+}
+
+const MIA_RUN_ID = '0d5c1f6e-1111-4aaa-8bbb-000000000005'
+const JO_REVIEW_ID = '0d5c1f6e-1111-4aaa-8bbb-000000000006'
+
+/** Your own Lead Finder run, going: Stop shows where the server says so. */
+function run(change: Partial<YourWorkItem> = {}): YourWorkItem {
+  return {
+    ...review({
+      kind: 'lead_finder_run',
+      id: MIA_RUN_ID,
+      subject: 'new leads in Perth',
+      stage: null,
+      steps: null,
+      link: `/runs/${MIA_RUN_ID}`,
+    }),
+    can_stop: true,
+    ...change,
+  }
+}
+
+/** Jo Sample's deal review, for the Platform admin's "Everyone's work". */
+function jos(change: Partial<TheirWorkItem> = {}): TheirWorkItem {
+  return { ...review({ id: JO_REVIEW_ID, link: '/deals/777' }), by: 'Jo Sample', ...change }
+}
+
+async function openList(user: ReturnType<typeof renderSign>['user'], name: string) {
+  await user.click(screen.getByRole('button', { name }))
+  return screen.getByRole('dialog', { name: 'Running' })
+}
+
+describe('the sign counts only your own work (choice 19)', () => {
+  it('says "Running" with no number while only shared jobs run', async () => {
+    exactClock()
+    workServer(withRest(answerOf(), [copyHubSpot()]))
+    renderSign()
+    await settled()
+    const button = screen.getByRole('button', { name: 'Running' })
+    expect(button).toHaveTextContent('Running')
+    expect(button).not.toHaveTextContent(/\d/)
+  })
+
+  it("counts yours, never the shared jobs or anyone else's", async () => {
+    exactClock()
+    workServer(withRest(answerOf(review()), [copyHubSpot(), copyHubSpot({ job: 'x' })], [jos()]))
+    renderSign()
+    await settled()
+    expect(screen.getByRole('button', { name: 'Running: 1' })).toBeInTheDocument()
+  })
+
+  it('shows nothing while only ended shared jobs are listed', async () => {
+    exactClock()
+    workServer(withRest(answerOf(), [copyHubSpot({ status: 'ended' })]))
+    renderSign()
+    await settled()
+    expect(sign()).toBeNull()
+  })
+})
+
+describe('the two speeds (choice 21)', () => {
+  it('asks every 30 seconds while only shared jobs run, then every 5 once yours runs', async () => {
+    exactClock()
+    const server = workServer(withRest(answerOf(), [copyHubSpot()]))
+    renderSign()
+    await settled()
+    expect(asks(server)).toBe(1)
+
+    await wait(29_980)
+    expect(asks(server)).toBe(1)
+    await wait(20)
+    expect(asks(server)).toBe(2)
+
+    server.answer = withRest(answerOf(review()), [copyHubSpot()])
+    await wait(30_000)
+    expect(asks(server)).toBe(3)
+    await wait(5_000)
+    expect(asks(server)).toBe(4)
+
+    // All done: it stops asking.
+    server.answer = answerOf(ready(review()))
+    await wait(5_000)
+    expect(asks(server)).toBe(5)
+    await wait(120_000)
+    expect(asks(server)).toBe(5)
+  })
+
+  it("asks every 30 seconds for the Platform admin while only someone else's work runs", async () => {
+    exactClock()
+    const server = workServer(withRest(answerOf(), [], [jos()]), signedInAs('platform_admin'))
+    renderSign()
+    await settled()
+    expect(screen.getByRole('button', { name: 'Running' })).toBeInTheDocument()
+    await wait(5_000)
+    expect(asks(server)).toBe(1)
+    await wait(25_000)
+    expect(asks(server)).toBe(2)
+  })
+})
+
+describe('the list, for each role (choices 17, 19 and 20)', () => {
+  it("the Platform admin: yours, then running for everyone, then everyone's work, and all schedules", async () => {
+    exactClock()
+    workServer(
+      withRest(
+        answerOf(review()),
+        [
+          copyHubSpot(),
+          copyHubSpot({
+            job: 'core.sign_in_records',
+            title: 'Old sign-in records',
+            status: 'ended',
+            link: '/admin/schedules',
+          }),
+        ],
+        [jos()],
+      ),
+      signedInAs('platform_admin'),
+    )
+    const { user, router } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running: 1')
+
+    const groups = within(list).getAllByRole('region')
+    expect(groups.map((group) => within(group).getByRole('heading').textContent)).toEqual([
+      'Yours',
+      'Running for everyone',
+      "Everyone's work",
+    ])
+    const [copy, records] = within(groups[1]).getAllByRole('link')
+    expect(copy).toHaveAccessibleName('Copy HubSpot. Started by the schedule at 11:30 am.')
+    expect(copy).toHaveAttribute('href', '/companies')
+    expect(records).toHaveAccessibleName(
+      'Old sign-in records. Started by the schedule at 11:30 am. Finished.',
+    )
+    const [theirs] = within(groups[2]).getAllByRole('link')
+    expect(theirs).toHaveAccessibleName(
+      "Reviewing Northwind's deal. By Jo Sample. Step 2 of 3: Checking HubSpot. Started 2 minutes ago.",
+    )
+
+    await user.click(within(list).getByRole('link', { name: 'See all schedules' }))
+    expect(router.state.location.pathname).toBe('/admin/schedules')
+  })
+
+  it.each([
+    ['admin', ['companies.companies']],
+    ['staff', ['companies.companies', 'lead_finder.start_run']],
+  ] as const)('%s: yours and running for everyone, never all schedules', async (role, ticks) => {
+    exactClock()
+    workServer(
+      withRest(answerOf(run()), [copyHubSpot({ by_hand: true, started_at: minutesAgo(60 * 24) })]),
+      signedInAs(role, [...ticks]),
+    )
+    const { user } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running: 1')
+
+    expect(
+      within(list)
+        .getAllByRole('region')
+        .map((group) => within(group).getByRole('heading').textContent),
+    ).toEqual(['Yours', 'Running for everyone'])
+    // Yesterday, with Run now: its date, and never who pressed it.
+    expect(within(list).getByRole('link', { name: /^Copy HubSpot/ })).toHaveAccessibleName(
+      'Copy HubSpot. Started by hand on 3 Dec 2026, 12:00 pm.',
+    )
+    expect(within(list).queryByRole('link', { name: 'See all schedules' })).toBeNull()
+    expect(
+      within(list).getByRole('button', { name: 'Stop researching new leads in Perth' }),
+    ).toBeInTheDocument()
+  })
+
+  it('a Viewer: no Stop, as the server says, and no schedules', async () => {
+    exactClock()
+    workServer(
+      withRest(answerOf(run({ can_stop: false })), [copyHubSpot()]),
+      signedInAs('viewer', ['lead_finder.results']),
+    )
+    const { user } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running: 1')
+
+    expect(
+      within(list).getByRole('link', { name: /^Researching new leads in Perth/ }),
+    ).toBeInTheDocument()
+    expect(within(list).queryByRole('button', { name: /^Stop/ })).toBeNull()
+    expect(within(list).queryByRole('link', { name: 'See all schedules' })).toBeNull()
+  })
+
+  it('Stop asks the run to stop, and the list asks again', async () => {
+    exactClock()
+    const server = workServer(answerOf(run()), signedInAs('staff', ['lead_finder.start_run']))
+    const cancel = `/api/v1/runs/${MIA_RUN_ID}/cancel`
+    server.calls = mockApi({
+      [WORK]: () => Response.json(server.answer),
+      '/api/v1/auth/me': signedInAs('staff', ['lead_finder.start_run']),
+      [cancel]: () => {
+        server.answer = answerOf(
+          run({
+            status: 'failed',
+            finished_at: minutesAgo(0),
+            error: 'Stopped by a person.',
+            can_stop: false,
+          }),
+        )
+        return Response.json({ id: MIA_RUN_ID })
+      },
+    })
+    const { user } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running: 1')
+
+    await user.click(
+      within(list).getByRole('button', { name: 'Stop researching new leads in Perth' }),
+    )
+    await wait(10)
+    expect(
+      server.calls.filter((call) => call.path === cancel && call.method === 'POST'),
+    ).toHaveLength(1)
+    expect(asks(server)).toBe(2)
+    expect(within(list).getByText('Lead Finder run failed: new leads in Perth')).toBeInTheDocument()
+  })
+
+  it('says "Nothing is running now." while the list is open and nothing is left', async () => {
+    exactClock()
+    const server = workServer(withRest(answerOf(), [copyHubSpot()]))
+    const { user } = renderSign()
+    await settled()
+    const list = await openList(user, 'Running')
+    server.answer = answerOf()
+    await wait(30_000)
+    expect(within(list).getByText('Nothing is running now.')).toBeInTheDocument()
+    expect(within(list).queryAllByRole('region')).toHaveLength(0)
+  })
+})
+
+describe('the "done" notice is for your own work only (choice 21)', () => {
+  it("says nothing when a shared job or someone else's task ends", async () => {
+    exactClock()
+    const success = vi.spyOn(toast, 'success')
+    const server = workServer(
+      withRest(answerOf(), [copyHubSpot()], [jos()]),
+      signedInAs('platform_admin'),
+    )
+    renderSign('/companies')
+    await settled()
+
+    server.answer = withRest(
+      answerOf(),
+      [copyHubSpot({ status: 'ended' })],
+      [jos({ status: 'ready', finished_at: minutesAgo(0) })],
+    )
+    await wait(30_000)
+    expect(asks(server)).toBe(2)
+    expect(success).not.toHaveBeenCalled()
+    expect(screen.queryByText('Deal review ready: Northwind')).toBeNull()
   })
 })
 
@@ -583,7 +895,7 @@ describe('in the top bar', () => {
       { initialEntries: ['/'] },
     )
     renderWithProviders(<RouterProvider router={router} />, { withRouter: false })
-    const button = await screen.findByRole('button', { name: 'AI working: 1' })
+    const button = await screen.findByRole('button', { name: 'Running: 1' })
     expect(document.querySelector('header')).toContainElement(button)
   })
 })
