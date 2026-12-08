@@ -489,6 +489,61 @@ describe.each([
     expect(calls.filter((call) => call.path.endsWith('/hubspot/send'))).toHaveLength(0)
   })
 
+  it('a second research starts at once while the first goes, and both show (PLAN-V36 T1-4)', async () => {
+    size()
+    const secondRun = '5d2c7a10-aaaa-bbbb-cccc-000000000002'
+    let started = 0
+    const { user, posts } = show(researchCommand(), {
+      answers: {
+        [RESEARCH]: (call: Call) => {
+          if (call.method !== 'POST') return Response.json(research())
+          started += 1
+          const answer =
+            started === 1
+              ? STARTED
+              : { run_id: secondRun, company: 'Boxhill Software', status: 'running' }
+          return Response.json(answer, { status: 201 })
+        },
+      },
+    })
+    await user.click(within(await card()).getByRole('button', { name: /Start research/ }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    // The next company, while Northwind's research goes: nothing waits for it
+    const boxhill = research({
+      company: 'Boxhill Software',
+      question: 'Research Boxhill Software? About US$0.38.',
+    })
+    act(() => {
+      openCard({
+        kind: 'command',
+        command: researchCommand(boxhill, {
+          company: { found: null, choices: [], from_page: false, heard: 'Boxhill Software' },
+        }),
+        words: 'research Boxhill Software',
+        source: 'typed',
+      })
+    })
+    await user.click(within(await card()).getByRole('button', { name: /Start research/ }))
+    await waitFor(() => {
+      expect(posts()).toHaveLength(2)
+    })
+    expect(posts()[1]?.body).toMatchObject({ company: 'Boxhill Software' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    const panel = screen.getByRole('region', { name: 'Research in the background' })
+    expect(
+      await within(panel).findByRole('heading', { name: 'Researching Boxhill Software' }),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByRole('heading', { name: 'Researching Northwind' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/already going/)).toBeNull()
+  })
+
   it('a new command can be given while the research runs', async () => {
     size()
     const { user, posts } = show(researchCommand())

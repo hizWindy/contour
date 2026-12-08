@@ -399,6 +399,34 @@ describe.each([
       expect(starts(calls)[0]?.headers?.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/)
     })
 
+    it('starts at once while another research goes (PLAN-V36 T1-4): nothing waits for it', async () => {
+      width()
+      const calls = mockApi({
+        '/api/v1/auth/me': SIGN_IN_OFF,
+        [CURRENT]: currentReport(),
+        // A research of another company is going, and so may a Lead Finder run: the server
+        // starts this one at once all the same
+        [REPORTS]: (call: Call) =>
+          call.method === 'POST'
+            ? Response.json({ report: runningRow({ id: NEW_ID }), started: true }, { status: 201 })
+            : Response.json(reportPage([runningRow({ company: 'Boxhill Software' })])),
+      })
+      const { user } = renderBox('/research?company=Northwind&city=Melbourne')
+      const button = await box().findByRole('button', { name: 'Start research' })
+      await waitFor(() => {
+        expect(button).toBeEnabled()
+      })
+
+      await user.click(button)
+
+      expect(await screen.findByText('The report page')).toBeInTheDocument()
+      expect(screen.getByRole('status', { name: 'Address' })).toHaveTextContent(
+        `/research/${NEW_ID}`,
+      )
+      expect(starts(calls)).toHaveLength(1)
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
     it('sends the same key again after a refusal, and says the problem in its own words', async () => {
       width()
       let refuse = true
