@@ -77,7 +77,11 @@ def outcome(task: CompanyTask, status: str, **more: Any) -> dict[str, Any]:
 async def _skip(run: RunCtx, task: CompanyTask, reason: str) -> dict[str, Any]:
     counts = run.run.totals.counts
     counts.skipped += 1
-    counts.left_out = (counts.left_out or 0) + 1  # a chosen company, left out (PLAN-V36 T3-3)
+    # A chosen company, left out (PLAN-V36 T3-3). `settle` sets `left_out` for every run from
+    # PLAN-V36 on; a run settled before it has none, and its page counts Left out from Found and
+    # the chosen, so adding 1 here would undercount it (T3-5).
+    if counts.left_out is not None:
+        counts.left_out += 1
     await run.run.emit_event(CompanySkippedData(name=task["name"], reason=reason))
     return outcome(task, "skipped", reason=reason)
 

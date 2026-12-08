@@ -8,13 +8,16 @@ import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder.runs import NOT_APPROVED_CODE
+from apps.lead_finder.steps.company import _skip
+from apps.lead_finder.steps.state import CompanyTask, RunCtx
 from apps.lead_finder.tables import Lead, company_key
 from apps.lead_finder.testing import TestExpect, TestSet, load_testset, report_of_testset
 from core.api.errors import Problem
@@ -25,7 +28,8 @@ from core.hubspot.models import HubSpotCompany, HubSpotDeal
 from core.hubspot.service import save_export
 from core.memory.models import MemoryItem
 from core.runs.manager import RunManager
-from core.runs.schemas import RunCreate, RunOut
+from core.runs.schemas import CompanySkippedData, RunCounts, RunCreate, RunOut
+from core.runs.types import RunTotals
 from core.searches.models import SearchLog
 from tests.core.conftest import MemorySource
 from tests.core.runs_fakes import (
@@ -66,6 +70,26 @@ def assert_line_adds_up(counts: dict[str, Any]) -> None:
     A failed company saved as a lead anyway is in both researched and failed."""
     researched_only = counts["researched"] - counts["failed_saved"]
     assert counts["found"] == counts["left_out"] + researched_only + counts["failed"], counts
+
+
+async def test_a_skip_adds_to_left_out_only_when_the_run_counts_it() -> None:
+    """A run settled before PLAN-V36 and resumed after it has no `left_out`: a company the
+    research leaves out doesn't start it at 1, so its page still counts Left out from Found and
+    the chosen (T3-5). A run from PLAN-V36 on adds it to the count `settle` made."""
+    said: list[CompanySkippedData] = []
+
+    async def emit(data: CompanySkippedData) -> None:
+        said.append(data)
+
+    task = cast(CompanyTask, {"name": "Northwind"})
+    for counts, left_out in (
+        (RunCounts(chosen=3, skipped=2), None),
+        (RunCounts(chosen=3, skipped=2, found=5, left_out=2), 3),
+    ):
+        ctx = SimpleNamespace(run=SimpleNamespace(totals=RunTotals(counts=counts), emit_event=emit))
+        await _skip(cast(RunCtx, ctx), task, "over the limit")
+        assert (counts.skipped, counts.left_out) == (3, left_out)
+    assert [item.name for item in said] == ["Northwind", "Northwind"]
 
 
 async def start(manager: RunManager, mode: str, params: dict[str, Any] | None = None) -> uuid.UUID:

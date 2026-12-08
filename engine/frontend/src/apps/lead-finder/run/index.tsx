@@ -50,7 +50,7 @@ import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-par
 import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { RunCostSplit, RunLeadsBody, RunSetupBody, TallyLine } from './details'
 import { endedLine, lookedForLine, runSubject, runTally } from './details-data'
-import { FeedList, FullLog, LATEST_EVENTS } from './feed'
+import { FeedList, FeedPending, FullLog, LATEST_EVENTS } from './feed'
 import { GoalBlock, ProgressSteps } from './goal'
 import { ShowAll } from './panel'
 import { goalProgress } from './goal-data'
@@ -154,9 +154,12 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
     }
   }, [state.finished, queryClient, runId])
 
-  const final = events.run ?? run
-  // Live numbers while it runs; the run row's own, final ones once it has ended.
-  const live = !ended && state.lastSeq > 0
+  // The run row that has ended: the last poll's, or the page's own read. Until one is in hand, a
+  // run the stream saw end keeps its live numbers, so nothing reads 0 for a moment (T3-5).
+  const endedRow = [events.run, run].find((row) => row && isTerminalRunStatus(row.status)) ?? null
+  const final = endedRow ?? events.run ?? run
+  // Live numbers while it runs; the ended row's own, final ones once it is in hand.
+  const live = state.lastSeq > 0 && endedRow === null
   const counts = live ? state.counts : final.counts
   const cost = live ? state.costUsd : final.cost_usd
   const caps = state.caps ?? final.caps
@@ -176,7 +179,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
   // starts has none, and an old one's goal of 20 is not shown either (PLAN-V20: no goal stops a
   // run, so a bar that reads 0 of 20 says nothing).
   const goal = final.schedule_id
-    ? goalProgress({ ...final, status }, ended ? final.good_leads : goodLeads(counts), ended)
+    ? goalProgress({ ...final, status }, endedRow ? endedRow.good_leads : goodLeads(counts), ended)
     : null
   const whyShown = goal?.state === 'short'
   // The piece over the progress: waiting or working while the run goes, and done while the page
@@ -405,6 +408,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               counts={counts}
               cost={cost}
               testSpend={run.test_spend === true}
+              named={false}
               className="font-semibold"
             />
           </p>
@@ -446,7 +450,9 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
             ) : null
           }
         >
-          {state.feed.length === 0 ? (
+          {events.reading ? (
+            <FeedPending />
+          ) : state.feed.length === 0 ? (
             <p className="text-ui text-muted-foreground">
               {ended ? 'This run has no events to show.' : 'Waiting for the first event.'}
             </p>

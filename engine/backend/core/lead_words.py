@@ -11,6 +11,7 @@ facts and the Assistant's research card read it. In core, so Companies needn't i
 Finder.
 """
 
+import re
 from typing import Final
 
 RESULT_WORDS: Final = {
@@ -24,3 +25,12 @@ TIER_WORDS: Final = {"A": "A", "B": "B", "C": "C", "discard": "D"}
 
 # "Research, 27 Nov: a B lead." and "rated it Watch, a C lead".
 LEAD_TIER_WORDS: Final = {"A": "an A lead", "B": "a B lead", "C": "a C lead", "discard": "a D lead"}
+
+# A card saved before PLAN-V36 ends its "why" with "Result: Drop."; read out, it says the word
+# of today. Only that one sentence changes, and the stored card stays as it was.
+_OLD_DROP = re.compile(r"(?<!\S)Result: Drop\.(?=\s|$)")
+
+
+def why_in_words(text: str) -> str:
+    """`why_it_fits` as a person reads it: an old card's "Result: Drop." says "Result: Not now."."""
+    return _OLD_DROP.sub(f"Result: {RESULT_WORDS['drop']}.", text)

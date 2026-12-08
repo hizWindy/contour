@@ -5,7 +5,7 @@
  */
 import type { RunCounts } from '@/api/types'
 import { Money } from '@/components/money'
-import { pluralise } from '@/lib/format'
+import { formatNumber, pluralise } from '@/lib/format'
 import { costPerGoodLead, goodLeads, NO_GOOD_LEADS } from './good-leads-data'
 
 export function GoodLeadsLine({
@@ -13,24 +13,31 @@ export function GoodLeadsLine({
   cost,
   className,
   testSpend = false,
+  named = true,
 }: {
   counts: Pick<RunCounts, 'by_result'>
   cost: string
   className?: string
   /** A test set run or a reset run: no cost per good lead. */
   testSpend?: boolean
+  /**
+   * False after a label that already says "Good leads": "3, US$1.20 each" and "none yet", so the
+   * words aren't said twice (PLAN-V36 T3-5).
+   */
+  named?: boolean
 }) {
   const good = goodLeads(counts)
   const each = costPerGoodLead(cost, good)
   if (each === null) {
-    return <span className={className}>{NO_GOOD_LEADS}</span>
+    return <span className={className}>{named ? NO_GOOD_LEADS : 'none yet'}</span>
   }
+  const count = named ? pluralise(good, 'good lead') : formatNumber(good)
   if (testSpend) {
-    return <span className={className}>{pluralise(good, 'good lead')}</span>
+    return <span className={className}>{count}</span>
   }
   return (
     <span className={className}>
-      {pluralise(good, 'good lead')}, <Money value={each} /> each
+      {count}, <Money value={each} /> each
     </span>
   )
 }

@@ -6,6 +6,8 @@
 import { CircleCheck, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Segmented } from '@/components/motion'
+import { Pending } from '@/components/skeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { FeedItem, FeedTone } from '@/hooks/run-events'
 import { formatNumber, formatTime, pluralise } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -73,6 +75,23 @@ export function FeedList({ items, label }: { items: readonly FeedItem[]; label: 
         )
       })}
     </ol>
+  )
+}
+
+/**
+ * The last events' room while an ended run's saved events are read (T3-5): five lines of ui text
+ * (20px each, 8px apart, as `FeedList`), so the box doesn't grow when they come in (DESIGN.md
+ * check 10). Still, and only after 200ms.
+ */
+export function FeedPending() {
+  return (
+    <Pending label="Reading the run's events.">
+      <div className="flex flex-col gap-2">
+        {Array.from({ length: LATEST_EVENTS }, (_, index) => (
+          <Skeleton key={index} className={cn('h-5', index % 2 === 0 ? 'w-full' : 'w-4/5')} />
+        ))}
+      </div>
+    </Pending>
   )
 }
 

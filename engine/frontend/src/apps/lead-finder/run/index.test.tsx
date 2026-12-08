@@ -477,7 +477,8 @@ describe('numbers that agree (PLAN-V36 T3-3)', () => {
     mockApi(() => ENDED, [ENDED], EXTRA)
     const { user } = renderRun()
     expect(await screen.findByText(`${GOOD_LEADS_LABEL}:`, { exact: false })).toHaveTextContent(
-      'Good leads (Pass or Director review): 3 good leads',
+      // The label says "Good leads", so the count after it doesn't say it again (T3-5)
+      /^Good leads \(Pass or Director review\): 3, US\$[\d.]+ each$/,
     )
     const panel = await openPanel(user, 'Companies from this run')
     const ranked = await within(panel).findByRole('table', { name: 'Ranked leads' })
@@ -564,6 +565,82 @@ describe('done is done (PLAN-V36 T3-1)', () => {
     expect(await screen.findByText(/Northwind: Pass, score 80/)).toBeInTheDocument()
     expect(words.some((text) => text.includes('Researching new leads in Perth'))).toBe(false)
     expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('a run that ends while the page is open keeps its numbers until its ended row is in (T3-5)', async () => {
+    const counts = {
+      ...COUNTS,
+      chosen: 4,
+      researched: 3,
+      failed: 1,
+      found: 5,
+      left_out: 1,
+      failed_saved: 0,
+      by_result: { pass: 2, watch: 1 },
+    }
+    let over = false
+    mockApi(() => (over ? run({ ...ENDED, counts, status: 'done' }) : run({ ...PERTH })))
+    renderRun()
+    expect(await screen.findByText('Researching new leads in Perth')).toBeInTheDocument()
+    const source = await waitFor(() => FakeEventSource.last())
+    const line = 'Found 5 · Left out 1 · Researched 3 · Failed 1 · Good leads 2'
+    act(() => {
+      source.emitOpen()
+      source.emitMessage(
+        event(1, 'progress', { cost_usd: '1.20', web_searches: 6, claude_requests: 6, counts }),
+      )
+    })
+    const tally = () => document.querySelector('[data-slot=run-tally]')?.textContent
+    expect(tally()).toBe(line)
+    const words = watchWords()
+    // The stream says it has finished, and closes; the run row read again still says running.
+    act(() => {
+      source.emitMessage(event(2, 'run_finished', { status: 'done', cost_usd: '1.20' }))
+    })
+    expect(tally()).toBe(line)
+    act(() => {
+      source.emitError()
+    })
+    await waitFor(() => {
+      expect(FakeEventSource.instances.length).toBeGreaterThan(1)
+    })
+    expect(tally()).toBe(line)
+    // Now the row has ended: its own numbers, the same ones, and when it finished.
+    over = true
+    act(() => {
+      FakeEventSource.last().emitError()
+    })
+    expect(
+      await screen.findByText(/^Finished \d+ Oct 2026, .*, after 9 min 59 s\.$/),
+    ).toBeInTheDocument()
+    expect(tally()).toBe(line)
+    expect(words.some((text) => text.includes('Researched 0'))).toBe(false)
+  })
+
+  it('an ended run keeps the room of its last events while it reads them (T3-5)', async () => {
+    let answerLog: (response: Response) => void = () => undefined
+    const log = new Promise<Response>((resolve) => {
+      answerLog = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((request: Request) => {
+        const path = new URL(request.url).pathname
+        if (path === `/api/v1/runs/${RUN_ID}`) {
+          return Promise.resolve(Response.json(run({ ...ENDED, status: 'done' })))
+        }
+        if (path === `/api/v1/runs/${RUN_ID}/log`) return log
+        return Promise.resolve(Response.json({ title: 'Not found', status: 404 }, { status: 404 }))
+      }),
+    )
+    const words = watchWords()
+    renderRun()
+    const box = await screen.findByRole('region', { name: 'What happened' })
+    expect(within(box).getByRole('status')).toHaveTextContent("Reading the run's events.")
+    answerLog(Response.json(LOG[`/api/v1/runs/${RUN_ID}/log`]))
+    expect(await within(box).findByText(/Northwind: Pass, score 80/)).toBeInTheDocument()
+    expect(within(box).queryByRole('status')).toBeNull()
+    expect(words.some((text) => text.includes('This run has no events to show.'))).toBe(false)
   })
 })
 

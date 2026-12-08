@@ -215,6 +215,7 @@ from core.hubspot.matching import (
 )
 from core.hubspot.meetings import without_contact_details
 from core.hubspot.profiles import build_profile_text_from_facts
+from core.lead_words import RESULT_WORDS
 from core.memory.embedder import Embedder
 from core.memory.models import MemoryItem
 from core.memory.service import Note as MemoryNote
@@ -2213,7 +2214,7 @@ def _why(checks: list[RuleCheck], result: Result, triggers: Sequence[TriggerScor
     tier = [c.detail for c in checks if c.rule == TIER_CHECK]
     reasons = [*moved, *(c.detail for c in checks if c.outcome in ("fail", "director")), *tier]
     reasons = list(dict.fromkeys(reasons))
-    label = result.replace("_", " ").capitalize()
+    label = RESULT_WORDS[result]
     because = f" Because: {'; '.join(reasons)}." if reasons and result != "pass" else ""
     return f"{'. '.join(parts)}. Result: {label}.{because}"
 

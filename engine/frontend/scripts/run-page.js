@@ -385,7 +385,7 @@ try {
         )
         check(
           cost.text.includes('US$19.45 of US$30.00 cap') &&
-            cost.text.includes('Good leads (Pass or Director review): 3 good leads'),
+            cost.text.includes('Good leads (Pass or Director review): 3, US$6.48 each'),
           `${at}: Cost gives the spend against the cap, and the good leads`,
         )
         check(

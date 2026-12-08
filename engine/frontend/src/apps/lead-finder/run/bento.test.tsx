@@ -244,7 +244,7 @@ describe.each(WIDTHS)('the run page at %s px (PLAN-V36 T3-4)', (_width, screenSi
         }),
       ).toHaveTextContent('Pass2Director review1Watch30Not now9')
       expect(within(cost).getByText(/^Good leads \(Pass or Director review\):/)).toHaveTextContent(
-        'Good leads (Pass or Director review): 3 good leads, US$6.48 each',
+        'Good leads (Pass or Director review): 3, US$6.48 each',
       )
       expect(within(looked).getByText('Perth · 4 signs · 3 industries')).toBeInTheDocument()
       const latest = within(happened).getByRole('list', { name: 'Run events' })

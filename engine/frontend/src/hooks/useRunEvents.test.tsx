@@ -671,4 +671,38 @@ describe('useRunEvents: an ended run is read in one go (PLAN-V36 T3-1)', () => {
     deliver(FakeEventSource.last(), event(4, 'run_resumed', { from_status: 'failed' }))
     expect(result.current.status).toBe('running')
   })
+
+  it('a kept copy that says Interrupted, of a run someone else resumed, follows the stream (T3-5)', async () => {
+    // The log already holds the resume: no `run_resumed` comes on the stream to clear the copy.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            items: [
+              event(1, 'company_started', { name: 'Northwind' }),
+              event(2, 'run_finished', { status: 'interrupted', cost_usd: '0.40' }),
+              event(3, 'run_resumed', { from_status: 'interrupted' }),
+            ],
+            last_seq: 3,
+          }),
+        ),
+      ),
+    )
+    const { result, rerender } = renderHook(
+      ({ status }: { status: RunStatus }) => useRunEvents(RUN_ID, { run: run(status) }),
+      { initialProps: { status: 'interrupted' as RunStatus } },
+    )
+    await waitFor(() => {
+      expect(result.current.state.lastSeq).toBe(3)
+    })
+    expect(result.current.status).toBe('interrupted')
+    // The page reads the run again: it is running.
+    rerender({ status: 'running' })
+    expect(FakeEventSource.instances).toHaveLength(1)
+    expect(result.current.status).toBe('running')
+    deliver(FakeEventSource.last(), event(4, 'company_started', { name: 'ABC Logistics' }))
+    expect(result.current.status).toBe('running')
+    expect(result.current.run).toBeNull()
+  })
 })

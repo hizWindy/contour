@@ -109,6 +109,7 @@ type StoreAction = { runId: string } & (
   | { type: 'events'; events: readonly RunEvent[]; run: Run }
   | { type: 'connection'; connection: RunConnection }
   | { type: 'run'; run: Run }
+  | { type: 'stream' }
   | { type: 'error'; error: ApiProblem }
 )
 
@@ -158,6 +159,10 @@ function storeReducer(store: Store, action: StoreAction): Store {
         : { ...base, connection: action.connection }
     case 'run':
       return { ...base, run: action.run, error: null }
+    case 'stream':
+      // The page's run goes on (a Resume, here or by someone else): an ended run kept from an
+      // earlier read no longer holds, so the status follows the events (PLAN-V36 T3-5).
+      return base.run === null ? base : { ...base, run: null }
     case 'error':
       return { ...base, error: action.error }
   }
@@ -368,6 +373,7 @@ export function useRunEvents(
       send({ type: 'connection', connection: 'closed' })
       void readLog(over)
     } else {
+      send({ type: 'stream' })
       open()
     }
 

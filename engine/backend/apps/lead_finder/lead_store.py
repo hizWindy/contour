@@ -87,6 +87,7 @@ from apps.lead_finder.schemas import (
 from apps.lead_finder.scoring import Confidence, TierFilter
 from apps.lead_finder.tables import REJECT_REASONS, USEFUL_REASONS, Lead, Rival
 from core.api.errors import Problem
+from core.lead_words import why_in_words
 from core.memory.embedder import Embedder
 from core.memory.models import MemoryItem
 from core.memory.service import Note, remember_many
@@ -427,7 +428,7 @@ def reason_of(result: str, checks: object, why_it_fits: str | None = None) -> st
             ]
     elif result == "pass":
         parts = _check_details(checks, outcome="ok", rule="Trigger")
-    return _short("; ".join(parts) or why_it_fits or "", REASON_MAX_CHARS)
+    return _short("; ".join(parts) or why_in_words(why_it_fits or ""), REASON_MAX_CHARS)
 
 
 def _row(data: Mapping[Any, Any], labels: Mapping[str, str]) -> LeadRow:
@@ -967,7 +968,11 @@ async def get_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | 
         "updated_at": lead.updated_at,
         "previous": previous,
     }
-    return LeadDetail.model_validate({**lead.card, **extras})
+    card = dict(lead.card)
+    # An old card's "Result: Drop." reads "Result: Not now." (PLAN-V36 T3-5); the row stays.
+    if isinstance(card.get("why_it_fits"), str):
+        card["why_it_fits"] = why_in_words(card["why_it_fits"])
+    return LeadDetail.model_validate({**card, **extras})
 
 
 async def get_profile(session: AsyncSession, lead_id: uuid.UUID) -> LeadProfile | None:
