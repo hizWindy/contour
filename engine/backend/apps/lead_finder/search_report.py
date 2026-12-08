@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import coresignal_trigger as core_signal
 from apps.lead_finder.found_by import SOURCE_WORDS, WEB, FoundBy, sign_words
+from apps.lead_finder.hubspot_live import LIVE_REASON
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.run_email import GOOD_RESULTS, cost_per_good_lead, usd
 from apps.lead_finder.steps import discover
@@ -84,6 +85,7 @@ REASONS: Final[frozenset[str]] = frozenset(
     {
         OVER_LIMIT_REASON,
         IN_HUBSPOT_REASON,
+        LIVE_REASON,
         PAST_STAGE_REASON,
         NOT_APPROVED,
         CAP_REACHED,

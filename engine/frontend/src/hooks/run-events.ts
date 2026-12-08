@@ -132,6 +132,10 @@ export interface SweepState {
 /** The backend's reason for the companies a Find new leads run leaves out (`choose.py`). */
 export const IN_HUBSPOT_REASON = 'already in HubSpot'
 
+/** The companies the live HubSpot check left out just before research (PLAN-V36 T2-2,
+ * `hubspot_live.py`): HubSpot has them, our copy didn't yet. */
+export const LIVE_HUBSPOT_REASON = 'found in HubSpot live'
+
 /** The companies the HubSpot watchlist added after the sweeps came up short (PLAN-V21 T1-6). */
 export interface ToppedUp {
   count: number
@@ -389,6 +393,12 @@ export function describeEvent(
         return {
           tone: 'info',
           message: `Left out ${pluralise(count, 'company', 'companies')} already in HubSpot.`,
+        }
+      }
+      if (reason === LIVE_HUBSPOT_REASON && count > 0) {
+        return {
+          tone: 'info',
+          message: `Checked HubSpot live: ${formatNumber(count)} more left out.`,
         }
       }
       return {

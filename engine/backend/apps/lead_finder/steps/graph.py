@@ -75,6 +75,7 @@ from apps.lead_finder.coresignal_trigger import (  # noqa: E402
     trigger_on,
 )
 from apps.lead_finder.goal import goal_for_run, good_of  # noqa: E402
+from apps.lead_finder.hubspot_live import LIVE_REASON, LiveCheck  # noqa: E402
 from apps.lead_finder.params import DiscoveryParams  # noqa: E402
 from apps.lead_finder.prompts import discover_prompt  # noqa: E402
 from apps.lead_finder.quiet import CAN_BE_QUIET, last_activity_of  # noqa: E402
@@ -849,28 +850,48 @@ async def run_graph(
         rules=rules or load_rules(),
         signalhire_credits=CreditMeter(ctx.settings.signalhire_max_credits_per_run),
         coresignal_credits=CreditMeter(ctx.settings.coresignal_max_credits_per_run),
+        live=(
+            LiveCheck(settings=ctx.settings, sessions=ctx.session, emit=ctx.emit_event)
+            if ctx.mode == "discovery"
+            else None
+        ),
     )
     graph = build_graph().compile(checkpointer=ctx.checkpointer)
     config = cast(RunnableConfig, {"configurable": {"thread_id": str(ctx.run_id)}})
     started = False
-    if ctx.resume:
-        await _counts_from_leads(ctx)
-        snapshot = await graph.aget_state(config)
-        if snapshot.values:
-            await graph.ainvoke(None, config, context=run)
-            started = True
-    if not started:
-        today = known[0]["today"] if known else run_day()
-        initial: State = {"mode": ctx.mode, "today": today, "known": known}
-        await graph.ainvoke(initial, config, context=run)
+    try:
+        if ctx.resume:
+            await _counts_from_leads(ctx)
+            snapshot = await graph.aget_state(config)
+            if snapshot.values:
+                await graph.ainvoke(None, config, context=run)
+                started = True
+        if not started:
+            today = known[0]["today"] if known else run_day()
+            initial: State = {"mode": ctx.mode, "today": today, "known": known}
+            await graph.ainvoke(initial, config, context=run)
+    finally:
+        if run.live is not None:
+            await run.live.aclose()
     await _counts_from_leads(ctx)
     values = (await graph.aget_state(config)).values or {}
     counts = ctx.totals.counts
     if ctx.mode == "discovery":
         counts.goal = values.get("goal")  # only an automatic run has one
         counts.by_source = await _leads_by_source(ctx, values.get("chosen") or [], run.rules)
+        await _say_live_hits(ctx, values.get("outcomes") or [])
         await _say_past_stage(ctx, run.rules)
     return RunOutcome(stop_reason=run.stop_reason)
+
+
+async def _say_live_hits(ctx: RunContext[Any], outcomes: list[dict[str, Any]]) -> None:
+    """The companies the live HubSpot check left out, in one line (PLAN-V36 T2-2): "Checked
+    HubSpot live: 2 more left out." Counted from the saved outcomes, so a resume counts them all."""
+    hits = sum(1 for item in outcomes if item.get("reason") == LIVE_REASON)
+    if not hits:
+        return
+    word = "company" if hits == 1 else "companies"
+    await ctx.emit_event(CompanySkippedData(name=f"{hits} {word}", reason=LIVE_REASON, count=hits))
 
 
 async def _say_past_stage(ctx: RunContext[Any], rules: LeadFinderRules) -> None:

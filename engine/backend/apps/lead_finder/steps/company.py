@@ -6,13 +6,16 @@ In order, for each company:
    no cost. The lead id is fixed by the run and the company, so this is a plain lookup.
 3. A HubSpot name (the watchlist) waits for Levi's OK: `company_skipped` if it is off. A goal of
    good leads never skips a company: it is a number to report against (`goal.py`, PLAN-V20).
-4. Count the company against `max_companies`, and hold the company cap in the run budget. When
+4. A Find new leads run's company found on the web: one live HubSpot search for its website's
+   domain (`hubspot_live.py`, PLAN-V36 T2-2). A hit is left out, counted, and said once at the
+   run's end. HubSpot down: the run carries on with the copy.
+5. Count the company against `max_companies`, and hold the company cap in the run budget. When
    the run's money is used up, the run stops cleanly (`cap_reached`) and the rest is skipped.
-5. Save discovery's signals to memory under the name being researched (research then reads them).
-6. `company_started`, research, `company_done`. One company failing never stops the others:
+6. Save discovery's signals to memory under the name being researched (research then reads them).
+7. `company_started`, research, `company_done`. One company failing never stops the others:
    `company_failed` with a plain reason (the details go to the log). Claude being down
    (`ClaudeUnavailable`) and a cancel stop the whole run.
-7. A good lead in a tier 1 or tier 2 industry: one cheap Claude web search names up to 5 rivals in
+8. A good lead in a tier 1 or tier 2 industry: one cheap Claude web search names up to 5 rivals in
    its city, saved for a later run (PLAN-V9 B5). It is paid from the same company hold, and a
    problem with it never changes the lead.
 The hold ends in a `finally` with what the company really cost.
@@ -26,6 +29,7 @@ from typing import Any
 from apps.lead_finder.context import OnFinding, ResearchContext, StepModels
 from apps.lead_finder.coresignal_company import is_core_signal_link
 from apps.lead_finder.found_by import found_by_words
+from apps.lead_finder.hubspot_live import LIVE_REASON
 from apps.lead_finder.params import CompanyParams
 from apps.lead_finder.research import (
     APP,
@@ -78,6 +82,13 @@ async def _skip(run: RunCtx, task: CompanyTask, reason: str) -> dict[str, Any]:
     run.run.totals.counts.skipped += 1
     await run.run.emit_event(CompanySkippedData(name=task["name"], reason=reason))
     return outcome(task, "skipped", reason=reason)
+
+
+async def _in_hubspot_now(run: RunCtx, task: CompanyTask) -> bool:
+    """The live check (PLAN-V36 T2-2): only a company the run found on the web, never a test."""
+    if run.live is None or task["origin"] != "web" or task["is_test"]:
+        return False
+    return await run.live.in_hubspot(task["website"])
 
 
 def _hubspot_names_approved(run: RunCtx) -> bool:
@@ -246,6 +257,9 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
             and not _hubspot_names_approved(run)
         ):
             return await _skip(run, task, NOT_APPROVED)
+        if await _in_hubspot_now(run, task):
+            ctx.totals.counts.skipped += 1  # said once, as a count, at the run's end
+            return outcome(task, "skipped", reason=LIVE_REASON)
         if not ctx.budget.start_company():
             return await _skip(run, task, OVER_LIMIT_REASON)
         hold = await ctx.budget.acquire(ctx.caps.company_cap_usd)

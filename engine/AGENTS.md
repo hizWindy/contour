@@ -149,6 +149,11 @@ backend/
       api_review.py    the review page's routes (PLAN-V9 C3): the bar, Watch and Reject for many leads, Approve and send to HubSpot
       contacts.py      Who to call's buttons (PLAN-V34 T5-3, T5-4): Get email, Get phone and Save to HubSpot for one person on a card, by its row key; api_contacts.py is their routes; people.py makes the one list of people
       steps/           the run's steps: plan, discover, merge, choose, company (research one), graph (LangGraph)
+      hubspot_live.py  the live HubSpot check (PLAN-V36 T2-2): just before a Find new leads run researches a company
+                       it found on the web, one read-only HubSpot search for its website's domain (5 seconds at most).
+                       A hit is left out, and said once: "Checked HubSpot live: 2 more left out." HubSpot down or slow:
+                       the run carries on with the copy and says "HubSpot couldn't be reached, so this run used the
+                       copy from 18 hours ago." No HubSpot key: no lookup and no line
       options.py       what the Start page offers (cities, areas, signs, limits)
       lead_store.py    lead filters, sorting, facets, the map and the CSV, and the marks (PLAN-V29 T1-4):
                        Would call or Wouldn't call (`leads.useful`) with one reason (`useful_reason`),

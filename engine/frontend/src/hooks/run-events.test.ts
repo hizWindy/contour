@@ -474,6 +474,17 @@ describe('describeEvent', () => {
     expect(one.message).toBe('Left out 1 company already in HubSpot.')
   })
 
+  it('says in one line how many more the live HubSpot check left out (PLAN-V36 T2-2)', () => {
+    const line = describeEvent(
+      event(1, 'company_skipped', {
+        name: '2 companies',
+        reason: 'found in HubSpot live',
+        count: 2,
+      }),
+    )
+    expect(line).toEqual({ tone: 'info', message: 'Checked HubSpot live: 2 more left out.' })
+  })
+
   it('says how many companies one skip line stands for', () => {
     const line = describeEvent(
       event(1, 'company_skipped', {
