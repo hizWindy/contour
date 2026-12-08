@@ -767,10 +767,12 @@ def test_a_run_started_twice_with_one_key_is_documented_as_a_409(schema: dict[st
     start = operation(schema, "post", f"{API}/runs")
     assert "idempotency_key_reused" in start["description"]
     assert "different body" in start["description"]
-    assert "run_already_active" in start["description"]
+    # Another run going never stops a start (PLAN-V36 choice 1): only the safety net does
+    assert "too_many_runs" in start["description"]
+    assert "run_already_active" not in start["description"]
     conflict = start["responses"]["409"]
     assert "idempotency_key_reused" in conflict["description"]
-    assert "run_already_active" in conflict["description"]
+    assert "too_many_runs" in conflict["description"]
     assert conflict["content"]["application/json"]["schema"]["$ref"].endswith("/ProblemDetails")
     header = next(p for p in start["parameters"] if p["in"] == "header")
     assert "idempotency_key_reused" in header["description"]

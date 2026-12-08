@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from core import work
 from core.schedules import runner, service
 from core.schedules.calc import Cadence
 from core.schedules.core_jobs import HUBSPOT_SYNC
@@ -254,6 +255,23 @@ async def test_a_job_that_cannot_estimate_yet_says_why(setup: Setup) -> None:
     estimate = (await listed(setup))["test.job"]["estimate"]
     assert estimate["valid"] is False
     assert estimate["problem"] == "The run engine isn't ready, so this time was skipped."
+
+
+async def test_a_jobs_estimate_reads_the_jobs_part_of_the_daily_limit(setup: Setup) -> None:
+    """PLAN-V36 T1-5: a person's page asks for it, but the estimate is a job's, so it reads what
+    its start would: the Jobs lane, 80% of the daily limit."""
+    seen: list[work.Work] = []
+
+    async def lane_of(context: JobContext) -> JobEstimate:
+        seen.append(work.current())
+        return await setup.job.estimate(context)
+
+    spec = setup.job.spec()
+    setup.world.app.state.apps = [
+        SimpleNamespace(jobs=(JobSpec(**{**vars(spec), "estimate": lane_of}),))
+    ]
+    assert (await listed(setup))["test.job"]["estimate"]["valid"] is True
+    assert [item.lane for item in seen] == ["jobs"]
 
 
 # --- Changing a schedule -------------------------------------------------------------------------

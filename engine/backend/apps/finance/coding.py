@@ -3,7 +3,9 @@
 - **Code's own rule** (free, always on): a line gets, as a sure suggestion, the account its
   merchant was last coded to (`line_store.suggest_by_rule`). It runs when a statement is loaded
   and before Claude is asked. With AI off or failing, this still works.
-- **Claude** suggests for the lines left, in batches of 50, in the background, in the Jobs lane.
+- **Claude** suggests for the lines left, in batches of 50, in the background. A person starts it
+  (a load, or Suggest codes), so it is People work that waits behind the lane's other requests
+  (PLAN-V36 choice 4): its start's check and its batches read the same part of the daily limit.
   Each line comes back **sure** with a code, or with **one question and two one-click answers**,
   each answer an account. A line Claude has no idea about gets nothing.
 - **What Claude gets** (`build_request`): each line's date, description and amount, and the
@@ -82,6 +84,7 @@ from core.claude.client import (
 )
 from core.config import Settings
 from core.db.engine import get_sessionmaker
+from core.runs.types import BACKGROUND_PLACES
 from core.searches.service import log_reply
 
 log = logging.getLogger(__name__)
@@ -400,11 +403,15 @@ class CardCodingRunner:
         by: uuid.UUID | None,
         asked_since: datetime | None = None,
     ) -> None:
-        """Starts the run in the background, in the Jobs lane: nobody sits and waits for it, so
-        it never takes a place from someone's click. `asked_since`: Claude was asked about every
-        line left at that moment today (`asked_already`), so only lines changed since are asked."""
+        """Starts the run in the background. A person's load or click starts it, so it is People
+        work (PLAN-V36 choice 4: its start's check and its batches read the same part of the daily
+        limit), but nobody sits and waits for it, so it waits behind the lane's other requests and
+        holds at most `BACKGROUND_PLACES` places, like the Assistant's research. `asked_since`:
+        Claude was asked about every line left at that moment today (`asked_already`), so only
+        lines changed since are asked."""
         self._busy.add(statement_id)
-        with work.doing(work.Work(lane="jobs", user_id=by)):
+        mine = work.Work("people", by, behind=True, most=BACKGROUND_PLACES)
+        with work.doing(mine):
             task = asyncio.create_task(
                 self.run(statement_id, settings, asked_since=asked_since), name="card-coding"
             )

@@ -477,6 +477,13 @@ class CompanyDoneData(BaseModel):
         description="Levi's tier: A, B, C or discard (PLAN-V27 T4-2: 'Done: Northwind is a B "
         "lead.'). Empty in a run from before it, and for a card with no tier.",
     )
+    by_run: UUID | None = Field(
+        None,
+        description="Set when another run researched this company a moment before (PLAN-V36 "
+        "choice 2): that run's id. This run didn't research it again: it links to that run's "
+        "lead, at no cost, and lists it with its own. The feed says 'Northwind: researched by "
+        "another run a moment ago.' Empty when this run researched it.",
+    )
 
 
 FINDING_TEXT_MAX = 300

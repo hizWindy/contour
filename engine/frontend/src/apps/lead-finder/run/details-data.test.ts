@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Run, RunCounts, StepTotal } from '@/api/types'
+import type { Run, RunCounts, RunEvent, StepTotal } from '@/api/types'
+import { foldRunEvents } from '@/hooks/run-events'
 import { costSplit, runSubject, runTally, setupLines, tallyLine, timingLines } from './details-data'
 
 const COUNTS = {
@@ -273,6 +274,40 @@ describe('the line that adds up (PLAN-V36 T3-3)', () => {
     expect(tallyLine(runTally(counts, true, 2))).toBe(
       'Found 5 · Left out 0 · Researched 4 · Failed 1 · Good leads 2',
     )
+  })
+
+  it("counts a lead linked from another run (Part 1's claim) as researched, once", () => {
+    // Two companies: one researched here, one another run researched a moment before
+    const events = [
+      { seq: 1, type: 'company_done', data: { name: 'Northwind', result: 'pass', score: 80 } },
+      {
+        seq: 2,
+        type: 'company_done',
+        data: { name: 'ABC Logistics', result: 'watch', score: 55, by_run: 'another-run' },
+      },
+      {
+        seq: 3,
+        type: 'progress',
+        data: {
+          cost_usd: '0.40',
+          counts: {
+            ...EMPTY,
+            found: 2,
+            left_out: 0,
+            chosen: 2,
+            researched: 2,
+            by_result: { pass: 1, watch: 1 },
+          },
+        },
+      },
+    ].map((event) => ({ ...event, created_at: '2026-12-08T01:10:00Z' }) as unknown as RunEvent)
+    const state = foldRunEvents(events)
+    expect(state.feed.map((item) => item.message)).toContain(
+      'ABC Logistics: researched by another run a moment ago.',
+    )
+    const tally = runTally(state.counts, false, 1)
+    expect(tallyLine(tally)).toBe('Found 2 · Left out 0 · Researched 2 · Good leads 1')
+    expect(addsUp(state.counts, false)).toBe(true)
   })
 
   it('reads a run from before PLAN-V36 from its merge and its choice', () => {

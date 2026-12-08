@@ -53,7 +53,7 @@ from core.db.engine import get_sessionmaker
 from core.hubspot.deals import active_deals
 from core.hubspot.models import HubSpotDeal
 from core.prefs.service import effective_settings
-from core.runs.estimate import spent_last_24h
+from core.runs.estimate import jobs_left
 from core.schedules.calc import Cadence
 from core.schedules.jobs import (
     DefaultSchedule,
@@ -328,7 +328,7 @@ async def estimate_deal_reviews_ahead(context: JobContext) -> JobEstimate:
     settings = await _settings(context.app)
     cap = settings.deal_reviews_ahead_cap_usd
     async with _sessions(context.app)() as session:
-        daily_left = max(Decimal(0), settings.daily_cap_usd - await spent_last_24h(session))
+        room = await jobs_left(session, settings)  # jobs' part of the daily limit (PLAN-V36)
         spent = await reviews.spent_today(session, context.now, ahead=True)
         due = len(await stale_deals(session, stale_before(settings, context.now)))
     problem = None
@@ -336,15 +336,15 @@ async def estimate_deal_reviews_ahead(context: JobContext) -> JobEstimate:
         problem = REVIEWS_OFF
     elif spent >= cap:
         problem = CAP_SPENT
-    elif daily_left <= 0:
-        problem = DAILY_LIMIT
+    elif room.usd <= 0:
+        problem = room.words(DAILY_LIMIT)
     return JobEstimate(
         valid=True,
         problem=problem,
         typical_usd=min(cap, TYPICAL_REVIEW_USD * due),
         worst_usd=cap,
         cap_usd=cap,
-        daily_left_usd=daily_left,
+        daily_left_usd=room.usd,
         basis=(
             f"About US${TYPICAL_REVIEW_USD:.2f} a review (TBC), for {due} open deals whose "
             "review is out of date."

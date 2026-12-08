@@ -12,8 +12,9 @@ The steps `estimate_run` follows:
 3. Get the effective settings, then `caps = make_caps(settings, kind.caps_override(params))`
    (`core.runs.types`), the same call the manager makes at start. Then call `kind.check` and
    turn a 422 from it into `valid: false`.
-4. Work out `daily_left_usd` and the unit costs (`UnitCosts`: an average of at least 5 finished
-   companies or slices from history, else the defaults).
+4. Work out `daily_left_usd` (of the part of the daily limit the run's lane may use, 80% for a
+   run in the Runs lane, PLAN-V36 choice 4) and the unit costs (`UnitCosts`: an average of at
+   least 5 finished companies or slices from history, else the defaults).
 5. Call `kind.estimate(EstimateContext(...))`, which fills the slices, companies and cost range.
 6. Add what only the engine knows: the cap that applies, what is left of today's limit, `over_cap`,
    and plain warnings. A kind can report `companies_expected` as the number the params ask for,
@@ -25,6 +26,7 @@ averages.
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from typing import Any
@@ -33,6 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.api.errors import FieldError, Problem
+from core.claude.daily import JOBS_SHARE_WORDS, cap_for
 from core.config import Settings
 from core.runs.schemas import Blocked, RunCaps, RunCreate, RunEstimate
 from core.runs.types import (
@@ -44,6 +47,7 @@ from core.runs.types import (
     SettingsProvider,
     UnitCosts,
     make_caps,
+    run_lane,
 )
 from core.runs.validation import field_errors_of, find_kind, try_parse_params
 from core.searches.models import SearchLog
@@ -60,7 +64,7 @@ CENT = Decimal("0.01")
 
 
 def daily_left(daily_cap_usd: Decimal, spent_last_24h: Decimal) -> Decimal:
-    """What is left of today's limit. Never below zero."""
+    """What is left of today's limit, or of the part of it a lane may use. Never below zero."""
     return max(Decimal(0), daily_cap_usd - spent_last_24h)
 
 
@@ -152,6 +156,30 @@ async def spent_last_24h(session: AsyncSession) -> Decimal:
     return Decimal(total or 0)
 
 
+@dataclass(frozen=True, slots=True)
+class JobsLeft:
+    """What is left today for a scheduled job: the Jobs lane's part of the daily limit (80%,
+    PLAN-V36 choice 4), less the last 24 hours. Never below zero."""
+
+    usd: Decimal
+    whole_used: bool  # the whole limit is used, not only jobs' part of it
+
+    def words(self, at_limit: str) -> str | None:
+        """Why the job won't ask Claude, or None while some is left: the job's own `at_limit`
+        words once the whole limit is used, else that jobs have used their part."""
+        if self.usd > 0:
+            return None
+        return at_limit if self.whole_used else JOBS_SHARE_WORDS
+
+
+async def jobs_left(session: AsyncSession, settings: Settings) -> JobsLeft:
+    """For a job's estimate on the Schedules page, so it says why a start won't ask Claude between
+    the 80% line and the whole limit."""
+    spent = await spent_last_24h(session)
+    left = daily_left(cap_for(settings.daily_cap_usd, "jobs"), spent)
+    return JobsLeft(left, spent >= settings.daily_cap_usd)
+
+
 async def _average_cost(session: AsyncSession, app: str, *, slices: bool) -> tuple[int, Decimal]:
     """(how many, the average cost) of the most recent finished companies or slices of `app`.
 
@@ -232,8 +260,11 @@ async def estimate_run(
                 else:
                     raise
 
+    # The part of today's limit this run may use: 80% for a run in the Runs lane, all of it for one
+    # a person waits on (PLAN-V36 choice 4). Until the params are valid, the runs' part.
+    lane = "runs" if params is None else run_lane(kind, params, by_person=not scheduled)[0]
     async with session_factory() as session:
-        left = daily_left(settings.daily_cap_usd, await spent_last_24h(session))
+        left = daily_left(cap_for(settings.daily_cap_usd, lane), await spent_last_24h(session))
         if params is None or errors:
             return _invalid(errors, caps, left)
         costs = await load_unit_costs(session, body.app)

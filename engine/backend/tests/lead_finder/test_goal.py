@@ -202,6 +202,40 @@ async def test_a_city_that_falls_short_leaves_more_for_the_next(
 
 
 @pytest.mark.integration
+async def test_a_lead_a_run_only_linked_counts_once_in_the_round(
+    session_factory: Factory,
+) -> None:
+    """PLAN-V36 T1-5: Adelaide's run linked a good lead Melbourne's run researched a moment
+    before (choice 2). Both runs list it, but the round counts only each run's own research."""
+    melbourne = await schedule_of(session_factory, "Melbourne", on=True)
+    adelaide = await schedule_of(session_factory, "Adelaide", on=True)
+    async with session_factory() as db:
+        made = Run(app=APP, mode="discovery", schedule_id=melbourne.id)
+        made.counts = {"researched": 2, "by_result": {"pass": 1, "director_review": 1}}
+        linked = Run(app=APP, mode="discovery", schedule_id=adelaide.id)
+        linked.counts = {"researched": 2, "by_result": {"pass": 2}}
+        db.add_all([made, linked])
+        await db.flush()
+        own = {"name": "Sample Two", "lead_id": str(uuid.uuid4()), "result": "pass"}
+        shared = {"name": "Sample One", "lead_id": str(uuid.uuid4()), "result": "pass"}
+        db.add_all(
+            [
+                RunEvent(run_id=linked.id, seq=1, type="company_done", data=own),
+                RunEvent(
+                    run_id=linked.id,
+                    seq=2,
+                    type="company_done",
+                    data={**shared, "by_run": str(made.id)},
+                ),
+            ]
+        )
+        await db.commit()
+    async with session_factory() as db:
+        state = await round_so_far(db, 10, datetime.now(UTC))
+    assert (state.runs, state.found) == (2, 3)  # 2 + 2, less the one Adelaide only linked
+
+
+@pytest.mark.integration
 async def test_the_scheduler_loop_starts_an_automatic_run_with_the_automatic_limits(
     make_lf_manager: MakeLeadFinderManager, session_factory: Factory
 ) -> None:

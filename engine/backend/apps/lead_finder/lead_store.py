@@ -85,7 +85,7 @@ from apps.lead_finder.schemas import (
     TriggerFacet,
 )
 from apps.lead_finder.scoring import Confidence, TierFilter
-from apps.lead_finder.tables import REJECT_REASONS, USEFUL_REASONS, Lead, Rival
+from apps.lead_finder.tables import REJECT_REASONS, USEFUL_REASONS, Lead, Rival, of_run
 from core.api.errors import Problem
 from core.lead_words import why_in_words
 from core.memory.embedder import Embedder
@@ -270,7 +270,7 @@ def lead_conditions(
     if filters.origin and SKIP_ORIGIN not in skipped:
         where.append(Lead.origin.in_(filters.origin))
     if filters.run_id is not None and SKIP_RUN not in skipped:
-        where.append(Lead.run_id == filters.run_id)
+        where.append(of_run(filters.run_id))  # with the leads it linked to (PLAN-V36 choice 2)
     if SKIP_CREATED not in skipped:
         if filters.created_since is not None:
             where.append(_melbourne_day() >= filters.created_since)

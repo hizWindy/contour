@@ -11,7 +11,6 @@ import { toApiProblem, type ApiProblem } from '@/api/client'
 import { problemKind } from '@/api/connection'
 
 const HINTS: Record<string, string> = {
-  run_already_active: 'Only one run goes at a time. Open the run that is going, or stop it first.',
   hubspot_names_not_approved:
     'Researching from HubSpot names needs approval first. Ask an admin to switch it on.',
   run_not_active: 'That run has already ended. Reload the page to see its final state.',

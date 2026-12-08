@@ -32,7 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.goal import Round, round_so_far
-from apps.lead_finder.tables import Lead
+from apps.lead_finder.tables import Lead, of_run
 from core.config import Settings
 from core.email.sender import EmailError, EmailSender, Sent, send
 from core.lead_words import RESULT_WORDS
@@ -115,7 +115,7 @@ def _why(card: dict[str, Any]) -> str:
 async def top_good_leads(session: AsyncSession, run_id: uuid.UUID) -> list[GoodLead]:
     rows = await session.execute(
         select(Lead.company, Lead.result, Lead.score, Lead.card)
-        .where(Lead.run_id == run_id, Lead.result.in_(GOOD_RESULTS))
+        .where(of_run(run_id), Lead.result.in_(GOOD_RESULTS))  # with linked ones (PLAN-V36)
         .order_by(Lead.score.desc(), Lead.company)
         .limit(TOP_LEADS)
     )

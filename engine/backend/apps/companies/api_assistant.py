@@ -509,9 +509,10 @@ async def read_assistant_research(
         "company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the "
         "first run, so a double press starts one. Needs the Lead Finder's Start a run tick: "
         "403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. "
-        "Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. 409 "
-        "`run_already_active` while the run limit is full, `idempotency_key_reused` for a key "
-        "sent with another body. 422 `research_name` for a name or city that can't be "
+        "Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. Another run "
+        "going never stops it (PLAN-V36): 409 `too_many_runs` only past the run engine's safety "
+        "net, `idempotency_key_reused` for a key sent with another body. 422 `research_name` "
+        "for a name or city that can't be "
         "researched. 503 `runs_not_ready` while the run engine isn't running."
     ),
 )

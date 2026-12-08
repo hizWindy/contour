@@ -29,6 +29,7 @@ from core.claude.client import Claude, Reply
 from core.config import Settings
 from core.memory.embedder import Embedder
 from core.runs.budget import RunBudget
+from core.runs.claims import CompanyClaims
 from core.runs.schemas import (
     ProgressData,
     RunCaps,
@@ -38,6 +39,7 @@ from core.runs.schemas import (
     RunOut,
     event_type_of,
 )
+from core.work import Lane
 
 if TYPE_CHECKING:
     # Only for the type. Importing LangGraph here would load it before tracing is switched off.
@@ -188,6 +190,9 @@ class RunContext[P: BaseModel]:
     # The schedule that started this run, or None for a run a person started. Last, with a default,
     # so a RunContext made in a test needs no change.
     schedule_id: uuid.UUID | None = None
+    # The companies every run of this process is researching now (PLAN-V36 T1-2): the run
+    # manager's one `CompanyClaims`. A RunContext made in a test gets one of its own.
+    claims: CompanyClaims = field(default_factory=CompanyClaims)
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:
@@ -292,6 +297,19 @@ class RunKind[P: BaseModel]:
 
 # The most Claude places a run in the background holds at once (PLAN-V27 choice 20, TBC)
 BACKGROUND_PLACES = 2
+
+
+def run_lane(kind: RunKind[Any], params: BaseModel, *, by_person: bool) -> tuple[Lane, bool]:
+    """The lane a run asks Claude in, and whether it waits behind the lane's other requests
+    (PLAN-V26 T1-1, PLAN-V27 choice 20): People for a run a person started and waits on, or
+    started in the background (behind), else Runs. A schedule's run is always Runs. The run engine
+    and the estimate both ask this, so the estimate's part of the daily limit is the run's own
+    (PLAN-V36 choice 4)."""
+    if by_person and kind.in_background is not None and kind.in_background(params):
+        return "people", True
+    if by_person and kind.person_waits is not None and kind.person_waits(params):
+        return "people", False
+    return "runs", False
 
 
 # --- What the manager is built from -------------------------------------------------------

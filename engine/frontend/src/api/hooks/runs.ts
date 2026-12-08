@@ -109,7 +109,10 @@ export interface CreateRunVariables {
   idempotencyKey?: string
 }
 
-/** Starts a run (`POST /runs`). A 409 `run_already_active` carries `run_id` of the run that is going. */
+/**
+ * Starts a run (`POST /runs`). It starts at once while other runs go (PLAN-V36 T1-1). Only the
+ * safety net refuses: a 409 `too_many_runs` when 20 runs go already.
+ */
 export function useCreateRun() {
   const queryClient = useQueryClient()
   return useMutation<Run, ApiProblem, CreateRunVariables>({
