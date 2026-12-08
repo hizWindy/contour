@@ -270,7 +270,9 @@ function CompaniesContent() {
   const typed = state.filters.q.trim()
   const askPeople = canPrep && typed.length >= 2 && page !== undefined && page.total === 0
   const peopleSearch = useCompanySearch(askPeople ? typed : '')
-  const person = askPeople ? personOf(peopleSearch.data?.people, typed) : null
+  // Never an earlier search's person for what is typed now.
+  const person =
+    askPeople && !peopleSearch.isPlaceholderData ? personOf(peopleSearch.data?.people, typed) : null
   const prepPerson = (found: FoundPerson): void => {
     setPrep({
       companyKey: found.company_key ?? '',
