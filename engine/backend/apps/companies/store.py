@@ -26,6 +26,7 @@ from sqlalchemy import (
     false,
     func,
     literal,
+    literal_column,
     null,
     or_,
     select,
@@ -159,9 +160,13 @@ def _last_activity() -> ColumnElement[Any]:
 
 def _new_signs(since: datetime) -> Any:
     """The newest new sign of each HubSpot company (PLAN-V36 choice 9, `core/company_leads.py`):
-    a source note saved since `since` with the company's id under `NEW_SIGN_FOR`."""
+    a source note saved since `since` with the company's id under `NEW_SIGN_FOR`.
+
+    The key is written inline, not sent as a value, so the query matches the partial index
+    `ix_memory_new_sign_for` (T2-6) in every plan, a reused one included."""
     item = MemoryItem
-    company_id = item.meta[NEW_SIGN_FOR].astext
+    key: ColumnElement[str] = literal_column(f"'{NEW_SIGN_FOR}'")
+    company_id = item.meta[key].astext
     return (
         select(
             company_id.label("cid"),
@@ -171,7 +176,7 @@ def _new_signs(since: datetime) -> Any:
         )
         .where(
             item.kind == "source_note",
-            item.meta.has_key(NEW_SIGN_FOR),
+            item.meta.has_key(key),
             item.created_at >= since,
         )
         .order_by(company_id, item.created_at.desc())
