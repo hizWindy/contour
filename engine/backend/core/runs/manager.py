@@ -91,6 +91,7 @@ from core.runs.types import (
     ClaudeProvider,
     EventStream,
     FinishedFn,
+    HubSpotProvider,
     KindKey,
     RunContext,
     RunKind,
@@ -328,6 +329,7 @@ class RunManager:
         progress_interval: float = DEFAULT_PROGRESS_SECONDS,
         lock_alive: Callable[[], Awaitable[bool]] | None = None,
         watchers: Sequence[FinishedFn] = (),
+        hubspot_provider: HubSpotProvider | None = None,
     ) -> None:
         """`acquire_lock` tries the Postgres advisory lock that keeps a second backend from
         running on the same database (True when taken). `release_lock` lets it go. Both are
@@ -335,7 +337,9 @@ class RunManager:
         run saves its totals and emits `progress` (only when they changed). `lock_alive` says
         whether the lock is still held (its connection answers); `lifecycle` asks it every 30
         seconds (PLAN-V15 T1-6). `watchers` are called once any run has ended for good, after
-        its kind's own `finished` hook (PLAN-V29 T3-1, `watchers_from_specs`)."""
+        its kind's own `finished` hook (PLAN-V29 T3-1, `watchers_from_specs`). `hubspot_provider`
+        is the core's HubSpot client maker, which each run gets as `RunContext.hubspot` (PLAN-V36
+        T2-6); without it, runs have no HubSpot."""
         self.session_factory = session_factory
         self.embedder = embedder
         self.claude_provider = claude_provider
@@ -347,6 +351,7 @@ class RunManager:
         self.lock_alive = lock_alive
         self.progress_interval = progress_interval
         self.watchers: tuple[FinishedFn, ...] = tuple(watchers)
+        self.hubspot_provider = hubspot_provider
         self.events = EventBus(session_factory, is_active=self.is_active)
         self._active: dict[UUID, _Entry] = {}
         self._keys: dict[str, _Key] = {}
@@ -854,6 +859,7 @@ class RunManager:
             research_gate=asyncio.Semaphore(settings.run_company_concurrency),
             discover_gate=asyncio.Semaphore(settings.run_discover_concurrency),
             schedule_id=job.schedule_id,
+            hubspot=self.hubspot_provider,
             claims=self.claims,
         )
 

@@ -140,6 +140,10 @@ export interface SweepState {
 /** The backend's reason for the companies a Find new leads run leaves out (`choose.py`). */
 export const IN_HUBSPOT_REASON = 'already in HubSpot'
 
+/** The companies the live HubSpot check left out just before research (PLAN-V36 T2-2,
+ * `hubspot_live.py`): HubSpot has them, our copy didn't yet. */
+export const LIVE_HUBSPOT_REASON = 'found in HubSpot live'
+
 /** The companies the HubSpot watchlist added after the sweeps came up short (PLAN-V21 T1-6). */
 export interface ToppedUp {
   count: number
@@ -371,10 +375,20 @@ export function describeEvent(
       }
     case 'sweep_started': {
       const sweep = whole(data.sweep, 1)
+      const of = String(whole(data.of, sweep))
+      // Why it sweeps on (PLAN-V36 choice 8): the new companies it still looks for
+      if (typeof data.wanted === 'number' && data.wanted > 0) {
+        const wanted = Math.trunc(data.wanted)
+        const words = wanted === 1 ? 'new company' : 'new companies'
+        return {
+          tone: 'info',
+          message: `Sweep ${String(sweep)} of ${of}: looking for ${formatNumber(wanted)} more ${words}.`,
+        }
+      }
       const label = text(data.label)
       return {
         tone: 'info',
-        message: `Sweep ${String(sweep)} of ${String(whole(data.of, sweep))} started${label ? `: ${label}` : ''}.`,
+        message: `Sweep ${String(sweep)} of ${of} started${label ? `: ${label}` : ''}.`,
       }
     }
     case 'sweep_done': {
@@ -402,6 +416,12 @@ export function describeEvent(
         return {
           tone: 'info',
           message: `Left out ${pluralise(count, 'company', 'companies')} already in HubSpot.`,
+        }
+      }
+      if (reason === LIVE_HUBSPOT_REASON && count > 0) {
+        return {
+          tone: 'info',
+          message: `Checked HubSpot live: ${formatNumber(count)} more left out.`,
         }
       }
       return {

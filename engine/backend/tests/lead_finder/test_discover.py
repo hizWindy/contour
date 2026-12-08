@@ -22,6 +22,7 @@ from apps.lead_finder.steps import discover as discover_module
 from apps.lead_finder.steps.discover import (
     DISCOVER_MAX_CONTINUES,
     MAX_CANDIDATES,
+    OUTSIDE_CITIES,
     Found,
     check_candidates,
     discover_request,
@@ -631,6 +632,9 @@ async def test_a_company_that_says_nothing_about_what_happened_is_dropped() -> N
 
 
 async def test_the_city_must_be_one_of_the_runs_cities_else_it_is_empty() -> None:
+    """Since PLAN-V36 T2-5, a city the rules know that the run doesn't search leaves the company
+    out (it was kept with no city, and then researched in the city it was in). A place the rules
+    don't list, like a suburb, still only loses its city."""
     claude = finds(
         candidate("Boxhill Software", city="melbourne"),  # the run's own spelling is used
         candidate("Perth Mining Pty Ltd", city="Perth"),  # not a city of this run
@@ -641,11 +645,29 @@ async def test_the_city_must_be_one_of_the_runs_cities_else_it_is_empty() -> Non
     result = await discover(claude, cities=["Melbourne", "Sydney"])
     assert [(c.name, c.city) for c in result.candidates] == [
         ("Boxhill Software", "Melbourne"),
-        ("Perth Mining Pty Ltd", None),
         ("Nowhere Pty Ltd", None),
         ("Unplaced Pty Ltd", None),
         ("Sydney Legal", "Sydney"),
     ]
+    assert result.skipped == [("Perth Mining Pty Ltd", OUTSIDE_CITIES)]
+
+
+async def test_a_sydney_run_leaves_out_a_brisbane_office_but_keeps_a_suburb() -> None:
+    """The 8 Dec run (PLAN-V36 T2-5): a Sydney-only run listed a company the page put in
+    Brisbane. Gold Coast, a place the rules list, is outside it too; Parramatta isn't listed."""
+    claude = finds(
+        candidate("Northwind", city="Brisbane"),
+        candidate("ABC Logistics", city="Gold Coast"),
+        candidate("Sample Freight", city="Parramatta"),
+        candidate("Jo Sample Analytics", city="Sydney"),
+        key=("lease_ending", "Sydney"),
+    )
+    result = await discover(claude, slice_=a_slice(city="Sydney"), cities=["Sydney"])
+    assert [(c.name, c.city) for c in result.candidates] == [
+        ("Sample Freight", None),
+        ("Jo Sample Analytics", "Sydney"),
+    ]
+    assert result.skipped == [("Northwind", OUTSIDE_CITIES), ("ABC Logistics", OUTSIDE_CITIES)]
 
 
 async def test_without_the_runs_cities_every_city_the_rules_know_counts() -> None:
@@ -675,6 +697,82 @@ def test_a_website_is_kept_only_as_a_bare_domain_that_was_read(
         [item], [item.url, *pages], RULES, a_slice(), 30, TODAY, ["Melbourne"]
     )
     assert [c.website for c in checked.candidates] == [kept]
+
+
+def test_a_government_website_leaves_the_company_out_before_research() -> None:
+    """PLAN-V36 T2-5: the rules leave out a government department (criteria.yaml's `domains` on
+    the government exclusion), so a company whose own site is on gov.au isn't researched to score
+    0. Only when a page on that site was read: Claude's word alone is no reason."""
+    agency = candidate("Sample Transport Agency", website="transport.sample.gov.au")
+    unread = candidate("Sample Water", website="water.sample.gov.au")
+    business = candidate("Northwind", website="northwind.com.au")
+    checked = check_candidates(
+        [agency, unread, business],
+        [
+            *(item.url for item in (agency, unread, business)),
+            "https://transport.sample.gov.au/news",
+            "https://northwind.com.au/about",
+        ],
+        RULES,
+        a_slice(),
+        30,
+        TODAY,
+        ["Melbourne"],
+    )
+    assert [(c.name, c.website) for c in checked.candidates] == [
+        ("Sample Water", None),  # its site was never read: kept, with no website, as before
+        ("Northwind", "northwind.com.au"),
+    ]
+    assert checked.skipped == [
+        (
+            "Sample Transport Agency",
+            "left out by the rules (government department or agency, by its website)",
+        )
+    ]
+
+
+def test_a_business_named_in_a_government_media_release_is_kept() -> None:
+    """T2-6's review: the sign's own link is on the gov.au site Claude gave as the company's
+    website, so the site is the release's publisher, not the company's. It is kept, with no
+    website (a gov.au site is never a company's own, `_site`)."""
+    release = "https://www.transport.sample.gov.au/media/northwind-rail-wins-contract"
+    business = candidate("Northwind Rail", website="transport.sample.gov.au", url=release)
+    checked = check_candidates([business], [release], RULES, a_slice(), 30, TODAY, ["Melbourne"])
+    assert [(c.name, c.website) for c in checked.candidates] == [("Northwind Rail", None)]
+    assert checked.skipped == []
+
+
+def test_a_government_owned_corporation_on_gov_au_is_kept_as_the_rules_say() -> None:
+    """The government exclusion's `unless` words (criteria.yaml): a government-owned or
+    commercialised body is researched, and its card flags it."""
+    corporation = candidate(
+        "Sample Water Corporation",
+        website="water.sample.gov.au",
+        what_happened="Sample Water, a state-owned corporation, plans a new head office.",
+    )
+    checked = check_candidates(
+        [corporation],
+        [corporation.url, "https://water.sample.gov.au/about"],
+        RULES,
+        a_slice(),
+        30,
+        TODAY,
+        ["Melbourne"],
+    )
+    assert [c.name for c in checked.candidates] == ["Sample Water Corporation"]
+    assert checked.skipped == []
+
+
+def test_the_rules_say_which_exclusion_leaves_out_a_website() -> None:
+    by_site = {rule.id: rule.domains for rule in RULES.criteria.exclusions if rule.domains}
+    assert by_site == {"government": ["gov.au"]}
+
+
+def test_the_discovery_prompt_asks_to_skip_the_kinds_contour_leaves_out() -> None:
+    text = discover_prompt().text
+    assert "Skip Contour's competitors" in text
+    assert "government departments and agencies (a government-owned corporation is fine)" in text
+    assert "law firms" in text and "big four banks" in text
 
 
 async def test_a_website_the_search_never_read_is_left_empty_but_the_company_stays() -> None:

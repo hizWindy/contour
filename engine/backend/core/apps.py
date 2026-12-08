@@ -75,6 +75,10 @@ class AppSpec:
     # Called with (session, WriteOut) after one of its HubSpot writes is done (PLAN-V5 B5), like
     # the Lead Finder marking the lead as sent. The core's writer calls it, whichever route wrote.
     hubspot_written: Callable[[Any, Any], Awaitable[None]] | None = None
+    # PLAN-V36 T2-4: called with a session after each HubSpot sync the backend ran is done (the
+    # Sync button, the schedule, start-up), like the Lead Finder judging its saved leads' HubSpot
+    # labels again (`relabel`). A failure is logged, and never changes the sync.
+    hubspot_synced: Callable[[Any], Awaitable[None]] | None = None
     # What it offers to start on a schedule (PLAN-V6 D1), like the Lead Finder's discovery run.
     jobs: "tuple[JobSpec, ...]" = ()
     # The companies it found, for the Companies page (PLAN-V10 B2): core/company_leads.py.

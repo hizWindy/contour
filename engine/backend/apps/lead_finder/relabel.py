@@ -12,13 +12,24 @@ its status, and leads that were sent (their label came from the send). The look-
 checks find what a sync can change. Since PLAN-V27 the same name counts only in the same city
 (choice 26), and a HubSpot company nobody has worked for `hubspot_quiet_months` is `quiet`
 (choice 3), as when it is researched. Free: no Claude, no HubSpot call.
+
+Since PLAN-V36 (T2-4) it runs by itself after each HubSpot sync the backend runs (the Sync button,
+the schedule, start-up: `AppSpec.hubspot_synced`), so saved leads follow the setting in use, like
+`hubspot_quiet_months` 0, after the next copy. In the background a person may be working on a
+lead, so a save changes only the lead's HubSpot label, its HubSpot id and the card's HubSpot
+section, in one UPDATE for each lead, which skips a lead sent or settled by hand meanwhile. It
+leaves the lead's `updated_at` as it was: that is when a person last decided on it (`choose.py`).
+It commits every `BATCH` leads. `lead-finder relabel` still runs it by hand.
 """
 
+import logging
 from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date
+from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import cast, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.quiet import quiet_status
@@ -26,6 +37,12 @@ from apps.lead_finder.research import HubSpotOut
 from apps.lead_finder.tables import Lead
 from core.hubspot.matching import match_company
 from core.prefs.service import effective_settings
+
+log = logging.getLogger(__name__)
+
+BATCH: Final = 200  # leads saved in one commit
+_CARD: Any = Lead.card  # `Mapped[dict]`, but here it is indexed like JSON
+CONFIRMED: Any = _CARD[("hubspot", "confirmed_by")].as_string()  # who settled a maybe by hand
 
 
 @dataclass(frozen=True)
@@ -40,12 +57,25 @@ async def relabel(session: AsyncSession, *, write: bool, today: date | None = No
     settings = await effective_settings(session)
     day = today or date.today()
     leads = (
-        await session.scalars(select(Lead).where(Lead.status != "sent").order_by(Lead.created_at))
+        await session.execute(
+            select(
+                Lead.id,
+                Lead.company,
+                Lead.domain,
+                Lead.city,
+                Lead.origin,
+                Lead.hubspot_id,
+                Lead.hubspot_status,
+                CONFIRMED.label("confirmed_by"),
+            )
+            .where(Lead.status != "sent")
+            .order_by(Lead.created_at)
+        )
     ).all()
     moves: Counter[tuple[str, str]] = Counter()
     changed = 0
     for lead in leads:
-        if (lead.card or {}).get("hubspot", {}).get("confirmed_by"):
+        if lead.confirmed_by:
             continue  # a person settled its match on the card (PLAN-V27 T1-3)
         match = await match_company(
             session,
@@ -63,18 +93,34 @@ async def relabel(session: AsyncSession, *, write: bool, today: date | None = No
             continue
         changed += 1
         if write:
-            card = dict(lead.card or {})
-            card["hubspot"] = HubSpotOut(
+            section = HubSpotOut(
                 **{**asdict(match), "status": quiet.status}, last_activity=quiet.last_activity
             ).model_dump(mode="json")
-            lead.card = card
-            lead.hubspot_status = quiet.status
-            lead.hubspot_id = match.hubspot_id
+            await session.execute(
+                update(Lead)
+                .where(Lead.id == lead.id, Lead.status != "sent", CONFIRMED.is_(None))
+                .values(
+                    card=_CARD.op("||")(cast({"hubspot": section}, JSONB)),
+                    hubspot_status=quiet.status,
+                    hubspot_id=match.hubspot_id,
+                    updated_at=Lead.updated_at,  # a person's last decision, not this
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if changed % BATCH == 0:
+                await session.commit()
     if write:
         await session.commit()
     else:
         await session.rollback()
     return Relabelled(total=len(leads), changed=changed, moves=dict(moves))
+
+
+async def relabel_after_sync(session: AsyncSession) -> None:
+    """The Lead Finder's `AppSpec.hubspot_synced` (PLAN-V36 T2-4): saves the new labels, and logs
+    how many changed (counts only, never a name)."""
+    result = await relabel(session, write=True)
+    log.info("leads_relabelled", extra={"total": result.total, "changed": result.changed})
 
 
 def describe(result: Relabelled, *, written: bool) -> str:

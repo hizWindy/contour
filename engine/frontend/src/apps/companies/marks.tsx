@@ -4,6 +4,7 @@
  *
  * - Ochre: a lease ending within 24 months, or no talk in 6 months (or none on record).
  * - A deal is a plain outline badge with an icon. Colour is saved for results.
+ * - "New sign" (PLAN-V36 choice 9) is an outline badge too, by the company's name.
  *
  * Dates are calendar dates from HubSpot (YYYY-MM-DD), compared with today in Melbourne.
  */
@@ -20,14 +21,16 @@ import {
   History,
   Minus,
   MessageSquare,
+  Newspaper,
   type LucideIcon,
 } from 'lucide-react'
-import type { CompanyDeal, DealState } from '@/api/types'
+import type { CompanyDeal, CompanySign, DealState } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDate, melbourneDate } from '@/lib/format'
 import { agoWords, leaseSoon, talkStale, untilWords } from './dates'
 import { cn } from '@/lib/utils'
+import { NEW_SIGN } from './words'
 
 /**
  * A date with its words under it, and an Ochre icon when it needs attention. `stacked` puts the
@@ -231,6 +234,32 @@ export function NotInHubSpot() {
       </TooltipTrigger>
       <TooltipContent>
         A good lead from the Lead Finder. It reaches HubSpot once sent.
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * "New sign" (PLAN-V36 choice 9): fresh news on a HubSpot company the Lead Finder left out because
+ * HubSpot has it. The tooltip says what the news said, and when; the company's panel has its link.
+ */
+export function NewSignMark({ sign }: { sign: CompanySign }) {
+  const when = sign.date ? ` (${formatDate(sign.date)})` : ''
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" data-slot="new-sign">
+          <Newspaper aria-hidden="true" />
+          {NEW_SIGN}
+          <span className="sr-only">
+            : {sign.text}
+            {when}
+          </span>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">
+        {sign.text}
+        {when}
       </TooltipContent>
     </Tooltip>
   )

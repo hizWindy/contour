@@ -130,8 +130,9 @@ describe('the results address', () => {
       page: 2,
       filters: { ...NO_FILTERS, city: ['Perth'], min_score: 0 },
     }
-    // PLAN-V27: new leads only, unless the "In HubSpot" chip is pressed.
-    const newLeads = ['new', 'quiet', 'possible_match']
+    // PLAN-V27: new leads only, unless the "In HubSpot" chip is pressed. Since PLAN-V36 (choice 7)
+    // a possible match waits behind the chip too.
+    const newLeads = ['new', 'quiet']
     expect(filterQuery(state.filters)).toEqual({
       tier: ['A', 'B', 'C', 'none'],
       city: ['Perth'],
@@ -253,12 +254,13 @@ describe('new leads only (PLAN-V27 T1-3, choice 6)', () => {
       { value: 'open_deal', count: 2 },
       { value: 'dissolved_deal', count: 1 },
       { value: 'quiet', count: 4 },
+      { value: 'possible_match', count: 2 },
     ],
   } as LeadFacets
 
-  it('asks for new, quiet and possible-match leads until the chip is pressed', () => {
+  it('asks for new and quiet leads until the chip is pressed (PLAN-V36 choice 7)', () => {
     expect(hidesInHubSpot(NO_FILTERS)).toBe(true)
-    expect(filterQuery(NO_FILTERS).hubspot_status).toEqual(['new', 'quiet', 'possible_match'])
+    expect(filterQuery(NO_FILTERS).hubspot_status).toEqual(['new', 'quiet'])
     const shown = { ...NO_FILTERS, show_in_hubspot: true }
     expect(hidesInHubSpot(shown)).toBe(false)
     expect(filterQuery(shown).hubspot_status).toBeUndefined()
@@ -280,8 +282,8 @@ describe('new leads only (PLAN-V27 T1-3, choice 6)', () => {
     }
   })
 
-  it('counts In HubSpot, Open deal and Dissolved deal for the chip, once the facets are in', () => {
-    expect(inHubSpotCount(FACETS)).toBe(8)
+  it('counts In HubSpot, Open deal, Dissolved deal and Possible match for the chip', () => {
+    expect(inHubSpotCount(FACETS)).toBe(10) // the maybes wait behind it since PLAN-V36
     expect(inHubSpotCount(undefined)).toBeUndefined()
     expect(inHubSpotCount({ hubspot_status: [] } as unknown as LeadFacets)).toBe(0)
   })

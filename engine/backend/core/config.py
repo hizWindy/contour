@@ -716,8 +716,9 @@ class Settings(BaseSettings):
     # up to discovery_max_sweeps, while discovery's share of the money lasts. 50 is TBC.
     target_companies_default: int = Field(50, ge=5, le=100)
     # 1 turns the sweeps off: one search for each sign, as before PLAN-V21. Automatic runs always
-    # make one sweep (they get more only if Al-khair says so after M2).
-    discovery_max_sweeps: int = Field(4, ge=1, le=4)
+    # make one sweep (they get more only if Al-khair says so after M2). 8 since PLAN-V36 (choice
+    # 8): with every HubSpot company left out, a run sweeps on until it has its target.
+    discovery_max_sweeps: int = Field(8, ge=1, le=8)
     # --- Automatic runs: the ones a schedule starts (9 Nov, Al-khair) ----------------------
     # They have no company limit of their own: they go on until no company is left (their share of
     # the goal below is a number to report against, never a stop: PLAN-V20). This is their money
@@ -751,9 +752,10 @@ class Settings(BaseSettings):
 
     # --- Memory first and matching -----------------------------------------------------
     memory_fresh_days: int = Field(30, ge=1, le=365)  # notes younger than this are reused
-    # A HubSpot company nobody has worked for this many months counts as new (PLAN-V27 choice 3,
-    # TBC with Levi). 0: every HubSpot company is left out of a Find new leads run.
-    hubspot_quiet_months: int = Field(12, ge=0, le=60)
+    # A HubSpot company nobody has worked for this many months counts as new (PLAN-V27 choice 3).
+    # 0, the default since PLAN-V36 (choice 5, new leads only): every HubSpot company is left out
+    # of a Find new leads run, and no lead is ever "quiet".
+    hubspot_quiet_months: int = Field(0, ge=0, le=60)
     # Property Daily and Arealytics are triggers, not sources of leads (PLAN-V27 choice 8). Off: a
     # run finds companies on the web only, and the research still reads the tools for each one.
     # On (the default until S2 and A6, so no new lead is lost on deploy, decision 7): their new

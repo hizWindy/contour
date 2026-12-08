@@ -170,7 +170,7 @@ const GROUP_OF: Record<string, GroupId> = {
   memory_fresh_days: 'runs',
   match_fuzzy_min: 'runs',
   match_profile_min: 'runs',
-  hubspot_quiet_months: 'runs', // PLAN-V27 choice 3: a quiet HubSpot company counts as new
+  hubspot_quiet_months: 'runs', // PLAN-V27 choice 3; 0 since PLAN-V36: no HubSpot company is new
   why_now_enabled: 'why',
   prep_enabled: 'prep',
   prep_cap_usd: 'prep',

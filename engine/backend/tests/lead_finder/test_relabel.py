@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder.relabel import describe, relabel
 from core.hubspot.importer import CompanyRow, DealRow, HubSpotExport
 from core.hubspot.service import save_export
+from core.prefs.models import Setting
 from tests.lead_finder.factories import add_all, make_lead
 
 pytestmark = pytest.mark.integration
@@ -82,10 +83,11 @@ async def test_relabel_marks_a_hubspot_company_nobody_has_worked_as_quiet(
     session: AsyncSession,
 ) -> None:
     """PLAN-V27 choice 3: as when it is researched, a company with no activity for 12 months (or
-    none at all) is `quiet`, with the day on the card."""
+    none at all) is `quiet`, with the day on the card. Only while `hubspot_quiet_months` is above
+    0: 0 is the default since PLAN-V36 (choice 5)."""
     worked = make_lead("Northwind Freight", domain="northwind.example")
     old = make_lead("Sample Logistics", domain="samplelogistics.example")
-    await add_all(session, worked, old)
+    await add_all(session, worked, old, Setting(key="hubspot_quiet_months", value=12))
     await save_export(
         session,
         HubSpotExport(
@@ -116,3 +118,33 @@ async def test_relabel_marks_a_hubspot_company_nobody_has_worked_as_quiet(
     assert worked.hubspot_status == "in_hubspot"
     assert old.hubspot_status == "quiet"
     assert old.card["hubspot"]["last_activity"] == "2024-03-05"
+
+
+async def test_with_the_default_a_quiet_lead_becomes_in_hubspot(session: AsyncSession) -> None:
+    """PLAN-V36 choice 5: `hubspot_quiet_months` is 0, so a lead saved as quiet is labelled
+    In HubSpot the next time it is judged, and Results' default view hides it."""
+    lead = make_lead("Sample Logistics", domain="samplelogistics.example")
+    lead.hubspot_status = "quiet"
+    await add_all(session, lead)
+    await save_export(
+        session,
+        HubSpotExport(
+            companies=[
+                CompanyRow(
+                    hubspot_id="8",
+                    name="Sample Logistics",
+                    domain="samplelogistics.example",
+                    last_activity=datetime(2024, 3, 5, tzinfo=UTC),
+                ),
+            ],
+            offices=[],
+            deals=[],
+            skipped_sheets=[],
+            skipped_rows=0,
+        ),
+        source="api",
+    )
+    result = await relabel(session, write=True)
+    await session.refresh(lead)
+    assert lead.hubspot_status == "in_hubspot"
+    assert result.moves == {("quiet", "in_hubspot"): 1}

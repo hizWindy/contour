@@ -719,7 +719,7 @@ describe.each(WIDTHS)('the marks are counted, at %s px (PLAN-V29 T1-4)', (_w, sc
     const asked = lastMarksQuery(backend)
     expect(asked.getAll('city')).toEqual(['Perth'])
     expect(asked.getAll('tier')).toEqual(['A', 'B', 'C', 'none'])
-    expect(asked.getAll('hubspot_status')).toEqual(['new', 'quiet', 'possible_match'])
+    expect(asked.getAll('hubspot_status')).toEqual(['new', 'quiet'])
     for (const key of ['sort', 'order', 'limit', 'offset']) {
       expect(asked.has(key)).toBe(false)
     }

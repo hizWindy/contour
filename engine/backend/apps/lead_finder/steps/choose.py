@@ -11,9 +11,12 @@ The rules, in this order, for each company (the first that applies skips it):
    unless a signal is newer than the day it was dissolved. This is the rule of the lead card,
    asked of `scoring.judge`, so the card and the choice can't disagree.
    With `new_only` (a Find new leads run, PLAN-V27 choice 3), any company HubSpot surely has is
-   left out too, unless nobody has worked it for `hubspot_quiet_months` (`quiet.py`). A maybe
-   (`possible_match`) is never left out: only a sure match (choice 26). These are counted in
-   `left_out_hubspot`, and the run says so in one line (choice 7).
+   left out too, unless nobody has worked it for `hubspot_quiet_months` (`quiet.py`). That is 0
+   since PLAN-V36 (choice 5): every company HubSpot surely has is left out, however long nobody
+   has worked it. A maybe (`possible_match`) is never left out: only a sure match (choice 26). It
+   is researched, and Results keeps it under "In HubSpot" until a person says "It's new"
+   (PLAN-V36 choice 7). These are counted in `left_out_hubspot`, and the run says so in one line
+   (choice 7).
    Then a company whose every signal is news that it has already picked its next office (a lease
    signed, a space committed, a fitout started, a move made: `Signal.office_news_only`, PLAN-V29
    T1-1) is past the lead stage. It is left out before any research, so it costs nothing and takes

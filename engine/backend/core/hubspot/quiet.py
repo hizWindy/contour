@@ -10,7 +10,8 @@ call, email, meeting, note or task).
 
 - A company with no activity date at all has never been worked, so it is quiet. On 24 Nov 2026 the
   laptop's copy had a date for 145 of its 13,921 companies (TBC: the live copy's count, S2).
-- 0 months: no company is ever quiet, so every HubSpot company is left out (A2).
+- 0 months: no company is ever quiet, so every HubSpot company is left out (A2). The default
+  since PLAN-V36 (choice 5): new leads only.
 - An open deal is never quiet: the deal rule leaves it out first. A dissolved deal or a plain
   "in HubSpot" company can be. A deal dissolving is work on the company too, so the day it
   dissolved counts as activity (`last_worked`): a deal dissolved last month is never quiet.

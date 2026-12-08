@@ -140,16 +140,19 @@ export const HUBSPOT_STATUS_LABELS: Record<HubSpotStatus, string> = {
 
 /**
  * The HubSpot labels Results hides by default, behind its "In HubSpot (8)" chip (PLAN-V27 choice
- * 6): the companies HubSpot has and someone works. The rest are new leads and always show.
+ * 6): the companies HubSpot has and someone works, and since PLAN-V36 (choice 7) a maybe nobody
+ * has settled yet. "It's new" on its card brings a maybe back. The rest are new leads and always
+ * show.
  */
 export const IN_HUBSPOT_STATUSES: readonly HubSpotStatus[] = [
   'in_hubspot',
   'open_deal',
   'dissolved_deal',
+  'possible_match',
 ]
 
-/** New leads: not in HubSpot, quiet there for a year, or a maybe a person hasn't settled yet. */
-export const NEW_LEAD_STATUSES: readonly HubSpotStatus[] = ['new', 'quiet', 'possible_match']
+/** New leads: not in HubSpot, or quiet there (saved before PLAN-V36, or while its months are set). */
+export const NEW_LEAD_STATUSES: readonly HubSpotStatus[] = ['new', 'quiet']
 
 /**
  * A quiet company's label with the month it was last worked (PLAN-V27 choice 3): "In HubSpot,

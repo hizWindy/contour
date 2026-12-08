@@ -31,6 +31,15 @@ class MemoryItem(Base):
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        # A HubSpot company's new signs, newest first (PLAN-V36 T2-6, migration 0052): only the
+        # notes with `new_sign_for` (`core.company_leads.NEW_SIGN_FOR`), so it stays small. The
+        # Companies list's query writes the key inline, as here, so the index fits every plan.
+        Index(
+            "ix_memory_new_sign_for",
+            text("(meta ->> 'new_sign_for')"),
+            text("created_at DESC"),
+            postgresql_where=text("meta ? 'new_sign_for'"),
+        ),
         {"schema": CORE_SCHEMA},
     )
 

@@ -4,17 +4,24 @@
 with a last activity (PLAN-V18 T1-6: the list's default order). A page of the list must come back
 in under 300 ms and the prep box's matches in under 150 ms (both TBC). Each is timed three times
 after one warm-up, and the best time counts, so a busy laptop doesn't fail it.
+
+The list's new signs (PLAN-V36 T2-4) read the partial index `ix_memory_new_sign_for` (T2-6,
+migration 0052), not the whole memory table: 3,000 made-up notes, 1 in 50 a new sign, and the
+plan is checked as a reused (generic) plan, the kind a pooled connection keeps.
 """
 
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql.asyncpg import PGDialect_asyncpg
 
+from apps.companies.store import _new_signs
 from core.auth import admin
 from tests.core.auth_world import FAST, GOOD, World, build_world, sign_in
 
@@ -24,6 +31,7 @@ COMPANIES = 13_913
 PEOPLE = 40_000
 LIST_MS = 300  # TBC
 SEARCH_MS = 150  # TBC
+NOTES = 3_000
 
 
 @pytest.fixture
@@ -149,3 +157,32 @@ async def test_a_page_and_the_prep_box_are_fast_on_a_full_copy(world: World) -> 
     for path, took in timings.items():
         assert took < LIST_MS, (path, took)
     assert search < SEARCH_MS, search
+
+
+async def test_the_new_signs_read_their_own_index(world: World) -> None:
+    async with world.factory() as db:
+        await db.execute(
+            text(
+                """
+                INSERT INTO core.memory (id, app, kind, content, url, meta, embedding, created_at)
+                SELECT gen_random_uuid(), 'lead_finder', 'source_note', 'Note ' || g,
+                       'https://news.example/' || g,
+                       CASE WHEN g % 50 = 0
+                            THEN jsonb_build_object('origin', 'web', 'new_sign_for', 'f' || g)
+                            ELSE jsonb_build_object('origin', 'web') END,
+                       ARRAY(SELECT random() FROM generate_series(1, 384) WHERE g > 0)::vector,
+                       now() - (g % 60) * INTERVAL '1 day'
+                FROM generate_series(1, :notes) AS g
+                """
+            ),
+            {"notes": NOTES},
+        )
+        await db.commit()
+        await db.execute(text("ANALYZE core.memory"))
+        await db.commit()
+        since = datetime.now(UTC) - timedelta(days=30)
+        query = select(_new_signs(since)).compile(dialect=PGDialect_asyncpg())  # type: ignore[no-untyped-call]
+        plan = await db.execute(text(f"EXPLAIN (GENERIC_PLAN) {query}"))
+        lines = "\n".join(row[0] for row in plan)
+    assert "ix_memory_new_sign_for" in lines, lines
+    assert "Seq Scan" not in lines, lines

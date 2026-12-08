@@ -10,9 +10,10 @@ whose slices, each held at the slice reserve, would not fit in the share of the 
 discovery may use (422 `discovery_too_large`). It counts sweep 1 only: a later sweep runs only while
 discovery's money lasts (PLAN-V21 T1-4).
 
-**Sweeps** (PLAN-V21 T1-3). A run a person starts may search its signs up to four times, each time
-in a new way, while it has fewer companies than its target: the signs' own searches (sweep 1),
-Levi's source groups for them (2), the signs by sector group (3) and the signs by area (4).
+**Sweeps** (PLAN-V21 T1-3, PLAN-V36 choice 8). A run a person starts may search its signs up to
+eight times, each time in a new way, while it has fewer new companies than its target: the signs'
+own searches (sweep 1), Levi's source groups for them (2), the signs by sector group (3), by area
+(4), by each sector (5), by each place (6), by industry (7) and in press releases (8).
 `make_slices(params, rules, sweep)` gives one slice for each city and sign in every sweep; the
 sweep only changes the searches its request suggests (`sweep_searches`).
 
@@ -39,7 +40,8 @@ from core.runs.schemas import RunCaps
 
 WATCHLIST_BATCH_SIZE = 20  # companies in one batch of the watchlist (TBC with Levi)
 AREA_WORDS: dict[AreaId, str] = {"cbd": "CBD", "inner": "inner suburbs", "all": "whole city"}
-SWEEPS_MAX = len(SWEEP_IDS)  # 4: the signs, the source groups, by sector and by area
+SWEEPS_MAX = len(SWEEP_IDS)  # 8: the signs, the source groups, by sector, by area, then PLAN-V36's
+PLACES_MAX = 8  # sweep 6 for all of Australia: the most cities, one search each
 
 
 class Slice(BaseModel):
@@ -53,7 +55,7 @@ class Slice(BaseModel):
     city: str
     area: AreaId
     label: str  # for people, like "Melbourne (CBD): lease ending"
-    # PLAN-V21 T1-3: which sweep it is in, 1 to 4. Sweeps 2 to 4 add ":sweep<n>" to the id and the
+    # PLAN-V21 T1-3: which sweep it is in, 1 to 8. Sweeps 2 to 8 add ":sweep<n>" to the id and the
     # sweep's words to the label, like "Melbourne: lease ending (by area)".
     sweep: int = 1
     # PLAN-V29 T2-2: one of Levi's top industries, by id, for an industry's slice: its companies
@@ -85,7 +87,7 @@ def sweep_label(rules: LeadFinderRules, sweep: int) -> str:
 
 
 def sweeps_for(most: int) -> int:
-    """How many sweeps a run may make: `most` (the setting), from 1 to 4."""
+    """How many sweeps a run may make: `most` (the setting), from 1 to 8."""
     return max(1, min(most, SWEEPS_MAX))
 
 
@@ -110,7 +112,7 @@ def web_picked(params: DiscoveryParams | LeadFinderRunParams) -> bool:
 def make_slices(
     params: DiscoveryParams | LeadFinderRunParams, rules: LeadFinderRules, sweep: int = 1
 ) -> list[Slice]:
-    """Cities x triggers, city by city, for one sweep (1 to 4, PLAN-V21 T1-3). `params.area`
+    """Cities x triggers, city by city, for one sweep (1 to 8, PLAN-V21 T1-3). `params.area`
     narrows a city's focus (see `focus_places`); a city it doesn't list is searched whole. A run
     whose `sources` leave out the web has no slices: its companies come from the property tools'
     feed (`run_sources.py`). Every sweep has the same cities and signs: only its searches differ.
@@ -252,13 +254,28 @@ def sweep_places(rules: LeadFinderRules, slice_: Slice) -> list[str]:
     return found or [slice_.city]
 
 
+def each_place(rules: LeadFinderRules, slice_: Slice) -> list[str]:
+    """What `{area}` becomes in sweep 6, one search each (PLAN-V36 choice 8): each place of the
+    city's area on its own, the CBD first. For all of Australia: each listed city outside the
+    priority group, in the rules' order, at most `PLACES_MAX`."""
+    cities = rules.criteria.cities
+    if slice_.city == cities.national:
+        priority = set(cities.groups.get("priority", []))
+        return [city for city in cities.every if city not in priority][:PLACES_MAX]
+    return focus_places(rules, slice_.city, slice_.area)
+
+
 def sweep_searches(rules: LeadFinderRules, slice_: Slice, values: dict[str, object]) -> list[str]:
-    """The searches a slice's request suggests, filled in (PLAN-V21 T1-3):
+    """The searches a slice's request suggests, filled in (PLAN-V21 T1-3, PLAN-V36 choice 8):
 
     1. the sign's own searches (`discovery`);
     2. Levi's source groups for the sign, then the sign's own line in `sweeps.sources`;
     3. each sector group, through `sweeps.sectors`;
-    4. each place, through `sweeps.areas`.
+    4. each area, through `sweeps.areas`;
+    5. each priority sector on its own (`sweeps.each_sector`), through `sweeps.sectors`;
+    6. each place on its own, through `sweeps.places`;
+    7. each industry a run may search, through `sweeps.industries`;
+    8. press releases and news wires, through `sweeps.press`.
 
     `values` holds what every template may use ({city}, {area}, {year}, {month_year} and an empty
     {company}); this adds {sector} and {terms} where a sweep needs them. Nothing here comes from
@@ -289,11 +306,31 @@ def sweep_searches(rules: LeadFinderRules, slice_: Slice, values: dict[str, obje
             for group in wording.sector_groups
             for template in wording.sectors
         ]
-    return [
-        _filled(template, {**values, "area": place, "terms": terms})
-        for place in sweep_places(rules, slice_)
-        for template in wording.areas
-    ]
+    if slice_.sweep == 4:
+        return [
+            _filled(template, {**values, "area": place, "terms": terms})
+            for place in sweep_places(rules, slice_)
+            for template in wording.areas
+        ]
+    if slice_.sweep == 5:
+        return [
+            _filled(template, {**values, "sector": words, "terms": terms})
+            for words in wording.each_sector
+            for template in wording.sectors
+        ]
+    if slice_.sweep == 6:
+        return [
+            _filled(template, {**values, "area": place, "terms": terms})
+            for place in each_place(rules, slice_)
+            for template in wording.places
+        ]
+    if slice_.sweep == 7:
+        return [
+            _filled(template, {**values, "industry": industry.words, "terms": terms})
+            for industry in rules.queries.industries.top
+            for template in wording.industries
+        ]
+    return [_filled(template, {**values, "terms": terms}) for template in wording.press]
 
 
 def _filled(template: str, values: dict[str, object]) -> str:

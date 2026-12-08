@@ -115,3 +115,13 @@ export function companyPlace(company: {
     .filter(Boolean)
     .join(' · ')
 }
+
+// A new sign (PLAN-V36 choice 9): fresh news on a HubSpot company a Find new leads run left out.
+// "New sign" is the plan's word; the rest is the lane's first draft (TBC).
+
+export const NEW_SIGN = 'New sign'
+export const NEW_SIGN_HINT =
+  'Fresh news on a HubSpot company the Lead Finder left out. The company shows the news.'
+export const NEW_SIGN_EMPTY = 'No company has a new sign.'
+export const NEW_SIGN_EMPTY_WHY =
+  'A company gets one when the Lead Finder finds fresh news on it and leaves it out, because it is already in HubSpot.'

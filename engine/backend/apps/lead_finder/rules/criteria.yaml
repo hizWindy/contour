@@ -178,6 +178,9 @@ exclusions:
     meaning: a government department or agency. A government-owned corporation or a commercialised body is not in it, and its owner says so
     unless: [government-owned, state-owned, commonwealth-owned, commercialised]
     flag: A government-owned or commercialised body. Flagged, not left out
+    # PLAN-V36 T2-5 (8 Dec, TBC with Levi): a company whose own website is on gov.au is left out at
+    # discovery, before it costs a research. A government-owned corporation's site is rarely on it.
+    domains: [gov.au]
   - id: not_for_profit
     label: Not-for-profit or charity that relies on grants or donations
     kind: industry

@@ -474,6 +474,17 @@ describe('describeEvent', () => {
     expect(one.message).toBe('Left out 1 company already in HubSpot.')
   })
 
+  it('says in one line how many more the live HubSpot check left out (PLAN-V36 T2-2)', () => {
+    const line = describeEvent(
+      event(1, 'company_skipped', {
+        name: '2 companies',
+        reason: 'found in HubSpot live',
+        count: 2,
+      }),
+    )
+    expect(line).toEqual({ tone: 'info', message: 'Checked HubSpot live: 2 more left out.' })
+  })
+
   it('says how many companies one skip line stands for', () => {
     const line = describeEvent(
       event(1, 'company_skipped', {
@@ -619,6 +630,20 @@ describe('the sweeps and the top up (PLAN-V21 T3-4)', () => {
     expect(describeEvent(event(1, 'topped_up', { count: 12, names: [] })).message).toBe(
       'Added 12 companies from the HubSpot watchlist, as the searches came up short.',
     )
+  })
+
+  it('says why a run sweeps on: the new companies it still looks for (PLAN-V36 choice 8)', () => {
+    const line = describeEvent(
+      event(1, 'sweep_started', { sweep: 5, of: 8, label: 'Each sector', wanted: 6 }),
+    )
+    expect(line).toEqual({
+      tone: 'info',
+      message: 'Sweep 5 of 8: looking for 6 more new companies.',
+    })
+    const one = describeEvent(
+      event(2, 'sweep_started', { sweep: 6, of: 8, label: 'Each place', wanted: 1 }),
+    )
+    expect(one.message).toBe('Sweep 6 of 8: looking for 1 more new company.')
   })
 
   it('marks a company the top up added "from HubSpot", in a discovery run only', () => {

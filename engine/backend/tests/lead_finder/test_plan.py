@@ -9,11 +9,13 @@ import pytest
 from apps.lead_finder.params import DiscoveryParams, LeadFinderRunParams
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.steps.plan import (
+    PLACES_MAX,
     WATCHLIST_BATCH_SIZE,
     Slice,
     area_text,
     check_discovery_size,
     discovery_reserve_usd,
+    each_place,
     focus_places,
     is_national,
     make_slices,
@@ -397,7 +399,7 @@ VALUES: dict[str, object] = {
 }
 
 
-@pytest.mark.parametrize("sweep", [1, 2, 3, 4])
+@pytest.mark.parametrize("sweep", [1, 2, 3, 4, 5, 6, 7, 8])
 def test_every_sweep_has_one_slice_for_each_city_and_sign(sweep: int) -> None:
     params = DiscoveryParams(cities=["Melbourne", "Perth"], triggers=["fast_growth", "new_ceo"])
     slices = make_slices(params, RULES, sweep)
@@ -410,14 +412,24 @@ def test_every_sweep_has_one_slice_for_each_city_and_sign(sweep: int) -> None:
     assert {s.sweep for s in slices} == {sweep}
     suffix = "" if sweep == 1 else f":sweep{sweep}"
     assert slices[0].id == f"melbourne:fast_growth{suffix}"  # never the same as another sweep's
-    words = {1: "", 2: " (levi's source groups)", 3: " (by sector)", 4: " (by area)"}[sweep]
+    words = {
+        1: "",
+        2: " (levi's source groups)",
+        3: " (by sector)",
+        4: " (by area)",
+        5: " (each sector)",  # PLAN-V36 choice 8
+        6: " (each place)",
+        7: " (by industry)",
+        8: " (press releases)",
+    }[sweep]
     assert slices[0].label == f"Melbourne: fast growth{words}"
 
 
-def test_no_sweep_but_1_to_4() -> None:
-    with pytest.raises(ValueError, match="sweeps 1 to 4"):
-        make_slices(DiscoveryParams(), RULES, 5)
-    assert [sweeps_for(most) for most in (0, 1, 3, 4, 9)] == [1, 1, 3, 4, 4]
+def test_no_sweep_but_1_to_8() -> None:
+    """8 since PLAN-V36 (choice 8): a run sweeps on until it has its target of new companies."""
+    with pytest.raises(ValueError, match="sweeps 1 to 8"):
+        make_slices(DiscoveryParams(), RULES, 9)
+    assert [sweeps_for(most) for most in (0, 1, 3, 4, 8, 9)] == [1, 1, 3, 4, 8, 8]
 
 
 def test_sweep_1_is_the_signs_own_searches_and_sweep_2_the_source_groups() -> None:
@@ -467,6 +479,63 @@ def test_sweep_4_goes_from_the_cbd_to_the_inner_suburbs_as_the_area_allows() -> 
 def test_the_national_sweep_4_names_each_priority_city() -> None:
     national = make_slices(DiscoveryParams(cities=["Australia"]), RULES, 4)[0]
     assert sweep_places(RULES, national) == ["Melbourne", "Adelaide", "Perth"]
+
+
+# --- Sweeps 5 to 8 (PLAN-V36 choice 8) ------------------------------------------------------------
+
+
+def test_sweep_5_searches_each_priority_sector_on_its_own() -> None:
+    fifth = make_slices(DiscoveryParams(triggers=["capital_raise"]), RULES, 5)[0]
+    searches = sweep_searches(RULES, fifth, VALUES)
+    wording = RULES.queries.sweeps
+    assert len(searches) == len(wording.each_sector) * len(wording.sectors)
+    assert searches[0] == (
+        "Melbourne energy and renewables company capital raising or placement to fund growth 2026"
+    )
+    assert any(" defence company " in search for search in searches)
+
+
+def test_sweep_6_searches_each_place_on_its_own() -> None:
+    whole = make_slices(DiscoveryParams(triggers=["restructure"]), RULES, 6)[0]
+    assert each_place(RULES, whole) == [
+        "Melbourne CBD",
+        "Docklands",
+        "Southbank",
+        "St Kilda Road",
+        "Richmond",
+        "Cremorne",
+        "Collingwood",
+        "South Melbourne",
+    ]
+    searches = sweep_searches(RULES, whole, VALUES)
+    assert searches[:2] == [
+        "Melbourne CBD company restructure 2026",
+        "Docklands company restructure 2026",
+    ]
+    cbd = make_slices(DiscoveryParams(area={"Melbourne": "cbd"}), RULES, 6)[0]
+    assert each_place(RULES, cbd) == ["Melbourne CBD", "Docklands", "Southbank"]
+
+
+def test_the_national_sweep_6_names_the_cities_outside_the_priority_group() -> None:
+    national = make_slices(DiscoveryParams(cities=["Australia"]), RULES, 6)[0]
+    places = each_place(RULES, national)
+    assert places[:2] == ["Sydney", "Brisbane"]
+    assert len(places) == PLACES_MAX
+    assert not {"Melbourne", "Adelaide", "Perth"} & set(places)
+
+
+def test_sweep_7_searches_each_industry_and_sweep_8_the_press_releases() -> None:
+    seventh, eighth = (
+        make_slices(DiscoveryParams(triggers=["fast_growth"]), RULES, sweep)[0] for sweep in (7, 8)
+    )
+    industries = sweep_searches(RULES, seventh, VALUES)
+    assert len(industries) == len(RULES.queries.industries.top)
+    assert industries[0] == "Melbourne energy transition company expansion and hiring 2026"
+    press = sweep_searches(RULES, eighth, VALUES)
+    assert press == [
+        "Melbourne company media release expansion and hiring 2026",
+        "Melbourne business news company announces expansion and hiring November 2026",
+    ]
 
 
 def test_the_size_check_counts_sweep_1_only() -> None:

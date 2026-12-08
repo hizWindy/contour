@@ -101,7 +101,8 @@ function saveCompact(compact: boolean): void {
 interface EmptyProps {
   filtered: boolean
   onClear: () => void
-  /** How many leads HubSpot has that the "In HubSpot" chip hides now. 0 when none are hidden. */
+  /** How many leads HubSpot has, or may have (PLAN-V36), that the "In HubSpot" chip hides now. 0
+   * when none are hidden. */
   hidden: number
   onShowHidden: () => void
 }
@@ -112,7 +113,7 @@ function Empty({ filtered, onClear, hidden, onShowHidden }: EmptyProps) {
     return (
       <EmptyState
         title="No new leads yet."
-        description={`${pluralise(hidden, 'lead')} already in HubSpot ${hidden === 1 ? 'is' : 'are'} hidden.`}
+        description={`${pluralise(hidden, 'lead')} already in HubSpot, or possible matches, ${hidden === 1 ? 'is' : 'are'} hidden.`}
         headingLevel={3}
         action={
           <Button type="button" variant="outline" onClick={onShowHidden}>

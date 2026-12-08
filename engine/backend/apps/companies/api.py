@@ -86,7 +86,8 @@ def not_found() -> Problem:
         "`city` matches the company's city or any of its offices. `worth_a_call` keeps only my "
         "HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the "
         "Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds "
-        "none."
+        "none. `new_sign` keeps only the HubSpot companies with a new sign: fresh news a project "
+        "kept when it left the company out (PLAN-V36), shown on the row as `new_sign`."
     ),
 )
 async def list_companies(
@@ -105,6 +106,9 @@ async def list_companies(
     worth_a_call: Annotated[
         bool, Query(description="Only my companies worth a call this month (My accounts)")
     ] = False,
+    new_sign: Annotated[
+        bool, Query(description="Only the HubSpot companies with a new sign (PLAN-V36)")
+    ] = False,
 ) -> CompanyPage:
     only: tuple[str, ...] | None = None
     if worth_a_call:
@@ -122,6 +126,7 @@ async def list_companies(
         limit=limit,
         offset=offset,
         only=only,
+        new_sign=new_sign,
     )
     return await store.list_companies(session, query, leads)
 

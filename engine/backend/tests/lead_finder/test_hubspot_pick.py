@@ -14,6 +14,7 @@ from apps.lead_finder.tables import Lead
 from core.api.app import create_app
 from core.db.engine import get_session
 from core.hubspot.models import HubSpotCompany, HubSpotDeal
+from core.prefs.models import Setting
 from tests.lead_finder.factories import add_all, make_lead
 
 pytestmark = pytest.mark.integration
@@ -106,7 +107,9 @@ async def test_same_company_links_the_lead_and_it_is_hidden_unless_quiet(
     assert body["hubspot"]["confirmed_by"]
     assert body["hubspot"]["last_activity"] is not None
 
-    # No activity date at all: nobody has worked it, so it is quiet and stays with the new leads
+    # No activity date at all: nobody has worked it, so it is quiet and stays with the new leads,
+    # but only while `hubspot_quiet_months` is above 0 (the default is 0 since PLAN-V36)
+    await add_all(session, Setting(key="hubspot_quiet_months", value=12))
     kept = await client.post(
         f"{BASE}/{quiet_id}/hubspot-match", json={"pick": "same", "hubspot_id": "502"}
     )
@@ -118,6 +121,19 @@ async def test_same_company_links_the_lead_and_it_is_hidden_unless_quiet(
     assert again["hubspot"]["status"] == "in_hubspot"
     row = await session.get(Lead, worked_id, populate_existing=True)
     assert row is not None and row.hubspot_status == "in_hubspot"
+
+
+async def test_with_the_default_same_company_hides_a_lead_nobody_has_worked(
+    client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    """PLAN-V36 choice 5: `hubspot_quiet_months` is 0, so no HubSpot company is quiet."""
+    await add_companies(session)
+    lead = maybe_lead("Northwind Freight Co")
+    await add_all(session, lead)
+    settled = await client.post(
+        f"{BASE}/{lead.id}/hubspot-match", json={"pick": "same", "hubspot_id": "502"}
+    )
+    assert settled.json()["hubspot"]["status"] == "in_hubspot"
 
 
 async def test_its_new_keeps_the_lead_and_a_second_click_is_refused(

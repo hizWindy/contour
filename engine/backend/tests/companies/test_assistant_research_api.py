@@ -120,6 +120,8 @@ def settings(world: World) -> Iterator[dict[str, Any]]:
         "call_notes_ai_enabled": True,
         "anthropic_api_key": NOT_REAL_KEY,
         "meeting_forms_enabled": True,
+        # These tests show the quiet path: 0, the default since PLAN-V36 (choice 5), has none
+        "hubspot_quiet_months": 12,
     }
     world.app.dependency_overrides[settings_dependency] = lambda: notes_settings(**chosen)
     yield chosen
@@ -270,6 +272,25 @@ async def test_a_hubspot_company_worked_lately_opens_its_call_prep(
     assert research["last_activity"] == "2026-09-05"
     assert lines(found)[0] == "Northwind Pty Ltd is in HubSpot. Last activity 5 Sep."
     assert found["company"]["found"]["key"] == "301"
+
+
+async def test_with_no_quiet_months_a_hubspot_company_nobody_worked_opens_call_prep(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    """PLAN-V36 choice 5: `hubspot_quiet_months` is 0, so no HubSpot company is quiet."""
+    settings["hubspot_quiet_months"] = 0
+    await a_copy(world)
+    quiet_since = datetime(2025, 9, 1, 2, tzinfo=UTC)  # 14 months before START
+    await add(world, company("301", "Northwind Pty Ltd", city="Perth", last_activity=quiet_since))
+    async with rep(world, features=WITH_LEAD_FINDER) as client:
+        found = await ask(client, "Research Northwind")
+
+    research = found["research"]
+    assert (research["next"], research["hubspot"]) == ("open_prep", "in_hubspot")
 
 
 async def test_a_quiet_hubspot_company_asks_first(

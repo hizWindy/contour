@@ -922,7 +922,8 @@ describe('Results by tier (PLAN-V16 T3-5)', () => {
   })
 })
 
-/** Facets with 5 leads in HubSpot, 2 with an open deal and 1 dissolved: 8 the chip hides. */
+/** Facets with 5 leads in HubSpot, 2 with an open deal, 1 dissolved and 2 possible matches: 10
+ * the chip hides (the maybes since PLAN-V36, choice 7). */
 const HUBSPOT_FACETS: LeadFacets = {
   ...FACETS,
   hubspot_status: [
@@ -935,26 +936,29 @@ const HUBSPOT_FACETS: LeadFacets = {
   ],
 }
 
-const NEW_LEADS = ['new', 'quiet', 'possible_match']
+// PLAN-V36 (choice 7): a possible match waits behind the chip too
+const NEW_LEADS = ['new', 'quiet']
 
 describe.each([
   ['1440', asLaptop],
   ['390', asPhone],
 ])('Results shows new leads by default, at %s px (PLAN-V27 T1-3)', (_width, screenSize) => {
-  it('hides the leads HubSpot has behind "In HubSpot (8)", and a press shows them', async () => {
+  it('hides the leads HubSpot has behind "In HubSpot (10)", and a press shows them', async () => {
     screenSize()
     const backend = mockApi({ facets: HUBSPOT_FACETS })
     const { user } = renderResults()
     await screen.findByRole('table', { name: 'Leads' })
 
-    // Every leads route asks for new, quiet and possible-match leads only.
+    // Every leads route asks for new and quiet leads only.
     expect(lastQuery(backend, '/leads').getAll('hubspot_status')).toEqual(NEW_LEADS)
     expect(lastQuery(backend, '/leads/facets').getAll('hubspot_status')).toEqual(NEW_LEADS)
     expect(address().toString()).toBe('')
-    const chip = await screen.findByRole('button', { name: 'In HubSpot (8)' })
+    const chip = await screen.findByRole('button', { name: 'In HubSpot (10)' })
     expect(chip).toHaveAttribute('aria-pressed', 'false')
     expect(
-      screen.getByText('New leads only. Leads already in HubSpot are hidden.'),
+      screen.getByText(
+        'New leads only. Leads already in HubSpot, and possible matches, are hidden.',
+      ),
     ).toBeInTheDocument()
 
     await user.click(chip)
@@ -964,13 +968,15 @@ describe.each([
     })
     expect(lastQuery(backend, '/leads/facets').has('hubspot_status')).toBe(false)
     // The count stays: the facets' HubSpot counts leave the HubSpot filter out.
-    expect(screen.getByRole('button', { name: 'In HubSpot (8)' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'In HubSpot (10)' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
-    expect(screen.getByText('Showing leads already in HubSpot too.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Showing leads already in HubSpot, and possible matches, too.'),
+    ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'In HubSpot (8)' }))
+    await user.click(screen.getByRole('button', { name: 'In HubSpot (10)' }))
     expect(address().has('show_in_hubspot')).toBe(false)
     await waitFor(() => {
       expect(lastQuery(backend, '/leads').getAll('hubspot_status')).toEqual(NEW_LEADS)
@@ -983,7 +989,7 @@ describe.each([
     renderResults('?show_in_hubspot=true')
     await screen.findByRole('table', { name: 'Leads' })
     expect(lastQuery(backend, '/leads').has('hubspot_status')).toBe(false)
-    expect(await screen.findByRole('button', { name: 'In HubSpot (8)' })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: 'In HubSpot (10)' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -993,7 +999,7 @@ describe.each([
     screenSize()
     mockApi({ facets: HUBSPOT_FACETS })
     const { user } = renderResults()
-    const chip = await screen.findByRole('button', { name: 'In HubSpot (8)' })
+    const chip = await screen.findByRole('button', { name: 'In HubSpot (10)' })
     chip.focus()
     await user.keyboard(' ')
     expect(address().get('show_in_hubspot')).toBe('true')
@@ -1040,7 +1046,9 @@ describe('the "In HubSpot" chip (PLAN-V27 T1-3)', () => {
     mockApi({ rows: [], facets: HUBSPOT_FACETS })
     const { user } = renderResults()
     expect(await screen.findByText('No new leads yet.')).toBeInTheDocument()
-    expect(screen.getByText('8 leads already in HubSpot are hidden.')).toBeInTheDocument()
+    expect(
+      screen.getByText('10 leads already in HubSpot, or possible matches, are hidden.'),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show them' }))
     expect(address().get('show_in_hubspot')).toBe('true')
   })

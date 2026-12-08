@@ -26,6 +26,7 @@ from sqlalchemy import (
     false,
     func,
     literal,
+    literal_column,
     null,
     or_,
     select,
@@ -54,12 +55,19 @@ from apps.companies.schemas import (
     CompanyPerson,
     CompanyRow,
     CompanySearch,
+    CompanySign,
     PersonHit,
     SortKey,
     SortOrder,
     Source,
 )
-from core.company_leads import AnySelect, CompanyLeadInfo, CompanyLeads
+from core.company_leads import (
+    NEW_SIGN_DAYS,
+    NEW_SIGN_FOR,
+    AnySelect,
+    CompanyLeadInfo,
+    CompanyLeads,
+)
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
     HubSpotCall,
@@ -109,6 +117,8 @@ class ListQuery:
     offset: int = 0
     # Only these HubSpot companies (My accounts' "Worth a call", PLAN-V29): no leads then.
     only: tuple[str, ...] | None = None
+    # Only the HubSpot companies with a new sign (PLAN-V36 choice 9): no leads then.
+    new_sign: bool = False
 
 
 # --- The list ----------------------------------------------------------------------------------
@@ -148,14 +158,44 @@ def _last_activity() -> ColumnElement[Any]:
     return func.greatest(day, company.last_contacted)
 
 
+def _new_signs(since: datetime) -> Any:
+    """The newest new sign of each HubSpot company (PLAN-V36 choice 9, `core/company_leads.py`):
+    a source note saved since `since` with the company's id under `NEW_SIGN_FOR`.
+
+    The key is written inline, not sent as a value, so the query matches the partial index
+    `ix_memory_new_sign_for` (T2-6) in every plan, a reused one included."""
+    item = MemoryItem
+    key: ColumnElement[str] = literal_column(f"'{NEW_SIGN_FOR}'")
+    company_id = item.meta[key].astext
+    return (
+        select(
+            company_id.label("cid"),
+            item.content.label("sign_text"),
+            item.url.label("sign_url"),
+            func.coalesce(item.source_date, cast(item.created_at, Date)).label("sign_day"),
+        )
+        .where(
+            item.kind == "source_note",
+            item.meta.has_key(key),
+            item.created_at >= since,
+        )
+        .order_by(company_id, item.created_at.desc())
+        .ext(distinct_on(company_id))
+        .subquery("new_signs")
+    )
+
+
 def _hubspot_rows(query: ListQuery, on: date, hook: CompanyLeads | None) -> AnySelect:
     company = HubSpotCompany
     offices = _offices_summary(on)
     deals = _deals_summary()
+    signs = _new_signs(datetime.now(UTC) - timedelta(days=NEW_SIGN_DAYS))
     customer = or_(deals.c.has_won.is_(True), func.lower(company.lifecycle_stage) == "customer")
     deal = case((deals.c.has_open.is_(True), "open"), (customer, "customer"), else_="none")
-    joined = company.__table__.outerjoin(offices, offices.c.cid == company.hubspot_id).outerjoin(
-        deals, deals.c.cid == company.hubspot_id
+    joined = (
+        company.__table__.outerjoin(offices, offices.c.cid == company.hubspot_id)
+        .outerjoin(deals, deals.c.cid == company.hubspot_id)
+        .outerjoin(signs, signs.c.cid == company.hubspot_id)
     )
     lead_result: ColumnElement[Any] = cast(null(), String(32))
     lead_score: ColumnElement[Any] = cast(null(), Integer)
@@ -178,9 +218,14 @@ def _hubspot_rows(query: ListQuery, on: date, hook: CompanyLeads | None) -> AnyS
         cast(literal("hubspot"), Text).label("source"),
         lead_result.label("lead_result"),
         lead_score.label("lead_score"),
+        signs.c.sign_text.label("sign_text"),
+        signs.c.sign_url.label("sign_url"),
+        signs.c.sign_day.label("sign_day"),
     ).select_from(joined)
     if query.only is not None:
         statement = statement.where(company.hubspot_id.in_(query.only))
+    if query.new_sign:
+        statement = statement.where(signs.c.cid.is_not(None))
     if query.q:
         pattern = _like(query.q)
         statement = statement.where(
@@ -212,8 +257,8 @@ def _hubspot_rows(query: ListQuery, on: date, hook: CompanyLeads | None) -> AnyS
 
 def _lead_rows(query: ListQuery, hook: CompanyLeads) -> AnySelect | None:
     """The rows of companies a project found that HubSpot doesn't have. None when a filter can't
-    match them (they have no owner and no deal)."""
-    if query.owner or (query.deal and query.deal != "none"):
+    match them (they have no owner, no deal and no new sign)."""
+    if query.owner or (query.deal and query.deal != "none") or query.new_sign:
         return None
     leads = hook.lead_only().subquery("lead_only")
     statement = select(
@@ -231,6 +276,9 @@ def _lead_rows(query: ListQuery, hook: CompanyLeads) -> AnySelect | None:
         cast(literal("lead"), Text).label("source"),
         leads.c.result.label("lead_result"),
         leads.c.score.label("lead_score"),
+        cast(null(), Text).label("sign_text"),
+        cast(null(), Text).label("sign_url"),
+        cast(null(), Date).label("sign_day"),
     )
     if query.q:
         pattern = _like(query.q)
@@ -305,6 +353,11 @@ async def list_companies(
             source=row.source,
             lead_result=row.lead_result if hook is not None else None,
             lead_score=row.lead_score if hook is not None else None,
+            new_sign=(
+                CompanySign(text=row.sign_text, url=row.sign_url, date=row.sign_day)
+                if row.sign_text is not None
+                else None
+            ),
         )
         for row in page
     ]

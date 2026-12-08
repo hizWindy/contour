@@ -17,6 +17,7 @@ from typing import Annotated, Any, NotRequired, TypedDict
 from sqlalchemy import func, select
 
 from apps.lead_finder.context import CreditMeter, Focus, Origin, Signal
+from apps.lead_finder.hubspot_live import LiveCheck
 from apps.lead_finder.rules import LeadFinderRules
 from core.runs.budget import RunBudget
 from core.runs.schemas import CapKind, CapReachedData
@@ -95,6 +96,9 @@ class RunCtx:
     # The Core Signal credits the run may spend, shared the same way (PLAN-V29 T2-3)
     coresignal_credits: CreditMeter = field(default_factory=lambda: CreditMeter(0))
     stop_reason: str | None = None  # set when a cap stops the run; later work is skipped
+    # A Find new leads run's live HubSpot check before each company's research (PLAN-V36 T2-2).
+    # None: another kind of run.
+    live: LiveCheck | None = None
     _caps_reported: set[str] = field(default_factory=set)
     # Discovery's share of the run's money (PLAN-V21 T1-4): a budget of its own, so a later sweep
     # stops at the share and never takes the research's money. Built on first use from what the

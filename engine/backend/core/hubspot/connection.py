@@ -52,14 +52,37 @@ def sync_runner(app: FastAPI) -> SyncRunner:
         from core.db.engine import get_sessionmaker
         from core.memory.embedder import get_embedder
 
+        sessions = get_sessionmaker()
+
+        async def after(out: SyncOut) -> None:
+            await after_sync(app, sessions, out)
+
         runner = SyncRunner(
-            sessions=get_sessionmaker(),
+            sessions=sessions,
             hubspot=lambda: hubspot_provider(app)(),
             embedder=get_embedder,
             settings=get_settings,
+            after=after,
         )
         app.state.hubspot_syncs = runner
     return runner
+
+
+async def after_sync(app: FastAPI, sessions: Any, out: SyncOut) -> None:
+    """Each project's own step after a sync is done (`AppSpec.hubspot_synced`, PLAN-V36 T2-4),
+    like the Lead Finder judging its saved leads' HubSpot labels again. Each gets its own
+    session; one that fails is logged and never stops the others."""
+    for spec in getattr(app.state, "apps", []):
+        if spec.hubspot_synced is None:
+            continue
+        try:
+            async with sessions() as session:
+                await spec.hubspot_synced(session)
+        except Exception as error:  # the copy is done whatever a project does after it
+            log.warning(
+                "hubspot_synced_hook_failed",
+                extra={"project": spec.name, "sync_id": out.id, "kind": type(error).__name__},
+            )
 
 
 async def start_up(app: FastAPI) -> None:

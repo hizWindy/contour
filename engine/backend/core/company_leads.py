@@ -41,6 +41,13 @@ PLAN-V32 (choice 22) adds the parts the report page reads as a brief: who the co
 list of people from a contact tool), the job titles to ask for (`contact_roles`), the likely
 project (`size`, the score's own numbers), the boosters and the dampeners, and Core Signal as a
 source's name. Every part has a default, so a report saved before it still reads.
+
+**A new sign** (PLAN-V36 choice 9). A project that leaves out a HubSpot company it found with fresh
+news keeps the news as a memory source note about the company: its subject is the HubSpot copy's
+name (so the company's panel shows it with its other notes) and its meta has `NEW_SIGN_FOR`, the
+HubSpot id. The Companies list marks the company "New sign" while the note is under
+`NEW_SIGN_DAYS` old, for everyone with the Companies tick, as the panel's notes are, and can keep
+only those companies. The Lead Finder writes these notes (`apps/lead_finder/new_signs.py`).
 """
 
 import uuid
@@ -76,6 +83,11 @@ LEAD_ONLY_COLUMNS = (
 
 # The columns `by_hubspot()` must give.
 BY_HUBSPOT_COLUMNS = ("hubspot_id", "lead_id", "result", "score", "found_at")
+
+# A new sign (module text): the memory note's meta key, and how long the list shows the mark. The
+# panel shows notes under 30 days old too (`apps/companies/store.NOTE_DAYS`).
+NEW_SIGN_FOR = "new_sign_for"
+NEW_SIGN_DAYS = 30
 
 
 @dataclass(frozen=True)

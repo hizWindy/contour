@@ -81,6 +81,7 @@ Left out, not scored. Each goes on its own list with the reason and the evidence
   - A competitor never counts as "Other corporate professional services", the priority sector, even after an override. So it never earns the sector points, and never starts the rivals search.
   - Discovery is told to skip competitors too.
   - Which firms count is for Levi (L2). Our reading includes a commercial builder that builds or fits out offices.
+- **Left out before research (PLAN-V36 T2-5, 8 Dec, TBC).** Discovery is told to skip government bodies, not-for-profits that rely on grants or donations, law firms and big banks, as it skips competitors. A company whose own website is on gov.au is left out too, but not when the news link is on that same site (a government media release naming a business), and not when its name or the news says "government-owned", "state-owned", "commonwealth-owned" or "commercialised". These companies never reach the list where a person can override an exclusion.
 
 ## 4. Signs (Levi calls them trigger events)
 

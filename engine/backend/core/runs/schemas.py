@@ -419,9 +419,16 @@ class MergedData(BaseModel):
 class SweepStartedData(BaseModel):
     """A discovery run starts one search sweep: one search for each sign (PLAN-V21 T1-4)."""
 
-    sweep: int = Field(ge=1, description="1 is the signs' own searches, 2 to 4 new ways")
+    sweep: int = Field(ge=1, description="1 is the signs' own searches, 2 to 8 new ways")
     of: int = Field(ge=1, description="The most sweeps the run may make")
     label: str = Field(description="What this sweep searches, in plain words", examples=["By area"])
+    wanted: int | None = Field(
+        None,
+        ge=0,
+        description="How many more new companies the run looks for: its target less those it has "
+        "(PLAN-V36 choice 8, 'Sweep 5 of 8: looking for 6 more new companies.'). Empty for sweep "
+        "1, a run with no target and a run from before PLAN-V36.",
+    )
 
 
 class SweepDoneData(BaseModel):

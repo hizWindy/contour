@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import coresignal_trigger as core_signal
 from apps.lead_finder.found_by import SOURCE_WORDS, WEB, FoundBy, sign_words
+from apps.lead_finder.hubspot_live import LIVE_REASON
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.run_email import GOOD_RESULTS, cost_per_good_lead, usd
 from apps.lead_finder.steps import discover
@@ -84,6 +85,7 @@ REASONS: Final[frozenset[str]] = frozenset(
     {
         OVER_LIMIT_REASON,
         IN_HUBSPOT_REASON,
+        LIVE_REASON,
         PAST_STAGE_REASON,
         NOT_APPROVED,
         CAP_REACHED,
@@ -94,6 +96,7 @@ REASONS: Final[frozenset[str]] = frozenset(
         discover.LINK_NOT_PLAIN,
         discover.LINK_BLOCKED,
         discover.LINK_NOT_READ,
+        discover.OUTSIDE_CITIES,
         core_signal.NO_GROWTH,
         core_signal.IN_HUBSPOT,
         core_signal.PAST_STAGE,
@@ -104,6 +107,7 @@ REASONS: Final[frozenset[str]] = frozenset(
 # written. The first pattern that matches the whole reason wins.
 REASON_PATTERNS: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"older than \d+ days"), "older than the run's look-back"),
+    (re.compile(r"left out by the rules \(.+, by its website\)"), "left out by the rules"),
     (
         re.compile(r"researched \d+ days? ago \(memory is fresh for \d+ days\)"),
         "researched recently (memory is fresh)",

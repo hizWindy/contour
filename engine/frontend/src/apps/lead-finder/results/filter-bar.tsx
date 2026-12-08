@@ -623,8 +623,8 @@ function TierNote({ filters, onChange }: Pick<ControlsProps, 'filters' | 'onChan
 }
 
 /**
- * The "In HubSpot (8)" chip (PLAN-V27 choice 6): Results shows new leads (new, quiet, possible
- * match), and the leads HubSpot has hide behind it. A press shows them too, and the chip reads as
+ * The "In HubSpot (8)" chip (PLAN-V27 choice 6): Results shows new leads (new, quiet), and the
+ * leads HubSpot has hide behind it, with the possible matches since PLAN-V36 (choice 7). A press shows them too, and the chip reads as
  * pressed; a second press hides them. The number is how many it hides under the other filters.
  * Nothing while a HubSpot label is picked in the panel: that pick decides.
  */
@@ -651,8 +651,8 @@ function HubSpotChip({ filters, facets, onChange }: ControlsProps) {
       />
       <p className="text-caption text-muted-foreground">
         {shown
-          ? 'Showing leads already in HubSpot too.'
-          : 'New leads only. Leads already in HubSpot are hidden.'}
+          ? 'Showing leads already in HubSpot, and possible matches, too.'
+          : 'New leads only. Leads already in HubSpot, and possible matches, are hidden.'}
       </p>
     </div>
   )
