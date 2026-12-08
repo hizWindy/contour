@@ -13,7 +13,15 @@ from core.auth import audit
 from core.config import Settings, get_settings
 from core.db.engine import get_sessionmaker
 from core.schedules.calc import Cadence
-from core.schedules.jobs import DefaultSchedule, JobContext, JobEstimate, JobResult, JobSpec
+from core.schedules.jobs import (
+    DefaultSchedule,
+    JobContext,
+    JobEstimate,
+    JobResult,
+    JobSpec,
+    at_work,
+    running_while_at_work,
+)
 
 SIGN_IN_RECORDS = "core.sign_in_records"
 
@@ -46,9 +54,10 @@ async def start(context: JobContext) -> JobResult:
         # Not a skip: a skipped job shows as a problem on Health, and waiting isn't one.
         return JobResult(ref="sign-in-records:waiting")
     sessions = getattr(context.app.state, "session_factory", None) or get_sessionmaker()
-    async with sessions() as db:
-        gone = await audit.delete_before(db, before)
-        await db.commit()
+    with at_work(context.app, SIGN_IN_RECORDS):  # its `running` hook (PLAN-V36 T5-1)
+        async with sessions() as db:
+            gone = await audit.delete_before(db, before)
+            await db.commit()
     return JobResult(ref=f"sign-in-records:{gone}")
 
 
@@ -70,7 +79,10 @@ SIGN_IN_RECORDS_JOB = JobSpec(
     project="core",
     title="Old sign-in records",
     start=start,
+    running=running_while_at_work(SIGN_IN_RECORDS),
     estimate=estimate,
     describe=describe,
     default=DefaultSchedule(cadence=Cadence(every=1, unit="days", at=time(5, 0)), enabled=True),
+    # No ticks: only the Platform admin sees it run (PLAN-V36 choice 18), and its link is
+    # Admin, Schedules.
 )

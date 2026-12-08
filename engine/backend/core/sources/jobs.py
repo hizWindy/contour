@@ -16,8 +16,10 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import time
 from decimal import Decimal
+from typing import Final
 from zoneinfo import ZoneInfo
 
+from core.auth.features import APP_FEATURES
 from core.config import Settings
 from core.prefs.service import effective_settings
 from core.schedules.calc import Cadence
@@ -111,6 +113,10 @@ async def _lease_endings(sources: Sources, settings: Settings) -> object:
     return await sources.lease_endings(settings)
 
 
+# Who sees them run (PLAN-V36 choice 18): any Lead Finder tick. They bring leads to Results.
+LEAD_FINDER_TICKS: Final = APP_FEATURES["lead_finder"]
+LEADS_PAGE: Final = "/results"
+
 SOURCE_JOBS = (
     JobSpec(
         key=FEED,
@@ -123,6 +129,8 @@ SOURCE_JOBS = (
         default=DefaultSchedule(
             cadence=Cadence(every=1, unit="days", at=time(6, 15)), enabled=False
         ),
+        ticks=LEAD_FINDER_TICKS,
+        link=LEADS_PAGE,
     ),
     JobSpec(
         key=LEASE_ENDINGS,
@@ -138,5 +146,7 @@ SOURCE_JOBS = (
         default=DefaultSchedule(
             cadence=Cadence(every=1, unit="weeks", weekday=0, at=time(6, 45)), enabled=False
         ),
+        ticks=LEAD_FINDER_TICKS,
+        link=LEADS_PAGE,
     ),
 )

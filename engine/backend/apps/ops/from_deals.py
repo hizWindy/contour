@@ -56,6 +56,8 @@ from core.schedules.jobs import (
     JobResult,
     JobSettingsError,
     JobSpec,
+    at_work,
+    running_while_at_work,
 )
 
 log = logging.getLogger(__name__)
@@ -261,9 +263,12 @@ def _sessions(app: FastAPI) -> async_sessionmaker[AsyncSession]:
 
 async def start(context: JobContext) -> JobResult:
     """One pass, done before it answers: a few small queries on our own tables."""
-    async with _sessions(context.app)() as session:
-        settings = await effective_settings(session)
-        done = await make_jobs(session, look_back_days=settings.ops_won_deal_days, now=context.now)
+    with at_work(context.app, JOB_KEY):  # its `running` hook (PLAN-V36 T5-1)
+        async with _sessions(context.app)() as session:
+            settings = await effective_settings(session)
+            done = await make_jobs(
+                session, look_back_days=settings.ops_won_deal_days, now=context.now
+            )
     log.info("ops_jobs_from_deals", extra={"made": done.made, "undated": done.undated})
     return JobResult(ref=f"jobs-from-deals:{today_of(context.now).isoformat()}")
 
@@ -302,11 +307,14 @@ JOBS: Final = (
         project="ops",
         title="Ops: jobs from won deals",
         start=start,
+        running=running_while_at_work(JOB_KEY),
         default=DefaultSchedule(
             cadence=Cadence(every=1, unit="days", at=time(6, 20)), enabled=False
         ),
         estimate=estimate,
         describe=describe,
         check_settings=check_settings,
+        ticks=("ops.jobs",),  # PLAN-V36 choice 18
+        link="/ops/jobs",
     ),
 )

@@ -161,6 +161,8 @@ JOB: Final = JobSpec(
     estimate=estimate_account_scan,
     describe=describe_account_scan,
     check_settings=check_account_scan_settings,
+    ticks=("companies.research",),  # who sees it run (PLAN-V36 choice 18)
+    link="/research?view=accounts",  # My accounts
 )
 
 

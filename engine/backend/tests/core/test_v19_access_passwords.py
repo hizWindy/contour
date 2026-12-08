@@ -75,6 +75,7 @@ SELF_AUTH_ROUTES = {
 SHARED_SIGNED_IN_READS = {
     ("GET", "/api/v1/schedules"),
     ("GET", "/api/v1/ai/work"),
+    ("GET", "/api/v1/running"),  # each list behind its own ticks (PLAN-V36 T5-1)
     ("GET", "/api/v1/today/items"),
     ("GET", "/api/v1/client-jobs/by-deal/{deal_id}"),
     ("GET", "/api/v1/client-jobs/by-company/{company_id}"),

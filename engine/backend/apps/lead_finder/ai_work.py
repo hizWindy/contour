@@ -1,7 +1,7 @@
 """The Lead Finder's part of a person's AI work (PLAN-V31 T2-4, choice 19): its runs.
 
-`GET /api/v1/ai/work` (core/ai_work.py) lists the runs the person started that are going now, or
-ended in the last 10 minutes, for the top bar's "AI working: 2". One small query of the person's
+`GET /api/v1/running` (core/ai_work.py) lists the runs the person started that are going now, or
+ended in the last 10 minutes, for the top bar's "Running: 2". One small query of the person's
 own runs (`core.runs`, `ix_runs_started_by`). Never a schedule's run, and never a research of one
 company from the Research tab or the Assistant (`from_assistant`): Companies lists those as
 research, with their report.
@@ -17,7 +17,7 @@ from typing import Any, Final
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.ai_work import MOST, AiWorkPart, WorkAsk, WorkItem
+from core.ai_work import MOST, AiWorkPart, WorkAsk, WorkItem, whose
 from core.runs.manager import FAILED_SHORT
 from core.runs.models import Run
 
@@ -72,9 +72,8 @@ def run_subject(mode: str, params: Mapping[str, Any]) -> str:
 
 
 async def my_runs(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
-    """The person's own runs going now or ended since `ask.since`, newest first. A deleted run
-    (PLAN-V34) is left out."""
-    mine = Run.started_by.is_(None) if ask.user_id is None else Run.started_by == ask.user_id
+    """The person's own runs going now or ended since `ask.since`, newest first (with
+    `ask.others`, everyone else's, PLAN-V36 T5-1). A deleted run (PLAN-V34) is left out."""
     rows = await session.execute(
         select(
             Run.id,
@@ -85,10 +84,11 @@ async def my_runs(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             Run.stop_reason,
             Run.created_at,
             Run.finished_at,
+            Run.started_by,
         )
         .where(
             Run.app == APP,
-            mine,
+            whose(Run.started_by, ask),
             Run.schedule_id.is_(None),
             Run.params["from_assistant"].as_boolean().is_not(True),
             Run.deleted_at.is_(None),
@@ -111,6 +111,7 @@ async def my_runs(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
                 link=f"/runs/{row.id}",
                 finished_at=None if going else row.finished_at,
                 error=(row.error or row.stop_reason or FAILED_SHORT) if failed else None,
+                by=row.started_by,
             )
         )
     return items

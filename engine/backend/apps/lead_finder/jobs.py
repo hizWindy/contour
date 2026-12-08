@@ -51,6 +51,7 @@ the run limit and the daily limit still stop the run while it works, whatever th
 start while any other run holds the slot (the run manager says 409).
 """
 
+import uuid
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from decimal import ROUND_UP, Decimal
@@ -65,6 +66,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder.params import DiscoveryParams, default_triggers
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from core.api.errors import Problem
+from core.auth.features import APP_FEATURES
 from core.runs.manager import RunManager
 from core.runs.models import TERMINAL_RUN_STATUSES, Run
 from core.runs.schemas import RunCreate, RunEstimate
@@ -406,6 +408,15 @@ async def discovery_running(context: JobContext) -> bool:
         )
 
 
+def run_page(ref: str | None) -> str:
+    """The page a Find new leads row opens in the top bar's Running list (PLAN-V36 T5-1): the run
+    its last start made, else the Runs list."""
+    try:
+        return f"/runs/{uuid.UUID(ref or '')}"
+    except ValueError:
+        return "/runs"
+
+
 def _discovery_job(key: str, title: str, default: DefaultSchedule | None) -> JobSpec:
     return JobSpec(
         key=key,
@@ -417,6 +428,8 @@ def _discovery_job(key: str, title: str, default: DefaultSchedule | None) -> Job
         describe=describe_discovery,
         check_settings=check_discovery_settings,
         default=default,
+        ticks=APP_FEATURES[APP],  # any Lead Finder tick (PLAN-V36 choice 18)
+        link=run_page,
     )
 
 

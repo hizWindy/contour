@@ -1,7 +1,7 @@
 """Companies' part of a person's AI work (PLAN-V31 T2-4, choice 19): the deal reviews, call
 preps, pre-reads, call notes and research the person started.
 
-`GET /api/v1/ai/work` (core/ai_work.py) lists them for the top bar's "AI working: 2" while they
+`GET /api/v1/running` (core/ai_work.py) lists them for the top bar's "Running: 2" while they
 run, and for 10 minutes after they end, so the website can say "Deal review ready: Northwind".
 Each kind reads the person's own rows in one small query, on its table's index of who made it,
 with only the columns it needs. Never a job's: the morning search ahead's preps and the morning
@@ -34,7 +34,7 @@ from apps.companies.helper_models import WeeklyReport
 from apps.companies.meeting_store import FORM_STEPS, form_stage
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import CallNote, MeetingForm, Prep
-from core.ai_work import MOST, AiKind, AiStatus, AiWorkPart, WorkAsk, WorkItem
+from core.ai_work import MOST, AiKind, AiStatus, AiWorkPart, WorkAsk, WorkItem, whose
 from core.hubspot.models import HubSpotCompany, HubSpotDeal
 from core.runs.models import Run
 
@@ -55,8 +55,9 @@ def _running(app: FastAPI, name: str) -> Callable[[uuid.UUID], bool]:
 
 
 def _mine(made_by: InstrumentedAttribute[uuid.UUID | None], ask: WorkAsk) -> ColumnElement[bool]:
-    """The person's own rows. With sign-in off, the rows nobody signed in made."""
-    return made_by.is_(None) if ask.user_id is None else made_by == ask.user_id
+    """The person's own rows. With sign-in off, the rows nobody signed in made. For the Platform
+    admin's "Everyone's work" (`ask.others`), everyone else's (PLAN-V36 T5-1)."""
+    return whose(made_by, ask)
 
 
 def _stuck_at(running: bool, since: datetime, minutes: int, now: datetime) -> datetime | None:
@@ -70,13 +71,20 @@ class _Task:
     """One task's facts, made into an item once its status is known."""
 
     def __init__(
-        self, kind: AiKind, task_id: uuid.UUID, subject: str, started_at: datetime, link: str
+        self,
+        kind: AiKind,
+        task_id: uuid.UUID,
+        subject: str,
+        started_at: datetime,
+        link: str,
+        by: uuid.UUID | None = None,
     ) -> None:
         self.kind = kind
         self.task_id = task_id
         self.subject = subject
         self.started_at = started_at
         self.link = link
+        self.by = by  # who started it
 
     def running(self, stage: int | None, steps: int | None) -> WorkItem:
         return WorkItem(
@@ -88,6 +96,7 @@ class _Task:
             link=self.link,
             stage=stage,
             steps=steps,
+            by=self.by,
         )
 
     def ended(
@@ -114,6 +123,7 @@ class _Task:
             steps=steps,
             finished_at=finished_at,
             error=error if status == "failed" else None,
+            by=self.by,
         )
 
 
@@ -135,6 +145,7 @@ async def deal_reviews(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             DealReview.error,
             DealReview.created_at,
             DealReview.finished_at,
+            DealReview.made_by,
             HubSpotCompany.name.label("company"),
             HubSpotDeal.name.label("deal"),
         )
@@ -155,6 +166,7 @@ async def deal_reviews(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             row.company or row.deal or "a deal",
             row.created_at,
             f"/deals/{quote(row.hubspot_deal_id, safe='')}",
+            row.made_by,
         )
         if row.status == "reviewing":
             stuck = _stuck_at(running(row.id), row.created_at, review.STUCK_MINUTES, ask.now)
@@ -194,6 +206,7 @@ async def call_preps(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             Prep.error,
             Prep.created_at,
             Prep.finished_at,
+            Prep.made_by,
         )
         .where(
             _mine(Prep.made_by, ask),
@@ -211,6 +224,7 @@ async def call_preps(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             row.company_name,
             row.created_at,
             f"/companies/{quote(row.company_key, safe='')}",
+            row.made_by,
         )
         if row.status == "searching":
             stuck = _stuck_at(running(row.id), row.created_at, prep.STUCK_MINUTES, ask.now)
@@ -246,6 +260,7 @@ async def pre_reads(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             MeetingForm.created_at,
             MeetingForm.updated_at,
             MeetingForm.drafted_at,
+            MeetingForm.made_by,
         )
         .where(
             _mine(MeetingForm.made_by, ask),
@@ -265,7 +280,12 @@ async def pre_reads(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     items: list[WorkItem | None] = []
     for row in rows.all():
         task = _Task(
-            "pre_read", row.id, row.company_name, row.created_at, f"/assistant/meetings/{row.id}"
+            "pre_read",
+            row.id,
+            row.company_name,
+            row.created_at,
+            f"/assistant/meetings/{row.id}",
+            row.made_by,
         )
         stage = form_stage(row.status, has_facts=bool(row.has_facts))
         if row.status == "drafting":
@@ -301,6 +321,7 @@ async def call_notes(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             CallNote.card["unsure"].astext.label("unsure"),
             CallNote.created_at,
             CallNote.sorted_at,
+            CallNote.made_by,
         )
         .where(
             _mine(CallNote.made_by, ask),
@@ -318,6 +339,7 @@ async def call_notes(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             row.company_name or "a call",
             row.created_at,
             "/assistant/call-logs",
+            row.made_by,
         )
         if row.status == "sorting":
             stuck = _stuck_at(running(row.id), row.created_at, notes.STUCK_MINUTES, ask.now)
@@ -361,6 +383,7 @@ async def research(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             ResearchReport.run_id,
             ResearchReport.created_at,
             ResearchReport.finished_at,
+            ResearchReport.made_by,
         )
         .outerjoin(Run, Run.id == ResearchReport.run_id)
         .where(
@@ -381,7 +404,7 @@ async def research(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             link = f"/runs/{row.run_id}"
         else:
             continue  # no page this person may open
-        task = _Task("research", row.id, row.company_name, row.created_at, link)
+        task = _Task("research", row.id, row.company_name, row.created_at, link, row.made_by)
         if row.status == "running":
             items.append(task.running(None, None))
         else:
@@ -408,10 +431,11 @@ async def weekly_reports(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             WeeklyReport.created_at,
             WeeklyReport.draft_started_at,
             WeeklyReport.drafted_at,
+            WeeklyReport.made_by,
         )
         .where(
             WeeklyReport.trigger == "person",
-            WeeklyReport.made_by == ask.user_id,
+            _mine(WeeklyReport.made_by, ask),
             or_(WeeklyReport.status == "drafting", WeeklyReport.drafted_at >= ask.since),
         )
         .order_by(WeeklyReport.week_start.desc())
@@ -421,7 +445,9 @@ async def weekly_reports(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     for row in rows.all():
         started = row.draft_started_at or row.created_at
         subject = f"the week of {row.week_start.day} {row.week_start.strftime('%B')}"
-        task = _Task("weekly_report", row.id, subject, started, weekly_report.PAGE_LINK)
+        task = _Task(
+            "weekly_report", row.id, subject, started, weekly_report.PAGE_LINK, row.made_by
+        )
         steps = weekly_report.STEPS
         if row.status == "drafting":
             stuck = _stuck_at(running(row.id), started, weekly_report.STUCK_MINUTES, ask.now)

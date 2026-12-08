@@ -39,6 +39,7 @@ from apps.companies import weekly_store as store
 from apps.companies.links import bd_pipeline_link, weekly_report_link
 from apps.companies.meeting_job import email_sender
 from apps.companies.weekly_report import (
+    PAGE_LINK,
     gets_report,
     numbers_words,
     reporters,
@@ -518,6 +519,9 @@ def describe_email_job(settings: dict[str, Any]) -> str:
     )
 
 
+# Who sees the three run, in the top bar's Running list (PLAN-V36 choice 18).
+CALL_LOGS: Final = ("companies.call_logs",)
+
 JOBS: Final = (
     JobSpec(
         key=DRAFT_JOB,
@@ -531,6 +535,8 @@ JOBS: Final = (
         estimate=estimate_draft_job,
         describe=describe_draft_job,
         check_settings=_no_choices,
+        ticks=CALL_LOGS,
+        link=PAGE_LINK,
     ),
     JobSpec(
         key=NUDGE_JOB,
@@ -544,6 +550,8 @@ JOBS: Final = (
         estimate=estimate_nudge_job,
         describe=describe_nudge_job,
         check_settings=_no_choices,
+        ticks=CALL_LOGS,
+        link=PAGE_LINK,
     ),
     JobSpec(
         key=EMAIL_JOB,
@@ -557,6 +565,8 @@ JOBS: Final = (
         estimate=estimate_email_job,
         describe=describe_email_job,
         check_settings=_no_choices,
+        ticks=CALL_LOGS,
+        link=PAGE_LINK,
     ),
 )
 

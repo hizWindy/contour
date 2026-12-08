@@ -17,22 +17,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.finance import coding, links
 from apps.finance.statements import STUCK_NOTE
 from apps.finance.tables import CardStatement
-from core.ai_work import MOST, AiWorkPart, WorkAsk, WorkItem
+from core.ai_work import MOST, AiWorkPart, WorkAsk, WorkItem, whose
 
 CARD_TICK = "finance.card_coding"
 
 
 async def card_coding(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
-    """The person's own runs of suggestions (see the module text)."""
-    mine = (
-        CardStatement.suggest_by.is_(None)
-        if ask.user_id is None
-        else CardStatement.suggest_by == ask.user_id
-    )
+    """The person's own runs of suggestions (see the module text). With `ask.others`, everyone
+    else's (PLAN-V36 T5-1)."""
     found = await session.scalars(
         select(CardStatement)
         .where(
-            mine,
+            whose(CardStatement.suggest_by, ask),
             CardStatement.suggest_started_at.is_not(None),
             or_(
                 CardStatement.suggest_status == "running",
@@ -63,6 +59,7 @@ async def card_coding(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
                             link=link,
                             finished_at=stopped,
                             error=STUCK_NOTE,
+                            by=statement.suggest_by,
                         )
                     )
                 continue
@@ -74,6 +71,7 @@ async def card_coding(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
                     status="running",
                     started_at=started,
                     link=link,
+                    by=statement.suggest_by,
                 )
             )
             continue
@@ -90,6 +88,7 @@ async def card_coding(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
                 link=link,
                 finished_at=statement.suggest_finished_at,
                 error=statement.suggest_note if failed else None,
+                by=statement.suggest_by,
             )
         )
     return items

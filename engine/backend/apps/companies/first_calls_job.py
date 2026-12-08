@@ -246,6 +246,8 @@ JOBS: Final = (
         estimate=estimate_job,
         describe=describe_job,
         check_settings=_no_choices,
+        ticks=("companies.call_logs",),  # who sees it run (PLAN-V36 choice 18)
+        link="/assistant",  # Today, where the three show
     ),
 )
 

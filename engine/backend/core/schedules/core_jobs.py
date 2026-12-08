@@ -107,6 +107,8 @@ CORE_JOBS = (
             enabled=True,
             settings={"mode": "auto"},
         ),
+        ticks=("companies.companies",),  # PLAN-V36 choice 18
+        link="/companies",
     ),
     SIGN_IN_RECORDS_JOB,  # deletes nothing until Levi's OK (PLAN-V26 T3-4)
     *SOURCE_JOBS,  # Property Daily's feed and lease endings (PLAN-V16 T2-7), both off

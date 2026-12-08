@@ -385,6 +385,8 @@ JOBS = (
         estimate=estimate_deal_reviews_ahead,
         describe=describe_deal_reviews_ahead,
         check_settings=check_deal_reviews_ahead_settings,
+        ticks=("companies.deals",),  # who sees it run (PLAN-V36 choice 18)
+        link="/deals",
     ),
     JobSpec(
         key=SEARCH_AHEAD,
@@ -398,6 +400,8 @@ JOBS = (
         estimate=estimate_search_ahead,
         describe=describe_search_ahead,
         check_settings=check_search_ahead_settings,
+        ticks=("companies.call_prep",),
+        link="/companies",
     ),
     # The morning pre-reads (PLAN-V17 T2-13), after the sync and search ahead: meeting_job.py.
     JobSpec(
@@ -410,6 +414,8 @@ JOBS = (
         estimate=estimate_meeting_forms,
         describe=describe_meeting_forms,
         check_settings=check_meeting_forms_settings,
+        ticks=("companies.meetings",),
+        link="/assistant/meetings",
     ),
     # The afternoon reminder about calls not sent yet (PLAN-V23 T2-3): calls_nudge.py.
     CALLS_NUDGE_JOB,

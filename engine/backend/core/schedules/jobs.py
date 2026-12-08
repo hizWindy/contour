@@ -12,6 +12,12 @@ changed by the next start, so a person's edits and switch-offs stay).
 two apart (PLAN-V29 T4-4: My accounts' monthly scan skips a finished month on time, never by
 hand). With sign-in off nobody is signed in either way, so the person can't tell them apart.
 
+Who sees a job run, in the top bar's Running list (PLAN-V36 T5-1, choices 17 and 18): `ticks`, like
+`AiWorkPart`'s. Someone with one of them sees the job while it runs, by its title, its start and
+`link` only. No ticks means the Platform admin only, like "Old sign-in records". `link` is the
+website page that shows what the job does, a page its ticks open; a callable gets the last start's
+`ref` (a Lead Finder run's id). None: Admin, Schedules.
+
 Three more hooks serve the Schedules page (PLAN-V6 D3). All are optional:
 - `estimate`: what one start costs and whether it would start now (`JobEstimate`). A job that costs
   nothing answers with zeros, so the page can say "Free"; a job with no hook shows no estimate.
@@ -21,7 +27,8 @@ Three more hooks serve the Schedules page (PLAN-V6 D3). All are optional:
 """
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -86,6 +93,7 @@ JobRunning = Callable[[JobContext], Awaitable[bool]]
 JobEstimateFn = Callable[[JobContext], Awaitable[JobEstimate]]
 JobDescribe = Callable[[dict[str, Any]], str]
 JobCheckSettings = Callable[[dict[str, Any]], dict[str, Any]]
+JobLink = Callable[[str | None], str]  # the page, from the last start's `ref`
 
 
 @dataclass(frozen=True)
@@ -101,3 +109,42 @@ class JobSpec:
     estimate: JobEstimateFn | None = None
     describe: JobDescribe | None = None
     check_settings: JobCheckSettings | None = None
+    # Who sees it run in the top bar's Running list: anyone with one of these ticks. None: the
+    # Platform admin only (PLAN-V36 choice 17).
+    ticks: tuple[str, ...] = ()
+    # The page its row opens there. None: Admin, Schedules.
+    link: str | JobLink | None = None
+
+
+# --- A job that does all its work inside `start` ----------------------------------------------
+# Like "Old sign-in records" and "Ops: jobs from won deals": `start` answers once the work is
+# done, so the job runs while a start is under way. `at_work` marks that, in this backend only,
+# and `running_while_at_work` is the job's `running` hook (PLAN-V36 T5-1).
+
+
+def _at_work(app: FastAPI) -> set[str]:
+    keys: set[str] | None = getattr(app.state, "jobs_at_work", None)
+    if keys is None:
+        keys = set()
+        app.state.jobs_at_work = keys
+    return keys
+
+
+@contextmanager
+def at_work(app: FastAPI, key: str) -> Iterator[None]:
+    """The job `key` runs until the block ends, however it ends."""
+    keys = _at_work(app)
+    keys.add(key)
+    try:
+        yield
+    finally:
+        keys.discard(key)
+
+
+def running_while_at_work(key: str) -> JobRunning:
+    """The `running` hook of a job whose `start` does all its work: True while one is under way."""
+
+    async def running(context: JobContext) -> bool:
+        return key in _at_work(context.app)
+
+    return running
