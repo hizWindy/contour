@@ -15,7 +15,7 @@
  * Al-khair's to change.
  */
 import { serverWords } from '@/api/words'
-import { pluralise } from '@/lib/format'
+import { formatDateTime, formatTime, melbourneDate, pluralise } from '@/lib/format'
 
 /** What AI does, as a page says it (choice 15). Never "Loading". */
 export const AI_VERBS = ['Researching', 'Reviewing', 'Writing', 'Checking', 'Reading'] as const
@@ -238,9 +238,10 @@ export const AI_MADE_USE = `${WRITTEN_BY_AI}. Check it before you use it.`
 export const EDITED_BY_YOU = 'Edited by you'
 
 // ------------------------------------------------------------------------------------------------
-// The top bar's sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20). A section of its
-// own, apart from `AI_TASKS` above. It names the server's kinds of AI work (`GET /ai/work`): the
-// eight in `AI_TASKS`, whose verbs and steps it uses.
+// The top bar's "Running" sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20; PLAN-V36
+// T5-2, choices 19 to 21). A section of its own, apart from `AI_TASKS` above. It names the
+// server's kinds of AI work (`GET /running`): the eight in `AI_TASKS`, whose verbs and steps it
+// uses.
 // ------------------------------------------------------------------------------------------------
 
 /** What each kind of AI work is called in a notice: "Deal review ready: Northwind". */
@@ -271,18 +272,59 @@ function taskOf(kind: AiWorkKind): AiTask {
   return isTaskKind(kind) ? AI_TASKS[kind] : PLAIN_TASK
 }
 
-/** "AI working: 2": the top bar's sign, and what a screen reader hears on it. */
-export function aiWorkingWords(running: number): string {
-  return `AI working: ${String(running)}`
+/**
+ * The sign and its list's title: "Running" (PLAN-V36 choice 19, from PLAN-V31's "AI working"),
+ * because some jobs aren't AI, like "Copy HubSpot". The sign says it alone while only shared jobs
+ * run, or while the list is open and nothing runs any more.
+ */
+export const RUNNING = 'Running'
+
+/** "Running: 2": the sign while your own work runs. It counts only yours. */
+export function runningWords(yours: number): string {
+  return yours > 0 ? `${RUNNING}: ${String(yours)}` : RUNNING
 }
 
-/** The list's title. The sign says it too while the list is open and nothing runs any more. */
-export const AI_WORK_TITLE = 'AI work'
-
-/** The list's two parts: what runs now, then what ended lately. */
-export const RUNNING_NOW = 'Running now'
+/** The list's groups, in order: yours, the shared jobs, then for the Platform admin everyone's. */
+export const YOURS = 'Yours'
+export const RUNNING_FOR_EVERYONE = 'Running for everyone'
+export const EVERYONES_WORK = "Everyone's work"
 export const NOTHING_RUNNING = 'Nothing is running now.'
-export const ENDED_LATELY = 'Ended in the last 10 minutes'
+
+/** The Platform admin's way on, to Admin, Schedules. */
+export const SEE_ALL_SCHEDULES = 'See all schedules'
+
+/** Stop on your own run, where Stop exists today. */
+export const STOP_WORK = 'Stop'
+export const STOPPING_WORK = 'Stopping…'
+
+/** "Stop Researching new leads in Perth": what a screen reader hears on a row's Stop. */
+export function stopLabel(title: string): string {
+  return `${STOP_WORK} ${title.charAt(0).toLowerCase()}${title.slice(1)}`
+}
+
+/** Who started someone else's task, for the Platform admin: "By Jo Sample". */
+export function byWords(name: string | null | undefined): string | null {
+  return name?.trim() ? `By ${name.trim()}` : null
+}
+
+/**
+ * When a shared job started, never by whom: "Started by the schedule at 6:30 am", or "Started by
+ * hand at 6:30 am" after Run now. A start on an earlier day gives its date too. With no start
+ * known (it ran on from an earlier one), "Started by the schedule".
+ */
+export function sharedStartWords(
+  startedAt: string | null,
+  byHand: boolean,
+  now: Date = new Date(),
+): string {
+  const who = byHand ? 'Started by hand' : 'Started by the schedule'
+  if (startedAt === null || Number.isNaN(Date.parse(startedAt))) return who
+  const today = melbourneDate(startedAt) === melbourneDate(now)
+  return today ? `${who} at ${formatTime(startedAt)}` : `${who} on ${formatDateTime(startedAt)}`
+}
+
+/** A shared job that ended in the last 10 minutes. */
+export const SHARED_ENDED = 'Finished'
 
 /** The notice's button: it opens the task's page. */
 export const OPEN_WORK = 'Open'

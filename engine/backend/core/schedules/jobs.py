@@ -12,6 +12,15 @@ changed by the next start, so a person's edits and switch-offs stay).
 two apart (PLAN-V29 T4-4: My accounts' monthly scan skips a finished month on time, never by
 hand). With sign-in off nobody is signed in either way, so the person can't tell them apart.
 
+Who sees a job run, in the top bar's Running list (PLAN-V36 T5-1, choices 17 and 18): `ticks`, like
+`AiWorkPart`'s. Someone with one of them sees the job while it runs, by its title, its start and
+a page only. No ticks means the Platform admin only, like "Old sign-in records". `pages` are the
+website pages that show what the job does, each with the ticks that open it: the row links to the
+first one the person may open, and to none when their ticks open none, so a row never leads to a
+page that turns them away (PLAN-V36 T5-3). A page's path may be a callable, given the last start's
+`ref` (a Lead Finder run's id). The Platform admin gets the first page, or Admin, Schedules for a
+job with none. `running_many` answers for many schedules of one job in one read, for that list.
+
 Three more hooks serve the Schedules page (PLAN-V6 D3). All are optional:
 - `estimate`: what one start costs and whether it would start now (`JobEstimate`). A job that costs
   nothing answers with zeros, so the page can say "Free"; a job with no hook shows no estimate.
@@ -21,13 +30,15 @@ Three more hooks serve the Schedules page (PLAN-V6 D3). All are optional:
 """
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.schedules.calc import Cadence
 
@@ -86,6 +97,17 @@ JobRunning = Callable[[JobContext], Awaitable[bool]]
 JobEstimateFn = Callable[[JobContext], Awaitable[JobEstimate]]
 JobDescribe = Callable[[dict[str, Any]], str]
 JobCheckSettings = Callable[[dict[str, Any]], dict[str, Any]]
+JobPath = Callable[[str | None], str]  # the page, from the last start's `ref`
+# Which of these schedules (all of one job) run now, read in the given session.
+JobRunningMany = Callable[[AsyncSession, Sequence[uuid.UUID]], Awaitable[set[uuid.UUID]]]
+
+
+@dataclass(frozen=True)
+class JobPage:
+    """A page a job's row in the Running list may open, and the ticks that open it (any one)."""
+
+    path: str | JobPath
+    ticks: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -101,3 +123,44 @@ class JobSpec:
     estimate: JobEstimateFn | None = None
     describe: JobDescribe | None = None
     check_settings: JobCheckSettings | None = None
+    # Who sees it run in the top bar's Running list: anyone with one of these ticks. None: the
+    # Platform admin only (PLAN-V36 choice 17).
+    ticks: tuple[str, ...] = ()
+    # The pages its row there may open: the first one the person's ticks open (PLAN-V36 T5-3).
+    pages: tuple[JobPage, ...] = ()
+    # `running` for many schedules of this job in one read, for that list. None: one at a time.
+    running_many: JobRunningMany | None = None
+
+
+# --- A job that does all its work inside `start` ----------------------------------------------
+# Like "Old sign-in records" and "Ops: jobs from won deals": `start` answers once the work is
+# done, so the job runs while a start is under way. `at_work` marks that, in this backend only,
+# and `running_while_at_work` is the job's `running` hook (PLAN-V36 T5-1).
+
+
+def _at_work(app: FastAPI) -> set[str]:
+    keys: set[str] | None = getattr(app.state, "jobs_at_work", None)
+    if keys is None:
+        keys = set()
+        app.state.jobs_at_work = keys
+    return keys
+
+
+@contextmanager
+def at_work(app: FastAPI, key: str) -> Iterator[None]:
+    """The job `key` runs until the block ends, however it ends."""
+    keys = _at_work(app)
+    keys.add(key)
+    try:
+        yield
+    finally:
+        keys.discard(key)
+
+
+def running_while_at_work(key: str) -> JobRunning:
+    """The `running` hook of a job whose `start` does all its work: True while one is under way."""
+
+    async def running(context: JobContext) -> bool:
+        return key in _at_work(context.app)
+
+    return running

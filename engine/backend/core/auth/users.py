@@ -4,7 +4,7 @@ These add to the caller's transaction. The caller commits.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 
 from sqlalchemy import or_, select
@@ -54,6 +54,15 @@ async def platform_admin_name(db: AsyncSession) -> str | None:
     return await db.scalar(
         select(User.name).where(User.role == "platform_admin").order_by(User.created_at).limit(1)
     )
+
+
+async def names_of(db: AsyncSession, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Each person's display name, by id. A removed account has none."""
+    wanted = set(user_ids)
+    if not wanted:
+        return {}
+    rows = await db.execute(select(User.id, User.name).where(User.id.in_(wanted)))
+    return {row.id: row.name for row in rows.all()}
 
 
 async def find_by_email(db: AsyncSession, email: str, *, lock: bool = False) -> User | None:

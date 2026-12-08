@@ -49,6 +49,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from core.auth.features import APP_FEATURES
 from core.config import Settings, get_settings
 from core.coresignal import calls
 from core.coresignal.alerts import alerts_address, subscribe_due, subscribe_tracked
@@ -80,6 +81,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -635,6 +637,14 @@ JOB: Final = JobSpec(
     estimate=estimate_tracking,
     describe=describe_tracking,
     check_settings=check_tracking_settings,
+    # Who sees it run (PLAN-V36 choice 18): Companies or any Lead Finder tick. Its growth signs
+    # show on Companies.
+    ticks=("companies.companies", *APP_FEATURES["lead_finder"]),
+    # Companies, or else Results for someone with the Lead Finder only (PLAN-V36 T5-3)
+    pages=(
+        JobPage("/companies", ("companies.companies",)),
+        JobPage("/results", ("lead_finder.results",)),
+    ),
 )
 
 

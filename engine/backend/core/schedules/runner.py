@@ -52,6 +52,17 @@ class Fired:
     reason: str | None = None
 
 
+@dataclass(frozen=True)
+class Began:
+    """A start that began work: when, whether it was "Run now", and its run or sync id. A later
+    start that is skipped (it still runs) or fails replaces the schedule's last start, so the top
+    bar's Running list keeps this one for the work that runs on (PLAN-V36 T5-3)."""
+
+    at: datetime
+    by_hand: bool
+    ref: str | None
+
+
 class Scheduler:
     def __init__(
         self,
@@ -68,10 +79,23 @@ class Scheduler:
         self._clock = clock
         self._tick_seconds = tick_seconds
         self._task: asyncio.Task[None] | None = None
+        # When "Run now" last started each schedule, so the top bar's Running list says "by hand"
+        # rather than "by the schedule" (PLAN-V36 T5-1). This backend only, never a name.
+        self._by_hand: dict[uuid.UUID, datetime] = {}
+        self._began: dict[uuid.UUID, Began] = {}  # each schedule's last start that began work
 
     @property
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
+
+    def started_by_hand(self, schedule_id: uuid.UUID, at: datetime | None) -> bool:
+        """Whether the start at `at` (the schedule's `last_run_at`) was a "Run now"."""
+        return at is not None and self._by_hand.get(schedule_id) == at
+
+    def last_began(self, schedule_id: uuid.UUID) -> Began | None:
+        """The schedule's last start that began work, in this backend. None: none since it
+        started."""
+        return self._began.get(schedule_id)
 
     async def start(self) -> None:
         """Makes the default schedules, marks what a stopped backend left half-started, and begins
@@ -117,6 +141,7 @@ class Scheduler:
             claim = await service.begin_now(db, schedule_id, now)
         if claim is None:
             raise LookupError(str(schedule_id))
+        self._by_hand[schedule_id] = now
         return await self._fire(claim, now, by_hand=True)
 
     async def _fire(self, claim: service.Claimed, now: datetime, *, by_hand: bool = False) -> Fired:
@@ -136,6 +161,7 @@ class Scheduler:
         except Exception:
             log.exception("scheduled_job_failed", extra={"job": claim.job})
             return await self._finish(claim, "failed", reason=COULD_NOT_START)
+        self._began[claim.id] = Began(now, by_hand, result.ref)
         return await self._finish(claim, "started", ref=result.ref)
 
     async def _finish(

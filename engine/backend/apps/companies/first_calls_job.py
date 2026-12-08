@@ -51,6 +51,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -246,6 +247,9 @@ JOBS: Final = (
         estimate=estimate_job,
         describe=describe_job,
         check_settings=_no_choices,
+        ticks=("companies.call_logs",),  # who sees it run (PLAN-V36 choice 18)
+        # Today, where the three show
+        pages=(JobPage("/assistant", ("companies.call_logs", "companies.meetings")),),
     ),
 )
 

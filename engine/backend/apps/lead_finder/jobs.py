@@ -52,6 +52,7 @@ going is skipped (`running`: the Schedules page's "Still running"). Only the run
 can skip a start: `max_concurrent_runs` (20) runs at once, said in plain words (`too_many`).
 """
 
+import uuid
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from decimal import ROUND_UP, Decimal
@@ -66,6 +67,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder.params import DiscoveryParams, default_triggers
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from core.api.errors import Problem
+from core.auth.features import APP_FEATURES
 from core.runs.manager import TOO_MANY_RUNS, RunManager
 from core.runs.models import TERMINAL_RUN_STATUSES, Run
 from core.runs.schemas import RunCreate, RunEstimate
@@ -74,6 +76,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -415,6 +418,28 @@ async def discovery_running(context: JobContext) -> bool:
         )
 
 
+async def discovery_running_many(
+    session: AsyncSession, schedule_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """`discovery_running` for every city's schedule in one read of the caller's session, for the
+    top bar's Running list (PLAN-V36 T5-3): it asks every few seconds."""
+    found = await session.scalars(
+        select(Run.schedule_id)
+        .where(Run.schedule_id.in_(schedule_ids), Run.status.not_in(TERMINAL_RUN_STATUSES))
+        .distinct()
+    )
+    return {schedule_id for schedule_id in found if schedule_id is not None}
+
+
+def run_page(ref: str | None) -> str:
+    """The page a Find new leads row opens in the top bar's Running list (PLAN-V36 T5-1): the run
+    its last start made, else the Runs list."""
+    try:
+        return f"/runs/{uuid.UUID(ref or '')}"
+    except ValueError:
+        return "/runs"
+
+
 def _discovery_job(key: str, title: str, default: DefaultSchedule | None) -> JobSpec:
     return JobSpec(
         key=key,
@@ -426,6 +451,10 @@ def _discovery_job(key: str, title: str, default: DefaultSchedule | None) -> Job
         describe=describe_discovery,
         check_settings=check_discovery_settings,
         default=default,
+        ticks=APP_FEATURES[APP],  # any Lead Finder tick (PLAN-V36 choice 18)
+        running_many=discovery_running_many,
+        # Its run, for someone who may open Runs (PLAN-V36 T5-3)
+        pages=(JobPage(run_page, ("lead_finder.start_run", "lead_finder.results")),),
     )
 
 

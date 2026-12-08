@@ -4730,6 +4730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/running": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is running: yours, the shared jobs you may see, and for the Platform admin, everyone's
+         * @description Your own AI work, as GET /ai/work lists it, with `can_stop`. The shared jobs (the schedules) running now or ended in the last 10 minutes that you may see: a job with one of your ticks, and for the Platform admin every job, those with no tick too. A shared job says only its title, its start and its page: never a person's name or a number. For the Platform admin only, everyone else's own work, with who started it. With sign-in off, the work nobody signed in started and every shared job. Free: it reads our own tables and asks each job whether it runs.
+         */
+        get: operations["running_now"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -21519,6 +21539,39 @@ export interface components {
              */
             test_runs?: number;
         };
+        /** RunningOut */
+        RunningOut: {
+            /**
+             * Everyone
+             * @description The Platform admin's 'Everyone's work': everyone else's own work, as `yours`. Null for anyone else, and with sign-in off
+             */
+            everyone: components["schemas"]["TheirWorkItem"][] | null;
+            /**
+             * Everyone Running
+             * @description How many of everyone else's are running. 0 when `everyone` is null
+             */
+            everyone_running: number;
+            /**
+             * Running
+             * @description How many of your own are running, for 'Running: 2'
+             */
+            running: number;
+            /**
+             * Shared
+             * @description The shared jobs you may see: the running ones first, then those that ended in the last 10 minutes
+             */
+            shared: components["schemas"]["SharedJobItem"][];
+            /**
+             * Shared Running
+             * @description How many shared jobs are running
+             */
+            shared_running: number;
+            /**
+             * Yours
+             * @description Your own work: the running ones first, then those that ended in the last 10 minutes, each newest first. At most 20
+             */
+            yours: components["schemas"]["YourWorkItem"][];
+        };
         /**
          * RunsDeleted
          * @description What a Delete of runs did. Its Undo sends `run_ids` and `deleted_at` back.
@@ -22315,6 +22368,44 @@ export interface components {
                 [key: string]: components["schemas"]["SettingValue"];
             };
         };
+        /**
+         * SharedJobItem
+         * @description One shared job (a schedule): its title, its start and its page only.
+         */
+        SharedJobItem: {
+            /**
+             * By Hand
+             * @description Started with Run now, not by the schedule. Never who
+             */
+            by_hand: boolean;
+            /**
+             * Job
+             * @description The job's key
+             * @example core.hubspot_sync
+             */
+            job: string;
+            /**
+             * Link
+             * @description The website page that shows what it does, like '/companies': only a page your ticks open. None: none of its pages is one you may open
+             * @example /companies
+             * @example /runs
+             */
+            link: string | null;
+            /**
+             * Started At
+             * @description When its last start began. None when that isn't known: it ran on from an earlier start
+             */
+            started_at: string | null;
+            /** @description `running`, or `ended` in the last 10 minutes */
+            status: components["schemas"]["SharedStatus"];
+            /**
+             * Title
+             * @example Copy HubSpot
+             */
+            title: string;
+        };
+        /** @enum {string} */
+        SharedStatus: "running" | "ended";
         /** ShownPasswordOut */
         ShownPasswordOut: {
             /**
@@ -23909,6 +24000,77 @@ export interface components {
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
             /** Total Cost Usd */
             total_cost_usd: string;
+        };
+        /**
+         * TheirWorkItem
+         * @description One task someone else started, for the Platform admin.
+         */
+        TheirWorkItem: {
+            /**
+             * By
+             * @description Who started it, by their name. None: the account was removed
+             * @example Jo Sample
+             */
+            by: string | null;
+            /**
+             * Error
+             * @description Why it failed, in plain words. None otherwise
+             */
+            error: string | null;
+            /**
+             * Finished At
+             * @description When it ended. None while it runs
+             */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @enum {string}
+             */
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            /**
+             * Link
+             * @description The website page that shows it, like '/deals/501'
+             * @example /deals/501
+             * @example /assistant/call-logs
+             */
+            link: string;
+            /**
+             * Stage
+             * @description How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs
+             * @example 2
+             */
+            stage: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @description `running`, `ready`, or `failed`
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed";
+            /**
+             * Steps
+             * @description How many steps it has: 3, or 2 for call notes
+             * @example 3
+             */
+            steps: number | null;
+            /**
+             * Subject
+             * @description What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'
+             * @example Northwind
+             * @example new leads in Perth
+             */
+            subject: string;
         };
         /** ThinkFirstPart */
         ThinkFirstPart: {
@@ -26383,6 +26545,76 @@ export interface components {
             tasks?: string[];
             /** Warnings */
             warnings?: string[];
+        };
+        /**
+         * YourWorkItem
+         * @description One task you started.
+         */
+        YourWorkItem: {
+            /**
+             * Can Stop
+             * @description Stop shows on it: your own Lead Finder run while it runs, for someone who may stop it (`POST /runs/{run_id}/cancel`, with this id). Never for a Viewer
+             */
+            can_stop: boolean;
+            /**
+             * Error
+             * @description Why it failed, in plain words. None otherwise
+             */
+            error: string | null;
+            /**
+             * Finished At
+             * @description When it ended. None while it runs
+             */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @enum {string}
+             */
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            /**
+             * Link
+             * @description The website page that shows it, like '/deals/501'
+             * @example /deals/501
+             * @example /assistant/call-logs
+             */
+            link: string;
+            /**
+             * Stage
+             * @description How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs
+             * @example 2
+             */
+            stage: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @description `running`, `ready`, or `failed`
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed";
+            /**
+             * Steps
+             * @description How many steps it has: 3, or 2 for call notes
+             * @example 3
+             */
+            steps: number | null;
+            /**
+             * Subject
+             * @description What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'
+             * @example Northwind
+             * @example new leads in Perth
+             */
+            subject: string;
         };
     };
     responses: never;
@@ -59090,6 +59322,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    running_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunningOut"];
                 };
             };
             /** @description The request can't be understood */

@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from core.auth.features import APP_FEATURES
 from core.claude.client import get_claude
 from core.config import Settings
 from core.db.engine import get_sessionmaker
@@ -35,6 +36,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -186,4 +188,7 @@ JOB: Final = JobSpec(
     describe=describe,
     check_settings=check_settings,
     default=DefaultSchedule(cadence=Cadence(every=1, unit="days", at=AT), enabled=False),
+    # Who sees it run (PLAN-V36 choice 18): any Lead Finder tick. Its companies reach Results.
+    ticks=APP_FEATURES["lead_finder"],
+    pages=(JobPage("/results", ("lead_finder.results",)),),
 )

@@ -27,9 +27,10 @@ function NoSign(): null {
 }
 
 /**
- * The sign of AI work (PLAN-V31 T2-4) loads late, in a file of its own with its list, its notice
- * and their words. It shows only after a request, and only while something runs, so the first
- * visit stays as it was (the pattern of the Assistant's `parts.ts`).
+ * The "Running" sign (PLAN-V36 T5-2, from PLAN-V31 T2-4's sign of AI work) loads late, in a file
+ * of its own with its list, its notice and their words. It shows only after a request, and only
+ * while something runs, so the first visit stays as it was (the pattern of the Assistant's
+ * `parts.ts`).
  */
 const AiWorkSign = lazy(async (): Promise<{ default: ComponentType }> => {
   try {
@@ -70,7 +71,7 @@ function ProjectButtons() {
  * **Home on a phone** has its own row instead (PLAN-V33 T5-2, choice 31): the account menu on the
  * left, "Contour" in the middle and the command menu (search) on the right. They are the same two
  * menus, moved, not copies: each keeps whether it is open in a small store (`open-state.ts`), so
- * one that is open stays open while the bar changes rows. The sign of AI work stays while AI work
+ * one that is open stays open while the bar changes rows. The "Running" sign stays while something
  * runs. Speak leaves the bar there, because it is one of Home's quick actions. Every other page
  * keeps this bar, with its breadcrumbs (A5).
  */
@@ -118,8 +119,9 @@ export function TopBar() {
       <PanelLeft aria-hidden="true" />
     </Button>
   )
-  // The shell's own sign of AI work (PLAN-V31 T2-4): "AI working: 2" while something runs. It comes
-  // first after the breadcrumbs (or the name), so its coming moves nothing on its right.
+  // The shell's own "Running" sign (PLAN-V36 T5-2): "Running: 2" while your work runs, "Running"
+  // while only shared jobs do. It comes first after the breadcrumbs (or the name), so its coming
+  // moves nothing on its right.
   const aiWork = (
     <Suspense fallback={null}>
       <AiWorkSign />

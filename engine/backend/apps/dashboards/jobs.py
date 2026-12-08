@@ -43,6 +43,7 @@ from apps.dashboards.modules import MODULES, find
 from apps.dashboards.note_runner import STUCK, STUCK_MINUTES, note_runner, sessions_of
 from apps.dashboards.tables import DashboardNote
 from core.ai_notes import HELPERS, HelperKey, daily_left, may_ask
+from core.auth.features import DASHBOARD_FEATURES
 from core.claude.client import configure_claude
 from core.config import Settings
 from core.prefs.service import effective_settings
@@ -51,6 +52,7 @@ from core.schedules.jobs import (
     DefaultSchedule,
     JobContext,
     JobEstimate,
+    JobPage,
     JobResult,
     JobSettingsError,
     JobSkipped,
@@ -445,6 +447,8 @@ JOBS: Final = (
         estimate=estimate_what_changed,
         describe=describe_what_changed,
         check_settings=_no_choices,
+        ticks=DASHBOARD_FEATURES,  # any Reporting tick (PLAN-V36 choice 18)
+        pages=(JobPage("/reporting", DASHBOARD_FEATURES),),
     ),
     JobSpec(
         key=LEADS_WORKED_JOB,
@@ -458,6 +462,12 @@ JOBS: Final = (
         estimate=estimate_leads_worked,
         describe=describe_leads_worked,
         check_settings=_no_choices,
+        ticks=DASHBOARD_FEATURES,
+        # Leads that worked is under BD pipeline, else Reporting (PLAN-V36 T5-3)
+        pages=(
+            JobPage("/reporting/bd", ("dashboards.bd",)),
+            JobPage("/reporting", DASHBOARD_FEATURES),
+        ),
     ),
 )
 

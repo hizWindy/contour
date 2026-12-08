@@ -1,8 +1,9 @@
 """A person's own AI work, for the top bar's sign (PLAN-V31 T2-4, choices 19 and 20).
 
 `GET /api/v1/ai/work` lists the AI tasks the person started that are running now, and those that
-finished in the last 10 minutes (`FINISHED_MINUTES`). The website shows "AI working: 2" from it,
-and, when a task ends while the person is on another page, "Deal review ready: Northwind".
+finished in the last 10 minutes (`FINISHED_MINUTES`). `GET /api/v1/running` (core/api/running.py,
+PLAN-V36) reads it too, as "Yours", and the website shows "Running: 2" from it and, when a task
+ends while the person is on another page, "Deal review ready: Northwind".
 
 The core never imports a project: each project hands over its kinds of AI work in
 `AppSpec.ai_work`, one `AiWorkPart` a kind, like Companies' deal reviews or the Lead Finder's
@@ -18,6 +19,10 @@ asks every 5 seconds.
   needs one. Sign-in off and admins have them all.
 - **Read only.** A task a restart left running shows as failed, with its kind's own words, as its
   page says once opened. Nothing here writes.
+- **Everyone's work** (PLAN-V36 T5-1, choice 17): `WorkAsk.others` reads what everyone else
+  started instead, for the Platform admin's "Everyone's work" in the top bar's Running list
+  (`core/api/running.py`). Each item says who started it (`by`). Never a job's: a row nobody
+  started stays out, as for anyone's own list.
 
 `StageCount` is the number a running task's own answer adds to its stage, for "what AI is doing
 now": "Reading 12 news items" (choice 14).
@@ -31,7 +36,9 @@ from typing import TYPE_CHECKING, Final, Literal
 
 from fastapi import FastAPI
 from pydantic import Field
+from sqlalchemy import ColumnElement, and_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from core.api.models import OutModel
 
@@ -73,6 +80,9 @@ class WorkAsk:
     now: datetime
     may: Callable[[str], bool]  # whether the person has a tick, like "companies.research"
     app: FastAPI  # the backend, for its runners: a task none of them runs may be stuck
+    # Everyone else's work instead of the person's own: the Platform admin's "Everyone's work"
+    # (PLAN-V36 choice 17). Only what someone started, never what nobody did.
+    others: bool = False
 
     @property
     def since(self) -> datetime:
@@ -94,6 +104,16 @@ class WorkItem:
     steps: int | None = None  # how many steps it has
     finished_at: datetime | None = None
     error: str | None = None  # why it failed, in plain words
+    by: uuid.UUID | None = None  # who started it. None: nobody signed in did
+
+
+def whose(started_by: InstrumentedAttribute[uuid.UUID | None], ask: WorkAsk) -> ColumnElement[bool]:
+    """The rows a part reads, by the column of who started each: the person's own (with sign-in
+    off, what nobody signed in started), or with `ask.others`, what anyone else started."""
+    if ask.others:
+        someone = started_by.is_not(None)
+        return someone if ask.user_id is None else and_(someone, started_by != ask.user_id)
+    return started_by.is_(None) if ask.user_id is None else started_by == ask.user_id
 
 
 type WorkReader = Callable[[AsyncSession, WorkAsk], Awaitable[Sequence[WorkItem]]]

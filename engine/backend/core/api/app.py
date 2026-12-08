@@ -24,6 +24,7 @@ from core.api import (
     job_lines,
     memory,
     people,
+    running,
     runs,
     runs_read,
     searches,
@@ -266,7 +267,8 @@ def create_app() -> FastAPI:
     api.include_router(data.router)  # Admin's Data tab (PLAN-V26 Part 4)
     api.include_router(data_edits.router)  # its edit screens (PLAN-V26 T4-3)
     api.include_router(activity.router)  # one person's Activity page (PLAN-V26 Part 3)
-    api.include_router(ai_work.router)  # my AI work, for the top bar (PLAN-V31 T2-4)
+    api.include_router(ai_work.router)  # my AI work (PLAN-V31 T2-4), kept one release (PLAN-V36)
+    api.include_router(running.router)  # the top bar's Running list (PLAN-V36 T5-1)
     api.include_router(today_routes.router)  # my Today items, for Home (PLAN-V35 T1-4)
     api.include_router(job_lines.router)  # a deal's and a company's jobs (PLAN-V35 T4-4)
     app.include_router(api)

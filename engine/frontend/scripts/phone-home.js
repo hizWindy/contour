@@ -18,8 +18,9 @@
  * 2. nothing scrolls sideways, and nothing runs past the screen's edge;
  * 3. nothing at the bottom covers a button: at the end of the page every control sits above the
  *    bar or the Menu, and so does each control the keyboard lands on (Tab, through the page);
- * 4. everything you tap is at least 44 by 44px. It measures what a finger can hit through the
- *    middle of each control (so a larger hit area counts, and a part covered by something else
+ * 4. everything you tap is at least 44 by 44px, the top bar's "Running" sign too (a shared job
+ *    runs, so it shows with no number, its narrowest). It measures what a finger can hit through
+ *    the middle of each control (so a larger hit area counts, and a part covered by something else
  *    doesn't): a plain box exactly, a larger hit area to about 1px. A control that is smaller but
  *    has a label you can tap passes by its label. Not counted: the breadcrumb's page you're on,
  *    which can't be tapped, "Skip to the page", which shows only for the keyboard, and a link
@@ -200,7 +201,25 @@ const ESTIMATE = {
 /** The answers, by method and path (without `/api/v1` and the query). */
 const ANSWERS = {
   'GET /auth/me': ME,
-  'GET /ai/work': { items: [], running: 0 },
+  // Only a shared job runs, so the top bar's sign shows "Running" with no number, its smallest
+  // (PLAN-V36 T5-3): check 4 measures it at 44 by 44px on every page.
+  'GET /running': {
+    yours: [],
+    running: 0,
+    shared: [
+      {
+        job: 'core.hubspot_sync',
+        title: 'Copy HubSpot',
+        status: 'running',
+        started_at: '2026-11-18T22:00:00Z',
+        by_hand: false,
+        link: '/companies',
+      },
+    ],
+    shared_running: 1,
+    everyone: null,
+    everyone_running: 0,
+  },
   'GET /companies/assistant/today': TODAY,
   'GET /companies/assistant/names': { names: [] },
   'GET /companies/accounts/picks': picksPage(),
@@ -1001,6 +1020,18 @@ try {
       `${at}: ${found.pageHeight.toString()}px tall, ${found.controls.toString()} controls, at the bottom: ${found.parts.join(', ') || 'nothing'}`,
     )
     report(at, found)
+    // The top bar's sign, where the page has one (PLAN-V36 T5-3): 44px wide with no number too.
+    const sign = page.getByRole('button', { name: 'Running', exact: true })
+    if (await sign.isVisible()) {
+      const box = await sign.boundingBox()
+      const size = box ? `${box.width.toFixed(1)} by ${box.height.toFixed(1)}px` : 'not measured'
+      check(
+        box !== null && box.width >= TAP && box.height >= TAP,
+        `${at}: the "Running" sign is at least ${TAP.toString()} by ${TAP.toString()}px (${size})`,
+      )
+    } else {
+      note(`${at}: no "Running" sign on this page`)
+    }
     check(
       found.covered.length === 0,
       `${at}: at the end of the page, nothing at the bottom covers a control${found.covered.length > 0 ? `, but it covers ${found.covered.join('; ')}` : ''}`,

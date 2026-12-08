@@ -35655,6 +35655,66 @@
         "title": "RunSummaryDay",
         "type": "object"
       },
+      "RunningOut": {
+        "properties": {
+          "everyone": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TheirWorkItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Platform admin's 'Everyone's work': everyone else's own work, as `yours`. Null for anyone else, and with sign-in off",
+            "title": "Everyone"
+          },
+          "everyone_running": {
+            "description": "How many of everyone else's are running. 0 when `everyone` is null",
+            "title": "Everyone Running",
+            "type": "integer"
+          },
+          "running": {
+            "description": "How many of your own are running, for 'Running: 2'",
+            "title": "Running",
+            "type": "integer"
+          },
+          "shared": {
+            "description": "The shared jobs you may see: the running ones first, then those that ended in the last 10 minutes",
+            "items": {
+              "$ref": "#/components/schemas/SharedJobItem"
+            },
+            "title": "Shared",
+            "type": "array"
+          },
+          "shared_running": {
+            "description": "How many shared jobs are running",
+            "title": "Shared Running",
+            "type": "integer"
+          },
+          "yours": {
+            "description": "Your own work: the running ones first, then those that ended in the last 10 minutes, each newest first. At most 20",
+            "items": {
+              "$ref": "#/components/schemas/YourWorkItem"
+            },
+            "title": "Yours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "yours",
+          "running",
+          "shared",
+          "shared_running",
+          "everyone",
+          "everyone_running"
+        ],
+        "title": "RunningOut",
+        "type": "object"
+      },
       "RunsDeleted": {
         "description": "What a Delete of runs did. Its Undo sends `run_ids` and `deleted_at` back.",
         "properties": {
@@ -37372,6 +37432,81 @@
         ],
         "title": "SettingsPatch",
         "type": "object"
+      },
+      "SharedJobItem": {
+        "description": "One shared job (a schedule): its title, its start and its page only.",
+        "properties": {
+          "by_hand": {
+            "description": "Started with Run now, not by the schedule. Never who",
+            "title": "By Hand",
+            "type": "boolean"
+          },
+          "job": {
+            "description": "The job's key",
+            "examples": [
+              "core.hubspot_sync"
+            ],
+            "title": "Job",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The website page that shows what it does, like '/companies': only a page your ticks open. None: none of its pages is one you may open",
+            "examples": [
+              "/companies",
+              "/runs"
+            ],
+            "title": "Link"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its last start began. None when that isn't known: it ran on from an earlier start",
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SharedStatus",
+            "description": "`running`, or `ended` in the last 10 minutes"
+          },
+          "title": {
+            "examples": [
+              "Copy HubSpot"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "title",
+          "status",
+          "started_at",
+          "by_hand",
+          "link"
+        ],
+        "title": "SharedJobItem",
+        "type": "object"
+      },
+      "SharedStatus": {
+        "enum": [
+          "running",
+          "ended"
+        ],
+        "type": "string"
       },
       "ShownPasswordOut": {
         "properties": {
@@ -40659,6 +40794,150 @@
           "prompt_versions"
         ],
         "title": "TestSummary",
+        "type": "object"
+      },
+      "TheirWorkItem": {
+        "description": "One task someone else started, for the Platform admin.",
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who started it, by their name. None: the account was removed",
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "By"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, in plain words. None otherwise",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended. None while it runs",
+            "title": "Finished At"
+          },
+          "id": {
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "enum": [
+              "deal_review",
+              "call_prep",
+              "pre_read",
+              "call_notes",
+              "research",
+              "lead_finder_run",
+              "weekly_report",
+              "card_coding"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "description": "The website page that shows it, like '/deals/501'",
+            "examples": [
+              "/deals/501",
+              "/assistant/call-logs"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs",
+            "examples": [
+              2
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "description": "`running`, `ready`, or `failed`",
+            "enum": [
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many steps it has: 3, or 2 for call notes",
+            "examples": [
+              3
+            ],
+            "title": "Steps"
+          },
+          "subject": {
+            "description": "What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'",
+            "examples": [
+              "Northwind",
+              "new leads in Perth"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "subject",
+          "stage",
+          "steps",
+          "status",
+          "started_at",
+          "finished_at",
+          "error",
+          "link",
+          "by"
+        ],
+        "title": "TheirWorkItem",
         "type": "object"
       },
       "ThinkFirstPart": {
@@ -45603,6 +45882,140 @@
           "list_id"
         ],
         "title": "WritePlan",
+        "type": "object"
+      },
+      "YourWorkItem": {
+        "description": "One task you started.",
+        "properties": {
+          "can_stop": {
+            "description": "Stop shows on it: your own Lead Finder run while it runs, for someone who may stop it (`POST /runs/{run_id}/cancel`, with this id). Never for a Viewer",
+            "title": "Can Stop",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, in plain words. None otherwise",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended. None while it runs",
+            "title": "Finished At"
+          },
+          "id": {
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "enum": [
+              "deal_review",
+              "call_prep",
+              "pre_read",
+              "call_notes",
+              "research",
+              "lead_finder_run",
+              "weekly_report",
+              "card_coding"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "description": "The website page that shows it, like '/deals/501'",
+            "examples": [
+              "/deals/501",
+              "/assistant/call-logs"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs",
+            "examples": [
+              2
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "description": "`running`, `ready`, or `failed`",
+            "enum": [
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many steps it has: 3, or 2 for call notes",
+            "examples": [
+              3
+            ],
+            "title": "Steps"
+          },
+          "subject": {
+            "description": "What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'",
+            "examples": [
+              "Northwind",
+              "new leads in Perth"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "subject",
+          "stage",
+          "steps",
+          "status",
+          "started_at",
+          "finished_at",
+          "error",
+          "link",
+          "can_stop"
+        ],
+        "title": "YourWorkItem",
         "type": "object"
       }
     },
@@ -90151,6 +90564,143 @@
         "summary": "Unlock a person",
         "tags": [
           "people"
+        ]
+      }
+    },
+    "/running": {
+      "get": {
+        "description": "Your own AI work, as GET /ai/work lists it, with `can_stop`. The shared jobs (the schedules) running now or ended in the last 10 minutes that you may see: a job with one of your ticks, and for the Platform admin every job, those with no tick too. A shared job says only its title, its start and its page: never a person's name or a number. For the Platform admin only, everyone else's own work, with who started it. With sign-in off, the work nobody signed in started and every shared job. Free: it reads our own tables and asks each job whether it runs.",
+        "operationId": "running_now",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What is running: yours, the shared jobs you may see, and for the Platform admin, everyone's",
+        "tags": [
+          "ai"
         ]
       }
     },
