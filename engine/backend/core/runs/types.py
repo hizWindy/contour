@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.claude.client import Claude, Reply
 from core.config import Settings
+from core.hubspot.client import HubSpot
 from core.memory.embedder import Embedder
 from core.runs.budget import RunBudget
 from core.runs.schemas import (
@@ -188,6 +189,10 @@ class RunContext[P: BaseModel]:
     # The schedule that started this run, or None for a run a person started. Last, with a default,
     # so a RunContext made in a test needs no change.
     schedule_id: uuid.UUID | None = None
+    # The core's HubSpot client maker (`core.hubspot.connection.hubspot_provider`, PLAN-V36 T2-6):
+    # a run reads HubSpot itself only through it, and never holds the key. It gives None without
+    # a key. None here (a test that sets none): the run has no HubSpot.
+    hubspot: "HubSpotProvider | None" = None
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:
@@ -297,6 +302,7 @@ BACKGROUND_PLACES = 2
 # --- What the manager is built from -------------------------------------------------------
 
 type ClaudeProvider = Callable[[], Claude]  # raises ClaudeUnavailable (no key, bad key)
+type HubSpotProvider = Callable[[], HubSpot | None]  # None without a key (PLAN-V36 T2-6)
 type SettingsProvider = Callable[[], Awaitable[Settings]]  # the effective settings, right now
 
 

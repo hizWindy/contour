@@ -6,17 +6,22 @@ and T1-4), on the fake HubSpot:
 - a search that finds something is the last, the company with no name is left out, and nothing
   is written to HubSpot;
 - what is read is saved into our copy as the sync saves it: the pick lists' labels, the owner's
-  name and the offices.
+  name and the offices;
+- the search by domain (PLAN-V36 T2-6): one read-only request for one company, its name only,
+  and it gives up after its time limit.
 
 Made-up companies only (Northwind, Sample Logistics Pty Ltd).
 """
+
+import asyncio
+from typing import Any
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.hubspot.client import Filter
-from core.hubspot.live import name_searches, save_records, search_by_name
+from core.hubspot.client import Filter, Page
+from core.hubspot.live import company_by_domain, name_searches, save_records, search_by_name
 from core.hubspot.models import HubSpotCompany, HubSpotOffice, HubSpotOwner
 from tests.core.hubspot_fake import FakeHubSpot, FakeRecord, _passes
 
@@ -78,6 +83,29 @@ async def test_a_search_that_finds_something_is_the_last() -> None:
     record = (await search_by_name(fake, "zebra stripes") or [])[0]
     assert record.properties["city"] is None and "name" in record.properties  # every field
     assert not [call for call in fake.calls if call.startswith(("create", "update"))]
+
+
+async def test_the_search_by_domain_reads_one_company_and_its_name_only() -> None:
+    fake = FakeHubSpot()
+    fake.add_company("910", name="Harbour Analytics Pty Ltd", domain="harbouranalytics.example")
+    fake.add_company("911", name="Harbour Analytics (old)", domain="harbouranalytics.example")
+
+    found = await company_by_domain(fake, "harbouranalytics.example")
+    assert found is not None and found.id in {"910", "911"}
+    assert set(found.properties) <= {"domain", "name"}
+    assert await company_by_domain(fake, "nothing-here.example") is None
+    assert fake.calls == ["search_companies", "search_companies"]  # one request a domain, read only
+
+
+class SlowSearch(FakeHubSpot):
+    async def search_objects(self, object_type: Any, **more: Any) -> Page:
+        await asyncio.sleep(5)
+        return await super().search_objects(object_type, **more)
+
+
+async def test_the_search_by_domain_gives_up_after_its_time_limit() -> None:
+    with pytest.raises(TimeoutError):
+        await company_by_domain(SlowSearch(), "harbouranalytics.example", seconds=0.05)
 
 
 @pytest.mark.integration

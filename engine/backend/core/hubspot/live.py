@@ -2,6 +2,11 @@
 (PLAN-V23 T1-3 and T1-4). A project uses it when our copy has no company for the words a rep
 said, and before adding a company, to show the ones like it. It never writes to HubSpot.
 
+`company_by_domain` (PLAN-V36 T2-6) finds the company HubSpot has now for a website's domain: one
+search request for one result, with its name only, inside a time limit. The Lead Finder asks it
+just before researching a company it found on the web, in case HubSpot got the company after our
+last copy. The caller gives the client, from the core's provider.
+
 - **The search** is HubSpot's company search: each word said must start a word of the company's
   name (`CONTAINS_TOKEN`, with `*` after the word). The words are the name's core words (no Pty
   Ltd, Group, Australia ...), letters and digits, at most 6. When that finds nothing and there
@@ -14,6 +19,7 @@ said, and before adding a company, to show the ones like it. It never writes to 
   wrote the same way.
 """
 
+import asyncio
 import re
 from collections.abc import Sequence
 from typing import Final
@@ -29,6 +35,7 @@ from core.hubspot.profiles import is_placeholder
 from core.hubspot.service import replace_offices, upsert_company_rows
 
 SEARCH_LIMIT: Final = 10  # the most companies one search gives
+DOMAIN_SECONDS: Final = 5.0  # the most one search by domain may take, retries included
 SEARCH_WORDS: Final = 6  # the most words of a name a search uses
 WORD: Final = re.compile(r"[a-z0-9]{2,}")
 
@@ -63,6 +70,23 @@ async def search_by_name(
         if found:
             return found[:limit]
     return []
+
+
+async def company_by_domain(
+    hubspot: HubSpot, domain: str, *, seconds: float = DOMAIN_SECONDS
+) -> HubSpotObject | None:
+    """The company HubSpot has now with this bare website domain (`domain` EQ, as our copy keeps
+    it), read with its name only; None when it has none. Read only. Raises `TimeoutError` after
+    `seconds`, and what the client raises (`HubSpotUnavailable` and the rest): the caller decides
+    what a failure means."""
+    async with asyncio.timeout(seconds):
+        page = await hubspot.search_objects(
+            "companies",
+            filters=[Filter("domain", "EQ", domain)],
+            properties=["domain", "name"],
+            limit=1,
+        )
+    return page.results[0] if page.results else None
 
 
 async def save_records(

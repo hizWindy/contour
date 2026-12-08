@@ -5,8 +5,10 @@ before a Find new leads run researches a company it found on the web, one HubSpo
 for its website's domain. A hit is left out, not researched, and the run says once, at its end:
 "Checked HubSpot live: 2 more left out." (`LIVE_REASON`, worded by the website).
 
-- **Read only.** One search request a company (`domain` EQ the domain, one result, its name).
-  It never writes to HubSpot, and the key is never logged (the client keeps it).
+- **Read only, through the core.** One search request a company (`domain` EQ the domain, one
+  result, its name: `core.hubspot.live.company_by_domain`), with the client the core's provider
+  makes (`RunContext.hubspot`, PLAN-V36 T2-6). The project never holds the key, never writes to
+  HubSpot, and never logs the key (the client keeps it).
 - **Cheap.** No lookup for a company with no website, a test company or another kind of run, and
   none without a HubSpot key (and no feed line either: such a setup has no sync to be stale).
   Each lookup has `LIVE_SECONDS` in all, retries included.
@@ -26,12 +28,12 @@ from typing import Final
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import Settings
-from core.hubspot import client as hubspot_client
-from core.hubspot.client import Filter, HubSpot
+from core.hubspot.client import HubSpot
 from core.hubspot.importer import normalize_domain
+from core.hubspot.live import company_by_domain
 from core.hubspot.sync import last_good
 from core.runs.schemas import RunProblemData
+from core.runs.types import HubSpotProvider
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ def unreachable_line(finished: datetime | None, now: datetime) -> str:
 class LiveCheck:
     """One run's live checks. `aclose` closes the HubSpot client, if one was opened."""
 
-    settings: Settings
+    hubspot: HubSpotProvider | None  # the core's client maker (`RunContext.hubspot`)
     sessions: Callable[[], AbstractAsyncContextManager[AsyncSession]]
     emit: Callable[[BaseModel], Awaitable[None]]
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
@@ -81,10 +83,10 @@ class LiveCheck:
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def _hubspot(self) -> HubSpot | None:
+        """One client for the run, made on the first lookup; None without a key."""
         if not self._opened:
             self._opened = True
-            # The module's own name, so a test can put its fake HubSpot in its place
-            self._client = hubspot_client.get_hubspot(self.settings)
+            self._client = self.hubspot() if self.hubspot is not None else None
         return self._client
 
     async def in_hubspot(self, website: str | None) -> LiveHit | None:
@@ -93,25 +95,16 @@ class LiveCheck:
         domain = normalize_domain(website)
         if domain is None or self._down:
             return None
-        hubspot = self._hubspot()
-        if hubspot is None:
-            return None
         try:
-            page = await asyncio.wait_for(
-                hubspot.search_objects(
-                    "companies",
-                    filters=[Filter("domain", "EQ", domain)],
-                    properties=["domain", "name"],
-                    limit=1,
-                ),
-                LIVE_SECONDS,
-            )
+            hubspot = self._hubspot()
+            if hubspot is None:
+                return None
+            found = await company_by_domain(hubspot, domain, seconds=LIVE_SECONDS)
         except Exception as error:
             await self._went_down(error)
             return None
-        if not page.results:
+        if found is None:
             return None
-        found = page.results[0]
         return LiveHit(hubspot_id=found.id, name=found.text("name"))
 
     async def _went_down(self, error: Exception) -> None:

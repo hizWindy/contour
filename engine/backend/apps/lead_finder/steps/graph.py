@@ -901,7 +901,7 @@ async def run_graph(
         signalhire_credits=CreditMeter(ctx.settings.signalhire_max_credits_per_run),
         coresignal_credits=CreditMeter(ctx.settings.coresignal_max_credits_per_run),
         live=(
-            LiveCheck(settings=ctx.settings, sessions=ctx.session, emit=ctx.emit_event)
+            LiveCheck(hubspot=ctx.hubspot, sessions=ctx.session, emit=ctx.emit_event)
             if ctx.mode == "discovery"
             else None
         ),

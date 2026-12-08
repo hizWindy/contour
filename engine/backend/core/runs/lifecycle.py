@@ -50,11 +50,17 @@ from core.claude import client as claude_client
 from core.claude.client import Claude, configure_claude
 from core.config import Settings, get_settings
 from core.db import engine as db_engine
+from core.hubspot.client import HubSpot
 from core.memory.embedder import get_embedder
 from core.prefs import service as prefs_service
 from core.runs.checkpoint import PoolCheckpointer
 from core.runs.manager import RunManager, kinds_from_specs, watchers_from_specs
-from core.runs.types import CheckpointerSource, ClaudeProvider, SettingsProvider
+from core.runs.types import (
+    CheckpointerSource,
+    ClaudeProvider,
+    HubSpotProvider,
+    SettingsProvider,
+)
 
 log = logging.getLogger(__name__)
 
@@ -164,6 +170,7 @@ def build(
         release_lock=backend_lock.release,
         lock_alive=backend_lock.still_held,
         watchers=watchers_from_specs(app, app.state.apps),  # PLAN-V29 T3-1
+        hubspot_provider=_hubspot_provider(app),  # PLAN-V36 T2-6
     )
 
 
@@ -173,6 +180,18 @@ def _claude_provider(app: FastAPI) -> ClaudeProvider:
         if own is not None:
             return cast(Claude, own())
         return claude_client.get_claude()  # looked up now, so a replaced client is used
+
+    return provider
+
+
+def _hubspot_provider(app: FastAPI) -> HubSpotProvider:
+    """The core's HubSpot client maker, looked up at each use, so the fake backend's own (in
+    `app.state.hubspot_provider`) is used (`core.hubspot.connection.hubspot_provider`)."""
+
+    def provider() -> HubSpot | None:
+        from core.hubspot.connection import hubspot_provider  # it loads much of the core
+
+        return cast("HubSpot | None", hubspot_provider(app)())
 
     return provider
 

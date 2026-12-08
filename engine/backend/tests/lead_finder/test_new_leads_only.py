@@ -160,11 +160,10 @@ ADDED: Final = "Harbour Analytics"  # added to HubSpot after our last copy
 
 
 @pytest.fixture
-def hubspot(monkeypatch: pytest.MonkeyPatch) -> FakeHubSpot:
-    """HubSpot itself, with a key: the run's live check reaches this fake."""
+def hubspot() -> FakeHubSpot:
+    """HubSpot itself, with a key: the run reaches this fake through the core's provider."""
     fake = FakeHubSpot()
     fake.add_company("801", name="Harbour Analytics Pty Ltd", domain="harbouranalytics.example")
-    monkeypatch.setattr(hubspot_client, "get_hubspot", lambda settings=None: fake)
     return fake
 
 
@@ -208,7 +207,9 @@ async def test_a_company_added_to_hubspot_since_the_copy_is_left_out_and_counted
     hubspot: FakeHubSpot,
 ) -> None:
     claude = FakeClaude(scenario={("fast_growth", "Perth"): [found(ADDED), found(NEW)]})
-    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    manager = make_lf_manager(
+        claude, settings=lf_settings(), embedder=FakeEmbedder(), hubspot_provider=lambda: hubspot
+    )
     row = await run(manager, session_factory)
 
     assert (row.status, row.error) == ("done", None)
@@ -234,7 +235,9 @@ async def test_hubspot_down_the_run_carries_on_with_the_copy_and_says_how_old_it
     await a_copy_from(session, timedelta(hours=18, minutes=10))
     hubspot.fail["search_companies"] = [HubSpotUnavailable("HubSpot is down", "Try again later.")]
     claude = FakeClaude(scenario={("fast_growth", "Perth"): [found(ADDED), found(NEW)]})
-    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    manager = make_lf_manager(
+        claude, settings=lf_settings(), embedder=FakeEmbedder(), hubspot_provider=lambda: hubspot
+    )
     row = await run(manager, session_factory)
 
     assert (row.status, row.error) == ("done", None)
@@ -264,11 +267,12 @@ async def test_a_slow_hubspot_is_not_waited_for(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     slow = SlowHubSpot()
-    monkeypatch.setattr(hubspot_client, "get_hubspot", lambda settings=None: slow)
     monkeypatch.setattr(hubspot_live, "LIVE_SECONDS", 0.05)
     await a_copy_from(session, timedelta(minutes=40))
     claude = FakeClaude(scenario={("fast_growth", "Perth"): [found(NEW)]})
-    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    manager = make_lf_manager(
+        claude, settings=lf_settings(), embedder=FakeEmbedder(), hubspot_provider=lambda: slow
+    )
     row = await run(manager, session_factory)
 
     assert (row.status, row.error) == ("done", None)
@@ -286,7 +290,12 @@ async def test_with_no_hubspot_key_there_is_no_lookup_and_no_line(
 ) -> None:
     assert hubspot_client.get_hubspot(lf_settings()) is None  # the design's defaults: no key
     claude = FakeClaude(scenario={("fast_growth", "Perth"): [found(NEW)]})
-    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    manager = make_lf_manager(
+        claude,
+        settings=lf_settings(),
+        embedder=FakeEmbedder(),
+        hubspot_provider=lambda: hubspot_client.get_hubspot(lf_settings()),
+    )
     row = await run(manager, session_factory)
 
     events = await stored_json(session_factory, row.id)
@@ -591,7 +600,9 @@ async def test_a_company_found_in_hubspot_live_keeps_its_fresh_sign_too(
         published=days_ago(2),
     )
     claude = FakeClaude(scenario={("fast_growth", "Perth"): [sign, found(NEW)]})
-    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    manager = make_lf_manager(
+        claude, settings=lf_settings(), embedder=FakeEmbedder(), hubspot_provider=lambda: hubspot
+    )
     row = await run(manager, session_factory)
 
     assert (row.status, row.error) == ("done", None)
