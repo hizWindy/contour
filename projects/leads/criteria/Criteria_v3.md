@@ -210,6 +210,8 @@ Each lead that passes the filters is scored out of 100. A separate confidence ra
 | C | **Watch** |
 | Discard, and any exclusion | **Drop** |
 
+On screen, Drop shows as "Not now" and Discard as "D" (PLAN-V36). The rules don't change.
+
 The Director rules that stay: an office over 6,000 m² or over 600 staff (a possible Whale Pipeline project), and the Director industries left after section 3. A good lead is Tier A or B (**TBC**). The goal of 100 good leads every 2 weeks counts those.
 
 **Priority sectors** replace version 2's tier 1 and tier 2 industries. They are the list in section 2.
