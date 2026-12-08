@@ -469,3 +469,11 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - The old `/ai/work` route's description in the contract still says "AI working: 2". It isn't on screen.
     - Two flaky tests: `test_sweeps.py`'s resume in the middle of sweep 3 (it fails 3 times in 8 on the base too), and `test_runs_manager.py`'s storm of cancels under load (4 of 4 alone).
   - **Checks:** the website's full suite, 6,873 passed in 390 files (before the review's 2 new tests, which pass with their file's other 35). The touched backend tests: 22 passed in `test_new_leads_only.py` and `test_companies_speed.py`, and 88 in the research tests; ruff, format and mypy clean. The backend's full suite is in the next entry.
+- 8 Dec 2026, **the backend's full suite** (integration tests too, with no memory model on this computer; on the tree before the final review's fixes): 9,132 passed, 91 skipped and 140 failed, in 1 hour 20 minutes.
+  - **136 fail on the base too.** The same tests on `3b01c1dc` (`plan-v36` before the build), in a worktree of their own: 136 of the 139 that exist there fail the same way. The memory model can't download here (91 "Could not load model" errors, and research that fails because of them), and `COMPANIES.xlsx` stays off GitHub (10).
+  - **1 new test needs the memory model:** `test_sweeps.py`'s thin run to sweep 8.
+  - **2 were PLAN-V36's, fixed.** The lanes' fast runs leave out integration tests, so these weren't seen:
+    - `test_coresignal_trigger_runs.py`: its sample company sat in Melbourne in a Sydney run, and T2-5's city check now leaves it out, as meant. It is in Sydney now.
+    - `test_jobs_api.py`: the Jobs page said US$400 left today, not US$150. That is right: a scheduled run's part of the US$500 limit is 80% (T1-3).
+  - **1 failed once in the full run, and passes alone and with its file:** `test_health_api.py`'s "Core Signal at 80%" (Claude and the database were marked as problems, probably from other tests' rows). Not confirmed yet: M1's full suite at the laptop shows it.
+

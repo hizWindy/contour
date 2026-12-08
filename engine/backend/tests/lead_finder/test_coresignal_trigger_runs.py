@@ -463,7 +463,10 @@ async def test_with_the_research_listed_but_not_the_trigger_no_search_is_made(
     each company's numbers, as before, and the run never searches or reads for the trigger."""
     use_rules(monkeypatch, rules_with_coresignal(load_rules()))
     claude = FakeClaude(
-        scenario={("fast_growth", "Sydney"): [candidate("Sample Web Gamma", "fast_growth")]}
+        # In Sydney: a page that puts it in another city leaves it out (PLAN-V36 T2-5)
+        scenario={
+            ("fast_growth", "Sydney"): [candidate("Sample Web Gamma", "fast_growth", city="Sydney")]
+        }
     )
     row = await run(make_lf_manager(claude, embedder=FakeEmbedder()), session_factory)
 

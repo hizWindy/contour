@@ -127,7 +127,8 @@ async def test_the_page_reads_the_default_schedule_with_its_estimate(
         "worst_usd": "150.00",  # the automatic run's own limit stops it there
         "per_month_usd": "72.73",  # 33.45 x 30.4375 / 14 days, rounded up
         "cap_usd": "150.00",
-        "daily_left_usd": "150.00",
+        # A scheduled run's part of today's limit: 80% of US$500 (PLAN-V36 T1-3)
+        "daily_left_usd": "400.00",
         "basis": (
             "US$0.30 a company, the average of 6 past companies; "
             "US$0.15 a slice, the average of 6 past slices"
