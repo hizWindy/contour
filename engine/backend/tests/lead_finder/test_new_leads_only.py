@@ -12,6 +12,8 @@ an embedder that needs no model.
   lead leaves Results' default view; a failing step after the copy never changes the copy. A
   HubSpot company left out with a fresh sign keeps it: the note shows on its Companies panel, and
   its row says "New sign", with a filter.
+- T2-5: a Sydney-only run leaves out a company the page put in Brisbane, and researches a company
+  no page placed as a Sydney company, so the card picks its Sydney office.
 """
 
 import asyncio
@@ -598,3 +600,35 @@ async def test_a_company_found_in_hubspot_live_keeps_its_fresh_sign_too(
     # Under its name in HubSpot, with its id: once the next copy brings it, its row says so
     assert (note.subject, note.meta[NEW_SIGN_FOR]) == ("Harbour Analytics Pty Ltd", "801")
     assert hubspot.calls == ["search_companies", "search_companies"]  # still read only
+
+
+# --- T2-5: a company outside the run's cities --------------------------------------------------
+
+
+@db
+async def test_a_sydney_run_leaves_out_brisbane_and_researches_an_unplaced_company_in_sydney(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    brisbane, unplaced = "Northwind", "ABC Logistics"
+    claude = FakeClaude(
+        scenario={
+            ("fast_growth", "Sydney"): [
+                found(brisbane, city="Brisbane"),
+                candidate(unplaced, "fast_growth", website="abclogistics.example", city=None),
+            ]
+        }
+    )
+    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    row = await run(manager, session_factory, city="Sydney")
+
+    assert (row.status, row.error) == ("done", None)
+    assert claude.requests_for(brisbane) == []
+    events = await stored_json(session_factory, row.id)
+    skipped = of_type(events, "company_skipped")
+    assert {"name": brisbane, "reason": "its office is outside the run's cities"} in [
+        {key: item[key] for key in ("name", "reason")} for item in skipped
+    ]
+    # No page said where ABC Logistics is: its research is told the city its search was for
+    asked = claude.requests_for(unplaced)
+    assert asked and all('City: "Sydney"' in call.prompt for call in asked)

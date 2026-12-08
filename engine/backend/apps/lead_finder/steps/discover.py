@@ -18,7 +18,11 @@ reason (a person sees it in the run feed). The checks are pure code (`check_cand
   code links there), and is one of the pages the web tools returned;
 - the date (or the page's date when there is none) is not older than `since_days`. A company with
   no date at all is kept, and one summary line says so;
-- the city is one of the run's cities, else it is left empty;
+- the city is one of the run's cities, else it is left empty. A company the page puts in a city
+  the rules know but the run doesn't search is left out: a Sydney run doesn't research a Brisbane
+  office (PLAN-V36 T2-5). A place the rules don't list, like a suburb, is kept;
+- a company whose own website is on a site an exclusion names (`ExclusionRule.domains`: gov.au
+  for a government department) is left out: the research would leave it out anyway (T2-5);
 - the website is a bare domain that was among the pages read, else it is left empty;
 - Claude's word that the only news is a signed lease or a move (`office_news_only`, PLAN-V29 T1-1)
   is kept: `choose` leaves such a company out before research, and the run counts it.
@@ -88,6 +92,13 @@ NOTHING_HAPPENED = "no description of what happened"
 LINK_NOT_PLAIN = "link is not a plain web address"
 LINK_BLOCKED = "link is on a blocked site"
 LINK_NOT_READ = "link is not among the pages read"
+OUTSIDE_CITIES = "its office is outside the run's cities"  # PLAN-V36 T2-5
+
+
+def ruled_out_by_site(label: str) -> str:
+    """The reason for a company an exclusion leaves out by its website (PLAN-V36 T2-5), like "left
+    out by the rules (government department or agency, by its website)"."""
+    return f"left out by the rules ({label.lower()}, by its website)"
 
 
 class Found(BaseModel):
@@ -297,6 +308,24 @@ def _site(value: str | None, seen_hosts: Iterable[str], criteria: Criteria) -> s
     return domain
 
 
+def _outside(city: str | None, cities: Sequence[str], criteria: Criteria) -> bool:
+    """A place the rules know that isn't one of the run's cities (PLAN-V36 T2-5). A national run's
+    cities are every place, so nothing is outside it."""
+    return clean_city(city, criteria.cities.every) is not None and clean_city(city, cities) is None
+
+
+def _ruled_out_by(value: str | None, seen_hosts: Iterable[str], criteria: Criteria) -> str | None:
+    """The label of the exclusion whose `domains` hold the company's own website, when a page on
+    that site was read; else None (PLAN-V36 T2-5)."""
+    domain = clean_domain(value)
+    if domain is None or not any(on_site(host, [domain]) for host in seen_hosts):
+        return None
+    for rule in criteria.exclusions:
+        if rule.domains and on_site(domain, rule.domains):
+            return rule.label
+    return None
+
+
 def _no_date_note(count: int) -> str:
     if count == 1:
         return "1 company has no date, so it was kept. Check its date."
@@ -315,7 +344,8 @@ def check_candidates(
     """Cut the list to 10, then check each company. Pure code: it never raises for odd text.
 
     `source_urls` are the pages the web tools returned (`reply.sources`). `cities` are the run's
-    cities: a company's city outside them becomes None.
+    cities: a company in a place the rules know outside them is left out, and one in a place they
+    don't know gets no city.
     """
     criteria = rules.criteria
     problems: list[str] = []
@@ -358,6 +388,10 @@ def check_candidates(
             reason = LINK_NOT_READ
         elif known is not None and _latest_day(known) < cutoff:
             reason = f"older than {since_days} days"
+        elif _outside(company.city, cities, criteria):
+            reason = OUTSIDE_CITIES
+        elif (label := _ruled_out_by(company.website, seen_hosts, criteria)) is not None:
+            reason = ruled_out_by_site(label)
         if reason is not None:
             skipped.append((shown, reason))
             continue

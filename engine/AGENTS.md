@@ -153,7 +153,10 @@ backend/
                        0), and a run a person starts sweeps up to 8 times (the signs, the source groups, by sector,
                        by area, each sector, each place, by industry, press releases) until it has its target of new
                        companies: "Sweep 5 of 8: looking for 6 more new companies." A maybe (possible match) counts
-                       toward the target, and Results keeps it behind the "In HubSpot" chip until "It's new"
+                       toward the target, and Results keeps it behind the "In HubSpot" chip until "It's new".
+                       Discovery leaves out a company the page puts in a city the rules know but the run doesn't
+                       search, and one whose own website is on an exclusion's `domains` (gov.au); a company no
+                       page placed is researched with the city its search was for (T2-5)
       hubspot_live.py  the live HubSpot check (PLAN-V36 T2-2): just before a Find new leads run researches a company
                        it found on the web, one read-only HubSpot search for its website's domain (5 seconds at most).
                        A hit is left out, and said once: "Checked HubSpot live: 2 more left out." HubSpot down or slow:

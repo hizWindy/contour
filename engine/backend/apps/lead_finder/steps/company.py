@@ -44,10 +44,11 @@ from apps.lead_finder.research import (
     save_after_error,
 )
 from apps.lead_finder.rivals import RIVALS_PROMPT_VERSION, find_rivals, save_rivals, wants_rivals
-from apps.lead_finder.sanitize import one_line, safe_http_url
+from apps.lead_finder.sanitize import clean_city, one_line, safe_http_url
 from apps.lead_finder.scoring import city_of, parse_date, priority_sector
 from apps.lead_finder.sources import tool_of
 from apps.lead_finder.steps.choose import OVER_LIMIT_REASON
+from apps.lead_finder.steps.plan import run_cities
 from apps.lead_finder.steps.state import CompanyTask, RunCtx, day_of, signals_of
 from apps.lead_finder.tables import company_key
 from core.claude.budget import Budget, BudgetSpent
@@ -91,6 +92,17 @@ async def _in_hubspot_now(run: RunCtx, task: CompanyTask) -> LiveHit | None:
     if run.live is None or task["origin"] != "web" or task["is_test"]:
         return None
     return await run.live.in_hubspot(task["website"])
+
+
+def _place_searched(run: RunCtx, task: CompanyTask) -> str | None:
+    """When no page said a found company's city: the run's city whose search found it, so the
+    research looks at its office there first (PLAN-V36 T2-5). None for a national run (its
+    "Australia" is no city), a feed's company, and any run but Find new leads."""
+    found = task.get("found_by")
+    place = found.get("place") if found else None
+    if run.run.mode != "discovery" or not isinstance(place, str):
+        return None
+    return clean_city(place, run_cities(run.run.params, run.rules))
 
 
 def _hubspot_names_approved(run: RunCtx) -> bool:
@@ -325,7 +337,7 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
             )
             request = ResearchRequest(
                 company=name,
-                city=task["city"],
+                city=task["city"] or _place_searched(run, task),
                 website=task["website"],
                 use_memory=not task["recheck"],
             )

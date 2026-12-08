@@ -266,6 +266,11 @@ class ExclusionRule(Strict):
     for the company's industry, like "A competitor: {industry}" (PLAN-V29 T1-2; without it, the
     label and the evidence), and `not_sectors`, the priority sectors its companies never count
     in, even after an override (a competitor is never a professional services firm).
+
+    An industry exclusion may also have `domains` (PLAN-V36 T2-5): a company whose own website is
+    on one of them, or a subdomain, is left out at discovery, before it costs a research, as long
+    as a page on that site was read (`steps.discover.check_candidates`). A government department
+    or agency's website on gov.au is the one today (TBC with Levi).
     """
 
     id: str = Field(pattern=r"^[a-z][a-z_]*$")
@@ -280,12 +285,23 @@ class ExclusionRule(Strict):
     flag: str | None = None
     reason: str | None = Field(default=None, min_length=1)  # PLAN-V29 T1-2
     not_sectors: list[str] = Field(default_factory=list)  # PLAN-V29 T1-2
+    # PLAN-V36 T2-5: bare domains, like gov.au
+    domains: list[Annotated[str, Field(pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")]] = Field(
+        default_factory=list
+    )
 
     @model_validator(mode="after")
     def check_rule(self) -> Self:
         if self.kind == "industry" and not self.industry_groups:
             raise ValueError(f"exclusion {self.id}: an industry exclusion needs industry_groups")
-        extras = self.industry_groups or self.unless or self.flag or self.reason or self.not_sectors
+        extras = (
+            self.industry_groups
+            or self.unless
+            or self.flag
+            or self.reason
+            or self.not_sectors
+            or self.domains
+        )
         if self.kind != "industry" and extras:
             raise ValueError(f"exclusion {self.id}: only an industry exclusion has groups or words")
         if bool(self.unless) != bool(self.flag):

@@ -96,6 +96,7 @@ REASONS: Final[frozenset[str]] = frozenset(
         discover.LINK_NOT_PLAIN,
         discover.LINK_BLOCKED,
         discover.LINK_NOT_READ,
+        discover.OUTSIDE_CITIES,
         core_signal.NO_GROWTH,
         core_signal.IN_HUBSPOT,
         core_signal.PAST_STAGE,
@@ -106,6 +107,7 @@ REASONS: Final[frozenset[str]] = frozenset(
 # written. The first pattern that matches the whole reason wins.
 REASON_PATTERNS: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"older than \d+ days"), "older than the run's look-back"),
+    (re.compile(r"left out by the rules \(.+, by its website\)"), "left out by the rules"),
     (
         re.compile(r"researched \d+ days? ago \(memory is fresh for \d+ days\)"),
         "researched recently (memory is fresh)",

@@ -94,7 +94,7 @@ Al-khair, 6 Dec ([PLAN-V34](../../../plan/PLAN-V34.md) choices 15 to 18): search
 
 ### What changed on 8 Dec
 
-Al-khair, 8 Dec ([PLAN-V36](../../../plan/PLAN-V36.md) Part 2, choices 5 to 8): new leads only. Built on 8 Dec 2026, waiting for `merge v36`. How a company is judged and scored stays the same.
+Al-khair, 8 Dec ([PLAN-V36](../../../plan/PLAN-V36.md) Part 2, choices 5 to 9 and T2-5): new leads only. Built on 8 Dec 2026, waiting for `merge v36`. How a company is judged and scored stays the same. Rows 6 to 8 change prompts and rules: their paid test set waits for Al-khair's word (**TBC**).
 
 | # | Rule | Before 8 Dec | Since 8 Dec |
 |---|---|---|---|
@@ -102,6 +102,10 @@ Al-khair, 8 Dec ([PLAN-V36](../../../plan/PLAN-V36.md) Part 2, choices 5 to 8): 
 | 2 | A company added to HubSpot since the last copy | Looked new | One live HubSpot search by its website's domain just before its research. A hit is left out. Read only. Choice 6 |
 | 3 | Possible matches (maybes) | Shown with the new leads | Still researched, but Results keeps them behind the "In HubSpot" chip until someone clicks "It's new". Choice 7 |
 | 4 | Sweeps | Up to 4: the signs, Levi's source groups, by sector group, by area | Up to 8, until the run has its target of new companies: then each priority sector on its own, each place on its own, each industry and press releases. Their words are our first draft (**TBC**). Choice 8 |
+| 5 | A HubSpot company left out with fresh news | The news was lost | Each sign from the last 30 days is kept as a note on the company, and Companies shows "New sign". Choice 9 |
+| 6 | A company the page puts in a city the run doesn't search | Kept with no city, then researched (a Sydney run listed a Brisbane company on 8 Dec) | Left out at discovery. A place the rules don't list, like a suburb, is still kept. A company no page placed is researched with the city its search was for. T2-5 |
+| 7 | Which office a card is about | Melbourne, Adelaide or Perth first, then Sydney or Brisbane | The office in the run's (or the request's) city first, when a note shows one there; then as before. `extract.md`. T2-5 |
+| 8 | Kinds Contour leaves out (government, grant-funded not-for-profits, law firms, big banks) | Found, researched, then a Drop at score 0 | Discovery is asked to skip them, as it skips competitors (`discover.md`), and a company whose own website is on gov.au is left out before research (`domains` on the government exclusion). A government-owned corporation is still researched and flagged. T2-5, **TBC** with Levi |
 
 ## 2. Does it fit?
 
