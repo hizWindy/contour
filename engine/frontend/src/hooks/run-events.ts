@@ -407,6 +407,13 @@ export function describeEvent(
           : `Researching ${text(data.name)}`,
       }
     case 'company_done':
+      // Another run researched it a moment before: this run links to its lead (PLAN-V36 choice 2)
+      if (text(data.by_run)) {
+        return {
+          tone: 'success',
+          message: `${text(data.name)}: researched by another run a moment ago.`,
+        }
+      }
       return {
         tone: 'success',
         message: `${text(data.name)}: ${resultLabel(text(data.result, 'unknown'))}, score ${whole(data.score)}, ${formatMoney(text(data.cost_usd) || null)}.`,

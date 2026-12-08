@@ -34,8 +34,8 @@ of `scheduled_run_cap_usd` and what is left of the round's budget, saved with th
 lower cap (`caps.run_cap_usd`, which can only lower a limit). When nothing is left, it doesn't
 start: "This round's budget (US$150) is spent. Next round: 30 Nov."
 
-**Why separate days.** Only one run goes at a time; the daily limit is US$50; the server's memory
-is small; and each email stays short.
+**Why separate days.** The server's memory is small, and each email stays short. Runs no longer
+wait for each other (PLAN-V36 choice 1), so the days are for the server and the emails only.
 
 **The schedule before PLAN-V9.** It was one job, `lead_finder.discovery` (Mondays, 3 cities). Its
 job stays known here with no default, so an old schedule that someone switched on still starts
@@ -47,8 +47,9 @@ limit or more than what is left of today's limit; the schedule says why, in plai
 for its next time. The worst case isn't used: it is above the run limit for every discovery run, and
 the run limit and the daily limit still stop the run while it works, whatever this check said.
 
-**One run at a time.** A schedule whose last run is still going is skipped (`running`), and so is a
-start while any other run holds the slot (the run manager says 409).
+**Another run going never stops it** (PLAN-V36 choice 1). A schedule whose own last run is still
+going is skipped (`running`: the Schedules page's "Still running"). Only the run engine's safety net
+can skip a start: `max_concurrent_runs` (20) runs at once, said in plain words (`too_many`).
 """
 
 from collections.abc import Sequence
@@ -65,7 +66,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder.params import DiscoveryParams, default_triggers
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from core.api.errors import Problem
-from core.runs.manager import RunManager
+from core.runs.manager import TOO_MANY_RUNS, RunManager
 from core.runs.models import TERMINAL_RUN_STATUSES, Run
 from core.runs.schemas import RunCreate, RunEstimate
 from core.schedules.calc import DEFAULT_ZONE, Cadence
@@ -147,7 +148,15 @@ DEFAULT_SETTINGS: dict[str, Any] = settings_for("Melbourne")
 
 CENT = Decimal("0.01")
 ZONE = ZoneInfo(DEFAULT_ZONE)  # the days in a schedule's reason, like "Next round: 30 Nov"
-SLOT_TAKEN = "A run is already going, so this time was skipped."
+
+
+def too_many(most: object) -> str:
+    """The skip when the run engine's safety net is full (PLAN-V36 choice 1): "Too many runs were
+    going at once (20), so this time was skipped." """
+    count = f" ({most})" if isinstance(most, int) else ""
+    return f"Too many runs were going at once{count}, so this time was skipped."
+
+
 NOT_READY = "The run engine isn't ready, so this time was skipped."
 BODY_PARAMS = "body.params."
 
@@ -204,8 +213,8 @@ def _manager(app: FastAPI) -> RunManager:
 
 def _refusal(problem: Problem) -> str:
     """What the run manager's refusal means for a schedule, in plain words."""
-    if problem.code == "run_already_active":
-        return SLOT_TAKEN
+    if problem.code == TOO_MANY_RUNS:
+        return too_many(problem.extra.get("most"))
     return problem.detail or problem.title
 
 
@@ -308,7 +317,7 @@ async def start_discovery(context: JobContext) -> JobResult:
         lowered = (params.get("caps") or {}) != (context.settings.get("caps") or {})
         if problem.code == "discovery_too_large" and lowered:
             raise JobSkipped(await _too_little(manager, context)) from None
-        if problem.status in (409, 422):  # not a fault: the choices or the slot, said plainly
+        if problem.status in (409, 422):  # not a fault: the choices or the safety net, said plainly
             raise JobSkipped(_refusal(problem)) from None
         raise
     return JobResult(ref=str(run.id))

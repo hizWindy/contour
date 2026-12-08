@@ -223,7 +223,7 @@ Same as PLAN-V35's "How to work this plan", with `plan-v36` for `plan-v35`:
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the cloud session).
+- [x] **S0. The branch and the computer** (the cloud session).
   - `plan-v36` is on GitHub with this plan: `git fetch origin`, `git switch plan-v36`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
@@ -246,24 +246,24 @@ Same as PLAN-V35's "How to work this plan", with `plan-v36` for `plan-v35`:
 
 ## Part 1: No waiting
 
-- [ ] **T1-1. Every run starts.** (`core/config.py:312` and `:744`, `core/runs/manager.py:527` and `:1083`, `apps/lead_finder/jobs.py`, `core/prefs/service.py`, F `apps/lead-finder/admin/settings-groups.ts`, and the tests that expect 409 `run_already_active`.) Choice 1.
+- [x] **T1-1. Every run starts.** (`core/config.py:312` and `:744`, `core/runs/manager.py:527` and `:1083`, `apps/lead_finder/jobs.py`, `core/prefs/service.py`, F `apps/lead-finder/admin/settings-groups.ts`, and the tests that expect 409 `run_already_active`.) Choice 1.
   - `max_concurrent_runs` defaults to 20, with its own ceiling of 20.
   - The words "A run is already going…" go, from the backend and the website.
   - A scheduled run no longer skips because another run is going. It still skips when its own last start is still running (the Schedules page's "Still running").
   - **Done when:** tests show a Research starts while a Lead Finder run goes; a second Lead Finder run starts while the first goes; a scheduled run starts while a person's run goes; a 21st run at once gets plain words; and nothing on screen says "A run is already going".
-- [ ] **T1-2. One research a company.** (`core/runs/manager.py`, `apps/lead_finder/research.py`.) Choice 2.
+- [x] **T1-2. One research a company.** (`core/runs/manager.py`, `apps/lead_finder/research.py`.) Choice 2.
   - The run engine keeps the claims. A claim ends when its research ends, fails or stops.
   - The second run waits for the first one's lead, then links to it in its own list and feed: "Northwind: researched by another run a moment ago."
   - **Done when:** a test with two fake runs that pick the same company makes one research; both runs list the lead; and a failed or stopped research frees the claim.
-- [ ] **T1-3. Claude places and the daily cap.** (`core/config.py:550`, `:554`, `:557` and `:572-574`, `core/claude/limiter.py`, `core/claude/daily.py`, `core/prefs/service.py`, F `settings-groups.ts`.) Choices 3 and 4.
+- [x] **T1-3. Claude places and the daily cap.** (`core/config.py:550`, `:554`, `:557` and `:572-574`, `core/claude/limiter.py`, `core/claude/daily.py`, `core/prefs/service.py`, F `settings-groups.ts`.) Choices 3 and 4.
   - The Runs lane defaults to 4. Each lane's ceiling follows `hard_concurrency`, which defaults to 8.
   - Runs and jobs stop taking new Claude requests at 80% of the daily cap. People's own work may use all of it. The cap defaults to US$500, and its ceiling to US$1,000.
   - A run that meets the 80% line does what today's daily cap does (A3).
   - **Done when:** tests show 4 Runs requests at once; a lane set above `hard_concurrency` is refused; at 80%, a run's next request waits while a call prep still runs; and Admin settings shows the new numbers.
-- [ ] **T1-4. The screens.** (The Lead Finder's Start page and Runs list, F `apps/research/`, the Assistant's research card.) Choice 1.
+- [x] **T1-4. The screens.** (The Lead Finder's Start page and Runs list, F `apps/research/`, the Assistant's research card.) Choice 1.
   - The Start page and the Research box start at once while a run goes. The Runs list shows several running runs.
   - **Done when:** the website tests cover starting a Research and a second run while a run goes, at 1440 and 390 px. Built, waiting for a look.
-- [ ] **T1-5. The check of Part 1.** The `review-agent` runs `flow-trace` on starting a run, a Research and a scheduled run at once, and `security-check` on the claim and the caps.
+- [x] **T1-5. The check of Part 1.** The `review-agent` runs `flow-trace` on starting a run, a Research and a scheduled run at once, and `security-check` on the claim and the caps.
   - **Done when:** the findings are fixed or in the Log. Then Part 1 is joined, and the lanes may start.
 
 ## Part 2: New leads only
@@ -395,3 +395,25 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **GitHub was checked first:** `master` and `origin/master` were both `e0db5e24`.
   - **The code** was read on 8 and 9 Dec, with spot checks (see "What exists already").
   - **The branch:** `plan-v36` was made from `master` in `../contour-v36` and pushed with this plan, so the cloud session can start on it. `master` has the plan commit too, but isn't pushed, because a push to `master` deploys.
+- 8 Dec 2026 (the cloud computer's date), **S0, the cloud session** (Al-khair: "Implement plan-v36 from top to bottom. After implementing push it to the github. I trust you with getting this done I dont need to intervene. Implement -> review -> push to the github." He didn't say to merge into `master`, so `master` doesn't move: a push to `master` deploys. `plan-v36` is pushed.)
+  - `plan-v36` was on GitHub (`3b01c1dc`). The session's own branch, `claude/gallant-ride-9yq4o5`, is kept at the same commits as `plan-v36`.
+  - **The computer:** uv's Python 3.12.13. The database is the computer's PostgreSQL 16 with pgvector (installed with apt), on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:**
+    - Backend: ruff and the format check clean (1,030 files), mypy clean (961 files), fast tests 6,302 passed and 45 skipped (5 min 17 s).
+    - Website: lint and types clean; 6,774 of 6,775 tests passed in 387 files. The one failure (`src/apps/assistant/links.test.tsx`, "Log a call") was a timeout under load and passes alone.
+  - The newest migration is still `0051_v35_calendar`.
+  - **Keys:** no Contour key (Claude, HubSpot, Microsoft, Signal Hire or Core Signal) is in the environment.
+  - **How it was built (a change from "How to work this plan"):** five lanes at once, each in its own worktree and branch: P (`plan-v36-p`, Part 1), L (`plan-v36-l`, Part 2), R (`plan-v36-r`, Part 3), C (`plan-v36-c`, Part 4) and W (`plan-v36-w`, Part 5). R, C and W share no files with Part 1, and L only `core/config.py`'s other settings, so they didn't wait for Part 1. Each part was checked by its own review, then joined into `plan-v36` as a merge commit, Part 1 first.
+  - **S1** waits for Al-khair.
+- 8 Dec 2026, **Part 1, joined into `plan-v36`** (`2e8aeb9c`; lane commits `bd22fc97`, `2b86e6cf`, `31cbe437` and the review's fixes `df4728c5`).
+  - **T1-1:** `max_concurrent_runs` defaults to 20, with its own ceiling of 20 (no longer `hard_concurrency`'s). Past 20, a start gets 409 `too_many_runs` ("Runs are busy": "Too many runs are going at once (20). Try again in a few minutes."). `run_already_active` and "A run is already going…" are gone from the backend, the website, the contract and the docs. A scheduled run starts while another run goes; it still skips while its own last start goes, and past 20 it says "Too many runs were going at once (20), so this time was skipped." Research and the Assistant's "Research Northwind" pass the engine's words through. Found and fixed: a resume dropped who started the run (`_reopen` keeps `started_by`, now with a test).
+  - **T1-2:** the claims are kept in memory (`core/runs/claims.py`), used in `apps/lead_finder/steps/company.py`. The key is the website's domain and the task's city (else the name and city), so a Sydney run never lists a Melbourne run's lead. A second run gives back its research place, waits, then links to the first run's lead at US$0: a `company_done` event with `by_run`, and the feed line "Northwind: researched by another run a moment ago." `tables.of_run` makes the run's list, counts, sources, Results' run filter, the run email and a resume count the linked lead with its own. A claim ends when its research ends, fails or stops; if it made no lead, or the wait passes `claim_wait_seconds` (6 × `claude_timeout_seconds`, 30 minutes, TBC at M1), the waiting run researches the company itself. The round's goal counts only each run's own research. No migration: the link is in `run_events`.
+  - **T1-3:** lanes People 4, Runs 4, Jobs 1, each up to `hard_concurrency`, now 8. `daily_cap_usd` US$500, `hard_daily_cap_usd` US$1,000. Runs and jobs stop at 80% (`RunsShareReached`): a run then stops its research with "Runs have used their part of today's AI limit. Your own work still runs." People's own work may use all of it. The run estimate, the Start page, the AI helpers' gate and every job's estimate on the Schedules page use their lane's share; between 80% and 100% a job says "Scheduled jobs have used their part of today's AI limit. People's own work still runs." A person's Card coding (load or Suggest codes) runs in the People lane, behind other work, 2 places at most. `.env.example`, `deploy/.env.example` and `.do/app.yaml`'s comment say the new numbers.
+  - **T1-4:** no screen blocked a second start, so this step is tests: a second run from the Start page, a Research while another goes, a second Assistant research card, and a Runs list with 3 running runs, at 1440 and 390 px. Built, waiting for a look.
+  - **Decided in the lane (TBC):** the 80% line refuses a request, as the daily cap does (A3; the "Done when" said "waits"). The command line counts as Jobs. The Settings page's "left today" shows the whole cap. A linked lead counts as researched but not against the run's company limit. No claim for the test set, Research again, Research reports, the Assistant's research, HubSpot names that may not be researched, or a run already stopped.
+  - **T1-5, the review** (`flow-trace` on a run, a Research, the Assistant's research and a scheduled run at once; `security-check` on the claim and the caps): no blockers. Fixed: the jobs' estimates read the whole cap; Card coding's start and batch disagreed at the 80% line; a claim linked leads across cities; a claim's wait had no limit; a linked lead counted twice in the round's goal; the resume fix had no test. Left as is: a claim covers only the same moment (a company with a fresh lead is already researched again only for a new sign).
+  - **For M1 and M2 (the laptop):**
+    - **Saved settings beat the new defaults.** If live has a saved "Runs at once" (the old range was 1 to 4), a saved Runs lane, or a saved "Cap for one day" of US$150 (runs would get 80% of it, US$120, less than today), Part 1 won't show live. Check Admin settings' rows for `max_concurrent_runs`, `claude_runs_concurrency` and `daily_cap_usd` at M2, and set them to the new numbers.
+    - The live app has 4 database connections for pages and 4 for run checkpoints: with several runs at once, pages could get 503 busy. M1's load check should watch it, with the backend's memory (2 GiB in `.do/app.yaml`).
+  - **Found, not fixed:** resetting or deleting the first run also changes what a run that linked its lead shows; after a restart, a resume can research again a company it had linked under another name; the error page's "Open the run" link is now unused (no problem carries a `run_id`); `finance/card/card.test.tsx` leaves a timer that fires after its test ends.
+  - **Checks (the lane):** backend fast tests 6,315 passed and 45 skipped; ruff, format and mypy clean; website 6,782 passed, with 2 timeouts under load that pass alone. Integration tests in the touched folders passed, but for the tests that need the memory model.

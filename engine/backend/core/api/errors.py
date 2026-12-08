@@ -1,7 +1,7 @@
 """One error shape for every endpoint: application/problem+json (RFC 9457).
 
 Every error has a title, a status and, where it helps, a plain detail saying what to do next.
-`code` is a stable word the website can switch on (like `run_already_active`). Extra fields
+`code` is a stable word the website can switch on (like `run_not_active`). Extra fields
 (like `run_id`) ride along when a code needs them.
 """
 
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 class Problem(Exception):
     """Raise this from an endpoint or service to return a clear error.
 
-    `code` is a short stable word for the website (for example `run_already_active`).
+    `code` is a short stable word for the website (for example `run_not_active`).
     `headers` are added to the response (`Retry-After`, or a cookie to clear). Any other extra
     keyword (for example `run_id=...`) is added to the body.
     """

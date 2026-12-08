@@ -8,12 +8,12 @@
 - **Starting one** (`start_report`): the same run of one company the Assistant starts, with the
   hook's mode and params, through the run manager. So it asks Claude in the People lane behind
   people's own requests with at most 2 places, sends each finding as it arrives, and the run's
-  caps, the run limit and the daily limit apply as to any run. Then its row, as running. Only
-  with the Research tick, and never a Viewer. A route that starts one from a HubSpot company
-  chooses the name sent to Claude (`name_for_claude`, PLAN-V27's rule), and the run is marked as
-  from HubSpot (`from_hubspot`, PLAN-V29 T3-5), so Signal Hire is told the name only while
-  HubSpot names may go there. While another run fills the run limit, a start says so in the
-  Research tab's own words (`research_busy`): a Research-only person can't stop a run.
+  caps and the daily limit apply as to any run. Then its row, as running. Only with the Research
+  tick, and never a Viewer. A route that starts one from a HubSpot company chooses the name sent
+  to Claude (`name_for_claude`, PLAN-V27's rule), and the run is marked as from HubSpot
+  (`from_hubspot`, PLAN-V29 T3-5), so Signal Hire is told the name only while HubSpot names may
+  go there. Another run going never stops a start (PLAN-V36 choice 1): only the run engine's
+  safety net does, in its own plain words (409 `too_many_runs`).
 - **Its end** (`run_finished`): the run engine calls it when ANY run ends for good
   (`AppSpec.run_finished`), in the backend that ran the run, so the report is filled with nobody
   watching. `settle` finds the run's report, reads the lead from the run's `company_done` event,
@@ -59,7 +59,6 @@ from apps.companies.research.words import (
     company_not_found,
     failed_because,
     needs_a_name,
-    research_busy,
     research_unavailable,
 )
 from core.api.access import can_feature, feature_not_allowed, viewer_read_only
@@ -77,7 +76,6 @@ log = logging.getLogger(__name__)
 
 RESEARCH: Final[Feature] = "companies.research"
 OVER: Final = ("done", "failed", "cancelled")  # a run that ended for good: never `interrupted`
-RUN_BUSY: Final = "run_already_active"  # the run manager's code while the run limit is full
 
 type Engine = tuple[str, CompanyResearch]  # (the project that runs it, its hook)
 
@@ -147,9 +145,8 @@ async def start_report(
     company with a HubSpot id is marked as from HubSpot in the run's params.
 
     The run manager's own problems pass through as they are: 422 for a name it can't research,
-    409 `idempotency_key_reused`, and 503 while the backend stops. 409 `run_already_active` while
-    the run limit is full comes in the Research tab's own words. The same Idempotency-Key gives
-    the same run, so the same report."""
+    409 `idempotency_key_reused`, 409 `too_many_runs` past the run engine's safety net, and 503
+    while the backend stops. The same Idempotency-Key gives the same run, so the same report."""
     await check_may_start(session, auth)
     if engine is None:
         raise research_unavailable()
@@ -164,8 +161,6 @@ async def start_report(
     except Problem as problem:
         if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
             raise bad_name() from None
-        if problem.code == RUN_BUSY:  # a Research-only person can't stop the other run
-            raise research_busy(problem.extra.get("run_id")) from None
         raise
     return await record(
         session,

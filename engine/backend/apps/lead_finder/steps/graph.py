@@ -119,8 +119,9 @@ from apps.lead_finder.steps.state import (  # noqa: E402
     State,
     day_of,
 )
-from apps.lead_finder.tables import Lead, company_key  # noqa: E402
+from apps.lead_finder.tables import Lead, company_key, of_run  # noqa: E402
 from core.claude.budget import BudgetSpent  # noqa: E402
+from core.claude.daily import DAILY_REASON, stop_reason  # noqa: E402
 from core.coresignal.client import get_coresignal  # noqa: E402
 from core.hubspot.matching import HubSpotMatch, match_company  # noqa: E402
 from core.runs.schemas import (  # noqa: E402
@@ -337,13 +338,17 @@ async def discover(task: SliceTask, runtime: Runtime[RunCtx]) -> dict[str, Any]:
                     on_reply=ctx.totals.add_reply,
                     cities=run_cities(params, run.rules),
                 )
-            except BudgetSpent as stop:  # the daily limit
-                await run.stop("daily", str(stop) or "Claude's daily limit is reached")
+            except BudgetSpent as stop:  # the daily limit, or runs' part of it (PLAN-V36)
+                reason = stop_reason(stop)
+                await run.stop("daily", str(stop) or reason)
                 counts.slices_failed += 1
+                why = (  # "runs have used their part of today's AI limit"
+                    "the daily limit is reached"
+                    if reason == DAILY_REASON
+                    else reason[:1].lower() + reason[1:]
+                )
                 await ctx.emit_event(
-                    SliceFailedData(
-                        slice_id=slice_.id, label=slice_.label, reason="the daily limit is reached"
-                    )
+                    SliceFailedData(slice_id=slice_.id, label=slice_.label, reason=why)
                 )
                 return nothing
             job_id = slice_job_id(ctx.run_id, slice_)
@@ -790,17 +795,17 @@ PAST_STAGE_LEAD: Any = or_(
 
 async def _counts_from_leads(ctx: RunContext[Any]) -> None:
     """Researched and by_result from the run's own leads: the truth after a crash or a resume.
-    So is how many of them the research found past the lead stage (PLAN-V29 T1-1)."""
+    So is how many of them the research found past the lead stage (PLAN-V29 T1-1). A lead another
+    run researched for this one a moment before counts as researched here too (PLAN-V36 choice 2):
+    the run lists it with its own."""
     async with ctx.session() as session:
         rows = (
             await session.execute(
-                select(Lead.result, func.count())
-                .where(Lead.run_id == ctx.run_id)
-                .group_by(Lead.result)
+                select(Lead.result, func.count()).where(of_run(ctx.run_id)).group_by(Lead.result)
             )
         ).all()
         past_stage = await session.scalar(
-            select(func.count()).where(Lead.run_id == ctx.run_id, PAST_STAGE_LEAD)
+            select(func.count()).where(of_run(ctx.run_id), PAST_STAGE_LEAD)
         )
     by_result = {str(result): int(count) for result, count in rows}
     counts: RunCounts = ctx.totals.counts
@@ -819,7 +824,7 @@ async def _leads_by_source(
     A company two sources found counts for each."""
     async with ctx.session() as session:
         saved = set(
-            (await session.scalars(select(Lead.company_key).where(Lead.run_id == ctx.run_id))).all()
+            (await session.scalars(select(Lead.company_key).where(of_run(ctx.run_id)))).all()
         )
     found = dict.fromkeys(LEAD_SOURCES, 0)
     for task in chosen:

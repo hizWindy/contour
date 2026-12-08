@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { Route, Routes } from 'react-router'
+import { Link, Route, Routes, useParams } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '@/api/query'
 import type { RunEstimate, RunOptions } from '@/api/types'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
-import { asPhone } from '@/test/screen'
+import { asPhone, asWidth } from '@/test/screen'
 import StartPage from './index'
 import { OPTIONS } from './test-options'
 
@@ -37,10 +37,14 @@ interface Api {
   starts: Request[]
 }
 
-/** The API the page talks to. `answer` decides the estimate for a body. */
+/**
+ * The API the page talks to. `answer` decides the estimate for a body. `runIds`: the id of each run
+ * it starts, in turn (RUN_ID once they run out).
+ */
 function mockApi(
   answer: (body: { mode: string; params: Record<string, unknown> }) => RunEstimate,
   options: RunOptions = OPTIONS,
+  runIds: string[] = [],
 ) {
   const seen: Api = { estimates: [], starts: [] }
   const fetchMock = vi.fn(async (request: Request) => {
@@ -55,7 +59,8 @@ function mockApi(
     }
     if (path === '/api/v1/runs' && request.method === 'POST') {
       seen.starts.push(request)
-      return Response.json({ id: RUN_ID, status: 'queued' }, { status: 201 })
+      const id = runIds[seen.starts.length - 1] ?? RUN_ID
+      return Response.json({ id, status: 'queued' }, { status: 201 })
     }
     return Response.json({ title: 'Not found', status: 404 }, { status: 404 })
   })
@@ -231,6 +236,58 @@ describe('the Start page', () => {
     expect(seen.starts).toHaveLength(1)
     expect(seen.starts[0]?.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/)
   })
+})
+
+/** The run page: its id, and a way back to Start while the run goes. */
+function GoingRun() {
+  const { runId } = useParams()
+  return (
+    <>
+      <p>Run {runId} is going</p>
+      <Link to="/start">Start another</Link>
+    </>
+  )
+}
+
+describe('a second run while a run goes (PLAN-V36 T1-4)', () => {
+  it.each([1440, 390])(
+    'starts at once at %ipx: no wait and no "a run is already going"',
+    async (width) => {
+      asWidth(width)
+      // The server starts each run at once, as it does while another one goes
+      const ids = ['0f3c9a2e-1111-2222-3333-000000000001', '0f3c9a2e-1111-2222-3333-000000000002']
+      const seen = mockApi(() => estimate(), OPTIONS, ids)
+      const { user } = renderWithProviders(
+        <Routes>
+          <Route path="/start" element={<StartPage />} />
+          <Route path="/runs/:runId" element={<GoingRun />} />
+        </Routes>,
+        { route: '/start', queryClient: createTestQueryClient() },
+      )
+
+      // On a phone a greyed-out bar holds the place until the choices are in: ask again each time
+      await screen.findByRole('complementary', { name: 'Cost' })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Start run' })).toBeEnabled()
+      })
+      await user.click(screen.getByRole('button', { name: 'Start run' }))
+      expect(await screen.findByText(`Run ${ids[0]} is going`)).toBeInTheDocument()
+
+      // Back to Start while the first run goes: the second starts at once too
+      await user.click(screen.getByRole('link', { name: 'Start another' }))
+      await screen.findByRole('complementary', { name: 'Cost' })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Start run' })).toBeEnabled()
+      })
+      await user.click(screen.getByRole('button', { name: 'Start run' }))
+      expect(await screen.findByText(`Run ${ids[1]} is going`)).toBeInTheDocument()
+      expect(seen.starts).toHaveLength(2)
+      const [one, two] = seen.starts
+      expect(two?.headers.get('idempotency-key')).not.toBe(one?.headers.get('idempotency-key'))
+      expect(screen.queryByText(/already going/)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+    },
+  )
 })
 
 describe('Find new leads across Australia (PLAN-V16 T3-2)', () => {

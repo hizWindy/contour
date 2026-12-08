@@ -58,7 +58,7 @@ def test_rows_for_env_only_or_unknown_keys_are_ignored() -> None:
     }
     resolved = resolve_settings(base(), rows)
     assert resolved.settings.hubspot_names_to_claude_ok is False
-    assert resolved.settings.hard_daily_cap_usd == D("300")
+    assert resolved.settings.hard_daily_cap_usd == D("1000")
     assert resolved.settings.hard_run_cap_usd == D("50")
     assert resolved.settings.run_max_companies == 7
     assert dict(resolved.used) == {"run_max_companies": 7}
@@ -176,6 +176,18 @@ def test_the_top_shown_is_the_lower_of_the_bound_and_the_ceiling() -> None:
         assert (field.min, field.max) == (1, 3)
     assert fields["company_cap_usd"].max == "5.00"  # the bound, at or below its ceiling
     assert set(CEILINGS) <= set(EDITABLE_KEYS)
+
+
+def test_admin_settings_show_part_1s_numbers_and_ranges() -> None:
+    """PLAN-V36 T1-3: Runs 4 at once and each lane up to `hard_concurrency` (8); a day's cap of
+    US$500 up to US$1,000; runs at once 20, a safety net with its own top, not 8."""
+    fields = fields_of(build_settings_out(resolve_settings(base(), {}), D("1")))
+    for lane, value in (("people", 4), ("runs", 4), ("jobs", 1)):
+        field = fields[f"claude_{lane}_concurrency"]
+        assert (field.value, field.min, field.max) == (value, 1, 8)
+    assert (fields["daily_cap_usd"].value, fields["daily_cap_usd"].max) == ("500.00", "1000.00")
+    assert (fields["max_concurrent_runs"].value, fields["max_concurrent_runs"].max) == (20, 20)
+    assert "80%" in fields["daily_cap_usd"].description
 
 
 def test_overridden_means_saved_and_different_from_the_default() -> None:
@@ -360,6 +372,20 @@ async def test_a_value_above_its_ceiling_is_refused(
     problem = await problem_of(patch_settings(session, {"run_cap_usd": "12.00"}))
     assert errors_of(problem) == {
         "body.values.run_cap_usd": "Must be at most 10.00. The ceiling on the server is lower."
+    }
+
+
+@pytest.mark.integration
+async def test_a_lane_above_hard_concurrency_is_refused(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLAN-V36 T1-3: each lane's top follows `hard_concurrency`."""
+    low = base(hard_concurrency=6)
+    monkeypatch.setattr(service, "get_settings", lambda: low)
+    problem = await problem_of(patch_settings(session, {"claude_runs_concurrency": 7}))
+    assert errors_of(problem) == {
+        "body.values.claude_runs_concurrency": "Must be at most 6. The ceiling on the server is "
+        "lower."
     }
 
 

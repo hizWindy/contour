@@ -32,9 +32,9 @@ def app() -> FastAPI:
     async def busy() -> None:
         raise Problem(
             409,
-            "A run is already going",
-            "Wait for it to finish.",
-            code="run_already_active",
+            "That run has already ended",
+            "Reload the page.",
+            code="run_not_active",
             run_id=run_id,
         )
 
@@ -69,7 +69,7 @@ async def test_a_problem_without_a_code_keeps_the_old_shape(app: FastAPI) -> Non
 
 async def test_a_problem_carries_its_code_and_run_id(app: FastAPI) -> None:
     body = (await get(app, "/busy")).json()
-    assert body["code"] == "run_already_active"
+    assert body["code"] == "run_not_active"
     assert body["run_id"] == "12345678-1234-5678-1234-567812345678"
     assert body["status"] == 409
 
@@ -114,7 +114,7 @@ async def test_an_unexpected_error_hides_the_details() -> None:
 
 def test_the_models_describe_the_body() -> None:
     body = ProblemDetails(
-        title="A run is already going", status=409, code="run_already_active", run_id="x"
+        title="That run has already ended", status=409, code="run_not_active", run_id="x"
     )
     assert body.type == "about:blank"
     assert body.detail is None

@@ -420,9 +420,14 @@ def test_schedules_problem_for_a_failed_a_skipped_a_late_or_a_stopped_loop() -> 
         found.state == "problem"
         and found.sentence == "Perth: It failed last time. It could not start."
     )
-    skipped = schedule("Sydney", last_status="skipped", last_error="A run is already going.")
+    skipped = schedule(
+        "Sydney",
+        last_status="skipped",
+        last_error="Too many runs were going at once (20), so this time was skipped.",
+    )
     assert schedules_finding([skipped], NOW, loop_running=True).sentence == (
-        "Sydney: It didn't start last time. A run is already going."
+        "Sydney: It didn't start last time. Too many runs were going at once (20), so this time "
+        "was skipped."
     )
     late = schedule("Adelaide", next_run_at=NOW - timedelta(minutes=30))
     assert "hasn't started" in schedules_finding([late], NOW, loop_running=True).sentence

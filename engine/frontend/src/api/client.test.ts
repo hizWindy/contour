@@ -152,11 +152,11 @@ describe('unwrap and ApiProblem', () => {
     mockFetch(() =>
       problemJson(409, {
         type: 'about:blank',
-        title: 'A run is already going',
+        title: 'Runs are busy',
         status: 409,
-        detail: 'Stop it, or wait for it to finish.',
-        code: 'run_already_active',
-        run_id: '8a4d3a0e-0000-4000-8000-000000000001',
+        detail: 'Too many runs are going at once (20). Try again in a few minutes.',
+        code: 'too_many_runs',
+        most: 20,
       }),
     )
 
@@ -166,13 +166,13 @@ describe('unwrap and ApiProblem', () => {
 
     expect(isApiProblem(problem)).toBe(true)
     expect(problem).toBeInstanceOf(Error)
-    expect(problem.title).toBe('A run is already going')
-    expect(problem.detail).toBe('Stop it, or wait for it to finish.')
-    expect(problem.code).toBe('run_already_active')
+    expect(problem.title).toBe('Runs are busy')
+    expect(problem.detail).toBe('Too many runs are going at once (20). Try again in a few minutes.')
+    expect(problem.code).toBe('too_many_runs')
     expect(problem.status).toBe(409)
-    expect(problem.run_id).toBe('8a4d3a0e-0000-4000-8000-000000000001')
+    expect(problem.run_id).toBeNull()
     expect(problem.errors).toEqual([])
-    expect(problem.message).toContain('A run is already going')
+    expect(problem.message).toContain('Runs are busy')
   })
 
   it('keeps the field errors of a 422', async () => {
