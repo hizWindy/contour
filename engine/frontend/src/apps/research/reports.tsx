@@ -159,7 +159,7 @@ function EarlierTries({ row }: { row: ReportListRow }) {
                 >
                   <Standing row={item} />
                   {differs ? (
-                    <span className="text-caption font-medium text-foreground">{differs}</span>
+                    <span className="text-caption font-semibold text-foreground">{differs}</span>
                   ) : null}
                   <span className="text-caption text-muted-foreground">
                     {[formatRelative(item.created_at), item.started_by].filter(Boolean).join(' · ')}
