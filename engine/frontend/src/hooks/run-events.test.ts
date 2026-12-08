@@ -613,6 +613,20 @@ describe('the sweeps and the top up (PLAN-V21 T3-4)', () => {
     )
   })
 
+  it('says why a run sweeps on: the new companies it still looks for (PLAN-V36 choice 8)', () => {
+    const line = describeEvent(
+      event(1, 'sweep_started', { sweep: 5, of: 8, label: 'Each sector', wanted: 6 }),
+    )
+    expect(line).toEqual({
+      tone: 'info',
+      message: 'Sweep 5 of 8: looking for 6 more new companies.',
+    })
+    const one = describeEvent(
+      event(2, 'sweep_started', { sweep: 6, of: 8, label: 'Each place', wanted: 1 }),
+    )
+    expect(one.message).toBe('Sweep 6 of 8: looking for 1 more new company.')
+  })
+
   it('marks a company the top up added "from HubSpot", in a discovery run only', () => {
     const fromHubSpot = fold([
       start,

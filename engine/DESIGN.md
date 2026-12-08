@@ -82,7 +82,7 @@ Where it never goes: a button fill (Navy keeps the main buttons), body text, a r
 | Watch | Sand | Eye |
 | Drop | Grey outline | Circle with a minus |
 
-HubSpot labels (New, In HubSpot, Open deal, Dissolved deal, Possible match) use plain outline badges with an icon. Colour is saved for results.
+HubSpot labels (New, In HubSpot, Open deal, Dissolved deal, Possible match) use plain outline badges with an icon. Colour is saved for results. Results shows new leads by default: the leads in HubSpot and, since PLAN-V36, the possible matches wait behind the "In HubSpot" chip until someone clicks "It's new" (built, waiting for Al-khair's look).
 
 Where a company came from (From HubSpot, Found, Typed) is a quiet mark, not a badge: an icon and a word in muted text, with a tooltip that says what it means. It sits under the name in the table and next to the result on the lead card.
 

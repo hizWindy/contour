@@ -39327,10 +39327,23 @@
             "type": "integer"
           },
           "sweep": {
-            "description": "1 is the signs' own searches, 2 to 4 new ways",
+            "description": "1 is the signs' own searches, 2 to 8 new ways",
             "minimum": 1.0,
             "title": "Sweep",
             "type": "integer"
+          },
+          "wanted": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many more new companies the run looks for: its target less those it has (PLAN-V36 choice 8, 'Sweep 5 of 8: looking for 6 more new companies.'). Empty for sweep 1, a run with no target and a run from before PLAN-V36.",
+            "title": "Wanted"
           }
         },
         "required": [
@@ -39374,7 +39387,7 @@
       },
       "Sweeps": {
         "additionalProperties": false,
-        "description": "The wording of a discovery run's sweeps 2 to 4 (PLAN-V21 T1-3). Sweep 1 is each sign's own\nsearches (`discovery`). A sweep makes one request for each sign, and nothing one sweep finds\ngoes into another's request: a page can't steer another search.\n\n- `labels`: each sweep in plain words, for the run feed.\n- `sources` (sweep 2): searches for the signs no source group covers. A sign in a group uses\n  that group's `discovery` searches, plus its own line here if it has one.\n- `terms`: each sign in a few words, for `{terms}` in sweeps 3 and 4.\n- `sector_groups` and `sectors` (sweep 3): each sign by sector group. Each template names the\n  `{sector}`, and the request has one search for each group.\n- `areas` (sweep 4): each sign by area, the CBD first, then the inner suburbs (`{area}`). For\n  all of Australia, `{area}` is each priority city by name.\n\nThe backend won't start when a sign a run can search has no sweep 2 wording or no `terms`, or\nwhen the sector groups don't hold each of Levi's priority sectors once\n(`LeadFinderRules.check_together`).",
+        "description": "The wording of a discovery run's sweeps 2 to 8 (PLAN-V21 T1-3, PLAN-V36 choice 8). Sweep 1\nis each sign's own searches (`discovery`). A sweep makes one request for each sign, and nothing\none sweep finds goes into another's request: a page can't steer another search.\n\n- `labels`: each sweep in plain words, for the run feed.\n- `sources` (sweep 2): searches for the signs no source group covers. A sign in a group uses\n  that group's `discovery` searches, plus its own line here if it has one.\n- `terms`: each sign in a few words, for `{terms}` in sweeps 3 and 4.\n- `sector_groups` and `sectors` (sweep 3): each sign by sector group. Each template names the\n  `{sector}`, and the request has one search for each group.\n- `areas` (sweep 4): each sign by area, the CBD first, then the inner suburbs (`{area}`). For\n  all of Australia, `{area}` is each priority city by name.\n- `each_sector` (sweep 5): each priority sector on its own, in a few words, for `{sector}` in\n  the `sectors` searches.\n- `places` (sweep 6): each place on its own, one search each (`{area}` is one suburb, or the\n  CBD). For all of Australia, each listed city outside the priority group, in the rules' order,\n  at most `PLACES_MAX`.\n- `industries` (sweep 7): each industry a run may search (`industries.top`), by its `{industry}`\n  words.\n- `press` (sweep 8): press releases and business news wires, by the sign's `{terms}`.\n\nThe backend won't start when a sign a run can search has no sweep 2 wording or no `terms`, or\nwhen the sector groups don't hold each of Levi's priority sectors once\n(`LeadFinderRules.check_together`).",
         "properties": {
           "areas": {
             "items": {
@@ -39382,6 +39395,24 @@
             },
             "minItems": 1,
             "title": "Areas",
+            "type": "array"
+          },
+          "each_sector": {
+            "items": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Each Sector",
+            "type": "array"
+          },
+          "industries": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Industries",
             "type": "array"
           },
           "labels": {
@@ -39393,11 +39424,31 @@
                 "signs",
                 "sources",
                 "sectors",
-                "areas"
+                "areas",
+                "each_sector",
+                "each_place",
+                "industries",
+                "press"
               ]
             },
             "title": "Labels",
             "type": "object"
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Places",
+            "type": "array"
+          },
+          "press": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Press",
+            "type": "array"
           },
           "sector_groups": {
             "items": {
@@ -39438,7 +39489,11 @@
           "terms",
           "sector_groups",
           "sectors",
-          "areas"
+          "areas",
+          "each_sector",
+          "places",
+          "industries",
+          "press"
         ],
         "title": "Sweeps",
         "type": "object"

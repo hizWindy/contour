@@ -956,7 +956,16 @@ def test_the_extract_prompt_lists_the_new_signs_and_reads_an_announced_office() 
 def test_every_sign_a_run_can_search_has_wording_for_every_sweep() -> None:
     rules = load_rules()
     sweeps = rules.queries.sweeps
-    assert list(sweeps.labels) == ["signs", "sources", "sectors", "areas"]
+    assert list(sweeps.labels) == [  # PLAN-V36 choice 8 added the last four
+        "signs",
+        "sources",
+        "sectors",
+        "areas",
+        "each_sector",
+        "each_place",
+        "industries",
+        "press",
+    ]
     for trigger in rules.criteria.searchable_triggers:
         groups = rules.queries.groups_for_sign(trigger.id)
         assert sweeps.sources.get(trigger.id) or any(g.discovery for g in groups), trigger.id
@@ -964,6 +973,17 @@ def test_every_sign_a_run_can_search_has_wording_for_every_sweep() -> None:
     grouped = [sector for group in sweeps.sector_groups for sector in group.sectors]
     assert sorted(grouped) == sorted(rules.criteria.industries.priority_sectors)
     assert len(sweeps.sector_groups) == 3
+
+
+def test_a_sweep_7_search_with_no_industry_stops_start_up(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "queries.yaml",
+        '    - "{city} {industry} company {terms} {year}"\n',
+        '    - "{city} company {terms} {year}"\n',
+    )
+    with pytest.raises(ValidationError, match=r"sweeps.industries search needs \{industry\}"):
+        read_rules(rules_dir)
 
 
 def test_a_sign_with_no_sweep_2_search_stops_start_up(tmp_path: Path) -> None:

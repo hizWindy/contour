@@ -92,6 +92,17 @@ Al-khair, 6 Dec ([PLAN-V34](../../../plan/PLAN-V34.md) choices 15 to 18): search
 | 3 | What to pitch (Size and office) | The building and floors of its current office in that city (`building`). The building's NABERS or Green Star rating, or else the company's own green goal, saying which, like "NABERS Energy 5.5 stars" or "Company goal: net zero by 2030" (`green`). The fit-out's age comes from the last fitout (`last_fitout`) |
 | 4 | Can they pay (Facts) | An insolvency or administration notice about the company in the last 3 years (`insolvency_notice`): administrators, liquidators or receivers appointed, a winding up application, or a deed of company arrangement. "No notice" needs ASIC's published notices as its link. The code marks a notice older than 3 years "Not known". The research also notes the company's ABN when a page of its own website shows it, so ABN Lookup reads that number's record first, with years trading, before any search by name (T6-2, choice 41). It is a note, not a fact in the answer form |
 
+### What changed on 8 Dec
+
+Al-khair, 8 Dec ([PLAN-V36](../../../plan/PLAN-V36.md) Part 2, choices 5 to 8): new leads only. Built on 8 Dec 2026, waiting for `merge v36`. How a company is judged and scored stays the same.
+
+| # | Rule | Before 8 Dec | Since 8 Dec |
+|---|---|---|---|
+| 1 | HubSpot companies in a Find new leads run | Left out only when worked in the last 12 months; the rest were researched as "quiet" | Every HubSpot company is left out (`hubspot_quiet_months` 0, Admin settings still allows 0 to 60). Choice 5 |
+| 2 | A company added to HubSpot since the last copy | Looked new | One live HubSpot search by its website's domain just before its research. A hit is left out. Read only. Choice 6 |
+| 3 | Possible matches (maybes) | Shown with the new leads | Still researched, but Results keeps them behind the "In HubSpot" chip until someone clicks "It's new". Choice 7 |
+| 4 | Sweeps | Up to 4: the signs, Levi's source groups, by sector group, by area | Up to 8, until the run has its target of new companies: then each priority sector on its own, each place on its own, each industry and press releases. Their words are our first draft (**TBC**). Choice 8 |
+
 ## 2. Does it fit?
 
 Fail any rule → **Drop**. The exceptions are the Director cases in section 5.
@@ -211,6 +222,7 @@ New, from the Profile, and **TBC** with leadership. It replaces the boosters and
 
 - Companies already sent.
 - Companies with an open deal or an active project in HubSpot.
+- In a Find new leads run, any company already in HubSpot (since 8 Dec, PLAN-V36 choice 5).
 - Companies whose deal was dissolved in the last 12 months, unless a new trigger appears. The 12 months is a guess (**TBC**).
 - Companies on a do-not-contact list.
 

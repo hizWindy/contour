@@ -180,9 +180,10 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "discovery_max_sweeps": (
         "Search sweeps in one run",
-        "The most times a run searches its signs, each time in a new way: the signs' own "
-        "searches, then the source groups, by sector, and by area. 1 turns the extra sweeps off. "
-        "Automatic runs always make one.",
+        "The most times a run searches its signs, each time in a new way, while it has fewer new "
+        "companies than its target: the signs' own searches, then the source groups, by sector, "
+        "by area, each sector, each place, by industry and press releases. 1 turns the extra "
+        "sweeps off. Automatic runs always make one.",
     ),
     "scheduled_run_cap_usd": (
         "Cap for one automatic run (US$)",

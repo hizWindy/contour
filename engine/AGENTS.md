@@ -148,7 +148,12 @@ backend/
       rivals.py        rivals of a good lead in a booming industry (PLAN-V9 B5): the search, the rivals table, and what the next run adds
       api_review.py    the review page's routes (PLAN-V9 C3): the bar, Watch and Reject for many leads, Approve and send to HubSpot
       contacts.py      Who to call's buttons (PLAN-V34 T5-3, T5-4): Get email, Get phone and Save to HubSpot for one person on a card, by its row key; api_contacts.py is their routes; people.py makes the one list of people
-      steps/           the run's steps: plan, discover, merge, choose, company (research one), graph (LangGraph)
+      steps/           the run's steps: plan, discover, merge, choose, company (research one), graph (LangGraph).
+                       New leads only (PLAN-V36 Part 2): every HubSpot company is left out (`hubspot_quiet_months`
+                       0), and a run a person starts sweeps up to 8 times (the signs, the source groups, by sector,
+                       by area, each sector, each place, by industry, press releases) until it has its target of new
+                       companies: "Sweep 5 of 8: looking for 6 more new companies." A maybe (possible match) counts
+                       toward the target, and Results keeps it behind the "In HubSpot" chip until "It's new"
       hubspot_live.py  the live HubSpot check (PLAN-V36 T2-2): just before a Find new leads run researches a company
                        it found on the web, one read-only HubSpot search for its website's domain (5 seconds at most).
                        A hit is left out, and said once: "Checked HubSpot live: 2 more left out." HubSpot down or slow:

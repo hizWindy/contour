@@ -6,6 +6,8 @@ an embedder that needs no model.
 - T2-2: the live HubSpot check just before research: a company added since the last copy is left
   out and counted; HubSpot down or slow, the run carries on with the copy and says how old it is;
   no key, no lookup; nothing is ever written to HubSpot.
+- T2-3: a run where 6 in 10 companies are in HubSpot sweeps on, past the old 4, until it has its
+  target of new companies, and says why ("Sweep 5 of 8: looking for 2 more new companies.").
 """
 
 import asyncio
@@ -266,3 +268,57 @@ async def test_with_no_hubspot_key_there_is_no_lookup_and_no_line(
     assert [d["name"] for d in of_type(events, "company_done")] == [NEW]
     assert problems(events) == []
     assert all(item["reason"] != LIVE_REASON for item in of_type(events, "company_skipped"))
+
+
+# --- T2-3: sweep until the target is met ----------------------------------------------------------
+
+
+async def hubspot_has(session: AsyncSession, names: list[str]) -> None:
+    for number, name in enumerate(names):
+        session.add(
+            HubSpotCompany(
+                hubspot_id=str(900 + number),
+                name=f"{name} Pty Ltd",
+                domain=f"{name.lower().replace(' ', '')}.example",
+                source="export",
+                last_activity=datetime(2021, 6, 1, tzinfo=UTC),
+            )
+        )
+    await session.commit()
+
+
+@db
+async def test_a_run_where_6_in_10_are_in_hubspot_sweeps_on_until_it_has_its_target(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    session: AsyncSession,
+) -> None:
+    """Each sweep finds 5 companies: 3 HubSpot has, 2 new. A target of 10 new companies takes 5
+    sweeps, one more than the old most of 4, and the run stops sweeping once it has them."""
+    known = [f"Known {sweep}{letter}" for sweep in range(1, 9) for letter in "abc"]
+    await hubspot_has(session, known)
+    found_in = {
+        sweep: [
+            *(found(f"Known {sweep}{letter}") for letter in "abc"),
+            *(found(f"Fresh {sweep}{letter}") for letter in "ab"),
+        ]
+        for sweep in range(1, 9)
+    }
+    claude = FakeClaude(
+        scenario={("fast_growth", "Perth"): found_in[1]},
+        sweeps={(sweep, "fast_growth", "Perth"): found_in[sweep] for sweep in range(2, 9)},
+    )
+    manager = make_lf_manager(claude, settings=lf_settings(), embedder=FakeEmbedder())
+    row = await run(manager, session_factory, target=10)
+
+    assert (row.status, row.error) == ("done", None)
+    events = await stored_json(session_factory, row.id)
+    started = of_type(events, "sweep_started")
+    assert [(e["sweep"], e["of"]) for e in started] == [(n, 8) for n in range(1, 6)]
+    assert [e["wanted"] for e in started] == [None, 8, 6, 4, 2]
+    assert row.counts["sweeps_done"] == 5  # it had its 10, so no sweep 6
+    done = sorted(d["name"] for d in of_type(events, "company_done"))
+    assert done == sorted(f"Fresh {sweep}{letter}" for sweep in range(1, 6) for letter in "ab")
+    assert all(claude.requests_for(name) == [] for name in known)  # none researched
+    skipped = of_type(events, "company_skipped")
+    assert {"name": "15 companies", "reason": IN_HUBSPOT_REASON, "count": 15} in skipped

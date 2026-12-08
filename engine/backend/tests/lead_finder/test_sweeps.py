@@ -59,7 +59,7 @@ def discover_sweeps(claude: FakeClaude) -> list[int]:
 
 
 def one_new_company_a_sweep() -> dict[tuple[int, str, str], list[Any]]:
-    """Sweeps 2, 3 and 4 each find one company the sweeps before them didn't."""
+    """Sweeps 2, 3 and 4 each find one company the sweeps before them didn't (5 to 8 find none)."""
     return {
         (sweep, "lease_ending", "Melbourne"): [candidate(f"Sweep {sweep} Software")]
         for sweep in (2, 3, 4)
@@ -85,16 +85,16 @@ async def test_a_run_that_meets_its_target_in_sweep_1_makes_no_sweep_2(
     assert row.status == "done"
     assert discover_sweeps(claude) == [1] * 9
     events = await stored_json(session_factory, run_id)
-    assert of_type(events, "sweep_started") == [
-        {"sweep": 1, "of": 4, "label": "The signs' own searches"}
+    assert of_type(events, "sweep_started") == [  # 8 sweeps at most since PLAN-V36 (choice 8)
+        {"sweep": 1, "of": 8, "label": "The signs' own searches", "wanted": None}
     ]
     assert of_type(events, "sweep_done") == [{"sweep": 1, "found": 7, "companies": 5, "target": 5}]
     counts = row.counts
-    assert (counts["target"], counts["sweeps"], counts["sweeps_done"]) == (5, 4, 1)
+    assert (counts["target"], counts["sweeps"], counts["sweeps_done"]) == (5, 8, 1)
     assert counts["researched"] == 5
 
 
-async def test_a_thin_run_goes_on_to_sweep_4_and_stops(
+async def test_a_thin_run_goes_on_to_sweep_8_and_stops(
     make_lf_manager: MakeLeadFinderManager, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     claude = FakeClaude(
@@ -106,24 +106,36 @@ async def test_a_thin_run_goes_on_to_sweep_4_and_stops(
     row = await finished(manager, session_factory, run_id)
 
     assert row.status == "done"
-    assert discover_sweeps(claude) == [1, 2, 3, 4]  # one sign in one city: one search a sweep
+    # One sign in one city: one search a sweep. 8 sweeps since PLAN-V36 (choice 8)
+    assert discover_sweeps(claude) == [1, 2, 3, 4, 5, 6, 7, 8]
     events = await stored_json(session_factory, run_id)
-    assert [e["sweep"] for e in of_type(events, "sweep_started")] == [1, 2, 3, 4]
-    assert [e["label"] for e in of_type(events, "sweep_started")][1:] == [
+    started = of_type(events, "sweep_started")
+    assert [e["sweep"] for e in started] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert [e["label"] for e in started][1:] == [
         "Levi's source groups",
         "By sector",
         "By area",
+        "Each sector",
+        "Each place",
+        "By industry",
+        "Press releases",
     ]
+    # Why it sweeps on: the new companies it still looks for (its target is 20)
+    assert [e["wanted"] for e in started] == [None, 19, 18, 17, 16, 16, 16, 16]
     # The run merges after each sweep, so "companies after merging" grows as the searches go
-    assert [e["unique"] for e in of_type(events, "merged")] == [1, 2, 3, 4]
+    assert [e["unique"] for e in of_type(events, "merged")] == [1, 2, 3, 4, 4, 4, 4, 4]
     assert [(e["found"], e["companies"]) for e in of_type(events, "sweep_done")] == [
         (1, 1),
         (1, 2),
         (1, 3),
         (1, 4),
+        (0, 4),
+        (0, 4),
+        (0, 4),
+        (0, 4),
     ]
-    assert row.counts["slices"] == 4 and row.counts["slices_done"] == 4
-    assert row.counts["sweeps_done"] == 4
+    assert row.counts["slices"] == 8 and row.counts["slices_done"] == 8
+    assert row.counts["sweeps_done"] == 8
     assert row.counts["researched"] == 4
     async with session_factory() as session:
         jobs = set(
@@ -135,7 +147,7 @@ async def test_a_thin_run_goes_on_to_sweep_4_and_stops(
                 )
             ).all()
         )
-    assert len(jobs) == 4  # each sweep's search has a job of its own in the search log
+    assert len(jobs) == 8  # each sweep's search has a job of its own in the search log
 
 
 async def test_a_run_at_its_discovery_money_stops_sweeping_and_says_so(
@@ -185,7 +197,8 @@ async def test_a_resume_in_the_middle_of_sweep_3_starts_at_sweep_3(
     row = await finished(second, session_factory, run_id)
 
     assert row.status == "done"
-    assert discover_sweeps(fresh) == [3, 4]  # sweeps 1 and 2 were paid for: never again
+    # Sweeps 1 and 2 were paid for: never again
+    assert discover_sweeps(fresh) == [3, 4, 5, 6, 7, 8]
     assert row.counts["researched"] == 4
 
 
@@ -225,9 +238,9 @@ async def test_the_estimate_gives_a_cost_range_for_the_target(
     )
     assert estimate.valid and estimate.target_companies == 10
     assert estimate.target_cost_usd_low is not None and estimate.target_cost_usd_high is not None
-    # the defaults: US$0.40 a search and US$1.00 a company. One sweep, or all four.
+    # the defaults: US$0.40 a search and US$1.00 a company. One sweep, or all eight (PLAN-V36).
     assert estimate.target_cost_usd_low == D("0.40") + 10 * D("1.00")
-    assert estimate.target_cost_usd_high == 4 * D("0.40") + 10 * D("1.00")
+    assert estimate.target_cost_usd_high == 8 * D("0.40") + 10 * D("1.00")
     assert estimate.target_note is None
     assert estimate.companies_expected == 10
 

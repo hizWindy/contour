@@ -173,7 +173,7 @@ def discover_request(rules: LeadFinderRules, slice_: Slice, since_days: int, tod
     - the city and the trigger (as JSON text, with the trigger's label from the rules);
     - for an industry's slice, the industry and the roles it hires when it grows, from the rules
       (PLAN-V29 T2-2);
-    - for sweeps 2 to 4, which sweep it is (PLAN-V21 T1-3);
+    - for sweeps 2 to 8, which sweep it is (PLAN-V21 T1-3, PLAN-V36 choice 8);
     - the places to focus on (from queries.yaml);
     - how recent the news must be, and today's date;
     - the sweep's search templates, filled in (`plan.sweep_searches`). A template that asks for
@@ -191,7 +191,8 @@ def discover_request(rules: LeadFinderRules, slice_: Slice, since_days: int, tod
     }
     # The sweep's searches (PLAN-V21 T1-3): the sign's own in sweep 1; the source groups Levi names
     # for it (PLAN-V16 T1-7) in sweep 2, where they no longer make sweep 1's request long; then by
-    # sector group and by area. Only the rules and the run's params fill them.
+    # sector group and by area; since PLAN-V36, each sector, each place, each industry and the
+    # press releases. Only the rules and the run's params fill them.
     searches = "\n".join(
         f"- {' '.join(search.split())}" for search in sweep_searches(rules, slice_, values)
     )

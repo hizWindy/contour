@@ -14,8 +14,9 @@
  * (Before PLAN-V21 the default was A and B, and "every tier" sent the four named tiers, so a lead
  * judged before tiers existed showed in no view.)
  *
- * New leads only (PLAN-V27 choice 6): by default the API is asked for new, quiet and possible-match
- * leads, so the companies HubSpot has hide behind the "In HubSpot (8)" chip. The chip sets
+ * New leads only (PLAN-V27 choice 6): by default the API is asked for new and quiet leads, so the
+ * companies HubSpot has, and since PLAN-V36 (choice 7) the possible matches, hide behind the
+ * "In HubSpot (8)" chip. The chip sets
  * `show_in_hubspot=true`, which drops that filter. A person's own pick in the HubSpot filter wins:
  * then it is sent as picked, and the chip doesn't apply.
  */
@@ -393,8 +394,9 @@ export function hidesInHubSpot(filters: LeadFilters): boolean {
 }
 
 /**
- * How many leads the chip hides, or shows when pressed: the facets' count of In HubSpot, Open deal
- * and Dissolved deal. Those counts leave out the HubSpot filter itself, so the number is the same
+ * How many leads the chip hides, or shows when pressed: the facets' count of In HubSpot, Open deal,
+ * Dissolved deal and Possible match (PLAN-V36 choice 7). Those counts leave out the HubSpot filter
+ * itself, so the number is the same
  * pressed or not, and follows every other filter. Undefined until the facets arrive.
  */
 export function inHubSpotCount(facets: LeadFacets | undefined): number | undefined {

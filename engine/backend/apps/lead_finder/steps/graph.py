@@ -31,8 +31,11 @@ resume continues where it stopped instead of paying twice.
   left out, once.
 - `next_sweep` (PLAN-V21 T1-4): a discovery run a person started that has fewer companies than its
   target searches its signs again in a new way (`plan.sweep_searches`), up to
-  `discovery_max_sweeps`, while discovery's share of the money lasts. The target never ends a run
-  early: a run that meets it in sweep 1 researches everything it chose, up to its limit.
+  `discovery_max_sweeps` (8 since PLAN-V36 choice 8), while discovery's share of the money lasts.
+  The feed says why: "Sweep 5 of 8: looking for 6 more new companies." It stops sweeping once it
+  has its target. The target never ends a run early: a run that meets it in sweep 1 researches
+  everything it chose, up to its limit. A near-match (a maybe) counts toward the target: it is
+  researched, and waits under Results' "In HubSpot" until someone clicks "It's new".
 - `settle`: says who was left out and why (the companies already in HubSpot in one line, PLAN-V27
   choice 7), and marks the rivals. A short discovery run says so; it is no longer topped up from
   the HubSpot watchlist (PLAN-V27 choice 5).
@@ -615,8 +618,13 @@ async def next_sweep(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
     slices = make_slices(ctx.params, run.rules, sweep)
     counts = ctx.totals.counts
     counts.slices += len(slices)
+    # Why it sweeps on (PLAN-V36 choice 8): the new companies it still looks for
+    target = counts.target
+    wanted = max(0, target - len(state.get("chosen") or [])) if target is not None else None
     await ctx.emit_event(
-        SweepStartedData(sweep=sweep, of=counts.sweeps, label=sweep_label(run.rules, sweep))
+        SweepStartedData(
+            sweep=sweep, of=counts.sweeps, label=sweep_label(run.rules, sweep), wanted=wanted
+        )
     )
     return {"sweep": sweep, "slices": [s.model_dump(mode="json") for s in slices], "more": False}
 

@@ -713,8 +713,9 @@ class Settings(BaseSettings):
     # up to discovery_max_sweeps, while discovery's share of the money lasts. 50 is TBC.
     target_companies_default: int = Field(50, ge=5, le=100)
     # 1 turns the sweeps off: one search for each sign, as before PLAN-V21. Automatic runs always
-    # make one sweep (they get more only if Al-khair says so after M2).
-    discovery_max_sweeps: int = Field(4, ge=1, le=4)
+    # make one sweep (they get more only if Al-khair says so after M2). 8 since PLAN-V36 (choice
+    # 8): with every HubSpot company left out, a run sweeps on until it has its target.
+    discovery_max_sweeps: int = Field(8, ge=1, le=8)
     # --- Automatic runs: the ones a schedule starts (9 Nov, Al-khair) ----------------------
     # They have no company limit of their own: they go on until no company is left (their share of
     # the goal below is a number to report against, never a stop: PLAN-V20). This is their money

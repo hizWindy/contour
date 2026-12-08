@@ -368,6 +368,10 @@ sweeps:
     sources: Levi's source groups
     sectors: By sector
     areas: By area
+    each_sector: Each sector
+    each_place: Each place
+    industries: By industry
+    press: Press releases
   # Sweep 2 for the signs no source group covers. A sign in a group (source_groups above) uses that
   # group's discovery searches, and its line here too. The sites are the kinds Levi's section 7 names.
   sources:
@@ -442,6 +446,30 @@ sweeps:
   areas:
     - "{area} company {terms} {year}"
     - "{area} office {terms} {month_year}"
+  # Sweeps 5 to 8 (PLAN-V36 choice 8, 8 Dec, TBC with Levi): a run sweeps on until it has its target
+  # of new companies, now that every HubSpot company is left out. Sweep 5: each priority sector on its
+  # own ({sector} in the sectors searches above), in a few words.
+  each_sector:
+    - energy and renewables
+    - critical infrastructure
+    - defence
+    - advanced manufacturing
+    - engineering
+    - insurance or mid-tier financial services
+    - technology or telecommunications
+    - professional services
+    - mining or resources head office
+  # Sweep 6: each place on its own ({area} is one suburb, or the CBD). For all of Australia, each
+  # listed city outside the priority group, at most 8.
+  places:
+    - "{area} company {terms} {year}"
+  # Sweep 7: each industry a run may search (industries.top above), by its words.
+  industries:
+    - "{city} {industry} company {terms} {year}"
+  # Sweep 8: press releases and business news wires.
+  press:
+    - "{city} company media release {terms} {year}"
+    - "{city} business news company announces {terms} {month_year}"
 
 # Core Signal's free company search (PLAN-V30 T2-2, choice 14), for the trigger: a discovery run's
 # search while criteria.yaml's trigger_sources lists core_signal. Its words are Core Signal's own

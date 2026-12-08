@@ -23238,9 +23238,14 @@ export interface components {
             of: number;
             /**
              * Sweep
-             * @description 1 is the signs' own searches, 2 to 4 new ways
+             * @description 1 is the signs' own searches, 2 to 8 new ways
              */
             sweep: number;
+            /**
+             * Wanted
+             * @description How many more new companies the run looks for: its target less those it has (PLAN-V36 choice 8, 'Sweep 5 of 8: looking for 6 more new companies.'). Empty for sweep 1, a run with no target and a run from before PLAN-V36.
+             */
+            wanted?: number | null;
         };
         /** SweepStartedEvent */
         SweepStartedEvent: {
@@ -23263,9 +23268,9 @@ export interface components {
         };
         /**
          * Sweeps
-         * @description The wording of a discovery run's sweeps 2 to 4 (PLAN-V21 T1-3). Sweep 1 is each sign's own
-         *     searches (`discovery`). A sweep makes one request for each sign, and nothing one sweep finds
-         *     goes into another's request: a page can't steer another search.
+         * @description The wording of a discovery run's sweeps 2 to 8 (PLAN-V21 T1-3, PLAN-V36 choice 8). Sweep 1
+         *     is each sign's own searches (`discovery`). A sweep makes one request for each sign, and nothing
+         *     one sweep finds goes into another's request: a page can't steer another search.
          *
          *     - `labels`: each sweep in plain words, for the run feed.
          *     - `sources` (sweep 2): searches for the signs no source group covers. A sign in a group uses
@@ -23275,6 +23280,14 @@ export interface components {
          *       `{sector}`, and the request has one search for each group.
          *     - `areas` (sweep 4): each sign by area, the CBD first, then the inner suburbs (`{area}`). For
          *       all of Australia, `{area}` is each priority city by name.
+         *     - `each_sector` (sweep 5): each priority sector on its own, in a few words, for `{sector}` in
+         *       the `sectors` searches.
+         *     - `places` (sweep 6): each place on its own, one search each (`{area}` is one suburb, or the
+         *       CBD). For all of Australia, each listed city outside the priority group, in the rules' order,
+         *       at most `PLACES_MAX`.
+         *     - `industries` (sweep 7): each industry a run may search (`industries.top`), by its `{industry}`
+         *       words.
+         *     - `press` (sweep 8): press releases and business news wires, by the sign's `{terms}`.
          *
          *     The backend won't start when a sign a run can search has no sweep 2 wording or no `terms`, or
          *     when the sector groups don't hold each of Levi's priority sectors once
@@ -23283,10 +23296,18 @@ export interface components {
         Sweeps: {
             /** Areas */
             areas: string[];
+            /** Each Sector */
+            each_sector: string[];
+            /** Industries */
+            industries: string[];
             /** Labels */
             labels: {
                 [key: string]: string;
             };
+            /** Places */
+            places: string[];
+            /** Press */
+            press: string[];
             /** Sector Groups */
             sector_groups: components["schemas"]["SectorGroup"][];
             /** Sectors */

@@ -362,10 +362,20 @@ export function describeEvent(
       }
     case 'sweep_started': {
       const sweep = whole(data.sweep, 1)
+      const of = String(whole(data.of, sweep))
+      // Why it sweeps on (PLAN-V36 choice 8): the new companies it still looks for
+      if (typeof data.wanted === 'number' && data.wanted > 0) {
+        const wanted = Math.trunc(data.wanted)
+        const words = wanted === 1 ? 'new company' : 'new companies'
+        return {
+          tone: 'info',
+          message: `Sweep ${String(sweep)} of ${of}: looking for ${formatNumber(wanted)} more ${words}.`,
+        }
+      }
       const label = text(data.label)
       return {
         tone: 'info',
-        message: `Sweep ${String(sweep)} of ${String(whole(data.of, sweep))} started${label ? `: ${label}` : ''}.`,
+        message: `Sweep ${String(sweep)} of ${of} started${label ? `: ${label}` : ''}.`,
       }
     }
     case 'sweep_done': {

@@ -23,7 +23,7 @@ RULE_FILES = ("criteria", "queries", "hubspot_map", "watchlist")
 PLACEHOLDERS = {"city", "area", "company", "year", "month_year"}
 # A sweep's searches (PLAN-V21 T1-3) never know a company. Sweep 3 adds a sector group's words and
 # sweep 4 a place; both add the sign's own words (`sweeps.terms`).
-SWEEP_PLACEHOLDERS = {"city", "area", "year", "month_year", "sector", "terms"}
+SWEEP_PLACEHOLDERS = {"city", "area", "year", "month_year", "sector", "terms", "industry"}
 # An industry's searches (PLAN-V29 T2-2): a discovery search's, with the industry's own words and
 # the roles it hires when it grows. Never a company: discovery doesn't know one yet.
 INDUSTRY_PLACEHOLDERS = {"city", "area", "year", "month_year", "industry", "roles"}
@@ -33,8 +33,21 @@ INDUSTRIES_MAX = 15
 ROLES_MIN, ROLES_MAX = 3, 6  # the roles an industry hires when it grows (PLAN-V29 choice 12)
 # The four sweeps of a discovery run, in order (PLAN-V21 choice 2): the signs' own searches, Levi's
 # source groups for them, the signs by sector group, and the signs by area.
-SweepId = Literal["signs", "sources", "sectors", "areas"]
-SWEEP_IDS: tuple[SweepId, ...] = ("signs", "sources", "sectors", "areas")
+SweepId = Literal[
+    "signs", "sources", "sectors", "areas", "each_sector", "each_place", "industries", "press"
+]
+# PLAN-V21 T1-3's four, then PLAN-V36's four more (choice 8): a run sweeps on until it has its
+# target of new companies, now that every HubSpot company is left out.
+SWEEP_IDS: tuple[SweepId, ...] = (
+    "signs",
+    "sources",
+    "sectors",
+    "areas",
+    "each_sector",
+    "each_place",
+    "industries",
+    "press",
+)
 # The search angles for one company. tenure is the lease and tenure run's office questions (C2).
 # dampeners looks for the facts that make an office project less likely (PLAN-V16 T1-5).
 ANGLES = {"property", "people", "money", "tenure", "dampeners"}
@@ -1101,9 +1114,9 @@ class SectorGroup(Strict):
 
 
 class Sweeps(Strict):
-    """The wording of a discovery run's sweeps 2 to 4 (PLAN-V21 T1-3). Sweep 1 is each sign's own
-    searches (`discovery`). A sweep makes one request for each sign, and nothing one sweep finds
-    goes into another's request: a page can't steer another search.
+    """The wording of a discovery run's sweeps 2 to 8 (PLAN-V21 T1-3, PLAN-V36 choice 8). Sweep 1
+    is each sign's own searches (`discovery`). A sweep makes one request for each sign, and nothing
+    one sweep finds goes into another's request: a page can't steer another search.
 
     - `labels`: each sweep in plain words, for the run feed.
     - `sources` (sweep 2): searches for the signs no source group covers. A sign in a group uses
@@ -1113,6 +1126,14 @@ class Sweeps(Strict):
       `{sector}`, and the request has one search for each group.
     - `areas` (sweep 4): each sign by area, the CBD first, then the inner suburbs (`{area}`). For
       all of Australia, `{area}` is each priority city by name.
+    - `each_sector` (sweep 5): each priority sector on its own, in a few words, for `{sector}` in
+      the `sectors` searches.
+    - `places` (sweep 6): each place on its own, one search each (`{area}` is one suburb, or the
+      CBD). For all of Australia, each listed city outside the priority group, in the rules' order,
+      at most `PLACES_MAX`.
+    - `industries` (sweep 7): each industry a run may search (`industries.top`), by its `{industry}`
+      words.
+    - `press` (sweep 8): press releases and business news wires, by the sign's `{terms}`.
 
     The backend won't start when a sign a run can search has no sweep 2 wording or no `terms`, or
     when the sector groups don't hold each of Levi's priority sectors once
@@ -1125,15 +1146,19 @@ class Sweeps(Strict):
     sector_groups: list[SectorGroup] = Field(min_length=1)
     sectors: list[str] = Field(min_length=1)
     areas: list[str] = Field(min_length=1)
+    each_sector: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(min_length=1)
+    places: list[str] = Field(min_length=1)
+    industries: list[str] = Field(min_length=1)
+    press: list[str] = Field(min_length=1)
 
     @model_validator(mode="after")
     def check_sweeps(self) -> Self:
         if set(self.labels) != set(SWEEP_IDS):
-            raise ValueError("sweeps.labels needs signs, sources, sectors and areas")
+            raise ValueError(f"sweeps.labels needs {', '.join(SWEEP_IDS)}")
         if any(not group for group in self.sources.values()):
             raise ValueError("A sign in sweeps.sources needs at least one search")
         templates = [t for group in self.sources.values() for t in group]
-        templates += [*self.sectors, *self.areas]
+        templates += [*self.sectors, *self.areas, *self.places, *self.industries, *self.press]
         for template in templates:
             unknown = _placeholders(template) - SWEEP_PLACEHOLDERS
             if unknown:
@@ -1142,6 +1167,23 @@ class Sweeps(Strict):
             raise ValueError("Each sweeps.sectors search needs {sector} and {terms}")
         if any({"area", "terms"} - _placeholders(t) for t in self.areas):
             raise ValueError("Each sweeps.areas search needs {area} and {terms}")
+        if any({"area", "terms"} - _placeholders(t) for t in self.places):
+            raise ValueError("Each sweeps.places search needs {area} and {terms}")
+        if any({"industry", "terms"} - _placeholders(t) for t in self.industries):
+            raise ValueError("Each sweeps.industries search needs {industry} and {terms}")
+        if any("terms" not in _placeholders(t) for t in self.press):
+            raise ValueError("Each sweeps.press search needs {terms}")
+        if any(
+            "industry" in _placeholders(t)
+            for t in [
+                *(t for group in self.sources.values() for t in group),
+                *self.sectors,
+                *self.areas,
+                *self.places,
+                *self.press,
+            ]
+        ):
+            raise ValueError("Only a sweeps.industries search can use {industry}")
         if any(_placeholders(t) & {"sector", "terms"} for g in self.sources.values() for t in g):
             raise ValueError("A sweeps.sources search can't use {sector} or {terms}")
         return self
