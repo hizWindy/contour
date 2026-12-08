@@ -73,7 +73,9 @@ services:
     instance_count: 1
     # The backend uses about 150 MiB idle and 300 MiB more once the memory model is loaded. 2 GiB
     # leaves room for a run and a HubSpot copy at the same time. Try apps-s-1vcpu-1gb (US$12 instead
-    # of US$25) after watching the memory graph for a week.
+    # of US$25) after watching the memory graph for a week. Since PLAN-V36 several runs go at once
+    # (up to 20, a safety net; Claude's Runs lane sends 4 requests at once between them), and they
+    # share the one memory model: watch the memory graph with 3 runs at once (TBC, PLAN-V36 M1).
     instance_size_slug: apps-s-1vcpu-2gb
     # A TCP check, on purpose: the backend answers only to its own public host name (the host check
     # in core/api/security.py), and what host name App Platform's health check sends is not known.

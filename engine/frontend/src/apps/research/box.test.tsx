@@ -413,8 +413,8 @@ describe.each([
               {
                 title: 'Runs are busy',
                 status: 409,
-                detail: 'Another run is going. Try again when it ends.',
-                code: 'run_already_active',
+                detail: 'Too many runs are going at once (20). Try again in a few minutes.',
+                code: 'too_many_runs',
               },
               { status: 409 },
             )
@@ -433,7 +433,7 @@ describe.each([
 
       await user.click(button)
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Runs are busy. Another run is going. Try again when it ends.',
+        'Runs are busy. Too many runs are going at once (20). Try again in a few minutes.',
       )
       expect(screen.queryByText('The report page')).toBeNull()
 

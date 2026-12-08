@@ -197,7 +197,8 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "daily_cap_usd": (
         "Cap for one day (US$)",
-        "The most every run together may spend in 24 hours, manual and automatic.",
+        "The most all AI work together may spend in 24 hours. It only stops a runaway mistake. "
+        "Runs and scheduled work stop at 80% of it, so people's own work always has the rest.",
     ),
     "lead_finder_goal_good_leads": (
         "Good leads to aim for every 2 weeks",
@@ -227,7 +228,8 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "max_concurrent_runs": (
         "Runs at once",
-        "How many runs may go at the same time.",
+        "The most runs that may go at the same time. Only a safety net: every normal run and "
+        "Research starts at once.",
     ),
     "claude_model": (
         "Main Claude model",
@@ -279,7 +281,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "claude_runs_concurrency": (
         "Claude requests at once for runs",
-        "Lead Finder runs, all of them together. Each run keeps its own limits as well.",
+        "Lead Finder runs, all of them together. Each run keeps its own limits as well. TBC.",
     ),
     "claude_jobs_concurrency": (
         "Claude requests at once for scheduled work",

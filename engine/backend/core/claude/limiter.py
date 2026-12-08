@@ -184,7 +184,7 @@ class ClaudeGate:
 class ClaudeLanes:
     """The three lanes, each with its own places and its own line."""
 
-    def __init__(self, *, people: int = 4, runs: int = 2, jobs: int = 1) -> None:
+    def __init__(self, *, people: int = 4, runs: int = 4, jobs: int = 1) -> None:
         sizes: dict[Lane, int] = {"people": people, "runs": runs, "jobs": jobs}
         self._gates = {lane: ClaudeGate(sizes[lane]) for lane in LANES}
 

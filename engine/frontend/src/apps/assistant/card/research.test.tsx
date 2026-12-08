@@ -536,7 +536,12 @@ describe.each([
   })
 
   it.each([
-    [409, 'run_already_active', 'A run is already going', 'Wait for it to finish, then try again.'],
+    [
+      409,
+      'too_many_runs',
+      'Runs are busy',
+      'Too many runs are going at once (20). Try again in a few minutes.',
+    ],
     [
       403,
       'feature_not_allowed',

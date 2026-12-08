@@ -319,6 +319,47 @@ async def test_a_failed_run_is_resumed_and_its_error_is_cleared(
     assert resumed[0]["data"] == {"from_status": "failed"}
 
 
+async def test_a_resume_starts_while_another_run_is_going(
+    run_manager: RunManager, session_factory: async_sessionmaker[AsyncSession], fakes: FakeState
+) -> None:
+    """PLAN-V36 choice 1: a resume, like a start, never waits for another run."""
+    run = await run_manager.start(APP, "work", {"units": 2, "fail_after": 1})
+    await wait_for_status(session_factory, run.id, "failed")
+    await wait_until_idle(run_manager)
+    other = await run_manager.start(APP, "block", {})
+    await fakes.entered.wait()
+
+    await run_manager.resume(run.id)
+
+    row = await wait_for_status(session_factory, run.id, "done")
+    assert row.counts["researched"] == 2
+    assert run_manager.is_active(other.id)
+    fakes.gate.set()
+    await wait_until_idle(run_manager)
+
+
+async def test_a_resume_past_the_safety_net_gets_plain_words(
+    make_manager: MakeManager, session_factory: async_sessionmaker[AsyncSession], fakes: FakeState
+) -> None:
+    manager = make_manager(settings=small_settings(max_concurrent_runs=1))
+    run = await manager.start(APP, "work", {"units": 2, "fail_after": 1})
+    await wait_for_status(session_factory, run.id, "failed")
+    await wait_until_idle(manager)
+    await manager.start(APP, "block", {})
+    await fakes.entered.wait()
+
+    problem = await problem_of(manager.resume(run.id))
+
+    assert (problem.status, problem.code, problem.detail) == (
+        409,
+        "too_many_runs",
+        "Too many runs are going at once (1). Try again in a few minutes.",
+    )
+    assert (await run_row(session_factory, run.id)).status == "failed"
+    fakes.gate.set()
+    await wait_until_idle(manager)
+
+
 async def test_a_run_stopped_by_a_shutdown_is_interrupted_and_can_be_resumed(
     make_manager: MakeManager, session_factory: async_sessionmaker[AsyncSession], fakes: FakeState
 ) -> None:

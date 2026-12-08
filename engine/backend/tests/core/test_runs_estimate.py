@@ -6,6 +6,7 @@ connects, and with the two reads it makes (the last 24 hours and the history) re
 of those two reads is tested against a real database in `test_runs_reads.py`.
 """
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import Annotated, Any, Literal, cast
 
@@ -180,6 +181,7 @@ async def run_estimate(
     settings: Settings | None = None,
     app: str = "lead_finder",
     mode: str = "toy",
+    scheduled: bool = False,
 ) -> RunEstimate:
     chosen = settings or settings_of(run_cap_usd=D("20"), daily_cap_usd=D("50"))
 
@@ -191,6 +193,7 @@ async def run_estimate(
         kinds={("lead_finder", "toy"): kind},
         session_factory=cast(Any, FakeFactory()),
         settings_provider=provider,
+        scheduled=scheduled,
     )
 
 
@@ -493,7 +496,8 @@ async def test_a_valid_body_is_estimated_with_the_cap_and_the_daily_amount(
     assert (result.slices, result.companies_expected) == (2, 2)
     assert (result.cost_usd_low, result.cost_usd_high) == (D("1.00"), D("3.00"))
     assert result.cap_usd == D("20.00")
-    assert result.daily_left_usd == D("37.50")
+    # The toy run is a Runs-lane run: it may use 80% of the US$50 limit, US$40 (PLAN-V36 choice 4)
+    assert result.daily_left_usd == D("27.50")
     assert result.over_cap is False and result.warnings == []
     assert result.basis == describe_basis(history.costs)
 
@@ -501,7 +505,7 @@ async def test_a_valid_body_is_estimated_with_the_cap_and_the_daily_amount(
     assert (context.app, context.mode) == ("lead_finder", "toy")
     assert context.params == ToyParams(names=["Acme", "Beta"], since_days=7)
     assert context.caps.run_cap_usd == D("20.00") and context.caps.max_companies == 20
-    assert context.daily_left_usd == D("37.50")
+    assert context.daily_left_usd == D("27.50")
     assert context.unit_costs == history.costs
     assert context.settings.daily_cap_usd == D("50")
 
@@ -517,7 +521,8 @@ async def test_invalid_params_are_valid_false_and_nothing_else_runs(history: His
         "body.params.surprise",
     ]
     assert result.cap_usd == D("20.00")  # the form still shows the limits
-    assert result.daily_left_usd == D("46.00")  # and 0 would look like "nothing left today"
+    # Runs' part, US$40 less US$4: 0 would look like "nothing left today"
+    assert result.daily_left_usd == D("36.00")
     assert (result.slices, result.companies_expected, result.cost_usd_high) == (0, 0, D(0))
     assert seen.contexts == []
     assert history.cost_calls == 0  # the history is not even read
@@ -589,7 +594,7 @@ async def test_a_check_that_fails_with_a_422_is_valid_false(history: History) ->
         )
     ]
     assert seen.contexts == [] and history.cost_calls == 0
-    assert result.cap_usd == D("20.00") and result.daily_left_usd == D("50")
+    assert result.cap_usd == D("20.00") and result.daily_left_usd == D("40")
 
 
 async def test_a_check_gets_the_params_the_settings_and_the_effective_caps(
@@ -626,7 +631,7 @@ async def test_a_422_from_the_kinds_estimate_is_valid_false_too(history: History
     result = await run_estimate(kind, {})
     assert result.valid is False
     assert result.errors == [FieldError(field="body.params.watchlist", message="Empty")]
-    assert result.daily_left_usd == D("50")
+    assert result.daily_left_usd == D("40")
 
 
 async def test_other_problems_from_the_kinds_estimate_are_not_hidden(history: History) -> None:
@@ -647,9 +652,19 @@ async def test_what_the_kind_says_about_blocking_is_kept(history: History) -> No
     assert result.valid is True
 
 
+async def test_a_run_a_person_waits_on_may_use_all_of_todays_limit(history: History) -> None:
+    """PLAN-V36 choice 4: a run a person waits on asks in the People lane, so the whole limit is
+    there for it. The same run from a schedule is a Runs-lane run, held to 80%."""
+    history.spent = D("12.50")
+    kind = replace(make_kind(Seen()), person_waits=lambda params: True)
+    body = {"names": ["Acme"], "since_days": 7}
+    assert (await run_estimate(kind, body)).daily_left_usd == D("37.50")
+    assert (await run_estimate(kind, body, scheduled=True)).daily_left_usd == D("27.50")
+
+
 async def test_the_settings_come_from_the_provider_each_time(history: History) -> None:
     kind = make_kind(Seen())
     small = settings_of(run_cap_usd=D("6"), daily_cap_usd=D("9"))
     assert (await run_estimate(kind, {}, settings=small)).cap_usd == D("6")
     history.spent = D("2")
-    assert (await run_estimate(kind, {}, settings=small)).daily_left_usd == D("7")
+    assert (await run_estimate(kind, {}, settings=small)).daily_left_usd == D("5.20")  # 80% of 9

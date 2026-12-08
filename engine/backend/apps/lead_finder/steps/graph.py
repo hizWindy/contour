@@ -121,6 +121,7 @@ from apps.lead_finder.steps.state import (  # noqa: E402
 )
 from apps.lead_finder.tables import Lead, company_key  # noqa: E402
 from core.claude.budget import BudgetSpent  # noqa: E402
+from core.claude.daily import DAILY_REASON, stop_reason  # noqa: E402
 from core.coresignal.client import get_coresignal  # noqa: E402
 from core.hubspot.matching import HubSpotMatch, match_company  # noqa: E402
 from core.runs.schemas import (  # noqa: E402
@@ -337,13 +338,17 @@ async def discover(task: SliceTask, runtime: Runtime[RunCtx]) -> dict[str, Any]:
                     on_reply=ctx.totals.add_reply,
                     cities=run_cities(params, run.rules),
                 )
-            except BudgetSpent as stop:  # the daily limit
-                await run.stop("daily", str(stop) or "Claude's daily limit is reached")
+            except BudgetSpent as stop:  # the daily limit, or runs' part of it (PLAN-V36)
+                reason = stop_reason(stop)
+                await run.stop("daily", str(stop) or reason)
                 counts.slices_failed += 1
+                why = (  # "runs have used their part of today's AI limit"
+                    "the daily limit is reached"
+                    if reason == DAILY_REASON
+                    else reason[:1].lower() + reason[1:]
+                )
                 await ctx.emit_event(
-                    SliceFailedData(
-                        slice_id=slice_.id, label=slice_.label, reason="the daily limit is reached"
-                    )
+                    SliceFailedData(slice_id=slice_.id, label=slice_.label, reason=why)
                 )
                 return nothing
             job_id = slice_job_id(ctx.run_id, slice_)

@@ -99,10 +99,10 @@ async def test_start_answers_201_with_the_address_and_cancel_stops_it(
     assert run["status"] == "queued"
     await fakes.entered.wait()
 
-    busy = await live_server.post(RUNS, json={"app": APP, "mode": "work", "params": {}})
-    assert busy.status_code == 409
-    assert busy.json()["code"] == "run_already_active"
-    assert busy.json()["run_id"] == run["id"]
+    # Another run starts at once while this one goes (PLAN-V36 choice 1)
+    second = await live_server.post(RUNS, json={"app": APP, "mode": "work", "params": {}})
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] != run["id"]
 
     stopped = await live_server.post(f"{RUNS}/{run['id']}/cancel")
     assert stopped.status_code == 200

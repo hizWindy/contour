@@ -502,6 +502,7 @@ async def test_past_the_daily_limit_every_helper_is_refused(
     await session.flush()
     gate = await may_ask(session, settings, "first_calls", now=NOW)
     assert (gate.ok, gate.code, gate.words) == (False, "daily_limit", DAILY_LIMIT_WORDS)
-    # With room for one request it opens
-    roomy = settings.model_copy(update={"daily_cap_usd": Decimal("6")})
+    # With room for one request it opens. A helper with nobody waiting is a job: it may use 80%
+    # of the limit (PLAN-V36 choice 4), US$5.60 of US$7, so US$1.10 is left.
+    roomy = settings.model_copy(update={"daily_cap_usd": Decimal("7")})
     assert (await may_ask(session, roomy, "first_calls", now=NOW)).ok

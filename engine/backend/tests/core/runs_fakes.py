@@ -115,7 +115,6 @@ def small_settings(**overrides: Any) -> Settings:
         "company_cap_usd": D("1"),
         "request_reserve_usd": D("0.5"),
         "slice_reserve_usd": D("0.5"),
-        "max_concurrent_runs": 1,
         "run_company_concurrency": 2,
         "run_discover_concurrency": 3,
     }

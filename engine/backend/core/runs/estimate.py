@@ -12,8 +12,9 @@ The steps `estimate_run` follows:
 3. Get the effective settings, then `caps = make_caps(settings, kind.caps_override(params))`
    (`core.runs.types`), the same call the manager makes at start. Then call `kind.check` and
    turn a 422 from it into `valid: false`.
-4. Work out `daily_left_usd` and the unit costs (`UnitCosts`: an average of at least 5 finished
-   companies or slices from history, else the defaults).
+4. Work out `daily_left_usd` (of the part of the daily limit the run's lane may use, 80% for a
+   run in the Runs lane, PLAN-V36 choice 4) and the unit costs (`UnitCosts`: an average of at
+   least 5 finished companies or slices from history, else the defaults).
 5. Call `kind.estimate(EstimateContext(...))`, which fills the slices, companies and cost range.
 6. Add what only the engine knows: the cap that applies, what is left of today's limit, `over_cap`,
    and plain warnings. A kind can report `companies_expected` as the number the params ask for,
@@ -33,6 +34,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.api.errors import FieldError, Problem
+from core.claude.daily import cap_for
 from core.config import Settings
 from core.runs.schemas import Blocked, RunCaps, RunCreate, RunEstimate
 from core.runs.types import (
@@ -44,6 +46,7 @@ from core.runs.types import (
     SettingsProvider,
     UnitCosts,
     make_caps,
+    run_lane,
 )
 from core.runs.validation import field_errors_of, find_kind, try_parse_params
 from core.searches.models import SearchLog
@@ -60,7 +63,7 @@ CENT = Decimal("0.01")
 
 
 def daily_left(daily_cap_usd: Decimal, spent_last_24h: Decimal) -> Decimal:
-    """What is left of today's limit. Never below zero."""
+    """What is left of today's limit, or of the part of it a lane may use. Never below zero."""
     return max(Decimal(0), daily_cap_usd - spent_last_24h)
 
 
@@ -232,8 +235,11 @@ async def estimate_run(
                 else:
                     raise
 
+    # The part of today's limit this run may use: 80% for a run in the Runs lane, all of it for one
+    # a person waits on (PLAN-V36 choice 4). Until the params are valid, the runs' part.
+    lane = "runs" if params is None else run_lane(kind, params, by_person=not scheduled)[0]
     async with session_factory() as session:
-        left = daily_left(settings.daily_cap_usd, await spent_last_24h(session))
+        left = daily_left(cap_for(settings.daily_cap_usd, lane), await spent_last_24h(session))
         if params is None or errors:
             return _invalid(errors, caps, left)
         costs = await load_unit_costs(session, body.app)

@@ -43,6 +43,7 @@ from core.api.errors import Problem
 from core.api.models import OFFSET_MAX
 from core.api.runs import manager_of
 from core.api.signin import AdminDep, NowDep, PlatformAdminDep
+from core.claude.daily import cap_for
 from core.runs.estimate import daily_left, spent_last_24h
 from core.runs.schemas import RunOut
 
@@ -68,7 +69,9 @@ def _run_location(request: Request, run: RunOut) -> str:
     ),
 )
 async def get_run_options(session: SessionDep, settings: SettingsDep) -> RunOptions:
-    left = daily_left(settings.daily_cap_usd, await spent_last_24h(session))
+    # A run from the Start page asks Claude in the Runs lane: it may use 80% of today's limit
+    # (PLAN-V36 choice 4)
+    left = daily_left(cap_for(settings.daily_cap_usd, "runs"), await spent_last_24h(session))
     sources = await live_source_options(session, settings)
     return build_run_options(load_rules(), settings, left, sources)
 

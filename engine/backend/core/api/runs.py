@@ -95,8 +95,10 @@ class WatchedStream(EventSourceResponse):
     description=(
         "Checks the settings for this kind of run, then starts it in the background and "
         "returns it at once with status `queued` or `running`. Watch it with "
-        "`GET /runs/{id}/events`. Only `max_concurrent_runs` runs go at a time: another "
-        "answers 409 `run_already_active` (with the `run_id` of the run that is going). Send an "
+        "`GET /runs/{id}/events`. Another run going never stops it (PLAN-V36 choice 1): only "
+        "past `max_concurrent_runs` (20, a safety net against a runaway bug) does a start answer "
+        "409 `too_many_runs` ('Too many runs are going at once (20). Try again in a few "
+        "minutes.', with `most`). Send an "
         "`Idempotency-Key` so a double click or a retry returns the same run. Sending the same "
         "key again with a different body answers 409 `idempotency_key_reused`: a key belongs "
         "to one request."
@@ -113,8 +115,8 @@ class WatchedStream(EventSourceResponse):
         409: {
             "model": ProblemDetails,
             "description": (
-                "`run_already_active` (the `run_id` of the run that is going), or "
-                "`idempotency_key_reused` (the Idempotency-Key was used with a different body)"
+                "`too_many_runs` (past the safety net of `max_concurrent_runs` runs at once), "
+                "or `idempotency_key_reused` (the Idempotency-Key was used with a different body)"
             ),
         },
     },
@@ -235,8 +237,9 @@ async def cancel_run(run_id: uuid.UUID, request: Request, access: AppAccessDep) 
     description=(
         "Continues from the saved progress without researching the same company twice. "
         "Answers 409 `run_not_resumable` for any other status, past the run cap, after "
-        "3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first). Nothing "
-        "resumes by itself."
+        "3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first), and "
+        "409 `too_many_runs` past the safety net of runs at once, as a start does. Another run "
+        "going never stops it. Nothing resumes by itself."
     ),
 )
 async def resume_run(run_id: uuid.UUID, request: Request, access: AppAccessDep) -> RunOut:

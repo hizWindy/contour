@@ -44,9 +44,9 @@ export interface ApiProblemFields {
 
 /**
  * A failed API call. `title` is short and safe to show. `detail` says what to do next. `code` is
- * a stable word to switch on (`run_already_active`). `status` is the HTTP status, or 0 when the
+ * a stable word to switch on (`too_many_runs`). `status` is the HTTP status, or 0 when the
  * backend could not be reached at all. `errors` lists the wrong fields of a 422. `run_id` is set
- * when the problem is about a run (a 409 `run_already_active` names the run that is going).
+ * when the problem is about a run.
  * `reason` and `retry_after_seconds` come with the sign-in's answers (PLAN-V6 B3, B4) and a 503.
  * `request_id` is the code to send to an admin, and `at` is when it happened.
  */

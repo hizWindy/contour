@@ -186,16 +186,16 @@ def test_defaults_are_the_ones_in_the_design() -> None:
     assert s.slice_reserve_usd == Decimal("0.60")  # TBC: 12 default slices fit $8.00
     assert s.discovery_share == 0.40
     assert (s.run_company_concurrency, s.run_discover_concurrency) == (2, 3)
-    assert s.max_concurrent_runs == 1
+    assert s.max_concurrent_runs == 20  # only a safety net (PLAN-V36 choice 1)
     lanes = (s.claude_people_concurrency, s.claude_runs_concurrency, s.claude_jobs_concurrency)
-    assert lanes == (4, 2, 1)
+    assert lanes == (4, 4, 1)  # Runs 4 at once (PLAN-V36 choice 3)
     assert (s.memory_fresh_days, s.match_fuzzy_min, s.match_profile_min) == (30, 90, 0.90)
     assert (s.model_discover, s.model_search, s.model_extract) == (None, None, None)
     assert (s.hard_run_cap_usd, s.hard_company_cap_usd) == (Decimal("50"), Decimal("5"))
-    assert (s.hard_concurrency, s.daily_cap_usd) == (4, Decimal("150"))
+    assert (s.hard_concurrency, s.daily_cap_usd) == (8, Decimal("500"))  # PLAN-V36 choices 3, 4
     # Automatic runs (9 Nov, Al-khair): US$150 a run, 100 good leads a round, under ceilings.
     assert (s.scheduled_run_cap_usd, s.lead_finder_goal_good_leads) == (Decimal("150"), 100)
-    assert (s.hard_scheduled_run_cap_usd, s.hard_daily_cap_usd) == (Decimal("200"), Decimal("300"))
+    assert (s.hard_scheduled_run_cap_usd, s.hard_daily_cap_usd) == (Decimal("200"), Decimal("1000"))
     assert (s.db_pool_size, s.db_max_overflow, s.db_pool_timeout) == (10, 10, 10)
     assert s.langgraph_schema == "langgraph"
     assert s.embedding_threads is None
@@ -737,7 +737,8 @@ def test_the_ceilings_pull_values_down() -> None:
     assert clamped.slice_reserve_usd == Decimal("0.60")  # already below it
     assert clamped.run_cap_usd == Decimal("10")
     assert (clamped.run_company_concurrency, clamped.run_discover_concurrency) == (1, 1)
-    assert (clamped.max_concurrent_runs, clamped.claude_people_concurrency) == (1, 1)
+    assert clamped.claude_people_concurrency == 1
+    assert clamped.max_concurrent_runs == 20  # its own ceiling, not hard_concurrency (PLAN-V36)
     assert s.company_cap_usd == Decimal("2.50")  # the original is not changed
 
 

@@ -46,6 +46,7 @@ from apps.lead_finder.steps.state import CompanyTask, RunCtx, day_of, signals_of
 from apps.lead_finder.tables import company_key
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import ClaudeUnavailable, Reply
+from core.claude.daily import stop_reason
 from core.config import Settings
 from core.hubspot.meetings import without_contact_details
 from core.logs import scrub
@@ -318,9 +319,10 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
                 await _rivals(run, card, task, spent, on_reply)
         except ClaudeUnavailable:
             raise  # Claude is down: the whole run stops (failed), and can be resumed
-        except BudgetSpent as stop:  # the daily limit: nothing more can be sent today
-            await run.stop("daily", str(stop) or "Claude's daily limit is reached")
-            return await _skip(run, task, "Claude's daily limit is reached")
+        except BudgetSpent as stop:  # the daily limit, or runs' part of it (PLAN-V36 choice 4)
+            reason = stop_reason(stop)
+            await run.stop("daily", str(stop) or reason)
+            return await _skip(run, task, reason)
         except Exception as error:
             error_id = uuid.uuid4().hex[:12]
             log.error(

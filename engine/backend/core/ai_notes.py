@@ -70,7 +70,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core import work
 from core.claude.client import claude_holder
+from core.claude.daily import cap_for
 from core.config import Settings
 from core.searches.models import SearchLog
 
@@ -206,12 +208,13 @@ async def spent_today(session: AsyncSession, helper: Helper, now: datetime) -> D
 
 
 async def daily_left(session: AsyncSession, settings: Settings) -> Decimal:
-    """What is left of the daily limit for all Claude spending: the cap, less the last 24 hours
-    (the request log and what this backend hasn't logged yet) and the money held for requests
-    running now."""
+    """What is left of the daily limit for all Claude spending: the part of the cap the work's lane
+    may use (80% for a job, all of it for a person's own ask, PLAN-V36 choice 4), less the last 24
+    hours (the request log and what this backend hasn't logged yet) and the money held for
+    requests running now."""
     daily = claude_holder.daily
     spent = await daily.spent_usd(session=session, fresh=True)
-    return settings.daily_cap_usd - spent - daily.held_usd
+    return cap_for(settings.daily_cap_usd, work.current().lane) - spent - daily.held_usd
 
 
 async def may_ask(

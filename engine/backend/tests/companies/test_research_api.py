@@ -9,8 +9,8 @@ uses the fake Claude.
   company is going, another start gives that one back and starts nothing; a HubSpot company's
   report is keyed and named by our copy, while the run researches the name in the box, HubSpot's
   spelling only while HubSpot names may go to Claude, and is marked from HubSpot for Signal Hire
-  (choice 17, PLAN-V29 T3-5); a name that can't be researched is a plain 422; and while another
-  run fills the run limit, the start says so in Research's own words.
+  (choice 17, PLAN-V29 T3-5); a name that can't be researched is a plain 422; and only the run
+  engine's safety net refuses a start, in its own plain words (PLAN-V36 choice 1).
 - **The current report:** the newest finished one, fresh for `research_reuse_days`, a research
   going now, and the one question with its cost.
 - **The list:** newest first; everyone's, mine or my team's (by HubSpot teams); by company or
@@ -43,12 +43,12 @@ from apps.companies.research.models import ResearchReport
 from apps.companies.research.words import FAILED_RESTARTED, FAILED_RUN_GONE, NO_ACCOUNT
 from apps.lead_finder.steps import graph
 from core.api.deps import settings_dependency
-from core.api.errors import Problem
 from core.auth.features import default_features
 from core.auth.models import User
 from core.auth.sessions import AuthContext
 from core.company_leads import CompanyReport
 from core.hubspot.models import HubSpotOwnerTeam
+from core.runs.manager import too_many_runs
 from core.runs.models import Run
 from tests.companies.helpers import add, company
 from tests.companies.research_world import (
@@ -261,31 +261,24 @@ async def test_a_name_that_cant_be_researched_is_a_plain_422(
     assert runs.started == [] and await saved(world) == []
 
 
-async def test_while_another_run_fills_the_limit_a_start_says_so_in_researchs_words(
+async def test_the_run_engines_safety_net_speaks_in_its_own_plain_words(
     world: World, people: dict[str, AuthContext]
 ) -> None:
-    """Jo has Research but not the Lead Finder, so can't stop the other run: the words don't ask
-    to. The run engine's code stays, and nothing is saved."""
-    other = str(uuid.uuid4())
-    busy = Problem(
-        409,
-        "A run is already going",
-        "Wait for it to finish, or stop it, then start this one.",
-        code="run_already_active",
-        run_id=other,
-    )
-    runs = fake_runs(world, refuse=busy)
+    """PLAN-V36 choice 1: another run going never stops a Research. Only the run engine's safety
+    net can (20 runs at once), and its words pass through as they are: they ask nobody to stop a
+    run. Nothing is saved."""
+    runs = fake_runs(world, refuse=too_many_runs(20))
     async with signed_in(world, "josample") as jo:
         answer = await jo.post(REPORTS, json={"company": "Northwind"})
     assert answer.status_code == 409, answer.text
     assert answer.headers["content-type"].startswith("application/problem+json")
     refused = answer.json()
-    assert (refused["code"], refused["title"], refused["detail"], refused["run_id"]) == (
-        "run_already_active",
-        "Research is busy",
-        "Another research is running. Try again in a few minutes.",
-        other,
+    assert (refused["code"], refused["title"], refused["detail"]) == (
+        "too_many_runs",
+        "Runs are busy",
+        "Too many runs are going at once (20). Try again in a few minutes.",
     )
+    assert "already going" not in answer.text
     assert runs.started == [] and await saved(world) == []
 
 

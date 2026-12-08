@@ -18,7 +18,7 @@ Northwind? About US$0.40."); more than one company that may be meant asks which 
 guess first); no name asks for one (`needs_name`).
 
 **Starting it** (choices 19 and 20, `start_research`): a run of one company through the run
-manager, so the company cap, the run cap, the run limit and the daily limit apply as to any run.
+manager, so the company cap, the run cap and the daily limit apply as to any run.
 The run is marked `from_assistant`, so it asks Claude in the People lane behind people's own
 requests, with at most 2 places. Only with the Lead Finder's Start a run tick, never a Viewer. Its
 report row is saved at once, so it lands in the Research tab and is filled when the run ends
@@ -622,8 +622,9 @@ async def start_research(
     settings: Settings,
 ) -> AssistantResearchStarted:
     """A run of one company, in the background (choices 19 and 20). The run manager checks its
-    params and limits as for any run: 409 `run_already_active` while the run limit is full, and
-    the caps and the daily limit stop it as they stop a run."""
+    params and limits as for any run: another run going never stops it (PLAN-V36 choice 1), only
+    the safety net does (409 `too_many_runs`), and the caps and the daily limit stop it as they
+    stop a run."""
     hook = research_hook(leads)
     if hook is None or not may_start(auth, leads):
         raise needs_lead_finder()
