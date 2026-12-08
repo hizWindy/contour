@@ -25,6 +25,11 @@ export interface UseRunOptions {
   refetchInterval?: number | false
   /** The run's own page: a 403 or 404 shows the full error page (PLAN-V15 T2-4). */
   missingIsPage?: boolean
+  /**
+   * Ask the server again when the page opens, even if the copy kept is fresh, so a run that ended
+   * while the page was away is known to have ended (PLAN-V36 T3-1). Check `isFetchedAfterMount`.
+   */
+  askOnOpen?: boolean
 }
 
 export function useRun(runId: string | undefined, options: UseRunOptions = {}) {
@@ -33,6 +38,7 @@ export function useRun(runId: string | undefined, options: UseRunOptions = {}) {
     enabled: runId !== undefined && runId !== '' && (options.enabled ?? true),
     refetchInterval: options.refetchInterval ?? false,
     throwOnError: options.missingIsPage ? isMissing : false,
+    ...(options.askOnOpen ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 

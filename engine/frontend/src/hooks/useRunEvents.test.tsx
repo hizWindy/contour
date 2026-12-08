@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent, RunStatus } from '@/api/types'
@@ -577,5 +577,98 @@ describe('useRunEvents: when the stream breaks', () => {
 
     expect(result.current.state.status).toBe('running')
     expect(result.current.status).toBe('cancelled')
+  })
+})
+
+describe('useRunEvents: an ended run is read in one go (PLAN-V36 T3-1)', () => {
+  /** Answers `GET /runs/{id}/log` with `total` events, 200 a page, and counts the pages asked. */
+  function mockLog(total: number, status = 200) {
+    const asked: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname !== `/api/v1/runs/${RUN_ID}/log`) {
+          return Promise.reject(new Error(`unexpected ${url.pathname}`))
+        }
+        asked.push(url.search)
+        if (status !== 200) {
+          return Promise.resolve(
+            Response.json({ title: 'Not found', status }, { status, statusText: 'Not found' }),
+          )
+        }
+        const after = Number(url.searchParams.get('after') ?? '0')
+        const limit = Number(url.searchParams.get('limit') ?? '200')
+        const items: RunEvent[] = []
+        for (let seq = after + 1; seq <= Math.min(total, after + limit); seq += 1) {
+          items.push(
+            seq === total
+              ? event(seq, 'run_finished', { status: 'done', cost_usd: '1.20' })
+              : event(seq, 'company_skipped', { name: `Northwind ${String(seq)}`, reason: 'r' }),
+          )
+        }
+        return Promise.resolve(Response.json({ items, last_seq: total }))
+      }),
+    )
+    return asked
+  }
+
+  it.each(['done', 'cancelled', 'failed', 'interrupted'] as RunStatus[])(
+    'a %s run: reads every page, applies them at once, and never opens the stream',
+    async (status) => {
+      const asked = mockLog(250)
+      const states = new Set<unknown>()
+      const { result } = renderHook(() => {
+        const answer = useRunEvents(RUN_ID, { run: run(status) })
+        states.add(answer.state)
+        return answer
+      })
+      expect(result.current.reading).toBe(true)
+      expect(result.current.connection).toBe('closed')
+
+      await waitFor(() => {
+        expect(result.current.reading).toBe(false)
+      })
+      expect(asked).toEqual(['?after=0&limit=200', '?after=200&limit=200'])
+      expect(FakeEventSource.instances).toHaveLength(0)
+      expect(result.current.state.lastSeq).toBe(250)
+      expect(result.current.state.feed).toHaveLength(250)
+      // Two states only: nothing, then the end. Nothing was played back one event at a time.
+      expect(states.size).toBe(2)
+      expect(result.current.status).toBe(status)
+      expect(result.current.connection).toBe('closed')
+    },
+  )
+
+  it('a run still going streams, as before', () => {
+    const asked = mockLog(3)
+    renderHook(() => useRunEvents(RUN_ID, { run: run('running') }))
+    expect(FakeEventSource.instances).toHaveLength(1)
+    expect(asked).toHaveLength(0)
+  })
+
+  it('an unknown run stops with the error', async () => {
+    mockLog(0, 404)
+    const { result } = renderHook(() => useRunEvents(RUN_ID, { run: run('done') }))
+    await waitFor(() => {
+      expect(result.current.error?.status).toBe(404)
+    })
+    expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('a run that goes on again (Resume) streams after the last event read', async () => {
+    mockLog(3)
+    const { result, rerender } = renderHook(
+      ({ status }: { status: RunStatus }) => useRunEvents(RUN_ID, { run: run(status) }),
+      { initialProps: { status: 'failed' as RunStatus } },
+    )
+    await waitFor(() => {
+      expect(result.current.state.lastSeq).toBe(3)
+    })
+    rerender({ status: 'queued' })
+    expect(FakeEventSource.instances).toHaveLength(1)
+    expect(FakeEventSource.last().url).toBe(`/api/v1/runs/${RUN_ID}/events?after=3`)
+    deliver(FakeEventSource.last(), event(4, 'run_resumed', { from_status: 'failed' }))
+    expect(result.current.status).toBe('running')
   })
 })

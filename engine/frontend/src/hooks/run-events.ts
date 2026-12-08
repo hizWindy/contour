@@ -71,6 +71,14 @@ export function parseRunEvent(text: string): RunEvent | null {
   } catch {
     return null
   }
+  return readRunEvent(value)
+}
+
+/**
+ * One event from the run's saved log (`GET /runs/{id}/log`), checked as `parseRunEvent` checks a
+ * message: `null` for an item this build can't use.
+ */
+export function readRunEvent(value: unknown): RunEvent | null {
   if (!isRecord(value)) {
     return null
   }

@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent } from '@/api/types'
 import { CAN_LEAVE } from '@/components/ai-working'
+import { queryKeys } from '@/api/query'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { followAiWork } from '@/test/ai-work'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -248,30 +249,34 @@ describe('the run page', () => {
   })
 
   it('after Resume, opens the stream again and drops the old error', async () => {
-    // A run that failed, read to its end: the stream closed for good, and the page shows why.
+    // A run that failed: it opens ended, its events read in one go (no stream), and says why.
     let resumed = false
     const failed = run({
       status: 'failed',
       stop_reason: 'Claude refused the request',
       error: 'Claude refused the request. Something we send is not accepted.',
     })
-    mockApi(() => (resumed ? run({ status: 'running' }) : failed))
-    const { user } = renderRun()
-    const first = await waitFor(() => FakeEventSource.last())
-    act(() => {
-      first.emitMessage(
-        event(1, 'run_started', { mode: 'discovery', caps: {}, rules_version: 'x' }),
-      )
-      first.emitMessage(event(2, 'run_finished', { status: 'failed', stop_reason: null }))
-      first.emitError({ closed: true })
+    const seen = mockApi(() => (resumed ? run({ status: 'running' }) : failed), undefined, {
+      [`/api/v1/runs/${RUN_ID}/log`]: {
+        items: [
+          event(1, 'run_started', { mode: 'discovery', caps: {}, rules_version: 'x' }),
+          event(2, 'run_finished', { status: 'failed', stop_reason: null }),
+        ],
+        last_seq: 2,
+      },
     })
+    const { user } = renderRun()
     const resume = await screen.findByRole('button', { name: 'Resume' })
     expect(await screen.findAllByText(/Something we send is not accepted/)).not.toHaveLength(0)
+    await waitFor(() => {
+      expect(seen.gets.some((url) => url.includes('/log?'))).toBe(true)
+    })
+    expect(FakeEventSource.instances).toHaveLength(0)
 
     resumed = true
     await user.click(resume)
     await waitFor(() => {
-      expect(FakeEventSource.instances.length).toBeGreaterThan(1)
+      expect(FakeEventSource.instances.length).toBeGreaterThan(0)
     })
     const second = FakeEventSource.last()
     expect(second.url).toContain('after=2') // only the events after the last one read
@@ -351,6 +356,83 @@ describe('the run page', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('No Claude API key')
     expect(alert).toHaveTextContent('Error id abc123def456')
+  })
+})
+
+describe('done is done (PLAN-V36 T3-1)', () => {
+  const PERTH = { mode: 'discovery', params: { cities: ['Perth'] } } as const
+  const ENDED = {
+    ...PERTH,
+    finished_at: '2026-10-26T04:10:00Z',
+    cost_usd: '1.200000',
+    claude_requests: 6,
+    counts: { ...COUNTS, chosen: 4, researched: 3, failed: 1, by_result: { pass: 2, watch: 1 } },
+  } as const
+  const LOG = {
+    [`/api/v1/runs/${RUN_ID}/log`]: {
+      items: [
+        event(1, 'run_started', { mode: 'discovery', caps: {}, rules_version: 'r1' }),
+        event(2, 'company_started', { name: 'Northwind' }),
+        event(3, 'company_done', { name: 'Northwind', result: 'pass', score: 80, cost_usd: '0.4' }),
+        event(4, 'run_finished', { status: 'done', cost_usd: '1.20' }),
+      ],
+      last_seq: 4,
+    },
+  }
+
+  /** Every text the page ever showed, so a word that showed for a moment is caught. */
+  function watchWords(): string[] {
+    const seen: string[] = []
+    const observer = new MutationObserver(() => {
+      seen.push(document.body.textContent)
+    })
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    return seen
+  }
+
+  it.each(['done', 'cancelled', 'failed', 'interrupted'] as const)(
+    'a %s run opens ended: its events read in one go, no stream, nothing moving',
+    async (status) => {
+      const seen = mockApi(() => run({ ...ENDED, status }), undefined, LOG)
+      const words = watchWords()
+      renderRun()
+      const bar = await screen.findByRole('progressbar', { name: 'Progress' })
+      // The bar is drawn once, at its end: full for a finished run.
+      if (status === 'done') expect(bar).toHaveAttribute('aria-valuenow', '100')
+      expect(await screen.findByText(/Northwind: Pass, score 80/)).toBeInTheDocument()
+      expect(seen.gets.filter((url) => url.includes('/log?'))).toHaveLength(1)
+      expect(FakeEventSource.instances).toHaveLength(0)
+      expect(document.querySelector('[data-slot=ai-working]')).toBeNull()
+      expect(words.some((text) => text.includes('Researching new leads in Perth'))).toBe(false)
+      expect(screen.queryByText('Live')).toBeNull()
+    },
+  )
+
+  it('a running run streams and moves, as before, and reads no log', async () => {
+    const seen = mockApi(() => run({ ...PERTH }), undefined, LOG)
+    renderRun()
+    expect(await screen.findByText('Researching new leads in Perth')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(FakeEventSource.instances).toHaveLength(1)
+    })
+    expect(seen.gets.some((url) => url.includes('/log?'))).toBe(false)
+  })
+
+  it('a run kept as running, that has since finished, never shows "Researching" first', async () => {
+    mockApi(() => run({ ...ENDED, status: 'done' }), undefined, LOG)
+    const queryClient = createTestQueryClient()
+    // The copy kept from an earlier visit says it is going; the server says it has finished.
+    queryClient.setQueryData(queryKeys.runs.detail(RUN_ID), run({ ...PERTH }))
+    const words = watchWords()
+    renderWithProviders(
+      <Routes>
+        <Route path="/runs/:runId" element={<RunPage />} />
+      </Routes>,
+      { route: `/runs/${RUN_ID}`, queryClient },
+    )
+    expect(await screen.findByText(/Northwind: Pass, score 80/)).toBeInTheDocument()
+    expect(words.some((text) => text.includes('Researching new leads in Perth'))).toBe(false)
+    expect(FakeEventSource.instances).toHaveLength(0)
   })
 })
 

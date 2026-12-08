@@ -51,7 +51,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { useRunEvents, type RunConnection } from '@/hooks/useRunEvents'
-import type { FeedTone, RunEventsState } from '@/hooks/run-events'
+import { initialRunEventsState, type FeedTone, type RunEventsState } from '@/hooks/run-events'
 import { formatDateTime, formatNumber, formatTime, pluralise, shortId } from '@/lib/format'
 import { isTerminalRunStatus, RESULT_ORDER, RUN_MODE_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
@@ -152,7 +152,8 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
   const showAdmin = useIsPlatformAdmin()
   // Resume goes on with a run whose stream had closed at its end, so the stream opens again.
   const [streamKey, setStreamKey] = useState(0)
-  const events = useRunEvents(runId, { restartKey: streamKey })
+  // An ended run reads its events in one go, with no stream; a running one streams (T3-1).
+  const events = useRunEvents(runId, { restartKey: streamKey, run })
   // "We'll tell you when it's done" only when the top bar follows it: the person's own run, not a
   // schedule's or a teammate's.
   const followed = useAiWorkFollows('lead_finder_run', runId)
@@ -180,10 +181,18 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
   }, [state.finished, queryClient, runId])
 
   const final = events.run ?? run
-  const counts = state.lastSeq > 0 ? state.counts : final.counts
-  const cost = ended ? final.cost_usd : state.lastSeq > 0 ? state.costUsd : final.cost_usd
+  // Live numbers while it runs; the run row's own, final ones once it has ended.
+  const live = !ended && state.lastSeq > 0
+  const counts = live ? state.counts : final.counts
+  const cost = live ? state.costUsd : final.cost_usd
   const caps = state.caps ?? final.caps
-  const progress = progressOf({ ...state, counts })
+  // An ended run's bar comes from its final counts only, so it is drawn once and never moves when
+  // the saved events come in.
+  const measured = progressOf(
+    ended ? { ...initialRunEventsState, counts } : { ...state, counts },
+  )
+  // A finished run's bar is full: it is over, whatever it skipped (T3-1).
+  const progress = measured && status === 'done' ? { ...measured, value: 100 } : measured
   const stopping = (cancel.isPending || final.cancel_requested_at !== null) && !ended
   // A reset or deleted run is restored first, if at all.
   const canResume =
@@ -430,9 +439,8 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 <p className="text-caption text-muted-foreground">{NO_PER_GOOD_FOR_TEST_SPEND}</p>
               ) : null}
               <p className="text-caption text-muted-foreground">
-                {formatNumber(state.lastSeq > 0 ? state.claudeRequests : final.claude_requests)}{' '}
-                Claude requests,{' '}
-                {formatNumber(state.lastSeq > 0 ? state.webSearches : final.web_searches)} web
+                {formatNumber(live ? state.claudeRequests : final.claude_requests)} Claude
+                requests, {formatNumber(live ? state.webSearches : final.web_searches)} web
                 searches.
               </p>
               <p className="flex items-center gap-2 text-caption text-muted-foreground">
@@ -476,7 +484,10 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
 
 function RunContent() {
   const { runId = '' } = useParams()
-  const run = useRun(runId, { missingIsPage: true })
+  // Done is done (PLAN-V36 T3-1): the run is asked for first, fresh, and only then does the page
+  // choose. A kept copy that says it ended is final; one that says it is going waits for the
+  // server's answer, so a run that ended while the page was away opens ended, with no replay.
+  const run = useRun(runId, { missingIsPage: true, askOnOpen: true })
   if (run.error) {
     return (
       <>
@@ -489,7 +500,7 @@ function RunContent() {
       </>
     )
   }
-  if (!run.data) {
+  if (!run.data || (!isTerminalRunStatus(run.data.status) && !run.isFetchedAfterMount)) {
     return <PendingDetail label="Loading the run." />
   }
   return <RunView runId={runId} run={run.data} />
