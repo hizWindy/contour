@@ -15,9 +15,10 @@
  *   no Claude request. A HubSpot company asks by its HubSpot id, so both share one answer; a
  *   company the Lead Finder found asks by its name, city and website.
  * - **The lead card** (`LeadResearchButton`) asks for the report made from that card (`lead_id`).
- *   One going now opens too, to follow it. With none, or none fresh, it offers "Research this
- *   company" with the card's name, city and website, and its HubSpot company when the card is
- *   linked to one.
+ *   One going now opens too, to follow it. With none, or none fresh, it asks for the company's
+ *   current report as the company view does (PLAN-V36 T4-4), with the card's name, city and
+ *   website, or its HubSpot company when the card is linked to one: a report made from the box,
+ *   the Assistant or another card opens. With none of those either, "Research this company".
  * - **Outlined,** never Navy, so the page's own next step keeps the Navy. While it loads it keeps a
  *   button's room, so nothing jumps. A read that fails shows nothing: the Research tab says what we
  *   have.
@@ -196,7 +197,8 @@ export function LeadResearchButton({
     const again = canStart && report.status === 'done'
     return <Opens report={report} again={again} size={size} className={className} />
   }
-  return canStart ? (
-    <Starts company={researchCompanyOfLead(lead)} size={size} className={className} />
-  ) : null
+  // None from this card, or an older one: the company's current report, wherever it was made.
+  return (
+    <ResearchButton company={researchCompanyOfLead(lead)} size={size} className={className} />
+  )
 }

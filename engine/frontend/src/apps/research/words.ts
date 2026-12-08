@@ -134,6 +134,15 @@ export function earlierTriesLabel(company: string): string {
 export function olderTriesWords(count: number): string {
   return `And ${pluralise(count, 'older try', 'older tries')}.`
 }
+/**
+ * On an earlier try whose city, website or HubSpot mark differs from the newest one's, what it had
+ * instead (PLAN-V36 T4-4), so two companies with one name in one row can be told apart.
+ */
+export const TRY_NO_CITY = 'No city'
+export const TRY_NO_WEBSITE = 'No website'
+export const TRY_IN_HUBSPOT = 'In HubSpot'
+export const TRY_NOT_IN_HUBSPOT = 'Not in HubSpot'
+export const TRY_OTHER_HUBSPOT = 'Another HubSpot company'
 
 // --- One report ----------------------------------------------------------------------------------
 

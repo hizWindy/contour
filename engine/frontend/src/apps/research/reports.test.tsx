@@ -225,6 +225,37 @@ describe.each([
     expect(address()).toBe(`/research/${restarted.id}`)
   })
 
+  it('tells two companies in one row apart, and a click in the tries opens nothing (PLAN-V36 T4-4)', async () => {
+    width()
+    const tryId = (n: number) => `7b2f0c1e-8888-0000-0000-${String(n).padStart(12, '0')}`
+    // The same name and city asked, but the research found another company: Perth, in HubSpot.
+    const other = reportRow({
+      id: tryId(1),
+      city: 'Perth',
+      domain: null,
+      hubspot_id: '301',
+      created_at: daysAgo(6, 5),
+    })
+    const alike = reportRow({ id: tryId(2), fresh: false, created_at: daysAgo(40, 5) })
+    mockApi({
+      '/api/v1/auth/me': STAFF_ANSWER,
+      [REPORTS]: reportPage([{ ...NORTHWIND, tries: 4, earlier: [other, alike] }]),
+    })
+    const { user } = renderReports()
+    const table = await filledTable()
+    await user.click(within(table).getByRole('button', { name: '3 earlier tries' }))
+    const tries = within(table).getByRole('list', { name: 'Earlier tries for Northwind' })
+    const [first, second] = within(tries).getAllByRole('link') as [HTMLElement, HTMLElement]
+    expect(within(first).getByText('Perth · No website · In HubSpot')).toBeInTheDocument()
+    expect(second).toHaveTextContent(/· Jo Sample$/)
+    expect(second).not.toHaveTextContent(/Melbourne|HubSpot|No website/)
+
+    // "And 1 older try." is words, not a link: a click on it stays on the list.
+    await user.click(within(tries).getByText('And 1 older try.'))
+    expect(address()).toBe('/research')
+    expect(screen.queryByText('The report page')).toBeNull()
+  })
+
   it('picks whose reports with Whose: Mine asks for mine, and the address keeps it', async () => {
     width()
     const calls = mockApi({

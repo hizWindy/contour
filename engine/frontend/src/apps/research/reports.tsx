@@ -13,7 +13,8 @@
  *   phone shows the company and where it stands, with when under the name. A click anywhere on a
  *   row opens its report. A company researched more than once ("3 earlier tries", under its name)
  *   opens its earlier tries inside the row, each a link to its own report: a retry after one that
- *   didn't finish never adds a row.
+ *   didn't finish never adds a row. A try whose city, website or HubSpot mark differs from the
+ *   newest one's shows it, so two companies with one name can be told apart (PLAN-V36 T4-4).
  * - All of it is in the address (`params.ts`), so Back and a link keep it.
  *
  * The rows on screen stay, dimmed, while the next page or filter loads. A list used all day barely
@@ -71,6 +72,11 @@ import {
   SEARCH_LABEL,
   SEARCH_PLACEHOLDER,
   SHOW_ALL,
+  TRY_IN_HUBSPOT,
+  TRY_NO_CITY,
+  TRY_NO_WEBSITE,
+  TRY_NOT_IN_HUBSPOT,
+  TRY_OTHER_HUBSPOT,
   WHO_LABEL,
   WHO_WORDS,
   type Empty,
@@ -89,9 +95,26 @@ function place(row: ReportRow): string {
   return [row.city, row.domain].filter(Boolean).join(' · ')
 }
 
+function same(one: string | null | undefined, other: string | null | undefined): boolean {
+  return (one ?? '').trim().toLowerCase() === (other ?? '').trim().toLowerCase()
+}
+
+/** What an earlier try had that the newest doesn't: its city, website or HubSpot mark. */
+function apart(item: ReportRow, newest: ReportRow): string {
+  const parts: string[] = []
+  if (!same(item.city, newest.city)) parts.push(item.city ?? TRY_NO_CITY)
+  if (!same(item.domain, newest.domain)) parts.push(item.domain ?? TRY_NO_WEBSITE)
+  if (!same(item.hubspot_id, newest.hubspot_id)) {
+    if (!item.hubspot_id) parts.push(TRY_NOT_IN_HUBSPOT)
+    else parts.push(newest.hubspot_id ? TRY_OTHER_HUBSPOT : TRY_IN_HUBSPOT)
+  }
+  return parts.join(' · ')
+}
+
 /**
  * "3 earlier tries" under the company's name, and, once opened, each earlier try: where it stood,
- * when and who, each a link to its own report. Opening it never opens the row's report.
+ * what sets it apart from the newest, when and who, each a link to its own report. Opening it, or
+ * a click anywhere in its list, never opens the row's report.
  */
 function EarlierTries({ row }: { row: ReportListRow }) {
   const [open, setOpen] = useState(false)
@@ -119,25 +142,32 @@ function EarlierTries({ row }: { row: ReportListRow }) {
         {earlierTriesWords(others)}
       </button>
       {open ? (
+        // A click between the links, or on "And 2 older tries.", stays in the list.
         <ul
           id={listId}
           aria-label={earlierTriesLabel(row.company)}
+          onClick={stop}
           className="flex flex-col gap-1 border-l pl-3"
         >
-          {earlier.map((item) => (
-            <li key={item.id}>
-              <Link
-                to={reportPath(item.id)}
-                onClick={stop}
-                className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm underline-offset-4 hover:underline touch:min-h-11"
-              >
-                <Standing row={item} />
-                <span className="text-caption text-muted-foreground">
-                  {[formatRelative(item.created_at), item.started_by].filter(Boolean).join(' · ')}
-                </span>
-              </Link>
-            </li>
-          ))}
+          {earlier.map((item) => {
+            const differs = apart(item, row)
+            return (
+              <li key={item.id}>
+                <Link
+                  to={reportPath(item.id)}
+                  className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm underline-offset-4 hover:underline touch:min-h-11"
+                >
+                  <Standing row={item} />
+                  {differs ? (
+                    <span className="text-caption font-medium text-foreground">{differs}</span>
+                  ) : null}
+                  <span className="text-caption text-muted-foreground">
+                    {[formatRelative(item.created_at), item.started_by].filter(Boolean).join(' · ')}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
           {older > 0 ? (
             <li className="text-caption text-muted-foreground">{olderTriesWords(older)}</li>
           ) : null}

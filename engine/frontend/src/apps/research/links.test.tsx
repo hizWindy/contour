@@ -492,7 +492,9 @@ describe.each([
 
     it('offers "Research this company" with the card\'s company when it has no fresh report', async () => {
       width()
-      stubBackend({ reports: reportPage([]) })
+      // Neither the card nor the company has a report (PLAN-V36 T4-4 asks for the company's).
+      const none = currentReport()
+      stubBackend({ reports: reportPage([]), current: none })
       const first = renderLead()
       await first.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
       const tab = screen.getByRole('tabpanel', { name: 'HubSpot and research' })
@@ -504,7 +506,10 @@ describe.each([
       first.unmount()
 
       // One that didn't finish, or an older one, offers a new research too.
-      stubBackend({ reports: reportPage([reportRow({ status: 'failed', fresh: false })]) })
+      stubBackend({
+        reports: reportPage([reportRow({ status: 'failed', fresh: false })]),
+        current: none,
+      })
       const second = renderLead()
       await second.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
       const again = await researchButton(
@@ -517,7 +522,7 @@ describe.each([
       // A card linked to a HubSpot company fills the box with that company, as its page does.
       const linked = makeLead({ company: 'Northwind' })
       linked.hubspot = { ...linked.hubspot, status: 'in_hubspot', hubspot_id: KEY }
-      stubBackend({ reports: reportPage([]), lead: linked })
+      stubBackend({ reports: reportPage([]), lead: linked, current: none })
       const third = renderLead()
       await third.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
       const inHubSpot = await researchButton(
@@ -529,6 +534,37 @@ describe.each([
         'href',
         `/research?company=Northwind&city=Melbourne&website=acme.com.au&hubspot_id=${KEY}`,
       )
+    })
+
+    it("opens the company's fresh report when the card has none (PLAN-V36 T4-4)", async () => {
+      width()
+      // Made from the Research box: not from this card, but the same company.
+      const requests = stubBackend({ reports: reportPage([]) })
+      const first = renderLead()
+      await first.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
+      const row = await researchButton(
+        screen.getByRole('tabpanel', { name: 'HubSpot and research' }),
+      )
+      expect(row).toHaveTextContent('Research: 3 days ago · Open')
+      expect(within(row).getByRole('link', { name: OPEN_NAME })).toHaveAttribute(
+        'href',
+        `/research/${REPORT_ID}`,
+      )
+      expect(within(row).getByRole('link', { name: 'Research again' })).toBeInTheDocument()
+      expect(researchAsks(requests)).toEqual([
+        `GET ${API}/research/reports?lead_id=${LEAD_ID}&limit=1`,
+        `GET ${API}/research/current?name=Northwind&city=Melbourne&website=acme.com.au`,
+      ])
+      first.unmount()
+
+      // A card linked to a HubSpot company asks by its HubSpot id, as the company page does.
+      const linked = makeLead({ company: 'Northwind' })
+      linked.hubspot = { ...linked.hubspot, status: 'in_hubspot', hubspot_id: KEY }
+      const asked = stubBackend({ reports: reportPage([]), lead: linked })
+      const second = renderLead()
+      await second.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
+      await researchButton(screen.getByRole('tabpanel', { name: 'HubSpot and research' }))
+      expect(researchAsks(asked)).toContain(`GET ${API}/research/current?hubspot_id=${KEY}`)
     })
 
     it('shows no button without the Research tick, and asks nothing', async () => {
