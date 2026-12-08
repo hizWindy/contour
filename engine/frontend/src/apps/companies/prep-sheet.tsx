@@ -34,8 +34,10 @@
  *   prepped company as the one a command uses when it names none. V in a box still types a "v",
  *   and Esc while the bar is open closes the bar, not the panel.
  * - **Research** (PLAN-V29 T3-4, choice 20), for people with the Research tick: under the quick
- *   look, "Research: 3 days ago · Open" while the company's report is fresh, else "Research this
- *   company". A fresh report's facts reach call prep as R1, R2 ..., which a script's lines cite
+ *   look, Research's button (PLAN-V36 T4-1): "Research: 3 days ago · Open" while the company's
+ *   report is fresh, else "Research this company". Here it leaves out its own "Research again", as
+ *   the panel's "Research again" at the top makes call prep again (one name, one meaning; decided
+ *   in the lane, TBC). A fresh report's facts reach call prep as R1, R2 ..., which a script's lines cite
  *   like F and W. A prep written before the report says so, with Research again (it isn't made
  *   again by itself: whether an older prep is reused for free is Al-khair's call).
  * - **Free times** (PLAN-V35 T6-5), for people with the Calendar tick: under "Calling", my best 3
@@ -62,7 +64,7 @@ import { toneInUse, useScriptStyle } from '@/api/hooks/script'
 import type { CompanyPerson } from '@/api/types'
 import { closeVoiceBar, isVoiceBarOpen } from '@/apps/assistant/voice/store'
 import { FreeTimesBox } from '@/apps/calendar/booking/free-times-box'
-import { ResearchLink } from '@/apps/research/research-link'
+import { ResearchButton } from '@/apps/research/research-link'
 import { useCan, useCanWrite } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { PushView } from '@/components/motion'
@@ -555,7 +557,8 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                       today={today}
                       onOpenCompany={onOpenCompany && companyKey ? openCompany : undefined}
                     />
-                    <ResearchLink
+                    <ResearchButton
+                      again={false}
                       company={
                         companyKey
                           ? {

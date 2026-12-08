@@ -1,114 +1,202 @@
 /**
- * Research's line on other pages (PLAN-V29 T3-4, choice 20): "Research: 3 days ago · Open" while
- * the company's current report is fresh, else "Research this company", which opens the Research
- * tab's box with the company filled in (it asks its one question with the cost there, before
- * anything is spent).
+ * Research's button on other pages (PLAN-V29 T3-4, choice 20; one clear button since PLAN-V36
+ * T4-1, choice 15), the same everywhere it shows: at the top of the company view by the company's
+ * name (the company dialog and the full company page, through `CompanyActions`), under call prep's
+ * quick look, and on the lead card's HubSpot and research tab. It is sized to its place (`size`).
  *
- * - **The company page and the call prep panel** (`ResearchLink`) ask `GET /research/current`:
- *   free, with no Claude request. A HubSpot company asks by its HubSpot id, so both pages share one
- *   answer; a company the Lead Finder found asks by its name, city and website.
- * - **The lead card** (`LeadReportLink`) asks for the report made from that card (`lead_id`), and
- *   shows nothing when it has none.
- * - **Only for people with the Research tick:** anyone else sees nothing, and nothing is asked
- *   (the server would answer 403).
- * - **Quiet:** a link in a line of text, never a Navy button, so the page's own next step keeps it.
- *   While it loads, it keeps one line's room, so nothing jumps. A read that fails shows nothing:
- *   the Research tab says what we have.
+ * - **A fresh report:** "Research: 3 days ago · Open" opens it, with "Research again" beside it,
+ *   which opens the Research tab's box asking for a new research (`againHref`), as the box does.
+ * - **Else** "Research this company", which opens the box with the company filled in (it asks its
+ *   one question with the cost there, before anything is spent).
+ * - **Who:** only people with the Research tick see it; anyone else sees nothing, and nothing is
+ *   asked (the server would answer 403). A Viewer can't start one, so sees only a report's Open,
+ *   fresh or not, and nothing when there is none (decided in the lane, TBC).
+ * - **The company view and call prep** (`ResearchButton`) ask `GET /research/current`: free, with
+ *   no Claude request. A HubSpot company asks by its HubSpot id, so both share one answer; a
+ *   company the Lead Finder found asks by its name, city and website.
+ * - **The lead card** (`LeadResearchButton`) asks for the report made from that card (`lead_id`).
+ *   One going now opens too, to follow it. With none, or none fresh, it offers "Research this
+ *   company" with the card's name, city and website, and its HubSpot company when the card is
+ *   linked to one.
+ * - **Outlined,** never Navy, so the page's own next step keeps the Navy. While it loads it keeps a
+ *   button's room, so nothing jumps. A read that fails shows nothing: the Research tab says what we
+ *   have.
  */
 import { useQuery } from '@tanstack/react-query'
-import { Telescope } from 'lucide-react'
+import { RotateCw, Telescope } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { currentReportQueryOptions, reportsQueryOptions } from '@/api/hooks/research'
-import type { ReportRow } from '@/api/types'
-import { useCan } from '@/auth/can'
+import type { LeadDetail, ReportRow } from '@/api/types'
+import { useCan, useCanWrite } from '@/auth/can'
 import { PendingText } from '@/components/skeletons'
+import { Button } from '@/components/ui/button'
+import { IN_HUBSPOT_STATUSES } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import {
   CHECKING_RESEARCH,
   OPEN,
   OPEN_REPORT_LABEL,
+  RESEARCH_AGAIN,
   RESEARCH_THIS,
   researchedWords,
 } from './link-words'
-import { currentAskOf, reportPath, researchThisHref, type ResearchCompany } from './params'
+import {
+  againHref,
+  currentAskOf,
+  reportPath,
+  researchThisHref,
+  type ResearchCompany,
+} from './params'
 
-const LINK = 'rounded-sm text-link underline-offset-4 hover:underline'
+type Size = 'sm' | 'default'
 
-/** The line itself: the icon, then the words and the link. */
-function Line({ children, className }: { children: ReactNode; className?: string }) {
+interface Placed {
+  /** The button's size, to suit its place: `sm` beside a header's other buttons. */
+  size?: Size
+  className?: string
+}
+
+/** The buttons' row: one button, or a fresh report's two. */
+function Row({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p
-      data-slot="research-link"
-      className={cn('flex min-w-0 items-center gap-2 text-ui text-foreground', className)}
-    >
-      <Telescope aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0">{children}</span>
-    </p>
+    <div data-slot="research-button" className={cn('flex flex-wrap items-center gap-2', className)}>
+      {children}
+    </div>
   )
 }
 
-/** "Research: 3 days ago · Open". */
-function Researched({ report }: { report: Pick<ReportRow, 'id' | 'finished_at' | 'created_at'> }) {
+/** A button's room while the answer comes, with what it is doing for a screen reader. */
+function Checking({ size = 'sm', className }: Placed) {
   return (
-    <>
-      {researchedWords(report)}
-      <span aria-hidden="true" className="text-muted-foreground">
-        {' · '}
-      </span>
-      {/* "Open" on screen; the whole of it for a screen reader, as Home's "Open" links do. */}
-      <Link to={reportPath(report.id)} aria-label={OPEN_REPORT_LABEL} className={LINK}>
-        {OPEN}
-      </Link>
-    </>
+    <Row className={className}>
+      <PendingText
+        label={CHECKING_RESEARCH}
+        className={cn('w-44 rounded-lg', size === 'sm' ? 'h-8' : 'h-9', 'touch:h-11')}
+      />
+    </Row>
   )
 }
 
-/** The company page's and the call prep panel's line (see the module text). */
-export function ResearchLink({
-  company,
+type Researched = Pick<
+  ReportRow,
+  'id' | 'finished_at' | 'created_at' | 'company' | 'city' | 'domain' | 'hubspot_id'
+>
+
+/** "Research: 3 days ago · Open", with "Research again" beside it when `again`. */
+function Opens({
+  report,
+  again,
+  size,
   className,
-}: {
+}: Placed & { report: Researched; again: boolean }) {
+  return (
+    <Row className={className}>
+      <Button asChild variant="outline" size={size}>
+        <Link to={reportPath(report.id)}>
+          <Telescope aria-hidden="true" />
+          {/* One run of text, so its spaces stay. "Open" on screen, and the whole of it for a
+              screen reader ("... Open the research report"), as Home's "Open" links do. */}
+          <span>
+            {researchedWords(report)}{' '}
+            <span aria-hidden="true" className="text-muted-foreground">
+              ·
+            </span>{' '}
+            {OPEN} <span className="sr-only">{OPEN_REPORT_LABEL.slice(OPEN.length).trim()}</span>
+          </span>
+        </Link>
+      </Button>
+      {again ? (
+        <Button asChild variant="ghost" size={size}>
+          <Link to={againHref(report)}>
+            <RotateCw aria-hidden="true" />
+            {RESEARCH_AGAIN}
+          </Link>
+        </Button>
+      ) : null}
+    </Row>
+  )
+}
+
+/** "Research this company": the box, filled in with the company. */
+function Starts({ company, size, className }: Placed & { company: ResearchCompany }) {
+  return (
+    <Row className={className}>
+      <Button asChild variant="outline" size={size}>
+        <Link to={researchThisHref(company)}>
+          <Telescope aria-hidden="true" />
+          {RESEARCH_THIS}
+        </Link>
+      </Button>
+    </Row>
+  )
+}
+
+/** The company view's and the call prep panel's button (see the module text). */
+export function ResearchButton({
+  company,
+  again = true,
+  size = 'sm',
+  className,
+}: Placed & {
   /** Null while the company isn't known yet. */
   company: ResearchCompany | null
-  className?: string
+  /**
+   * False where the place has its own "Research again" that does something else: call prep's
+   * makes call prep again, so its panel leaves this one out.
+   */
+  again?: boolean
 }) {
   const can = useCan('companies.research')
+  const canStart = useCanWrite('companies.research')
   const ask = can && company && company.name.trim() !== '' ? currentAskOf(company) : null
   const current = useQuery({ ...currentReportQueryOptions(ask ?? {}), enabled: ask !== null })
   if (ask === null || company === null) return null
-  if (current.isPending) {
-    return (
-      <Line className={className}>
-        <PendingText label={CHECKING_RESEARCH} className="w-48" />
-      </Line>
-    )
-  }
+  if (current.isPending) return <Checking size={size} className={className} />
   if (current.isError) return null
   const { report, fresh } = current.data
-  return (
-    <Line className={className}>
-      {report && fresh ? (
-        <Researched report={report} />
-      ) : (
-        <Link to={researchThisHref(company)} className={LINK}>
-          {RESEARCH_THIS}
-        </Link>
-      )}
-    </Line>
-  )
+  if (report && (fresh || !canStart)) {
+    return <Opens report={report} again={again && canStart} size={size} className={className} />
+  }
+  return canStart ? <Starts company={company} size={size} className={className} /> : null
 }
 
-/** The lead card's link to the report made from it, if there is one (see the module text). */
-export function LeadReportLink({ leadId, className }: { leadId: string; className?: string }) {
+/** The company a lead card is about, as Research knows companies. */
+function researchCompanyOfLead(
+  lead: Pick<LeadDetail, 'id' | 'company' | 'hubspot' | 'facts'>,
+): ResearchCompany {
+  const { hubspot, facts } = lead
+  // Linked to a HubSpot company (a quiet one too): the box picks it, as from the company page.
+  const linked = IN_HUBSPOT_STATUSES.includes(hubspot.status) || hubspot.status === 'quiet'
+  return {
+    key: linked && hubspot.hubspot_id ? hubspot.hubspot_id : `lead:${lead.id}`,
+    name: lead.company,
+    city: facts.city.value,
+    domain: facts.website.value,
+  }
+}
+
+/** The lead card's button (see the module text). */
+export function LeadResearchButton({
+  lead,
+  size = 'sm',
+  className,
+}: Placed & { lead: Pick<LeadDetail, 'id' | 'company' | 'hubspot' | 'facts'> }) {
   const can = useCan('companies.research')
-  const query = { lead_id: leadId, limit: 1 }
-  const reports = useQuery({ ...reportsQueryOptions(query), enabled: can && leadId !== '' })
-  const report = reports.data?.items[0]
-  if (!can || !report) return null
-  return (
-    <Line className={className}>
-      <Researched report={report} />
-    </Line>
-  )
+  const canStart = useCanWrite('companies.research')
+  const query = { lead_id: lead.id, limit: 1 }
+  const reports = useQuery({ ...reportsQueryOptions(query), enabled: can && lead.id !== '' })
+  if (!can) return null
+  if (reports.isPending) return <Checking size={size} className={className} />
+  if (reports.isError) return null
+  const found = reports.data.items[0]
+  const report = found && found.status !== 'failed' ? found : undefined
+  if (report && (report.status === 'running' || report.fresh || !canStart)) {
+    // A research going now opens to follow it; Research again would only give it back.
+    const again = canStart && report.status === 'done'
+    return <Opens report={report} again={again} size={size} className={className} />
+  }
+  return canStart ? (
+    <Starts company={researchCompanyOfLead(lead)} size={size} className={className} />
+  ) : null
 }

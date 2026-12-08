@@ -24,6 +24,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useCompany } from '@/api/hooks'
 import { useCallNoteOptions } from '@/api/hooks/call-notes'
+import { ResearchButton } from '@/apps/research/research-link'
 import type { CompanyDetail, CompanyPerson, CompanyRow } from '@/api/types'
 import { useCanWrite } from '@/auth/can'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
@@ -84,7 +85,9 @@ function isPlainClick(event: React.MouseEvent): boolean {
 }
 
 export interface CompanyActionsProps {
-  company: Pick<CompanyDetail, 'key' | 'name' | 'hubspot_url'>
+  /** With its city and website when known, for Research's button. */
+  company: Pick<CompanyDetail, 'key' | 'name' | 'hubspot_url'> &
+    Partial<Pick<CompanyDetail, 'city' | 'domain'>>
   onPrep?: () => void
   /** "Log call", for a call that wasn't prepped. Without it (call notes off), no button. */
   onLogCall?: () => void
@@ -93,8 +96,9 @@ export interface CompanyActionsProps {
 }
 
 /**
- * "Prep a call", "Log call", "Open in HubSpot" and "Open full page". "Open in HubSpot" isn't there
- * for someone with no HubSpot user (PLAN-V23 T3-4).
+ * "Prep a call", "Log call", "Open in HubSpot", "Open full page" and, last, Research's button
+ * (PLAN-V36 T4-1: at the top, by the company's name; last, so nothing moves when its answer comes).
+ * "Open in HubSpot" isn't there for someone with no HubSpot user (PLAN-V23 T3-4).
  */
 export function CompanyActions({ company, onPrep, onLogCall, fullPage }: CompanyActionsProps) {
   const opens = useOpensHubSpot()
@@ -137,6 +141,14 @@ export function CompanyActions({ company, onPrep, onLogCall, fullPage }: Company
           </Link>
         </Button>
       ) : null}
+      <ResearchButton
+        company={{
+          key: company.key,
+          name: company.name,
+          city: company.city,
+          domain: company.domain,
+        }}
+      />
     </div>
   )
 }

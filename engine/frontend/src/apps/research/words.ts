@@ -27,7 +27,7 @@ export {
   RESEARCH_PURPOSE,
   RUNNING_WORD,
 } from './names'
-export { OPEN_REPORT, researchedWords } from './link-words'
+export { OPEN_REPORT, RESEARCH_AGAIN, researchedWords } from './link-words'
 
 // --- The box -------------------------------------------------------------------------------------
 
@@ -139,7 +139,6 @@ export function olderTriesWords(count: number): string {
 
 export const REPORT_LOAD_FAILED = "This report couldn't be loaded."
 export const LOADING_REPORT = 'Loading the report.'
-export const RESEARCH_AGAIN = 'Research again'
 
 /** "Started 2 minutes ago by Jo Sample." */
 export function startedByWords(row: Pick<ReportRow, 'created_at' | 'started_by'>): string {

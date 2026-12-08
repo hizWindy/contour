@@ -10,9 +10,8 @@
  * People and Call history wait for HubSpot access to contacts and calls (PLAN-V10 C1). Call notes
  * are quotes from a source, so they are in the serif (DESIGN.md "Type").
  *
- * First, for people with the Research tick (PLAN-V29 T3-4, choice 20): "Research: 3 days ago ·
- * Open" while the company's research report is fresh, else "Research this company"
- * (`apps/research/research-link.tsx`).
+ * Research's button (PLAN-V29 T3-4; PLAN-V36 T4-1) isn't here: it sits at the top, by the
+ * company's name, with the header's buttons (`CompanyActions` in `company-dialog.tsx`).
  */
 import {
   Building2,
@@ -52,7 +51,6 @@ import { cn } from '@/lib/utils'
 import { JobLineList } from '@/apps/ops/job-lines'
 import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
 import { JOBS } from '@/apps/ops/names'
-import { ResearchLink } from '@/apps/research/research-link'
 import { WAITING_FOR_PEOPLE } from './words'
 import { DealMark, LastTalk, LeaseEnd, NotInHubSpot, StageMark } from './marks'
 import { CompanyMeetings } from './meetings/company-meetings'
@@ -360,14 +358,6 @@ export function CompanyView({
     <div className="flex flex-col gap-5">
       {boxes && company.source === 'lead' ? <NotInHubSpot /> : null}
       {boxes ? <QuickBoxes company={company} today={today} /> : null}
-      <ResearchLink
-        company={{
-          key: company.key,
-          name: company.name,
-          city: company.city,
-          domain: company.domain,
-        }}
-      />
       {company.last_talk_note ? (
         <div className="flex flex-col gap-1">
           <span className="text-caption text-muted-foreground">The last call note</span>

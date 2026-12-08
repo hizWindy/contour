@@ -1,14 +1,14 @@
 /**
  * The research's sections, on the HubSpot and research tab (PLAN-V34 T4-4; the Findings tab
- * before, and the Research tab until PLAN-V29 T3-4): for people with the Research tick, a link to
- * the report made from this card ("Research: 3 days ago · Open"), then what the research cost (the
- * one place the card says it) and searched, its problems, what the source check left out, the run
- * that found it, older researches of the same company, the rivals to check (PLAN-V9 B5), and what
- * each page said.
+ * before, and the Research tab until PLAN-V29 T3-4): for people with the Research tick, Research's
+ * button (PLAN-V36 T4-1: the report made from this card, "Research: 3 days ago · Open", else
+ * "Research this company"), then what the research cost (the one place the card says it) and
+ * searched, its problems, what the source check left out, the run that found it, older researches
+ * of the same company, the rivals to check (PLAN-V9 B5), and what each page said.
  */
 import { Link } from 'react-router'
 import type { LeadDetail } from '@/api/types'
-import { LeadReportLink } from '@/apps/research/research-link'
+import { LeadResearchButton } from '@/apps/research/research-link'
 import { Money } from '@/components/money'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
@@ -45,7 +45,7 @@ export function SourceNotes({ lead }: { lead: LeadDetail }) {
 export function ResearchSection({ lead }: { lead: LeadDetail }) {
   return (
     <Section title="Research">
-      <LeadReportLink leadId={lead.id} />
+      <LeadResearchButton lead={lead} />
       <p>
         Cost <Money value={lead.research.cost_usd} /> of a <Money value={lead.research.cap_usd} />{' '}
         cap, {formatNumber(lead.research.web_searches)} web searches.

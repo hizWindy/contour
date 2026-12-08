@@ -1,14 +1,18 @@
 /**
- * Research's links from other pages (PLAN-V29 T3-4, choice 20), against a fake server in the
- * contract's shapes, at a laptop's width (1440px) and a phone's (390px):
+ * Research's button on other pages (PLAN-V29 T3-4, choice 20; one clear button since PLAN-V36
+ * T4-1, choice 15), against a fake server in the contract's shapes, at a laptop's width (1440px)
+ * and a phone's (390px):
  *
- * - a fresh report shows on the company page and in the call prep panel ("Research: 3 days ago ·
- *   Open"), else "Research this company", which fills the box in;
+ * - in the company view it sits at the top, by the company's name (the full page's header and the
+ *   dialog's); in the call prep panel under the quick look; on the lead card's HubSpot and research
+ *   tab;
+ * - a fresh report: "Research: 3 days ago · Open", with "Research again" beside it (not in call
+ *   prep, whose own "Research again" makes call prep again); else "Research this company", which
+ *   fills the box in;
+ * - a Viewer sees a report's Open only, and nothing to start;
  * - call prep's script cites the report's facts (R1 ...) like its other sources, with the Research
  *   tab's icon, and a prep written before the report says so, with Research again;
- * - someone without the Research tick sees no report line and no R facts, and nothing is asked;
- * - the lead card's HubSpot and research tab (Findings until PLAN-V34 T4-4) links to the report made
- *   from it.
+ * - someone without the Research tick sees no button and no R facts, and nothing is asked.
  *
  * The Assistant's part ("Research Northwind" opens a fresh report, and a research it starts lands
  * in the tab) is in `apps/assistant/card/research.test.tsx`. Made-up names only: Northwind, Jo
@@ -19,7 +23,8 @@ import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
-import type { CompanyDetail, PrepFacts, PrepOut, PrepSource } from '@/api/types'
+import type { CompanyDetail, LeadDetail, PrepFacts, PrepOut, PrepSource } from '@/api/types'
+import { CompanyDialog } from '@/apps/companies/company-dialog'
 import CompanyPage from '@/apps/companies/company-page'
 import { PrepSheet } from '@/apps/companies/prep-sheet'
 import LeadPage from '@/apps/lead-finder/lead'
@@ -38,6 +43,8 @@ const WITHOUT_RESEARCH: Feature[] = [
   'companies.call_prep',
   'lead_finder.results',
 ]
+const VIEWER: Feature[] = [...WITHOUT_RESEARCH, 'companies.research']
+const AGAIN_HREF = `/research?company=Northwind&city=Melbourne&website=northwind.com.au&again=1`
 
 function company(changes: Partial<CompanyDetail> = {}): CompanyDetail {
   return {
@@ -160,6 +167,7 @@ interface Backend {
   facts?: PrepFacts
   prep?: PrepOut
   reports?: unknown
+  lead?: LeadDetail
 }
 
 /** The fake server. Returns every request it got, as "GET /path?query". */
@@ -168,6 +176,7 @@ function stubBackend({
   facts: pack = facts(),
   prep: made = prep(),
   reports = reportPage([reportRow({ id: REPORT_ID })]),
+  lead = makeLead({ company: 'Northwind' }),
 }: Backend = {}): string[] {
   const requests: string[] = []
   vi.stubGlobal(
@@ -186,7 +195,7 @@ function stubBackend({
         }
         if (path === `${API}/preps/${PREP_ID}`) return Response.json(made)
         if (path === `/api/v1/lead-finder/leads/${LEAD_ID}`) {
-          return Response.json(makeLead({ company: 'Northwind' }))
+          return Response.json(lead)
         }
         return Response.json({ title: 'Not found', status: 404 }, { status: 404 })
       }
@@ -239,33 +248,51 @@ function renderLead(me: SignIn = { state: 'off' }) {
   )
 }
 
-/** The research line, once its answer is in. */
-async function researchLine(scope: HTMLElement = document.body): Promise<HTMLElement> {
-  return waitFor(() => {
-    const line = scope.querySelector<HTMLElement>('[data-slot=research-link]')
-    expect(line).not.toBeNull()
-    expect(line?.querySelector('[data-slot=pending-text]')).toBeNull()
-    return line as HTMLElement
+function renderDialog(me: SignIn = { state: 'off' }) {
+  return renderWithProviders(<CompanyDialog companyKey={KEY} onClose={() => undefined} />, {
+    queryClient: withMe(me),
   })
 }
+
+/** Research's button (or a fresh report's two), once its answer is in. */
+async function researchButton(scope: HTMLElement = document.body): Promise<HTMLElement> {
+  return waitFor(() => {
+    const row = scope.querySelector<HTMLElement>('[data-slot=research-button]')
+    expect(row).not.toBeNull()
+    expect(row?.querySelector('[data-slot=pending-text]')).toBeNull()
+    return row as HTMLElement
+  })
+}
+
+/** The fresh report's Open, by its whole name for a screen reader. */
+const OPEN_NAME = /^Research: 3 days ago Open the research report$/
 
 describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('on %s', (_, width) => {
   describe('the company page', () => {
-    it('shows a fresh report: "Research: 3 days ago · Open", asked by its HubSpot id', async () => {
+    it('shows a fresh report at the top, by the name: Open, with Research again beside it', async () => {
       width()
       const requests = stubBackend()
       renderCompanyPage()
-      await screen.findByRole('heading', { level: 1, name: 'Northwind' })
+      const title = await screen.findByRole('heading', { level: 1, name: 'Northwind' })
 
-      const line = await researchLine()
-      expect(line).toHaveTextContent('Research: 3 days ago · Open')
-      expect(within(line).getByRole('link', { name: 'Open the research report' })).toHaveAttribute(
+      const row = await researchButton()
+      expect(row).toHaveTextContent('Research: 3 days ago · Open')
+      const open = within(row).getByRole('link', { name: OPEN_NAME })
+      expect(open).toHaveAttribute('href', `/research/${REPORT_ID}`)
+      // One button with an icon, not a link in a line of text.
+      expect(open).toHaveAttribute('data-slot', 'button')
+      expect(open.querySelector('.lucide-telescope')).not.toBeNull()
+      expect(within(row).getByRole('link', { name: 'Research again' })).toHaveAttribute(
         'href',
-        `/research/${REPORT_ID}`,
+        AGAIN_HREF,
       )
+      // In the page's header, with the company's name, above the sections.
+      const header = title.closest('header')
+      expect(header).not.toBeNull()
+      expect(header).toContainElement(row)
       expect(researchAsks(requests)).toEqual([`GET ${API}/research/current?hubspot_id=${KEY}`])
     })
 
@@ -275,12 +302,41 @@ describe.each([
       renderCompanyPage()
       await screen.findByRole('heading', { level: 1, name: 'Northwind' })
 
-      const line = await researchLine()
-      expect(within(line).getByRole('link', { name: 'Research this company' })).toHaveAttribute(
+      const row = await researchButton()
+      const start = within(row).getByRole('link', { name: 'Research this company' })
+      expect(start).toHaveAttribute(
         'href',
         `/research?company=Northwind&city=Melbourne&website=northwind.com.au&hubspot_id=${KEY}`,
       )
-      expect(line).not.toHaveTextContent('Research: ')
+      expect(start).toHaveAttribute('data-slot', 'button')
+      expect(row).not.toHaveTextContent('Research: ')
+      expect(within(row).queryByRole('link', { name: 'Research again' })).toBeNull()
+    })
+
+    it('shows a Viewer the report to open, and nothing to start', async () => {
+      width()
+      stubBackend()
+      const first = renderCompanyPage(signedInAs('viewer', VIEWER))
+      const row = await researchButton()
+      expect(within(row).getByRole('link', { name: OPEN_NAME })).toBeInTheDocument()
+      expect(within(row).queryByRole('link', { name: 'Research again' })).toBeNull()
+      first.unmount()
+
+      // An older report still opens; with none, there is no button at all.
+      stubBackend({ current: currentReport({ report: reportRow({ fresh: false }), fresh: false }) })
+      const second = renderCompanyPage(signedInAs('viewer', VIEWER))
+      const older = await researchButton()
+      expect(within(older).getByRole('link', { name: OPEN_NAME })).toBeInTheDocument()
+      expect(within(older).queryByRole('link', { name: 'Research this company' })).toBeNull()
+      second.unmount()
+
+      stubBackend({ current: currentReport({ report: null, fresh: false }) })
+      renderCompanyPage(signedInAs('viewer', VIEWER))
+      await screen.findByRole('heading', { name: 'About' })
+      await waitFor(() => {
+        expect(document.querySelector('[data-slot=pending-text]')).toBeNull()
+      })
+      expect(document.querySelector('[data-slot=research-button]')).toBeNull()
     })
 
     it('shows nothing of Research to someone without its tick, and asks nothing', async () => {
@@ -290,7 +346,38 @@ describe.each([
       await screen.findByRole('heading', { level: 1, name: 'Northwind' })
       await screen.findByRole('heading', { name: 'About' })
 
-      expect(document.querySelector('[data-slot=research-link]')).toBeNull()
+      expect(document.querySelector('[data-slot=research-button]')).toBeNull()
+      expect(researchAsks(requests)).toEqual([])
+    })
+  })
+
+  describe('the company dialog', () => {
+    it('shows the button at the top, by the name, and not again further down', async () => {
+      width()
+      stubBackend()
+      renderDialog()
+      const dialog = await screen.findByRole('dialog', { name: 'Northwind' })
+      await within(dialog).findByRole('heading', { name: 'About' })
+
+      const row = await researchButton(dialog)
+      expect(within(row).getByRole('link', { name: OPEN_NAME })).toBeInTheDocument()
+      expect(within(row).getByRole('link', { name: 'Research again' })).toBeInTheDocument()
+      // In the dialog's header, with the name and the other buttons, before the sections.
+      const title = within(dialog).getByRole('heading', { name: 'Northwind' })
+      expect(title.parentElement?.parentElement).toContainElement(row)
+      const about = within(dialog).getByRole('heading', { name: 'About' })
+      expect(row.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(dialog.querySelectorAll('[data-slot=research-button]')).toHaveLength(1)
+    })
+
+    it('shows nothing of Research to someone without its tick', async () => {
+      width()
+      const requests = stubBackend()
+      renderDialog(signedInAs('staff', WITHOUT_RESEARCH))
+      const dialog = await screen.findByRole('dialog', { name: 'Northwind' })
+      await within(dialog).findByRole('heading', { name: 'About' })
+
+      expect(dialog.querySelector('[data-slot=research-button]')).toBeNull()
       expect(researchAsks(requests)).toEqual([])
     })
   })
@@ -302,15 +389,17 @@ describe.each([
       renderPrep()
       const panel = await screen.findByRole('dialog', { name: 'Sam Sample' })
 
-      const line = await researchLine(panel)
-      expect(line).toHaveTextContent('Research: 3 days ago · Open')
-      expect(within(line).getByRole('link', { name: 'Open the research report' })).toHaveAttribute(
+      const button = await researchButton(panel)
+      expect(button).toHaveTextContent('Research: 3 days ago · Open')
+      expect(within(button).getByRole('link', { name: OPEN_NAME })).toHaveAttribute(
         'href',
         `/research/${REPORT_ID}`,
       )
-      // The line sits right under the quick look's facts.
+      // The panel's own "Research again" makes call prep again, so the button leaves out its own.
+      expect(within(button).queryByRole('link', { name: 'Research again' })).toBeNull()
+      // The button sits right under the quick look's facts.
       const look = within(panel).getByRole('region', { name: 'Quick look' })
-      expect(look.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(look.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
       // Call prep's own script, citing the report: its plain source line (PLAN-V32 T1-3), and the
       // Research tab's icon.
@@ -371,7 +460,7 @@ describe.each([
       const panel = await screen.findByRole('dialog', { name: 'Sam Sample' })
       await within(panel).findByText('Hi Sam, how is the Melbourne office?')
 
-      expect(panel.querySelector('[data-slot=research-link]')).toBeNull()
+      expect(panel.querySelector('[data-slot=research-button]')).toBeNull()
       expect(within(panel).queryByText(/^R\d+$/)).toBeNull()
       expect(within(panel).queryByText(/Written before the research report/)).toBeNull()
       expect(researchAsks(requests)).toEqual([])
@@ -379,38 +468,76 @@ describe.each([
   })
 
   describe('the lead card', () => {
-    it('links its HubSpot and research tab to the report made from it', async () => {
+    it('opens the report made from it while fresh, with Research again beside it', async () => {
       width()
       const requests = stubBackend()
       const { user } = renderLead()
       await user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
-      const findings = screen.getByRole('tabpanel', { name: 'HubSpot and research' })
+      const tab = screen.getByRole('tabpanel', { name: 'HubSpot and research' })
 
-      const line = await researchLine(findings)
-      expect(line).toHaveTextContent('Research: 3 days ago · Open')
-      expect(within(line).getByRole('link', { name: 'Open the research report' })).toHaveAttribute(
+      const row = await researchButton(tab)
+      expect(row).toHaveTextContent('Research: 3 days ago · Open')
+      expect(within(row).getByRole('link', { name: OPEN_NAME })).toHaveAttribute(
         'href',
         `/research/${REPORT_ID}`,
+      )
+      expect(within(row).getByRole('link', { name: 'Research again' })).toHaveAttribute(
+        'href',
+        AGAIN_HREF,
       )
       expect(researchAsks(requests)).toEqual([
         `GET ${API}/research/reports?lead_id=${LEAD_ID}&limit=1`,
       ])
     })
 
-    it('shows no link when the card has no report, and none without the Research tick', async () => {
+    it('offers "Research this company" with the card\'s company when it has no fresh report', async () => {
       width()
       stubBackend({ reports: reportPage([]) })
       const first = renderLead()
       await first.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
-      await screen.findByText(/A summary of each page/)
-      expect(document.querySelector('[data-slot=research-link]')).toBeNull()
+      const tab = screen.getByRole('tabpanel', { name: 'HubSpot and research' })
+      const row = await researchButton(tab)
+      expect(within(row).getByRole('link', { name: 'Research this company' })).toHaveAttribute(
+        'href',
+        '/research?company=Northwind&city=Melbourne&website=acme.com.au',
+      )
       first.unmount()
 
-      const requests = stubBackend()
-      const second = renderLead(signedInAs('staff', ['lead_finder.results']))
+      // One that didn't finish, or an older one, offers a new research too.
+      stubBackend({ reports: reportPage([reportRow({ status: 'failed', fresh: false })]) })
+      const second = renderLead()
       await second.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
+      const again = await researchButton(
+        screen.getByRole('tabpanel', { name: 'HubSpot and research' }),
+      )
+      expect(within(again).getByRole('link', { name: 'Research this company' })).toBeInTheDocument()
+      expect(again).not.toHaveTextContent('Research: ')
+      second.unmount()
+
+      // A card linked to a HubSpot company fills the box with that company, as its page does.
+      const linked = makeLead({ company: 'Northwind' })
+      linked.hubspot = { ...linked.hubspot, status: 'in_hubspot', hubspot_id: KEY }
+      stubBackend({ reports: reportPage([]), lead: linked })
+      const third = renderLead()
+      await third.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
+      const inHubSpot = await researchButton(
+        screen.getByRole('tabpanel', { name: 'HubSpot and research' }),
+      )
+      expect(
+        within(inHubSpot).getByRole('link', { name: 'Research this company' }),
+      ).toHaveAttribute(
+        'href',
+        `/research?company=Northwind&city=Melbourne&website=acme.com.au&hubspot_id=${KEY}`,
+      )
+    })
+
+    it('shows no button without the Research tick, and asks nothing', async () => {
+      width()
+      const requests = stubBackend()
+      const { user } = renderLead(signedInAs('staff', ['lead_finder.results']))
+      await user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
       await screen.findByText(/A summary of each page/)
-      expect(document.querySelector('[data-slot=research-link]')).toBeNull()
+      expect(document.querySelector('[data-slot=research-button]')).toBeNull()
       expect(researchAsks(requests)).toEqual([])
     })
   })
