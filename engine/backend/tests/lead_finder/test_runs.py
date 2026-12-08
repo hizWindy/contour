@@ -262,9 +262,10 @@ async def test_the_default_start_choice_fits_the_default_caps_and_ends_under_the
     row = await finished(manager, session_factory, run_id)
     assert row.status == "done"
     # Melbourne's 2 sample companies are short of the target (20, the company limit), so the run
-    # searches the 8 signs in all four ways (PLAN-V21 T1-4), and still ends under its limit.
-    assert row.counts["slices"] == 8 * 4
-    assert (row.counts["target"], row.counts["sweeps_done"]) == (20, 4)
+    # searches the 8 signs in all eight ways (PLAN-V21 T1-4; 8 sweeps since PLAN-V36 choice 8),
+    # and still ends under its limit.
+    assert row.counts["slices"] == 8 * 8
+    assert (row.counts["target"], row.counts["sweeps_done"]) == (20, 8)
     await assert_totals_match_log(session_factory, run_id)
     assert row.cost_usd <= D("20")
 
