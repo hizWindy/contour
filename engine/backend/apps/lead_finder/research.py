@@ -193,7 +193,7 @@ from apps.lead_finder.sourcing import (
     choose_staff,
     people_source,
 )
-from apps.lead_finder.tables import LIMITS, Lead, clip, company_key
+from apps.lead_finder.tables import LIMITS, Lead, clip, company_key, of_run
 from apps.lead_finder.why import WhyNow, WhySkipped, why_skip, write_why_now
 from core.abn.client import AbnLookup, get_abn_lookup
 from core.abn.lookup import AbnAsk, AbnFacts, look_up_abn
@@ -215,6 +215,7 @@ from core.hubspot.matching import (
 )
 from core.hubspot.meetings import without_contact_details
 from core.hubspot.profiles import build_profile_text_from_facts
+from core.lead_words import RESULT_WORDS
 from core.memory.embedder import Embedder
 from core.memory.models import MemoryItem
 from core.memory.service import Note as MemoryNote
@@ -2213,7 +2214,7 @@ def _why(checks: list[RuleCheck], result: Result, triggers: Sequence[TriggerScor
     tier = [c.detail for c in checks if c.rule == TIER_CHECK]
     reasons = [*moved, *(c.detail for c in checks if c.outcome in ("fail", "director")), *tier]
     reasons = list(dict.fromkeys(reasons))
-    label = result.replace("_", " ").capitalize()
+    label = RESULT_WORDS[result]
     because = f" Because: {'; '.join(reasons)}." if reasons and result != "pass" else ""
     return f"{'. '.join(parts)}. Result: {label}.{because}"
 
@@ -2362,9 +2363,13 @@ async def _save(
 
 
 async def lead_of_run(session: AsyncSession, run_id: uuid.UUID, key: str) -> Lead | None:
-    """The run's lead for a company, if it has one already (a resume, or the same name twice)."""
+    """The run's lead for a company, if it has one already (a resume, or the same name twice). A
+    lead another run researched for it counts too (PLAN-V36 choice 2), its own first."""
     found: Lead | None = await session.scalar(
-        select(Lead).where(Lead.run_id == run_id, Lead.company_key == key)
+        select(Lead)
+        .where(of_run(run_id), Lead.company_key == key)
+        .order_by((Lead.run_id == run_id).desc())
+        .limit(1)
     )
     return found
 

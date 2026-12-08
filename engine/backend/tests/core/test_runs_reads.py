@@ -965,10 +965,11 @@ async def test_the_estimate_uses_the_history_and_the_daily_total(session_factory
     for costs in (["1.00"], ["2.00"], ["1.50"], ["0.50"], ["1.00"]):  # average 1.20
         await add_company(session_factory, costs)
     seen: list[EstimateContext[ToyParams]] = []
-    settings = settings_of(run_cap_usd=D("20"), daily_cap_usd=D("12.00"))
+    settings = settings_of(run_cap_usd=D("20"), daily_cap_usd=D("15.00"))
     result = await estimate_with(session_factory, seen, {"names": ["A", "B", "C"]}, settings)
 
-    # 6.00 was logged in the last 24 hours (the five companies), so 6.00 of the 12.00 is left.
+    # 6.00 was logged in the last 24 hours (the five companies), so 6.00 of the 12.00 runs may use
+    # (80% of 15.00, PLAN-V36 choice 4) is left.
     assert result.daily_left_usd == D("6.00")
     assert result.cap_usd == D("20.00")
     assert (result.companies_expected, result.cost_usd_low) == (3, D("3.600000"))
@@ -983,7 +984,7 @@ async def test_the_estimate_with_no_history_uses_the_defaults(session_factory: F
     result = await estimate_with(
         session_factory, seen, {"names": ["A"]}, settings_of(daily_cap_usd=D("50"))
     )
-    assert result.daily_left_usd == D("50")
+    assert result.daily_left_usd == D("40")  # runs may use 80% of it
     assert seen[0].unit_costs.company_usd == DEFAULT_COMPANY_USD
     assert result.cost_usd_low == DEFAULT_COMPANY_USD
     assert "a default" in result.basis
@@ -1007,7 +1008,7 @@ async def test_an_invalid_estimate_still_shows_the_daily_total(session_factory: 
     )
     assert result.valid is False
     assert [error.field for error in result.errors] == ["body.params.names"]
-    assert result.daily_left_usd == D("3.75")
+    assert result.daily_left_usd == D("2.75")  # 80% of 5.00, less 1.25
     assert seen == []
 
 
@@ -1096,7 +1097,8 @@ async def test_the_estimate_route_end_to_end(live_client: httpx.AsyncClient) -> 
     body = good.json()
     assert body["valid"] is True and body["errors"] == []
     assert (body["cost_usd_low"], body["cost_usd_high"]) == ("2.00", "4.00")
-    assert (D(body["cap_usd"]), D(body["daily_left_usd"])) == (D("20"), D("50"))
+    # A toy run asks in the Runs lane: it may use 80% of the US$50 limit (PLAN-V36 choice 4)
+    assert (D(body["cap_usd"]), D(body["daily_left_usd"])) == (D("20"), D("40"))
 
     bad = await live_client.post(
         "/api/v1/runs/estimate",

@@ -57,8 +57,11 @@ class RunCounts(OutModel):
     # PLAN-V29 T1-1's two counts are left out of `required` in the website's types, so the
     # website's own counts, written before they existed, still type-check. The API always sends
     # them.
+    # PLAN-V36 T3-3's three counts are too, for the same reason.
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("past_stage_before", "past_stage_after")
+        json_schema_extra=optional_in_types(
+            "past_stage_before", "past_stage_after", "found", "left_out", "failed_saved"
+        )
     )
 
     slices: int = Field(0, description="Searches planned for discovery (a trigger in a city)")
@@ -109,6 +112,26 @@ class RunCounts(OutModel):
         0,
         description="Leads the research found past the lead stage: left out, or held at Watch, "
         "as the Lead Finder's rules say. Worked out from the run's leads when it ends.",
+        json_schema_extra=no_default_in_types,
+    )
+    # PLAN-V36 T3-3: one line that adds up. Every company in `found` is left out, researched,
+    # failed, or still waiting (not researched, once the run has ended).
+    found: int | None = Field(
+        None,
+        description="Companies the run decided on: those left after merging in discovery, or the "
+        "companies it was given. Empty until it decides, and for a run before PLAN-V36. Finds "
+        "that search set aside (no usable name, old news) are in `skipped` only.",
+    )
+    left_out: int | None = Field(
+        None,
+        description="Of `found`, the companies left out: before research (a rule, in HubSpot, "
+        "past the lead stage, over the limit) or as it began (the cost limit, a stop). Each "
+        "is in `skipped` too. Empty until the run decides, and for a run before PLAN-V36.",
+    )
+    failed_saved: int = Field(
+        0,
+        description="Of `failed`, the companies still saved as a lead with the sign they were "
+        "found with (PLAN-V21 T1-8). They count in `researched` too.",
         json_schema_extra=no_default_in_types,
     )
 
@@ -460,6 +483,13 @@ class CompanyDoneData(BaseModel):
         None,
         description="Levi's tier: A, B, C or discard (PLAN-V27 T4-2: 'Done: Northwind is a B "
         "lead.'). Empty in a run from before it, and for a card with no tier.",
+    )
+    by_run: UUID | None = Field(
+        None,
+        description="Set when another run researched this company a moment before (PLAN-V36 "
+        "choice 2): that run's id. This run didn't research it again: it links to that run's "
+        "lead, at no cost, and lists it with its own. The feed says 'Northwind: researched by "
+        "another run a moment ago.' Empty when this run researched it.",
     )
 
 

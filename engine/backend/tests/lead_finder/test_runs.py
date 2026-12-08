@@ -8,13 +8,16 @@ import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder.runs import NOT_APPROVED_CODE
+from apps.lead_finder.steps.company import _skip
+from apps.lead_finder.steps.state import CompanyTask, RunCtx
 from apps.lead_finder.tables import Lead, company_key
 from apps.lead_finder.testing import TestExpect, TestSet, load_testset, report_of_testset
 from core.api.errors import Problem
@@ -25,7 +28,8 @@ from core.hubspot.models import HubSpotCompany, HubSpotDeal
 from core.hubspot.service import save_export
 from core.memory.models import MemoryItem
 from core.runs.manager import RunManager
-from core.runs.schemas import RunCreate, RunOut
+from core.runs.schemas import CompanySkippedData, RunCounts, RunCreate, RunOut
+from core.runs.types import RunTotals
 from core.searches.models import SearchLog
 from tests.core.conftest import MemorySource
 from tests.core.runs_fakes import (
@@ -59,6 +63,33 @@ FOUND = [
     "Unyte",
     "West Perth Mining Services",
 ]
+
+
+def assert_line_adds_up(counts: dict[str, Any]) -> None:
+    """The run page's line (PLAN-V36 T3-3): every company found is left out, researched or failed.
+    A failed company saved as a lead anyway is in both researched and failed."""
+    researched_only = counts["researched"] - counts["failed_saved"]
+    assert counts["found"] == counts["left_out"] + researched_only + counts["failed"], counts
+
+
+async def test_a_skip_adds_to_left_out_only_when_the_run_counts_it() -> None:
+    """A run settled before PLAN-V36 and resumed after it has no `left_out`: a company the
+    research leaves out doesn't start it at 1, so its page still counts Left out from Found and
+    the chosen (T3-5). A run from PLAN-V36 on adds it to the count `settle` made."""
+    said: list[CompanySkippedData] = []
+
+    async def emit(data: CompanySkippedData) -> None:
+        said.append(data)
+
+    task = cast(CompanyTask, {"name": "Northwind"})
+    for counts, left_out in (
+        (RunCounts(chosen=3, skipped=2), None),
+        (RunCounts(chosen=3, skipped=2, found=5, left_out=2), 3),
+    ):
+        ctx = SimpleNamespace(run=SimpleNamespace(totals=RunTotals(counts=counts), emit_event=emit))
+        await _skip(cast(RunCtx, ctx), task, "over the limit")
+        assert (counts.skipped, counts.left_out) == (3, left_out)
+    assert [item.name for item in said] == ["Northwind", "Northwind"]
 
 
 async def start(manager: RunManager, mode: str, params: dict[str, Any] | None = None) -> uuid.UUID:
@@ -141,6 +172,8 @@ async def test_a_discovery_run_finds_merges_chooses_and_researches(
     assert (counts["slices"], counts["slices_done"], counts["unique"]) == (9, 9, 5)
     assert (counts["chosen"], counts["researched"]) == (5, 5)
     assert sum(counts["by_result"].values()) == 5
+    assert (counts["found"], counts["left_out"]) == (5, 0)
+    assert_line_adds_up(counts)
 
 
 async def test_discovery_signals_become_notes_under_the_researched_name(
@@ -490,6 +523,9 @@ async def test_the_run_cap_stops_the_run_cleanly(
     events = await stored_json(session_factory, run_id)
     assert of_type(events, "cap_reached")[0]["kind"] == "run_cost"
     assert row.counts["researched"] >= 1 and row.counts["skipped"] >= 1
+    # The companies the cap left out are left out on the line too (PLAN-V36 T3-3)
+    assert row.counts["found"] == 3 and row.counts["left_out"] >= 1
+    assert_line_adds_up(row.counts)
     row = await assert_totals_match_log(session_factory, run_id)
     assert row.cost_usd <= D("1.00")
 
@@ -595,6 +631,10 @@ async def test_a_research_error_still_saves_the_lead_with_the_sign_discovery_fou
     assert card["why_it_fits"].startswith("Sign from the search, not checked by the research")
     assert any(problem.startswith("The research failed (") for problem in card["problems"])
     assert row.counts["failed"] == 1
+    # A lead all the same: researched and failed, and said so, so the line adds up (PLAN-V36 T3-3)
+    assert (row.counts["researched"], row.counts["failed_saved"]) == (1, 1)
+    assert (row.counts["found"], row.counts["left_out"]) == (1, 0)
+    assert_line_adds_up(row.counts)
 
 
 async def test_after_a_crash_the_resume_researches_only_what_was_left(

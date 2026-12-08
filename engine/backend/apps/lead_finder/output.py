@@ -21,6 +21,7 @@ from apps.lead_finder.property import LEASE_SIGN, office_readings
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.scoring import month_year, parse_date
 from apps.lead_finder.sourcing import FactSource
+from core.lead_words import RESULT_WORDS, TIER_WORDS
 from core.sources.types import SOURCE_IDS, CompanyProperty
 
 Basis = Literal["confirmed", "estimated"]
@@ -28,12 +29,6 @@ ChangeKind = Literal["new", "upgraded", "downgraded", "unchanged"]
 # Best first. A lead with no tier (judged before PLAN-V16 T1-6) is compared by its result.
 TIER_ORDER = ("A", "B", "C", "discard")
 RESULT_ORDER = ("pass", "director_review", "watch", "drop")
-RESULT_WORDS = {
-    "pass": "Pass",
-    "director_review": "Director review",
-    "watch": "Watch",
-    "drop": "Drop",
-}
 OFFICE_SOURCE_WORDS = {"claude": "web_research"}  # how `fact_sources` names the web research
 
 
@@ -173,8 +168,7 @@ def space_of(headcount: Headcount | None, rules: LeadFinderRules) -> Space | Non
 def _rank(tier: str | None, result: str | None) -> tuple[int, str] | None:
     """Where a lead stands, lower is better, and the words for it. Its tier when it has one."""
     if tier in TIER_ORDER:
-        words = "Discard" if tier == "discard" else tier
-        return TIER_ORDER.index(tier), words
+        return TIER_ORDER.index(tier), TIER_WORDS[tier]
     if result in RESULT_ORDER:
         return RESULT_ORDER.index(result), RESULT_WORDS[result]
     return None

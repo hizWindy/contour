@@ -56,6 +56,7 @@ from tests.lead_finder.factories import FakeEmbedder, add_all, make_lead
 from tests.lead_finder.samples import FakeClaude, candidate
 from tests.lead_finder.test_quiet import choose as choose_with
 from tests.lead_finder.test_quiet import company, in_hubspot
+from tests.lead_finder.test_runs import assert_line_adds_up
 
 RULES = load_rules()
 SYNC_SETTINGS = Settings(_env_file=None)
@@ -218,11 +219,17 @@ async def test_a_company_added_to_hubspot_since_the_copy_is_left_out_and_counted
     events = await stored_json(session_factory, row.id)
     skipped = of_type(events, "company_skipped")
     assert {"name": "1 company", "reason": LIVE_REASON, "count": 1} in skipped
+    assert [d for d in skipped if d["name"] == ADDED] == []  # said once, as a count
     assert [d["name"] for d in of_type(events, "company_done")] == [NEW]
     # One search a company, read only: nothing is written, and the client is closed
     assert hubspot.calls == ["search_companies", "search_companies"]
     assert hubspot.closed
     assert problems(events) == []
+    # The run page's line adds up (PLAN-V36 T3-3): Found 2 = Left out 1 + Researched 1
+    counts = row.counts
+    assert (counts["found"], counts["left_out"], counts["researched"]) == (2, 1, 1)
+    assert_line_adds_up(counts)
+    assert len(manager.claims) == 0  # the live hit freed its claim
 
 
 @db

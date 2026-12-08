@@ -229,7 +229,10 @@ def test_several_failures_share_one_line_and_a_long_reason_is_cut() -> None:
 
 @pytest.mark.parametrize("checks", [None, [], "oops", [1, "a"], [{"outcome": "fail"}]])
 def test_an_old_or_broken_card_falls_back_to_why_it_fits_or_nothing(checks: object) -> None:
-    assert reason_of("drop", checks, "City: Perth.  Result: Drop.") == "City: Perth. Result: Drop."
+    # An old card's "Result: Drop." reads with today's word (PLAN-V36 T3-5)
+    assert (
+        reason_of("drop", checks, "City: Perth.  Result: Drop.") == "City: Perth. Result: Not now."
+    )
     assert reason_of("drop", checks) == ""
 
 
@@ -1079,6 +1082,20 @@ async def test_too_many_rows_is_a_413_problem(
 
 
 # --- One lead ----------------------------------------------------------------------------------
+
+
+@db
+async def test_an_old_cards_drop_reads_not_now_and_the_stored_card_stays(
+    session: AsyncSession,
+) -> None:
+    lead = make_lead("Northwind", city="Perth", result="drop")
+    lead.card["why_it_fits"] = "City: Perth. Result: Drop. Because: In administration."
+    await add_all(session, lead)
+    detail = await lead_store.get_detail(session, lead.id)
+    assert detail is not None
+    assert detail.why_it_fits == "City: Perth. Result: Not now. Because: In administration."
+    stored = await session.scalar(select(Lead.card).where(Lead.id == lead.id))
+    assert stored is not None and "Result: Drop." in stored["why_it_fits"]
 
 
 @db

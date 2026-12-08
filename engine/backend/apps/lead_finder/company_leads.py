@@ -98,15 +98,10 @@ from core.company_leads import (
     SizeBasis,
 )
 from core.hubspot.meetings import without_contact_details
+from core.lead_words import RESULT_WORDS
 from core.prefs.service import effective_settings
 
 GOOD = ("pass", "director_review")
-RESULT_WORDS = {
-    "pass": "Pass",
-    "director_review": "Director review",
-    "watch": "Watch",
-    "drop": "Drop",
-}
 
 
 def lead_only() -> AnySelect:

@@ -9,7 +9,10 @@ reading methods at the end of this class only call them.
 How it behaves (section 4 of the design has the details):
 - `start` checks the body, the caps and the Idempotency-Key, then takes a slot in one step with
   no await, so two requests at once can't both get the last slot. Then it saves the row and
-  starts the task.
+  starts the task. There are `max_concurrent_runs` slots (20): only a safety net against a
+  runaway bug, so another run going never stops a start (PLAN-V36 choice 1).
+- `claims` are the companies the runs are researching now (PLAN-V36 T1-2, `core.runs.claims`):
+  one for every run of this process, in `RunContext.claims`.
 - The task makes the `RunContext`, emits `run_started`, runs the kind's handler, and ALWAYS
   finishes the run (a `finally`): the final status and `run_finished` are saved in one
   transaction, the totals are rebuilt from the search log, and the slot is freed.
@@ -61,6 +64,7 @@ from core.logs import redact, scrub
 from core.memory.embedder import Embedder
 from core.runs import reads
 from core.runs.budget import RunBudget
+from core.runs.claims import CompanyClaims
 from core.runs.estimate import estimate_run
 from core.runs.events import EventBus
 from core.runs.models import TERMINAL_RUN_STATUSES, Run
@@ -95,10 +99,11 @@ from core.runs.types import (
     RunVersions,
     SettingsProvider,
     make_caps,
+    run_lane,
 )
 from core.runs.validation import find_kind, parse_params
 from core.searches.models import SearchLog
-from core.work import Lane, Work
+from core.work import Work
 
 if TYPE_CHECKING:
     from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -109,6 +114,22 @@ log = logging.getLogger(__name__)
 def run_key(run_id: UUID) -> str:
     """What a run's wait at Claude is asked by (PLAN-V26 T1-2)."""
     return f"run:{run_id}"
+
+
+TOO_MANY_RUNS = "too_many_runs"
+
+
+def too_many_runs(most: int) -> Problem:
+    """The run engine's safety net (PLAN-V36 choice 1): `max_concurrent_runs` (20) runs are going
+    already. Only a runaway bug gets here: every normal run and Research starts at once. `most` is
+    in the body, so a schedule can say it in its own words."""
+    return Problem(
+        409,
+        "Runs are busy",
+        f"Too many runs are going at once ({most}). Try again in a few minutes.",
+        code=TOO_MANY_RUNS,
+        most=most,
+    )
 
 
 STOPPED_BY_PERSON = "Stopped by a person"
@@ -336,6 +357,7 @@ class RunManager:
         self._keys: dict[str, _Key] = {}
         self._launching: set[asyncio.Future[Any]] = set()
         self._closing = False
+        self.claims = CompanyClaims()  # the companies the runs are researching now (PLAN-V36)
 
     # --- State ----------------------------------------------------------------------------
 
@@ -436,7 +458,8 @@ class RunManager:
         schedule_id: UUID | None = None,
     ) -> RunOut:
         """Starts a run. Raises Problem: 404 unknown app or mode, 422 bad params (errors as
-        body.params.<field>), 409 run_already_active (with run_id), 503 no checkpoint store.
+        body.params.<field>), 409 too_many_runs (only past `max_concurrent_runs`, a safety net:
+        PLAN-V36 choice 1), 503 no checkpoint store. Another run going never stops a start.
 
         A repeated `idempotency_key` returns the run the first call made. The same key with a
         different body is a 409 `idempotency_key_reused`.
@@ -530,13 +553,7 @@ class RunManager:
                 )
                 return remembered
         if len(self._active) >= settings.max_concurrent_runs:
-            raise Problem(
-                409,
-                "A run is already going",
-                "Wait for it to finish, or stop it, then start this one.",
-                code="run_already_active",
-                run_id=str(next(iter(self._active))),
-            )
+            raise too_many_runs(settings.max_concurrent_runs)
         entry = _Entry(run_id=uuid.uuid4(), app=app, mode=mode)
         self._active[entry.run_id] = entry
         key: _Key | None = None
@@ -677,19 +694,12 @@ class RunManager:
     def _work(entry: _Entry, job: _Job) -> Work:
         """The run's lane at Claude and who started it (PLAN-V26 T1-1). A resumed run keeps
         both, whoever resumed it."""
-        waits, background = job.kind.person_waits, job.kind.in_background
-        by_person = job.schedule_id is None
-        if by_person and background is not None and background(job.params):
+        lane, behind = run_lane(job.kind, job.params, by_person=job.schedule_id is None)
+        if behind:
             # A person started it but doesn't wait on it (PLAN-V27 choice 20)
             return Work(
-                "people",
-                job.started_by,
-                run_key(entry.run_id),
-                behind=True,
-                most=BACKGROUND_PLACES,
+                lane, job.started_by, run_key(entry.run_id), behind=True, most=BACKGROUND_PLACES
             )
-        watched = by_person and waits is not None and waits(job.params)
-        lane: Lane = "people" if watched else "runs"
         return Work(lane, job.started_by, run_key(entry.run_id))
 
     def _launch(self, entry: _Entry, job: _Job) -> None:
@@ -850,6 +860,7 @@ class RunManager:
             discover_gate=asyncio.Semaphore(settings.run_discover_concurrency),
             schedule_id=job.schedule_id,
             hubspot=self.hubspot_provider,
+            claims=self.claims,
         )
 
     async def _tick(self, run_id: UUID, ctx: RunContext[Any]) -> None:
@@ -1042,8 +1053,9 @@ class RunManager:
 
     async def resume(self, run_id: UUID) -> RunOut:
         """Continues an interrupted or failed run. Raises Problem 409 `run_not_resumable`
-        (also past the cap, after 3 resumes, or for a run deleted or reset: PLAN-V34). A run that
-        is already going is returned as it is."""
+        (also past the cap, after 3 resumes, or for a run deleted or reset: PLAN-V34), and 409
+        `too_many_runs` past `max_concurrent_runs` (a safety net, as for a start). A run that is
+        already going is returned as it is."""
         self._check_open()
         row = await self._row(run_id)
         if run_id in self._active:
@@ -1087,13 +1099,7 @@ class RunManager:
         if run_id in self._active:  # a second resume at the same time: the first one wins
             return await self._out(run_id)
         if len(self._active) >= settings.max_concurrent_runs:
-            raise Problem(
-                409,
-                "A run is already going",
-                "Wait for it to finish, or stop it, then resume this one.",
-                code="run_already_active",
-                run_id=str(next(iter(self._active))),
-            )
+            raise too_many_runs(settings.max_concurrent_runs)
         entry = _Entry(run_id=run_id, app=row.app, mode=row.mode)
         self._active[run_id] = entry
 
@@ -1164,6 +1170,7 @@ class RunManager:
             resume=True,
             from_status=job.from_status,
             schedule_id=job.schedule_id,
+            started_by=job.started_by,  # who started it, whoever resumed it
         )
         self._launch(entry, job)
         return out

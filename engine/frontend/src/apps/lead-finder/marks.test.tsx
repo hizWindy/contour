@@ -730,9 +730,12 @@ describe.each(WIDTHS)('the marks are counted, at %s px (PLAN-V29 T1-4)', (_w, sc
     const backend = mockApi({
       counts: countsOf({ would_call: 3, not_marked: 2, no_reason: 0 }, { past_stage: 1 }),
     })
-    renderRun()
-    const title = await screen.findByText('Companies from this run')
-    const card = title.closest('[data-slot="card"]') as HTMLElement
+    const { user } = renderRun()
+    // The counts are with the run's companies, in the box's panel (PLAN-V36 T3-4)
+    await user.click(
+      await screen.findByRole('button', { name: 'Show all, Companies from this run' }),
+    )
+    const card = await screen.findByRole('dialog', { name: 'Companies from this run' })
     const marks = await within(card).findByRole('list', { name: 'Marks' })
     expect(within(marks).getAllByRole('listitem').map(spoken)).toEqual([
       'Would call 3',

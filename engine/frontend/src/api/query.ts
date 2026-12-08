@@ -201,6 +201,7 @@ export const queryKeys = {
   searches: {
     all: ['searches'] as const,
     list: (query: QueryOf<'get_searches'>) => ['searches', query ?? {}] as const,
+    totals: (runId: string) => ['searches', 'totals', runId] as const,
   },
   memory: {
     all: ['memory'] as const,

@@ -101,6 +101,9 @@ export type AITasks = Schemas['AITasksOut']
 export type AITask = Schemas['AITaskOut']
 export type SearchPage = Schemas['SearchPage']
 export type SearchOut = Schemas['SearchOut']
+/** One run's requests, summed by step on the server (PLAN-V36 T3-3). */
+export type RunSearchTotals = Schemas['RunSearchTotals']
+export type StepTotal = Schemas['StepTotalOut']
 export type MemoryHit = Schemas['MemoryHitOut']
 export type HubSpotSummary = Schemas['HubSpotSummary']
 /** The HubSpot connection (GET /hubspot/status). Not the lead's HubSpotStatus above. */

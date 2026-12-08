@@ -125,13 +125,13 @@ describe('CityMap', () => {
       within(legend)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Pass', 'Director review', 'Watch', 'Drop'])
+    ).toEqual(['Pass', 'Director review', 'Watch', 'Not now'])
     expect(screen.getByText(/Pins are approximate/)).toBeInTheDocument()
   })
 
   it('shows a hostile name as text and never runs it', async () => {
     const { container } = renderWithProviders(<CityMap label="Leads" points={POINTS} />)
-    expect(screen.getByText(`${HOSTILE}: Drop, score 0, near Perth`)).toBeInTheDocument()
+    expect(screen.getByText(`${HOSTILE}: Not now, score 0, near Perth`)).toBeInTheDocument()
     const [, second] = pins(container)
     fireEvent.mouseOver(second) // opens the pin's tooltip
     await waitFor(() => {

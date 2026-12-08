@@ -32,9 +32,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.goal import Round, round_so_far
-from apps.lead_finder.tables import Lead
+from apps.lead_finder.tables import Lead, of_run
 from core.config import Settings
 from core.email.sender import EmailError, EmailSender, Sent, send
+from core.lead_words import RESULT_WORDS
 from core.runs.schemas import RunOut
 
 log = logging.getLogger(__name__)
@@ -43,12 +44,6 @@ GOOD_RESULTS = ("pass", "director_review")
 TOP_LEADS = 5
 WHY_MAX = 160
 CENT = Decimal("0.01")
-RESULT_WORDS = {
-    "pass": "Pass",
-    "director_review": "Director review",
-    "watch": "Watch",
-    "drop": "Drop",
-}
 
 
 @dataclass(frozen=True)
@@ -67,7 +62,7 @@ class RunEmail:
 
 
 def good_leads(by_result: dict[str, int]) -> int:
-    """Good leads: a Pass or a Director review. Watch and Drop are not counted."""
+    """Good leads: a Pass or a Director review. Watch and Not now (a Drop) are not counted."""
     return sum(by_result.get(result, 0) for result in GOOD_RESULTS)
 
 
@@ -120,7 +115,7 @@ def _why(card: dict[str, Any]) -> str:
 async def top_good_leads(session: AsyncSession, run_id: uuid.UUID) -> list[GoodLead]:
     rows = await session.execute(
         select(Lead.company, Lead.result, Lead.score, Lead.card)
-        .where(Lead.run_id == run_id, Lead.result.in_(GOOD_RESULTS))
+        .where(of_run(run_id), Lead.result.in_(GOOD_RESULTS))  # with linked ones (PLAN-V36)
         .order_by(Lead.score.desc(), Lead.company)
         .limit(TOP_LEADS)
     )
@@ -177,7 +172,8 @@ def build_email(
     subject = f"Lead Finder: {good} good {lead_word} in {where}"
     tally = (
         f"{good} good {lead_word} (Pass or Director review), "
-        f"{counts.get('watch', 0)} Watch, {counts.get('drop', 0)} Drop."
+        f"{counts.get('watch', 0)} {RESULT_WORDS['watch']}, "
+        f"{counts.get('drop', 0)} {RESULT_WORDS['drop']}."
     )
     if per_good is not None:
         each = f", {usd(per_good)} per good lead."

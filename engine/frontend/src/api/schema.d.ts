@@ -848,7 +848,7 @@ export interface paths {
         put?: never;
         /**
          * Research a company
-         * @description Starts a Lead Finder run of one company in the background, after the card's Enter, 'yes' or tap (PLAN-V27 choices 18 to 20), and answers its `run_id` at once: follow it with GET /runs/{run_id}/events. Each `finding` event is one line with its source, as it arrives; `company_done` has the lead and its `tier`; `run_finished` ends it. It is a run like any other: the company cap, the run cap and the daily limit stop it as they stop a run, and it shows on the Runs page. It asks Claude behind people's own requests, with at most 2 at once, so nobody else waits. About US$0.34 to 0.42 a company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the first run, so a double press starts one. Needs the Lead Finder's Start a run tick: 403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. 409 `run_already_active` while the run limit is full, `idempotency_key_reused` for a key sent with another body. 422 `research_name` for a name or city that can't be researched. 503 `runs_not_ready` while the run engine isn't running.
+         * @description Starts a Lead Finder run of one company in the background, after the card's Enter, 'yes' or tap (PLAN-V27 choices 18 to 20), and answers its `run_id` at once: follow it with GET /runs/{run_id}/events. Each `finding` event is one line with its source, as it arrives; `company_done` has the lead and its `tier`; `run_finished` ends it. It is a run like any other: the company cap, the run cap and the daily limit stop it as they stop a run, and it shows on the Runs page. It asks Claude behind people's own requests, with at most 2 at once, so nobody else waits. About US$0.34 to 0.42 a company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the first run, so a double press starts one. Needs the Lead Finder's Start a run tick: 403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. Another run going never stops it (PLAN-V36): 409 `too_many_runs` only past the run engine's safety net, `idempotency_key_reused` for a key sent with another body. 422 `research_name` for a name or city that can't be researched. 503 `runs_not_ready` while the run engine isn't running.
          */
         post: operations["start_assistant_research"];
         delete?: never;
@@ -1720,7 +1720,7 @@ export interface paths {
         put?: never;
         /**
          * Research a company
-         * @description Starts a research of one company in the background and answers its report at once, `running` (PLAN-V29 choices 17 to 19). It is the same Lead Finder run of one company the Assistant starts: the People lane behind people's own requests, at most 2 Claude requests at once, each finding as it arrives (GET /reports/{report_id}/findings), and the company cap, the run cap and the daily limit stop it as they stop any run. About US$0.40 a company (TBC). The report is filled when the run ends, with nobody watching. A HubSpot company picked from our copy (`hubspot_id`) keys and names the report by our copy, and the run researches the name in the box, as the Assistant sends the rep's own words: HubSpot's spelling goes to Claude only while HubSpot names may go there. The person asked, so it runs either way. Its run is marked as from HubSpot, so Signal Hire hears the name only while HubSpot names may go there too (PLAN-V29 T3-5). A typed website goes in the report's key. While a research of the same company is going, this answers that one with `started` false (200) and starts nothing. Send an `Idempotency-Key`: the same key and body give back the first report. Needs the Research tick, and a Viewer gets 403 `viewer_read_only`. 404 `company_not_found`; 409 `run_already_active` while another run fills the run limit ('Another research is running. Try again in a few minutes.'), `idempotency_key_reused` for a key sent with another body; 422 `research_name` for a name or city that can't be researched; 503 `runs_not_ready` while the run engine isn't running, `research_unavailable` when no project researches.
+         * @description Starts a research of one company in the background and answers its report at once, `running` (PLAN-V29 choices 17 to 19). It is the same Lead Finder run of one company the Assistant starts: the People lane behind people's own requests, at most 2 Claude requests at once, each finding as it arrives (GET /reports/{report_id}/findings), and the company cap, the run cap and the daily limit stop it as they stop any run. About US$0.40 a company (TBC). The report is filled when the run ends, with nobody watching. A HubSpot company picked from our copy (`hubspot_id`) keys and names the report by our copy, and the run researches the name in the box, as the Assistant sends the rep's own words: HubSpot's spelling goes to Claude only while HubSpot names may go there. The person asked, so it runs either way. Its run is marked as from HubSpot, so Signal Hire hears the name only while HubSpot names may go there too (PLAN-V29 T3-5). A typed website goes in the report's key. While a research of the same company is going, this answers that one with `started` false (200) and starts nothing. Send an `Idempotency-Key`: the same key and body give back the first report. Needs the Research tick, and a Viewer gets 403 `viewer_read_only`. Another run going never stops it (PLAN-V36 choice 1). 404 `company_not_found`; 409 `too_many_runs` only past the run engine's safety net ('Too many runs are going at once (20). Try again in a few minutes.'), `idempotency_key_reused` for a key sent with another body; 422 `research_name` for a name or city that can't be researched; 503 `runs_not_ready` while the run engine isn't running, `research_unavailable` when no project researches.
          */
         post: operations["start_research"];
         delete?: never;
@@ -4745,7 +4745,7 @@ export interface paths {
         put?: never;
         /**
          * Start a run
-         * @description Checks the settings for this kind of run, then starts it in the background and returns it at once with status `queued` or `running`. Watch it with `GET /runs/{id}/events`. Only `max_concurrent_runs` runs go at a time: another answers 409 `run_already_active` (with the `run_id` of the run that is going). Send an `Idempotency-Key` so a double click or a retry returns the same run. Sending the same key again with a different body answers 409 `idempotency_key_reused`: a key belongs to one request.
+         * @description Checks the settings for this kind of run, then starts it in the background and returns it at once with status `queued` or `running`. Watch it with `GET /runs/{id}/events`. Another run going never stops it (PLAN-V36 choice 1): only past `max_concurrent_runs` (20, a safety net against a runaway bug) does a start answer 409 `too_many_runs` ('Too many runs are going at once (20). Try again in a few minutes.', with `most`). Send an `Idempotency-Key` so a double click or a retry returns the same run. Sending the same key again with a different body answers 409 `idempotency_key_reused`: a key belongs to one request.
          */
         post: operations["create_run"];
         delete?: never;
@@ -4882,7 +4882,7 @@ export interface paths {
         put?: never;
         /**
          * Continue an interrupted or failed run
-         * @description Continues from the saved progress without researching the same company twice. Answers 409 `run_not_resumable` for any other status, past the run cap, after 3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first). Nothing resumes by itself.
+         * @description Continues from the saved progress without researching the same company twice. Answers 409 `run_not_resumable` for any other status, past the run cap, after 3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first), and 409 `too_many_runs` past the safety net of runs at once, as a start does. Another run going never stops it. Nothing resumes by itself.
          */
         post: operations["resume_run"];
         delete?: never;
@@ -4978,6 +4978,26 @@ export interface paths {
         };
         /** The search log, newest first */
         get: operations["get_searches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/searches/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One run's requests and cost, summed by step
+         * @description Every request the run made, summed by the server, so a cost split covers the whole log (PLAN-V36 choice 14). A run with no requests, or one this person may not see, has zeros.
+         */
+        get: operations["get_search_totals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10199,6 +10219,11 @@ export interface components {
         };
         /** CompanyDoneData */
         CompanyDoneData: {
+            /**
+             * By Run
+             * @description Set when another run researched this company a moment before (PLAN-V36 choice 2): that run's id. This run didn't research it again: it links to that run's lead, at no cost, and lists it with its own. The feed says 'Northwind: researched by another run a moment ago.' Empty when this run researched it.
+             */
+            by_run?: string | null;
             /** Cost Usd */
             cost_usd: string;
             /**
@@ -20840,6 +20865,16 @@ export interface components {
              */
             failed: number;
             /**
+             * Failed Saved
+             * @description Of `failed`, the companies still saved as a lead with the sign they were found with (PLAN-V21 T1-8). They count in `researched` too.
+             */
+            failed_saved?: number;
+            /**
+             * Found
+             * @description Companies the run decided on: those left after merging in discovery, or the companies it was given. Empty until it decides, and for a run before PLAN-V36. Finds that search set aside (no usable name, old news) are in `skipped` only.
+             */
+            found?: number | null;
+            /**
              * Goal
              * @description The good leads the run reports against: the round's share for an automatic run. Empty: no goal (a run a person starts has none, PLAN-V20). It never stops a run.
              */
@@ -20850,6 +20885,11 @@ export interface components {
              * @default 0
              */
             good: number;
+            /**
+             * Left Out
+             * @description Of `found`, the companies left out: before research (a rule, in HubSpot, past the lead stage, over the limit) or as it began (the cost limit, a stop). Each is in `skipped` too. Empty until the run decides, and for a run before PLAN-V36.
+             */
+            left_out?: number | null;
             /**
              * Past Stage After
              * @description Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.
@@ -21400,6 +21440,28 @@ export interface components {
              * @enum {string}
              */
             type: "run_resumed";
+        };
+        /**
+         * RunSearchTotals
+         * @description Every request of one run, summed by step: the whole log, not a page of it.
+         */
+        RunSearchTotals: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Requests */
+            requests: number;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Steps
+             * @description One row a step the run used, by name. A run uses a few dozen steps at most.
+             */
+            steps: components["schemas"]["StepTotalOut"][];
+            /** Web Searches */
+            web_searches: number;
         };
         /** RunStartedData */
         RunStartedData: {
@@ -23144,6 +23206,23 @@ export interface components {
              * @example task:1
              */
             step: string;
+        };
+        /**
+         * StepTotalOut
+         * @description One step's requests in the run, summed.
+         */
+        StepTotalOut: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Requests */
+            requests: number;
+            /**
+             * Step
+             * @example discover
+             */
+            step: string;
+            /** Web Searches */
+            web_searches: number;
         };
         /** StyleMineIn */
         StyleMineIn: {
@@ -59364,7 +59443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `run_already_active` (the `run_id` of the run that is going), or `idempotency_key_reused` (the Idempotency-Key was used with a different body) */
+            /** @description `too_many_runs` (past the safety net of `max_concurrent_runs` runs at once), or `idempotency_key_reused` (the Idempotency-Key was used with a different body) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -60929,6 +61008,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_search_totals: {
+        parameters: {
+            query: {
+                /** @description The run to sum */
+                run_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSearchTotals"];
                 };
             };
             /** @description The request can't be understood */

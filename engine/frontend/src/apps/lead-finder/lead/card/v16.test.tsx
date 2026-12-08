@@ -65,11 +65,11 @@ describe('the tier headline, on the strip (PLAN-V16 T3-4, PLAN-V34 T4-2)', () =>
     ['A', 'Pursue now'],
     ['B', 'Nurture'],
     ['C', 'Watch'],
-    ['discard', 'Do not list'],
+    ['discard', 'Not now'],
   ] as [Tier, string][])('shows Tier %s and what it asks for: %s', (tier, action) => {
     renderWithProviders(<Strip lead={makeLead({ tier })} />)
     const headline = document.querySelector('[data-slot="tier-headline"]') as HTMLElement
-    expect(headline).toHaveTextContent(new RegExp(`Tier ${tier === 'discard' ? 'Discard' : tier}`))
+    expect(headline).toHaveTextContent(new RegExp(`Tier ${tier === 'discard' ? 'D' : tier}`))
     expect(within(headline).getByText(action)).toBeInTheDocument()
   })
 

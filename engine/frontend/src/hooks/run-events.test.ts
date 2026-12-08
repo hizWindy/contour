@@ -510,6 +510,25 @@ describe('describeEvent', () => {
     ).toEqual({ tone: 'warning', message: 'The run was stopped. Stopped by a person' })
   })
 
+  it('says a company another run researched a moment ago is linked, not researched again (PLAN-V36 T1-2)', () => {
+    const line = describeEvent(
+      event(1, 'company_done', {
+        name: 'Northwind',
+        lead_id: 'l',
+        result: 'pass',
+        score: 72,
+        cost_usd: '0',
+        hubspot_status: 'new',
+        by_run: '5d1b7c44-0000-4000-8000-000000000002',
+      }),
+    )
+
+    expect(line).toEqual({
+      tone: 'success',
+      message: 'Northwind: researched by another run a moment ago.',
+    })
+  })
+
   it('names a result it does not know in readable words', () => {
     const line = describeEvent(
       event(1, 'company_done', {

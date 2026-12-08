@@ -309,7 +309,6 @@ CEILINGS: Final[dict[str, str]] = {
     "deal_reviews_ahead_at_once": "hard_concurrency",
     "run_company_concurrency": "hard_concurrency",
     "run_discover_concurrency": "hard_concurrency",
-    "max_concurrent_runs": "hard_concurrency",
     "claude_people_concurrency": "hard_concurrency",
     "claude_runs_concurrency": "hard_concurrency",
     "claude_jobs_concurrency": "hard_concurrency",
@@ -547,14 +546,17 @@ class Settings(BaseSettings):
     # against CEILINGS), or a valid setting would be clamped to something its own minimum refuses.
     hard_run_cap_usd: Decimal = Field(Decimal("50"), ge=Decimal("1"), le=1000)
     hard_company_cap_usd: Decimal = Field(Decimal("5"), ge=Decimal("0.10"), le=1000)
-    hard_concurrency: int = Field(4, ge=1, le=16)
+    # Claude requests at once in each lane (PLAN-V36 choice 3): the lanes and the run's own
+    # concurrency can't be set above this. 8 is TBC: M1 counts Claude's busy answers (429).
+    hard_concurrency: int = Field(8, ge=1, le=16)
     # The ceilings of the two limits below. The Settings page can't go above them, so a typo there
     # (US$1,000 for US$100) is stopped. They change only in .env, then a restart. TBC with Al-khair.
     hard_scheduled_run_cap_usd: Decimal = Field(Decimal("200"), ge=Decimal("1"), le=10_000)
-    hard_daily_cap_usd: Decimal = Field(Decimal("300"), ge=Decimal("1"), le=100_000)
-    # All Claude spending in 24 hours, every run together (core/claude/daily.py). On the Settings
-    # page since 9 Nov, up to hard_daily_cap_usd. US$150: an automatic run may spend that much.
-    daily_cap_usd: Decimal = Field(Decimal("150"), ge=Decimal("1"), le=Decimal("300"))
+    hard_daily_cap_usd: Decimal = Field(Decimal("1000"), ge=Decimal("1"), le=100_000)
+    # All Claude spending in 24 hours, every lane together (core/claude/daily.py). On the Settings
+    # page since 9 Nov, up to hard_daily_cap_usd. US$500 (PLAN-V36 choice 4): it only stops a
+    # runaway bug. Runs and jobs may use 80% of it; people's own work may use all of it.
+    daily_cap_usd: Decimal = Field(Decimal("500"), ge=Decimal("1"), le=Decimal("1000"))
 
     # --- Claude. Prices per model are in core/claude/pricing.py. -----------------------
     anthropic_api_key: SecretStr | None = None
@@ -568,10 +570,11 @@ class Settings(BaseSettings):
     claude_timeout_seconds: float = Field(300, gt=0, le=3600)
     # Claude's lanes: requests at once in each, up to hard_concurrency (PLAN-V26 choice 1). A
     # request in one lane never waits for another. 4 for People is TBC, and so are all three until
-    # the account's rate limits are checked against them (S4).
-    claude_people_concurrency: int = Field(4, ge=1, le=4)  # work someone waits on, like call prep
-    claude_runs_concurrency: int = Field(2, ge=1, le=4)  # Lead Finder runs
-    claude_jobs_concurrency: int = Field(1, ge=1, le=4)  # scheduled work and the command line
+    # the account's rate limits are checked against them (S4). Runs went from 2 to 4 with PLAN-V36
+    # (choice 3, TBC: M1 counts Claude's busy answers with 3 runs at once).
+    claude_people_concurrency: int = Field(4, ge=1, le=8)  # work someone waits on, like call prep
+    claude_runs_concurrency: int = Field(4, ge=1, le=8)  # Lead Finder runs
+    claude_jobs_concurrency: int = Field(1, ge=1, le=8)  # scheduled work and the command line
     # One model per kind of step. None means use claude_model.
     model_discover: ClaudeModel | None = None
     model_search: ClaudeModel | None = None
@@ -742,7 +745,10 @@ class Settings(BaseSettings):
     discovery_share: float = Field(0.40, ge=0.05, le=0.90)
     run_company_concurrency: int = Field(2, ge=1, le=4)
     run_discover_concurrency: int = Field(3, ge=1, le=4)
-    max_concurrent_runs: int = Field(1, ge=1, le=4)
+    # Runs at once (PLAN-V36 choice 1): only a safety net against a runaway bug, with its own
+    # ceiling, not hard_concurrency's. Runs at once and Claude requests at once are different
+    # things: the lanes share Claude out. Every normal run and Research starts at once.
+    max_concurrent_runs: int = Field(20, ge=1, le=20)
 
     # --- Memory first and matching -----------------------------------------------------
     memory_fresh_days: int = Field(30, ge=1, le=365)  # notes younger than this are reused

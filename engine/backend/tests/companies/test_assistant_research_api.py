@@ -34,6 +34,7 @@ from apps.lead_finder.params import CompanyParams
 from core.api.deps import settings_dependency
 from core.api.errors import Problem
 from core.hubspot.matching import forget_loaded_copy
+from core.runs.manager import too_many_runs
 from core.runs.models import Run
 from core.runs.schemas import RunCreate, RunEstimate
 from core.runs.validation import parse_params
@@ -559,19 +560,18 @@ async def test_the_run_engines_refusals_come_back_in_plain_words(
     await a_copy(world)
     async with rep(world, features=WITH_LEAD_FINDER) as client:
         bad = await client.post(RESEARCH, json={"company": "!!"})
-        runs.refuse = Problem(
-            409,
-            "A run is already going",
-            "Wait for it to finish, or stop it, then start this one.",
-            code="run_already_active",
-        )
+        # Only the run engine's safety net refuses a start (PLAN-V36 choice 1)
+        runs.refuse = too_many_runs(20)
         busy = await client.post(RESEARCH, json={"company": "Northwind"})
 
     assert bad.status_code == 422
     assert bad.json()["code"] == "research_name"
     assert bad.json()["detail"].startswith("Use the company's name: 2 to 80 characters")
     assert busy.status_code == 409
-    assert busy.json()["code"] == "run_already_active"
+    assert (busy.json()["code"], busy.json()["detail"]) == (
+        "too_many_runs",
+        "Too many runs are going at once (20). Try again in a few minutes.",
+    )
     assert runs.started == []
 
 

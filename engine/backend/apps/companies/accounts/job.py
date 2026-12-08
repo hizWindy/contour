@@ -31,7 +31,7 @@ from core.config import Settings
 from core.coresignal.growth import GrowthMarks
 from core.db.engine import get_sessionmaker
 from core.prefs.service import effective_settings
-from core.runs.estimate import spent_last_24h
+from core.runs.estimate import jobs_left
 from core.schedules.calc import Cadence
 from core.schedules.jobs import (
     DefaultSchedule,
@@ -105,7 +105,7 @@ async def estimate_account_scan(context: JobContext) -> JobEstimate:
     settings = await _settings(context.app)
     month = month_of(context.now)
     async with _sessions(context.app)() as session:
-        daily_left = max(Decimal(0), settings.daily_cap_usd - await spent_last_24h(session))
+        room = await jobs_left(session, settings)  # jobs' part of the daily limit (PLAN-V36)
         spent = await store.month_spent(
             session, app=APP, step=STEP, start=month.start, end=month.end
         )
@@ -136,7 +136,7 @@ async def estimate_account_scan(context: JobContext) -> JobEstimate:
         typical_usd=typical,
         worst_usd=left if names_ok else Decimal(0),
         cap_usd=cap,
-        daily_left_usd=daily_left,
+        daily_left_usd=room.usd,
         basis=basis,
     )
 

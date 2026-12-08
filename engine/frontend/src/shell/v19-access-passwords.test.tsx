@@ -1016,7 +1016,13 @@ describe('PLAN-V19 T3-4: Route guards, zero 403s on Home, and Viewer read-only',
       '/api/v1/runs/0f3c9a2e-1111-2222-3333-444444444444': runFixture,
       '/api/v1/runs/0f3c9a2e-1111-2222-3333-444444444444/log': { items: [], last_seq: 0 },
     })
-    expect(await screen.findByText('3', undefined, { timeout: LAZY })).toBeInTheDocument()
+    // The run's line (PLAN-V36 T3-3) shows its 3 researched companies
+    await waitFor(
+      () => {
+        expect(document.querySelector('[data-slot=run-tally]')).toHaveTextContent('Researched 3')
+      },
+      { timeout: LAZY },
+    )
     expect(
       runView.calls.filter(
         (call) =>

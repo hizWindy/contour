@@ -81,7 +81,7 @@ describe('answerOf: the plain verdict and one sentence (choice 25)', () => {
     ['pass', 'Worth a call now'],
     ['director_review', 'Check with a director first'],
     ['watch', 'Not yet, check again later'],
-    ['drop', 'Not a lead'],
+    ['drop', 'Not a fit for now'],
   ] as const)('says %s as %j', (result, verdict) => {
     expect(answerOf(companyReport({ result })).verdict).toBe(verdict)
   })

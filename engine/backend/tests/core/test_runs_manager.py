@@ -35,6 +35,7 @@ from tests.core.runs_fakes import (
     assert_totals_match_log,
     event_types,
     run_row,
+    small_settings,
     stored_events,
     stored_json,
     wait_for_status,
@@ -163,38 +164,78 @@ async def test_the_kind_check_refuses_a_run_that_is_too_big(run_manager: RunMana
     assert run_manager.active_run_ids == []
 
 
-async def test_a_second_run_while_one_is_going_is_a_409_with_the_run_id(
-    run_manager: RunManager, fakes: FakeState
+async def test_a_second_run_starts_at_once_while_one_is_going(
+    run_manager: RunManager, fakes: FakeState, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
+    """PLAN-V36 choice 1: no run waits for another. The second one finishes while the first is
+    still going."""
     first = await run_manager.start(APP, "block", {})
     await fakes.entered.wait()
 
-    problem = await problem_of(run_manager.start(APP, "work", {}))
+    second = await run_manager.start(APP, "work", {"units": 1})
 
-    assert (problem.status, problem.code) == (409, "run_already_active")
-    assert problem.extra["run_id"] == str(first.id)
+    assert second.id != first.id
+    assert (await wait_for_status(session_factory, second.id, "done")).claude_requests == 1
+    assert run_manager.is_active(first.id)
     fakes.gate.set()
     await wait_until_idle(run_manager)
-    second = await run_manager.start(APP, "work", {"units": 0})  # the slot is free again
-    assert second.id != first.id
+    assert (await run_row(session_factory, first.id)).status == "done"
 
 
-async def test_twenty_starts_at_once_give_exactly_one_run(
+async def test_a_21st_run_at_once_gets_plain_words_with_the_settings_number(
     run_manager: RunManager, fakes: FakeState
 ) -> None:
+    """The run cap is only a safety net (PLAN-V36 choice 1): 20 runs go at once, and the 21st is
+    refused in plain words, with no run to stop and no "already going"."""
+    assert fakes.settings.max_concurrent_runs == 20  # the default
+    going = [await run_manager.start(APP, "block", {}) for _ in range(20)]
+    assert len({run.id for run in going}) == 20
+
+    problem = await problem_of(run_manager.start(APP, "work", {}))
+
+    assert (problem.status, problem.code, problem.title, problem.detail) == (
+        409,
+        "too_many_runs",
+        "Runs are busy",
+        "Too many runs are going at once (20). Try again in a few minutes.",
+    )
+    assert problem.extra == {"most": 20}
+    assert len(run_manager.active_run_ids) == 20
+    fakes.gate.set()
+    await wait_until_idle(run_manager)
+    again = await run_manager.start(APP, "work", {"units": 0})  # room again
+    assert again.id not in {run.id for run in going}
+
+
+async def test_the_safety_net_says_the_number_it_is_set_to(
+    make_manager: MakeManager, fakes: FakeState
+) -> None:
+    manager = make_manager(settings=small_settings(max_concurrent_runs=3))
+    for _ in range(3):
+        await manager.start(APP, "block", {})
+
+    problem = await problem_of(manager.start(APP, "work", {}))
+
+    assert problem.detail == "Too many runs are going at once (3). Try again in a few minutes."
+    fakes.gate.set()
+    await wait_until_idle(manager)
+
+
+async def test_starts_at_once_never_pass_the_safety_net(
+    make_manager: MakeManager, fakes: FakeState
+) -> None:
+    """The slot is taken with no await, so 6 starts at once with room for 4 make exactly 4."""
+    manager = make_manager(settings=small_settings(max_concurrent_runs=4))
     results = await asyncio.gather(
-        *(run_manager.start(APP, "block", {}) for _ in range(20)), return_exceptions=True
+        *(manager.start(APP, "block", {}) for _ in range(6)), return_exceptions=True
     )
 
     runs = [result for result in results if not isinstance(result, BaseException)]
     refused = [result for result in results if isinstance(result, Problem)]
-    assert len(runs) == 1
-    assert len(refused) == 19
-    assert {(p.status, p.code, p.extra["run_id"]) for p in refused} == {
-        (409, "run_already_active", str(runs[0].id))
-    }
+    assert (len(runs), len(refused)) == (4, 2)
+    assert {(p.status, p.code) for p in refused} == {(409, "too_many_runs")}
     fakes.gate.set()
-    await wait_until_idle(run_manager)
+    await wait_until_idle(manager)
 
 
 async def test_a_checkpoint_store_that_is_down_is_a_503_and_takes_no_slot(

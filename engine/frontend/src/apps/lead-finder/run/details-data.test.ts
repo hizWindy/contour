@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Run, SearchOut } from '@/api/types'
-import { costSplit, logIsPartial, runSubject, setupLines, timingLines } from './details-data'
+import type { Run, RunCounts, RunEvent, StepTotal } from '@/api/types'
+import { foldRunEvents } from '@/hooks/run-events'
+import { costSplit, runSubject, runTally, setupLines, tallyLine, timingLines } from './details-data'
 
 const COUNTS = {
   slices: 0,
@@ -67,8 +68,9 @@ function value(lines: { label: string; value: string }[], label: string): string
   return lines.find((line) => line.label === label)?.value
 }
 
-function search(step: string, cost: string): SearchOut {
-  return { step, cost_usd: cost } as SearchOut
+/** One step's requests, summed by the server. */
+function step(name: string, cost: string, requests = 1): StepTotal {
+  return { step: name, cost_usd: cost, requests, web_searches: 0 }
 }
 
 describe('what a run was asked to do', () => {
@@ -188,11 +190,11 @@ describe('where the money went', () => {
   it('splits finding companies from researching them, with the average per company', () => {
     const split = costSplit(
       [
-        search('discover:lease_ending:Melbourne', '0.14'),
-        search('discover:fast_growth:Perth', '0.11'),
-        search('search:property', '0.20'),
-        search('search:people', '0.10'),
-        search('extract', '0.05'),
+        step('discover:lease_ending:Melbourne', '0.14'),
+        step('discover:fast_growth:Perth', '0.11'),
+        step('search:property', '0.20'),
+        step('search:people', '0.10'),
+        step('extract', '0.05'),
       ],
       2,
     )
@@ -206,12 +208,121 @@ describe('where the money went', () => {
   })
 
   it('gives no average before any company is researched', () => {
-    expect(costSplit([search('discover:x', '0.1')], 0).perCompany).toBeNull()
+    expect(costSplit([step('discover:x', '0.1')], 0).perCompany).toBeNull()
   })
 
-  it('says when the log page holds fewer requests than the run made', () => {
-    expect(logIsPartial([search('extract', '1')], 250)).toBe(true)
-    expect(logIsPartial([search('extract', '1')], 1)).toBe(false)
+  it("covers every request the server summed: all 329 of a run's 329 (PLAN-V36 T3-3)", () => {
+    const steps = [step('discover', '1.45', 29), step('extract', '3.00', 150)]
+    steps.push(step('search:property', '15.00', 150))
+    const split = costSplit(steps, 40)
+    expect(split.findingRequests + split.researchingRequests).toBe(329)
+    expect([split.finding, split.researching, split.perCompany]).toEqual(['1.45', '18', '0.45'])
+  })
+})
+
+const EMPTY: RunCounts = { ...COUNTS }
+
+describe('the line that adds up (PLAN-V36 T3-3)', () => {
+  /** Every part but Good leads adds up to Found. */
+  function addsUp(counts: RunCounts, ended: boolean) {
+    const [found, ...rest] = runTally(counts, ended, 0).parts
+    const parts = rest.filter((part) => part.label !== 'Good leads')
+    return found.value === parts.reduce((sum, part) => sum + part.value, 0)
+  }
+
+  it('says Found, Left out, Researched and Good leads, as on 8 Dec, so they add up', () => {
+    // 8 Dec: Found 72, Researched 51, Skipped 33. 12 of the 33 were finds that searching set
+    // aside before merging, which aren't companies, so they are named apart.
+    const counts = {
+      ...EMPTY,
+      candidates: 90,
+      unique: 72,
+      chosen: 51,
+      found: 72,
+      left_out: 21,
+      skipped: 33,
+      researched: 51,
+      by_result: { pass: 5, director_review: 2, watch: 30, drop: 14 },
+    }
+    const tally = runTally(counts, true, 7)
+    expect(tallyLine(tally)).toBe('Found 72 · Left out 21 · Researched 51 · Good leads 7')
+    expect(tally.setAside).toBe(12)
+    expect(addsUp(counts, true)).toBe(true)
+  })
+
+  it('names the failed, and the waiting while it runs, so the line still adds up', () => {
+    const counts = { ...EMPTY, found: 60, left_out: 18, chosen: 42, researched: 30, failed: 2 }
+    expect(tallyLine(runTally(counts, false, 4))).toBe(
+      'Found 60 · Left out 18 · Researched 30 · Failed 2 · Waiting 10 · Good leads 4',
+    )
+    expect(addsUp(counts, false)).toBe(true)
+    // Once it has ended, those it never reached are "Not researched"
+    expect(tallyLine(runTally(counts, true, 4))).toContain('Not researched 10')
+    expect(addsUp(counts, true)).toBe(true)
+  })
+
+  it('counts a failed company saved as a lead anyway once, as failed', () => {
+    const counts = {
+      ...EMPTY,
+      found: 5,
+      left_out: 0,
+      chosen: 5,
+      researched: 5,
+      failed: 1,
+      failed_saved: 1,
+    }
+    expect(tallyLine(runTally(counts, true, 2))).toBe(
+      'Found 5 · Left out 0 · Researched 4 · Failed 1 · Good leads 2',
+    )
+  })
+
+  it("counts a lead linked from another run (Part 1's claim) as researched, once", () => {
+    // Two companies: one researched here, one another run researched a moment before
+    const events = [
+      { seq: 1, type: 'company_done', data: { name: 'Northwind', result: 'pass', score: 80 } },
+      {
+        seq: 2,
+        type: 'company_done',
+        data: { name: 'ABC Logistics', result: 'watch', score: 55, by_run: 'another-run' },
+      },
+      {
+        seq: 3,
+        type: 'progress',
+        data: {
+          cost_usd: '0.40',
+          counts: {
+            ...EMPTY,
+            found: 2,
+            left_out: 0,
+            chosen: 2,
+            researched: 2,
+            by_result: { pass: 1, watch: 1 },
+          },
+        },
+      },
+    ].map((event) => ({ ...event, created_at: '2026-12-08T01:10:00Z' }) as unknown as RunEvent)
+    const state = foldRunEvents(events)
+    expect(state.feed.map((item) => item.message)).toContain(
+      'ABC Logistics: researched by another run a moment ago.',
+    )
+    const tally = runTally(state.counts, false, 1)
+    expect(tallyLine(tally)).toBe('Found 2 · Left out 0 · Researched 2 · Good leads 1')
+    expect(addsUp(state.counts, false)).toBe(true)
+  })
+
+  it('reads a run from before PLAN-V36 from its merge and its choice', () => {
+    const counts = { ...EMPTY, unique: 72, chosen: 51, skipped: 33, researched: 51 }
+    const tally = runTally(counts, true, 7)
+    expect(tallyLine(tally)).toBe('Found 72 · Left out 21 · Researched 51 · Good leads 7')
+    expect(tally.setAside).toBeNull()
+    expect(addsUp(counts, true)).toBe(true)
+  })
+
+  it('says only what it has found so far while discovery is still searching', () => {
+    const tally = runTally({ ...EMPTY, slices: 9, candidates: 14, unique: 11 }, false, 0)
+    expect(tally.deciding).toBe(true)
+    expect(tallyLine(tally)).toBe('Found so far 11')
+    expect(runTally(EMPTY, false, 0).parts).toEqual([])
   })
 })
 

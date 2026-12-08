@@ -25,6 +25,11 @@ export interface UseRunOptions {
   refetchInterval?: number | false
   /** The run's own page: a 403 or 404 shows the full error page (PLAN-V15 T2-4). */
   missingIsPage?: boolean
+  /**
+   * Ask the server again when the page opens, even if the copy kept is fresh, so a run that ended
+   * while the page was away is known to have ended (PLAN-V36 T3-1). Check `isFetchedAfterMount`.
+   */
+  askOnOpen?: boolean
 }
 
 export function useRun(runId: string | undefined, options: UseRunOptions = {}) {
@@ -33,6 +38,7 @@ export function useRun(runId: string | undefined, options: UseRunOptions = {}) {
     enabled: runId !== undefined && runId !== '' && (options.enabled ?? true),
     refetchInterval: options.refetchInterval ?? false,
     throwOnError: options.missingIsPage ? isMissing : false,
+    ...(options.askOnOpen ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 
@@ -103,7 +109,10 @@ export interface CreateRunVariables {
   idempotencyKey?: string
 }
 
-/** Starts a run (`POST /runs`). A 409 `run_already_active` carries `run_id` of the run that is going. */
+/**
+ * Starts a run (`POST /runs`). It starts at once while other runs go (PLAN-V36 T1-1). Only the
+ * safety net refuses: a 409 `too_many_runs` when 20 runs go already.
+ */
 export function useCreateRun() {
   const queryClient = useQueryClient()
   return useMutation<Run, ApiProblem, CreateRunVariables>({

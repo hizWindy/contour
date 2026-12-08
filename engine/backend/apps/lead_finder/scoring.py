@@ -42,6 +42,7 @@ from apps.lead_finder.rules import (
 )
 from apps.lead_finder.sources import host_of, source_kind, url_key
 from core.hubspot.matching import CandidateReason, HubSpotMatch
+from core.lead_words import TIER_WORDS
 
 Outcome = Literal["ok", "fail", "director", "unknown", "flag"]
 Group = Literal["main", "other", "weak"]
@@ -1488,10 +1489,11 @@ def _by_tier(
             else "the dampener checks haven't run"
         )
         detail = (
-            f"A score of {score} is under {tiers.c} (Discard), but {missing}, so a person checks it"
+            f"A score of {score} is under {tiers.c} (tier {TIER_WORDS['discard']}), but {missing}, "
+            "so a person checks it"
         )
         return held, tier, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
-    detail = f"A score of {score} is under {tiers.c}: Discard"
+    detail = f"A score of {score} is under {tiers.c}: tier {TIER_WORDS['discard']}"
     return "drop", tier, RuleCheck(rule=TIER_CHECK, outcome="fail", detail=detail)
 
 

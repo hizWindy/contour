@@ -855,7 +855,7 @@ describe('Results by tier (PLAN-V16 T3-5)', () => {
     await user.click(screen.getByRole('button', { name: /Filter by Tier/ }))
     const none = await screen.findByRole('option', { name: /^No tier yet/ })
     expect(none).toHaveTextContent('21')
-    expect(screen.getByRole('option', { name: /^Discard/ })).toHaveTextContent('3')
+    expect(screen.getByRole('option', { name: /^D\b/ })).toHaveTextContent('3')
     expect(none).toHaveAttribute('data-checked', 'true')
 
     // Taking "no tier yet" away leaves A, B and C, and the address says so.

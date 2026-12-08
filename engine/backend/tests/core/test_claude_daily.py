@@ -7,7 +7,7 @@ Fast tests replace the read of the search log with a fake total. The integration
 import asyncio
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from core import work
 from core.claude import daily as daily_module
 from core.claude.budget import BudgetSpent
 from core.claude.client import (
@@ -29,10 +30,14 @@ from core.claude.client import (
     WebTools,
 )
 from core.claude.daily import (
+    DAILY_REASON,
     NO_ID_SECONDS,
     DailyCap,
     DailyLimitReached,
+    RunsShareReached,
+    cap_for,
     read_spent,
+    stop_reason,
     whole_cents,
 )
 from core.claude.pricing import Usage
@@ -85,6 +90,14 @@ def log(monkeypatch: pytest.MonkeyPatch) -> Log:
 @pytest.fixture
 def clock() -> Clock:
     return Clock()
+
+
+@pytest.fixture(autouse=True)
+def a_persons_work() -> Iterator[None]:
+    """These tests ask as a person does, so the whole cap is theirs. Runs and jobs may use 80% of it
+    (PLAN-V36 choice 4): the tests of that line name their lane."""
+    with work.doing(work.Work("people")):
+        yield
 
 
 def cap(clock: Clock, limit: str = "10", reserve: str = "1", **more: Any) -> DailyCap:
@@ -180,6 +193,62 @@ def test_the_daily_limit_is_a_cap_and_a_claude_error() -> None:
     assert isinstance(error, BudgetSpent)  # a run stops cleanly on it, like any cap
     assert isinstance(error, ClaudeError)  # /research and the command line show it plainly
     assert not isinstance(error, ClaudeUnavailable)  # it doesn't fail a run as "Claude is down"
+
+
+# --- Runs and jobs may use 80%, people's own work all of it (PLAN-V36 choice 4, fast) -----------
+
+
+@pytest.mark.parametrize("lane", ["runs", "jobs"])
+async def test_runs_and_jobs_stop_at_80_percent_and_peoples_work_still_runs(
+    log: Log, clock: Clock, lane: work.Lane
+) -> None:
+    log.total = D("7.50")
+    limit = cap(clock, limit="10", reserve="1")  # runs and jobs may use US$8 of US$10
+    with work.doing(work.Work(lane)):
+        with pytest.raises(RunsShareReached) as refused:
+            async with limit.reserve():  # 7.50 + 1 = 8.50: past the 80% line
+                pytest.fail("it was let in")
+        assert limit.held_usd == 0  # nothing was held
+        assert await limit.remaining(lane=lane) == D("0.50")
+    async with limit.reserve():  # a person's own work: 8.50 of 10 fits
+        assert limit.held_usd == D("1")
+    assert await limit.remaining() == D("2.50")
+
+    error = refused.value
+    assert isinstance(error, DailyLimitReached)  # a run or a job does what it does at the cap
+    assert error.cap == D("8.00")
+    assert error.title == "Runs have used their part of today's AI limit"
+    assert error.detail == "Your own work still runs."
+    assert stop_reason(error) == "Runs have used their part of today's AI limit"
+    assert stop_reason(DailyLimitReached(cap=D(1), spent=D(1), held=D(0), needed=D(1))) == (
+        DAILY_REASON
+    )
+
+
+async def test_a_run_under_the_80_percent_line_is_let_in(log: Log, clock: Clock) -> None:
+    log.total = D("7")
+    with work.doing(work.Work("runs")):
+        async with cap(clock, limit="10", reserve="1").reserve():  # 7 + 1 = 8: just fits
+            pass
+
+
+def test_the_part_a_lane_may_use_is_80_percent_rounded_down_to_the_cent() -> None:
+    assert cap_for(D("500"), "people") == D("500")
+    assert cap_for(D("500"), "runs") == D("400.00")
+    assert cap_for(D("500"), "jobs") == D("400.00")
+    assert cap_for(D("0.99"), "runs") == D("0.79")  # never more than 80%
+
+
+async def test_the_client_refuses_a_runs_request_past_the_line_before_it_sends(
+    log: Log, clock: Clock
+) -> None:
+    log.total = D("39.50")
+    sent: list[httpx2.Request] = []
+    shared = cap(clock, limit="50", reserve="0.80")  # runs may use US$40
+    claude = claude_that_answers(sent, FINAL, daily=shared)
+    with work.doing(work.Work("runs")), pytest.raises(RunsShareReached):
+        await claude.ask(system="s", prompt="p", form=Answer)
+    assert sent == []  # refused before anything was sent (or billed)
 
 
 # --- What was spent but not logged yet (fast) --------------------------------------------------

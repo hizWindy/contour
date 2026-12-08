@@ -117,7 +117,7 @@ describe('Why now on the lead card (PLAN-V12 D1)', () => {
     for (const reason of reasons) {
       expect(whyNotWritten(makeLead({ why_now_skipped: reason }))).not.toBe('')
     }
-    expect(whyNotWritten(makeLead({ why_now_skipped: 'drop' }))).toBe('it is a Drop.')
+    expect(whyNotWritten(makeLead({ why_now_skipped: 'drop' }))).toBe('it is marked Not now.')
     expect(whyNotWritten(makeLead())).toBe('it was researched before Why now existed.')
   })
 })
