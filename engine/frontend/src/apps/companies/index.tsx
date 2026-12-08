@@ -49,6 +49,7 @@ import { companyColumns } from './columns'
 import { CompanyCards } from './company-cards'
 import { CompanyDialog } from './company-dialog'
 import { FilterBar } from './filter-bar'
+import { prepCallButton } from './focus'
 import { HubSpotSync } from './hubspot-sync'
 import {
   activeFilterCount,
@@ -107,7 +108,8 @@ function Empty({
   onClear: () => void
   /** A person the search matches, when no company does (PLAN-V36 T4-3). */
   person?: FoundPerson | null
-  onPrepPerson?: (person: FoundPerson) => void
+  /** `from` is the offer's button, where focus comes back as the call prep closes. */
+  onPrepPerson?: (person: FoundPerson, from: HTMLElement) => void
 }) {
   const filtered = activeFilterCount(filters)
   const typed = filters.q.trim()
@@ -122,8 +124,8 @@ function Empty({
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                onPrepPerson(person)
+              onClick={(event) => {
+                onPrepPerson(person, event.currentTarget)
               }}
             >
               <PhoneCall aria-hidden="true" />
@@ -186,6 +188,8 @@ function CompaniesContent() {
   const [compact, setCompact] = useState(savedCompact)
   const [active, setActive] = useState<string | null>(null)
   const [prep, setPrep] = useState<PrepTarget | null>(null)
+  // The "Prep a call with …" offer that opened the panel, if it did: focus comes back to it.
+  const [offer, setOffer] = useState<HTMLElement | null>(null)
   const queryClient = useQueryClient()
   // A phone gets cards instead of the table (PLAN-V10 G1).
   const phone = useMediaQuery(PHONE)
@@ -235,11 +239,18 @@ function CompaniesContent() {
   }
   // "Prep" on a row, or P: the company, nobody picked yet. The row becomes the active one.
   const prepRow = useCallback((row: CompanyRow): void => {
+    setOffer(null)
     setActive(row.key)
     setPrep({ companyKey: row.key, companyName: row.name, person: null })
   }, [])
+  // A pick in "Prep a call": focus comes back to that button.
+  const pickPrep = (target: PrepTarget): void => {
+    setOffer(null)
+    setPrep(target)
+  }
   // "Prep a call" in the company's dialog: the dialog closes first.
   const prepCall = (company: CompanyDetail, person: CompanyPerson | null): void => {
+    setOffer(null)
     closeCompany()
     setPrep({
       companyKey: company.key,
@@ -249,6 +260,7 @@ function CompaniesContent() {
   }
   // L on a row: the note view. A panel already on that company keeps its person (and prep).
   const logRow = useCallback((row: CompanyRow): void => {
+    setOffer(null)
     setActive(row.key)
     setPrep((current) =>
       current?.companyKey === row.key
@@ -258,6 +270,7 @@ function CompaniesContent() {
   }, [])
   // "Log call" in the company's dialog: the dialog closes first, and the view asks who.
   const logCall = (company: CompanyDetail): void => {
+    setOffer(null)
     closeCompany()
     setPrep({ companyKey: company.key, companyName: company.name, person: null, note: true })
   }
@@ -266,14 +279,21 @@ function CompaniesContent() {
   const companies = useCompanies(listQuery(state))
   const facets = useCompanyFacets()
   const page = companies.data
-  // No company matches what was typed: is it a person? The prep box's search, asked only then.
+  // No company matches what was typed: is it a person? The prep box's search, asked only then,
+  // and never on an earlier search's empty page kept while this one loads.
   const typed = state.filters.q.trim()
-  const askPeople = canPrep && typed.length >= 2 && page !== undefined && page.total === 0
+  const askPeople =
+    canPrep &&
+    typed.length >= 2 &&
+    page !== undefined &&
+    page.total === 0 &&
+    !companies.isPlaceholderData
   const peopleSearch = useCompanySearch(askPeople ? typed : '')
   // Never an earlier search's person for what is typed now.
   const person =
     askPeople && !peopleSearch.isPlaceholderData ? personOf(peopleSearch.data?.people, typed) : null
-  const prepPerson = (found: FoundPerson): void => {
+  const prepPerson = (found: FoundPerson, from: HTMLElement): void => {
+    setOffer(from)
     setPrep({
       companyKey: found.company_key ?? '',
       companyName: found.company_name ?? 'Unknown company',
@@ -335,11 +355,11 @@ function CompaniesContent() {
         actions={
           <>
             <HubSpotSync />
-            {canPrep && !phone ? <PrepCall onPick={setPrep} /> : null}
+            {canPrep && !phone ? <PrepCall onPick={pickPrep} /> : null}
           </>
         }
       />
-      {canPrep && phone ? <PrepCall block onPick={setPrep} /> : null}
+      {canPrep && phone ? <PrepCall block onPick={pickPrep} /> : null}
       <FilterBar
         filters={state.filters}
         facets={facets.data}
@@ -439,6 +459,7 @@ function CompaniesContent() {
           setPrep(null)
           openCompany(key)
         }}
+        returnFocusTo={() => (offer?.isConnected ? offer : prepCallButton())}
       />
     </>
   )

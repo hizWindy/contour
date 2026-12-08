@@ -186,9 +186,21 @@ export interface PrepSheetProps {
   onChangeTarget: (target: PrepTarget) => void
   /** "Company info": close the card and open the company's record. */
   onOpenCompany?: (companyKey: string) => void
+  /**
+   * Where focus goes as the panel closes when its row's Prep button isn't on the page: a pick in
+   * "Prep a call", the "Prep a call with …" offer, or a company not on the list's page
+   * (PLAN-V36 T4-4). Never the page's body.
+   */
+  returnFocusTo?: () => HTMLElement | null
 }
 
-export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: PrepSheetProps) {
+export function PrepSheet({
+  target,
+  onClose,
+  onChangeTarget,
+  onOpenCompany,
+  returnFocusTo,
+}: PrepSheetProps) {
   // While the panel slides shut, it keeps showing what it had.
   const [shown, setShown] = useState(target)
   const [view, setView] = useState<PanelView>(target?.note ? 'note' : 'script')
@@ -464,9 +476,11 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
             event.preventDefault()
             return
           }
-          // Back to the Prep button of the row it came from, so J, K and P carry on from there.
+          // Back to the Prep button of the row it came from, so J, K and P carry on from there;
+          // else to what opened it (the offer, or "Prep a call").
           const id = shown?.companyKey ? CSS.escape(shown.companyKey) : null
-          const button = id ? document.querySelector<HTMLElement>(`[${PREP_BUTTON}="${id}"]`) : null
+          const row = id ? document.querySelector<HTMLElement>(`[${PREP_BUTTON}="${id}"]`) : null
+          const button = row ?? returnFocusTo?.() ?? null
           if (button) {
             event.preventDefault()
             button.focus()

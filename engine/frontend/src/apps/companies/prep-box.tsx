@@ -11,7 +11,8 @@
  *   the dialog, and the focus goes on to the prep panel.
  * - **The hint:** "Prep a call moved here", by the button, until the person presses it or hides
  *   the hint (`prep-hint.ts`, kept in this browser).
- * - **On a phone** the dialog fills the screen, with the box at the top, above the keyboard.
+ * - **On a phone** the dialog fills the screen, with the box at the top, above the keyboard. The
+ *   phone's Back closes it, and Companies stays (`useBackStep`, PLAN-V36 T4-4).
  */
 import { Command as CommandPrimitive } from 'cmdk'
 import {
@@ -29,6 +30,7 @@ import {
 import { useRef, useState } from 'react'
 import { useCompanySearch, useTodayPreps } from '@/api/hooks'
 import type { PrepChip } from '@/api/types'
+import { useBackStep } from '@/components/bottom-sheet/back-step'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import {
@@ -42,7 +44,7 @@ import {
 import { useDebounced } from '@/hooks/useDebounced'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
-import { focusMovedOn } from './focus'
+import { focusMovedOn, PREP_CALL_BUTTON } from './focus'
 import { markPrepHintSeen, usePrepHintSeen } from './prep-hint'
 import { HIDE_HINT, PREP_A_CALL, PREP_DIALOG_LINE, PREP_MOVED, WHO_TO_CALL } from './words'
 
@@ -272,6 +274,10 @@ export function PrepCall({
   const button = useRef<HTMLButtonElement>(null)
   const seen = usePrepHintSeen()
   const phone = useMediaQuery(PHONE)
+  // The dialog fills a phone's screen, so it reads as a page: Back closes it, not Companies.
+  useBackStep(open && phone, () => {
+    setOpen(false)
+  })
   // Hiding the hint takes its button away: the focus goes on to "Prep a call".
   const hideHint = (): void => {
     markPrepHintSeen()
@@ -293,6 +299,7 @@ export function PrepCall({
       <Button
         ref={button}
         type="button"
+        {...{ [PREP_CALL_BUTTON]: '' }}
         size={block ? 'lg' : 'sm'}
         className={cn(block && 'w-full')}
         onClick={() => {

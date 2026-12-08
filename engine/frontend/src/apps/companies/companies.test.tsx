@@ -504,6 +504,51 @@ describe('one company search (PLAN-V36 T4-3)', () => {
     expect(await screen.findByRole('dialog', { name: 'Jason Reeds' })).toBeInTheDocument()
   })
 
+  it('closing a call prep the offer opened puts the focus back on the offer (PLAN-V36 T4-4)', async () => {
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('searchbox', { name: /Search companies/ }), 'Jason Reeds')
+    const offer = await screen.findByRole('button', { name: 'Prep a call with Jason Reeds' })
+    await user.click(offer)
+    await screen.findByRole('dialog', { name: 'Jason Reeds' })
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Jason Reeds' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(offer).toHaveFocus()
+    })
+  })
+
+  it('closing a call prep for a company not on the page puts the focus back on Prep a call (PLAN-V36 T4-4)', async () => {
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    // Only Zed Mining is listed, so ABC Logistics has no Prep button on the page.
+    await user.type(screen.getByRole('searchbox', { name: /Search companies/ }), 'Zed')
+    await waitFor(() => {
+      expect(screen.queryByText('ABC Logistics')).toBeNull()
+    })
+    const box = await openPrep(user)
+    await user.type(box, 'abc')
+    const dialog = screen.getByRole('dialog', { name: 'Who are you calling?' })
+    await user.click(await within(dialog).findByRole('option', { name: /^ABC Logistics/ }))
+    await screen.findByRole('dialog', { name: 'Jason Reeds' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Who are you calling?' })).toBeNull()
+    })
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Jason Reeds' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Prep a call' })).toHaveFocus()
+    })
+  })
+
   it('says "Prep a call moved here" until the button is used or the hint is hidden', async () => {
     mockApi()
     const first = renderCompanies()
@@ -548,6 +593,33 @@ describe('one company search (PLAN-V36 T4-3)', () => {
     const box = await openPrep(user)
     await user.type(box, 'jas')
     expect(await screen.findByRole('option', { name: /Jason Reeds/ })).toBeInTheDocument()
+  })
+
+  it("on a phone, Back closes Who are you calling? and Companies stays (PLAN-V36 T4-4)", async () => {
+    asPhone()
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByRole('list', { name: 'Companies' })
+    const step = (): unknown =>
+      (window.history.state as Record<string, unknown> | null)?.['contour-sheet']
+    expect(step()).toBeUndefined()
+
+    await openPrep(user)
+    await waitFor(() => {
+      expect(step()).toBeDefined()
+    })
+    act(() => {
+      window.history.back()
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Who are you calling?' })).toBeNull()
+    })
+    expect(screen.getByRole('heading', { level: 1, name: 'Companies' })).toBeInTheDocument()
+    expect(step()).toBeUndefined()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Prep a call' })).toHaveFocus()
+    })
   })
 })
 

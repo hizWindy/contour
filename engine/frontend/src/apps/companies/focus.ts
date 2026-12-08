@@ -7,6 +7,17 @@
 export const PREP_BUTTON = 'data-prep-for'
 
 /**
+ * The attribute on the header's "Prep a call" button: where focus goes when the panel closes and
+ * its row's Prep button isn't on the page (PLAN-V36 T4-4).
+ */
+export const PREP_CALL_BUTTON = 'data-prep-call'
+
+/** The header's "Prep a call" button, when it is on the page. */
+export function prepCallButton(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[${PREP_CALL_BUTTON}]`)
+}
+
+/**
  * True when focus has already moved on to another panel or dialog (the prep panel opening as the
  * company's dialog closes, or the other way round), so closing must not pull it back to the list.
  */

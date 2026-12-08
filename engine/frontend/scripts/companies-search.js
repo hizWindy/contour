@@ -17,7 +17,8 @@
  *    stays gone after a reload;
  * 3. on a phone (390 by 844): "Prep a call" is a full-width button under the title, with the hint
  *    under it and the search under that; the dialog fills the screen with the box at the top;
- *    every button and box there is at least 44px each way; and a tap on a match opens call prep.
+ *    every button and box there is at least 44px each way; the browser's Back closes it and
+ *    Companies stays (PLAN-V36 T4-4); and a tap on a match opens call prep.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -514,6 +515,19 @@ try {
   await phoneDialog.getByRole('option', { name: /Jason Reeds/ }).waitFor()
   report('on a phone, the dialog', await measure(phone, '[role=dialog]', true), true)
   await shot(phone, 'companies-phone-dialog', false)
+  // The dialog fills the screen, so Back closes it, and never leaves Companies (PLAN-V36 T4-4).
+  const before = phone.url()
+  await phone.goBack()
+  await phone.waitForTimeout(400)
+  check(
+    (await phoneDialog.count()) === 0 &&
+      phone.url() === before &&
+      (await phone.getByRole('heading', { level: 1, name: 'Companies' }).isVisible()),
+    "on a phone: Back closes the dialog, and Companies stays",
+  )
+  await phonePrep.tap()
+  await phoneDialog.waitFor()
+  await phoneDialog.getByRole('combobox', { name: /Who are you calling/ }).fill('jas')
   await phoneDialog.getByRole('option', { name: /Jason Reeds/ }).tap()
   await phone.getByRole('dialog', { name: /Jason Reeds/ }).waitFor()
   check(true, 'on a phone: a tap on a match opens call prep')
