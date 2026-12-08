@@ -8,32 +8,45 @@ an embedder that needs no model.
   no key, no lookup; nothing is ever written to HubSpot.
 - T2-3: a run where 6 in 10 companies are in HubSpot sweeps on, past the old 4, until it has its
   target of new companies, and says why ("Sweep 5 of 8: looking for 2 more new companies.").
+- T2-4: after each HubSpot copy the Lead Finder judges its saved leads' labels again, so a quiet
+  lead leaves Results' default view; a failing step after the copy never changes the copy.
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Final
+from types import SimpleNamespace
+from typing import Any, Final, cast
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder import hubspot_live
+from apps.lead_finder.app import APP as LEAD_FINDER
 from apps.lead_finder.hubspot_live import LIVE_REASON, copy_age
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.steps.choose import IN_HUBSPOT_REASON
+from core.api.app import create_app
+from core.config import Settings
+from core.db.engine import get_session
 from core.hubspot import client as hubspot_client
 from core.hubspot.client import Filter, HubSpotUnavailable, Page
+from core.hubspot.connection import after_sync
 from core.hubspot.models import HubSpotCompany, HubSpotSync
+from core.hubspot.sync import SyncOut, SyncRunner
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
+from tests.core.test_hubspot_sync import CountingEmbedder, contour
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager, lf_settings
-from tests.lead_finder.factories import FakeEmbedder
+from tests.lead_finder.factories import FakeEmbedder, add_all, make_lead
 from tests.lead_finder.samples import FakeClaude, candidate
 from tests.lead_finder.test_quiet import choose as choose_with
 from tests.lead_finder.test_quiet import company, in_hubspot
 
 RULES = load_rules()
+SYNC_SETTINGS = Settings(_env_file=None)
 db = pytest.mark.integration
 OLD: Final = "Northwind Logistics"  # in our HubSpot copy, nobody has worked it since 2022
 NEW: Final = "Sample Robotics"  # not in HubSpot
@@ -322,3 +335,95 @@ async def test_a_run_where_6_in_10_are_in_hubspot_sweeps_on_until_it_has_its_tar
     assert all(claude.requests_for(name) == [] for name in known)  # none researched
     skipped = of_type(events, "company_skipped")
     assert {"name": "15 companies", "reason": IN_HUBSPOT_REASON, "count": 15} in skipped
+
+
+# --- T2-4: saved leads are judged again after each copy -------------------------------------------
+
+
+@pytest.fixture
+def leads_api(session: AsyncSession) -> FastAPI:
+    application = create_app()
+
+    async def test_session() -> AsyncIterator[AsyncSession]:
+        yield session
+
+    application.dependency_overrides[get_session] = test_session
+    return application
+
+
+async def default_view(app: FastAPI) -> list[str]:
+    """The companies Results lists by default: new and quiet leads (PLAN-V36 choice 7)."""
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        answer = await client.get(
+            "/api/v1/lead-finder/leads", params={"hubspot_status": ["new", "quiet"]}
+        )
+    assert answer.status_code == 200, answer.text
+    return [row["company"] for row in answer.json()["items"]]
+
+
+@db
+async def test_after_a_copy_a_quiet_lead_leaves_results_default_view(
+    session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+    leads_api: FastAPI,
+) -> None:
+    quiet = make_lead("Sample Logistics", domain="samplelogistics.example")
+    quiet.hubspot_status = "quiet"  # saved while the quiet rule was on
+    fresh = make_lead("Sample Robotics", domain="samplerobotics.example")
+    await add_all(session, quiet, fresh)
+    await in_our_copy(
+        session,
+        "Sample Logistics",
+        "samplelogistics.example",
+        last_activity=datetime(2023, 4, 1, tzinfo=UTC),
+        id_="811",
+    )
+    assert sorted(await default_view(leads_api)) == ["Sample Logistics", "Sample Robotics"]
+
+    app = cast(FastAPI, SimpleNamespace(state=SimpleNamespace(apps=[LEAD_FINDER])))
+    out = cast(SyncOut, SimpleNamespace(id=1, status="done"))
+    await after_sync(app, session_factory, out)
+
+    assert await default_view(leads_api) == ["Sample Robotics"]
+    await session.refresh(quiet)
+    assert (quiet.hubspot_status, quiet.hubspot_id) == ("in_hubspot", "811")
+    assert quiet.card["hubspot"]["status"] == "in_hubspot"
+    assert quiet.updated_at == quiet.created_at  # a person's last decision stays as it was
+
+
+@db
+async def test_the_step_after_a_copy_runs_once_the_copy_is_done_and_never_breaks_it(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    seen: list[str] = []
+
+    async def after(out: SyncOut) -> None:
+        seen.append(out.status)
+        raise RuntimeError("a project's step failed")
+
+    runner = SyncRunner(
+        sessions=session_factory,
+        hubspot=lambda: contour(),
+        embedder=lambda: CountingEmbedder(),  # type: ignore[arg-type, return-value]
+        settings=lambda: SYNC_SETTINGS,
+        after=after,
+    )
+    started = await runner.start(trigger="website")
+    await runner.wait(started.id)
+    assert seen == ["done"]
+    row = await session.get(HubSpotSync, started.id)
+    assert row is not None and row.status == "done"
+
+    broken = contour()
+    broken.fail["list_companies"] = [HubSpotUnavailable("HubSpot is down", "Try again later.")]
+    failing = SyncRunner(
+        sessions=session_factory,
+        hubspot=lambda: broken,
+        embedder=lambda: CountingEmbedder(),  # type: ignore[arg-type, return-value]
+        settings=lambda: SYNC_SETTINGS,
+        after=after,
+    )
+    second = await failing.start(trigger="website", mode="full")
+    await failing.wait(second.id)
+    assert seen == ["done"]  # a copy that failed has no step after it

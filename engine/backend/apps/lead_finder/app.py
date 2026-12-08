@@ -12,6 +12,7 @@ from apps.lead_finder.data_tables import DATA_TABLES
 from apps.lead_finder.editables import EDITABLES
 from apps.lead_finder.hubspot_send import mark_sent
 from apps.lead_finder.jobs import JOBS
+from apps.lead_finder.relabel import relabel_after_sync
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.run_sources import news_signs
 from apps.lead_finder.runs import RUN_KINDS
@@ -62,6 +63,7 @@ APP = AppSpec(
     jobs=JOBS,
     hubspot_needs=HUBSPOT_NEEDS,
     hubspot_written=mark_sent,
+    hubspot_synced=relabel_after_sync,  # saved leads' HubSpot labels after each copy (PLAN-V36)
     editables=EDITABLES,  # leads (PLAN-V26 T4-3)
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
     company_leads=COMPANY_LEADS,  # its leads on the Companies page (PLAN-V10 B2)

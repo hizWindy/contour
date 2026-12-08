@@ -966,11 +966,16 @@ class SyncRunner:
         hubspot: HubSpotSource,
         embedder: Callable[[], Embedder],
         settings: Callable[[], Settings],
+        after: Callable[[SyncOut], Awaitable[None]] | None = None,
     ) -> None:
         self._sessions = sessions
         self._hubspot = hubspot
         self._embedder = embedder
         self._settings = settings
+        # PLAN-V36 T2-4: called once a sync this runner ran is done, like the projects'
+        # `AppSpec.hubspot_synced` (the Lead Finder judges its saved leads' labels again). A
+        # failure is logged, and never changes the sync.
+        self._after = after
         self._tasks: dict[int, asyncio.Task[SyncOut | None]] = {}
 
     @property
@@ -1008,11 +1013,20 @@ class SyncRunner:
 
     async def _run(self, plan: SyncPlan, client: HubSpot) -> SyncOut | None:
         try:
-            return await run(
+            out = await run(
                 plan, sessions=self._sessions, hubspot=client, embedder=self._embedder()
             )
         finally:
             await client.aclose()
+        if out.status == "done" and self._after is not None:
+            try:
+                await self._after(out)
+            except Exception as error:  # the copy is done whatever a project does after it
+                log.warning(
+                    "hubspot_after_sync_failed",
+                    extra={"sync_id": out.id, "kind": type(error).__name__},
+                )
+        return out
 
     async def wait(self, sync_id: int) -> None:
         """Waits for a sync this runner started to end, however it ends."""
