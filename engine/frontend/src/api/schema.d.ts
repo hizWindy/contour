@@ -4986,6 +4986,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/searches/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One run's requests and cost, summed by step
+         * @description Every request the run made, summed by the server, so a cost split covers the whole log (PLAN-V36 choice 14). A run with no requests, or one this person may not see, has zeros.
+         */
+        get: operations["get_search_totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings": {
         parameters: {
             query?: never;
@@ -20815,6 +20835,16 @@ export interface components {
              */
             failed: number;
             /**
+             * Failed Saved
+             * @description Of `failed`, the companies still saved as a lead with the sign they were found with (PLAN-V21 T1-8). They count in `researched` too.
+             */
+            failed_saved?: number;
+            /**
+             * Found
+             * @description Companies the run decided on: those left after merging in discovery, or the companies it was given. Empty until it decides, and for a run before PLAN-V36. Finds that search set aside (no usable name, old news) are in `skipped` only.
+             */
+            found?: number | null;
+            /**
              * Goal
              * @description The good leads the run reports against: the round's share for an automatic run. Empty: no goal (a run a person starts has none, PLAN-V20). It never stops a run.
              */
@@ -20825,6 +20855,11 @@ export interface components {
              * @default 0
              */
             good: number;
+            /**
+             * Left Out
+             * @description Of `found`, the companies left out: before research (a rule, in HubSpot, past the lead stage, over the limit) or as it began (the cost limit, a stop). Each is in `skipped` too. Empty until the run decides, and for a run before PLAN-V36.
+             */
+            left_out?: number | null;
             /**
              * Past Stage After
              * @description Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.
@@ -21375,6 +21410,28 @@ export interface components {
              * @enum {string}
              */
             type: "run_resumed";
+        };
+        /**
+         * RunSearchTotals
+         * @description Every request of one run, summed by step: the whole log, not a page of it.
+         */
+        RunSearchTotals: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Requests */
+            requests: number;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Steps
+             * @description One row a step the run used, by name. A run uses a few dozen steps at most.
+             */
+            steps: components["schemas"]["StepTotalOut"][];
+            /** Web Searches */
+            web_searches: number;
         };
         /** RunStartedData */
         RunStartedData: {
@@ -23119,6 +23176,23 @@ export interface components {
              * @example task:1
              */
             step: string;
+        };
+        /**
+         * StepTotalOut
+         * @description One step's requests in the run, summed.
+         */
+        StepTotalOut: {
+            /** Cost Usd */
+            cost_usd: string;
+            /** Requests */
+            requests: number;
+            /**
+             * Step
+             * @example discover
+             */
+            step: string;
+            /** Web Searches */
+            web_searches: number;
         };
         /** StyleMineIn */
         StyleMineIn: {
@@ -60881,6 +60955,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_search_totals: {
+        parameters: {
+            query: {
+                /** @description The run to sum */
+                run_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSearchTotals"];
                 };
             };
             /** @description The request can't be understood */

@@ -491,7 +491,7 @@ describe('the Lead Finder card on Home', () => {
       within(leadFinder()).getByRole('link', { name: 'Director review: 8 leads' }),
     ).toHaveAttribute('href', '/results?result=director_review')
     // A result with no leads is left out, of the legend and of the bar.
-    expect(within(leadFinder()).queryByRole('link', { name: /^Drop/ })).toBeNull()
+    expect(within(leadFinder()).queryByRole('link', { name: /^Not now/ })).toBeNull()
     expect(
       within(leadFinder()).getByRole('img', {
         name: 'All 42 leads by result: Pass 4, Director review 8, Watch 30.',

@@ -79,6 +79,8 @@ from core.company_leads import CompanyLeads, CompanyResearch, RecentCard
 from core.config import Settings
 from core.hubspot.matching import clean_name, match_company
 from core.hubspot.quiet import quiet_status
+from core.lead_words import LEAD_TIER_WORDS as TIER_WORDS
+from core.lead_words import RESULT_WORDS
 from core.runs.schemas import RunCreate, RunOut
 from core.sources.store import records_for
 from core.sources.types import RECORD_SOURCE_NAMES, PropertyRecord
@@ -93,13 +95,6 @@ START_FEATURE: Final = "lead_finder.start_run"
 REPORTS_FEATURE: Final = "companies.research"  # who reads research reports (PLAN-V29)
 # Words that mean the company on screen, once tidied and lower case: "research it".
 THIS_ONE: Final = frozenset({"it", "this", "this one", "this company", "that one"})
-TIER_WORDS: Final = {"A": "an A lead", "B": "a B lead", "C": "a C lead", "discard": "discarded"}
-RESULT_WORDS: Final = {
-    "pass": "Pass",
-    "director_review": "Director review",
-    "watch": "Watch",
-    "drop": "Drop",
-}
 
 # --- The words (PLAN-V27 "Words on screen") ------------------------------------------------------
 

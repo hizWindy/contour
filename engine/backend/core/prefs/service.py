@@ -249,8 +249,9 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "why_now_enabled": (
         "Why now is on",
-        "Writes a Why now on each lead that isn't a Drop: why call, why now, and the questions "
-        "to ask. One short Claude request a lead, no web search, about US$0.04 to US$0.08 (TBC). "
+        "Writes a Why now on each lead but those marked Not now: why call, why now, and the "
+        "questions to ask. One short Claude request a lead, no web search, about US$0.04 to "
+        "US$0.08 (TBC). "
         "Off: the card says it wasn't written.",
     ),
     "model_why": (

@@ -48,6 +48,7 @@ from apps.companies.schemas import (
 from core.company_leads import CompanyLeads, CompanyReport
 from core.config import Settings
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotSync
+from core.lead_words import LEAD_TIER_WORDS as TIER_WORDS
 from core.scrub import EMAIL as EMAIL
 from core.scrub import EMAIL_GONE as EMAIL_GONE
 from core.scrub import PHONE as PHONE
@@ -73,7 +74,6 @@ MAX_REPORT_FACTS = 8  # and its facts (the website is left out: HubSpot has it)
 # Why now.
 REPORT_FACTS_LEFT_OUT: Final = frozenset({"website", "open_roles", "tender_only", "office_address"})
 REPORT_LABEL = "Research report"
-TIER_WORDS: Final = {"A": "an A lead", "B": "a B lead", "C": "a C lead", "discard": "discarded"}
 
 # The relationship stage in a few words, for the facts pack.
 STAGE_WORDS: Final = {

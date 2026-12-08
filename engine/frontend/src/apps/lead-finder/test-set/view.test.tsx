@@ -158,8 +158,8 @@ describe('Test set', () => {
     expect(runs).toHaveLength(3)
     // Newest first in the panel
     expect(runs[0]).toHaveTextContent('3 Nov 2026')
-    expect(runs[0]).toHaveTextContent('Changed: Drop to Watch')
-    expect(runs[1]).toHaveTextContent('Changed: Failed to Drop')
+    expect(runs[0]).toHaveTextContent('Changed: Not now to Watch')
+    expect(runs[1]).toHaveTextContent('Changed: Failed to Not now')
     expect(runs[2]).toHaveTextContent('The search failed')
     expect(runs[2]).not.toHaveTextContent('Changed:')
     await user.keyboard('{Escape}')
@@ -280,14 +280,14 @@ describe('the tier ranges (PLAN-V21 T2-5)', () => {
     expect(await within(canva).findByText('Tier range: C or better')).toBeInTheDocument()
     expect(within(canva).getByText('Inside its range')).toBeInTheDocument()
     const atlassian = within(grid).getByRole('row', { name: /Atlassian/ })
-    expect(within(atlassian).getByText('Discard')).toBeInTheDocument()
+    expect(within(atlassian).getByText('D')).toBeInTheDocument()
     expect(within(atlassian).getByText('Outside its range')).toBeInTheDocument()
 
     await user.click(within(grid).getByRole('button', { name: /Atlassian/ }))
     const panel = await screen.findByRole('dialog', { name: 'Atlassian' })
     expect(within(panel).getByText(/Tier range: C or better\./)).toBeInTheDocument()
     const newest = within(panel).getAllByRole('listitem')[0]
-    expect(newest).toHaveTextContent('TierDiscard')
+    expect(newest).toHaveTextContent('TierD')
     expect(newest).toHaveTextContent('Tier rangeC or better')
     expect(newest).toHaveTextContent('Inside the rangeNo')
   })

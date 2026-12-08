@@ -1,12 +1,17 @@
 /**
  * The run page's goal (PLAN-V16 T3-3): "12 of 20" good leads found, as the biggest number on the
  * card with a bar, and how the run ended against it; and where its leads came from (the web, the
- * two property tools, and Core Signal when it found any).
+ * two property tools, and Core Signal when it found any). The Progress panel (PLAN-V36 T3-4) puts
+ * each step of the run in order, with why companies were set aside or left out.
  */
 import { CircleCheck, TriangleAlert } from 'lucide-react'
-import type { Run } from '@/api/types'
+import { useId } from 'react'
+import type { Run, RunCounts } from '@/api/types'
 import { Progress } from '@/components/ui/progress'
+import type { FeedItem } from '@/hooks/run-events'
 import { formatNumber } from '@/lib/format'
+import { FunnelLine } from './details'
+import { skipReasons, type SkipReason } from './details-data'
 import { leadSources, type GoalProgress } from './goal-data'
 
 export function GoalBlock({ progress }: { progress: GoalProgress }) {
@@ -63,5 +68,86 @@ export function LeadSourcesLine({ run }: { run: Run }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+function ReasonList({
+  title,
+  about,
+  reasons,
+  empty,
+}: {
+  title: string
+  about: string
+  reasons: readonly SkipReason[]
+  empty: string
+}) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h3 id={id} className="text-ui font-semibold">
+        {title}
+      </h3>
+      <p className="text-caption text-muted-foreground">{about}</p>
+      {reasons.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-ui">
+          {reasons.map((item) => (
+            <li key={item.reason} className="flex items-baseline justify-between gap-4">
+              <span className="min-w-0 break-words">
+                {item.reason.charAt(0).toUpperCase() + item.reason.slice(1)}
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums">
+                {formatNumber(item.count)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-ui text-muted-foreground">{empty}</p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * The Progress panel: the run's steps in one line ("9 searches of 9, 75 finds, 60 companies after
+ * merging, 42 chosen to research"), the finds that search set aside, the companies left out and
+ * why, from the log, and where the leads came from.
+ */
+export function ProgressSteps({
+  counts,
+  feed,
+  run,
+}: {
+  counts: RunCounts
+  feed: readonly FeedItem[]
+  run: Run
+}) {
+  const id = useId()
+  const { setAside, leftOut } = skipReasons(feed)
+  return (
+    <>
+      <section aria-labelledby={id} className="flex flex-col gap-2">
+        <h3 id={id} className="text-ui font-semibold">
+          Steps
+        </h3>
+        <FunnelLine counts={counts} empty="Nothing searched or chosen yet." />
+      </section>
+      {setAside.length > 0 ? (
+        <ReasonList
+          title="Set aside while searching"
+          about="Finds it couldn't use as a company, so they aren't in Found."
+          reasons={setAside}
+          empty=""
+        />
+      ) : null}
+      <ReasonList
+        title="Left out"
+        about="Companies it found and didn't research, and why."
+        reasons={leftOut}
+        empty="None so far."
+      />
+      <LeadSourcesLine run={run} />
+    </>
   )
 }

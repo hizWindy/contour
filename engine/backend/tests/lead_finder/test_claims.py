@@ -32,6 +32,7 @@ from tests.core.runs_fakes import run_row, stored_json, wait_for_status, wait_un
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager
 from tests.lead_finder.factories import FakeEmbedder
 from tests.lead_finder.samples import FakeClaude
+from tests.lead_finder.test_runs import assert_line_adds_up
 
 NAME = "Acme Software"
 PARAMS = {"companies": [{"name": NAME, "city": "Melbourne"}]}  # Companies by name
@@ -100,6 +101,10 @@ async def test_two_runs_that_pick_the_same_company_make_one_research_and_both_li
     assert await leads_listed(session_factory, second.id) == [str(lead.id)]
     assert (one.counts["researched"], two.counts["researched"]) == (1, 1)
     assert two.counts["by_result"] == {lead.result: 1}
+    # The run page's line adds up on both: the linked lead is the second run's researched one
+    assert_line_adds_up(one.counts)
+    assert_line_adds_up(two.counts)
+    assert (two.counts["found"], two.counts["left_out"]) == (1, 0)
     assert len(manager.claims) == 0  # every claim ended
 
 

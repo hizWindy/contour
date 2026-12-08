@@ -15,13 +15,8 @@ from apps.lead_finder.rules import Result
 from apps.lead_finder.sanitize import clean_domain
 from apps.lead_finder.tables import LIMITS
 from core.data.edits import Choice, Editable, Field, Row, ValueRefused, Values
+from core.lead_words import RESULT_WORDS
 
-RESULT_WORDS: Final = {
-    "pass": "Pass",
-    "director_review": "Director review",
-    "watch": "Watch",
-    "drop": "Drop",
-}
 NOTE_MAX: Final = 2000  # as the lead card's own note (LeadPatch)
 
 FIELDS: Final = (

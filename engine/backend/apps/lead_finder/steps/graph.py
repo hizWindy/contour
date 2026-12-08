@@ -689,6 +689,11 @@ async def settle(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
         )
         await _say_if_short(run, len(chosen))
     counts.chosen = len(chosen)
+    # One line that adds up (PLAN-V36 T3-3): `decide` puts every company in one of these, so the
+    # companies decided on are the chosen and the left out. The research adds its own (`_skip`).
+    left_out = len(decision.get("skipped") or []) + len(in_hubspot) + len(past_stage) + over
+    counts.found = len(chosen) + left_out
+    counts.left_out = left_out
     return {"chosen": chosen}
 
 

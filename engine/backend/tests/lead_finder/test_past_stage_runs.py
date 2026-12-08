@@ -111,6 +111,8 @@ async def test_a_run_leaves_out_a_signed_lease_before_research_and_counts_the_on
     assert (counts["past_stage_before"], counts["past_stage_after"]) == (1, 1)
     # Northwind took no place in the target: Acme Software is the only company chosen
     assert (counts["target"], counts["chosen"], counts["researched"]) == (5, 1, 1)
+    # Found 2 · Left out 1 · Researched 1: the line adds up (PLAN-V36 T3-3)
+    assert (counts["found"], counts["left_out"]) == (2, 1)
     assert "Found 1 of 5. Try a longer look-back or more places." in problems
 
 
@@ -137,5 +139,6 @@ async def test_a_run_whose_news_is_all_signed_leases_researches_nothing(
     )
     counts = row.counts
     assert (counts["past_stage_before"], counts["past_stage_after"], counts["chosen"]) == (3, 0, 0)
+    assert (counts["found"], counts["left_out"]) == (3, 3)
     problems = [problem["message"] for problem in of_type(events, "problem")]
     assert not any("after research" in message for message in problems)

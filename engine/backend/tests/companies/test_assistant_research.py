@@ -116,7 +116,7 @@ def recent(tier: str | None, result: str = "pass") -> RecentCard:
 def test_the_lead_line_says_the_tier_or_else_the_result() -> None:
     assert card_line(recent("B"), TODAY) == "Lead Finder, 20 Nov: a B lead."
     assert card_line(recent("A"), TODAY) == "Lead Finder, 20 Nov: an A lead."
-    assert card_line(recent("discard", "drop"), TODAY) == "Lead Finder, 20 Nov: discarded."
+    assert card_line(recent("discard", "drop"), TODAY) == "Lead Finder, 20 Nov: a D lead."
     assert card_line(recent(None, "director_review"), TODAY) == (
         "Lead Finder, 20 Nov: Director review."
     )

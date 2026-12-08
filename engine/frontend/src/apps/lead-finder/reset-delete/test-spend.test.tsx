@@ -181,8 +181,8 @@ describe('a test spend run’s cost per good lead, on its review bar and its pag
       </Routes>,
       { route: `/runs/${RUN_ID}` },
     )
-    const cost = await screen.findByRole('complementary', { name: 'Cost and links' })
-    expect(await within(cost).findByText('3 good leads')).toBeInTheDocument()
+    const cost = await screen.findByRole('region', { name: 'Cost' })
+    expect(await within(cost).findByText('3')).toBeInTheDocument()
     expect(
       within(cost).getByText("It's test spend, so it has no cost per good lead."),
     ).toBeInTheDocument()

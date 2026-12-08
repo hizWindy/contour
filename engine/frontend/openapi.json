@@ -34306,6 +34306,23 @@
             "title": "Failed",
             "type": "integer"
           },
+          "failed_saved": {
+            "description": "Of `failed`, the companies still saved as a lead with the sign they were found with (PLAN-V21 T1-8). They count in `researched` too.",
+            "title": "Failed Saved",
+            "type": "integer"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Companies the run decided on: those left after merging in discovery, or the companies it was given. Empty until it decides, and for a run before PLAN-V36. Finds that search set aside (no usable name, old news) are in `skipped` only.",
+            "title": "Found"
+          },
           "goal": {
             "anyOf": [
               {
@@ -34323,6 +34340,18 @@
             "description": "Good leads saved so far: a Pass or a Director review",
             "title": "Good",
             "type": "integer"
+          },
+          "left_out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `found`, the companies left out: before research (a rule, in HubSpot, past the lead stage, over the limit) or as it began (the cost limit, a stop). Each is in `skipped` too. Empty until the run decides, and for a run before PLAN-V36.",
+            "title": "Left Out"
           },
           "past_stage_after": {
             "description": "Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.",
@@ -35452,6 +35481,45 @@
           "data"
         ],
         "title": "RunResumedEvent",
+        "type": "object"
+      },
+      "RunSearchTotals": {
+        "description": "Every request of one run, summed by step: the whole log, not a page of it.",
+        "properties": {
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "steps": {
+            "description": "One row a step the run used, by name. A run uses a few dozen steps at most.",
+            "items": {
+              "$ref": "#/components/schemas/StepTotalOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "web_searches": {
+            "title": "Web Searches",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "requests",
+          "web_searches",
+          "cost_usd",
+          "steps"
+        ],
+        "title": "RunSearchTotals",
         "type": "object"
       },
       "RunStartedData": {
@@ -39121,6 +39189,38 @@
           "status"
         ],
         "title": "StepResult",
+        "type": "object"
+      },
+      "StepTotalOut": {
+        "description": "One step's requests in the run, summed.",
+        "properties": {
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "step": {
+            "examples": [
+              "discover"
+            ],
+            "title": "Step",
+            "type": "string"
+          },
+          "web_searches": {
+            "title": "Web Searches",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "requests",
+          "web_searches",
+          "cost_usd"
+        ],
+        "title": "StepTotalOut",
         "type": "object"
       },
       "StyleMineIn": {
@@ -92619,6 +92719,157 @@
           }
         ],
         "summary": "The search log, newest first",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/searches/totals": {
+      "get": {
+        "description": "Every request the run made, summed by the server, so a cost split covers the whole log (PLAN-V36 choice 14). A run with no requests, or one this person may not see, has zeros.",
+        "operationId": "get_search_totals",
+        "parameters": [
+          {
+            "description": "The run to sum",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run to sum",
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSearchTotals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One run's requests and cost, summed by step",
         "tags": [
           "searches"
         ]

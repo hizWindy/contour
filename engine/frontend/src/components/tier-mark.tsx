@@ -1,5 +1,5 @@
 /**
- * A lead's tier (PLAN-V16): A, B, C or Discard, in words and never in colour, because colour
+ * A lead's tier (PLAN-V16): A, B, C or D, in words and never in colour, because colour
  * stays with the results (DESIGN.md, "Results and labels"). A screen reader also hears what the
  * tier asks for: "A, pursue now".
  *

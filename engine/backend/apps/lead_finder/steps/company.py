@@ -82,7 +82,13 @@ def outcome(task: CompanyTask, status: str, **more: Any) -> dict[str, Any]:
 
 
 async def _skip(run: RunCtx, task: CompanyTask, reason: str) -> dict[str, Any]:
-    run.run.totals.counts.skipped += 1
+    counts = run.run.totals.counts
+    counts.skipped += 1
+    # A chosen company, left out (PLAN-V36 T3-3). `settle` sets `left_out` for every run from
+    # PLAN-V36 on; a run settled before it has none, and its page counts Left out from Found and
+    # the chosen, so adding 1 here would undercount it (T3-5).
+    if counts.left_out is not None:
+        counts.left_out += 1
     await run.run.emit_event(CompanySkippedData(name=task["name"], reason=reason))
     return outcome(task, "skipped", reason=reason)
 
@@ -473,6 +479,13 @@ async def _research(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
                     error_id,
                 )
         if kept is not None:
+            # A lead all the same: it counts as researched now, as it will when the run ends
+            # (`graph._counts_from_leads`), and as failed. `failed_saved` says how many are both,
+            # so the run page's line adds up (PLAN-V36 T3-3).
+            counts = ctx.totals.counts
+            counts.researched += 1
+            counts.by_result[kept.result] = counts.by_result.get(kept.result, 0) + 1
+            counts.failed_saved += 1
             return outcome(task, "failed", lead_id=str(kept.id), error_id=error_id)
         return outcome(task, "failed", error_id=error_id)
     finally:

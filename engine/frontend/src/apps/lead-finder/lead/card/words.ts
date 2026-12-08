@@ -25,7 +25,7 @@ export const CONFIDENCE_WORDS: Record<WhyNow['confidence'], string> = {
 /** Why a card has no Why now, as the end of "Not written for this lead: ...". */
 export const WHY_SKIPPED_WORDS: Record<WhySkipped, string> = {
   switched_off: 'Why now was switched off when it was researched.',
-  drop: 'it is a Drop.',
+  drop: 'it is marked Not now.',
   no_facts: "its facts are missing, because Claude couldn't fill in the answer form.",
   budget: 'the money for this company ran out first.',
   failed: "Claude's answer couldn't be used. The Research tab lists the problem.",

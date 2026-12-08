@@ -124,7 +124,7 @@ describe('the tier chips (PLAN-V16 T3-5)', () => {
 
   it('names a lead with no tier yet in words (PLAN-V21 T3-5)', () => {
     const chips = activeChips({ ...NO_FILTERS, tier: ['discard', 'none'] })
-    expect(chips.map((chip) => chip.label)).toEqual(['Tier: Discard', 'No tier yet'])
+    expect(chips.map((chip) => chip.label)).toEqual(['Tier: D', 'No tier yet'])
     expect(chips[1]?.remove).toEqual({ tier: ['discard'] })
   })
 
