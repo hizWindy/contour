@@ -132,6 +132,8 @@ def test_a_choice_of_columns_is_checked_against_the_file() -> None:
         (("a," * 61).encode() + b"\n1\n", "more than 60 columns"),
         (b"Client\n" + b"Northwind\n" * 5001, "more than 5,000 rows"),
     ],
+    # Short names: Windows refuses a test name of 5,001 rows in PYTEST_CURRENT_TEST.
+    ids=["empty", "blank", "binary", "too_many_columns", "too_many_rows"],
 )
 def test_a_file_that_cant_be_read_says_why(data: bytes, words: str) -> None:
     with pytest.raises(CsvError, match=words):

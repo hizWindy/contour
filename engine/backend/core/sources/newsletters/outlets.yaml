@@ -20,13 +20,13 @@ outlets:
     name: Startup Daily
     kind: growth
     covers:
-    rss: # TBC (A3)
-    terms: # TBC (A3)
-    on: false
+    rss: https://www.startupdaily.net/feed/
+    terms: https://www.startupdaily.net/terms-conditions/
+    on: true
   - id: smartcompany
     name: SmartCompany
     kind: growth
     covers:
-    rss: # TBC (A3)
-    terms: # TBC (A3)
-    on: false
+    rss: https://www.smartcompany.com.au/feed/
+    terms: https://www.smartcompany.com.au/terms-conditions/
+    on: true

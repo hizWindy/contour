@@ -69,14 +69,14 @@ def outlet(**changes: Any) -> Outlet:
 # --- The outlets file ----------------------------------------------------------------------------
 
 
-def test_the_outlets_file_starts_with_the_two_growth_outlets_both_off() -> None:
+def test_the_outlets_file_has_the_two_growth_outlets_both_on() -> None:
     found = read_outlets(OUTLETS_FILE)
     assert [(each.id, each.name, each.kind, each.on) for each in found.outlets] == [
-        ("startup_daily", "Startup Daily", "growth", False),
-        ("smartcompany", "SmartCompany", "growth", False),
+        ("startup_daily", "Startup Daily", "growth", True),
+        ("smartcompany", "SmartCompany", "growth", True),
     ]
-    assert all(each.rss is None and each.terms is None for each in found.outlets)  # TBC (A3)
-    assert found.on == []
+    assert all(each.rss is not None and each.terms is not None for each in found.outlets)
+    assert found.on == found.outlets
     assert newsletter_outlets() == found
 
 
@@ -628,7 +628,7 @@ def test_the_job_is_off_by_default_weekday_mornings_at_630_and_has_no_choices() 
     assert jobs.JOB.default is not None and not jobs.JOB.default.enabled
     assert jobs.JOB.default.cadence == Cadence(every=1, unit="days", at=time(6, 30))
     assert jobs.describe({}) == (
-        "Reads the RSS file of each newsletter switched on (0 of 2 are on), then Claude reads the "
+        "Reads the RSS file of each newsletter switched on (2 of 2 are on), then Claude reads the "
         "new headlines for companies with a growth sign, a lease or a move."
     )
     assert jobs.check_settings({}) == {}
