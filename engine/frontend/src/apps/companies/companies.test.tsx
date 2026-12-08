@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -299,11 +300,10 @@ function mockApi(changes: Partial<Backend> = {}): Backend {
       return Response.json(backend.afterStart[0] ?? sync({ status: 'running' }), { status: 202 })
     }
     if (path === API) {
-      return Response.json({
-        total: backend.rows.length,
-        items: backend.rows,
-        leads_shown: backend.leadsShown,
-      })
+      // "Search companies" finds by name, as the server does (by name, website or industry).
+      const q = (url.searchParams.get('q') ?? '').toLowerCase()
+      const rows = backend.rows.filter((item) => item.name.toLowerCase().includes(q))
+      return Response.json({ total: rows.length, items: rows, leads_shown: backend.leadsShown })
     }
     if (path === `${API}/facets`) return Response.json(FACETS)
     if (path === `${API}/search`) return Response.json(SEARCH)
@@ -360,6 +360,20 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
+/**
+ * "Prep a call" in the header opens "Who are you calling?" in a dialog (PLAN-V36 T4-3), with the
+ * cursor in its box, which it gives back.
+ */
+async function openPrep(user: UserEvent): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: 'Prep a call' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Who are you calling?' })
+  const box = within(dialog).getByRole('combobox', { name: /Who are you calling/ })
+  await waitFor(() => {
+    expect(box).toHaveFocus()
+  })
+  return box
+}
+
 describe('the Companies page', () => {
   it('lists the companies with their deal, lease end and last talk, and no Lead Finder column', async () => {
     mockApi()
@@ -395,11 +409,11 @@ describe('the Companies page', () => {
     expect(within(table).getByText('Not in HubSpot yet')).toBeInTheDocument()
   })
 
-  it('filters only through the filter bar, and keeps it in the address', async () => {
+  it('filters only through "Search companies", and keeps it in the address', async () => {
     const backend = mockApi()
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('searchbox', { name: /Filter companies/ }), 'logis')
+    await user.type(screen.getByRole('searchbox', { name: /Search companies/ }), 'logis')
     await waitFor(() => {
       const asked = backend.requests.map((request) => new URL(request.url))
       expect(
@@ -432,14 +446,117 @@ describe('the Companies page', () => {
   })
 })
 
-describe('the prep box and the call prep', () => {
-  it('"/" puts the cursor in the prep box, and a person opens their script', async () => {
+describe('one company search (PLAN-V36 T4-3)', () => {
+  it('"/" puts the cursor in "Search companies", the first thing above the list', async () => {
     mockApi()
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
+    const search = screen.getByRole('searchbox', { name: /Search companies/ })
+    expect(search).toHaveAttribute('placeholder', 'Search companies')
+    expect(search).toHaveAttribute('aria-keyshortcuts', '/')
+    // At the top, before the other filters.
+    const city = screen.getByRole('combobox', { name: 'City' })
+    expect(search.compareDocumentPosition(city) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
     fireEvent.keyDown(document.body, { key: '/' })
-    const box = screen.getByRole('combobox', { name: /Who are you calling/ })
+    expect(search).toHaveFocus()
+
+    // The page's only /: in the prep dialog's box it is just a letter.
+    const box = await openPrep(user)
+    await user.type(box, 'a/')
+    expect(box).toHaveValue('a/')
     expect(box).toHaveFocus()
+  })
+
+  it('the Prep a call dialog finds a person and a company, and a pick opens call prep', async () => {
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    const dialog = screen.queryByRole('dialog', { name: 'Who are you calling?' })
+    expect(dialog).toBeNull()
+
+    const box = await openPrep(user)
+    await user.type(box, 'abc')
+    const prepDialog = screen.getByRole('dialog', { name: 'Who are you calling?' })
+    expect(await within(prepDialog).findByRole('option', { name: /Jason Reeds/ })).toBeVisible()
+    expect(within(prepDialog).getByRole('option', { name: /^ABC Logistics/ })).toBeVisible()
+
+    await user.click(within(prepDialog).getByRole('option', { name: /^ABC Logistics/ }))
+    const panel = await screen.findByRole('dialog', { name: 'Jason Reeds' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Who are you calling?' })).toBeNull()
+    })
+    // The focus went on to the panel, not back to the button.
+    expect(panel.contains(document.activeElement)).toBe(true)
+  })
+
+  it('offers "Prep a call with …" when the search finds no company but a person', async () => {
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('searchbox', { name: /Search companies/ }), 'Jason Reeds')
+
+    expect(
+      await screen.findByRole('heading', { name: 'No company matches "Jason Reeds".' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Prep a call with Jason Reeds?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Prep a call with Jason Reeds' }))
+    expect(await screen.findByRole('dialog', { name: 'Jason Reeds' })).toBeInTheDocument()
+  })
+
+  it('says "Prep a call moved here" until the button is used or the hint is hidden', async () => {
+    mockApi()
+    const first = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    expect(screen.getByText('Prep a call moved here')).toBeInTheDocument()
+    await first.user.click(screen.getByRole('button', { name: 'Hide this hint' }))
+    expect(screen.queryByText('Prep a call moved here')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Prep a call' })).toHaveFocus()
+    first.unmount()
+
+    // Kept in this browser.
+    renderCompanies().unmount()
+    expect(screen.queryByText('Prep a call moved here')).toBeNull()
+
+    // Pressing "Prep a call" counts as seen too, and Esc gives the focus back to it.
+    window.localStorage.clear()
+    const third = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    expect(screen.getByText('Prep a call moved here')).toBeInTheDocument()
+    await openPrep(third.user)
+    expect(screen.queryByText('Prep a call moved here')).toBeNull()
+    await third.user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Prep a call' })).toHaveFocus()
+    })
+  })
+
+  it('on a phone, "Prep a call" is a full-width button under the title', async () => {
+    asPhone()
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByRole('list', { name: 'Companies' })
+    const title = screen.getByRole('heading', { level: 1, name: 'Companies' })
+    const button = screen.getByRole('button', { name: 'Prep a call' })
+    expect(button).toHaveClass('w-full')
+    expect(title.closest('header')).not.toContainElement(button)
+    expect(title.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const search = screen.getByRole('searchbox', { name: /Search companies/ })
+    expect(button.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Prep a call moved here')).toBeInTheDocument()
+
+    const box = await openPrep(user)
+    await user.type(box, 'jas')
+    expect(await screen.findByRole('option', { name: /Jason Reeds/ })).toBeInTheDocument()
+  })
+})
+
+describe('the prep box and the call prep', () => {
+  it('"Prep a call" opens "Who are you calling?" in a dialog, and a person opens their script', async () => {
+    mockApi()
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    const box = await openPrep(user)
     await user.type(box, 'jas')
     const option = await screen.findByRole('option', { name: /Jason Reeds/ })
     expect(option).toBeInTheDocument()
@@ -470,8 +587,7 @@ describe('the prep box and the call prep', () => {
     const backend = mockApi({ prep: prep({ person: null, kind: 'cold' }) })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.click(screen.getByRole('combobox', { name: /Who are you calling/ }))
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'abc')
+    await user.type(await openPrep(user), 'abc')
     await user.click(await screen.findByRole('option', { name: /^ABC Logistics/ }))
     // No "Who are you calling?" screen: the facts, and the last person we talked to.
     const modal = await screen.findByRole('dialog', { name: 'Jason Reeds' })
@@ -505,7 +621,7 @@ describe('the prep box and the call prep', () => {
     })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     const part = within(await within(modal).findByRole('region', { name: "Today's first line" }))
@@ -545,7 +661,7 @@ describe('the prep box and the call prep', () => {
     })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     const times = await within(modal).findByRole('region', { name: 'Free times' })
@@ -594,7 +710,7 @@ describe('the prep box and the call prep', () => {
     })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     const part = within(await within(modal).findByRole('region', { name: "Today's first line" }))
@@ -614,7 +730,7 @@ describe('the prep box and the call prep', () => {
     mockApi({ prep: prep(change) })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     // The script is in, so the prep's answer has come.
@@ -628,7 +744,7 @@ describe('the prep box and the call prep', () => {
     mockApi({ prep: prep({ status: 'searching', stage: 2, script: null, sources: [] }) })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     // The shared piece (PLAN-V31 T2-3), not call prep's own bar: stage 2 writes the script.
@@ -651,7 +767,7 @@ describe('the prep box and the call prep', () => {
     mockApi({ prep: prep({ status: 'searching', stage: 1, script: null, sources: [] }) })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     // Call prep is still checking the web and writing its script.
@@ -689,7 +805,7 @@ describe('the prep box and the call prep', () => {
     })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       // One thing to do, from the server: the card adds what it means, not a second instruction.
@@ -705,7 +821,7 @@ describe('the prep box and the call prep', () => {
     const backend = mockApi()
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     const script = await within(modal).findByRole('region', { name: 'Sales script' })
@@ -734,7 +850,7 @@ describe('the prep box and the call prep', () => {
     mockApi({ prep: prep({ trigger: 'search_ahead', made_by: null }), prepStatus: 200 })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     expect(await screen.findByText(/^Searched ahead at /)).toBeInTheDocument()
   })
@@ -743,7 +859,7 @@ describe('the prep box and the call prep', () => {
     mockApi({ prepStatus: 409 })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     expect(await within(modal).findByText(/^Call scripts are switched off\./)).toBeInTheDocument()
@@ -780,7 +896,7 @@ describe('the prep box and the call prep', () => {
     mockApi({ prepStatus: 409 })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const card = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     // In view at once, no folding: the owner, the deal, staff, the lease and the next meeting.
@@ -807,7 +923,7 @@ describe('the prep box and the call prep', () => {
     mockApi()
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     // user-event puts its own clipboard in place when it is set up, so the spy goes on that one.
@@ -877,7 +993,7 @@ describe('Prep on the list, and the company in the middle', () => {
     mockApi()
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const card = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     const pushback = await within(card).findByRole('button', { name: `"We're not ready yet."` })
@@ -938,7 +1054,7 @@ describe('on a phone', () => {
     mockApi({ prepStatus: 409 })
     const { user } = renderCompanies()
     await screen.findByRole('list', { name: 'Companies' })
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     const call = await within(modal).findByRole('link', { name: 'Call +61 8 9000 1234' })
@@ -984,7 +1100,7 @@ describe('V over call prep (PLAN-V23 T4-1)', () => {
     mockApi({ prepStatus: 409 })
     const { user } = renderCompanies()
     await screen.findByRole('list', { name: 'Companies' })
-    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.type(await openPrep(user), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     expect(modal).not.toHaveAttribute('data-voice-company')

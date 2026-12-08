@@ -1,8 +1,10 @@
 /**
- * The Companies filter bar. It only filters the list: the prep box above it preps calls (PLAN-V10
- * B4). A search (name, website, industry), the city, the owner, the deal and, for people with the
- * Lead Finder tick, where the company came from. The search settles 300 ms after the last key, so
- * one request goes out per pause.
+ * The Companies filter bar. It only filters the list: "Prep a call", a header button since PLAN-V36
+ * T4-3, preps calls. "Search companies" (name, website, industry) is first, at the top of the list
+ * and full width (on a phone, beside the Filters button), and the / key puts the cursor in it from
+ * anywhere on the page but a field, a dialog or a menu, as on Call logs; it is the page's only /.
+ * The search settles 300 ms after the last key, so one request goes out per pause. Under it: the
+ * city, the owner, the deal and, for people with the Lead Finder tick, where the company came from.
  *
  * For people with the Research tick, one more chip: "Worth a call" (PLAN-V29 T4-2, choice 27), my
  * HubSpot companies the monthly scan picked, as My accounts lists them. A chip, as Results' "In
@@ -12,13 +14,14 @@
  * many filters are in use and opens the rest in a sheet that rises from the bottom.
  */
 import { Search, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { CompanyFacets, DealState } from '@/api/types'
 import { MY_ACCOUNTS, WORTH_A_CALL, WORTH_HINT } from '@/apps/research/account-words'
 import { ChipGroup, Segmented } from '@/components/motion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Kbd } from '@/components/ui/kbd'
 import {
   Select,
   SelectContent,
@@ -40,6 +43,7 @@ import { formatNumber, pluralise } from '@/lib/format'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { activeFilterCount, type CompanyFilters, type Source } from './params'
+import { SEARCH_COMPANIES, SEARCH_COMPANIES_LABEL } from './words'
 
 const ANY = 'any'
 
@@ -54,7 +58,37 @@ const SOURCE_LABELS: Record<Source, string> = {
   lead: 'Not in HubSpot yet',
 }
 
-function SearchBox({ value, onSettle }: { value: string; onSettle: (value: string) => void }) {
+const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
+
+/** "/" from anywhere on the page but a field, a dialog or a menu puts the cursor in the search. */
+function useSlashToSearch(input: RefObject<HTMLInputElement | null>): void {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.defaultPrevented) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest(`${EDITABLE}, [role=dialog], [role=menu], [role=listbox]`)) return
+      event.preventDefault()
+      input.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [input])
+}
+
+function SearchBox({
+  value,
+  onSettle,
+  className,
+}: {
+  value: string
+  onSettle: (value: string) => void
+  className?: string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  useSlashToSearch(input)
   const [text, setText] = useState(value)
   const [outside, setOutside] = useState(value)
   if (value !== outside) {
@@ -69,24 +103,35 @@ function SearchBox({ value, onSettle }: { value: string; onSettle: (value: strin
     settle(settled)
   }, [settled])
   return (
-    <div className="relative w-72 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
+    <div className={cn('relative', className)}>
       <Search
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
       />
       <Input
+        ref={input}
         type="search"
-        aria-label="Filter companies by name, website or industry"
-        placeholder="Filter companies"
+        aria-label={SEARCH_COMPANIES_LABEL}
+        aria-keyshortcuts="/"
+        placeholder={SEARCH_COMPANIES}
         // 16px text on a touch screen or a phone, so an iPhone doesn't zoom in on focus (the
         // base rule in index.css loses to the Input's own text size).
-        className="h-8 pl-8 touch:h-11 touch:pl-9 touch:text-body max-sm:text-body"
+        className="pr-10 pl-9 touch:pr-3 touch:text-body max-sm:text-body"
         value={text}
         maxLength={200}
         onChange={(event) => {
           setText(event.target.value)
         }}
       />
+      {/* The / hint, while the box is empty: typed words get the browser's own clear button. */}
+      {text === '' ? (
+        <Kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 touch:hidden"
+        >
+          /
+        </Kbd>
+      ) : null}
     </div>
   )
 }
@@ -216,10 +261,11 @@ export function FilterBar({
   )
   if (phone) {
     return (
-      <div role="search" aria-label="Filter companies" className="flex flex-col gap-2">
+      <div role="search" aria-label={SEARCH_COMPANIES} className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <SearchBox
             value={filters.q}
+            className="min-w-0 flex-1"
             onSettle={(q) => {
               onChange({ q })
             }}
@@ -240,14 +286,15 @@ export function FilterBar({
     )
   }
   return (
-    <div role="search" aria-label="Filter companies" className="flex flex-col gap-2">
+    <div role="search" aria-label={SEARCH_COMPANIES} className="flex flex-col gap-2">
+      <SearchBox
+        value={filters.q}
+        className="w-full"
+        onSettle={(q) => {
+          onChange({ q })
+        }}
+      />
       <div className="flex flex-wrap items-center gap-2">
-        <SearchBox
-          value={filters.q}
-          onSettle={(q) => {
-            onChange({ q })
-          }}
-        />
         <Choice
           label="City"
           anyLabel="Any city"

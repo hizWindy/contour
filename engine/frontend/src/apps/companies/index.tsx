@@ -2,7 +2,12 @@
  * Companies (PLAN-V10 B4): every client and prospect in the HubSpot copy, and, for people with
  * the Lead Finder tick, its good leads that aren't in HubSpot yet.
  *
- * - The prep box at the top preps a call. The filter bar under it only filters the list.
+ * - "Prep a call" (PLAN-V36 T4-3, choice 16), a header button by "Sync with HubSpot" (on a phone,
+ *   full width under the title), opens "Who are you calling?" in a dialog (`prep-box.tsx`), with a
+ *   one-time hint that it moved there. "Search companies", at the top of the list, only filters
+ *   it, and takes the / key (`filter-bar.tsx`).
+ * - A search that finds no company but matches a person offers that person's prep: 'No company
+ *   matches "Jo Sample". Prep a call with Jo Sample?' (needs the Call prep tick).
  * - The filters, sort, page and the open company live in the address (`params.ts`), so a link or
  *   Back shows the same list.
  * - "Prep" on every row (or P on the active row) opens call prep in a narrow panel on the right.
@@ -15,19 +20,19 @@
  *   or focus moving to it, loads the company first, so both open filled.
  * - One at a time: opening the company closes call prep, and "Prep a call" in the company's
  *   dialog closes the dialog first.
- * - On a phone (PLAN-V10 G1) the list is cards (`company-cards.tsx`), the filters sit behind one
- *   Filters button, and the prep box stays pinned to the top while the list scrolls.
+ * - On a phone (PLAN-V10 G1) the list is cards (`company-cards.tsx`) and the filters sit behind one
+ *   Filters button.
  * - With the Research tick, "Worth a call" keeps my companies picked this month (PLAN-V29 T4-2).
  *   When none is, the empty list points to My accounts, which says why.
  */
 import type { OnChangeFn, SortingState } from '@tanstack/react-table'
-import { Building2 } from 'lucide-react'
+import { Building2, PhoneCall } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { companyQueryOptions, useCompanies, useCompanyFacets } from '@/api/hooks'
+import { companyQueryOptions, useCompanies, useCompanyFacets, useCompanySearch } from '@/api/hooks'
 import { useCallNoteOptions } from '@/api/hooks/call-notes'
-import type { CompanyDetail, CompanyPerson, CompanyRow } from '@/api/types'
+import type { CompanyDetail, CompanyPerson, CompanyRow, CompanySearch } from '@/api/types'
 import { OPEN_MY_ACCOUNTS, WORTH_EMPTY, WORTH_EMPTY_WHY } from '@/apps/research/account-words'
 import { ACCOUNTS_HREF } from '@/apps/research/params'
 import { useCan, useCanWrite } from '@/auth/can'
@@ -58,8 +63,9 @@ import {
   type CompaniesState,
   type CompanyFilters,
 } from './params'
-import { PrepBox, type PrepTarget } from './prep-box'
+import { PrepCall, type PrepTarget } from './prep-box'
 import { PrepSheet } from './prep-sheet'
+import { noCompanyMatches, prepCallWith, prepCallWithQuestion } from './words'
 
 const COMPACT_KEY = 'companies.compact'
 
@@ -79,8 +85,60 @@ function saveCompact(compact: boolean): void {
   }
 }
 
-function Empty({ filters, onClear }: { filters: CompanyFilters; onClear: () => void }) {
+type FoundPerson = CompanySearch['people'][number]
+
+/**
+ * The person a search that found no company is about: one with a company to prep, the one whose
+ * name is what was typed first, else the first.
+ */
+function personOf(people: readonly FoundPerson[] | undefined, typed: string): FoundPerson | null {
+  const callable = (people ?? []).filter((person) => person.company_key)
+  const exact = callable.find((person) => person.name.toLowerCase() === typed.toLowerCase())
+  return exact ?? callable[0] ?? null
+}
+
+function Empty({
+  filters,
+  onClear,
+  person,
+  onPrepPerson,
+}: {
+  filters: CompanyFilters
+  onClear: () => void
+  /** A person the search matches, when no company does (PLAN-V36 T4-3). */
+  person?: FoundPerson | null
+  onPrepPerson?: (person: FoundPerson) => void
+}) {
   const filtered = activeFilterCount(filters)
+  const typed = filters.q.trim()
+  if (person && onPrepPerson && typed !== '') {
+    return (
+      <EmptyState
+        title={noCompanyMatches(typed)}
+        description={prepCallWithQuestion(person.name)}
+        headingLevel={3}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onPrepPerson(person)
+              }}
+            >
+              <PhoneCall aria-hidden="true" />
+              {prepCallWith(person.name)}
+            </Button>
+            {filtered > 1 ? (
+              <Button type="button" variant="ghost" onClick={onClear}>
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
+    )
+  }
   // "Worth a call" alone: none of my companies is picked, and My accounts says why (no HubSpot
   // user, the scan is off or hasn't run). With other filters too, they may be why.
   if (filters.worthACall && filtered === 1) {
@@ -208,6 +266,26 @@ function CompaniesContent() {
   const companies = useCompanies(listQuery(state))
   const facets = useCompanyFacets()
   const page = companies.data
+  // No company matches what was typed: is it a person? The prep box's search, asked only then.
+  const typed = state.filters.q.trim()
+  const askPeople = canPrep && typed.length >= 2 && page !== undefined && page.total === 0
+  const peopleSearch = useCompanySearch(askPeople ? typed : '')
+  const person = askPeople ? personOf(peopleSearch.data?.people, typed) : null
+  const prepPerson = (found: FoundPerson): void => {
+    setPrep({
+      companyKey: found.company_key ?? '',
+      companyName: found.company_name ?? 'Unknown company',
+      person: { id: found.id, name: found.name, title: found.title },
+    })
+  }
+  const empty = (
+    <Empty
+      filters={state.filters}
+      onClear={clearFilters}
+      person={person}
+      onPrepPerson={canPrep ? prepPerson : undefined}
+    />
+  )
   const leadsShown = page?.leads_shown ?? facets.data?.leads_shown ?? false
   // "Prep" at the end of each name, and "Open in HubSpot" at the end of a row (PLAN-V13 T2-8).
   const columns = useMemo(
@@ -252,9 +330,14 @@ function CompaniesContent() {
             ? undefined
             : 'Every client and prospect in HubSpot. Open one to see what we know, or prep a call before you ring.'
         }
-        actions={<HubSpotSync />}
+        actions={
+          <>
+            <HubSpotSync />
+            {canPrep && !phone ? <PrepCall onPick={setPrep} /> : null}
+          </>
+        }
       />
-      {canPrep ? <PrepBox onPick={setPrep} /> : null}
+      {canPrep && phone ? <PrepCall block onPick={setPrep} /> : null}
       <FilterBar
         filters={state.filters}
         facets={facets.data}
@@ -300,7 +383,7 @@ function CompaniesContent() {
                 behavior: window.matchMedia(REDUCED_MOTION).matches ? 'auto' : 'smooth',
               })
             }}
-            empty={<Empty filters={state.filters} onClear={clearFilters} />}
+            empty={empty}
           />
         </div>
       ) : (
@@ -332,7 +415,7 @@ function CompaniesContent() {
             onEscape={closeCompany}
             rowLetters={rowLetters}
             loading={companies.isFetching}
-            empty={<Empty filters={state.filters} onClear={clearFilters} />}
+            empty={empty}
           />
         </div>
       )}
