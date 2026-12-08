@@ -1,7 +1,7 @@
 /**
- * PLAN-V29 T2-2, the website half: Levi's top industries on the Start page (since 7 Dec 2026 the
- * first card, with Levi's 5 picked at first and the rest folded; the choice reaching the run, and
- * the server's word on it), the estimate's note when the search cap leaves some out,
+ * PLAN-V29 T2-2, the website half: the industries on the Start page (since 8 Dec 2026 the first
+ * card, one line with the recommended 5 picked, and Change opens the tick list; the choice reaching
+ * the run, and the server's word on it), the estimate's note when the search cap leaves some out,
  * the run page's feed and setup for an industry run, and the open roles fact on the lead card.
  * Every case runs at 1440 and at 390 px. Made-up names only: Northwind, northwind.example.
  */
@@ -26,11 +26,11 @@ import StartPage from './start'
 import { INDUSTRIES, OPTIONS } from './start/test-options'
 
 const RUN_ID = '30000000-0000-4000-8000-000000000001'
-/** Levi's 5, as the run options list them since 7 Dec 2026: ticked at first. */
-const LEVIS_5: IndustryOption[] = INDUSTRIES.map((item) => ({ ...item, default: true }))
-const LEVIS_IDS = LEVIS_5.map((item) => item.id)
-const LEVIS_LABELS = LEVIS_5.map((item) => item.label)
-/** Two of the ten more, not ticked: folded away at first. */
+/** The recommended 5, as the run options list them since 7 Dec 2026: ticked at first. */
+const RECOMMENDED: IndustryOption[] = INDUSTRIES.map((item) => ({ ...item, default: true }))
+const RECOMMENDED_IDS = RECOMMENDED.map((item) => item.id)
+const RECOMMENDED_LABELS = RECOMMENDED.map((item) => item.label)
+/** Two of the ten more, not ticked. */
 const TWO_MORE: IndustryOption[] = [
   {
     id: 'insurance_finance',
@@ -45,7 +45,7 @@ const TWO_MORE: IndustryOption[] = [
     default: false,
   },
 ]
-const WITH_INDUSTRIES: RunOptions = { ...OPTIONS, industries: [...LEVIS_5, ...TWO_MORE] }
+const WITH_INDUSTRIES: RunOptions = { ...OPTIONS, industries: [...RECOMMENDED, ...TWO_MORE] }
 
 /** The backend's line when the search cap leaves industries out (`left_out_words`). */
 const LEFT_OUT =
@@ -125,121 +125,165 @@ function renderStart() {
   )
 }
 
-async function industries(): Promise<HTMLElement> {
-  return screen.findByRole('group', { name: 'Industries' })
+/** The Industries card, once the run options are in. */
+async function industriesCard(): Promise<HTMLElement> {
+  const title = await screen.findByText('Industries', { selector: '[data-slot="card-title"]' })
+  const card = title.closest<HTMLElement>('[data-slot="card"]')
+  if (!card) throw new Error('No Industries card')
+  return card
 }
 
-/** The chips on show, by name. */
-function chipNames(group: HTMLElement): string[] {
-  return within(group)
-    .getAllByRole('button')
-    .map((chip) => chip.textContent)
+/** The names on the card's one line, in order. */
+function lineNames(card: HTMLElement): string[] {
+  const list = within(card).getByRole('list', { name: 'Picked industries' })
+  return within(list)
+    .getAllByRole('listitem')
+    .map((item) => item.textContent.replace('·', ''))
+}
+
+/** Change, to open the tick list. */
+function change(card: HTMLElement): HTMLElement {
+  return within(card).getByRole('button', { name: 'Change' })
 }
 
 describe.each(WIDTHS)(
-  'Industries on the Start page, at %s px (PLAN-V29 T2-2; 7 Dec 2026)',
+  'Industries on the Start page, at %s px (PLAN-V29 T2-2; 8 Dec 2026)',
   (_w, screenSize) => {
-    it("comes first, with Levi's top 5 picked and only they on show", async () => {
+    it('comes first as one line: the recommended 5 by name, and nothing to choose', async () => {
       screenSize()
       const seen = mockStart()
       renderStart()
-      const group = await industries()
+      const card = await industriesCard()
       // The first card on the page, before Where.
       const where = screen.getByText('Where', { selector: '[data-slot="card-title"]' })
-      expect(group.compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(chipNames(group)).toEqual(LEVIS_LABELS)
-      for (const chip of within(group).getAllByRole('button')) {
-        expect(chip).toHaveAttribute('aria-pressed', 'true')
-      }
-      expect(
-        screen.getByText("Levi's top 5 start picked. Each one adds a search in each place."),
-      ).toBeInTheDocument()
-      // The rest are one click away.
-      const more = screen.getByRole('button', { name: 'Show 2 more' })
-      expect(more).toHaveAttribute('aria-expanded', 'false')
-      expect(more).toHaveAttribute('aria-controls', group.id)
-      expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+      expect(card.compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(within(card).getByText('5 industries')).toBeInTheDocument()
+      expect(within(card).getByText('Recommended')).toBeInTheDocument()
+      expect(lineNames(card)).toEqual(RECOMMENDED_LABELS)
+      // No person is named: the system recommends.
+      expect(card).not.toHaveTextContent(/Levi/)
+      // The tick list is folded away until Change.
+      expect(change(card)).toHaveAttribute('aria-expanded', 'false')
+      expect(within(card).queryByRole('checkbox')).toBeNull()
+      expect(within(card).queryByRole('button', { name: 'Clear' })).toBeNull()
       // Nothing to choose: the first estimate already searches the five.
       await waitFor(() => {
-        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: LEVIS_IDS })
+        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: RECOMMENDED_IDS })
       })
     })
 
-    it("shows each chip's roles in a tooltip and in words a screen reader hears", async () => {
+    it('Change opens the tick list, Recommended then More, and Done folds it', async () => {
       screenSize()
       mockStart()
       const { user } = renderStart()
-      const group = await industries()
-      const defence = within(group).getByRole('button', { name: 'Defence' })
+      const card = await industriesCard()
+      await user.click(change(card))
+
+      const done = within(card).getByRole('button', { name: 'Done' })
+      expect(done).toHaveAttribute('aria-expanded', 'true')
+      const list = within(card).getByRole('group', { name: 'Industries' })
+      expect(done).toHaveAttribute('aria-controls', list.id)
+      expect(
+        within(card).getByText('Tick the ones to search. Each one adds a search in each place.'),
+      ).toBeInTheDocument()
+      const recommended = within(list).getByRole('group', { name: 'Recommended' })
+      for (const label of RECOMMENDED_LABELS) {
+        expect(within(recommended).getByRole('checkbox', { name: label })).toBeChecked()
+      }
+      const more = within(list).getByRole('group', { name: 'More' })
+      for (const item of TWO_MORE) {
+        expect(within(more).getByRole('checkbox', { name: item.label })).not.toBeChecked()
+      }
+      expect(within(list).getByText('5 picked')).toBeInTheDocument()
+      // Already the recommended set: nothing to go back to.
+      expect(within(card).queryByRole('button', { name: 'Back to recommended' })).toBeNull()
+
+      await user.click(done)
+      expect(change(card)).toHaveAttribute('aria-expanded', 'false')
+      expect(within(card).queryByRole('checkbox')).toBeNull()
+      expect(lineNames(card)).toEqual(RECOMMENDED_LABELS)
+    })
+
+    it("shows each industry's roles in a tooltip and in words a screen reader hears", async () => {
+      screenSize()
+      mockStart()
+      const { user } = renderStart()
+      const card = await industriesCard()
+      await user.click(change(card))
+      const defence = within(card).getByRole('checkbox', { name: 'Defence' })
       const roles = 'Hiring systems engineers, software engineers or test engineers'
       expect(defence).toHaveAttribute('aria-description', roles)
       await user.hover(defence)
-      // The map's own tooltips name the places, so find the chip's among them.
+      // The map's own tooltips name the places, so find the industry's among them.
       await waitFor(() => {
         expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toContain(roles)
       })
     })
 
-    it('Show 2 more opens the rest, and a chip on show stays until the list is folded', async () => {
+    it('a tick changes the line and the estimate, and Back to recommended undoes it', async () => {
       screenSize()
       const seen = mockStart()
       const { user } = renderStart()
-      const group = await industries()
-      await user.click(screen.getByRole('button', { name: 'Show 2 more' }))
-      expect(chipNames(group)).toEqual([...LEVIS_LABELS, ...TWO_MORE.map((item) => item.label)])
-      const fewer = screen.getByRole('button', { name: 'Show fewer' })
-      expect(fewer).toHaveAttribute('aria-expanded', 'true')
-
-      await user.click(within(group).getByRole('button', { name: 'Data centres' }))
+      const card = await industriesCard()
+      await user.click(change(card))
+      await user.click(within(card).getByRole('checkbox', { name: 'Data centres' }))
       await waitFor(() => {
         expect(seen.estimates.at(-1)?.params).toMatchObject({
-          industries: [...LEVIS_IDS, 'data_centres'],
+          industries: [...RECOMMENDED_IDS, 'data_centres'],
         })
       })
-      // Folded, the pick stays on show with the five.
-      await user.click(fewer)
-      expect(chipNames(group)).toEqual([...LEVIS_LABELS, 'Data centres'])
-      // Let go of while folded, it stays where it is until the list is folded again.
-      await user.click(within(group).getByRole('button', { name: 'Data centres' }))
+      expect(within(card).getByText('6 picked')).toBeInTheDocument()
+
+      // Folded, the line says it is your own pick, and names the new one too.
+      await user.click(within(card).getByRole('button', { name: 'Done' }))
+      expect(within(card).getByText('6 industries')).toBeInTheDocument()
+      expect(within(card).getByText('Your own pick')).toBeInTheDocument()
+      expect(lineNames(card)).toEqual([...RECOMMENDED_LABELS, 'Data centres'])
+
+      await user.click(change(card))
+      await user.click(within(card).getByRole('button', { name: 'Back to recommended' }))
       await waitFor(() => {
-        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: LEVIS_IDS })
+        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: RECOMMENDED_IDS })
       })
-      expect(chipNames(group)).toEqual([...LEVIS_LABELS, 'Data centres'])
-      await user.click(screen.getByRole('button', { name: 'Show 1 more' }))
-      await user.click(screen.getByRole('button', { name: 'Show fewer' }))
-      expect(chipNames(group)).toEqual(LEVIS_LABELS)
+      expect(within(card).queryByRole('button', { name: 'Back to recommended' })).toBeNull()
     })
 
-    it('Clear lets go of every pick, and Pick top 5 brings the five back', async () => {
+    it('keeps at least one industry picked', async () => {
       screenSize()
       const seen = mockStart()
       const { user } = renderStart()
-      const group = await industries()
-      await user.click(screen.getByRole('button', { name: 'Clear' }))
-      // None picked: the run searches no industry, and the body leaves the list out.
-      await waitFor(() => {
-        expect(seen.estimates.at(-1)?.params).not.toHaveProperty('industries')
-      })
-      // The five stay on show, so picking one again is one click.
-      expect(chipNames(group)).toEqual(LEVIS_LABELS)
-      for (const chip of within(group).getAllByRole('button')) {
-        expect(chip).toHaveAttribute('aria-pressed', 'false')
+      const card = await industriesCard()
+      await user.click(change(card))
+      for (const name of [
+        'Defence',
+        'Critical minerals',
+        'Engineering and technical services',
+        'Technology and telecommunications',
+      ]) {
+        await user.click(within(card).getByRole('checkbox', { name }))
       }
-      await user.click(screen.getByRole('button', { name: 'Pick top 5' }))
+      // The last one can't be let go of, and the card says why.
+      const last = within(card).getByRole('checkbox', { name: 'Energy transition' })
+      expect(last).toBeChecked()
+      expect(last).toBeDisabled()
+      expect(within(card).getByText('1 picked. Keep at least one industry.')).toBeInTheDocument()
       await waitFor(() => {
-        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: LEVIS_IDS })
+        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: ['energy_transition'] })
       })
-      expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+      // A second pick frees it again.
+      await user.click(within(card).getByRole('checkbox', { name: 'Data centres' }))
+      expect(last).toBeEnabled()
+      expect(within(card).getByText('2 picked')).toBeInTheDocument()
     })
 
     it("sends the picks in the rules' order to the estimate and to the run", async () => {
       screenSize()
       const seen = mockStart()
       const { user } = renderStart()
-      const group = await industries()
-      await user.click(screen.getByRole('button', { name: 'Show 2 more' }))
-      await user.click(within(group).getByRole('button', { name: 'Data centres' }))
-      await user.click(within(group).getByRole('button', { name: 'Defence' }))
+      const card = await industriesCard()
+      await user.click(change(card))
+      await user.click(within(card).getByRole('checkbox', { name: 'Data centres' }))
+      await user.click(within(card).getByRole('checkbox', { name: 'Defence' }))
       const picks = ['energy_transition', 'critical_minerals', 'engineering_services']
       const sent = [...picks, 'technology', 'data_centres']
       await waitFor(() => {
@@ -264,7 +308,7 @@ describe.each(WIDTHS)(
       })
     })
 
-    it("shows the server's word on the list under it, and keeps Start off", async () => {
+    it("shows the server's word under the card, and keeps Start off", async () => {
       screenSize()
       const word =
         'Unknown industry space_tourism. Choose from: energy_transition, defence, critical_minerals'
@@ -273,18 +317,25 @@ describe.each(WIDTHS)(
           ? estimate({ valid: false, errors: [{ field: 'body.params.industries', message: word }] })
           : estimate(),
       )
-      renderStart()
-      const group = await industries()
+      const { user } = renderStart()
+      const card = await industriesCard()
 
-      const error = await screen.findByText(word)
+      const error = await within(card).findByText(word)
       expect(error).toHaveAttribute('role', 'alert')
-      expect(group).toHaveAccessibleDescription(word)
+      expect(within(card).getByRole('list', { name: 'Picked industries' })).toHaveAccessibleDescription(
+        word,
+      )
       // In the cost box, and on a phone in the bar with Start too.
       expect(screen.getAllByText('Fix the choices marked in red first.').length).toBeGreaterThan(0)
       expect(screen.getByRole('button', { name: 'Start run' })).toBeDisabled()
+      // Open, the tick list carries it too.
+      await user.click(change(card))
+      expect(within(card).getByRole('group', { name: 'Industries' })).toHaveAccessibleDescription(
+        word,
+      )
     })
 
-    it('shows a refusal of the start under the list too', async () => {
+    it('shows a refusal of the start under the card too', async () => {
       screenSize()
       mockStart(
         () => estimate(),
@@ -302,16 +353,15 @@ describe.each(WIDTHS)(
           ),
       )
       const { user } = renderStart()
-      const group = await industries()
+      const card = await industriesCard()
       const start = screen.getByRole('button', { name: 'Start run' })
       await waitFor(() => {
         expect(start).toBeEnabled()
       })
       await user.click(start)
-      const under = await within(group.parentElement as HTMLElement).findByText(
-        'List each industry once',
-        { selector: '[data-slot=field-error]' },
-      )
+      const under = await within(card).findByText('List each industry once', {
+        selector: '[data-slot=field-error]',
+      })
       expect(under).toHaveAttribute('id', 'industries-error')
     })
   },
@@ -326,10 +376,10 @@ describe.each(WIDTHS)('the left-out note, at %s px (PLAN-V29 T2-2)', (_w, screen
         : estimate(),
     )
     const { user } = renderStart()
-    const group = await industries()
-    await user.click(screen.getByRole('button', { name: 'Clear' }))
-    for (const name of ['Energy transition', 'Defence', 'Critical minerals']) {
-      await user.click(within(group).getByRole('button', { name }))
+    const card = await industriesCard()
+    await user.click(change(card))
+    for (const name of ['Engineering and technical services', 'Technology and telecommunications']) {
+      await user.click(within(card).getByRole('checkbox', { name }))
     }
     const cost = screen.getByRole('complementary', { name: 'Cost' })
     expect(await within(cost).findByText(LEFT_OUT)).toBeInTheDocument()

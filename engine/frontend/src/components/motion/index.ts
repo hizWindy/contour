@@ -8,6 +8,7 @@
  *   ChipGroup       chips you tap to pick, with a tick and a press
  *   TabIndicator    the sliding underline for tabs
  *   Reveal          content fades and rises 4px once, at most 8 items one after another
+ *   SmoothHeight    a box whose height follows its content on a spring, for one a person opens
  *   RollingNumber   a number that rolls to its new value, in table digits
  *   PushView        a view pushed over another in a box that keeps its size; the one under stays
  *   useViewShown    whether the view a part sits in is the one on show
@@ -19,8 +20,8 @@
  *   useStill        true with reduced motion; useTransition picks INSTANT then
  *
  * Pages animate with `m.*` from 'motion/react' (never `motion.*`: MotionRoot is strict) and one of
- * the springs. Nothing loops, only transform and opacity move, and a table of more than 50 rows
- * gets no animation.
+ * the springs. Nothing loops, only transform and opacity move (but for SmoothHeight's height), and
+ * a table of more than 50 rows gets no animation.
  *
  * Code in the first visit (main.tsx and the Home cards that modules.ts loads) imports a part from
  * its own file, not from here. Through this file the build would put every part a page uses into
@@ -42,6 +43,7 @@ export { Reveal, type RevealProps } from './reveal'
 export { focusRadio, handleRovingKey, rovingTarget } from './roving'
 export { RollingNumber, type RollingNumberProps } from './rolling-number'
 export { Segmented, type SegmentedOption, type SegmentedProps } from './segmented'
+export { SmoothHeight, type SmoothHeightProps } from './smooth-height'
 export { EASE, INSTANT, REVEAL_MAX, REVEAL_STAGGER, springs, type SpringName } from './springs'
 export { TabIndicator, type TabIndicatorProps } from './tab-indicator'
 export { TickIn, type TickInProps } from './tick-in'
