@@ -385,6 +385,10 @@ def test_run_counts_start_at_zero() -> None:
         # PLAN-V29 T1-1: companies past the lead stage, before and after research
         "past_stage_before": 0,
         "past_stage_after": 0,
+        # PLAN-V36 T3-3: the run page's line that adds up. None until settle decides
+        "found": None,
+        "left_out": None,
+        "failed_saved": 0,
     }
 
 
