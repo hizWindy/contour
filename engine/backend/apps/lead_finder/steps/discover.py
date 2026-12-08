@@ -22,7 +22,9 @@ reason (a person sees it in the run feed). The checks are pure code (`check_cand
   the rules know but the run doesn't search is left out: a Sydney run doesn't research a Brisbane
   office (PLAN-V36 T2-5). A place the rules don't list, like a suburb, is kept;
 - a company whose own website is on a site an exclusion names (`ExclusionRule.domains`: gov.au
-  for a government department) is left out: the research would leave it out anyway (T2-5);
+  for a government department) is left out: the research would leave it out anyway (T2-5). Not
+  when its sign's link is on that same site, or its words hold one of the rule's `unless` words
+  (`_ruled_out_by`, T2-6);
 - the website is a bare domain that was among the pages read, else it is left empty;
 - Claude's word that the only news is a signed lease or a move (`office_news_only`, PLAN-V29 T1-1)
   is kept: `choose` leaves such a company out before research, and the run counts it.
@@ -314,15 +316,30 @@ def _outside(city: str | None, cities: Sequence[str], criteria: Criteria) -> boo
     return clean_city(city, criteria.cities.every) is not None and clean_city(city, cities) is None
 
 
-def _ruled_out_by(value: str | None, seen_hosts: Iterable[str], criteria: Criteria) -> str | None:
-    """The label of the exclusion whose `domains` hold the company's own website, when a page on
-    that site was read; else None (PLAN-V36 T2-5)."""
-    domain = clean_domain(value)
+def _ruled_out_by(
+    company: Candidate, what_happened: str, seen_hosts: Iterable[str], criteria: Criteria
+) -> str | None:
+    """The label of the exclusion whose `domains` hold the company's own website; else None
+    (PLAN-V36 T2-5). Claude's website alone is never enough, so the company is left out only when:
+
+    - a page on that site was read;
+    - the sign's own link isn't on that same site: the page that names the company may be a
+      government media release, and Claude may give its site as the company's (T2-6's review);
+    - neither its name nor what happened holds one of the rule's `unless` words, like
+      "government-owned": such a body is researched, and its card flags it, as scoring does.
+    """
+    domain = clean_domain(company.website)
     if domain is None or not any(on_site(host, [domain]) for host in seen_hosts):
         return None
+    if on_site(host_of(company.url), [domain]):
+        return None
+    text = f"{company.name} {what_happened}".casefold()
     for rule in criteria.exclusions:
-        if rule.domains and on_site(domain, rule.domains):
-            return rule.label
+        if not rule.domains or not on_site(domain, rule.domains):
+            continue
+        if any(word.casefold() in text for word in rule.unless):
+            return None
+        return rule.label
     return None
 
 
@@ -390,7 +407,7 @@ def check_candidates(
             reason = f"older than {since_days} days"
         elif _outside(company.city, cities, criteria):
             reason = OUTSIDE_CITIES
-        elif (label := _ruled_out_by(company.website, seen_hosts, criteria)) is not None:
+        elif (label := _ruled_out_by(company, what_happened, seen_hosts, criteria)) is not None:
             reason = ruled_out_by_site(label)
         if reason is not None:
             skipped.append((shown, reason))

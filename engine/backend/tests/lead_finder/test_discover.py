@@ -731,6 +731,38 @@ def test_a_government_website_leaves_the_company_out_before_research() -> None:
     ]
 
 
+def test_a_business_named_in_a_government_media_release_is_kept() -> None:
+    """T2-6's review: the sign's own link is on the gov.au site Claude gave as the company's
+    website, so the site is the release's publisher, not the company's. It is kept, with no
+    website (a gov.au site is never a company's own, `_site`)."""
+    release = "https://www.transport.sample.gov.au/media/northwind-rail-wins-contract"
+    business = candidate("Northwind Rail", website="transport.sample.gov.au", url=release)
+    checked = check_candidates([business], [release], RULES, a_slice(), 30, TODAY, ["Melbourne"])
+    assert [(c.name, c.website) for c in checked.candidates] == [("Northwind Rail", None)]
+    assert checked.skipped == []
+
+
+def test_a_government_owned_corporation_on_gov_au_is_kept_as_the_rules_say() -> None:
+    """The government exclusion's `unless` words (criteria.yaml): a government-owned or
+    commercialised body is researched, and its card flags it."""
+    corporation = candidate(
+        "Sample Water Corporation",
+        website="water.sample.gov.au",
+        what_happened="Sample Water, a state-owned corporation, plans a new head office.",
+    )
+    checked = check_candidates(
+        [corporation],
+        [corporation.url, "https://water.sample.gov.au/about"],
+        RULES,
+        a_slice(),
+        30,
+        TODAY,
+        ["Melbourne"],
+    )
+    assert [c.name for c in checked.candidates] == ["Sample Water Corporation"]
+    assert checked.skipped == []
+
+
 def test_the_rules_say_which_exclusion_leaves_out_a_website() -> None:
     by_site = {rule.id: rule.domains for rule in RULES.criteria.exclusions if rule.domains}
     assert by_site == {"government": ["gov.au"]}
