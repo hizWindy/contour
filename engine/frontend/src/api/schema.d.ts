@@ -12582,8 +12582,15 @@ export interface components {
          *     for the company's industry, like "A competitor: {industry}" (PLAN-V29 T1-2; without it, the
          *     label and the evidence), and `not_sectors`, the priority sectors its companies never count
          *     in, even after an override (a competitor is never a professional services firm).
+         *
+         *     An industry exclusion may also have `domains` (PLAN-V36 T2-5): a company whose own website is
+         *     on one of them, or a subdomain, is left out at discovery, before it costs a research, as long
+         *     as a page on that site was read (`steps.discover.check_candidates`). A government department
+         *     or agency's website on gov.au is the one today (TBC with Levi).
          */
         ExclusionRule: {
+            /** Domains */
+            domains?: string[];
             /** Flag */
             flag?: string | null;
             /** Id */
