@@ -745,9 +745,10 @@ class Settings(BaseSettings):
 
     # --- Memory first and matching -----------------------------------------------------
     memory_fresh_days: int = Field(30, ge=1, le=365)  # notes younger than this are reused
-    # A HubSpot company nobody has worked for this many months counts as new (PLAN-V27 choice 3,
-    # TBC with Levi). 0: every HubSpot company is left out of a Find new leads run.
-    hubspot_quiet_months: int = Field(12, ge=0, le=60)
+    # A HubSpot company nobody has worked for this many months counts as new (PLAN-V27 choice 3).
+    # 0, the default since PLAN-V36 (choice 5, new leads only): every HubSpot company is left out
+    # of a Find new leads run, and no lead is ever "quiet".
+    hubspot_quiet_months: int = Field(0, ge=0, le=60)
     # Property Daily and Arealytics are triggers, not sources of leads (PLAN-V27 choice 8). Off: a
     # run finds companies on the web only, and the research still reads the tools for each one.
     # On (the default until S2 and A6, so no new lead is lost on deploy, decision 7): their new

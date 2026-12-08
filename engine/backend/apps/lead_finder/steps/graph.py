@@ -23,8 +23,9 @@ resume continues where it stopped instead of paying twice.
   sweep, so "companies after merging" grows as the searches go.
 - `choose`: the rules that skip a company (HubSpot deals, fresh or decided leads), then the best
   first, up to the run's company limit. A discovery run also leaves out every company HubSpot
-  surely has, unless nobody has worked it for `hubspot_quiet_months` (PLAN-V27 choice 3), so the
-  places those used go to new companies and a run searches on until it has its target of them.
+  surely has, unless nobody has worked it for `hubspot_quiet_months` (PLAN-V27 choice 3; 0 since
+  PLAN-V36, so none), so the places those used go to new companies and a run searches on until it
+  has its target of them.
   The watchlist keeps its own order. Typed companies and
   the test set are researched as asked, up to the limit. It only decides: `settle` says who was
   left out, once.

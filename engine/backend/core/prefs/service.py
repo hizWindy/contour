@@ -564,9 +564,9 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "hubspot_quiet_months": (
         "Months before a HubSpot company counts as new",
-        "Find new leads leaves out a company already in HubSpot, unless nobody has worked it "
-        "(no call, email, meeting, note or task) for this many months. 0 leaves out every HubSpot "
-        "company. 12 to start, TBC with Levi.",
+        "Find new leads leaves out every company already in HubSpot while this is 0, the start: "
+        "new leads only. Above 0, it still researches a HubSpot company nobody has worked (no "
+        "call, email, meeting, note or task) for this many months, as a quiet one.",
     ),
     "tool_feeds_find_companies": (
         "Property Daily's news items become companies found",
