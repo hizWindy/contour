@@ -28,6 +28,12 @@
   governs the monthly scan and the deal reviews. A typed website goes in the key, though the run
   isn't given it. While a research of the same company is going, a start gives that one back,
   so two people never pay twice for it.
+- **One start of a company at a time** (`going_or_start`, PLAN-V36 T4-4): the box and the
+  Assistant's "Research Northwind" both give back the research of the company going now (by
+  `store.same_company`), and start one only when none is. Since PLAN-V36 choice 1 lets runs go at
+  once, a lock in memory per company's name (`_STARTS`) holds the check, the start and the saved
+  row together, so two clicks at the same moment start one run. One backend runs every run
+  (PLAN-V36 choice 2), so a lock in memory is enough.
 - **The key at the end** gets stronger from a website or a HubSpot match the research found only
   when that company's name is the one asked about (`keys.same_name`), so a wrong website never
   moves a report to another company.
@@ -35,9 +41,11 @@
   over, interrupted (nothing resumes by itself) or gone is filled or failed when it is read.
 """
 
+import asyncio
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
@@ -46,7 +54,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.research import store
-from apps.companies.research.keys import Company, domain_of, hubspot_id_of, same_name
+from apps.companies.research.keys import Company, domain_of, hubspot_id_of, name_key, same_name
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.schemas import ResearchStartIn
 from apps.companies.research.words import (
@@ -90,6 +98,50 @@ class RunStarter(Protocol):
         params: dict[str, Any],
         idempotency_key: str | None = None,
     ) -> RunOut: ...
+
+
+class _Starts:
+    """One lock per company's name while a start of it is checked, made and saved (see the
+    module text). A lock goes once nobody holds or waits for it, so they never pile up."""
+
+    def __init__(self) -> None:
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._users: dict[str, int] = {}
+
+    @asynccontextmanager
+    async def of(self, company: Company) -> AsyncIterator[None]:
+        # By the name alone: every way `same_company` matches two reports needs the same name or
+        # a stronger part, so the same company always meets the same lock.
+        key = name_key(company.name)
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        self._users[key] = self._users.get(key, 0) + 1
+        try:
+            async with lock:
+                yield
+        finally:
+            self._users[key] -= 1
+            if self._users[key] == 0:
+                del self._users[key]
+                del self._locks[key]
+
+
+_STARTS: Final = _Starts()
+
+
+async def going_or_start(
+    session: AsyncSession,
+    company: Company,
+    start: Callable[[], Awaitable[ResearchReport]],
+) -> tuple[ResearchReport, bool]:
+    """The research of the company going now, or the one `start` begins and saves: (its report,
+    whether this call started it). One at a time per company (see the module text)."""
+    async with _STARTS.of(company):
+        going = await store.running_for(session, company)
+        if going is not None:
+            row = going[0]
+            log.info("research_given_back", extra={"report_id": str(row.id)})
+            return row, False
+        return await start(), True
 
 
 def research_engine(specs: Sequence[AppSpec]) -> Engine | None:
@@ -356,26 +408,29 @@ async def start(
     )
     if not sent:
         raise needs_a_name()
-    going = await store.running_for(session, company)
-    if going is not None:
-        row = going[0]
-        repeat = (
-            idempotency_key is not None
-            and row.run_id is not None
-            and await store.run_key(session, row.run_id) == idempotency_key
-        )
-        return row, repeat
-    row = await start_report(
+    row, started = await going_or_start(
         session,
         company,
-        runs=runs,
-        engine=engine,
-        auth=auth,
-        settings=settings,
-        idempotency_key=idempotency_key,
-        run_name=sent,
+        lambda: start_report(
+            session,
+            company,
+            runs=runs,
+            engine=engine,
+            auth=auth,
+            settings=settings,
+            idempotency_key=idempotency_key,
+            run_name=sent,
+        ),
     )
-    return row, True
+    if started:
+        return row, True
+    # A repeat of the request that started it (the same Idempotency-Key) says it started it.
+    repeat = (
+        idempotency_key is not None
+        and row.run_id is not None
+        and await store.run_key(session, row.run_id) == idempotency_key
+    )
+    return row, repeat
 
 
 async def settle_gone(session: AsyncSession, report_id: uuid.UUID) -> ResearchReport | None:

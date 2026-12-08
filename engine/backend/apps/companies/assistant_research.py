@@ -69,6 +69,8 @@ from apps.companies.notes import MELBOURNE
 from apps.companies.research import service as research_service
 from apps.companies.research import store as research_store
 from apps.companies.research.keys import Company
+from apps.companies.research.models import ResearchReport
+from apps.companies.research.words import research_unavailable
 from apps.companies.schemas import CompanyHit
 from apps.companies.store import valid_key
 from core.api.access import can_feature
@@ -638,27 +640,48 @@ async def start_research(
         if not name:
             raise say_the_name()
     city = " ".join(body.city.split()) if body.city else None
-    if session.in_transaction():
-        await session.rollback()  # no connection waits on the run's start
-    # A HubSpot company is marked as from HubSpot, so Signal Hire is told its name only while
-    # HubSpot names may go there (PLAN-V29 T3-5).
-    params = research.params(name, city, from_hubspot=hit is not None and hit.source == "hubspot")
-    try:
-        run = await runs.start(project, research.mode, params, key)
-    except Problem as problem:
-        if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
-            raise bad_name() from None
-        raise
-    log.info("assistant_research_started", extra={"run_id": str(run.id)})
-    # Its report row, so the research lands in the Research tab (PLAN-V29 choice 20)
-    report = await research_service.record(
-        session,
-        await company_of(session, hit, name, city),
-        run,
-        hook=research,
-        style=settings.assistant_research_style,
-        made_by=auth.user.id if auth is not None else None,
-    )
+    # Who the report is about, before anything starts: a research of it going now (from the
+    # Research tab, or a click a moment ago) comes back, and nothing starts (PLAN-V36 T4-4).
+    reported = await company_of(session, hit, name, city)
+    started: list[RunOut] = []
+
+    async def start() -> ResearchReport:
+        if session.in_transaction():
+            await session.rollback()  # no connection waits on the run's start
+        # A HubSpot company is marked as from HubSpot, so Signal Hire is told its name only
+        # while HubSpot names may go there (PLAN-V29 T3-5).
+        params = research.params(
+            name, city, from_hubspot=hit is not None and hit.source == "hubspot"
+        )
+        try:
+            run = await runs.start(project, research.mode, params, key)
+        except Problem as problem:
+            if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
+                raise bad_name() from None
+            raise
+        started.append(run)
+        log.info("assistant_research_started", extra={"run_id": str(run.id)})
+        # Its report row, so the research lands in the Research tab (PLAN-V29 choice 20)
+        return await research_service.record(
+            session,
+            reported,
+            run,
+            hook=research,
+            style=settings.assistant_research_style,
+            made_by=auth.user.id if auth is not None else None,
+        )
+
+    report, _ = await research_service.going_or_start(session, reported, start)
+    if started:
+        run = started[0]
+        return AssistantResearchStarted(
+            run_id=run.id, company=name, status=run.status, report_id=report.id
+        )
+    # The one going: its run, followed as if this card had started it. A report going always
+    # has its run (`running_for` joins it), so the last line is never reached.
+    going = await research_store.run_now(session, report.run_id) if report.run_id else None
+    if going is None:
+        raise research_unavailable()
     return AssistantResearchStarted(
-        run_id=run.id, company=name, status=run.status, report_id=report.id
+        run_id=going.id, company=name, status=going.status, report_id=report.id
     )

@@ -13,11 +13,14 @@ with a fake Claude that records every request and a fake run engine:
   limit and the daily limit apply as to any run (tests/lead_finder/test_assistant_runs.py runs it);
 - with the Research tick, a fresh research report opens first (`open_report`, PLAN-V29 T3-4),
   found by name when no city is said (T3-5), and a research the Assistant starts lands in the
-  Research tab, as a report row; a HubSpot company's run is marked from HubSpot (T3-5).
+  Research tab, as a report row; a HubSpot company's run is marked from HubSpot (T3-5);
+- a research of the company going now, from the Research box or a click a moment ago, comes
+  back with its run, and nothing starts, even for two starts at once (PLAN-V36 T4-4).
 
 Made-up names only (Northwind, Sample Logistics, Jo Sample).
 """
 
+import asyncio
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -721,3 +724,53 @@ async def test_a_research_the_assistant_starts_lands_in_the_research_tab(
     # The same start again (the same Idempotency-Key) is the same run, so the same report
     assert again.json()["report_id"] == picked.json()["report_id"]
     assert len(reports) == 2
+
+
+async def test_a_research_going_comes_back_with_its_run_and_starts_nothing(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    """The Research box starts Northwind, then the Assistant's card asks for it: the card gets
+    the box's report and run to follow, as the box gives back the one going (PLAN-V36 T4-4)."""
+    await a_copy(world)
+    async with rep(world, features=WITH_RESEARCH) as client:
+        box = await client.post(REPORTS, json={"company": "Northwind", "city": "Perth"})
+        assert box.status_code == 201, box.text
+        said = await client.post(RESEARCH, json={"company": "Northwind", "city": "Perth"})
+        assert said.status_code == 201, said.text
+        reports = (await client.get(REPORTS)).json()["items"]
+    report = box.json()["report"]
+    assert len(runs.started) == 1
+    assert (said.json()["report_id"], said.json()["run_id"]) == (report["id"], report["run_id"])
+    assert (said.json()["company"], said.json()["status"]) == ("Northwind", "queued")
+    assert [item["id"] for item in reports] == [report["id"]]
+
+
+async def test_starts_at_once_start_one_research_of_a_company(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    """Two clicks on the card (each its own key) and the box, all at once: one run starts, and
+    each gets its report (one backend runs every run, PLAN-V36 choice 2)."""
+    await a_copy(world)
+    northwind = {"company": "Northwind", "city": "Perth"}
+    async with rep(world, features=WITH_RESEARCH) as client:
+        answers = await asyncio.gather(
+            client.post(RESEARCH, json=northwind, headers={"Idempotency-Key": "card-a"}),
+            client.post(RESEARCH, json=northwind, headers={"Idempotency-Key": "card-b"}),
+            client.post(REPORTS, json=northwind),
+        )
+        reports = (await client.get(REPORTS)).json()["items"]
+    assert [answer.status_code for answer in answers[:2]] == [201, 201]
+    assert answers[2].status_code in (200, 201), answers[2].text
+    assert len(runs.started) == 1
+    (report,) = reports
+    ids = {answers[0].json()["report_id"], answers[1].json()["report_id"]}
+    assert ids == {answers[2].json()["report"]["id"]} == {report["id"]}
+    assert {answers[0].json()["run_id"], answers[1].json()["run_id"]} == {report["run_id"]}
