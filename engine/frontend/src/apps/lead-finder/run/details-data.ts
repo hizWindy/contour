@@ -364,8 +364,17 @@ export interface SkipReason {
  * aside before the last merge (no usable name, old news); after it, the companies found are left
  * out before research (in HubSpot, past the lead stage, over the limit) or as it began (the cost
  * limit). So `leftOut` adds up to the line's Left out, while the log holds every event. Most first.
+ *
+ * `leftOutCount` is the run's own Left out count. When the log holds fewer (a stopped run, whose
+ * live HubSpot check is said only at the end, or a run past the log's 1,000 lines), the rest is one
+ * last row, so the list still adds up to the line.
  */
-export function skipReasons(feed: readonly FeedItem[]): {
+export const NO_REASON_IN_LOG = 'No reason in the log'
+
+export function skipReasons(
+  feed: readonly FeedItem[],
+  leftOutCount?: number | null,
+): {
   setAside: SkipReason[]
   leftOut: SkipReason[]
 } {
@@ -383,7 +392,11 @@ export function skipReasons(feed: readonly FeedItem[]): {
   }
   const sorted = (found: Map<string, number>): SkipReason[] =>
     [...found].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count)
-  return { setAside: sorted(setAside), leftOut: sorted(leftOut) }
+  const listed = [...leftOut.values()].reduce((sum, count) => sum + count, 0)
+  const rest = typeof leftOutCount === 'number' ? Math.trunc(leftOutCount) - listed : 0
+  const leftOutRows = sorted(leftOut)
+  if (rest > 0) leftOutRows.push({ reason: NO_REASON_IN_LOG, count: rest })
+  return { setAside: sorted(setAside), leftOut: leftOutRows }
 }
 
 const ENDED_WORDS: Partial<Record<RunStatus, string>> = {

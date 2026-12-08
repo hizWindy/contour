@@ -160,7 +160,9 @@ def _last_activity() -> ColumnElement[Any]:
 
 def _new_signs(since: datetime) -> Any:
     """The newest new sign of each HubSpot company (PLAN-V36 choice 9, `core/company_leads.py`):
-    a source note saved since `since` with the company's id under `NEW_SIGN_FOR`.
+    a source note saved since `since` with the company's id under `NEW_SIGN_FOR`, whose sign is
+    itself dated since then (its page date, else the day it was saved), so a sign 29 days old when
+    saved doesn't show for another 30.
 
     The key is written inline, not sent as a value, so the query matches the partial index
     `ix_memory_new_sign_for` (T2-6) in every plan, a reused one included."""
@@ -178,6 +180,7 @@ def _new_signs(since: datetime) -> Any:
             item.kind == "source_note",
             item.meta.has_key(key),
             item.created_at >= since,
+            func.coalesce(item.source_date, cast(item.created_at, Date)) >= since.date(),
         )
         .order_by(company_id, item.created_at.desc())
         .ext(distinct_on(company_id))

@@ -1,6 +1,6 @@
 # Database schema 0052
 
-Migration `0052_v36_new_signs`, the newest one applied to the database `leadfinder_v36l`.
+Migration `0052_v36_new_signs`, the newest one applied to the database `leadfinder`.
 
 - **Tables:** 74 in 8 schemas (`core`, `lead_finder`, `langgraph`, `calendar`, `companies`, `dashboards`, `finance`, `ops`).
 - **Links:** 67 foreign keys and 19 soft links.

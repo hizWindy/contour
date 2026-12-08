@@ -536,6 +536,32 @@ async def test_companies_marks_a_new_sign_under_30_days_old_and_filters_on_it(
 
 
 @db
+async def test_a_sign_saved_lately_but_dated_over_30_days_ago_is_not_new(
+    session: AsyncSession,
+) -> None:
+    # Saved 2 days ago, but the page itself is 40 days old: not a new sign
+    await in_our_copy(session, "Northwind", "northwind.example", last_activity=None, id_="721")
+    url = "https://news.example/old-page"
+    await a_note(
+        session, "Northwind Pty Ltd", url, meta={NEW_SIGN_FOR: "721"}, age=timedelta(days=2)
+    )
+    item = await session.scalar(select(MemoryItem).where(MemoryItem.url == url))
+    assert item is not None
+    item.source_date = (datetime.now(UTC) - timedelta(days=40)).date()
+    await session.commit()
+
+    page = await list_companies(session, ListQuery(sort="name"), [])
+    assert {row.key: row.new_sign for row in page.items}["721"] is None
+
+    # The same note with a page date 5 days ago is new
+    item.source_date = (datetime.now(UTC) - timedelta(days=5)).date()
+    await session.commit()
+    page = await list_companies(session, ListQuery(sort="name"), [])
+    mark = {row.key: row.new_sign for row in page.items}["721"]
+    assert mark is not None and mark.url == url
+
+
+@db
 async def test_a_left_out_hubspot_company_keeps_its_fresh_sign_on_its_companies_row(
     make_lf_manager: MakeLeadFinderManager,
     session_factory: async_sessionmaker[AsyncSession],
@@ -565,6 +591,12 @@ async def test_a_left_out_hubspot_company_keeps_its_fresh_sign_on_its_companies_
 
     assert (row.status, row.error) == ("done", None)
     assert claude.requests_for(OLD) == []  # left out, never researched
+    # The tests' runs start on RUN_DAY, but the list counts its 30 days back from today, so the
+    # saved note is dated as if the run were today.
+    saved = await session.scalar(select(MemoryItem).where(MemoryItem.url == news))
+    assert saved is not None and saved.source_date == date.fromisoformat(days_ago(4))
+    saved.source_date = datetime.now(UTC).date() - timedelta(days=4)
+    await session.commit()
     page = await list_companies(session, ListQuery(new_sign=True), [])
     assert [(r.key, r.new_sign) for r in page.items] == [
         (
@@ -572,7 +604,7 @@ async def test_a_left_out_hubspot_company_keeps_its_fresh_sign_on_its_companies_
             CompanySign(
                 text="Northwind Logistics doubled its Perth team.",
                 url=news,
-                date=date.fromisoformat(days_ago(4)),
+                date=saved.source_date,
             ),
         )
     ]

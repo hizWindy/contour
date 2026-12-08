@@ -795,3 +795,24 @@ async def test_starts_at_once_start_one_research_of_a_company(
     ids = {answers[0].json()["report_id"], answers[1].json()["report_id"]}
     assert ids == {answers[2].json()["report"]["id"]} == {report["id"]}
     assert {answers[0].json()["run_id"], answers[1].json()["run_id"]} == {report["run_id"]}
+
+
+async def test_two_names_for_one_website_at_once_start_one_research(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    """Two names for one website, at the same moment: one run, since `same_company` matches them
+    on the domain, and a start holds a lock for the domain as well as the name (PLAN-V36 T4-4)."""
+    await a_copy(world)
+    website = "northwind.example"
+    async with rep(world, features=WITH_RESEARCH) as client:
+        answers = await asyncio.gather(
+            client.post(REPORTS, json={"company": "Northwind", "website": website}),
+            client.post(REPORTS, json={"company": "Northwind Freight", "website": website}),
+        )
+    assert all(answer.status_code in (200, 201) for answer in answers), [a.text for a in answers]
+    assert len(runs.started) == 1
+    assert len({answer.json()["report"]["id"] for answer in answers}) == 1

@@ -31,8 +31,9 @@
 - **One start of a company at a time** (`going_or_start`, PLAN-V36 T4-4): the box and the
   Assistant's "Research Northwind" both give back the research of the company going now (by
   `store.same_company`), and start one only when none is. Since PLAN-V36 choice 1 lets runs go at
-  once, a lock in memory per company's name (`_STARTS`) holds the check, the start and the saved
-  row together, so two clicks at the same moment start one run. One backend runs every run
+  once, locks in memory (`_STARTS`), one for each part `same_company` matches on (the name, the
+  domain and the HubSpot id), hold the check, the start and the saved row together, so two clicks
+  at the same moment start one run, even with two names for one website. One backend runs every run
   (PLAN-V36 choice 2), so a lock in memory is enough.
 - **The key at the end** gets stronger from a website or a HubSpot match the research found only
   when that company's name is the one asked about (`keys.same_name`), so a wrong website never
@@ -45,7 +46,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
@@ -101,8 +102,9 @@ class RunStarter(Protocol):
 
 
 class _Starts:
-    """One lock per company's name while a start of it is checked, made and saved (see the
-    module text). A lock goes once nobody holds or waits for it, so they never pile up."""
+    """Locks held while a start of a company is checked, made and saved (see the module text):
+    one for each part `same_company` may match two reports on. A lock goes once nobody holds or
+    waits for it, so they never pile up."""
 
     def __init__(self) -> None:
         self._locks: dict[str, asyncio.Lock] = {}
@@ -110,9 +112,21 @@ class _Starts:
 
     @asynccontextmanager
     async def of(self, company: Company) -> AsyncIterator[None]:
-        # By the name alone: every way `same_company` matches two reports needs the same name or
-        # a stronger part, so the same company always meets the same lock.
-        key = name_key(company.name)
+        # Two starts `same_company` matches share the name, the domain or the HubSpot id, so they
+        # share a lock. The locks are taken in one order, so two starts never wait on each other
+        # in a ring.
+        keys = {f"name:{name_key(company.name)}"}
+        if company.domain is not None:
+            keys.add(f"domain:{company.domain}")
+        if company.hubspot_id is not None:
+            keys.add(f"hubspot:{company.hubspot_id}")
+        async with AsyncExitStack() as held:
+            for key in sorted(keys):
+                await held.enter_async_context(self._one(key))
+            yield
+
+    @asynccontextmanager
+    async def _one(self, key: str) -> AsyncIterator[None]:
         lock = self._locks.setdefault(key, asyncio.Lock())
         self._users[key] = self._users.get(key, 0) + 1
         try:

@@ -16,10 +16,10 @@ One Claude Code session on the web builds it, in five parts in order, on `plan-v
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 9 Dec 2026 at the laptop. Checked against the code on `master` (`e0db5e24`). Not started.
+- **Status:** written on 9 Dec 2026 at the laptop. Checked against the code on `master` (`e0db5e24`). Built from top to bottom on 8 Dec 2026 by one Claude Code session on the web, in five lanes joined as merge commits, and pushed to `plan-v36`. Not merged into `master` and not deployed (a push to `master` deploys).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V35. **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 9 Dec 2026.
-- **Progress:** Before the build: 0 of 2. Parts 1 to 5: 0 of 23. M1 to M4: 0 of 4.
+- **Last updated:** 8 Dec 2026 (the cloud computer's date): the final review's fixes and the Log.
+- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 5: 23 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's exploratory list of 8 Dec: 8 asks, with 6 screenshots of run `e3ea2abb` (Find new leads, Sydney), the Research list and Companies (`exploratory/explore-1.docx`). It stays off GitHub, because its screenshots show client names. Its words are copied below, so the cloud doesn't need it.
   - The chat of 8 to 9 Dec at the laptop: the decisions in "Decided in chat", and each change's risks and fixes. Al-khair: "we already decided and already have ideate properly so please create a plan for this properly. and then push it to the github after creating."
@@ -351,7 +351,7 @@ Same as PLAN-V35's "How to work this plan", with `plan-v36` for `plan-v35`:
 - [ ] **M2. Deploy** (`deploy v36`).
   - Set `HARD_DAILY_CAP_USD` to 1,000 in App Platform and `engine/.env` (choice 4).
   - Push `master`, which deploys. Check the deploy is active, then open the Run page, Results, Research, Companies and the Running sign.
-  - **Before a rollback:** there's no migration to undo. Set `max_concurrent_runs` back to 1 only if the server can't take the load.
+  - **Before a rollback:** `0052_v36_new_signs` adds one index only, so it can stay if the code rolls back. Set `max_concurrent_runs` back to 1 only if the server can't take the load.
 - [ ] **M3. Look** (at the laptop). Al-khair looks at each screen marked "waiting for a look". Each fix goes in the Log.
 - [ ] **M4. The docs.**
   - DESIGN.md: the Running sign, the Run page's "short first" boxes, and Companies' one search.
@@ -455,3 +455,17 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **For M1 and M2 (the laptop):** the paid test set (`lead-finder testset --yes`) for `discover.md`, `extract.md` and `criteria.yaml`, on Al-khair's word; `lead-finder relabel` without `--yes` (free) to count the saved leads that leave Results' default view; `lead-finder rejudge` (free) should change nothing; count `core.memory` before the deploy (free: `SELECT count(*), pg_size_pretty(pg_total_relation_size('core.memory')) FROM core.memory`); and a saved `hubspot_quiet_months` of 12 or `discovery_max_sweeps` of 4 in Admin settings beats the new defaults (M2).
   - **Found, not fixed:** a company no page placed, with no office in the run's city, can still be listed with its other city (a "check the city" flag would help); companies from newsletters and the tools' feeds aren't checked against the run's cities; under many runs at once, a HubSpot 429 counts as "couldn't be reached" for that run's live checks; the relabel runs inside the sync's task.
   - **Checks (the lane):** backend fast tests 6,322 passed and 45 skipped; website 6,782 passed in 388 files; after the fixes and the join, 350 targeted backend tests and the contract gate passed, and 1,902 website tests in 128 files. 21 run tests need the memory model (they pass with a stand-in model).
+- 8 Dec 2026, **the final review** (`review-agent` on the whole of `plan-v36` at `9b03358c`, after the five joins): ready with notes, no blockers. Its checks passed: the contract files match `uv run engine openapi`, one migration head (`0052_v36_new_signs`, down and up clean), ruff, mypy, the words on screen and the secrets check.
+  - **Fixed after it:**
+    - The plan's header, and M2's rollback line: `0052` is an index only, so it can stay if the code rolls back.
+    - **A stopped run's Left out list adds up.** The live HubSpot check's line ("Checked HubSpot live: 2 more left out.") is said only when a run ends, so a stopped run's list summed to less than Progress's Left out. The list now ends with "No reason in the log" for the rest, which also covers a run past the log's 1,000 lines (`run/details-data.ts`).
+    - **"New sign" counts the sign's own date** (its page date, else the day it was saved), not only the day it was saved, so a sign 29 days old when saved no longer shows for another 30 (`apps/companies/store.py`). One test re-dates its saved note to today, because the tests' runs start on 26 Oct.
+    - **One research at a time, even with two names for one website.** The start's lock was by name only, but `same_company` also matches on the domain or the HubSpot id. A start now holds a lock for each part it has, taken in one order (`research/service.py`). The new test failed 1 time in 3 without the fix, and passed 5 of 5 with it.
+    - `SCHEMA-0052.md` names the database `leadfinder`. DESIGN.md's "Last updated" names each PLAN-V36 screen.
+  - **Left open (TBC):**
+    - T1-3's "Done when" says a run's next request waits at the 80% line. The build refuses it and the run stops its research (A3, decided in the lane).
+    - T2-5's and T4-2's causes come from the code. Which one hit the 8 Dec companies is not confirmed yet: a read-only check at the laptop.
+    - T2-3's "It's new" is covered by two tests (Results' default view, and the button setting the lead to new), with no single test from end to end.
+    - The old `/ai/work` route's description in the contract still says "AI working: 2". It isn't on screen.
+    - Two flaky tests: `test_sweeps.py`'s resume in the middle of sweep 3 (it fails 3 times in 8 on the base too), and `test_runs_manager.py`'s storm of cancels under load (4 of 4 alone).
+  - **Checks:** the website's full suite, 6,873 passed in 390 files (before the review's 2 new tests, which pass with their file's other 35). The touched backend tests: 22 passed in `test_new_leads_only.py` and `test_companies_speed.py`, and 88 in the research tests; ruff, format and mypy clean. The backend's full suite is in the next entry.

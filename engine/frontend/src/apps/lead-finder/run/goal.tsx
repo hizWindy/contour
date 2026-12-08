@@ -124,7 +124,7 @@ export function ProgressSteps({
   run: Run
 }) {
   const id = useId()
-  const { setAside, leftOut } = skipReasons(feed)
+  const { setAside, leftOut } = skipReasons(feed, counts.left_out)
   return (
     <>
       <section aria-labelledby={id} className="flex flex-col gap-2">

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { Run, RunCounts, RunEvent, StepTotal } from '@/api/types'
 import { foldRunEvents } from '@/hooks/run-events'
-import { costSplit, runSubject, runTally, setupLines, tallyLine, timingLines } from './details-data'
+import type { FeedItem } from '@/hooks/run-events'
+import {
+  costSplit,
+  NO_REASON_IN_LOG,
+  runSubject,
+  runTally,
+  setupLines,
+  skipReasons,
+  tallyLine,
+  timingLines,
+} from './details-data'
 
 const COUNTS = {
   slices: 0,
@@ -385,5 +395,41 @@ describe("what a run works on, after the AI working piece's verb (PLAN-V31 T2-3)
     expect(runSubject(run({ mode: 'discovery', params: { cities: ['Australia'] } }))).toBe(
       'new leads in all of Australia',
     )
+  })
+})
+
+describe('skipReasons', () => {
+  function skipped(seq: number, reason: string, count = 1): FeedItem {
+    return {
+      seq,
+      type: 'company_skipped',
+      at: '2026-12-08T03:00:00Z',
+      tone: 'info',
+      message: `Northwind: ${reason}`,
+      event: {
+        seq,
+        type: 'company_skipped',
+        at: '2026-12-08T03:00:00Z',
+        data: { reason, count },
+      } as unknown as FeedItem['event'],
+    }
+  }
+
+  it("adds up to the run's Left out when the log holds fewer, like a stopped run", () => {
+    // A stopped run: the live HubSpot check's 2 hits are counted, but said only at the end.
+    const feed = [skipped(1, 'Already in HubSpot', 3), skipped(2, 'Past the lead stage')]
+    const { leftOut } = skipReasons(feed, 6)
+    expect(leftOut).toEqual([
+      { reason: 'Already in HubSpot', count: 3 },
+      { reason: 'Past the lead stage', count: 1 },
+      { reason: NO_REASON_IN_LOG, count: 2 },
+    ])
+  })
+
+  it('adds no row when the log already adds up, or for a run from before PLAN-V36', () => {
+    const feed = [skipped(1, 'Already in HubSpot', 3)]
+    expect(skipReasons(feed, 3).leftOut).toEqual([{ reason: 'Already in HubSpot', count: 3 }])
+    expect(skipReasons(feed, null).leftOut).toEqual([{ reason: 'Already in HubSpot', count: 3 }])
+    expect(skipReasons(feed).leftOut).toEqual([{ reason: 'Already in HubSpot', count: 3 }])
   })
 })
