@@ -11,6 +11,8 @@ How it behaves (section 4 of the design has the details):
   no await, so two requests at once can't both get the last slot. Then it saves the row and
   starts the task. There are `max_concurrent_runs` slots (20): only a safety net against a
   runaway bug, so another run going never stops a start (PLAN-V36 choice 1).
+- `claims` are the companies the runs are researching now (PLAN-V36 T1-2, `core.runs.claims`):
+  one for every run of this process, in `RunContext.claims`.
 - The task makes the `RunContext`, emits `run_started`, runs the kind's handler, and ALWAYS
   finishes the run (a `finally`): the final status and `run_finished` are saved in one
   transaction, the totals are rebuilt from the search log, and the slot is freed.
@@ -62,6 +64,7 @@ from core.logs import redact, scrub
 from core.memory.embedder import Embedder
 from core.runs import reads
 from core.runs.budget import RunBudget
+from core.runs.claims import CompanyClaims
 from core.runs.estimate import estimate_run
 from core.runs.events import EventBus
 from core.runs.models import TERMINAL_RUN_STATUSES, Run
@@ -349,6 +352,7 @@ class RunManager:
         self._keys: dict[str, _Key] = {}
         self._launching: set[asyncio.Future[Any]] = set()
         self._closing = False
+        self.claims = CompanyClaims()  # the companies the runs are researching now (PLAN-V36)
 
     # --- State ----------------------------------------------------------------------------
 
@@ -850,6 +854,7 @@ class RunManager:
             research_gate=asyncio.Semaphore(settings.run_company_concurrency),
             discover_gate=asyncio.Semaphore(settings.run_discover_concurrency),
             schedule_id=job.schedule_id,
+            claims=self.claims,
         )
 
     async def _tick(self, run_id: UUID, ctx: RunContext[Any]) -> None:

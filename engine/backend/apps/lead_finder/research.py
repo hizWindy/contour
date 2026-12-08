@@ -193,7 +193,7 @@ from apps.lead_finder.sourcing import (
     choose_staff,
     people_source,
 )
-from apps.lead_finder.tables import LIMITS, Lead, clip, company_key
+from apps.lead_finder.tables import LIMITS, Lead, clip, company_key, of_run
 from apps.lead_finder.why import WhyNow, WhySkipped, why_skip, write_why_now
 from core.abn.client import AbnLookup, get_abn_lookup
 from core.abn.lookup import AbnAsk, AbnFacts, look_up_abn
@@ -2362,9 +2362,13 @@ async def _save(
 
 
 async def lead_of_run(session: AsyncSession, run_id: uuid.UUID, key: str) -> Lead | None:
-    """The run's lead for a company, if it has one already (a resume, or the same name twice)."""
+    """The run's lead for a company, if it has one already (a resume, or the same name twice). A
+    lead another run researched for it counts too (PLAN-V36 choice 2), its own first."""
     found: Lead | None = await session.scalar(
-        select(Lead).where(Lead.run_id == run_id, Lead.company_key == key)
+        select(Lead)
+        .where(of_run(run_id), Lead.company_key == key)
+        .order_by((Lead.run_id == run_id).desc())
+        .limit(1)
     )
     return found
 

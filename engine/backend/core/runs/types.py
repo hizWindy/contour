@@ -29,6 +29,7 @@ from core.claude.client import Claude, Reply
 from core.config import Settings
 from core.memory.embedder import Embedder
 from core.runs.budget import RunBudget
+from core.runs.claims import CompanyClaims
 from core.runs.schemas import (
     ProgressData,
     RunCaps,
@@ -189,6 +190,9 @@ class RunContext[P: BaseModel]:
     # The schedule that started this run, or None for a run a person started. Last, with a default,
     # so a RunContext made in a test needs no change.
     schedule_id: uuid.UUID | None = None
+    # The companies every run of this process is researching now (PLAN-V36 T1-2): the run
+    # manager's one `CompanyClaims`. A RunContext made in a test gets one of its own.
+    claims: CompanyClaims = field(default_factory=CompanyClaims)
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:

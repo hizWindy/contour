@@ -19,13 +19,15 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    or_,
+    select,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine.default import DefaultExecutionContext
 from sqlalchemy.orm import Mapped, mapped_column
 
-import core.runs.models  # noqa: F401  (the leads table points at core.runs)
+import core.runs.models  # the leads table points at core.runs, and a run lists its links (of_run)
 from core.db.base import CORE_SCHEMA, Base
 from core.hubspot.matching import clean_name
 
@@ -279,6 +281,32 @@ class Lead(Base):
 
 # Newest first: the results page and the "latest" view read leads in this order.
 Index("ix_leads_created_at", Lead.created_at.desc())
+
+
+# --- The leads of a run, with those another run researched for it (PLAN-V36 choice 2) -----------
+
+LINKED_EVENT: Final = "company_done"  # with `by_run` set: another run's lead, linked
+
+
+def linked_lead_ids(run_id: uuid.UUID) -> Any:
+    """The leads another run researched for this run a moment before (PLAN-V36 choice 2): the
+    lead ids of its `company_done` events that carry `by_run`. The events are kept as long as the
+    run, so the link is too, with no table of its own."""
+    event = core.runs.models.RunEvent
+    data: Any = event.data  # `Mapped[dict]`, but here it is indexed like JSON
+    return (
+        select(data["lead_id"].as_string().cast(Uuid))
+        .where(event.run_id == run_id, event.type == LINKED_EVENT)
+        .where(data["by_run"].as_string().is_not(None))
+        .scalar_subquery()
+    )
+
+
+def of_run(run_id: uuid.UUID) -> Any:
+    """A lead is in this run's list: the run made it, or linked to another run's lead of the same
+    company because that run researched it a moment before (PLAN-V36 choice 2). Use it wherever a
+    run's leads are listed or counted, in place of `Lead.run_id == run_id`."""
+    return or_(Lead.run_id == run_id, Lead.id.in_(linked_lead_ids(run_id)))
 
 
 class Rival(Base):
