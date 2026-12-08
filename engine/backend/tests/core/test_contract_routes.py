@@ -309,6 +309,7 @@ ROUTES = [
     ("POST", f"{API}/memory"),
     ("GET", f"{API}/memory/search"),
     ("GET", f"{API}/searches"),
+    ("GET", f"{API}/searches/totals"),  # one run's requests, summed by step (PLAN-V36 T3-3)
     ("GET", f"{LF}/rules"),
     ("GET", f"{LF}/run-options"),
     ("POST", f"{LF}/research"),
@@ -533,10 +534,17 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
     # industries in the Start page's defaults, T2-3's growth numbers on the lead card,
     # PLAN-V30 T1-1's growth_problem and growth_state beside them, PLAN-V32 T3-2's
     # who_they_are, PLAN-V34's Reset and Delete fields and test spend on a run, PLAN-V34
-    # T5-1's Core Signal details and T5-2's people, and T6-2's ABN Lookup record.
+    # T5-1's Core Signal details and T5-2's people, and T6-2's ABN Lookup record. So are
+    # PLAN-V36 T3-3's three run counts, for the line that adds up.
     later = {
         "RunOut": {"reset_at", "reset_by_name", "deleted_at", "deleted_by_name", "test_spend"},
-        "RunCounts": {"past_stage_before", "past_stage_after"},
+        "RunCounts": {
+            "past_stage_before",
+            "past_stage_after",
+            "found",
+            "left_out",
+            "failed_saved",
+        },
         "LeadFinderRunParams": {"industries"},
         "LeadCard": {
             "growth",
@@ -1761,6 +1769,59 @@ async def test_the_search_log_filters_by_run_and_by_the_start_of_the_step(
     ]
     assert first["job_id"] is None
     assert Decimal(first["cost_usd"]) == Decimal("0.10")
+
+
+@pytest.mark.integration
+async def test_a_runs_totals_count_every_request_not_a_page(
+    session: AsyncSession, db_client: httpx.AsyncClient
+) -> None:
+    """PLAN-V36 T3-3 (choice 14): the cost split sums all 329 of a run's 329 requests on the
+    server. The list route gives 200 at most a page, which is where the split used to stop."""
+    from core.searches.models import SearchLog
+
+    run_id, other = uuid.uuid4(), uuid.uuid4()
+
+    def row(step: str, run: uuid.UUID, cost: str, app: str = "lead_finder") -> SearchLog:
+        return SearchLog(
+            app=app,
+            run_id=run,
+            subject="Northwind",
+            step=step,
+            model="claude-opus-5-5",
+            web_searches=2,
+            cost_usd=Decimal(cost),
+            answer_ok=True,
+        )
+
+    session.add_all(
+        [
+            *(row("discover", run_id, "0.050000") for _ in range(29)),
+            *(row("search:property", run_id, "0.100000") for _ in range(150)),
+            *(row("extract", run_id, "0.020000") for _ in range(150)),
+            row("extract", other, "9.000000"),  # another run's: not counted
+        ]
+    )
+    await session.commit()
+
+    page = (await db_client.get(f"{API}/searches", params={"run_id": str(run_id)})).json()
+    assert (page["total"], len(page["items"])) == (329, 50)
+
+    answer = await db_client.get(f"{API}/searches/totals", params={"run_id": str(run_id)})
+    assert answer.status_code == 200, answer.text
+    totals = answer.json()
+    assert (totals["run_id"], totals["requests"], totals["web_searches"]) == (str(run_id), 329, 658)
+    assert Decimal(totals["cost_usd"]) == Decimal("19.45")  # 1.45 + 15.00 + 3.00
+    assert [(step["step"], step["requests"]) for step in totals["steps"]] == [
+        ("discover", 29),
+        ("extract", 150),
+        ("search:property", 150),
+    ]
+    assert Decimal(totals["steps"][0]["cost_usd"]) == Decimal("1.45")
+
+    nothing = await db_client.get(f"{API}/searches/totals", params={"run_id": str(uuid.uuid4())})
+    assert nothing.json()["requests"] == 0 and nothing.json()["steps"] == []
+    assert Decimal(nothing.json()["cost_usd"]) == 0
+    assert (await db_client.get(f"{API}/searches/totals")).status_code == 422  # a run is needed
 
 
 def make_lead(name: str, **changes: Any) -> Any:

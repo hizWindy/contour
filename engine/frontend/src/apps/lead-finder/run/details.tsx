@@ -20,11 +20,11 @@
  * are in the recycle bin with it: an admin sees them, each marked "Deleted", so they know what its
  * Restore brings back (the T1-6 check); anyone else reads where they are.
  */
-import { EVERY_TIER } from '@/lib/labels'
+import { EVERY_TIER, RANKED_LEADS_ABOUT } from '@/lib/labels'
 import { createColumnHelper } from '@tanstack/react-table'
 import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useLeads, useRunOptions, useSearches } from '@/api/hooks'
+import { useLeads, useRunOptions, useSearchTotals } from '@/api/hooks'
 import type { LeadRow, Run, RunCounts } from '@/api/types'
 import { useIsAdmin } from '@/auth/can'
 import { DataTable, type DataTableProps } from '@/components/data-table'
@@ -36,13 +36,12 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/componen
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { formatNumber, pluralise } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { MarkCounts } from '../mark-counts'
 import { DeletedMark, TestLeadMark } from '../reset-delete/lead-marks'
 import { DELETED_LEADS_HIDDEN, SHOW_RESET_LEADS, TEST_LEADS_HIDDEN } from '../reset-delete/words'
-import { costSplit, logIsPartial, setupLines, timingLines, type DetailLine } from './details-data'
+import { costSplit, setupLines, timingLines, type DetailLine, type RunTally } from './details-data'
 import { groupRunLeads } from './goal-data'
-
-const LOG_LIMIT = 200
 
 function Lines({ lines, label }: { lines: DetailLine[]; label: string }) {
   return (
@@ -81,11 +80,12 @@ export function RunSetupCard({ run, className }: { run: Run; className?: string 
 }
 
 export function RunCostSplit({ runId, researched }: { runId: string; researched: number }) {
-  const log = useSearches({ run_id: runId, limit: LOG_LIMIT })
-  if (!log.data || log.data.items.length === 0) {
+  // Every request of the run, summed on the server (PLAN-V36 choice 14)
+  const totals = useSearchTotals(runId)
+  if (!totals.data || totals.data.requests === 0) {
     return null
   }
-  const split = costSplit(log.data.items, researched)
+  const split = costSplit(totals.data.steps, researched)
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
       <dl
@@ -113,11 +113,9 @@ export function RunCostSplit({ runId, researched }: { runId: string; researched:
           </>
         ) : null}
       </dl>
-      {logIsPartial(log.data.items, log.data.total) ? (
-        <p className="text-caption text-muted-foreground">
-          From the first {formatNumber(LOG_LIMIT)} of {formatNumber(log.data.total)} requests.
-        </p>
-      ) : null}
+      <p className="text-caption text-muted-foreground">
+        All {pluralise(totals.data.requests, 'request')} of the run.
+      </p>
     </div>
   )
 }
@@ -336,7 +334,7 @@ export function RunLeads({
             <LeadGroup
               id="run-ranked"
               title="Ranked leads"
-              about="Tier A and B, best first: the good leads."
+              about={`${RANKED_LEADS_ABOUT}.`}
               rows={groups.ranked}
               columns={columns.ranked}
               onOpen={open}
@@ -375,6 +373,32 @@ export function RunLeads({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/**
+ * The run's one line that adds up (PLAN-V36 T3-3): "Found 60 · Left out 18 · Researched 42 · Good
+ * leads 7". The numbers are in `runTally`.
+ */
+export function TallyLine({ tally, className }: { tally: RunTally; className?: string }) {
+  if (tally.parts.length === 0) {
+    return null
+  }
+  return (
+    <p data-slot="run-tally" className={cn('text-ui tabular-nums', className)}>
+      {tally.parts.map((part, index) => (
+        <span key={part.label}>
+          {index > 0 ? (
+            <span aria-hidden="true" className="text-muted-foreground">
+              {' · '}
+            </span>
+          ) : null}
+          <span className="whitespace-nowrap">
+            {part.label} <span className="font-semibold">{formatNumber(part.value)}</span>
+          </span>
+        </span>
+      ))}
+    </p>
   )
 }
 

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from core.api.access import AppAccessDep
 from core.api.deps import SessionDep
 from core.api.models import OFFSET_MAX, OutModel, SafeText
-from core.searches.service import list_searches
+from core.searches.service import list_searches, run_step_totals
 
 router = APIRouter(prefix="/searches", tags=["searches"])
 
@@ -91,3 +91,47 @@ async def get_searches(
         offset=offset,
     )
     return SearchPage(total=total, items=[SearchOut.model_validate(row) for row in rows])
+
+
+class StepTotalOut(OutModel):
+    """One step's requests in the run, summed."""
+
+    step: str = Field(examples=["discover"])
+    requests: int
+    web_searches: int
+    cost_usd: Decimal
+
+
+class RunSearchTotals(OutModel):
+    """Every request of one run, summed by step: the whole log, not a page of it."""
+
+    run_id: uuid.UUID
+    requests: int
+    web_searches: int
+    cost_usd: Decimal
+    steps: list[StepTotalOut] = Field(
+        description="One row a step the run used, by name. A run uses a few dozen steps at most."
+    )
+
+
+@router.get(
+    "/totals",
+    response_model=RunSearchTotals,
+    summary="One run's requests and cost, summed by step",
+    description="Every request the run made, summed by the server, so a cost split covers the "
+    "whole log (PLAN-V36 choice 14). A run with no requests, or one this person may not see, "
+    "has zeros.",
+)
+async def get_search_totals(
+    session: SessionDep,
+    access: AppAccessDep,
+    run_id: Annotated[uuid.UUID, Query(description="The run to sum")],
+) -> RunSearchTotals:
+    steps = await run_step_totals(session, run_id, apps=access.allowed())
+    return RunSearchTotals(
+        run_id=run_id,
+        requests=sum(step.requests for step in steps),
+        web_searches=sum(step.web_searches for step in steps),
+        cost_usd=sum((step.cost_usd for step in steps), Decimal(0)),
+        steps=[StepTotalOut(**vars(step)) for step in steps],
+    )

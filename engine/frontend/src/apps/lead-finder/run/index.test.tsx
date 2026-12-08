@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent } from '@/api/types'
 import { CAN_LEAVE } from '@/components/ai-working'
+import { GOOD_LEADS_LABEL, RANKED_LEADS_ABOUT } from '@/lib/labels'
 import { queryKeys } from '@/api/query'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { followAiWork } from '@/test/ai-work'
@@ -111,6 +112,23 @@ function mockApi(
     }),
   )
   return seen
+}
+
+/** A run's requests summed by step, as `GET /searches/totals` answers: [step, requests, cost]. */
+function totals(steps: [string, number, string][]) {
+  const requests = steps.reduce((sum, [, count]) => sum + count, 0)
+  return {
+    run_id: RUN_ID,
+    requests,
+    web_searches: 0,
+    cost_usd: '0',
+    steps: steps.map(([step, count, cost]) => ({
+      step,
+      requests: count,
+      web_searches: 0,
+      cost_usd: cost,
+    })),
+  }
 }
 
 /** The run's page. `followed`: the top bar follows the run, the person's own (not a schedule's). */
@@ -359,6 +377,99 @@ describe('the run page', () => {
   })
 })
 
+describe('numbers that agree (PLAN-V36 T3-3)', () => {
+  const lead = (id: string, company: string, result: string, tier: string, score: number) => ({
+    id,
+    company,
+    result,
+    score,
+    tier,
+    city: 'Perth',
+    cost_usd: '0.40',
+    confidence: 'medium',
+    excluded: null,
+    has_property: false,
+  })
+  // A made-up run: 60 found, 18 left out, 42 researched, of them 3 good leads
+  const ENDED = run({
+    mode: 'discovery',
+    status: 'done',
+    params: { cities: ['Perth'] },
+    cost_usd: '19.450000',
+    claude_requests: 329,
+    finished_at: '2026-10-26T04:13:29Z',
+    counts: {
+      ...COUNTS,
+      slices: 9,
+      slices_done: 9,
+      candidates: 75,
+      unique: 60,
+      chosen: 42,
+      found: 60,
+      left_out: 18,
+      skipped: 33,
+      researched: 42,
+      by_result: { pass: 2, director_review: 1, watch: 30, drop: 9 },
+      good: 3,
+    },
+  })
+  const EXTRA = {
+    '/api/v1/lead-finder/leads': {
+      total: 4,
+      items: [
+        lead('11111111-2222-3333-4444-555555555555', 'Northwind', 'pass', 'A', 81),
+        lead('22222222-2222-3333-4444-555555555555', 'ABC Logistics', 'pass', 'B', 70),
+        lead('33333333-2222-3333-4444-555555555555', 'Kent Town Legal', 'director_review', 'B', 66),
+        lead('44444444-2222-3333-4444-555555555555', 'Harbour Foods', 'watch', 'C', 52),
+      ],
+    },
+    '/api/v1/searches/totals': totals([
+      ['discover', 29, '1.45'],
+      ['extract', 150, '3.00'],
+      ['search:property', 150, '15.00'],
+    ]),
+  }
+
+  it("Progress's line adds up: Found, Left out, Researched and Good leads", async () => {
+    mockApi(() => ENDED, [ENDED], EXTRA)
+    renderRun()
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot=run-tally]')).toHaveTextContent(
+        'Found 60 · Left out 18 · Researched 42 · Good leads 3',
+      )
+    })
+    expect(screen.queryByText('Skipped')).toBeNull()
+  })
+
+  it("the cost breakdown covers all 329 of the run's 329 requests", async () => {
+    const seen = mockApi(() => ENDED, [ENDED], EXTRA)
+    renderRun()
+    const money = await screen.findByLabelText('Where the money went')
+    expect(within(money).getByText('Finding companies (29 requests)')).toBeInTheDocument()
+    expect(within(money).getByText('Researching (300 requests)')).toBeInTheDocument()
+    expect(within(money).getByText('US$18.00')).toBeInTheDocument()
+    expect(screen.getByText('All 329 requests of the run.')).toBeInTheDocument()
+    expect(screen.queryByText(/From the first/)).toBeNull()
+    // One summed answer, not pages of the log
+    expect(seen.gets.filter((url) => new URL(url).pathname === '/api/v1/searches')).toEqual([])
+  })
+
+  it('the two "good lead" labels agree: the Cost box and the ranked list name the same leads', async () => {
+    mockApi(() => ENDED, [ENDED], EXTRA)
+    renderRun()
+    const ranked = await screen.findByRole('table', { name: 'Ranked leads' })
+    expect(await within(ranked).findByText('Northwind')).toBeInTheDocument()
+    expect(screen.getByText(`${RANKED_LEADS_ABOUT}.`)).toBeInTheDocument()
+    expect(screen.getByText(`${GOOD_LEADS_LABEL}:`, { exact: false })).toHaveTextContent(
+      'Good leads (Pass or Director review): 3 good leads',
+    )
+    // Pass or Director review is Tier A or B: the ranked list holds the same 3
+    expect(within(ranked).getAllByRole('row').slice(1)).toHaveLength(3)
+    expect(GOOD_LEADS_LABEL).toBe('Good leads (Pass or Director review)')
+    expect(RANKED_LEADS_ABOUT).toBe('Tier A and B, best first')
+  })
+})
+
 describe('done is done (PLAN-V36 T3-1)', () => {
   const PERTH = { mode: 'discovery', params: { cities: ['Perth'] } } as const
   const ENDED = {
@@ -476,14 +587,12 @@ describe('the run list', () => {
           lead('22222222-2222-3333-4444-555555555555', 'UGL', 'watch', 68, '0.30'),
         ],
       },
-      '/api/v1/searches': {
-        total: 3,
-        items: [
-          { step: 'discover:lease_ending:Melbourne', cost_usd: '0.24' },
-          { step: 'search:property', cost_usd: '0.40' },
-          { step: 'extract', cost_usd: '0.26' },
-        ],
-      },
+      // Every request, summed by the server (PLAN-V36 T3-3), not the first page of the log
+      '/api/v1/searches/totals': totals([
+        ['discover:lease_ending:Melbourne', 1, '0.24'],
+        ['extract', 1, '0.26'],
+        ['search:property', 1, '0.40'],
+      ]),
       '/api/v1/lead-finder/run-options': {
         triggers: [{ id: 'lease_ending', label: 'Lease ending in 1 to 3 years' }],
       },

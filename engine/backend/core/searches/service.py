@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any, Final
 
 from sqlalchemy import case, func, select
@@ -98,6 +99,42 @@ async def list_searches(
     total = await session.scalar(select(func.count()).select_from(statement.subquery()))
     page = statement.order_by(SearchLog.created_at.desc()).limit(limit).offset(offset)
     return list((await session.scalars(page)).all()), total or 0
+
+
+@dataclass(frozen=True)
+class StepTotal:
+    """One step's requests in a run, summed (PLAN-V36 T3-3)."""
+
+    step: str
+    requests: int
+    web_searches: int
+    cost_usd: Decimal
+
+
+async def run_step_totals(
+    session: AsyncSession, run_id: uuid.UUID, *, apps: Sequence[str] | None = None
+) -> list[StepTotal]:
+    """Every request of one run, summed by step, in one query: no page limit, so a run's cost
+    split covers all its requests (PLAN-V36 choice 14). One row a step the run used, like
+    "discover" or "search:property", by name. `apps`: only those projects' requests."""
+    statement = (
+        select(
+            SearchLog.step,
+            func.count(),
+            func.coalesce(func.sum(SearchLog.web_searches), 0),
+            func.coalesce(func.sum(SearchLog.cost_usd), 0),
+        )
+        .where(SearchLog.run_id == run_id)
+        .group_by(SearchLog.step)
+        .order_by(SearchLog.step)
+    )
+    if apps is not None:
+        statement = statement.where(SearchLog.app.in_(list(apps)))
+    rows = (await session.execute(statement)).all()
+    return [
+        StepTotal(str(step), int(requests), int(searches), Decimal(cost))
+        for step, requests, searches, cost in rows
+    ]
 
 
 @dataclass(frozen=True)

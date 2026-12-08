@@ -12,3 +12,15 @@ export function useSearches(query: QueryOf<'get_searches'> = {}) {
     placeholderData: keepPreviousData,
   })
 }
+
+/**
+ * One run's requests and cost, summed by step on the server: every request, not a page of them
+ * (PLAN-V36 choice 14). Its cost split reads this.
+ */
+export function useSearchTotals(runId: string) {
+  return useQuery({
+    queryKey: queryKeys.searches.totals(runId),
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/searches/totals', { params: { query: { run_id: runId } }, signal })),
+  })
+}

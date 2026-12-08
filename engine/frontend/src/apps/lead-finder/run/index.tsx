@@ -53,14 +53,14 @@ import { Progress } from '@/components/ui/progress'
 import { useRunEvents, type RunConnection } from '@/hooks/useRunEvents'
 import { initialRunEventsState, type FeedTone, type RunEventsState } from '@/hooks/run-events'
 import { formatDateTime, formatNumber, formatTime, pluralise, shortId } from '@/lib/format'
-import { isTerminalRunStatus, RESULT_ORDER, RUN_MODE_LABELS } from '@/lib/labels'
+import { GOOD_LEADS_LABEL, isTerminalRunStatus, RESULT_ORDER, RUN_MODE_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { GoodLeadsLine } from '../good-leads'
 import { goodLeads } from '../good-leads-data'
 import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-parts'
 import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
-import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard } from './details'
-import { runSubject } from './details-data'
+import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard, TallyLine } from './details'
+import { runSubject, runTally } from './details-data'
 import { foundByLine } from './found-by'
 import { GoalBlock, LeadSourcesLine } from './goal'
 import { goalProgress } from './goal-data'
@@ -88,15 +88,6 @@ function connectionWords(connection: RunConnection, error: ApiProblem | null): s
     return `Reconnecting. ${error.title}.`
   }
   return CONNECTION_WORDS[connection]
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className="text-section font-semibold tabular-nums">{value}</dd>
-    </div>
-  )
 }
 
 /** How often a Research again is read while it goes, for its wait at Claude. */
@@ -188,9 +179,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
   const caps = state.caps ?? final.caps
   // An ended run's bar comes from its final counts only, so it is drawn once and never moves when
   // the saved events come in.
-  const measured = progressOf(
-    ended ? { ...initialRunEventsState, counts } : { ...state, counts },
-  )
+  const measured = progressOf(ended ? { ...initialRunEventsState, counts } : { ...state, counts })
   // A finished run's bar is full: it is over, whatever it skipped (T3-1).
   const progress = measured && status === 'done' ? { ...measured, value: 100 } : measured
   const stopping = (cancel.isPending || final.cancel_requested_at !== null) && !ended
@@ -317,17 +306,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               ) : (
                 <p className="text-ui text-muted-foreground">Planning the run.</p>
               )}
-              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {counts.slices > 0 ? (
-                  <Stat
-                    label="Companies found"
-                    value={formatNumber(counts.unique || counts.candidates)}
-                  />
-                ) : null}
-                <Stat label="Researched" value={formatNumber(counts.researched)} />
-                <Stat label="Skipped" value={formatNumber(counts.skipped)} />
-                <Stat label="Failed" value={formatNumber(counts.failed)} />
-              </dl>
+              <TallyLine tally={runTally(counts, ended, goodLeads(counts))} />
               <FunnelLine counts={counts} />
               <LeadSourcesLine run={final} />
               {byResult.length > 0 ? (
@@ -427,7 +406,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
             <CardContent className="flex flex-col gap-3 text-ui">
               <CostMeter cost={cost} cap={caps.run_cap_usd} status={status} />
               <p>
-                Good leads (Tier A or B):{' '}
+                {GOOD_LEADS_LABEL}:{' '}
                 <GoodLeadsLine
                   counts={counts}
                   cost={cost}
@@ -439,9 +418,8 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 <p className="text-caption text-muted-foreground">{NO_PER_GOOD_FOR_TEST_SPEND}</p>
               ) : null}
               <p className="text-caption text-muted-foreground">
-                {formatNumber(live ? state.claudeRequests : final.claude_requests)} Claude
-                requests, {formatNumber(live ? state.webSearches : final.web_searches)} web
-                searches.
+                {formatNumber(live ? state.claudeRequests : final.claude_requests)} Claude requests,{' '}
+                {formatNumber(live ? state.webSearches : final.web_searches)} web searches.
               </p>
               <p className="flex items-center gap-2 text-caption text-muted-foreground">
                 <CircleDot

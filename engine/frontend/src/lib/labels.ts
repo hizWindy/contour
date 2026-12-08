@@ -212,3 +212,10 @@ export const EVERY_TIER: ('A' | 'B' | 'C' | 'discard' | 'none')[] = [
   'discard',
   'none',
 ]
+
+/**
+ * One meaning for "good lead" (PLAN-V36 choice 12, PLAN-V9 D2): a Pass or a Director review,
+ * which is Tier A or B. The run's Cost box and its ranked list say it the same way.
+ */
+export const GOOD_LEADS_LABEL = 'Good leads (Pass or Director review)'
+export const RANKED_LEADS_ABOUT = 'Tier A and B, best first'

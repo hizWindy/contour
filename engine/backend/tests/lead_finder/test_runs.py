@@ -61,6 +61,13 @@ FOUND = [
 ]
 
 
+def assert_line_adds_up(counts: dict[str, Any]) -> None:
+    """The run page's line (PLAN-V36 T3-3): every company found is left out, researched or failed.
+    A failed company saved as a lead anyway is in both researched and failed."""
+    researched_only = counts["researched"] - counts["failed_saved"]
+    assert counts["found"] == counts["left_out"] + researched_only + counts["failed"], counts
+
+
 async def start(manager: RunManager, mode: str, params: dict[str, Any] | None = None) -> uuid.UUID:
     run = await manager.start(APP, mode, params or {})
     return run.id
@@ -141,6 +148,8 @@ async def test_a_discovery_run_finds_merges_chooses_and_researches(
     assert (counts["slices"], counts["slices_done"], counts["unique"]) == (9, 9, 5)
     assert (counts["chosen"], counts["researched"]) == (5, 5)
     assert sum(counts["by_result"].values()) == 5
+    assert (counts["found"], counts["left_out"]) == (5, 0)
+    assert_line_adds_up(counts)
 
 
 async def test_discovery_signals_become_notes_under_the_researched_name(
@@ -489,6 +498,9 @@ async def test_the_run_cap_stops_the_run_cleanly(
     events = await stored_json(session_factory, run_id)
     assert of_type(events, "cap_reached")[0]["kind"] == "run_cost"
     assert row.counts["researched"] >= 1 and row.counts["skipped"] >= 1
+    # The companies the cap left out are left out on the line too (PLAN-V36 T3-3)
+    assert row.counts["found"] == 3 and row.counts["left_out"] >= 1
+    assert_line_adds_up(row.counts)
     row = await assert_totals_match_log(session_factory, run_id)
     assert row.cost_usd <= D("1.00")
 
@@ -594,6 +606,10 @@ async def test_a_research_error_still_saves_the_lead_with_the_sign_discovery_fou
     assert card["why_it_fits"].startswith("Sign from the search, not checked by the research")
     assert any(problem.startswith("The research failed (") for problem in card["problems"])
     assert row.counts["failed"] == 1
+    # A lead all the same: researched and failed, and said so, so the line adds up (PLAN-V36 T3-3)
+    assert (row.counts["researched"], row.counts["failed_saved"]) == (1, 1)
+    assert (row.counts["found"], row.counts["left_out"]) == (1, 0)
+    assert_line_adds_up(row.counts)
 
 
 async def test_after_a_crash_the_resume_researches_only_what_was_left(

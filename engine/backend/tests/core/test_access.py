@@ -85,6 +85,7 @@ CORE_LEAD_FINDER_DATA = [
     ("POST", "/api/v1/runs/estimate", {"app": "lead_finder", "mode": "discovery", "params": {}}),
     ("GET", "/api/v1/searches", None),
     ("GET", "/api/v1/searches?app=lead_finder", None),
+    ("GET", f"/api/v1/searches/totals?run_id={uuid.uuid4()}", None),  # PLAN-V36 T3-3
     ("GET", "/api/v1/memory/search?q=dairy%20company", None),
     ("POST", "/api/v1/memory", {"app": "lead_finder", "kind": "note", "content": "A note."}),
 ]
@@ -230,15 +231,31 @@ async def test_a_list_naming_no_project_shows_the_ones_this_person_may_use(
     """Since the Companies page came, a Lead Finder account must still see its own runs and
     searches, and not the Companies page's. Someone with no tick still gets a 403."""
     world.app.state.run_manager = run_manager
+    run_id = uuid.uuid4()  # both requests under one run id, so its totals show the filter too
     async with world.factory() as db:
         db.add_all(
             [
                 make_run(app="lead_finder", cost_usd=Decimal("1.50")),
-                SearchLog(app="lead_finder", step="extract", model="m", cost_usd=1, answer_ok=True),
-                SearchLog(app="companies", step="prep", model="m", cost_usd=1, answer_ok=True),
+                SearchLog(
+                    app="lead_finder",
+                    step="extract",
+                    model="m",
+                    cost_usd=1,
+                    answer_ok=True,
+                    run_id=run_id,
+                ),
+                SearchLog(
+                    app="companies",
+                    step="prep",
+                    model="m",
+                    cost_usd=1,
+                    answer_ok=True,
+                    run_id=run_id,
+                ),
             ]
         )
         await db.commit()
+    totals = f"/api/v1/searches/totals?run_id={run_id}"
     await person(world, "sam", apps=["lead_finder"])
     await person(world, "mia", apps=["companies"])
     await person(world, "nobody", apps=[])
@@ -246,6 +263,8 @@ async def test_a_list_naming_no_project_shows_the_ones_this_person_may_use(
         assert (await sign_in(client, login="sam")).status_code == 200
         searches = (await client.get("/api/v1/searches")).json()
         assert [item["app"] for item in searches["items"]] == ["lead_finder"]
+        steps = (await client.get(totals)).json()["steps"]
+        assert [step["step"] for step in steps] == ["extract"]
         assert (await client.get("/api/v1/runs")).json()["total"] == 1
         summary = (await client.get("/api/v1/runs/summary?since=2000-01-01")).json()
         assert Decimal(summary["total_cost_usd"]) == Decimal("1.5")
@@ -253,8 +272,9 @@ async def test_a_list_naming_no_project_shows_the_ones_this_person_may_use(
         assert (await sign_in(client, login="mia")).status_code == 200
         searches = (await client.get("/api/v1/searches")).json()
         assert [item["app"] for item in searches["items"]] == ["companies"]
+        assert [step["step"] for step in (await client.get(totals)).json()["steps"]] == ["prep"]
         assert (await client.get("/api/v1/runs")).json()["total"] == 0
     async with world.browser() as client:
         assert (await sign_in(client, login="nobody")).status_code == 200
-        for path in ("/api/v1/searches", "/api/v1/runs", "/api/v1/runs/summary"):
+        for path in ("/api/v1/searches", totals, "/api/v1/runs", "/api/v1/runs/summary"):
             assert (await client.get(path)).status_code == 403, path

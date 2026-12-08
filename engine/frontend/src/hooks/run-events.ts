@@ -266,6 +266,11 @@ function readCounts(value: unknown, base: RunCounts): RunCounts {
     sweeps: whole(value.sweeps, base.sweeps),
     sweeps_done: whole(value.sweeps_done, base.sweeps_done),
     topped_up: whole(value.topped_up, base.topped_up),
+    // PLAN-V36 T3-3: the counts behind the line that adds up. Empty until the run decides.
+    found: typeof value.found === 'number' ? Math.trunc(value.found) : base.found,
+    left_out: typeof value.left_out === 'number' ? Math.trunc(value.left_out) : base.left_out,
+    failed_saved:
+      typeof value.failed_saved === 'number' ? Math.trunc(value.failed_saved) : base.failed_saved,
   }
 }
 
