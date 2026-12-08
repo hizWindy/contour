@@ -13,7 +13,7 @@ from typing import Any, cast
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core import ai_notes
+from core import ai_notes, work
 from core.ai_notes import (
     DAILY_LIMIT_WORDS,
     HELPERS,
@@ -27,7 +27,9 @@ from core.ai_notes import (
     sentences,
     strip_contacts,
 )
+from core.claude.daily import JOBS_SHARE_WORDS
 from core.config import EDITABLE_KEYS, Settings
+from core.runs.estimate import jobs_left
 from core.searches.models import SearchLog
 
 FRIDAY = date(2026, 12, 11)
@@ -506,3 +508,22 @@ async def test_past_the_daily_limit_every_helper_is_refused(
     # of the limit (PLAN-V36 choice 4), US$5.60 of US$7, so US$1.10 is left.
     roomy = settings.model_copy(update={"daily_cap_usd": Decimal("7")})
     assert (await may_ask(session, roomy, "first_calls", now=NOW)).ok
+
+
+@pytest.mark.integration
+async def test_between_the_80_percent_line_and_the_limit_a_job_says_jobs_used_their_part(
+    session: AsyncSession, fresh_daily_limit: Any
+) -> None:
+    """PLAN-V36 T1-5: US$4.20 of US$5 spent. A job may use US$4 and is refused, in words that say
+    it is jobs' part; a person's own ask still has US$0.80."""
+    settings = plain(ai_first_calls_enabled=True, daily_cap_usd="5", request_reserve_usd="0.80")
+    session.add(spent("research", "4.20", app="lead_finder", at=datetime.now(UTC)))
+    await session.flush()
+    job = await may_ask(session, settings, "first_calls", now=NOW, lane="jobs")
+    assert (job.ok, job.code, job.words) == (False, "daily_limit", JOBS_SHARE_WORDS)
+    assert (await may_ask(session, settings, "first_calls", now=NOW, lane="people")).ok
+    with work.doing(work.Work("jobs")):  # no lane given: the work's own
+        assert (await may_ask(session, settings, "first_calls", now=NOW)).words == JOBS_SHARE_WORDS
+    # The four morning jobs' estimates read the same part (`jobs_left`)
+    room = await jobs_left(session, settings)
+    assert (room.usd, room.words("used up")) == (Decimal(0), JOBS_SHARE_WORDS)

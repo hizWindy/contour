@@ -5,7 +5,9 @@ FakeClaude and the fake memory model.
   and links to it, at no cost, and both runs list it;
 - a stopped research frees the claim, and so does a failed one: the run that waited researches
   the company itself, as it would have without claims;
-- the claim key is the company's domain, else its name and city.
+- the claim key is the company's domain and the run's city, else its name and city, so a Sydney
+  run never waits for, or lists, a Melbourne run's lead (PLAN-V36 T1-5);
+- the wait has a limit: after it, the waiting run researches the company itself (T1-5).
 
 Made-up names only (Acme Software is the samples' own).
 """
@@ -26,7 +28,7 @@ from apps.lead_finder.steps.company import claim_key
 from apps.lead_finder.steps.state import CompanyTask
 from apps.lead_finder.tables import Lead, company_key
 from core.runs.manager import RunManager
-from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
+from tests.core.runs_fakes import run_row, stored_json, wait_for_status, wait_until_idle
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager
 from tests.lead_finder.factories import FakeEmbedder
 from tests.lead_finder.samples import FakeClaude
@@ -179,6 +181,90 @@ async def test_a_failed_research_frees_the_claim_and_the_waiting_run_researches_
     assert len(manager.claims) == 0
 
 
+class FirstHangs:
+    """The first research of the test waits until `release` is set; the others run as usual."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.started, self.release = asyncio.Event(), asyncio.Event()
+        self.calls = 0
+        monkeypatch.setattr(company_step, "research_company", self._research)
+
+    async def _research(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
+        if self.calls == 1:
+            self.started.set()
+            await self.release.wait()
+        return await research_company(*args, **kwargs)
+
+
+async def researched_alone(
+    manager: RunManager,
+    factory: async_sessionmaker[AsyncSession],
+    hangs: FirstHangs,
+    first: dict[str, Any],
+    second: dict[str, Any],
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """Starts a run, then a second one while the first's research hangs, and checks the second
+    researched the company itself, with no link, while the first still held its claim."""
+    one = await manager.start(APP, "company", {"companies": [first]})
+    async with asyncio.timeout(30):
+        await hangs.started.wait()
+    two = await manager.start(APP, "company", {"companies": [second]})
+    async with asyncio.timeout(30):
+        await wait_for_status(factory, two.id, "done")
+    assert hangs.calls == 2 and one.id in manager.active_run_ids
+    (done,) = done_of(await stored_json(factory, two.id))
+    assert done.get("by_run") is None
+    hangs.release.set()
+    await wait_until_idle(manager, timeout=60)
+    assert (await run_row(factory, one.id)).status == "done"
+    assert len(manager.claims) == 0
+    return one.id, two.id
+
+
+@pytest.mark.integration
+async def test_a_sydney_run_never_waits_for_or_lists_a_melbourne_runs_lead(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One website, two cities: two claims, two researches, and each run lists its own lead."""
+    hangs = FirstHangs(monkeypatch)
+    manager = make_lf_manager(FakeClaude(), embedder=FakeEmbedder())
+    site = "acme-sample.example"
+    melbourne, sydney = await researched_alone(
+        manager,
+        session_factory,
+        hangs,
+        {"name": NAME, "city": "Melbourne", "website": site},
+        {"name": NAME, "city": "Sydney", "website": site},
+    )
+    own = {lead.run_id: str(lead.id) for lead in await leads_of(session_factory, NAME)}
+    assert await leads_listed(session_factory, sydney) == [own[sydney]]
+    assert await leads_listed(session_factory, melbourne) == [own[melbourne]]
+
+
+@pytest.mark.integration
+async def test_a_run_that_waited_too_long_researches_the_company_itself(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The wait for another run's claim ends after `claim_wait_seconds` (30 minutes; here 0.3
+    seconds), while the first research still hangs."""
+    hangs = FirstHangs(monkeypatch)
+    monkeypatch.setattr(company_step, "claim_wait_seconds", lambda settings: 0.3)
+    manager = make_lf_manager(FakeClaude(), embedder=FakeEmbedder())
+    item = {"name": NAME, "city": "Melbourne"}
+    first, second = await researched_alone(manager, session_factory, hangs, item, item)
+    async with session_factory() as session:
+        own = await session.scalar(
+            select(func.count()).where(Lead.run_id == second, Lead.company_key == company_key(NAME))
+        )
+    assert own == 1
+    assert first != second
+
+
 # --- The claim key (fast) -------------------------------------------------------------------------
 
 
@@ -196,14 +282,19 @@ def task(name: str, city: str | None, website: str | None = None) -> CompanyTask
     )
 
 
-def test_the_claim_is_the_domain_else_the_name_and_city() -> None:
+def test_the_claim_is_the_domain_and_city_else_the_name_and_city() -> None:
     assert claim_key(task("Northwind", "Perth", "https://www.Northwind.com.au/about")) == (
-        "domain:northwind.com.au"
+        "domain:northwind.com.au|perth"
     )
-    # Two names of one company with one website are one claim
-    assert claim_key(task("Northwind Pty Ltd", None, "northwind.com.au")) == claim_key(
+    # Two names of one company with one website, in one city, are one claim
+    assert claim_key(task("Northwind Pty Ltd", " melbourne", "northwind.com.au")) == claim_key(
         task("Northwind", "Melbourne", "https://northwind.com.au")
     )
+    # One website in two cities is two claims: a Sydney run never lists a Melbourne run's lead
+    assert claim_key(task("Northwind", "Sydney", "northwind.com.au")) != claim_key(
+        task("Northwind", "Melbourne", "northwind.com.au")
+    )
+    assert claim_key(task("Northwind", None, "northwind.com.au")) == "domain:northwind.com.au|"
     assert claim_key(task("Northwind Pty Ltd", " Melbourne ")) == "name:northwind|melbourne"
     # The same name in two cities is two companies
     assert claim_key(task("Northwind", "Perth")) != claim_key(task("Northwind", "Melbourne"))

@@ -11,7 +11,8 @@ same way, in the same words:
 
 1. its switch (Admin, Settings, "AI helpers"; all five start off);
 2. its own cap for the day, counted from the request log since midnight in Melbourne;
-3. the daily limit for all Claude spending (`core/claude/daily.py`), with room for one request.
+3. the daily limit for all Claude spending (`core/claude/daily.py`), with room for one request:
+   the part the work's lane may use, 80% for a job and its estimate, all of it for a person.
 
 A refusal is not an error: the helper saves code's own text and says why in plain words. The
 shared client still checks the daily limit when the request is sent.
@@ -72,9 +73,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core import work
 from core.claude.client import claude_holder
-from core.claude.daily import cap_for
+from core.claude.daily import cap_for, share_words
 from core.config import Settings
 from core.searches.models import SearchLog
+from core.work import Lane
 
 MELBOURNE: Final = ZoneInfo("Australia/Melbourne")
 
@@ -207,14 +209,17 @@ async def spent_today(session: AsyncSession, helper: Helper, now: datetime) -> D
     return Decimal(total or 0)
 
 
-async def daily_left(session: AsyncSession, settings: Settings) -> Decimal:
-    """What is left of the daily limit for all Claude spending: the part of the cap the work's lane
-    may use (80% for a job, all of it for a person's own ask, PLAN-V36 choice 4), less the last 24
+async def daily_left(
+    session: AsyncSession, settings: Settings, *, lane: Lane | None = None
+) -> Decimal:
+    """What is left of the daily limit for all Claude spending: the part of the cap the lane may
+    use (80% for a job, all of it for a person's own ask, PLAN-V36 choice 4), less the last 24
     hours (the request log and what this backend hasn't logged yet) and the money held for
-    requests running now."""
+    requests running now. `lane`: None is the lane of the work that asks (`core.work`)."""
     daily = claude_holder.daily
     spent = await daily.spent_usd(session=session, fresh=True)
-    return cap_for(settings.daily_cap_usd, work.current().lane) - spent - daily.held_usd
+    chosen = lane or work.current().lane
+    return cap_for(settings.daily_cap_usd, chosen) - spent - daily.held_usd
 
 
 async def may_ask(
@@ -223,9 +228,11 @@ async def may_ask(
     key: HelperKey,
     *,
     now: datetime | None = None,
+    lane: Lane | None = None,
 ) -> Gate:
     """May this helper make a Claude request now? Its switch, then its own cap for the day, then
-    the daily limit (see the module text). It asks Claude nothing and writes nothing."""
+    the lane's part of the daily limit (see the module text; `lane` as in `daily_left`). It asks
+    Claude nothing and writes nothing."""
     helper = HELPERS[key]
     moment = now or datetime.now(UTC)
     zero = Decimal(0)
@@ -235,8 +242,12 @@ async def may_ask(
     left = cap - await spent_today(session, helper, moment)
     if left <= 0:
         return Gate(False, "cap", cap_words(helper), zero)
-    if await daily_left(session, settings) < settings.request_reserve_usd:
-        return Gate(False, "daily_limit", DAILY_LIMIT_WORDS, left)
+    chosen = lane or work.current().lane
+    reserve = settings.request_reserve_usd
+    if await daily_left(session, settings, lane=chosen) < reserve:
+        # Between a job's 80% line and the whole limit, it says jobs have used their part.
+        whole = chosen == "people" or await daily_left(session, settings, lane="people") < reserve
+        return Gate(False, "daily_limit", DAILY_LIMIT_WORDS if whole else share_words(chosen), left)
     return Gate(True, "ok", None, left)
 
 

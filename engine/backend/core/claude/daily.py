@@ -59,6 +59,10 @@ CENT = Decimal("0.01")
 SHARED_SHARE: Final = Decimal("0.80")
 RUNS_SHARE_TITLE: Final = "Runs have used their part of today's AI limit"
 RUNS_SHARE_DETAIL: Final = "Your own work still runs."  # TBC at the look (M3)
+# Why a scheduled job won't ask Claude between the 80% line and the whole limit (TBC at the look).
+JOBS_SHARE_WORDS: Final = (
+    "Scheduled jobs have used their part of today's AI limit. People's own work still runs."
+)
 
 type SessionOpener = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -111,6 +115,13 @@ def stop_reason(stop: BaseException) -> str:
     """The short reason a run gives for the work it skips at the daily limit, or at runs' part of
     it: "Claude's daily limit is reached", or "Runs have used their part of today's AI limit"."""
     return RUNS_SHARE_TITLE if isinstance(stop, RunsShareReached) else DAILY_REASON
+
+
+def share_words(lane: Lane) -> str:
+    """Why a run's or a job's work stops at the 80% line, in one plain line."""
+    if lane == "runs":
+        return f"{RUNS_SHARE_TITLE}. {RUNS_SHARE_DETAIL}"
+    return JOBS_SHARE_WORDS
 
 
 def cap_for(cap_usd: Decimal, lane: Lane) -> Decimal:

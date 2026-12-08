@@ -49,6 +49,8 @@ from core.claude.client import ClaudeError, Reply, claude_holder
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.searches.models import SearchLog
+from core.work import Work
+from core.work import current as current_work
 from tests.core.auth_world import World, make_platform_admin
 from tests.finance.card_helpers import (
     CARD,
@@ -122,9 +124,11 @@ class FakeClaude:
     asked: list[dict[str, Any]] = field(default_factory=list)
     pause: float = 0.0
     started: asyncio.Event = field(default_factory=asyncio.Event)  # set once it is asked
+    works: list[Work] = field(default_factory=list)  # whose work each request was (`core.work`)
 
     async def ask(self, *, system: str, prompt: str, form: Any, **more: Any) -> Reply[Any]:
         self.asked.append({"system": system, "prompt": prompt, "form": form, **more})
+        self.works.append(current_work())
         self.started.set()
         if self.pause:
             await asyncio.sleep(self.pause)
@@ -561,6 +565,38 @@ async def test_if_claude_fails_it_says_so_plainly_and_every_line_is_coded_by_han
     # An answer that didn't fit the form is asked for once more, and both requests are paid for.
     assert len(claude.asked) == (2 if empty else 1)
     assert len(await logged(world)) == (2 if empty else 0)
+
+
+async def test_a_persons_start_asks_as_their_own_work_behind_the_rest(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    """PLAN-V36 T1-5: a load or Suggest codes is a person's own work (choice 4), so its batches
+    ask in the People lane, behind the lane's other requests, with 2 places at most. So between a
+    job's 80% line and the whole limit it starts and runs, as its start's check said: US$4.20 of
+    US$5 is spent, a job may use US$4, and a person all US$5."""
+    switch(world, daily_cap_usd=Decimal("5"), request_reserve_usd=Decimal("0.80"))
+    async with world.factory() as db:
+        db.add(
+            SearchLog(
+                app="lead_finder",
+                step="research",
+                model="claude-sonnet-5-5",
+                cost_usd=Decimal("4.20"),
+                answer_ok=True,
+            )
+        )
+        await db.commit()
+    jo = await person(world, "jo", TICK)
+    async with as_person(world, "jo") as browser:
+        await load_accounts(browser)
+        done = await loaded(browser)
+        assert done["ai_started"] is True
+        await settled(world)
+        statement = (await browser.get(f"{CARD}/statements/{done['statement']['id']}")).json()
+    assert (statement["suggest"]["status"], statement["suggest"]["note"]) == ("ready", None)
+    assert [(w.lane, w.user_id, w.behind, w.most) for w in claude.works] == [
+        ("people", jo.id, True, 2)
+    ]
 
 
 def many_lines(count: int) -> str:

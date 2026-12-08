@@ -26,6 +26,7 @@ averages.
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from typing import Any
@@ -34,7 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.api.errors import FieldError, Problem
-from core.claude.daily import cap_for
+from core.claude.daily import JOBS_SHARE_WORDS, cap_for
 from core.config import Settings
 from core.runs.schemas import Blocked, RunCaps, RunCreate, RunEstimate
 from core.runs.types import (
@@ -153,6 +154,30 @@ async def spent_last_24h(session: AsyncSession) -> Decimal:
         )
     )
     return Decimal(total or 0)
+
+
+@dataclass(frozen=True, slots=True)
+class JobsLeft:
+    """What is left today for a scheduled job: the Jobs lane's part of the daily limit (80%,
+    PLAN-V36 choice 4), less the last 24 hours. Never below zero."""
+
+    usd: Decimal
+    whole_used: bool  # the whole limit is used, not only jobs' part of it
+
+    def words(self, at_limit: str) -> str | None:
+        """Why the job won't ask Claude, or None while some is left: the job's own `at_limit`
+        words once the whole limit is used, else that jobs have used their part."""
+        if self.usd > 0:
+            return None
+        return at_limit if self.whole_used else JOBS_SHARE_WORDS
+
+
+async def jobs_left(session: AsyncSession, settings: Settings) -> JobsLeft:
+    """For a job's estimate on the Schedules page, so it says why a start won't ask Claude between
+    the 80% line and the whole limit."""
+    spent = await spent_last_24h(session)
+    left = daily_left(cap_for(settings.daily_cap_usd, "jobs"), spent)
+    return JobsLeft(left, spent >= settings.daily_cap_usd)
 
 
 async def _average_cost(session: AsyncSession, app: str, *, slices: bool) -> tuple[int, Decimal]:

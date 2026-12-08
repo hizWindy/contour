@@ -1,10 +1,10 @@
 """Company claims (PLAN-V36 T1-2, choice 2): which run is researching which company right now.
 
 Before a run researches a company, it claims it by a key its project chooses: the Lead Finder uses
-the company's domain, or its name and city when there is no domain. While one run holds a claim,
-a second run that picks the same company doesn't research it again: it waits for the claim to
-end, then uses the lead the first run made. Example: two Find new leads runs both pick Northwind;
-the first researches it, and the second lists the first one's lead, for free.
+the company's domain and the run's city, or its name and city when there is no domain. While one
+run holds a claim, a second run that picks the same company doesn't research it again: it waits
+for the claim to end, then uses the lead the first run made. Example: two Find new leads runs both
+pick Northwind; the first researches it, and the second lists the first one's lead, for free.
 
 - **A claim ends** when its research ends, fails or stops (a cancel, the backend stopping), in a
   `finally`, so a claim is never left behind. It says which lead it made, or none.
@@ -14,6 +14,9 @@ the first researches it, and the second lists the first one's lead, for free.
 - **In memory only.** One backend runs every run (it holds the run engine's lock), so the claims
   live in the run manager, with no table. A restart starts with none, which is right: no research
   survives a restart.
+- **The wait has a limit**, the project's choice (the Lead Finder's is `claim_wait_seconds`):
+  after it, the waiting run researches the company itself, so a stuck research never holds up
+  another run.
 - **The wait is safe to cancel.** It waits on an `asyncio.Event`, so a run that is stopped while
   it waits stops at once, and the claim it waited for is untouched.
 """

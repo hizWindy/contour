@@ -21,6 +21,7 @@ Before all of it, the run claims the company, so two runs never research it twic
 (PLAN-V36 choice 2): `research_one` has how.
 """
 
+import asyncio
 import logging
 import uuid
 from decimal import Decimal
@@ -72,6 +73,7 @@ NOT_APPROVED = "HubSpot names are not approved"
 CAP_REACHED = "the run's cost limit is reached"
 RESEARCH_FAILED = "Research failed because of an unexpected error. The details are in the log."
 SIGNAL_MAX_CHARS = 400
+CLAIM_WAIT_REQUESTS = 6  # see `claim_wait_seconds`
 
 
 def outcome(task: CompanyTask, status: str, **more: Any) -> dict[str, Any]:
@@ -232,13 +234,23 @@ def findings_of(run: RunCtx, name: str) -> OnFinding | None:
 
 
 def claim_key(task: CompanyTask) -> str:
-    """The company's claim (PLAN-V36 choice 2): its domain, else its name and city. Example:
-    'domain:northwind.com.au', or 'name:northwind|melbourne'."""
+    """The company's claim (PLAN-V36 choice 2): its domain and the task's city, else its name and
+    city. The city keeps runs apart: a lead's card is about one city, so a Sydney run never lists
+    a Melbourne run's lead (PLAN-V36 T1-5). Example: 'domain:northwind.com.au|melbourne', or
+    'name:northwind|melbourne'."""
+    city = " ".join((task["city"] or "").split()).casefold()
     domain = domain_of(task["website"])
     if domain is not None:
-        return f"domain:{domain}"
-    city = " ".join((task["city"] or "").split()).casefold()
+        return f"domain:{domain}|{city}"
     return f"name:{company_key(task['name'])}|{city}"
+
+
+def claim_wait_seconds(settings: Settings) -> float:
+    """How long a run waits for another run's research of the same company, then researches it
+    itself (PLAN-V36 T1-5): the longest one research's Claude requests can take one after another,
+    each at its own time limit (`claude_timeout_seconds`, 300 seconds): two rounds of searches,
+    the gaps search, a form and its second try, and why now. 30 minutes by default (TBC, M1)."""
+    return CLAIM_WAIT_REQUESTS * settings.claude_timeout_seconds
 
 
 def _takes_a_claim(run: RunCtx, task: CompanyTask) -> bool:
@@ -296,8 +308,9 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
     `core.runs.claims`), so a claim is held only while its research goes. When another run holds
     the claim, this one gives its place back and waits for the claim, then links to that run's
     lead (`_link`). When that research made no lead (it failed or stopped), this run tries again,
-    and researches the company itself, as it would have without claims. The claim ends in a
-    `finally`, with the lead the research made, or none."""
+    and researches the company itself, as it would have without claims. So does a run that has
+    waited `claim_wait_seconds`. The claim ends in a `finally`, with the lead the research made,
+    or none."""
     ctx = run.run
     if not _takes_a_claim(run, task):
         async with ctx.research_gate:
@@ -322,7 +335,16 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
                     return result
                 finally:
                     ctx.claims.end(claim, lead_id)
-        made = await claim.ended()  # a stop while it waits cancels the wait, and nothing else
+        try:  # a stop while it waits cancels the wait, and nothing else
+            async with asyncio.timeout(claim_wait_seconds(ctx.settings)):
+                made = await claim.ended()
+        except TimeoutError:
+            log.warning(
+                "claim_wait_over",
+                extra={"run_id": str(ctx.run_id), "by_run": str(claim.run_id)},
+            )
+            async with ctx.research_gate:
+                return await _research(run, task)
         if made is not None:
             linked = await _link(run, task, made, claim.run_id)
             if linked is not None:

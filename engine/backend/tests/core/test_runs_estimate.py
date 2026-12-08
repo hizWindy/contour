@@ -14,10 +14,12 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from core.api.errors import FieldError, Problem
+from core.claude.daily import JOBS_SHARE_WORDS
 from core.config import Settings
 from core.runs import estimate as estimate_module
 from core.runs.estimate import (
     MIN_SAMPLES,
+    JobsLeft,
     add_limits,
     choose_unit_costs,
     daily_left,
@@ -384,6 +386,15 @@ def test_what_is_left_of_today_is_never_below_zero() -> None:
     assert daily_left(D("50"), D("50")) == D(0)
     assert daily_left(D("50"), D("63.1")) == D(0)
     assert daily_left(D("50"), D(0)) == D("50")
+
+
+def test_a_jobs_estimate_says_why_between_the_80_percent_line_and_the_limit() -> None:
+    """PLAN-V36 T1-5: a job may use 80% of the daily limit. Past that line, the Schedules page
+    says jobs have used their part; past the whole limit, the job's own words."""
+    whole = "The daily limit for all Claude spending is used up."
+    assert JobsLeft(D("0.50"), whole_used=False).words(whole) is None
+    assert JobsLeft(D(0), whole_used=False).words(whole) == JOBS_SHARE_WORDS
+    assert JobsLeft(D(0), whole_used=True).words(whole) == whole
 
 
 # --- Warnings and over_cap -----------------------------------------------------------------------

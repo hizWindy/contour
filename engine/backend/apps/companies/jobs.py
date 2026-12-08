@@ -64,7 +64,7 @@ from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotContact, Hub
 from core.memory.embedder import get_embedder
 from core.memory.models import MemoryItem
 from core.prefs.service import effective_settings
-from core.runs.estimate import spent_last_24h
+from core.runs.estimate import jobs_left
 from core.schedules.calc import Cadence
 from core.schedules.jobs import (
     DefaultSchedule,
@@ -333,7 +333,7 @@ async def search_ahead_running(context: JobContext) -> bool:
 async def estimate_search_ahead(context: JobContext) -> JobEstimate:
     settings = await _settings(context.app)
     async with _sessions(context.app)() as session:
-        left = max(Decimal(0), settings.daily_cap_usd - await spent_last_24h(session))
+        room = await jobs_left(session, settings)  # jobs' part of the daily limit (PLAN-V36)
         spent = await spent_today(session, context.now)
         candidates = len(await pick_targets(session, _lead_hooks(context.app)))
     cap = settings.search_ahead_cap_usd
@@ -342,8 +342,8 @@ async def estimate_search_ahead(context: JobContext) -> JobEstimate:
         problem = "Call prep is switched off in Admin, Settings."
     elif spent >= cap:
         problem = "Today's search ahead has already spent its cap."
-    elif left <= 0:
-        problem = "The daily limit for all Claude spending is used up."
+    elif room.usd <= 0:
+        problem = room.words("The daily limit for all Claude spending is used up.")
     typical = min(cap, TYPICAL_PREP_USD * candidates)
     return JobEstimate(
         valid=True,
@@ -351,7 +351,7 @@ async def estimate_search_ahead(context: JobContext) -> JobEstimate:
         typical_usd=typical,
         worst_usd=cap,
         cap_usd=cap,
-        daily_left_usd=left,
+        daily_left_usd=room.usd,
         basis=(
             f"About US${TYPICAL_PREP_USD:.2f} a prep (TBC), for up to {candidates} companies. "
             "Companies prepped in the last week are skipped."

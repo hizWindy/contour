@@ -60,6 +60,8 @@ from core.runs.types import (
 )
 from core.searches.models import SearchLog
 from core.searches.service import log_reply
+from core.work import Work
+from core.work import current as current_work
 
 APP = "fake"
 D = Decimal
@@ -98,6 +100,7 @@ class FakeState:
     settings: Settings
     calls: list[tuple[str, bool]] = field(default_factory=list)  # (unit name, resume)
     contexts: list[RunContext[Any]] = field(default_factory=list)
+    works: list[Work] = field(default_factory=list)  # whose work each `work` handler ran as
     gate: asyncio.Event = field(default_factory=asyncio.Event)
     entered: asyncio.Event = field(default_factory=asyncio.Event)
     cancelled_seen: int = 0
@@ -157,6 +160,7 @@ def fake_kinds(state: FakeState) -> dict[KindKey, RunKind[Any]]:
     async def work(ctx: RunContext[FakeParams]) -> RunOutcome:
         params = ctx.params
         state.contexts.append(ctx)
+        state.works.append(current_work())
         state.handler_runs += 1
         already = await finished_units(ctx) if ctx.resume else set()
         done = len(already)
