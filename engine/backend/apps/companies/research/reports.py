@@ -7,7 +7,9 @@ one report. Free: our copy only, and the run estimate's cost for the one questio
   too, so the website follows it instead of starting another.
 - **The list** is every report, newest first: everyone's (All), mine (the ones I started), or my
   team's (started by the accounts of my HubSpot teams' owners, as Meetings' My team reads them).
-  Searchable by company or domain.
+  Searchable by company or domain. One row a company (PLAN-V36 T4-2): its newest research, with
+  its earlier tries inside (a retry after one that didn't finish, a Research again), so a company
+  tried four times is one row, not four.
 - **Each read fills what a run's end missed** first (`service.settle_ended`), so a report left
   running because the backend stopped at the wrong moment is never shown as going for ever.
 - **What we know** (`known`, T3-4) is what the Assistant's research card says, built the same way
@@ -56,6 +58,7 @@ from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.schemas import (
     CurrentReport,
+    ReportListRow,
     ReportOut,
     ReportPage,
     ReportRow,
@@ -234,7 +237,14 @@ async def report_page(
         session, makers=makers, q=q, limit=limit, offset=offset, lead_id=lead_id
     )
     days = settings.research_reuse_days
-    items = [row_out(found, auth=auth, now=now, days=days) for found in rows]
+    items = [
+        ReportListRow(
+            **row_out(found.newest, auth=auth, now=now, days=days).model_dump(),
+            tries=found.tries,
+            earlier=[row_out(one, auth=auth, now=now, days=days) for one in found.earlier],
+        )
+        for found in rows
+    ]
     return ReportPage(total=total, items=items, who=who, empty_reason=reason)
 
 

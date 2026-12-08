@@ -8,7 +8,8 @@ core hook for everyone with the tick, so a person without the Lead Finder tick r
 checks the Lead Finder's tick.
 
 - `GET /current`: a company's current report, a research of it going now, and the one question.
-- `GET /reports`: every report, mine or my team's, newest first, searchable by company.
+- `GET /reports`: every report, mine or my team's, newest first, searchable by company, one row
+  a company with its earlier tries inside (PLAN-V36 T4-2).
 - `POST /reports`: start one (with an Idempotency-Key).
 - `GET /reports/{id}`: one report, with its body once done, and its page's side panel (who to
   call, the company in HubSpot and its Growth part, PLAN-V32 choice 27).
@@ -174,7 +175,10 @@ async def read_current(
     dependencies=[Depends(READ)],
     summary="Research reports",
     description=(
-        "Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the "
+        "Every report, newest first, a page at a time (PLAN-V29 choice 18), one row a company "
+        "(PLAN-V36 T4-2): its newest research, with `tries` and its `earlier` ones (at most 10), "
+        "so a retry after one that didn't finish or a Research again never adds a row. `total` "
+        "counts companies. `who`: `all` (the "
         "default), `mine` (the ones I started) or `team` (started by the people in my HubSpot "
         "teams, as Meetings' My team reads them). `q` finds a company by its name or domain. "
         "`lead_id` gives the report made from that lead card, for the card's Findings tab. "

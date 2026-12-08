@@ -293,6 +293,8 @@ export type AssistantResearchStarted = Schemas['AssistantResearchStarted']
 // report, a page of them, what we already have on a company (free), a start, and the report's parts
 // (core's `CompanyReport`: the facts with their sources, the signs, Why now and the findings).
 export type ReportRow = Schemas['ReportRow']
+/** One company in the Research list: its newest research, and its earlier tries (PLAN-V36 T4-2). */
+export type ReportListRow = Schemas['ReportListRow']
 export type ReportOut = Schemas['ReportOut']
 export type ReportPage = Schemas['ReportPage']
 export type ReportWho = ReportPage['who']

@@ -9,7 +9,7 @@
  * question to ask, "Left out") made way for the brief's.
  */
 import type { LeadResult, ReportRow, ReportSource, ReportWho } from '@/api/types'
-import { formatRelative } from '@/lib/format'
+import { formatRelative, pluralise } from '@/lib/format'
 
 export {
   BOX_TITLE,
@@ -120,6 +120,20 @@ export const COLUMN_WHEN = 'Started'
 export const COLUMN_COST = 'Cost'
 /** Who started a report the server can't name: sign-in was off, or the account is gone. */
 export const NOT_KNOWN = 'Not known'
+/**
+ * One row a company (PLAN-V36 T4-2): its newest research, with its earlier tries inside, like a
+ * retry after one that didn't finish. "3 earlier tries" opens them (new words, TBC at the look).
+ */
+export function earlierTriesWords(count: number): string {
+  return pluralise(count, 'earlier try', 'earlier tries')
+}
+export function earlierTriesLabel(company: string): string {
+  return `Earlier tries for ${company}`
+}
+/** More tries than the list sends: the server sends the 10 newest. */
+export function olderTriesWords(count: number): string {
+  return `And ${pluralise(count, 'older try', 'older tries')}.`
+}
 
 // --- One report ----------------------------------------------------------------------------------
 

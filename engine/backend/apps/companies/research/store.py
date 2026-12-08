@@ -10,7 +10,8 @@ calls nothing above it.
 - `current`: a company's newest finished report, by the key rule (`keys.py`); `get`: one report.
 - `run_now` and `company_outcome` read core's run tables: the run as it stands, and its last word
   on its company (the lead it made, or why it made none). They only read.
-- For the routes (T3-2): `page` (a page of reports with who started each, newest first),
+- For the routes (T3-2): `page` (a page of companies, newest research first, each with its
+  earlier tries inside, PLAN-V36 T4-2, and who started each),
   `named` (one report with who started it), `running_for` (a research of the company going now),
   `ended_running` (reports still running whose run is over or gone, for a read to fill),
   `run_key` (the Idempotency-Key a run was started with), `hubspot_company` (a HubSpot company in
@@ -28,9 +29,10 @@ from decimal import Decimal
 from typing import Final, NamedTuple
 
 from pydantic import ValidationError
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from apps.companies.research.keys import Company, city_key, name_key
 from apps.companies.research.models import ResearchReport
@@ -49,6 +51,9 @@ ACTIVE_RUNS: Final = ("queued", "running")
 ENDED_RUNS: Final = ("done", "failed", "cancelled", "interrupted")
 
 type Named = tuple[ResearchReport, str | None]  # a report, and who started it, by name
+# The most earlier tries of one company the list sends with its newest (PLAN-V36 T4-2): far more
+# than a person retries; the row says how many there were in all.
+EARLIER_MOST: Final = 10
 # The most contacts of one company the side panel reads (PLAN-V32 choice 27): far more than a
 # company Contour calls has, so the cap only keeps one odd company from filling the memory.
 MAX_CONTACTS: Final = 5_000
@@ -273,6 +278,22 @@ def _like(text: str) -> str:
     return f"%{escaped}%"
 
 
+class Tries(NamedTuple):
+    """One company in the list (PLAN-V36 T4-2): its newest research, how many tries it has in the
+    list (this one included), and the earlier ones, newest first, at most `EARLIER_MOST`."""
+
+    newest: Named
+    tries: int
+    earlier: list[Named]
+
+
+def _company_of_row() -> tuple[InstrumentedAttribute[str], InstrumentedAttribute[str]]:
+    """What makes two rows one company in the list: the cleaned name and city they were asked
+    with. A research's end never changes them (`fill` changes the key, the domain and the HubSpot
+    id, from what it found), so every try of the same ask stays together."""
+    return ResearchReport.name_key, ResearchReport.city_key
+
+
 async def page(
     session: AsyncSession,
     *,
@@ -281,10 +302,11 @@ async def page(
     limit: int,
     offset: int,
     lead_id: uuid.UUID | None = None,
-) -> tuple[int, list[Named]]:
-    """A page of reports, newest first: everyone's (`makers` None) or those these accounts
-    started; with `q`, those whose company or domain holds it; with `lead_id`, the one made from
-    that lead card."""
+) -> tuple[int, list[Tries]]:
+    """A page of companies, newest research first: one row a company, with its earlier tries
+    inside (PLAN-V36 T4-2). Everyone's reports (`makers` None) or those these accounts started;
+    with `q`, those whose company or domain holds it; with `lead_id`, the one made from that lead
+    card. The total counts companies."""
     where: list[ColumnElement[bool]] = []
     if makers is not None:
         where.append(ResearchReport.made_by.in_(list(makers)))
@@ -295,15 +317,51 @@ async def page(
         where.append(
             or_(ResearchReport.company_name.ilike(pattern), ResearchReport.domain.ilike(pattern))
         )
-    total = await session.scalar(select(func.count()).select_from(ResearchReport).where(*where))
-    rows = await session.execute(
-        _with_names()
+    company = _company_of_row()
+    newest_first = (ResearchReport.created_at.desc(), ResearchReport.id)
+    ranked = (
+        select(
+            ResearchReport.id.label("id"),
+            func.row_number().over(partition_by=company, order_by=newest_first).label("place"),
+            func.count().over(partition_by=company).label("tries"),
+        )
         .where(*where)
-        .order_by(ResearchReport.created_at.desc(), ResearchReport.id)
-        .limit(limit)
-        .offset(offset)
+        .subquery()
     )
-    return int(total or 0), [(row, name) for row, name in rows]
+    total = await session.scalar(
+        select(func.count()).select_from(ranked).where(ranked.c.place == 1)
+    )
+    newest = (
+        await session.execute(
+            _with_names()
+            .add_columns(ranked.c.tries)
+            .join(ranked, ranked.c.id == ResearchReport.id)
+            .where(ranked.c.place == 1)
+            .order_by(*newest_first)
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    keys = {(row.name_key, row.city_key) for row, _, _ in newest}
+    earlier: dict[tuple[str, str], list[Named]] = {key: [] for key in keys}
+    if any(tries > 1 for _, _, tries in newest):
+        rows = await session.execute(
+            _with_names()
+            .join(ranked, ranked.c.id == ResearchReport.id)
+            .where(
+                ranked.c.place > 1,
+                ranked.c.place <= 1 + EARLIER_MOST,
+                tuple_(*company).in_(sorted(keys)),
+            )
+            .order_by(*newest_first)
+        )
+        for row, name in rows:
+            earlier[(row.name_key, row.city_key)].append((row, name))
+    found = [
+        Tries((row, name), int(tries), earlier[(row.name_key, row.city_key)])
+        for row, name, tries in newest
+    ]
+    return int(total or 0), found
 
 
 async def named(session: AsyncSession, report_id: uuid.UUID) -> Named | None:

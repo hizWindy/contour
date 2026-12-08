@@ -1,8 +1,9 @@
 /**
  * Research's Reports (PLAN-V29 T3-3, choice 18), against a fake server in T3-2's shapes, at a
  * laptop's width (1440px) and a phone's (390px): newest first as the server sends them, each row a
- * link to its report and where it stands, Whose (All, Mine, My team) and the search in the request
- * and the address, the reasons Mine or My team are empty, the pages, and sign-in off.
+ * link to its report and where it stands, one row a company with its earlier tries inside
+ * (PLAN-V36 T4-2), Whose (All, Mine, My team) and the search in the request and the address, the
+ * reasons Mine or My team are empty, the pages, and sign-in off.
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample.
  */
 import { screen, waitFor, within } from '@testing-library/react'
@@ -15,6 +16,7 @@ import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import ResearchPage from './index'
 import {
+  daysAgo,
   meAnswer,
   OTHER_ID,
   REPORT_ID,
@@ -149,6 +151,78 @@ describe.each([
     await user.click(within(table).getByText('Jo Sample'))
     expect(await screen.findByText('The report page')).toBeInTheDocument()
     expect(address()).toBe(`/research/${REPORT_ID}`)
+  })
+
+  it('shows a company tried more than once as one row, with its earlier tries inside (PLAN-V36 T4-2)', async () => {
+    width()
+    const tryId = (n: number) => `7b2f0c1e-9999-0000-0000-${String(n).padStart(12, '0')}`
+    const stopped = reportRow({
+      id: tryId(1),
+      status: 'failed',
+      result: null,
+      tier: null,
+      score: null,
+      fresh: false,
+      error: 'The research was stopped before it finished. Start it again to get a report.',
+      created_at: daysAgo(4, 5),
+      finished_at: daysAgo(4),
+    })
+    const restarted = reportRow({
+      ...stopped,
+      id: tryId(2),
+      error: 'The research stopped when the backend restarted. Start it again to get a report.',
+      created_at: daysAgo(5, 5),
+      finished_at: daysAgo(5),
+    })
+    const older = reportRow({ id: tryId(3), fresh: false, created_at: daysAgo(40, 5) })
+    const many = Array.from({ length: 10 }, (_, n) => ({ ...stopped, id: tryId(10 + n) }))
+    mockApi({
+      '/api/v1/auth/me': STAFF_ANSWER,
+      [REPORTS]: reportPage([
+        { ...NORTHWIND, tries: 4, earlier: [stopped, restarted, older] },
+        { ...SAMPLE_LOGISTICS, tries: 13, earlier: many },
+        { ...FAILED, tries: 1, earlier: [] },
+      ]),
+    })
+    const { user } = renderReports()
+    const table = await filledTable()
+    const [northwind, sample, failed] = within(table).getAllByRole('row').slice(1) as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ]
+    // One row a company: its newest research, and how many tries came before it.
+    expect(within(northwind).getByText('Pass')).toBeInTheDocument()
+    expect(within(failed).queryByRole('button', { name: /earlier tr/ })).toBeNull()
+    const toggle = within(northwind).getByRole('button', { name: '3 earlier tries' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(northwind).queryByRole('list')).toBeNull()
+
+    await user.click(toggle)
+    // Opening them never opens the row's own report.
+    expect(address()).toBe('/research')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const tries = within(northwind).getByRole('list', { name: 'Earlier tries for Northwind' })
+    const links = within(tries).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      [stopped, restarted, older].map((row) => `/research/${row.id}`),
+    )
+    expect(within(links[0]).getByText("Didn't finish")).toBeInTheDocument()
+    expect(links[0]).toHaveTextContent('4 days ago · Jo Sample')
+    expect(within(links[2]).getByText('Pass')).toBeInTheDocument()
+
+    // The server sends the 10 newest earlier tries, and says how many there were.
+    await user.click(within(sample).getByRole('button', { name: '12 earlier tries' }))
+    const sampleTries = within(sample).getByRole('list', {
+      name: 'Earlier tries for Sample Logistics Pty Ltd',
+    })
+    expect(within(sampleTries).getAllByRole('link')).toHaveLength(10)
+    expect(within(sampleTries).getByText('And 2 older tries.')).toBeInTheDocument()
+
+    // An earlier try opens its own report.
+    await user.click(links[1])
+    expect(await screen.findByText('The report page')).toBeInTheDocument()
+    expect(address()).toBe(`/research/${restarted.id}`)
   })
 
   it('picks whose reports with Whose: Mine asks for mine, and the address keeps it', async () => {
