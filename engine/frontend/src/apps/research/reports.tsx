@@ -7,22 +7,26 @@
  *   server's sentence says why, with "Show all reports".
  * - **The search** finds a report by its company or website. It goes 250ms after the last key, so
  *   one request goes out per pause (DESIGN.md "Speed").
- * - **One row a research:** the company (a link to its report) with its city and website, where it
- *   stands (its result badge and tier once done; "Researching" with a still dot; "Didn't finish"),
- *   who started it, when, and what it cost. A phone shows the company and where it stands, with
- *   when under the name. A click anywhere on a row opens its report.
+ * - **One row a company** (PLAN-V36 T4-2): its newest research. The company (a link to its
+ *   report) with its city and website, where it stands (its result badge and tier once done;
+ *   "Researching" with a still dot; "Didn't finish"), who started it, when, and what it cost. A
+ *   phone shows the company and where it stands, with when under the name. A click anywhere on a
+ *   row opens its report. A company researched more than once ("3 earlier tries", under its name)
+ *   opens its earlier tries inside the row, each a link to its own report: a retry after one that
+ *   didn't finish never adds a row. A try whose city, website or HubSpot mark differs from the
+ *   newest one's shows it, so two companies with one name can be told apart (PLAN-V36 T4-4).
  * - All of it is in the address (`params.ts`), so Back and a link keep it.
  *
  * The rows on screen stay, dimmed, while the next page or filter loads. A list used all day barely
  * moves: rows never fade in on their own.
  */
 import type { ColumnDef } from '@tanstack/react-table'
-import { CircleAlert, Search } from 'lucide-react'
+import { ChevronRight, CircleAlert, Search } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useState, type MouseEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMe } from '@/api/hooks/auth'
 import { useReports } from '@/api/hooks/research'
-import type { ReportPage, ReportRow, ReportWho } from '@/api/types'
+import type { ReportListRow, ReportPage, ReportRow, ReportWho } from '@/api/types'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
@@ -35,6 +39,7 @@ import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/hooks/useDebounced'
 import { formatRelative } from '@/lib/format'
 import { isTier } from '@/lib/labels'
+import { cn } from '@/lib/utils'
 import {
   readReports,
   REPORTS_PAGE_SIZE,
@@ -50,6 +55,8 @@ import {
   COLUMN_COST,
   COLUMN_RESULT,
   COLUMN_WHEN,
+  earlierTriesLabel,
+  earlierTriesWords,
   EMPTY,
   EMPTY_MINE,
   EMPTY_TEAM,
@@ -58,12 +65,18 @@ import {
   noMatchWords,
   NOT_KNOWN,
   notPickedWords,
+  olderTriesWords,
   REPORTS_LABEL,
   REPORTS_TITLE,
   RUNNING_WORD,
   SEARCH_LABEL,
   SEARCH_PLACEHOLDER,
   SHOW_ALL,
+  TRY_IN_HUBSPOT,
+  TRY_NO_CITY,
+  TRY_NO_WEBSITE,
+  TRY_NOT_IN_HUBSPOT,
+  TRY_OTHER_HUBSPOT,
   WHO_LABEL,
   WHO_WORDS,
   type Empty,
@@ -82,7 +95,89 @@ function place(row: ReportRow): string {
   return [row.city, row.domain].filter(Boolean).join(' · ')
 }
 
-function CompanyCell({ row }: { row: ReportRow }) {
+function same(one: string | null | undefined, other: string | null | undefined): boolean {
+  return (one ?? '').trim().toLowerCase() === (other ?? '').trim().toLowerCase()
+}
+
+/** What an earlier try had that the newest doesn't: its city, website or HubSpot mark. */
+function apart(item: ReportRow, newest: ReportRow): string {
+  const parts: string[] = []
+  if (!same(item.city, newest.city)) parts.push(item.city ?? TRY_NO_CITY)
+  if (!same(item.domain, newest.domain)) parts.push(item.domain ?? TRY_NO_WEBSITE)
+  if (!same(item.hubspot_id, newest.hubspot_id)) {
+    if (!item.hubspot_id) parts.push(TRY_NOT_IN_HUBSPOT)
+    else parts.push(newest.hubspot_id ? TRY_OTHER_HUBSPOT : TRY_IN_HUBSPOT)
+  }
+  return parts.join(' · ')
+}
+
+/**
+ * "3 earlier tries" under the company's name, and, once opened, each earlier try: where it stood,
+ * what sets it apart from the newest, when and who, each a link to its own report. Opening it, or
+ * a click anywhere in its list, never opens the row's report.
+ */
+function EarlierTries({ row }: { row: ReportListRow }) {
+  const [open, setOpen] = useState(false)
+  const listId = useId()
+  const earlier = row.earlier ?? []
+  if (earlier.length === 0) return null
+  const others = Math.max((row.tries ?? 1) - 1, earlier.length)
+  const older = others - earlier.length
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={(event) => {
+          stop(event)
+          setOpen(!open)
+        }}
+        className="inline-flex w-fit items-center gap-1 rounded-sm text-caption text-muted-foreground underline-offset-4 hover:text-foreground hover:underline touch:min-h-11"
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={cn('size-3.5 shrink-0 transition-transform duration-150', open && 'rotate-90')}
+        />
+        {earlierTriesWords(others)}
+      </button>
+      {open ? (
+        // A click between the links, or on "And 2 older tries.", stays in the list.
+        <ul
+          id={listId}
+          aria-label={earlierTriesLabel(row.company)}
+          onClick={stop}
+          className="flex flex-col gap-1 border-l pl-3"
+        >
+          {earlier.map((item) => {
+            const differs = apart(item, row)
+            return (
+              <li key={item.id}>
+                <Link
+                  to={reportPath(item.id)}
+                  className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm underline-offset-4 hover:underline touch:min-h-11"
+                >
+                  <Standing row={item} />
+                  {differs ? (
+                    <span className="text-caption font-medium text-foreground">{differs}</span>
+                  ) : null}
+                  <span className="text-caption text-muted-foreground">
+                    {[formatRelative(item.created_at), item.started_by].filter(Boolean).join(' · ')}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+          {older > 0 ? (
+            <li className="text-caption text-muted-foreground">{olderTriesWords(older)}</li>
+          ) : null}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+function CompanyCell({ row }: { row: ReportListRow }) {
   const where = place(row)
   return (
     <div className="flex max-w-80 min-w-0 flex-col">
@@ -101,6 +196,7 @@ function CompanyCell({ row }: { row: ReportRow }) {
           {formatRelative(row.created_at)}
         </span>
       </span>
+      <EarlierTries row={row} />
     </div>
   )
 }
@@ -132,7 +228,7 @@ export function Standing({ row }: { row: ReportRow }) {
   )
 }
 
-const COLUMNS: ColumnDef<ReportRow>[] = [
+const COLUMNS: ColumnDef<ReportListRow>[] = [
   {
     id: 'company',
     header: COLUMN_COMPANY,

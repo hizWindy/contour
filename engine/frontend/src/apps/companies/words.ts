@@ -24,6 +24,32 @@ export const NO_PEOPLE =
 export const PREP_OFF =
   'Call scripts are switched off. The facts from HubSpot still show. An admin can switch them on.'
 
+// One company search (PLAN-V36 T4-3, choice 16): "Search companies" at the top of the list, and
+// "Prep a call" as a header button that opens "Who are you calling?" in a dialog. The plan's own
+// words, but for the search's full name, the hint's close button and the dialog's line (TBC).
+
+export const SEARCH_COMPANIES = 'Search companies'
+export const SEARCH_COMPANIES_LABEL = 'Search companies by name, website or industry'
+export const PREP_A_CALL = 'Prep a call'
+export const PREP_DIALOG_LINE = 'Type a person or a company, then pick one to prep the call.'
+export const PREP_MOVED = 'Prep a call moved here'
+export const HIDE_HINT = 'Hide this hint'
+
+/** 'No company matches "Jo Sample".' */
+export function noCompanyMatches(typed: string): string {
+  return `No company matches "${typed}".`
+}
+
+/** "Prep a call with Jo Sample?": the offer under it, when the search matches a person. */
+export function prepCallWithQuestion(name: string): string {
+  return `Prep a call with ${name}?`
+}
+
+/** The offer's button. */
+export function prepCallWith(name: string): string {
+  return `Prep a call with ${name}`
+}
+
 // Today's first line (PLAN-V35 T5-3): on Today's First calls tile, and in call prep.
 
 export const TODAYS_FIRST_LINE = "Today's first line"

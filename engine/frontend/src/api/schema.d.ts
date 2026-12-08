@@ -848,7 +848,7 @@ export interface paths {
         put?: never;
         /**
          * Research a company
-         * @description Starts a Lead Finder run of one company in the background, after the card's Enter, 'yes' or tap (PLAN-V27 choices 18 to 20), and answers its `run_id` at once: follow it with GET /runs/{run_id}/events. Each `finding` event is one line with its source, as it arrives; `company_done` has the lead and its `tier`; `run_finished` ends it. It is a run like any other: the company cap, the run cap and the daily limit stop it as they stop a run, and it shows on the Runs page. It asks Claude behind people's own requests, with at most 2 at once, so nobody else waits. About US$0.34 to 0.42 a company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the first run, so a double press starts one. Needs the Lead Finder's Start a run tick: 403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. Another run going never stops it (PLAN-V36): 409 `too_many_runs` only past the run engine's safety net, `idempotency_key_reused` for a key sent with another body. 422 `research_name` for a name or city that can't be researched. 503 `runs_not_ready` while the run engine isn't running.
+         * @description Starts a Lead Finder run of one company in the background, after the card's Enter, 'yes' or tap (PLAN-V27 choices 18 to 20), and answers its `run_id` at once: follow it with GET /runs/{run_id}/events. Each `finding` event is one line with its source, as it arrives; `company_done` has the lead and its `tier`; `run_finished` ends it. It is a run like any other: the company cap, the run cap and the daily limit stop it as they stop a run, and it shows on the Runs page. It asks Claude behind people's own requests, with at most 2 at once, so nobody else waits. About US$0.34 to 0.42 a company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the first run, so a double press starts one. A research of the same company going now (from the Research tab, or a click a moment ago) comes back with its run and report, and nothing starts (PLAN-V36 T4-4). Needs the Lead Finder's Start a run tick: 403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. Another run going never stops it (PLAN-V36): 409 `too_many_runs` only past the run engine's safety net, `idempotency_key_reused` for a key sent with another body. 422 `research_name` for a name or city that can't be researched. 503 `runs_not_ready` while the run engine isn't running.
          */
         post: operations["start_assistant_research"];
         delete?: never;
@@ -1714,7 +1714,7 @@ export interface paths {
         };
         /**
          * Research reports
-         * @description Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.
+         * @description Every report, newest first, a page at a time (PLAN-V29 choice 18), one row a company (PLAN-V36 T4-2): its newest research, with `tries` and its `earlier` ones (at most 10), so a retry after one that didn't finish or a Research again never adds a row. `total` counts companies. `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.
          */
         get: operations["list_reports"];
         put?: never;
@@ -19244,6 +19244,114 @@ export interface components {
             owner: string | null;
         };
         /**
+         * ReportListRow
+         * @description One company in the list (PLAN-V36 T4-2): its newest research, and its earlier tries.
+         */
+        ReportListRow: {
+            /**
+             * City
+             * @description The city asked for, if any
+             */
+            city: string | null;
+            /**
+             * Company
+             * @description The company as it was researched
+             * @example Northwind
+             */
+            company: string;
+            /**
+             * Cost Usd
+             * @description What its run cost, in US dollars
+             */
+            cost_usd: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Domain
+             * @description Its website's domain, when known
+             */
+            domain: string | null;
+            /**
+             * Earlier
+             * @description Its earlier tries, newest first, at most 10. Empty for a company researched once
+             */
+            earlier?: components["schemas"]["ReportRow"][];
+            /**
+             * Error
+             * @description Why it ended without a report, in plain words
+             */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Fresh
+             * @description Done, and younger than the reuse days: it opens at once, with Research again
+             */
+            fresh: boolean;
+            /**
+             * Hubspot Id
+             * @description The HubSpot company it is, when known
+             */
+            hubspot_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mine
+             * @description The signed-in person started it
+             */
+            mine: boolean;
+            /**
+             * Result
+             * @description pass, director_review, watch or drop, once done
+             * @example pass
+             */
+            result: string | null;
+            /**
+             * Run Id
+             * @description Its run of one company, while it is kept
+             */
+            run_id: string | null;
+            /**
+             * Score
+             * @description 0 to 100, once done
+             */
+            score: number | null;
+            /**
+             * Started By
+             * @description Who started it, by name. Empty with sign-in off, or for an account gone
+             */
+            started_by: string | null;
+            /**
+             * Status
+             * @description running: the research is going. done: the report is ready. failed: it ended without one, and `error` says why
+             * @enum {string}
+             */
+            status: "running" | "done" | "failed";
+            /**
+             * Style
+             * @description The research style it ran with
+             * @enum {string}
+             */
+            style: "standard" | "deep";
+            /**
+             * Tier
+             * @description A, B, C or discard, once done
+             * @example B
+             */
+            tier: string | null;
+            /**
+             * Tries
+             * @description How many times the list has this company researched, this one included: a retry after one that didn't finish, a Research again, or another person's
+             */
+            tries?: number;
+        };
+        /**
          * ReportNoteAction
          * @description The note's one thing to do: a button a Do next row of this page already has.
          */
@@ -19443,7 +19551,7 @@ export interface components {
         };
         /**
          * ReportPage
-         * @description A page of reports, newest first.
+         * @description A page of companies, newest research first: one row a company (PLAN-V36 T4-2).
          */
         ReportPage: {
             /**
@@ -19452,8 +19560,11 @@ export interface components {
              */
             empty_reason: string | null;
             /** Items */
-            items: components["schemas"]["ReportRow"][];
-            /** Total */
+            items: components["schemas"]["ReportListRow"][];
+            /**
+             * Total
+             * @description How many companies, not tries
+             */
             total: number;
             /**
              * Who

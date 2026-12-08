@@ -260,8 +260,10 @@ async def test_the_sample_reports_save_and_read_as_the_tab_reads_them(
     session.add_all([fresh, *sample_reports(NOW)])
     await session.commit()
 
-    total, rows = await research_store.page(session, makers=None, q="", limit=25, offset=0)
+    total, found = await research_store.page(session, makers=None, q="", limit=25, offset=0)
     assert total == 3
+    rows = [company.newest for company in found]  # three companies, each tried once
+    assert [company.tries for company in found] == [1, 1, 1]
     assert [row.company_name for row, _ in rows] == [
         FAILED_REPORT,
         SIGNALHIRE_SAMPLE,

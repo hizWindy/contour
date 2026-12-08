@@ -34,8 +34,10 @@
  *   prepped company as the one a command uses when it names none. V in a box still types a "v",
  *   and Esc while the bar is open closes the bar, not the panel.
  * - **Research** (PLAN-V29 T3-4, choice 20), for people with the Research tick: under the quick
- *   look, "Research: 3 days ago · Open" while the company's report is fresh, else "Research this
- *   company". A fresh report's facts reach call prep as R1, R2 ..., which a script's lines cite
+ *   look, Research's button (PLAN-V36 T4-1): "Research: 3 days ago · Open" while the company's
+ *   report is fresh, else "Research this company". Here it leaves out its own "Research again", as
+ *   the panel's "Research again" at the top makes call prep again (one name, one meaning; decided
+ *   in the lane, TBC). A fresh report's facts reach call prep as R1, R2 ..., which a script's lines cite
  *   like F and W. A prep written before the report says so, with Research again (it isn't made
  *   again by itself: whether an older prep is reused for free is Al-khair's call).
  * - **Free times** (PLAN-V35 T6-5), for people with the Calendar tick: under "Calling", my best 3
@@ -62,7 +64,7 @@ import { toneInUse, useScriptStyle } from '@/api/hooks/script'
 import type { CompanyPerson } from '@/api/types'
 import { closeVoiceBar, isVoiceBarOpen } from '@/apps/assistant/voice/store'
 import { FreeTimesBox } from '@/apps/calendar/booking/free-times-box'
-import { ResearchLink } from '@/apps/research/research-link'
+import { ResearchButton } from '@/apps/research/research-link'
 import { useCan, useCanWrite } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { PushView } from '@/components/motion'
@@ -184,9 +186,21 @@ export interface PrepSheetProps {
   onChangeTarget: (target: PrepTarget) => void
   /** "Company info": close the card and open the company's record. */
   onOpenCompany?: (companyKey: string) => void
+  /**
+   * Where focus goes as the panel closes when its row's Prep button isn't on the page: a pick in
+   * "Prep a call", the "Prep a call with …" offer, or a company not on the list's page
+   * (PLAN-V36 T4-4). Never the page's body.
+   */
+  returnFocusTo?: () => HTMLElement | null
 }
 
-export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: PrepSheetProps) {
+export function PrepSheet({
+  target,
+  onClose,
+  onChangeTarget,
+  onOpenCompany,
+  returnFocusTo,
+}: PrepSheetProps) {
   // While the panel slides shut, it keeps showing what it had.
   const [shown, setShown] = useState(target)
   const [view, setView] = useState<PanelView>(target?.note ? 'note' : 'script')
@@ -462,9 +476,11 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
             event.preventDefault()
             return
           }
-          // Back to the Prep button of the row it came from, so J, K and P carry on from there.
+          // Back to the Prep button of the row it came from, so J, K and P carry on from there;
+          // else to what opened it (the offer, or "Prep a call").
           const id = shown?.companyKey ? CSS.escape(shown.companyKey) : null
-          const button = id ? document.querySelector<HTMLElement>(`[${PREP_BUTTON}="${id}"]`) : null
+          const row = id ? document.querySelector<HTMLElement>(`[${PREP_BUTTON}="${id}"]`) : null
+          const button = row ?? returnFocusTo?.() ?? null
           if (button) {
             event.preventDefault()
             button.focus()
@@ -555,7 +571,8 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                       today={today}
                       onOpenCompany={onOpenCompany && companyKey ? openCompany : undefined}
                     />
-                    <ResearchLink
+                    <ResearchButton
+                      again={false}
                       company={
                         companyKey
                           ? {

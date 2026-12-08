@@ -31037,6 +31037,225 @@
         "title": "ReportHubSpot",
         "type": "object"
       },
+      "ReportListRow": {
+        "description": "One company in the list (PLAN-V36 T4-2): its newest research, and its earlier tries.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The city asked for, if any",
+            "title": "City"
+          },
+          "company": {
+            "description": "The company as it was researched",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Company",
+            "type": "string"
+          },
+          "cost_usd": {
+            "description": "What its run cost, in US dollars",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its website's domain, when known",
+            "title": "Domain"
+          },
+          "earlier": {
+            "description": "Its earlier tries, newest first, at most 10. Empty for a company researched once",
+            "items": {
+              "$ref": "#/components/schemas/ReportRow"
+            },
+            "title": "Earlier",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it ended without a report, in plain words",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "fresh": {
+            "description": "Done, and younger than the reuse days: it opens at once, with Research again",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot company it is, when known",
+            "title": "Hubspot Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mine": {
+            "description": "The signed-in person started it",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pass, director_review, watch or drop, once done",
+            "examples": [
+              "pass"
+            ],
+            "title": "Result"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its run of one company, while it is kept",
+            "title": "Run Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 to 100, once done",
+            "title": "Score"
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who started it, by name. Empty with sign-in off, or for an account gone",
+            "title": "Started By"
+          },
+          "status": {
+            "description": "running: the research is going. done: the report is ready. failed: it ended without one, and `error` says why",
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "style": {
+            "description": "The research style it ran with",
+            "enum": [
+              "standard",
+              "deep"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A, B, C or discard, once done",
+            "examples": [
+              "B"
+            ],
+            "title": "Tier"
+          },
+          "tries": {
+            "description": "How many times the list has this company researched, this one included: a retry after one that didn't finish, a Research again, or another person's",
+            "title": "Tries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "city",
+          "domain",
+          "hubspot_id",
+          "status",
+          "style",
+          "result",
+          "tier",
+          "score",
+          "cost_usd",
+          "error",
+          "started_by",
+          "mine",
+          "fresh",
+          "run_id",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "ReportListRow",
+        "type": "object"
+      },
       "ReportNoteAction": {
         "description": "The note's one thing to do: a button a Do next row of this page already has.",
         "properties": {
@@ -31464,7 +31683,7 @@
         "type": "object"
       },
       "ReportPage": {
-        "description": "A page of reports, newest first.",
+        "description": "A page of companies, newest research first: one row a company (PLAN-V36 T4-2).",
         "properties": {
           "empty_reason": {
             "anyOf": [
@@ -31480,12 +31699,13 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ReportRow"
+              "$ref": "#/components/schemas/ReportListRow"
             },
             "title": "Items",
             "type": "array"
           },
           "total": {
+            "description": "How many companies, not tries",
             "title": "Total",
             "type": "integer"
           },
@@ -53023,7 +53243,7 @@
         ]
       },
       "post": {
-        "description": "Starts a Lead Finder run of one company in the background, after the card's Enter, 'yes' or tap (PLAN-V27 choices 18 to 20), and answers its `run_id` at once: follow it with GET /runs/{run_id}/events. Each `finding` event is one line with its source, as it arrives; `company_done` has the lead and its `tier`; `run_finished` ends it. It is a run like any other: the company cap, the run cap and the daily limit stop it as they stop a run, and it shows on the Runs page. It asks Claude behind people's own requests, with at most 2 at once, so nobody else waits. About US$0.34 to 0.42 a company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the first run, so a double press starts one. Needs the Lead Finder's Start a run tick: 403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. Another run going never stops it (PLAN-V36): 409 `too_many_runs` only past the run engine's safety net, `idempotency_key_reused` for a key sent with another body. 422 `research_name` for a name or city that can't be researched. 503 `runs_not_ready` while the run engine isn't running.",
+        "description": "Starts a Lead Finder run of one company in the background, after the card's Enter, 'yes' or tap (PLAN-V27 choices 18 to 20), and answers its `run_id` at once: follow it with GET /runs/{run_id}/events. Each `finding` event is one line with its source, as it arrives; `company_done` has the lead and its `tier`; `run_finished` ends it. It is a run like any other: the company cap, the run cap and the daily limit stop it as they stop a run, and it shows on the Runs page. It asks Claude behind people's own requests, with at most 2 at once, so nobody else waits. About US$0.34 to 0.42 a company (TBC). Send the card's `Idempotency-Key`: the same key and body give back the first run, so a double press starts one. A research of the same company going now (from the Research tab, or a click a moment ago) comes back with its run and report, and nothing starts (PLAN-V36 T4-4). Needs the Lead Finder's Start a run tick: 403 `feature_not_allowed` otherwise ('Researching a new company needs the Lead Finder. Ask your Platform admin.'), and a Viewer gets 403 `viewer_read_only`. Another run going never stops it (PLAN-V36): 409 `too_many_runs` only past the run engine's safety net, `idempotency_key_reused` for a key sent with another body. 422 `research_name` for a name or city that can't be researched. 503 `runs_not_ready` while the run engine isn't running.",
         "operationId": "start_assistant_research",
         "parameters": [
           {
@@ -61048,7 +61268,7 @@
     },
     "/companies/research/reports": {
       "get": {
-        "description": "Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.",
+        "description": "Every report, newest first, a page at a time (PLAN-V29 choice 18), one row a company (PLAN-V36 T4-2): its newest research, with `tries` and its `earlier` ones (at most 10), so a retry after one that didn't finish or a Research again never adds a row. `total` counts companies. `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.",
         "operationId": "list_reports",
         "parameters": [
           {

@@ -14,7 +14,8 @@ uses the fake Claude.
 - **The current report:** the newest finished one, fresh for `research_reuse_days`, a research
   going now, and the one question with its cost.
 - **The list:** newest first; everyone's, mine or my team's (by HubSpot teams); by company or
-  domain; a page at a time; and why Mine or My team is empty.
+  domain; a page at a time; one row a company, with its earlier tries inside (PLAN-V36 T4-2);
+  and why Mine or My team is empty.
 - **One report**, with its body; and a read fills a report its run's end missed: done from the
   lead, or failed after a restart or with its run gone. No email address or phone number the
   lead's card had reaches the page (PLAN-V29 T3-5).
@@ -400,6 +401,73 @@ async def test_the_list_is_newest_first_by_who_and_by_company(
     async with signed_in(world, "patsample") as browser:  # no HubSpot link
         team = (await browser.get(REPORTS, params={"who": "team"})).json()
         assert (team["items"], team["empty_reason"]) == ([], NOT_LINKED_TEAM)
+
+
+async def test_a_company_tried_four_times_is_one_row_with_its_earlier_tries_inside(
+    world: World, people: dict[str, AuthContext]
+) -> None:
+    """PLAN-V36 T4-2: on 8 Dec one company had 4 rows, 2 of them "Didn't finish". Each start
+    saves its own row, so a retry after a try that didn't finish (a restart, a Stop) and a
+    Research again each added one, and the list showed every row. Now the company is one row, its
+    newest try, with the earlier ones inside; the total counts companies. What a research finds
+    (a website) changes its key, never the name and city it was asked with, so its tries stay
+    together. The same name in another city is another company."""
+    jo, pat = people["jo"], people["pat"]
+    now = world.clock.now
+    asked = Company.of("Northwind Pty Ltd", city="Melbourne")
+    found = Company.of("Northwind Pty Ltd", city="Melbourne", website="northwind.com.au")
+    tries = [
+        a_report(asked, status="failed", finished=now - timedelta(hours=8), made_by=jo.user.id),
+        a_report(asked, status="failed", finished=now - timedelta(hours=6), made_by=jo.user.id),
+        a_report(found, finished=now - timedelta(hours=4), made_by=pat.user.id),
+        a_report(found, finished=now - timedelta(hours=1), made_by=jo.user.id),
+    ]
+    other = a_report(
+        Company.of("Sample Logistics Pty Ltd"),
+        finished=now - timedelta(hours=2),
+        made_by=pat.user.id,
+    )
+    perth = a_report(Company.of("Northwind", city="Perth"), finished=now - timedelta(hours=3))
+    await add(world, *tries, other, perth)
+    async with signed_in(world, "josample") as browser:
+        listed = (await browser.get(REPORTS)).json()
+        mine = (await browser.get(REPORTS, params={"who": "mine"})).json()
+        named = (await browser.get(REPORTS, params={"q": "northwind"})).json()
+        paged = (await browser.get(REPORTS, params={"limit": 1, "offset": 1})).json()
+    every = ["Northwind Pty Ltd", "Sample Logistics Pty Ltd", "Northwind"]
+    assert (names(listed), listed["total"]) == (every, 3)
+    northwind = listed["items"][0]
+    assert (northwind["id"], northwind["status"], northwind["tries"]) == (
+        str(tries[3].id),
+        "done",
+        4,
+    )
+    earlier = northwind["earlier"]
+    assert [item["id"] for item in earlier] == [str(row.id) for row in reversed(tries[:3])]
+    assert [item["status"] for item in earlier] == ["done", "failed", "failed"]
+    assert earlier[0]["started_by"] == "Patsample" and earlier[1]["error"]
+    assert "earlier" not in earlier[0]  # a try inside is a plain row
+    assert [(item["tries"], item["earlier"]) for item in listed["items"][1:]] == [(1, []), (1, [])]
+    # Mine groups my own tries only.
+    assert (names(mine), mine["total"], mine["items"][0]["tries"]) == (every[:1], 1, 3)
+    assert [item["status"] for item in mine["items"][0]["earlier"]] == ["failed", "failed"]
+    assert (names(named), named["total"]) == ([every[0], every[2]], 2)
+    assert (names(paged), paged["total"]) == ([every[1]], 3)
+
+
+async def test_a_company_tried_twelve_times_sends_its_ten_newest_earlier_tries(
+    world: World, people: dict[str, AuthContext]
+) -> None:
+    now = world.clock.now
+    rows = [
+        a_report(Company.of("Northwind"), status="failed", finished=now - timedelta(hours=hour))
+        for hour in range(1, 13)
+    ]
+    await add(world, *rows)
+    async with signed_in(world, "josample") as browser:
+        (northwind,) = (await browser.get(REPORTS)).json()["items"]
+    assert (northwind["id"], northwind["tries"]) == (str(rows[0].id), 12)
+    assert [item["id"] for item in northwind["earlier"]] == [str(row.id) for row in rows[1:11]]
 
 
 async def test_with_sign_in_off_mine_says_why_it_is_empty(world: World) -> None:

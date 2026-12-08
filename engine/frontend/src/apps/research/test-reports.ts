@@ -17,6 +17,7 @@ import type {
   GrowthSummary,
   MonthCount,
   ReportOut,
+  ReportListRow,
   ReportPage,
   ReportRow,
   RunEvent,
@@ -479,7 +480,10 @@ export function inHubSpot(overrides: Partial<ReportOut> = {}): ReportOut {
   })
 }
 
-export function reportPage(items: ReportRow[], overrides: Partial<ReportPage> = {}): ReportPage {
+export function reportPage(
+  items: ReportListRow[],
+  overrides: Partial<ReportPage> = {},
+): ReportPage {
   return { total: items.length, items, who: 'all', empty_reason: null, ...overrides }
 }
 

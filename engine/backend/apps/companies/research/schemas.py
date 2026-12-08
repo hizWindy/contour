@@ -195,11 +195,34 @@ class ReportOut(ReportRow):
     )
 
 
-class ReportPage(Out):
-    """A page of reports, newest first."""
+class ReportListRow(ReportRow):
+    """One company in the list (PLAN-V36 T4-2): its newest research, and its earlier tries."""
 
-    total: int
-    items: list[ReportRow]
+    # Came in PLAN-V36: the API always sends them; the website's types leave them optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("tries", "earlier"),
+    )
+
+    tries: int = Field(
+        1,
+        description="How many times the list has this company researched, this one included: a "
+        "retry after one that didn't finish, a Research again, or another person's",
+        json_schema_extra=no_default_in_types,
+    )
+    earlier: list[ReportRow] = Field(
+        default_factory=list,
+        description="Its earlier tries, newest first, at most 10. Empty for a company researched "
+        "once",
+        json_schema_extra=no_default_in_types,
+    )
+
+
+class ReportPage(Out):
+    """A page of companies, newest research first: one row a company (PLAN-V36 T4-2)."""
+
+    total: int = Field(description="How many companies, not tries")
+    items: list[ReportListRow]
     who: ReportWho = Field(description="The filter used: all, mine or team")
     empty_reason: str | None = Field(
         description="Why Mine or My team can't pick anything out, in plain words. Empty when it "
