@@ -18,19 +18,8 @@
  * icon is its own, apart from Reset run's (the T1-6 check). An admin sees a deleted run's leads
  * too, marked Deleted: the ones its Restore brings back.
  */
-import {
-  CircleCheck,
-  CircleDot,
-  CircleX,
-  Info,
-  ListChecks,
-  Play,
-  Square,
-  Table2,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CircleDot, ListChecks, Play, Square, Table2, TriangleAlert } from 'lucide-react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiProblem } from '@/api/client'
@@ -48,29 +37,23 @@ import { PageHeader } from '@/components/page-header'
 import { ResultBadge } from '@/components/result-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { useRunEvents, type RunConnection } from '@/hooks/useRunEvents'
-import { initialRunEventsState, type FeedTone, type RunEventsState } from '@/hooks/run-events'
-import { formatDateTime, formatNumber, formatTime, pluralise, shortId } from '@/lib/format'
+import { initialRunEventsState, type RunEventsState } from '@/hooks/run-events'
+import { formatDateTime, formatNumber, pluralise, shortId } from '@/lib/format'
 import { GOOD_LEADS_LABEL, isTerminalRunStatus, RESULT_ORDER, RUN_MODE_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { GoodLeadsLine } from '../good-leads'
 import { goodLeads } from '../good-leads-data'
 import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-parts'
 import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
-import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard, TallyLine } from './details'
-import { runSubject, runTally } from './details-data'
-import { foundByLine } from './found-by'
-import { GoalBlock, LeadSourcesLine } from './goal'
+import { RunCostSplit, RunLeadsBody, RunSetupBody, TallyLine } from './details'
+import { endedLine, lookedForLine, runSubject, runTally } from './details-data'
+import { FeedList, FullLog, LATEST_EVENTS } from './feed'
+import { GoalBlock, ProgressSteps } from './goal'
+import { ShowAll } from './panel'
 import { goalProgress } from './goal-data'
-
-const TONE_ICON: Record<FeedTone, LucideIcon> = {
-  info: Info,
-  success: CircleCheck,
-  warning: TriangleAlert,
-  error: CircleX,
-}
 
 const CONNECTION_WORDS: Record<RunConnection, string> = {
   live: 'Live',
@@ -209,6 +192,9 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
           ? 'done'
           : null
 
+  // The one line that adds up (PLAN-V36 T3-3)
+  const tally = runTally(counts, ended, goodLeads(counts))
+
   // A company finished: the list of companies and the cost split read it again.
   const researched = counts.researched
   useEffect(() => {
@@ -278,185 +264,231 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
         />
       ) : null}
 
-      {/* On a phone the two columns become one list, in the order of the `order-` numbers: how
-          far along it is, what it cost, the links, then the companies, the feed and the setup.
-          On a laptop they are two columns and the numbers do nothing. */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-6 max-lg:contents">
-          <Card className="max-lg:order-1">
-            <CardHeader>
-              <CardTitle className="text-section font-semibold">Progress</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {work ? (
-                <AiWorking
-                  {...aiTask('lead_finder_run', runSubject(final))}
-                  state={work}
-                  canLeave={followed}
-                  // The stream doesn't carry the wait: only a Research again is read for it.
-                  ahead={watched ? run.waiting_ahead : null}
-                />
-              ) : null}
-              {goal ? <GoalBlock progress={goal} /> : null}
-              {progress ? (
-                <div className="flex flex-col gap-2">
-                  <Progress value={progress.value} aria-label="Progress" />
-                  <p className="text-caption text-muted-foreground">{progress.words}</p>
-                </div>
-              ) : (
-                <p className="text-ui text-muted-foreground">Planning the run.</p>
-              )}
-              <TallyLine tally={runTally(counts, ended, goodLeads(counts))} />
-              <FunnelLine counts={counts} />
-              <LeadSourcesLine run={final} />
-              {byResult.length > 0 ? (
-                <ul aria-label="Results so far" className="flex flex-wrap gap-2">
-                  {byResult.map((result) => (
-                    <li key={result} className="flex items-center gap-1 text-ui">
-                      <ResultBadge result={result} />
-                      <span className="tabular-nums">{counts.by_result[result]}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {final.stop_reason && !final.error && !whyShown ? (
-                <p className="text-ui text-muted-foreground">Stopped early: {final.stop_reason}</p>
-              ) : null}
-              {state.capReached && !whyShown ? (
-                <p className="flex items-start gap-2 text-ui text-review-ink">
-                  <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  {state.capReached.detail}
-                </p>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          {canResults ? (
-            <RunLeads
-              runId={runId}
-              markTopUp={final.mode === 'discovery'}
-              hasTestLeads={run.test_spend === true}
-              deleted={Boolean(run.deleted_at)}
-              className="max-lg:order-4"
+      {/* The bento, short first (PLAN-V36 T3-4, choice 13): each box answers its question in one
+          line, and "Show all" opens the rest in a panel. Two columns on a laptop, read across;
+          one column on a phone, in the same order. */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Box
+          id="progress"
+          title="Progress"
+          action={
+            <ShowAll
+              title="Progress"
+              description="Each step of the run, and why companies were left out."
+              slot="run-panel-progress"
+            >
+              <ProgressSteps counts={counts} feed={state.feed} run={final} />
+            </ShowAll>
+          }
+        >
+          {work ? (
+            <AiWorking
+              {...aiTask('lead_finder_run', runSubject(final))}
+              state={work}
+              canLeave={followed}
+              // The stream doesn't carry the wait: only a Research again is read for it.
+              ahead={watched ? run.waiting_ahead : null}
             />
           ) : null}
+          {goal ? <GoalBlock progress={goal} /> : null}
+          {progress ? (
+            <div className="flex flex-col gap-2">
+              <Progress value={progress.value} aria-label="Progress" />
+              <p className="text-caption text-muted-foreground">{progress.words}</p>
+            </div>
+          ) : (
+            <p className="text-ui text-muted-foreground">Planning the run.</p>
+          )}
+          <TallyLine tally={tally} />
+          {final.stop_reason && !final.error && !whyShown ? (
+            <p className="text-ui text-muted-foreground">Stopped early: {final.stop_reason}</p>
+          ) : null}
+          {state.capReached && !whyShown ? (
+            <p className="flex items-start gap-2 text-ui text-review-ink">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {state.capReached.detail}
+            </p>
+          ) : null}
+          <p
+            data-slot="run-state"
+            className="flex items-center gap-2 text-caption text-muted-foreground"
+          >
+            <CircleDot
+              aria-hidden="true"
+              className={cn('size-4 shrink-0', connection === 'live' && 'text-primary')}
+            />
+            {ended ? endedLine(final, status) : connectionWords(connection, events.error)}
+          </p>
+        </Box>
 
-          <Card className="max-lg:order-5">
-            <CardHeader>
-              <CardTitle className="text-section font-semibold">What happened</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {state.feed.length === 0 ? (
-                <p className="text-ui text-muted-foreground">
-                  {ended ? 'This run has no events to show.' : 'Waiting for the first event.'}
-                </p>
-              ) : (
-                <ol
-                  aria-label="Run events"
-                  // Newest first, in a box of its own: a long run has hundreds of lines, and the
-                  // page shouldn't be as long as the log. It takes the keyboard's focus so it can
-                  // be scrolled without a mouse.
-                  tabIndex={0}
-                  className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto pr-1"
-                >
-                  {[...state.feed].reverse().map((item) => {
-                    const Icon = TONE_ICON[item.tone]
-                    // What found the company, under its "Researching ..." line (PLAN-V34 T2-4)
-                    const foundBy = foundByLine(item.event)
-                    return (
-                      <li key={item.seq} className="flex items-start gap-3 text-ui">
-                        <Icon
-                          aria-hidden="true"
-                          className={cn(
-                            'mt-0.5 size-4 shrink-0',
-                            item.tone === 'error' && 'text-destructive',
-                            item.tone === 'warning' && 'text-review',
-                            item.tone === 'success' && 'text-pass',
-                            item.tone === 'info' && 'text-muted-foreground',
-                          )}
-                        />
-                        {foundBy ? (
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span>{item.message}</span>
-                            <span className="text-caption text-muted-foreground">{foundBy}</span>
-                          </span>
-                        ) : (
-                          <span className="min-w-0 flex-1">{item.message}</span>
-                        )}
-                        <time
-                          className="shrink-0 text-caption text-muted-foreground"
-                          dateTime={item.at}
-                        >
-                          {formatTime(item.at)}
-                        </time>
-                      </li>
-                    )
-                  })}
-                </ol>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <aside className="flex flex-col gap-4 max-lg:contents" aria-label="Cost and links">
-          <Card className="max-lg:order-2">
-            <CardHeader>
-              <CardTitle className="text-section font-semibold">Cost</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 text-ui">
-              <CostMeter cost={cost} cap={caps.run_cap_usd} status={status} />
-              <p>
-                {GOOD_LEADS_LABEL}:{' '}
-                <GoodLeadsLine
-                  counts={counts}
-                  cost={cost}
-                  testSpend={run.test_spend === true}
-                  className="font-semibold"
+        {canResults ? (
+          <Box
+            id="companies"
+            title="Companies from this run"
+            action={
+              <ShowAll
+                title="Companies from this run"
+                description="Every company it researched, the good leads first."
+                slot="run-panel-companies"
+                wide
+              >
+                <RunLeadsBody
+                  runId={runId}
+                  markTopUp={final.mode === 'discovery'}
+                  hasTestLeads={run.test_spend === true}
+                  deleted={Boolean(run.deleted_at)}
                 />
+              </ShowAll>
+            }
+          >
+            {byResult.length > 0 ? (
+              <ul
+                aria-label={ended ? 'Results' : 'Results so far'}
+                className="flex flex-wrap gap-x-4 gap-y-2"
+              >
+                {byResult.map((result) => (
+                  <li key={result} className="flex items-center gap-1.5 text-ui">
+                    <ResultBadge result={result} />
+                    <span className="font-semibold tabular-nums">
+                      {formatNumber(counts.by_result[result] ?? 0)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-ui text-muted-foreground">
+                {ended ? 'No company was researched.' : 'No company researched yet.'}
               </p>
-              {run.test_spend ? (
-                <p className="text-caption text-muted-foreground">{NO_PER_GOOD_FOR_TEST_SPEND}</p>
-              ) : null}
-              <p className="text-caption text-muted-foreground">
+            )}
+            <div>
+              <Button asChild variant="outline">
+                <Link to={`/results?run_id=${encodeURIComponent(runId)}`}>
+                  <Table2 aria-hidden="true" />
+                  Review this run's leads
+                </Link>
+              </Button>
+            </div>
+          </Box>
+        ) : null}
+
+        <Box
+          id="cost"
+          title="Cost"
+          action={
+            <ShowAll
+              title="Cost"
+              description="What the run asked Claude, and where the money went."
+              slot="run-panel-cost"
+            >
+              <p className="text-ui">
                 {formatNumber(live ? state.claudeRequests : final.claude_requests)} Claude requests,{' '}
                 {formatNumber(live ? state.webSearches : final.web_searches)} web searches.
               </p>
-              <p className="flex items-center gap-2 text-caption text-muted-foreground">
-                <CircleDot
-                  aria-hidden="true"
-                  className={cn('size-4', connection === 'live' && 'text-primary')}
-                />
-                {ended ? 'Finished' : connectionWords(connection, events.error)}
-              </p>
               {canResults ? <RunCostSplit runId={runId} researched={counts.researched} /> : null}
-            </CardContent>
-          </Card>
-          <RunSetupCard run={final} className="max-lg:order-6" />
-          {canResults || showAdmin ? (
-            <Card className="max-lg:order-3">
-              <CardContent className="flex flex-col gap-2 pt-6">
-                {canResults ? (
+              {showAdmin ? (
+                <div>
                   <Button asChild variant="outline">
-                    <Link to={`/results?run_id=${encodeURIComponent(runId)}`}>
-                      <Table2 aria-hidden="true" />
-                      Review this run's leads
-                    </Link>
-                  </Button>
-                ) : null}
-                {showAdmin ? (
-                  <Button asChild variant="ghost">
                     <Link to={`/admin/searches?run_id=${encodeURIComponent(runId)}`}>
                       <ListChecks aria-hidden="true" />
                       Its search log
                     </Link>
                   </Button>
-                ) : null}
-              </CardContent>
-            </Card>
+                </div>
+              ) : null}
+            </ShowAll>
+          }
+        >
+          <CostMeter cost={cost} cap={caps.run_cap_usd} status={status} />
+          <p>
+            {GOOD_LEADS_LABEL}:{' '}
+            <GoodLeadsLine
+              counts={counts}
+              cost={cost}
+              testSpend={run.test_spend === true}
+              className="font-semibold"
+            />
+          </p>
+          {run.test_spend ? (
+            <p className="text-caption text-muted-foreground">{NO_PER_GOOD_FOR_TEST_SPEND}</p>
           ) : null}
-        </aside>
+        </Box>
+
+        <Box
+          id="setup"
+          title="What it looked for"
+          action={
+            <ShowAll
+              title="What it looked for"
+              description="What the run was asked to do, and when it ran."
+              slot="run-panel-setup"
+            >
+              <RunSetupBody run={final} />
+            </ShowAll>
+          }
+        >
+          <p className="text-ui">{lookedForLine(final)}</p>
+        </Box>
+
+        <Box
+          id="events"
+          title="What happened"
+          className="lg:col-span-2"
+          action={
+            state.feed.length > LATEST_EVENTS ? (
+              <ShowAll
+                title="What happened"
+                description="Every event of the run, newest first."
+                label="Show the full log"
+                slot="run-panel-events"
+              >
+                <FullLog feed={state.feed} />
+              </ShowAll>
+            ) : null
+          }
+        >
+          {state.feed.length === 0 ? (
+            <p className="text-ui text-muted-foreground">
+              {ended ? 'This run has no events to show.' : 'Waiting for the first event.'}
+            </p>
+          ) : (
+            <FeedList items={state.feed.slice(-LATEST_EVENTS)} label="Run events" />
+          )}
+        </Box>
       </div>
     </>
+  )
+}
+
+/**
+ * One box of the run page's bento (PLAN-V36 T3-4): a region named by its title, with its "Show
+ * all" at the top right and its one line under it.
+ */
+function Box({
+  id,
+  title,
+  action,
+  className,
+  children,
+}: {
+  id: string
+  title: string
+  action?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
+  const titleId = useId()
+  return (
+    <Card role="region" aria-labelledby={titleId} data-box={id} className={className}>
+      <CardHeader>
+        <CardTitle>
+          <h2 id={titleId} className="text-section font-semibold">
+            {title}
+          </h2>
+        </CardTitle>
+        {action ? <CardAction>{action}</CardAction> : null}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">{children}</CardContent>
+    </Card>
   )
 }
 

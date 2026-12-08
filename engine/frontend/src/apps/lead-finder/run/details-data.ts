@@ -6,7 +6,8 @@
  * from an older version of the form. Everything here reads them defensively and skips what it
  * can't read, rather than breaking the page.
  */
-import type { Run, RunCounts, StepTotal } from '@/api/types'
+import type { Run, RunCounts, RunStatus, StepTotal } from '@/api/types'
+import type { FeedItem } from '@/hooks/run-events'
 import { formatDateTime, formatDuration, formatNumber, pluralise } from '@/lib/format'
 import { RUN_MODE_LABELS, RUN_SOURCE_LABELS, RUN_SOURCE_ORDER, sinceDaysLabel } from '@/lib/labels'
 import { addMoney, formatMoney, moneyToString, parseMoney } from '@/lib/money'
@@ -316,4 +317,93 @@ export function runTally(counts: RunCounts, ended: boolean, good: number): RunTa
 /** The line as one string: "Found 60 · Left out 18 · Researched 42 · Good leads 7". */
 export function tallyLine(tally: RunTally): string {
   return tally.parts.map((part) => `${part.label} ${formatNumber(part.value)}`).join(' · ')
+}
+
+/**
+ * What the run looked for, in one line (PLAN-V36 T3-4, choice 13): "Perth · 4 signs · 3
+ * industries". A discovery run names its places (four or more are counted: "5 cities"), then its
+ * signs and industries. Another kind says what it worked on: "Northwind and 2 more", "The HubSpot
+ * watchlist".
+ */
+export function lookedForLine(run: Pick<Run, 'mode' | 'params'>): string {
+  const params = record(run.params)
+  if (run.mode !== 'discovery') {
+    const subject = runSubject(run)
+    return subject.charAt(0).toUpperCase() + subject.slice(1)
+  }
+  const parts: string[] = []
+  const cities = strings(params.cities)
+  if (cities.length === 1 && cities[0] === 'Australia') {
+    parts.push('All of Australia')
+  } else if (cities.length > 3) {
+    parts.push(pluralise(cities.length, 'place'))
+  } else if (cities.length > 0) {
+    parts.push(
+      andList(cities.map((city) => (city === 'Australia' ? 'the rest of Australia' : city))),
+    )
+  }
+  const triggers = strings(params.triggers)
+  if (triggers.length > 0) {
+    parts.push(pluralise(triggers.length, 'sign'))
+  }
+  const industries = strings(params.industries)
+  if (industries.length > 0) {
+    parts.push(pluralise(industries.length, 'industry', 'industries'))
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'New leads'
+}
+
+/** One reason companies were left out, and how many. */
+export interface SkipReason {
+  reason: string
+  count: number
+}
+
+/**
+ * The run's log, grouped by why companies were left out (PLAN-V36 T3-3 and T3-4). Search sets finds
+ * aside before the last merge (no usable name, old news); after it, the companies found are left
+ * out before research (in HubSpot, past the lead stage, over the limit) or as it began (the cost
+ * limit). So `leftOut` adds up to the line's Left out, while the log holds every event. Most first.
+ */
+export function skipReasons(feed: readonly FeedItem[]): {
+  setAside: SkipReason[]
+  leftOut: SkipReason[]
+} {
+  const lastMerge = feed.reduce((last, item) => (item.type === 'merged' ? item.seq : last), 0)
+  const setAside = new Map<string, number>()
+  const leftOut = new Map<string, number>()
+  for (const item of feed) {
+    if (item.type !== 'company_skipped') continue
+    const data = record(item.event.data)
+    const reason =
+      typeof data.reason === 'string' && data.reason !== '' ? data.reason : 'no reason given'
+    const count = typeof data.count === 'number' && data.count > 0 ? Math.trunc(data.count) : 1
+    const into = item.seq < lastMerge ? setAside : leftOut
+    into.set(reason, (into.get(reason) ?? 0) + count)
+  }
+  const sorted = (found: Map<string, number>): SkipReason[] =>
+    [...found].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count)
+  return { setAside: sorted(setAside), leftOut: sorted(leftOut) }
+}
+
+const ENDED_WORDS: Partial<Record<RunStatus, string>> = {
+  done: 'Finished',
+  cancelled: 'Stopped',
+  failed: 'Failed',
+  interrupted: 'Interrupted',
+}
+
+/** "Finished 26 Oct 2026, 3:13 pm, after 13 min 28 s": how an ended run ended, for Progress. */
+export function endedLine(
+  run: Pick<Run, 'status' | 'created_at' | 'started_at' | 'finished_at'>,
+  status: RunStatus,
+): string {
+  const word = ENDED_WORDS[status] ?? 'Ended'
+  if (!run.finished_at) {
+    return `${word}.`
+  }
+  const started = new Date(run.started_at ?? run.created_at).getTime()
+  const seconds = (new Date(run.finished_at).getTime() - started) / 1000
+  const after = Number.isFinite(seconds) && seconds >= 0 ? `, after ${formatDuration(seconds)}` : ''
+  return `${word} ${formatDateTime(run.finished_at)}${after}.`
 }

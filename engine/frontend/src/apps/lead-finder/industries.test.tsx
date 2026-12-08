@@ -322,9 +322,9 @@ describe.each(WIDTHS)(
 
       const error = await within(card).findByText(word)
       expect(error).toHaveAttribute('role', 'alert')
-      expect(within(card).getByRole('list', { name: 'Picked industries' })).toHaveAccessibleDescription(
-        word,
-      )
+      expect(
+        within(card).getByRole('list', { name: 'Picked industries' }),
+      ).toHaveAccessibleDescription(word)
       // In the cost box, and on a phone in the bar with Start too.
       expect(screen.getAllByText('Fix the choices marked in red first.').length).toBeGreaterThan(0)
       expect(screen.getByRole('button', { name: 'Start run' })).toBeDisabled()
@@ -378,7 +378,10 @@ describe.each(WIDTHS)('the left-out note, at %s px (PLAN-V29 T2-2)', (_w, screen
     const { user } = renderStart()
     const card = await industriesCard()
     await user.click(change(card))
-    for (const name of ['Engineering and technical services', 'Technology and telecommunications']) {
+    for (const name of [
+      'Engineering and technical services',
+      'Technology and telecommunications',
+    ]) {
       await user.click(within(card).getByRole('checkbox', { name }))
     }
     const cost = screen.getByRole('complementary', { name: 'Cost' })
@@ -478,19 +481,27 @@ describe.each(WIDTHS)(
     it('says which industries it was asked for, and its feed names the ones left out', async () => {
       screenSize()
       mockRun()
-      renderWithProviders(
+      const { user } = renderWithProviders(
         <Routes>
           <Route path="/runs/:runId" element={<RunPage />} />
         </Routes>,
         { route: `/runs/${RUN_ID}` },
       )
 
-      // What it looked for: the industries by name (once the options are in), after the signs.
-      const setup = await screen.findByLabelText('What the run was asked to do')
+      // What it looked for, in one line (PLAN-V36 T3-4), and in full in its panel: the industries
+      // by name (once the options are in), after the signs.
+      expect(await screen.findByText('Melbourne · 1 sign · 3 industries')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Show all, What it looked for' }))
+      const panel = await screen.findByRole('dialog', { name: 'What it looked for' })
+      const setup = within(panel).getByLabelText('What the run was asked to do')
       const named = await within(setup).findByText('Energy transition; Defence; Critical minerals')
       expect(named.previousElementSibling).toHaveTextContent('Industries')
       const signs = within(setup).getByText('Signs')
       expect(signs.compareDocumentPosition(named) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      await user.keyboard('{Escape}')
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
 
       await waitFor(() => {
         expect(FakeEventSource.instances.length).toBeGreaterThan(0)

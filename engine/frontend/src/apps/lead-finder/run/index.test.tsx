@@ -114,6 +114,22 @@ function mockApi(
   return seen
 }
 
+type User = ReturnType<typeof renderRun>['user']
+
+/** Opens a box's panel by its "Show all" button, and gives the panel back (PLAN-V36 T3-4). */
+async function openPanel(user: User, box: string, label = 'Show all'): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: `${label}, ${box}` }))
+  return screen.findByRole('dialog', { name: box })
+}
+
+/** Closes the open panel with Esc, as the keyboard does. */
+async function closePanel(user: User): Promise<void> {
+  await user.keyboard('{Escape}')
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+}
+
 /** A run's requests summed by step, as `GET /searches/totals` answers: [step, requests, cost]. */
 function totals(steps: [string, number, string][]) {
   const requests = steps.reduce((sum, [, count]) => sum + count, 0)
@@ -162,7 +178,7 @@ describe('the wait at Claude (PLAN-V26 T1-2)', () => {
 describe('the run page', () => {
   it('shows the live counters, results so far, cost against the cap and the feed', async () => {
     mockApi(() => run())
-    renderRun()
+    const { user } = renderRun()
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Run 0f3c9a2e' }),
     ).toBeInTheDocument()
@@ -199,8 +215,10 @@ describe('the run page', () => {
     expect(within(results).getByText('Pass')).toBeInTheDocument()
     const feed = screen.getByRole('list', { name: 'Run events' })
     expect(within(feed).getAllByRole('listitem').length).toBeGreaterThan(0)
-    expect(screen.getByText(/4 Claude requests/)).toBeInTheDocument()
     expect(screen.getByText('Live')).toBeInTheDocument()
+    // The requests are in the Cost box's panel (PLAN-V36 T3-4)
+    const cost = await openPanel(user, 'Cost')
+    expect(within(cost).getByText(/4 Claude requests/)).toBeInTheDocument()
   })
 
   it('says why it is reconnecting while a deploy hands the runs to the new backend', async () => {
@@ -443,12 +461,13 @@ describe('numbers that agree (PLAN-V36 T3-3)', () => {
 
   it("the cost breakdown covers all 329 of the run's 329 requests", async () => {
     const seen = mockApi(() => ENDED, [ENDED], EXTRA)
-    renderRun()
-    const money = await screen.findByLabelText('Where the money went')
+    const { user } = renderRun()
+    const panel = await openPanel(user, 'Cost')
+    const money = await within(panel).findByLabelText('Where the money went')
     expect(within(money).getByText('Finding companies (29 requests)')).toBeInTheDocument()
     expect(within(money).getByText('Researching (300 requests)')).toBeInTheDocument()
     expect(within(money).getByText('US$18.00')).toBeInTheDocument()
-    expect(screen.getByText('All 329 requests of the run.')).toBeInTheDocument()
+    expect(within(panel).getByText('All 329 requests of the run.')).toBeInTheDocument()
     expect(screen.queryByText(/From the first/)).toBeNull()
     // One summed answer, not pages of the log
     expect(seen.gets.filter((url) => new URL(url).pathname === '/api/v1/searches')).toEqual([])
@@ -456,13 +475,14 @@ describe('numbers that agree (PLAN-V36 T3-3)', () => {
 
   it('the two "good lead" labels agree: the Cost box and the ranked list name the same leads', async () => {
     mockApi(() => ENDED, [ENDED], EXTRA)
-    renderRun()
-    const ranked = await screen.findByRole('table', { name: 'Ranked leads' })
-    expect(await within(ranked).findByText('Northwind')).toBeInTheDocument()
-    expect(screen.getByText(`${RANKED_LEADS_ABOUT}.`)).toBeInTheDocument()
-    expect(screen.getByText(`${GOOD_LEADS_LABEL}:`, { exact: false })).toHaveTextContent(
+    const { user } = renderRun()
+    expect(await screen.findByText(`${GOOD_LEADS_LABEL}:`, { exact: false })).toHaveTextContent(
       'Good leads (Pass or Director review): 3 good leads',
     )
+    const panel = await openPanel(user, 'Companies from this run')
+    const ranked = await within(panel).findByRole('table', { name: 'Ranked leads' })
+    expect(await within(ranked).findByText('Northwind')).toBeInTheDocument()
+    expect(within(panel).getByText(`${RANKED_LEADS_ABOUT}.`)).toBeInTheDocument()
     // Pass or Director review is Tier A or B: the ranked list holds the same 3
     expect(within(ranked).getAllByRole('row').slice(1)).toHaveLength(3)
     expect(GOOD_LEADS_LABEL).toBe('Good leads (Pass or Director review)')
@@ -599,28 +619,38 @@ describe('the run list', () => {
     })
     const { user } = renderRun()
 
-    const companies = await screen.findByRole('table', { name: 'Ranked leads' })
-    expect(await within(companies).findByText('KBR')).toBeInTheDocument()
-    expect(
-      within(screen.getByRole('table', { name: 'Watch' })).getByText('UGL'),
-    ).toBeInTheDocument()
+    // Each box answers in one line (PLAN-V36 T3-4), and its panel has the rest
+    expect(await screen.findByText('Melbourne and Perth · 1 sign')).toBeInTheDocument()
+    const money = within(await openPanel(user, 'Cost'))
+    const split = await money.findByLabelText('Where the money went')
+    expect(within(split).getByText(/Finding companies \(1 request\)/)).toBeInTheDocument()
+    expect(within(split).getByText('US$0.24')).toBeInTheDocument()
+    expect(within(split).getByText('US$0.66')).toBeInTheDocument()
+    expect(within(split).getByText('US$0.33')).toBeInTheDocument()
+    await closePanel(user)
 
-    const money = await screen.findByLabelText('Where the money went')
-    expect(within(money).getByText(/Finding companies \(1 request\)/)).toBeInTheDocument()
-    expect(within(money).getByText('US$0.24')).toBeInTheDocument()
-    expect(within(money).getByText('US$0.66')).toBeInTheDocument()
-    expect(within(money).getByText('US$0.33')).toBeInTheDocument()
-
-    const setup = screen.getByLabelText('What the run was asked to do')
+    const looked = await openPanel(user, 'What it looked for')
+    const setup = within(looked).getByLabelText('What the run was asked to do')
     expect(within(setup).getByText('Melbourne, Perth')).toBeInTheDocument()
     expect(await within(setup).findByText('Lease ending in 1 to 3 years')).toBeInTheDocument()
     expect(
-      within(screen.getByLabelText('When it ran')).getByText('13 min 28 s'),
+      within(within(looked).getByLabelText('When it ran')).getByText('13 min 28 s'),
     ).toBeInTheDocument()
+    await closePanel(user)
+
+    const steps = await openPanel(user, 'Progress')
     expect(
-      screen.getByText(
+      within(steps).getByText(
         '2 searches of 2, 3 finds, 2 companies after merging, 2 chosen to research.',
       ),
+    ).toBeInTheDocument()
+    await closePanel(user)
+
+    const panel = await openPanel(user, 'Companies from this run')
+    const companies = await within(panel).findByRole('table', { name: 'Ranked leads' })
+    expect(await within(companies).findByText('KBR')).toBeInTheDocument()
+    expect(
+      within(within(panel).getByRole('table', { name: 'Watch' })).getByText('UGL'),
     ).toBeInTheDocument()
 
     await user.click(within(companies).getByRole('button', { name: 'KBR' }))
@@ -781,8 +811,9 @@ describe('the goal of good leads, for an automatic run (PLAN-V16 T3-3, PLAN-V20)
         leads_by_source: { web: 9, property_daily: 2, arealytics: 1 },
       }),
     )
-    renderRun()
-    const sources = await screen.findByRole('list', { name: 'Where the leads came from' })
+    const { user } = renderRun()
+    const panel = await openPanel(user, 'Progress')
+    const sources = within(panel).getByRole('list', { name: 'Where the leads came from' })
     expect(
       within(sources)
         .getAllByRole('listitem')
@@ -838,9 +869,10 @@ describe('the run leads, as Levi lists them (PLAN-V16 T3-3)', () => {
         ],
       },
     })
-    renderRun()
+    const { user } = renderRun()
 
-    const ranked = await screen.findByRole('table', { name: 'Ranked leads' })
+    const panel = within(await openPanel(user, 'Companies from this run'))
+    const ranked = await panel.findByRole('table', { name: 'Ranked leads' })
     const names = within(ranked)
       .getAllByRole('row')
       .slice(1)
@@ -848,16 +880,16 @@ describe('the run leads, as Levi lists them (PLAN-V16 T3-3)', () => {
     // Best first, and an overridden exclusion is judged like any lead.
     expect(names).toEqual(['Sample Logistics', 'Sample Defence', 'Sample Energy'])
 
-    const excluded = screen.getByRole('table', { name: 'Excluded' })
+    const excluded = panel.getByRole('table', { name: 'Excluded' })
     expect(within(excluded).getByText('Sample Legal')).toBeInTheDocument()
     expect(within(excluded).getByText('A law firm')).toBeInTheDocument()
 
-    const watch = screen.getByRole('table', { name: 'Watch' })
+    const watch = panel.getByRole('table', { name: 'Watch' })
     expect(within(watch).getByText('Sample Insurance')).toBeInTheDocument()
 
     // Every company the run researched is listed, so one that scored under 40 is not hidden
     // behind a count (PLAN-V20): a run of weak companies used to look empty.
-    const under = screen.getByRole('table', { name: 'Scored under 40' })
+    const under = panel.getByRole('table', { name: 'Scored under 40' })
     expect(within(under).getByText('Sample Retail')).toBeInTheDocument()
     expect(screen.queryByText(/not listed/)).not.toBeInTheDocument()
   })
@@ -874,16 +906,16 @@ describe('the run leads, as Levi lists them (PLAN-V16 T3-3)', () => {
         ],
       },
     })
-    renderRun()
+    const { user } = renderRun()
 
-    const under = await screen.findByRole('table', { name: 'Scored under 40' })
+    const panel = await openPanel(user, 'Companies from this run')
+    const under = await within(panel).findByRole('table', { name: 'Scored under 40' })
     expect(
       within(under)
         .getAllByRole('row')
         .slice(1)
         .map((tableRow) => within(tableRow).getAllByRole('cell')[0]?.textContent),
     ).toEqual(['Alta', 'SEC', 'OpenAsset'])
-    expect(screen.getByText('Companies from this run')).toBeInTheDocument()
   })
 })
 
@@ -905,7 +937,7 @@ describe('the sweeps and the top up (PLAN-V21 T3-4)', () => {
 
   it('shows "Sweep 2 of 4: 31 of 50 companies" with a bar while the run searches', async () => {
     mockApi(() => run({ mode: 'discovery' }))
-    renderRun()
+    const { user } = renderRun()
     const source = await liveSource()
     act(() => {
       source.emitOpen()
@@ -953,20 +985,24 @@ describe('the sweeps and the top up (PLAN-V21 T3-4)', () => {
     expect(
       within(feed).getByText("Sweep 2 of 4 started: Levi's source groups."),
     ).toBeInTheDocument()
-    // The run merges after every sweep, so the companies after merging grow with each one.
-    expect(screen.getByText(/1 of 4 sweeps, .*31 companies after merging/)).toBeInTheDocument()
+    // The run merges after every sweep, so the companies after merging grow with each one. The
+    // steps are in the Progress panel (PLAN-V36 T3-4), which follows the run while it is open.
+    const steps = within(await openPanel(user, 'Progress'))
+    expect(steps.getByText(/1 of 4 sweeps, .*31 companies after merging/)).toBeInTheDocument()
 
     act(() => {
       source.emitMessage(event(8, 'merged', { candidates: 52, unique: 44 }))
       source.emitMessage(event(9, 'sweep_done', { sweep: 2, found: 12, companies: 44, target: 50 }))
     })
     expect(await screen.findByText('Sweep 2 of 4: 44 of 50 companies')).toBeInTheDocument()
-    expect(screen.getByText(/2 of 4 sweeps, .*44 companies after merging/)).toBeInTheDocument()
+    expect(steps.getByText(/2 of 4 sweeps, .*44 companies after merging/)).toBeInTheDocument()
   })
 
   it("asks for every tier of the run's leads, so its Discards and excluded leads show", async () => {
     const seen = mockApi(() => run({ mode: 'discovery', status: 'done' }))
-    renderRun()
+    const { user } = renderRun()
+    // The leads are read when the box's panel opens (PLAN-V36 T3-4)
+    await openPanel(user, 'Companies from this run')
     await waitFor(() => {
       expect(seen.gets.some((url) => url.includes('/api/v1/lead-finder/leads?'))).toBe(true)
     })
@@ -997,7 +1033,7 @@ describe('the sweeps and the top up (PLAN-V21 T3-4)', () => {
         ],
       },
     })
-    renderRun()
+    const { user } = renderRun()
     const source = await liveSource()
     act(() => {
       source.emitOpen()
@@ -1038,11 +1074,14 @@ describe('the sweeps and the top up (PLAN-V21 T3-4)', () => {
     expect(within(feed).getByText('Researching Sample Software')).toBeInTheDocument()
     // Once it has chosen its companies, the bar is the ones researched.
     expect(screen.getByText('0 of 2 companies')).toBeInTheDocument()
+    const steps = await openPanel(user, 'Progress')
     expect(
-      screen.getByText(/2 chosen to research, 1 of them from the HubSpot watchlist\./),
+      within(steps).getByText(/2 chosen to research, 1 of them from the HubSpot watchlist\./),
     ).toBeInTheDocument()
+    await closePanel(user)
 
-    const ranked = await screen.findByRole('table', { name: 'Ranked leads' })
+    const panel = await openPanel(user, 'Companies from this run')
+    const ranked = await within(panel).findByRole('table', { name: 'Ranked leads' })
     const rows = within(ranked).getAllByRole('row').slice(1)
     const marked = rows.find((tableRow) => within(tableRow).queryByText('ABC Logistics'))
     const plain = rows.find((tableRow) => within(tableRow).queryByText('Sample Software'))

@@ -84,6 +84,14 @@ async function heading() {
   return screen.findByRole('heading', { level: 1, name: 'Run aaaaaaaa' })
 }
 
+type User = ReturnType<typeof renderRun>['user']
+
+/** The run's companies are in their box's panel (PLAN-V36 T3-4). */
+async function openCompanies(user: User): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: 'Show all, Companies from this run' }))
+  return screen.findByRole('dialog', { name: 'Companies from this run' })
+}
+
 describe('Reset run and Delete run on a run’s page', () => {
   it('Reset run asks first with the numbers, then Undo puts it back', async () => {
     const calls = serve(STAFF, run(RUN_A))
@@ -160,13 +168,14 @@ describe('a reset run’s page (choices 5 and 13)', () => {
     // It's reset already: Reset run gives way to Restore.
     expect(screen.queryByRole('button', { name: 'Reset run' })).toBeNull()
 
-    const companies = screen.getByRole('switch', { name: 'Show reset leads' })
+    const panel = within(await openCompanies(user))
+    const companies = panel.getByRole('switch', { name: 'Show reset leads' })
     expect(companies).not.toBeChecked()
-    expect(await screen.findByText('Sample Logistics')).toBeInTheDocument()
-    expect(screen.queryByText('Northwind Advisory')).toBeNull()
+    expect(await panel.findByText('Sample Logistics')).toBeInTheDocument()
+    expect(panel.queryByText('Northwind Advisory')).toBeNull()
     await user.click(companies)
-    expect(await screen.findByText('Northwind Advisory')).toBeInTheDocument()
-    const reset = screen.getByText('Northwind Advisory').closest('tr')
+    expect(await panel.findByText('Northwind Advisory')).toBeInTheDocument()
+    const reset = panel.getByText('Northwind Advisory').closest('tr')
     expect(reset && within(reset).getByText('Reset')).toBeInTheDocument()
     expect(
       calls.some(
@@ -174,6 +183,10 @@ describe('a reset run’s page (choices 5 and 13)', () => {
           call.path === '/api/v1/lead-finder/leads' && call.search.includes('include_tests=true'),
       ),
     ).toBe(true)
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
 
     await user.click(
       within(notice).getByRole('button', { name: 'Restore this run from its Reset' }),
@@ -188,10 +201,11 @@ describe('a reset run’s page (choices 5 and 13)', () => {
 
   it('a real run has no Show reset leads', async () => {
     serve(STAFF, run(RUN_A))
-    renderRun()
+    const { user } = renderRun()
     await heading()
-    expect(await screen.findByText('Sample Logistics')).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: 'Show reset leads' })).toBeNull()
+    const panel = within(await openCompanies(user))
+    expect(await panel.findByText('Sample Logistics')).toBeInTheDocument()
+    expect(panel.queryByRole('switch', { name: 'Show reset leads' })).toBeNull()
   })
 })
 
@@ -321,22 +335,24 @@ describe('a deleted run’s leads (the T1-6 check)', () => {
 
   it('an admin sees the leads its Restore brings back, each marked Deleted', async () => {
     const calls = serveDeleted(ADMIN)
-    renderRun()
+    const { user } = renderRun()
     await heading()
-    const row = (await screen.findByText('Sample Duplicate')).closest('tr')
+    const panel = within(await openCompanies(user))
+    const row = (await panel.findByText('Sample Duplicate')).closest('tr')
     if (!row) throw new Error('no row')
     expect(within(row).getByText('Deleted')).toBeInTheDocument()
-    const sent = screen.getByText('Sample Freight').closest('tr')
+    const sent = panel.getByText('Sample Freight').closest('tr')
     expect(sent && within(sent).queryByText('Deleted')).toBeNull()
     expect(leadsAsked(calls).every((search) => search.includes('include_deleted=true'))).toBe(true)
   })
 
   it('Staff see its leads in HubSpot alone, and never ask for the deleted ones', async () => {
     const calls = serveDeleted(STAFF)
-    renderRun()
+    const { user } = renderRun()
     await heading()
-    expect(await screen.findByText('Sample Freight')).toBeInTheDocument()
-    expect(screen.queryByText('Sample Duplicate')).toBeNull()
+    const panel = within(await openCompanies(user))
+    expect(await panel.findByText('Sample Freight')).toBeInTheDocument()
+    expect(panel.queryByText('Sample Duplicate')).toBeNull()
     expect(leadsAsked(calls).some((search) => search.includes('include_deleted'))).toBe(false)
   })
 
@@ -349,9 +365,10 @@ describe('a deleted run’s leads (the T1-6 check)', () => {
       }),
       '/api/v1/lead-finder/leads': { total: 0, items: [] },
     })
-    renderRun()
+    const { user } = renderRun()
     await heading()
-    expect(await screen.findByText('Its leads are in the recycle bin with it.')).toBeInTheDocument()
-    expect(screen.queryByText('No company researched yet.')).toBeNull()
+    const panel = within(await openCompanies(user))
+    expect(await panel.findByText('Its leads are in the recycle bin with it.')).toBeInTheDocument()
+    expect(panel.queryByText('No company researched yet.')).toBeNull()
   })
 })
