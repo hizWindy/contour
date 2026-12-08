@@ -7,11 +7,18 @@ Before every Claude request, `DailyCap.reserve()` adds up
   + the money held for requests that are running now (`request_reserve_usd` each)
   + the hold for this request
 
-and refuses (`DailyLimitReached`) when the total would pass the cap. The cap is `daily_cap_usd`,
-which only .env can change. Every road to Claude goes through the shared client, so runs, the
-`/research` endpoint, re-checks and the command line are all covered. The cap only refuses a
-request before it starts: one that has started finishes, paused turns included, and what it cost
-is counted after (PLAN-V31 choice 8).
+and refuses (`DailyLimitReached`) when the total would pass the cap. The cap is `daily_cap_usd`
+(US$500, on the Settings page, under `hard_daily_cap_usd`). Every road to Claude goes through the
+shared client, so runs, the `/research` endpoint, re-checks and the command line are all covered.
+The cap only refuses a request before it starts: one that has started finishes, paused turns
+included, and what it cost is counted after (PLAN-V31 choice 8).
+
+**People's own work always has room** (PLAN-V36 choice 4). Runs and jobs (the Runs and Jobs lanes,
+`core.work`) may use 80% of the cap (`SHARED_SHARE`); people's own work (the People lane: a call
+prep, a Research someone waits on, the Assistant) may use all of it. A run or a job that meets the
+80% line is refused as the cap refuses it (`RunsShareReached`, a `DailyLimitReached`), so it does
+what it does at the cap: a Lead Finder run stops its research and says why. Example: with US$500,
+runs stop taking new requests at US$400 spent, and a call prep still runs up to US$500.
 
 Two details keep the sum honest:
 - A request's cost is known only when it ends, and the caller writes it to the search log some
@@ -30,13 +37,16 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_DOWN, Decimal
+from typing import Final
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core import work
 from core.claude.budget import BudgetSpent
 from core.claude.client import ClaudeError, ClaudeUnavailable
 from core.searches.models import SearchLog
+from core.work import Lane
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +55,14 @@ CACHE_SECONDS = 3.0  # how long the total from the database is reused
 NO_ID_SECONDS = 15 * 60  # an unlogged cost with no request id is kept this long, then dropped
 MAX_UNLOGGED = 5000  # the most costs kept in memory while they wait for their log row
 CENT = Decimal("0.01")
+# The part of the daily limit runs and jobs may use (PLAN-V36 choice 4). People's work may use all.
+SHARED_SHARE: Final = Decimal("0.80")
+RUNS_SHARE_TITLE: Final = "Runs have used their part of today's AI limit"
+RUNS_SHARE_DETAIL: Final = "Your own work still runs."  # TBC at the look (M3)
+# Why a scheduled job won't ask Claude between the 80% line and the whole limit (TBC at the look).
+JOBS_SHARE_WORDS: Final = (
+    "Scheduled jobs have used their part of today's AI limit. People's own work still runs."
+)
 
 type SessionOpener = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -76,6 +94,42 @@ class DailyLimitReached(BudgetSpent, ClaudeError):
         self.cap = cap
         self.spent = spent
         self.held = held
+
+
+class RunsShareReached(DailyLimitReached):
+    """A run's or a job's request would pass the 80% line of the daily limit (PLAN-V36 choice 4),
+    so it was not sent. People's own work still has the rest. It is a `DailyLimitReached`, so a run
+    or a job does what it does at the daily limit."""
+
+    def __init__(self, *, cap: Decimal, spent: Decimal, held: Decimal, needed: Decimal) -> None:
+        super().__init__(cap=cap, spent=spent, held=held, needed=needed)
+        self.title = RUNS_SHARE_TITLE
+        self.detail = RUNS_SHARE_DETAIL
+        self.args = (f"{RUNS_SHARE_TITLE}. {RUNS_SHARE_DETAIL}",)
+
+
+DAILY_REASON: Final = "Claude's daily limit is reached"
+
+
+def stop_reason(stop: BaseException) -> str:
+    """The short reason a run gives for the work it skips at the daily limit, or at runs' part of
+    it: "Claude's daily limit is reached", or "Runs have used their part of today's AI limit"."""
+    return RUNS_SHARE_TITLE if isinstance(stop, RunsShareReached) else DAILY_REASON
+
+
+def share_words(lane: Lane) -> str:
+    """Why a run's or a job's work stops at the 80% line, in one plain line."""
+    if lane == "runs":
+        return f"{RUNS_SHARE_TITLE}. {RUNS_SHARE_DETAIL}"
+    return JOBS_SHARE_WORDS
+
+
+def cap_for(cap_usd: Decimal, lane: Lane) -> Decimal:
+    """The part of the daily limit a lane may use: all of it for people's own work, 80% for runs
+    and jobs, to the cent and rounded down (PLAN-V36 choice 4)."""
+    if lane == "people":
+        return cap_usd
+    return (cap_usd * SHARED_SHARE).quantize(CENT, rounding=ROUND_DOWN)
 
 
 @dataclass
@@ -178,25 +232,32 @@ class DailyCap:
         return self._spent_now()
 
     async def remaining(
-        self, *, session: AsyncSession | None = None, fresh: bool = False
+        self, *, session: AsyncSession | None = None, fresh: bool = False, lane: Lane = "people"
     ) -> Decimal:
-        """What is left of the cap: the cap, less what was spent and what is held. Never below 0."""
+        """What is left of the cap: the cap, less what was spent and what is held. Never below 0.
+        `lane`: the part of the cap that lane may use (`cap_for`); the whole cap by default."""
         await self._refresh(session, fresh)
-        return max(Decimal(0), self._cap_usd - self._spent_now() - self._held)
+        return max(Decimal(0), cap_for(self._cap_usd, lane) - self._spent_now() - self._held)
 
     @asynccontextmanager
     async def reserve(self) -> AsyncIterator[None]:
         """Holds money for one request for the length of the block.
 
-        Raises `DailyLimitReached` when the hold would pass the cap (nothing is held then). Raises
-        `ClaudeUnavailable` when the log can't be read: with no way to check, nothing is sent.
+        Raises `DailyLimitReached` when the hold would pass the cap (nothing is held then), and
+        `RunsShareReached` when a run's or a job's hold would pass the 80% line (`cap_for`, by the
+        lane of the work that asks). Raises `ClaudeUnavailable` when the log can't be read: with no
+        way to check, nothing is sent.
         """
         await self._refresh(None, False)
         # No await from here to the hold: two requests can't both take the last room.
         amount = self._reserve_usd
         spent = self._spent_now()
-        if spent + self._held + amount > self._cap_usd:
+        total = spent + self._held + amount
+        if total > self._cap_usd:
             raise DailyLimitReached(cap=self._cap_usd, spent=spent, held=self._held, needed=amount)
+        line = cap_for(self._cap_usd, work.current().lane)
+        if total > line:
+            raise RunsShareReached(cap=line, spent=spent, held=self._held, needed=amount)
         self._held += amount
         self._in_flight += 1
         try:

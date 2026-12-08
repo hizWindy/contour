@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.lead_finder import research as research_module
 from apps.lead_finder.company_leads import research_params
 from core.api.errors import Problem
-from core.claude.daily import DailyLimitReached
+from core.claude.daily import DailyLimitReached, RunsShareReached
 from core.runs.manager import RunManager
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager, lf_settings
@@ -82,25 +82,25 @@ async def test_a_run_not_from_the_assistant_sends_no_findings(
     assert of_type(events, "finding") == []
 
 
-async def test_the_assistants_research_gets_a_runs_caps_and_waits_for_the_run_limit(
+async def test_the_assistants_research_gets_a_runs_caps_and_starts_while_another_run_goes(
     make_lf_manager: MakeLeadFinderManager, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
-    """It is a run like any other: the settings' run cap and company cap, and only
-    `max_concurrent_runs` at once (409 `run_already_active` for another)."""
+    """It is a run like any other: the settings' run cap and company cap. It never waits for
+    another run (PLAN-V36 T1-1): a second Research starts at once and both finish."""
     claude = FakeClaude()
     let_go = claude.hold(NAME)
     settings = lf_settings(run_cap_usd=Decimal("6.00"), company_cap_usd=Decimal("1.50"))
-    manager = make_lf_manager(claude, settings=settings)
+    manager = make_lf_manager(claude, settings=settings, embedder=FakeEmbedder())
     first = await manager.start(APP, "company", research_params(NAME, "Melbourne"))
     async with asyncio.timeout(30):
         await claude.reached(NAME).wait()
-    with pytest.raises(Problem) as busy:
-        await manager.start(APP, "company", research_params("Boxhill Software", None))
-    assert (busy.value.status, busy.value.code) == (409, "run_already_active")
+    second = await manager.start(APP, "company", research_params("Boxhill Software", None))
+    assert second.status in ("queued", "running")  # no 409: it started while the first goes
     let_go.set()
     await wait_until_idle(manager, timeout=60)
     row = await run_row(session_factory, first.id)
     assert row.status == "done"
+    assert (await run_row(session_factory, second.id)).status == "done"
     assert (Decimal(row.caps["run_cap_usd"]), Decimal(row.caps["company_cap_usd"])) == (
         Decimal("6.00"),
         Decimal("1.50"),
@@ -121,6 +121,28 @@ async def test_the_daily_limit_stops_the_assistants_research_as_it_stops_a_run(
     skipped = of_type(events, "company_skipped")
     assert [item["reason"] for item in skipped] == ["Claude's daily limit is reached"]
     assert of_type(events, "finding") == []
+
+
+async def test_a_run_past_runs_part_of_the_daily_limit_stops_its_research_and_says_why(
+    make_lf_manager: MakeLeadFinderManager, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """PLAN-V36 choice 4: at 80% of the daily limit, a run's next request is refused as the limit
+    itself refuses it, so its research stops in plain words. People's own work still has the rest
+    (tests/core/test_claude_daily.py)."""
+    share = RunsShareReached(
+        cap=Decimal("400"), spent=Decimal("399.50"), held=Decimal("0"), needed=Decimal("0.8")
+    )
+    manager = make_lf_manager(FakeClaude(error=share), embedder=FakeEmbedder())
+    params = {"companies": [{"name": NAME, "city": "Melbourne"}]}  # a Runs-lane run
+    row, events = await researched(manager, session_factory, params)
+
+    assert row.status == "done"
+    skipped = of_type(events, "company_skipped")
+    assert [item["reason"] for item in skipped] == ["Runs have used their part of today's AI limit"]
+    (reached,) = of_type(events, "cap_reached")
+    assert reached["detail"] == (
+        "Runs have used their part of today's AI limit. Your own work still runs."
+    )
 
 
 async def test_a_second_company_is_refused_before_anything_starts(

@@ -35,6 +35,10 @@ When no city schedule is on, the round is the last `ROUND_DAYS` (7) days, as bef
 
 Manual runs (started by a person) don't count, and have no goal: they keep their own limits. A
 "Run now" on a city schedule is an automatic run: it counts, and the budget applies to it.
+
+**Only a run's own research counts** (PLAN-V36 T1-5). A lead another run researched a moment before
+and this run only linked (choice 2) is in this run's list and counts, but not in the round's
+"found", so a lead two runs of the round share counts once.
 """
 
 import math
@@ -45,11 +49,12 @@ from datetime import datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.jobs import DISCOVERY_KEYS
-from core.runs.models import Run
+from apps.lead_finder.tables import LINKED_EVENT
+from core.runs.models import Run, RunEvent
 from core.schedules.calc import slot
 from core.schedules.models import Schedule
 from core.schedules.service import cadence_of
@@ -179,9 +184,10 @@ async def round_so_far(
     left = {sid for sid in on if sid not in ran}
     if schedule_id is not None:
         left.add(schedule_id)
+    linked = await _good_linked(session, [row.id for row in runs])
     return Round(
         goal=goal,
-        found=sum(good_of(row.counts) for row in runs),
+        found=sum(good_of(row.counts) for row in runs) - linked,
         spent_usd=sum((row.cost_usd for row in runs), Decimal(0)),
         runs=len(runs),
         schedules_on=max(len(on), 1),
@@ -189,6 +195,23 @@ async def round_so_far(
         started_at=window.start,
         next_round_at=window.next_start,
     )
+
+
+async def _good_linked(session: AsyncSession, run_ids: list[uuid.UUID]) -> int:
+    """The good leads these runs linked from another run rather than researched (PLAN-V36 choice
+    2): their `company_done` events that carry `by_run`, with a good result."""
+    if not run_ids:
+        return 0
+    data: Any = RunEvent.data  # `Mapped[dict]`, but here it is indexed like JSON
+    found = await session.scalar(
+        select(func.count()).where(
+            RunEvent.run_id.in_(run_ids),
+            RunEvent.type == LINKED_EVENT,
+            data["by_run"].as_string().is_not(None),
+            data["result"].as_string().in_(GOOD_RESULTS),
+        )
+    )
+    return int(found or 0)
 
 
 async def goal_for_run(

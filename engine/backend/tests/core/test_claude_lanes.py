@@ -73,7 +73,7 @@ class Network:
 
 
 async def test_a_run_holding_both_runs_places_never_delays_a_prep() -> None:
-    net, lanes = Network(), ClaudeLanes()
+    net, lanes = Network(), ClaudeLanes(runs=2)
     claude = net.claude(lanes)
     runs = [net.ask(claude, "runs", name) for name in ("run-1", "run-2", "run-3")]
     await net.until(2)
@@ -86,6 +86,23 @@ async def test_a_run_holding_both_runs_places_never_delays_a_prep() -> None:
 
     net.release("run-1", "run-2", "run-3", "prep")
     await asyncio.gather(prep, *runs)
+
+
+async def test_four_runs_requests_go_at_once_with_the_defaults_and_the_fifth_waits() -> None:
+    """PLAN-V36 T1-3: the Runs lane went from 2 to 4."""
+    net, lanes = Network(), ClaudeLanes(**lane_sizes(Settings(_env_file=None)))
+    claude = net.claude(lanes)
+    names = [f"run-{n}" for n in range(5)]
+    tasks = [net.ask(claude, "runs", name) for name in names]
+    await net.until(4)
+    await asyncio.sleep(0.05)
+    assert sorted(net.started) == names[:4]
+    assert (lanes["runs"].in_flight, lanes["runs"].waiting) == (4, 1)
+
+    net.release(names[0])
+    await net.until(5)
+    net.release(*names)
+    await asyncio.gather(*tasks)
 
 
 async def test_four_people_run_at_once_and_the_fifth_waits() -> None:
@@ -136,9 +153,11 @@ async def test_the_daily_limit_stops_every_lane(lane: Lane) -> None:
 # --- The settings ------------------------------------------------------------------------
 
 
-def test_the_settings_are_four_two_and_one_and_replace_the_old_one() -> None:
+def test_the_settings_are_four_four_and_one_and_replace_the_old_one() -> None:
     settings = Settings(_env_file=None)
-    assert lane_sizes(settings) == {"people": 4, "runs": 2, "jobs": 1}
+    # Runs went from 2 to 4 at once (PLAN-V36 T1-3), under a hard limit of 8
+    assert lane_sizes(settings) == {"people": 4, "runs": 4, "jobs": 1}
+    assert settings.hard_concurrency == 8
     for key in KEYS:
         assert key in EDITABLE_KEYS
         assert CEILINGS[key] == "hard_concurrency"

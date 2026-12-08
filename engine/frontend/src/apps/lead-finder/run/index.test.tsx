@@ -6,6 +6,7 @@ import { CAN_LEAVE } from '@/components/ai-working'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { followAiWork } from '@/test/ai-work'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { asWidth } from '@/test/screen'
 import RunPage from './index'
 import RunsPage from './list'
 
@@ -472,6 +473,30 @@ describe('the run list', () => {
     expect(within(rows[1]).getByText('Scheduled')).toBeInTheDocument() // the scheduled run, first
     expect(within(rows[2]).queryByText('Scheduled')).not.toBeInTheDocument()
   })
+
+  it.each([1440, 390])(
+    'shows several runs going at once at %ipx, each with its own row (PLAN-V36 T1-4)',
+    async (width) => {
+      asWidth(width)
+      const discovery = run({ id: '0f3c9a2e-0000-4000-8000-000000000001', mode: 'discovery' })
+      const research = run({ id: '5d1b7c44-0000-4000-8000-000000000002' })
+      const scheduled = run({
+        id: '7c3e9b55-0000-4000-8000-000000000003',
+        mode: 'discovery',
+        schedule_id: '9a36e57c-67b7-4721-9dfc-7c02f1a0b111',
+      })
+      mockApi(() => discovery, [scheduled, research, discovery])
+      renderWithProviders(<RunsPage />)
+
+      const table = await screen.findByRole('table', { name: 'Runs' })
+      expect(await within(table).findByText('7c3e9b55')).toBeInTheDocument()
+      expect(within(table).getAllByText('Running')).toHaveLength(3)
+      for (const id of ['0f3c9a2e', '5d1b7c44', '7c3e9b55']) {
+        expect(within(table).getByText(id)).toBeInTheDocument()
+      }
+      expect(screen.queryByText(/already going|one run at a time/i)).toBeNull()
+    },
+  )
 
   it('says so when there is no run yet', async () => {
     mockApi(() => run(), [])

@@ -18,6 +18,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Request
 
+from core import work
 from core.api.access import SignedInDep
 from core.api.deps import SessionDep
 from core.api.errors import Problem
@@ -35,6 +36,7 @@ from core.schedules.schemas import (
     ScheduleList,
     ScheduleOut,
 )
+from core.work import Work
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +93,10 @@ async def estimate_of(
     if spec.estimate is None:
         return None
     try:
-        estimate = await spec.estimate(context)
+        # A job's estimate reads the Jobs lane's part of the daily limit, as its start would
+        # (PLAN-V36 choice 4), though a person's page asks for it.
+        with work.doing(Work("jobs", work.current().user_id)):
+            estimate = await spec.estimate(context)
     except JobSkipped as skipped:  # the run engine isn't ready: say so instead of a number
         zero = Decimal("0.00")
         return ScheduleEstimate(

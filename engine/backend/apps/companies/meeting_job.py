@@ -48,7 +48,7 @@ from core.email.internal import only_internal
 from core.email.sender import EmailError, EmailSender, get_sender, send
 from core.hubspot.meetings import Meeting
 from core.prefs.service import effective_settings
-from core.runs.estimate import spent_last_24h
+from core.runs.estimate import jobs_left
 from core.schedules.calc import Cadence
 from core.schedules.jobs import (
     DefaultSchedule,
@@ -334,7 +334,7 @@ async def meeting_forms_running(context: JobContext) -> bool:
 async def estimate_meeting_forms(context: JobContext) -> JobEstimate:
     settings = await _settings(context.app)
     async with _sessions(context.app)() as session:
-        left = max(Decimal(0), settings.daily_cap_usd - await spent_last_24h(session))
+        room = await jobs_left(session, settings)  # jobs' part of the daily limit (PLAN-V36)
         status = await _source(context.app).status(session)
         meetings = len(await pick_meetings(session, _source(context.app), settings, context.now))
     problem = None
@@ -342,8 +342,8 @@ async def estimate_meeting_forms(context: JobContext) -> JobEstimate:
         problem = FORMS_OFF
     elif status.state != "ready":
         problem = status.sentence or NOT_READ
-    elif left <= 0:
-        problem = DAILY_LIMIT
+    elif room.usd <= 0:
+        problem = room.words(DAILY_LIMIT)
     cap = settings.meeting_form_cap_usd
     worst = cap * meetings
     days = settings.meeting_form_days_ahead
@@ -353,7 +353,7 @@ async def estimate_meeting_forms(context: JobContext) -> JobEstimate:
         typical_usd=TYPICAL_FORM_USD * meetings,
         worst_usd=worst,
         cap_usd=worst,
-        daily_left_usd=left,
+        daily_left_usd=room.usd,
         basis=(
             f"About US${TYPICAL_FORM_USD:.2f} a pre-read (TBC), for {meetings} client "
             f"meetings in the next {days} working days that have none. Each pre-read stops at "

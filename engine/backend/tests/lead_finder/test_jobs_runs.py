@@ -27,9 +27,9 @@ from apps.lead_finder.jobs import (
     DISCOVERY,
     JOBS,
     MODE,
-    SLOT_TAKEN,
     discovery_running,
     start_discovery,
+    too_many,
 )
 from apps.lead_finder.params import DiscoveryParams, default_triggers
 from apps.lead_finder.rules import load_rules
@@ -174,7 +174,9 @@ async def test_a_run_the_daily_limit_cannot_cover_does_not_start_until_there_is_
 ) -> None:
     schedule = await the_schedule(session_factory, SMALL)
     context = context_for(manager, schedule)
-    await spend_today(session_factory, "148")  # the daily limit is US$150: US$2.00 is left
+    # The daily limit is US$500 and runs may use 80% of it, US$400 (PLAN-V36 choice 4): US$2.00 is
+    # left for a schedule's run
+    await spend_today(session_factory, "398")
 
     reason = await refused(context)
 
@@ -259,10 +261,10 @@ async def test_choices_that_cant_be_used_are_refused_in_plain_words_and_start_no
     assert await all_runs(session_factory) == []
 
 
-# --- One run at a time ----------------------------------------------------------------------------
+# --- No waiting for another run (PLAN-V36 choice 1) -----------------------------------------------
 
 
-async def test_a_run_a_person_started_holds_the_slot(
+async def test_a_scheduled_run_starts_while_a_persons_run_goes(
     session_factory: Factory, manager: RunManager, gate: Gate
 ) -> None:
     await add_past_prices(session_factory)
@@ -270,9 +272,33 @@ async def test_a_run_a_person_started_holds_the_slot(
     await asyncio.wait_for(gate.entered.wait(), 10)
     schedule = await the_schedule(session_factory)
     context = context_for(manager, schedule)
-
     assert await discovery_running(context) is False  # that run isn't this schedule's
-    assert await refused(context) == SLOT_TAKEN
+
+    result = await start_discovery(context)
+
+    scheduled = await manager.get_run(uuid.UUID(result.ref))
+    assert scheduled.schedule_id == schedule.id
+    assert {run.id for run in await all_runs(session_factory)} == {by_person.id, scheduled.id}
+    assert await discovery_running(context) is True  # its own run: the next start skips
+    gate.release.set()
+    await wait_until_idle(manager)
+
+
+@pytest.mark.parametrize("limits", [{"max_concurrent_runs": 1}])
+async def test_only_the_safety_net_skips_a_start_and_says_so_plainly(
+    session_factory: Factory, manager: RunManager, gate: Gate, limits: dict[str, Any]
+) -> None:
+    await add_past_prices(session_factory)
+    by_person = await manager.start(APP, MODE, {"cities": ["Perth"], "triggers": ["fast_growth"]})
+    await asyncio.wait_for(gate.entered.wait(), 10)
+    context = context_for(manager, await the_schedule(session_factory))
+
+    reason = await refused(context)
+
+    assert (
+        reason == too_many(1) == "Too many runs were going at once (1), so this time was skipped."
+    )
+    assert "already going" not in reason
     assert [run.id for run in await all_runs(session_factory)] == [by_person.id]
 
 
@@ -345,7 +371,7 @@ async def test_the_reason_it_didnt_start_is_kept_on_the_schedule(
 ) -> None:
     schedule = await the_schedule(session_factory, SMALL)
     await switch_on(session_factory, schedule)
-    await spend_today(session_factory, "148")  # US$2.00 left of the US$150 daily limit
+    await spend_today(session_factory, "398")  # US$2.00 left of runs' US$400 of the US$500 limit
     loop = make_loop(manager, session_factory, clock_at(FIRST_MONDAY))
 
     (fired,) = await loop.tick()
