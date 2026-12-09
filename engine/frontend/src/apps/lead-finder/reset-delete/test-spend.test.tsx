@@ -181,8 +181,11 @@ describe('a test spend run’s cost per good lead, on its review bar and its pag
       </Routes>,
       { route: `/runs/${RUN_ID}` },
     )
-    const cost = await screen.findByRole('region', { name: 'Cost' })
-    expect(await within(cost).findByText('3')).toBeInTheDocument()
+    // The cost and each good lead sit in the run's story (design 2C, 9 Dec 2026)
+    const cost = await screen.findByRole('region', { name: 'How the run went' })
+    expect(
+      await within(cost).findByText(/^Good leads \(Pass or Director review\):/),
+    ).toHaveTextContent('Good leads (Pass or Director review): 3')
     expect(
       within(cost).getByText("It's test spend, so it has no cost per good lead."),
     ).toBeInTheDocument()

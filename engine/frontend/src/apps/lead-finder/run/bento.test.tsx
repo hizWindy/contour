@@ -16,8 +16,6 @@ import RunPage from './index'
 import { LATEST_EVENTS } from './feed'
 
 const RUN_ID = '0f3c9a2e-1111-2222-3333-444444444444'
-const BOXES = ['Progress', 'Companies from this run', 'Cost', 'What it looked for', 'What happened']
-
 const CAPS = {
   run_cap_usd: '30.00',
   max_companies: 60,
@@ -223,30 +221,56 @@ const WIDTHS = [
 
 describe.each(WIDTHS)('the run page at %s px (PLAN-V36 T3-4)', (_width, screenSize) => {
   describe.each(['running', 'ended'] as const)('a run %s', (state) => {
-    it('has the five boxes in order, each answering in one line', async () => {
+    it('tells the story, then the good leads ranked and the rest beside them (design 2C)', async () => {
       screenSize()
       await open(state)
       const boxes = screen.getAllByRole('region').filter((box) => box.hasAttribute('data-box'))
-      expect(boxes.map((box) => box.querySelector('h2')?.textContent)).toEqual(BOXES)
-      const [progress, companies, cost, looked, happened] = boxes as HTMLElement[] &
-        [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+      expect(boxes.map((box) => box.querySelector('h2')?.textContent)).toEqual([
+        state === 'ended' ? 'How the run went' : 'How the run is going',
+        '3 good leads',
+        state === 'ended' ? 'The other 57' : 'The other 55',
+        'What happened',
+      ])
+      const [story, good, other, happened] = boxes as HTMLElement[] &
+        [HTMLElement, HTMLElement, HTMLElement, HTMLElement]
 
-      // The line adds up: while it runs, 2 still wait
-      expect(progress.querySelector('[data-slot=run-tally]')).toHaveTextContent(
+      // The funnel adds up, and its one line too: while it runs, 2 still wait
+      expect(story.querySelector('[data-slot=run-tally]')).toHaveTextContent(
         state === 'running'
           ? 'Found 60 · Left out 18 · Researched 40 · Waiting 2 · Good leads 3'
           : 'Found 60 · Left out 18 · Researched 42 · Good leads 3',
       )
-      expect(within(progress).getByText(state === 'ended' ? /^Finished / : 'Live')).toBeVisible()
+      const funnel = within(story).getByRole('list', { name: 'How the run adds up' })
+      expect(within(funnel).getByText(/^18 left out: 18 already in HubSpot/)).toBeInTheDocument()
       expect(
-        within(companies).getByRole('list', {
-          name: state === 'ended' ? 'Results' : 'Results so far',
-        }),
-      ).toHaveTextContent('Pass2Director review1Watch30Not now9')
-      expect(within(cost).getByText(/^Good leads \(Pass or Director review\):/)).toHaveTextContent(
+        within(funnel).getByText(
+          state === 'running' ? /^37 not good leads so far/ : /^39 not good leads/,
+        ),
+      ).toHaveTextContent('30 Watch, 9 Not now')
+      expect(within(story).getByText(state === 'ended' ? /^Finished / : 'Live')).toBeVisible()
+      expect(within(story).getByText(/^Good leads \(Pass or Director review\):/)).toHaveTextContent(
         'Good leads (Pass or Director review): 3, US$6.48 each',
       )
-      expect(within(looked).getByText('Perth · 4 signs · 3 industries')).toBeInTheDocument()
+      expect(within(story).getByText('Perth · 4 signs · 3 industries')).toBeInTheDocument()
+
+      // The good leads, best first, each opening its card; the screen's one Navy button
+      const ranked = await within(good).findByRole('list', { name: 'Good leads, best first' })
+      const rows = within(ranked).getAllByRole('link')
+      expect(rows.map((row) => row.textContent)).toEqual([
+        expect.stringContaining('Northwind'),
+        expect.stringContaining('ABC Logistics'),
+      ])
+      expect(rows[0]).toHaveAttribute('href', '/leads/11111110-2222-3333-4444-555555555555')
+      expect(within(good).getByRole('link', { name: "Review this run's leads" })).toBeVisible()
+
+      // The rest in three groups, the best first
+      expect(within(other).getByRole('region', { name: 'Watch' })).toHaveTextContent(
+        'Watch30Kent Town Legal 70, Harbour Foods 65, Sample Energy 60 and 27 more.',
+      )
+      expect(within(other).getByRole('region', { name: 'Left out' })).toHaveTextContent(
+        'Left out1818 already in HubSpot.',
+      )
+
       const latest = within(happened).getByRole('list', { name: 'Run events' })
       expect(within(latest).getAllByRole('listitem')).toHaveLength(LATEST_EVENTS)
       // Newest first

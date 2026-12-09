@@ -1,5 +1,5 @@
 /**
- * PLAN-V36 T3-4's browser check: the run page's bento, short first, on one laptop screen.
+ * The run page's browser check: design 2C (Al-khair's pick of 9 Dec 2026), after PLAN-V36 T3-4.
  *
  *   node scripts/run-page.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/run-page.js   # and a screenshot of each width and state there
@@ -8,21 +8,20 @@
  * from a made-up run in Perth), opens the run's page in Chromium, and checks, for a run that is
  * running and one that has ended, at 1440 by 900, 1280 by 800 and on a phone (390 by 844):
  *
- * 1. the five boxes in order: Progress, Companies from this run, Cost, What it looked for, What
- *    happened. On one laptop screen (from 1280px, Al-khair's look of 9 Dec 2026), two columns:
- *    Progress over What happened, and Companies, Cost and What it looked for beside them, the two
- *    columns ending level; on a phone, one column;
- * 2. each box's one line: the line that adds up, the results, the good leads, "Perth · 4 signs ·
- *    3 industries", and the last 5 events;
- * 3. by keyboard alone (at 1440 by 900 and on the phone): Tab to each box's "Show all", Enter opens
+ * 1. the cards in order: the story (How the run went), the good leads, The other N and What
+ *    happened (design 2C, Al-khair's pick of 9 Dec 2026). On a laptop, the story across the top,
+ *    then the good leads with The other and What happened beside them, and the good leads start
+ *    on the first screen; on a phone, one column. A short scroll is fine;
+ * 2. the funnel adds up, the story gives the cost, the good leads and "Perth · 4 signs · 3
+ *    industries", the good leads are ranked, and What happened shows the last 5 events;
+ * 3. by keyboard alone (at 1440 by 900 and on the phone): Tab to each "Show all", Enter opens
  *    its panel (576px from the right on a laptop, 768px for the companies, a sheet from the bottom
  *    on a phone), Esc closes it and the focus is back on the button;
  * 4. an ended run opens no live stream (T3-1), and once the page has settled nothing is moving;
  * 5. nothing scrolls sideways and nothing is cut off, on the page and in the companies' panel,
  *    where a long name wraps and every column shows, City too (Al-khair's look of 9 Dec 2026);
- * 6. on a laptop the page doesn't scroll: it fits the screen. At 1280 by 720, close to the
- *    smallest one screen, with long names and "Found by" lines, it still doesn't: the last events
- *    scroll inside their box, and then a keyboard can reach that list to scroll it.
+ * 6. at 1280 by 720 with long names and "Found by" lines, the last events scroll inside their
+ *    box, and then a keyboard can reach that list to scroll it.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width and state, and the laptop's ended run in dark. Nothing is sent anywhere:
@@ -47,7 +46,21 @@ const SMALL_LAPTOP = { width: 1280, height: 800 }
 const SHORT_LAPTOP = { width: 1280, height: 720 }
 const PHONE = { width: 390, height: 844 }
 const RUN_ID = '0f3c9a2e-1111-2222-3333-444444444444'
-const BOXES = ['Progress', 'Companies from this run', 'Cost', 'What it looked for', 'What happened']
+/** The panels its "Show all" buttons open, in the page's order. */
+const PANELS = [
+  'Progress',
+  'What it looked for',
+  'Cost',
+  'Companies from this run',
+  'What happened',
+]
+/** The page's cards, in order (design 2C, Al-khair's pick of 9 Dec 2026). */
+const cards = (state) => [
+  state === 'ended' ? 'How the run went' : 'How the run is going',
+  '3 good leads',
+  state === 'ended' ? 'The other 57' : 'The other 55',
+  'What happened',
+]
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -368,7 +381,7 @@ async function tabTo(page, name) {
 
 /** Opens each box's panel by keyboard, checks where it is, closes it with Esc. */
 async function panels(page, at, phone) {
-  for (const box of BOXES) {
+  for (const box of PANELS) {
     const label = box === 'What happened' ? 'Show the full log' : 'Show all'
     const name = `${label}, ${box}`
     const reached = await tabTo(page, name)
@@ -454,12 +467,13 @@ try {
       await page.route('**/api/v1/**', answerFor(state, seen))
       await open(page, state)
       const fit = await measure(page)
+      const want = cards(state)
       check(
-        fit.boxes.map((box) => box.title).join(' / ') === BOXES.join(' / '),
-        `${at}: the boxes in order: ${fit.boxes.map((box) => box.title).join(', ')}`,
+        fit.boxes.map((box) => box.title).join(' / ') === want.join(' / '),
+        `${at}: the cards in order: ${fit.boxes.map((box) => box.title).join(', ')}`,
       )
-      const [progress, companies, cost, looked, happened] = fit.boxes
-      if (progress && companies && cost && looked && happened) {
+      const [story, good, other, happened] = fit.boxes
+      if (story && good && other && happened) {
         if (phone) {
           const stacked = fit.boxes.every(
             (box, index) => index === 0 || box.top >= (fit.boxes[index - 1]?.bottom ?? 0) - 1,
@@ -467,42 +481,33 @@ try {
           check(stacked, `${at}: one column, in the same order`)
         } else {
           check(
-            progress.top === companies.top &&
-              progress.left === happened.left &&
-              happened.top > progress.bottom &&
-              companies.left === cost.left &&
-              cost.left === looked.left &&
-              cost.top > companies.bottom &&
-              looked.top > cost.bottom &&
-              companies.left > progress.left + progress.width,
-            `${at}: two columns: Progress over What happened, Companies, Cost and What it looked for beside them`,
+            good.top > story.bottom &&
+              good.left === story.left &&
+              other.top === good.top &&
+              other.left > good.left + good.width &&
+              happened.left === other.left &&
+              happened.top > other.bottom,
+            `${at}: the story, then the good leads with The other and What happened beside them`,
           )
           check(
-            Math.abs(happened.bottom - looked.bottom) <= 1,
-            `${at}: the two columns end level (${String(happened.bottom)} and ${String(looked.bottom)})`,
-          )
-          check(
-            !fit.scrolls,
-            `${at}: the page fits the screen (${String(fit.height)}px of ${String(size.height)})`,
+            good.top < size.height,
+            `${at}: the good leads start on the first screen (at ${String(good.top)}px of ${String(size.height)})`,
           )
         }
         const tally =
           state === 'running'
             ? 'Found 60 · Left out 18 · Researched 40 · Waiting 2 · Good leads 3'
             : 'Found 60 · Left out 18 · Researched 42 · Good leads 3'
-        check(fit.tally === tally, `${at}: Progress says "${fit.tally ?? ''}"`)
+        check(fit.tally === tally, `${at}: the funnel adds up: "${fit.tally ?? ''}"`)
         check(
-          companies.text.includes('Pass2') && companies.text.includes('Not now9'),
-          `${at}: Companies gives the results in one line`,
+          story.text.includes('US$19.45 of US$30.00 cap') &&
+            story.text.includes('Good leads (Pass or Director review): 3, US$6.48 each') &&
+            story.text.includes('Perth · 4 signs · 3 industries'),
+          `${at}: the story gives the cost against the cap, the good leads and what it looked for`,
         )
         check(
-          cost.text.includes('US$19.45 of US$30.00 cap') &&
-            cost.text.includes('Good leads (Pass or Director review): 3, US$6.48 each'),
-          `${at}: Cost gives the spend against the cap, and the good leads`,
-        )
-        check(
-          looked.text.includes('Perth · 4 signs · 3 industries'),
-          `${at}: What it looked for says "Perth · 4 signs · 3 industries"`,
+          good.text.includes('Northwind') && other.text.includes('Watch30'),
+          `${at}: the good leads are ranked, and the rest are in their groups`,
         )
         const shown = await page
           .getByRole('list', { name: 'Run events' })
@@ -531,10 +536,6 @@ try {
     await page.route('**/api/v1/**', answerFor('ended', { streams: 0 }, true))
     await open(page, 'ended', true)
     const fit = await measure(page)
-    check(
-      !fit.scrolls,
-      `${at}: the page fits the screen (${String(fit.height)}px of ${String(SHORT_LAPTOP.height)})`,
-    )
     check(fit.events?.inside === true, `${at}: the last events scroll inside their box`)
     check(fit.events?.focusable === true, `${at}: a keyboard can reach the events to scroll them`)
     check(!fit.sideways, `${at}: nothing scrolls sideways`)

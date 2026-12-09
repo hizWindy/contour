@@ -18,7 +18,7 @@ import { ArrowRight, MapPinned, Target } from 'lucide-react'
 import { m } from 'motion/react'
 import { Link } from 'react-router'
 import { useLeadFacets, useLeads, useRuns } from '@/api/hooks'
-import type { LeadResult, LeadRow } from '@/api/types'
+import type { LeadResult } from '@/api/types'
 import { useCan, useCanWrite } from '@/auth/can'
 import { ResultBadge } from '@/components/result-badge'
 // By their own files: this card is in the first visit (see the kit's index.ts).
@@ -29,13 +29,14 @@ import { PendingText, SkeletonLines } from '@/components/skeletons'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { formatDate, formatNumber, formatRelative, pluralise } from '@/lib/format'
+import { formatNumber, formatRelative, pluralise } from '@/lib/format'
 import { RESULT_ORDER, resultLabel } from '@/lib/labels'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { TONE_CLASSES } from '@/shell/tone'
 import { EVERY_LEAD, goodLine, runLine, START_A_RUN, topSigns, whereWords } from './home-words'
 import { LAST_RUN, TOP_LEADS } from './prefetch'
+import { whyNow } from './why-now-line'
 
 const TITLE_ID = 'home-lead-finder'
 
@@ -204,16 +205,6 @@ function Signs() {
       </ul>
     </section>
   )
-}
-
-/** "Merger or acquisition, 3 Nov", or the reason when the lead has no sign. */
-function whyNow(lead: LeadRow): string {
-  if (lead.trigger_label) {
-    return lead.trigger_date
-      ? `${lead.trigger_label}, ${formatDate(lead.trigger_date)}`
-      : lead.trigger_label
-  }
-  return lead.reason
 }
 
 /** The best good leads nobody has acted on yet. */
