@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from core.job_picks import JobPicks
     from core.number_questions import NumbersAsker
     from core.own_bookings import OwnBookings
+    from core.person_deleted import OnPersonDeleted
     from core.person_zone import PersonZone
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
@@ -194,6 +195,11 @@ class AppSpec:
     # meetings (core/own_bookings.py), so the Assistant fills its book, move and cancel cards
     # without importing the project. Calendar gives it, from its own tables: no Outlook request.
     own_bookings: "OwnBookings | None" = None
+    # PLAN-V37 choice 10: what it forgets when a person is deleted (core/person_deleted.py), like
+    # Calendar's saved Outlook keys: an async function of the app, a session and the person's id,
+    # in the Delete's own transaction, that names what it changed. Never a write outside our
+    # database.
+    person_deleted: "OnPersonDeleted | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

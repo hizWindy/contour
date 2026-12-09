@@ -451,7 +451,10 @@ describe('PLAN-V19 T3-3: Position, ticks, generated starting/reset passwords & C
 
     await user.click(screen.getByRole('button', { name: 'Add a person' }))
     const sheet = await screen.findByRole('dialog', { name: 'Add a person' })
-    // 7 Dec 2026: the password is optional. Left empty, the server makes one.
+    // 7 Dec 2026: the password is optional. Left empty, the server makes one. PLAN-V37: it is
+    // under "Set a password now"; an invite is picked to start.
+    expect(within(sheet).queryByLabelText('Password (optional)')).toBeNull()
+    await user.click(within(sheet).getByRole('radio', { name: 'Set a password now' }))
     expect(within(sheet).getByLabelText('Password (optional)')).toHaveValue('')
 
     await user.type(within(sheet).getByLabelText('Name'), 'Jo Sample')

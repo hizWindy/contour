@@ -294,6 +294,11 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   ['POST', /\/calendar\/bookings$/, TIME_LIMITS.long],
   ['POST', /\/calendar\/bookings\/[^/]+\/(move|cancel|finish)$/, TIME_LIMITS.long],
   ['POST', /\/calendar\/bookings\/[^/]+\/follow-up\/(sort|send)$/, TIME_LIMITS.long],
+  // People's invites (PLAN-V37, the review of T1-4): Add person and Send again wait for the email,
+  // which may take 3 tries of 20 seconds. Cut off sooner, an invite that went would look failed.
+  // Delete and Restore send no email, so they keep the normal limit.
+  ['POST', /\/people$/, TIME_LIMITS.long],
+  ['POST', /\/people\/[^/]+\/invite$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */

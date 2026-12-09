@@ -13,7 +13,8 @@ Rules this follows:
   answer can't send a second copy (Resend keeps the key for 24 hours).
 - **No contact details in the log.** An address is written as its domain only, like
   `***@contourinteriors.com.au`. The log sender writes the subject and the text, which hold no
-  contact details (a run email holds company names, numbers and a link).
+  contact details (a run email holds company names, numbers and a link). An invite link's code
+  is a key to an account, so it is written as `/welcome#…` (PLAN-V37; `sent` keeps it whole).
 - **Where a reply goes** (PLAN-V22 T1-5): an email may name one `reply_to` address, when a reply
   should go to a person and not to the sender's address. Resend gets it as `reply_to` (the name
   of Resend's field is TBC: no web access when it was added). The log writes it masked too.
@@ -36,6 +37,7 @@ import httpx2
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from core.config import Settings, get_settings
+from core.logs import hide_invites
 
 log = logging.getLogger(__name__)
 
@@ -141,7 +143,7 @@ class LogSender:
                 "to": [masked(address) for address in email.to],
                 "reply_to": masked(email.reply_to) if email.reply_to else None,
                 "subject": email.subject,
-                "text": email.text[:MAX_LOGGED_TEXT_CHARS],
+                "text": hide_invites(email.text[:MAX_LOGGED_TEXT_CHARS]),
                 "key": key,
             },
         )

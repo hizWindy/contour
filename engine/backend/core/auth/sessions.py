@@ -138,8 +138,10 @@ async def resolve(
         return Gone("unknown")
     session, user = row
     lasted = session.expires_at - session.created_at
-    if session.ended_at is not None or not user.active or users.expired(user, now):
-        return Gone("ended", lasted)  # an account whose days are up ends as one switched off
+    gone = not user.active or users.expired(user, now) or users.is_deleted(user)
+    if session.ended_at is not None or gone:
+        # An account whose days are up, or a deleted one, ends as one switched off.
+        return Gone("ended", lasted)
     if now >= session.expires_at:
         return Gone("expired", lasted)
     if not session.remember and now - session.last_seen_at >= limits.idle:

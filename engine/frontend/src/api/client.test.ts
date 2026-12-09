@@ -377,6 +377,14 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     expect(at('/calendar/bookings/b1/follow-up/skip', { method: 'POST' })).toBe(TIME_LIMITS.normal)
     expect(at('/calendar/bookings')).toBe(TIME_LIMITS.normal)
     expect(at('/calendar/bookings/b1/brief')).toBe(TIME_LIMITS.normal)
+    // People's invites wait for the email (PLAN-V37, the review of T1-4); the rest is normal.
+    expect(at('/people', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(at('/people/p1/invite', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(at('/people')).toBe(TIME_LIMITS.normal)
+    expect(at('/people/p1/invite')).toBe(TIME_LIMITS.normal)
+    expect(at('/people/p1', { method: 'DELETE' })).toBe(TIME_LIMITS.normal)
+    expect(at('/people/p1/restore', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    expect(at('/people/p1/password', { method: 'POST' })).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {

@@ -4,7 +4,9 @@ The cookie holds a random token. Only its hash is saved. A session ends after 2 
 12 hours at most, or after 14 days with "Keep me signed in" (which has no idle limit). The numbers
 are settings (`session_idle_minutes`, `session_max_hours`, `session_remember_days`).
 
-Every route here needs a session except `POST /auth/login`. Where sign-in is off
+Every route here needs a session except `POST /auth/login` and the Welcome page's two (PLAN-V37
+T1-1: `POST /auth/welcome/check` and `POST /auth/welcome`, where a new person sets their own
+password with their invite link's code). Where sign-in is off
 (`AUTH_REQUIRED=false`, the laptop's default), nothing needs one: `GET /auth/me` then says so, and
 the routes that act on "my session" have nothing to do.
 """
@@ -16,6 +18,7 @@ from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.api.deps import SessionDep
 from core.api.errors import Problem, ProblemDetails, ValidationProblem
@@ -35,7 +38,7 @@ from core.api.signin import (
     UnknownLoginsDep,
     client_ip,
 )
-from core.auth import audit, clean, cookies, records, service, sessions, users, words
+from core.auth import audit, clean, cookies, invites, records, service, sessions, users, words
 from core.auth.features import Role as Role
 from core.auth.features import apps_from_features, can_talk, effective_features
 from core.auth.models import AuditEntry, User, UserSession
@@ -57,6 +60,10 @@ Event = Literal[
     "password_changed",
     "account_created",
     "account_changed",
+    "invite_sent",
+    "invite_used",
+    "account_deleted",
+    "account_restored",
 ]
 
 
@@ -83,6 +90,38 @@ class ChangePasswordIn(BaseModel):
 
     current: str = Field(min_length=1, max_length=1024)
     new: str = Field(min_length=1, max_length=1024)
+
+
+class WelcomeCodeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(
+        min_length=1,
+        max_length=invites.MAX_CODE_CHARS,
+        description=(
+            "The code after the # in the invite link. It never goes in an address, so it never "
+            "reaches a log. Checking it doesn't use it"
+        ),
+        examples=["Zm9yIHRoZSB0ZXN0cyBvbmx5LCBub3QgYSByZWFsIGNvZGU"],
+    )
+
+
+class WelcomeIn(WelcomeCodeIn):
+    password: str = Field(
+        min_length=1,
+        max_length=1024,
+        description="Their own new password, by today's rules. It is never saved or logged",
+        examples=["a few words in a row"],
+    )
+    keep_signed_in: bool = Field(False, description="As at sign-in: no idle limit, 14 days")
+
+
+class WelcomeOut(OutModel):
+    first_name: str = Field(description='For "Welcome to Contour, Jo."', examples=["Jo"])
+    login: str = Field(
+        description="What they will sign in with: their username, else their email",
+        examples=["jo.sample"],
+    )
 
 
 class UserOut(OutModel):
@@ -388,6 +427,158 @@ async def login(
         session=session_out(result.session, current=True, limits=limits),
         platform_admin_name=admin_name,
         first_sign_in=first,
+        live_voice=live_voice_for(settings, result.user),
+        open_apps=open_apps_of(request),
+    )
+
+
+def _too_many(tries: service.TooManyTries) -> Problem:
+    seconds = _seconds(tries.retry_after)
+    return Problem(
+        429,
+        "Too many tries",
+        words.too_many_tries(seconds),
+        code="too_many_attempts",
+        headers={"Retry-After": str(seconds)},
+        retry_after_seconds=seconds,
+    )
+
+
+async def _invite_ended(db: AsyncSession) -> Problem:
+    """One answer for a used, ended or unknown link, naming who to ask (choice 5)."""
+    name = await users.platform_admin_name(db)
+    who = users.first_name(name) if name else "the person who sent it"
+    return Problem(
+        410,
+        "This link doesn't work",
+        f"This link has ended or was already used. Ask {who} for a new one.",
+        code="invite_ended",
+    )
+
+
+WELCOME_ERRORS: dict[int | str, dict[str, Any]] = {
+    410: {
+        "model": ProblemDetails,
+        "description": (
+            "The link was used, has ended, matches nothing, or its account can't sign in (code "
+            "`invite_ended`). One answer for all, naming the Platform admin to ask"
+        ),
+    },
+    429: {
+        "model": ProblemDetails,
+        "description": (
+            "Too many wrong tries from this address, as at sign-in (code `too_many_attempts`). "
+            "Nothing was checked. `retry_after_seconds` and `Retry-After` say how long"
+        ),
+    },
+}
+
+
+@router.post(
+    "/welcome/check",
+    response_model=WelcomeOut,
+    summary="Check an invite link",
+    responses=WELCOME_ERRORS,
+)
+async def welcome_check(
+    body: WelcomeCodeIn,
+    request: Request,
+    response: Response,
+    db: SessionDep,
+    settings: AuthSettingsDep,
+    now: NowDep,
+) -> WelcomeOut:
+    """What the Welcome page greets a new person with (PLAN-V37 choice 5): their first name and
+    what they will sign in with. It doesn't use the code, so an email scanner that opens the link
+    can't use it up. Needs no session. A code that matches nothing counts as a wrong sign-in from
+    this address, so many wrong codes wait as sign-in's wrong tries do."""
+    try:
+        found = await invites.check(
+            db,
+            body.code,
+            ip=client_ip(request),
+            user_agent=_agent(request),
+            now=now,
+            rules=Rules.from_settings(settings),
+        )
+    except service.TooManyTries as tries:
+        raise _too_many(tries) from None
+    except invites.InviteNotValid:
+        raise await _invite_ended(db) from None
+    response.headers["Cache-Control"] = "no-store"
+    return WelcomeOut(first_name=found.first_name, login=found.login)
+
+
+@router.post(
+    "/welcome",
+    response_model=LoginOut,
+    summary="Set your password with an invite link, and sign in",
+    responses={
+        **WELCOME_ERRORS,
+        200: {"description": "The password is set, the link is used, and the cookie is set."},
+        422: {
+            "model": ValidationProblem,
+            "description": (
+                "The password breaks a rule (code `password_refused`, each problem on "
+                "`body.password`). The link still works"
+            ),
+        },
+    },
+)
+async def welcome(
+    body: WelcomeIn,
+    request: Request,
+    response: Response,
+    db: SessionDep,
+    settings: AuthSettingsDep,
+    hasher: HasherDep,
+    now: NowDep,
+) -> LoginOut:
+    """Sets a new person's own password with their invite link's code (PLAN-V37 choice 5), uses
+    the code, and signs them in with a session cookie, as `POST /auth/login` does. The password
+    the Platform admin may have made for them is no longer kept to show. Needs no session; the
+    waits by internet address and the origin check are sign-in's own. The sign-in log gets
+    "invite used", the password change and the sign-in."""
+    limits = Limits.from_settings(settings)
+    try:
+        result = await invites.accept(
+            db,
+            code=body.code,
+            password=body.password,
+            remember=body.keep_signed_in,
+            ip=client_ip(request),
+            user_agent=_agent(request),
+            now=now,
+            limits=limits,
+            rules=Rules.from_settings(settings),
+            hasher=hasher,
+        )
+    except service.TooManyTries as tries:
+        raise _too_many(tries) from None
+    except invites.InviteNotValid:
+        raise await _invite_ended(db) from None
+    except PasswordRefused as refused:
+        raise Problem(
+            422,
+            "Pick a stronger password",
+            "Look at the password's problems.",
+            code="password_refused",
+            errors=[{"field": "body.password", "message": problem} for problem in refused.problems],
+        ) from None
+    response.headers.append(
+        "set-cookie",
+        cookies.set_cookie(
+            result.token,
+            secure=settings.session_cookie_secure,
+            max_age=_cookie_life(result.session, now),
+        ),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return LoginOut(
+        user=user_out(result.user),
+        session=session_out(result.session, current=True, limits=limits),
+        platform_admin_name=await users.platform_admin_name(db),
+        first_sign_in=False,  # they chose their own password: no "starting password" note
         live_voice=live_voice_for(settings, result.user),
         open_apps=open_apps_of(request),
     )

@@ -65,6 +65,13 @@ const PEOPLE = [
     email: 'joan.gone@contourinteriors.com.au',
     active: false,
   }),
+  // Deleted, and switched on: a Restore that hasn't come yet can't suggest them (PLAN-V37 Part 2).
+  person({
+    id: 'dddddddd-2222-3333-4444-555555555555',
+    name: 'Pat Deleted',
+    email: 'pat.deleted@contourinteriors.com.au',
+    deleted_at: '2026-12-09T01:00:00Z',
+  }),
 ]
 
 function emailsField(value: string[], changes: Record<string, unknown> = {}) {

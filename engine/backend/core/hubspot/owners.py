@@ -30,6 +30,9 @@ owner's id, and how it was matched. Never the owner's email.
   owner, and they get no HubSpot tasks) or `not_set` (nobody has picked yet), as `hubspot_user`
   says. Linking clears the mark and the mark clears the link, so it is never both. The sync's
   email match never links a marked account.
+- **A deleted person** (PLAN-V37 choice 10): Delete clears their link, so their HubSpot user is
+  free for someone else, and the sync's email match never links them again. Restore gives it back
+  only while no other account has it (`held_by_another`).
 """
 
 import logging
@@ -133,6 +136,7 @@ class Account:
     owner_id: str | None
     matched_by: str | None
     no_hubspot_user: bool = False  # marked "No HubSpot user" (PLAN-V23 T3-1): never linked
+    deleted: bool = False  # deleted on the People tab (PLAN-V37): never linked again
 
 
 def plan_links(
@@ -147,8 +151,8 @@ def plan_links(
     """
     changes: dict[uuid.UUID, str | None] = {}
     for account in accounts:
-        if account.matched_by == BY_PERSON or account.no_hubspot_user:
-            continue  # set by hand, or marked No HubSpot user: the sync never changes it
+        if account.matched_by == BY_PERSON or account.no_hubspot_user or account.deleted:
+            continue  # set by hand, marked No HubSpot user or deleted: the sync never changes it
         key = email_key(account.email)
         found = owners_by_email.get(key) if key is not None else None
         if found is not None and found not in active:
@@ -171,6 +175,7 @@ async def match_accounts(sessions: async_sessionmaker[AsyncSession], hubspot: Hu
                     exists().where(
                         User.hubspot_owner_matched_by.is_distinct_from(BY_PERSON),
                         User.no_hubspot_user.is_(False),
+                        User.deleted_at.is_(None),
                     )
                 )
             )
@@ -205,6 +210,7 @@ async def _save_links(session: AsyncSession, owners_by_email: Mapping[str, str])
             User.hubspot_owner_id,
             User.hubspot_owner_matched_by,
             User.no_hubspot_user,
+            User.deleted_at,
         )
     )
     accounts = [
@@ -214,19 +220,21 @@ async def _save_links(session: AsyncSession, owners_by_email: Mapping[str, str])
             owner_id=owner_id,
             matched_by=matched_by,
             no_hubspot_user=mark,
+            deleted=deleted_at is not None,
         )
-        for account_id, email, owner_id, matched_by, mark in rows
+        for account_id, email, owner_id, matched_by, mark, deleted_at in rows
     ]
     changes = plan_links(accounts, owners_by_email, active)
     for account_id, owner_id in changes.items():
-        # A link an Admin sets, or a mark, while the sync runs wins: only one that isn't by hand
-        # and isn't marked changes.
+        # A link an Admin sets, a mark or a Delete while the sync runs wins: only one that isn't
+        # by hand, isn't marked and isn't deleted changes.
         await session.execute(
             update(User)
             .where(
                 User.id == account_id,
                 User.hubspot_owner_matched_by.is_distinct_from(BY_PERSON),
                 User.no_hubspot_user.is_(False),
+                User.deleted_at.is_(None),
             )
             .values(
                 hubspot_owner_id=owner_id,
@@ -286,6 +294,15 @@ async def is_active(session: AsyncSession, owner_id: str) -> bool:
         select(HubSpotOwner.owner_id).where(
             HubSpotOwner.owner_id == owner_id, HubSpotOwner.archived.is_(False)
         )
+    )
+    return found is not None
+
+
+async def held_by_another(session: AsyncSession, owner_id: str, user_id: uuid.UUID) -> bool:
+    """Whether an account other than `user_id` is linked to this HubSpot owner now (PLAN-V37
+    choice 13: Restore gives a HubSpot user back only when it is free)."""
+    found = await session.scalar(
+        select(User.id).where(User.hubspot_owner_id == owner_id, User.id != user_id).limit(1)
     )
     return found is not None
 

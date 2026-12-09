@@ -45,6 +45,13 @@ export const routes: RouteObject[] = [
     handle: { crumb: 'Sign in' } satisfies RouteHandle,
     ...page(() => import('@/auth/login-page')),
   },
+  // The Welcome page, where an invited person sets their own password (PLAN-V37 T1-3), sits
+  // beside the sign-in page: outside the app frame, open without sign-in.
+  {
+    path: '/welcome',
+    handle: { crumb: 'Welcome' } satisfies RouteHandle,
+    ...page(() => import('@/auth/welcome-page')),
+  },
   // A lead's one-page profile (PLAN-V16 T3-7) prints on one A4 page, so it sits outside the app
   // frame too. It still needs a person who may see leads.
   {

@@ -56,6 +56,19 @@ async def platform_admin_name(db: AsyncSession) -> str | None:
     )
 
 
+async def platform_admin(db: AsyncSession) -> User | None:
+    """The Platform admin's account, or None: who an invite names and where a reply goes."""
+    return await db.scalar(
+        select(User).where(User.role == "platform_admin").order_by(User.created_at).limit(1)
+    )
+
+
+def first_name(name: str) -> str:
+    """ "Al-khair Pama" becomes "Al-khair": how a page greets a person or names who to ask."""
+    words = name.split()
+    return words[0] if words else name
+
+
 async def names_of(db: AsyncSession, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Each person's display name, by id. A removed account has none."""
     wanted = set(user_ids)
@@ -132,16 +145,55 @@ async def change_username(db: AsyncSession, user: User, username: str | None) ->
 
 def set_password(user: User, password_hash: str, now: datetime) -> None:
     """The new hash is the only password. A lock and the count of wrong tries start again. The
-    copy the People tab could show goes too: the Platform admin's change saves its own after."""
+    copy the People tab could show goes too: the Platform admin's change saves its own after.
+    An open invite stops too (the review of PLAN-V37 T1-4), so the People row and the link
+    agree: the person has a password to sign in with now."""
     user.password_hash = password_hash
     user.password_changed_at = now
     user.shown_password = None
+    end_invite(user)
     unlock(user)
+
+
+def end_invite(user: User) -> bool:
+    """Their invite link stops for good (PLAN-V37): it was used, the person signed in with a
+    password, got a new password, or was deleted. Nothing usable is left: the code's hash and its
+    encrypted copy go. True when there was one."""
+    had = user.invite_hash is not None
+    user.invite_hash = None
+    user.invite_sealed = None
+    user.invite_sent_at = None
+    user.invite_ends_at = None
+    user.invite_send_failed = False
+    return had
 
 
 def expired(user: User, now: datetime) -> bool:
     """The account's time is up (the People tab's days): it can't sign in, as if switched off."""
     return user.expires_at is not None and user.expires_at <= now
+
+
+def is_deleted(user: User) -> bool:
+    """Deleted on the People tab (PLAN-V37 choice 9): hidden, can't sign in, record kept. Delete
+    also switches the account off, so code that only checks `active` keeps them out too."""
+    return user.deleted_at is not None
+
+
+async def deleted_with_login(
+    db: AsyncSession, *, email: str, username: str | None
+) -> tuple[User, str] | None:
+    """A deleted person who has this email or this username, with which of the two, or None
+    (PLAN-V37 choice 14: their email and username stay theirs, so Add person offers Restore).
+    Both must already be clean. The email is looked at first."""
+    found = await db.scalar(select(User).where(User.email == email, User.deleted_at.is_not(None)))
+    if found is not None:
+        return found, "email"
+    if username is None:
+        return None
+    found = await db.scalar(
+        select(User).where(User.username == username, User.deleted_at.is_not(None))
+    )
+    return (found, "username") if found is not None else None
 
 
 def unlock(user: User) -> None:

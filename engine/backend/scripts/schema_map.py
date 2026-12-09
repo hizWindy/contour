@@ -69,7 +69,8 @@ PURPOSE = {
     ),
     "core.users": (
         "The people who may sign in: the login names, the password's argon2id hash, and the "
-        "count of wrong tries and the lock. One Admin today."
+        "count of wrong tries and the lock. Since PLAN-V37, an invite's code as a hash with an "
+        "encrypted copy, and when a person was deleted and by whom (hidden, record kept)."
     ),
     "core.sessions": (
         "One row for each signed-in browser. Only a hash of the cookie's token is kept, so a "

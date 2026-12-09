@@ -202,6 +202,8 @@ describe.each([
       await user.click(await screen.findByRole('option', { name: /^No HubSpot user/ }))
       await user.click(tick(sheet, 'Assistant', 'Call logs'))
       await user.click(tick(sheet, 'Calendar', 'Book meetings in Outlook'))
+      // PLAN-V37: an invite is picked to start. This test is the password way.
+      await user.click(within(sheet).getByRole('radio', { name: 'Set a password now' }))
       await user.click(within(sheet).getByRole('button', { name: 'Add the person' }))
 
       await waitFor(() => {

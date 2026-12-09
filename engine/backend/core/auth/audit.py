@@ -145,3 +145,15 @@ async def is_first_sign_in(
         .limit(1)
     )
     return changed is None
+
+
+async def last_of(db: AsyncSession, user_id: uuid.UUID, event: str) -> AuditEntry | None:
+    """The person's newest entry of this kind, or None (like Restore reading what the last
+    "account deleted" changed, PLAN-V37 choice 13). None too once old records were deleted."""
+    found: AuditEntry | None = await db.scalar(
+        select(AuditEntry)
+        .where(AuditEntry.user_id == user_id, AuditEntry.event == event)
+        .order_by(AuditEntry.created_at.desc(), AuditEntry.id.desc())
+        .limit(1)
+    )
+    return found

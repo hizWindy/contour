@@ -320,6 +320,8 @@ describe.each([
     const field = sheet.getByRole('combobox', { name: 'HubSpot user' })
     expect(field).toHaveTextContent('Pick their HubSpot user')
 
+    // PLAN-V37: an invite is picked to start. This test is the password way.
+    await user.click(sheet.getByRole('radio', { name: 'Set a password now' }))
     await user.click(sheet.getByRole('button', { name: 'Add the person' }))
     expect(await sheet.findByText('Pick their HubSpot user, or No HubSpot user.')).toBeVisible()
     expect(field).toHaveAttribute('aria-invalid', 'true')
@@ -366,6 +368,8 @@ describe.each([
     expect(ticked).toEqual(['Call logs'])
     await user.click(sheet.getByRole('checkbox', { name: 'Meetings' }))
 
+    // PLAN-V37: an invite is picked to start. This test is the password way.
+    await user.click(sheet.getByRole('radio', { name: 'Set a password now' }))
     await user.click(sheet.getByRole('button', { name: 'Add the person' }))
     await waitFor(() => {
       expect(server.posts).toHaveLength(1)

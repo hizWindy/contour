@@ -6,6 +6,10 @@
  * whose field is `outlook_calendar`, with which of the two it was. It reads "Outlook calendar
  * connected" or "Outlook calendar disconnected", and "By Pat Sample" under it when an admin did
  * it. The log holds no token and no Microsoft address, so neither can show.
+ *
+ * PLAN-V37 Part 1: "Invite sent" (or "Invite made, the email didn't go"), "Invite link copied" and
+ * "Joined with the invite link". The log holds no link and no address. Part 2: "Deleted" and
+ * "Restored", with who did it under each.
  */
 import type { SignInItem } from '@/api/hooks/activity'
 
@@ -18,6 +22,10 @@ const EVENTS: Record<string, string> = {
   password_changed: 'Password changed',
   account_created: 'Account made',
   account_changed: 'Account changed',
+  invite_sent: 'Invite sent', // PLAN-V37 T1-2
+  invite_used: 'Joined with the invite link', // PLAN-V37 T1-1
+  account_deleted: 'Deleted', // PLAN-V37 T2-1
+  account_restored: 'Restored', // PLAN-V37 T2-1
 }
 
 const FIELDS: Record<string, string> = {
@@ -44,8 +52,15 @@ function text(value: unknown): string | null {
 
 /** "Password changed", "Unlocked", "Changed: username, position", "Outlook calendar connected". */
 export function eventWords({ event, details }: SignInItem): string {
+  // PLAN-V37: an invite whose email didn't go, a look at the link, and a link that matched no one.
+  if (event === 'invite_sent' && details.emailed === false)
+    return "Invite made, the email didn't go"
+  if (event === 'sign_in_failed' && details.reason === 'unknown_invite') {
+    return 'An invite link that matches no one'
+  }
   if (event === 'account_changed') {
     if (details.unlocked === true) return 'Unlocked'
+    if (details.looked_at === 'invite_link') return 'Invite link copied'
     const fields: unknown[] = Array.isArray(details.fields) ? details.fields : []
     // A connect or a disconnect is a line of its own: the calendar is its only field.
     const outlook =

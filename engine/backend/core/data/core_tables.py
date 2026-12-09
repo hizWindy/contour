@@ -25,6 +25,7 @@ CORE_TABLES: Final = (
             C("active", "Can sign in"),
             C("created_at", "Added"),
             C("last_signed_in_at", "Last signed in"),
+            C("deleted_at", "Deleted"),  # PLAN-V37 choice 13: hidden on People, record kept
         ),
         search=("name", "username", "position"),
         newest="created_at",

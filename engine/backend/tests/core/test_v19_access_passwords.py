@@ -48,6 +48,10 @@ from tests.lead_finder.factories import make_run
 PUBLIC_ROUTES = {
     ("GET", "/api/v1/health"),
     ("POST", "/api/v1/auth/login"),
+    # PLAN-V37 T1-1: the Welcome page's two. A new person has no session yet: the invite's code
+    # in the body is the check, with sign-in's waits by internet address.
+    ("POST", "/api/v1/auth/welcome/check"),
+    ("POST", "/api/v1/auth/welcome"),
     # PLAN-V30 T2-5: Core Signal's change alerts. A server posts them and can't sign in: the long
     # random secret in the address is the check, and it is a 404 while the alerts are off.
     ("POST", "/api/v1/coresignal/changes/{secret}"),
@@ -200,6 +204,9 @@ async def test_role_ladder_platform_admin_vs_admin_for_admin_settings_and_team_t
         ("PATCH", f"/api/v1/people/{staff.id}", {"position": "Associate"}),
         ("POST", f"/api/v1/people/{staff.id}/password", None),
         ("PUT", f"/api/v1/people/{staff.id}/hubspot-owner", {"owner_id": None}),
+        ("POST", f"/api/v1/people/{staff.id}/invite", None),  # PLAN-V37 T1-2
+        ("GET", f"/api/v1/people/{staff.id}/invite", None),
+        ("GET", "/api/v1/people/email-domains", None),
         ("GET", "/api/v1/auth/log", None),
         ("GET", "/api/v1/health/details", None),
         ("GET", "/api/v1/settings", None),

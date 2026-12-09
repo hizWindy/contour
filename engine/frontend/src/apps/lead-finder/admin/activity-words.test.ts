@@ -62,3 +62,41 @@ describe("the Activity page's words for an Outlook calendar (PLAN-V35 T6-2)", ()
     ).toBe('Changed: Outlook calendar, role')
   })
 })
+
+describe("the Activity page's words for invites (PLAN-V37 Part 1)", () => {
+  const line = (event: string, details: SignInItem['details']): SignInItem => ({
+    ...changed(details),
+    event,
+  })
+
+  it('says an invite went, or that its email did not', () => {
+    expect(eventWords(line('invite_sent', { emailed: true, again: false }))).toBe('Invite sent')
+    expect(eventWords(line('invite_sent', { emailed: false }))).toBe(
+      "Invite made, the email didn't go",
+    )
+  })
+
+  it('says the person joined with the link, and when the link was copied', () => {
+    expect(eventWords(line('invite_used', {}))).toBe('Joined with the invite link')
+    expect(eventWords(changed({ fields: [], looked_at: 'invite_link' }))).toBe('Invite link copied')
+  })
+
+  it('says a wrong invite link apart from a wrong password', () => {
+    expect(eventWords(line('sign_in_failed', { reason: 'unknown_invite' }))).toBe(
+      'An invite link that matches no one',
+    )
+    expect(eventWords(line('sign_in_failed', {}))).toBe('Wrong password')
+  })
+})
+
+describe("the Activity page's words for Delete (PLAN-V37 Part 2)", () => {
+  it('says a person was deleted or restored, and by whom', () => {
+    const deleted: SignInItem = {
+      ...changed({ admin_name: 'Pat Sample', was_active: true }),
+      event: 'account_deleted',
+    }
+    expect(eventWords(deleted)).toBe('Deleted')
+    expect(eventFacts(deleted)).toContain('By Pat Sample')
+    expect(eventWords({ ...changed({}), event: 'account_restored' })).toBe('Restored')
+  })
+})

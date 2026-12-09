@@ -116,7 +116,7 @@ export function outsideWords(addresses: readonly string[]): string {
  * (Part 2). One small rule, so it can grow.
  */
 export function suggestedPeople(people: readonly Person[]): Person[] {
-  return people.filter((person) => person.active)
+  return people.filter((person) => person.active && !person.deleted_at)
 }
 
 /** Up to 6 people whose name or email holds what was typed, and who aren't on the list yet. */
