@@ -25,6 +25,11 @@
  * (picked to start) and "Set a password now" (the way above, kept). A non-Contour address gets a
  * warning under the email box. A row says where the person's invite stands until they join, with
  * "Copy invite link" and "Send again", and a person who has never signed in gets "Send an invite".
+ *
+ * PLAN-V37 Part 2 (`people-delete.tsx`, `people-deletes.ts`): Delete on each row and at the
+ * bottom of Edit person (not your own row, not the Platform admin's), a folded "Deleted (2)" list
+ * under the table with Restore, and Add person's "Restore Jo instead" for a deleted person's
+ * email.
  */
 import {
   Eye,
@@ -130,6 +135,9 @@ import {
   ShowPassword,
   SignInLines,
 } from './people-extras'
+import { DeletePerson, DeletedPeople } from './people-delete'
+import { canDelete, deletedWithEmail, isDeleted, restoreInstead } from './people-delete-words'
+import { editMark, useDeletes, type Deletes } from './people-deletes'
 import { InviteNote, InviteSentBox, OutsideWarning } from './people-invite'
 import {
   ADD_WAYS,
@@ -415,10 +423,12 @@ function EditPerson({
   person,
   self,
   taken,
+  deletes,
 }: {
   person: Person
   self: boolean
   taken: ReadonlyMap<string, string>
+  deletes: Deletes
 }) {
   const change = useChangePerson()
   const resetPassword = useResetPersonPassword()
@@ -555,7 +565,13 @@ function EditPerson({
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" aria-label={`Edit ${person.name}`}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={`Edit ${person.name}`}
+          {...editMark(person.id)}
+        >
           <Pencil aria-hidden="true" />
           Edit
         </Button>
@@ -791,14 +807,30 @@ function EditPerson({
               />
             ) : null}
           </form>
+
+          {/* PLAN-V37 choice 11: Delete at the bottom, never for yourself or the Platform admin. */}
+          {canDelete(person, self) ? (
+            <div className="border-t pt-4">
+              <DeletePerson person={person} deletes={deletes} inSheet />
+            </div>
+          ) : null}
         </div>
       </SheetContent>
     </Sheet>
   )
 }
 
-function PeopleTable({ people, myId }: { people: Person[]; myId: string | null }) {
-  const taken = takenUsers(people)
+function PeopleTable({
+  people,
+  myId,
+  taken,
+  deletes,
+}: {
+  people: Person[]
+  myId: string | null
+  taken: ReadonlyMap<string, string>
+  deletes: Deletes
+}) {
   return (
     <Table compact aria-label="People">
       <TableHeader>
@@ -870,7 +902,10 @@ function PeopleTable({ people, myId }: { people: Person[]; myId: string | null }
                     </Link>
                   </Button>
                   <ShowPassword person={person} />
-                  <EditPerson person={person} self={self} taken={taken} />
+                  <EditPerson person={person} self={self} taken={taken} deletes={deletes} />
+                  {canDelete(person, self) ? (
+                    <DeletePerson person={person} deletes={deletes} />
+                  ) : null}
                 </span>
               </TableCell>
             </TableRow>
@@ -897,7 +932,19 @@ const EMAIL_NOTES: Record<Exclude<EmailNote, null>, string> = {
 /** What Add person made: a starting password to send by hand, or an invite that went. */
 type Created = { kind: 'password'; made: SignIn } | { kind: 'invite'; sent: InviteSent }
 
-function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
+function AddPerson({
+  taken,
+  deleted,
+  deletes,
+  onStale,
+}: {
+  taken: ReadonlyMap<string, string>
+  /** The deleted people, for "Restore Jo instead" (PLAN-V37 choice 14). */
+  deleted: readonly Person[]
+  deletes: Deletes
+  /** The list may not know a person deleted elsewhere yet: it loads again. */
+  onStale: () => void
+}) {
   const add = useAddPerson()
   const readEmail = useHubSpotEmail()
   const id = useId()
@@ -924,11 +971,18 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [created, setCreated] = useState<Created | null>(null)
+  // PLAN-V37 choice 14: the email a deleted person had, from the server's 409, for "Restore Jo
+  // instead". Restoring closes the sheet and the page gives Jo's row the focus.
+  const [deletedEmail, setDeletedEmail] = useState<string | null>(null)
+  const restoredInstead = useRef(false)
+  const [restoring, setRestoring] = useState(false)
+  const offer = deletedEmail === null ? undefined : deletedWithEmail(deleted, deletedEmail)
   // PLAN-V37 choice 4: a non-Contour address is said under the email box, before an invite goes.
   const domains = useEmailDomains()
   const outside = way === 'invite' && isOutside(email, domains.data)
 
   const clearError = (field: string): void => {
+    if (field === 'email') setDeletedEmail(null)
     setErrors((now) => {
       if (!(field in now)) return now
       const next = { ...now }
@@ -953,6 +1007,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
     setWay('invite')
     setPassword('')
     setErrors({})
+    setDeletedEmail(null)
   }
 
   /** Their email from HubSpot. `force`: fill it even over one typed by hand. */
@@ -1057,6 +1112,10 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
           resetForm()
         },
         onError: (error) => {
+          if (isApiProblem(error) && error.code === 'restore_instead') {
+            setDeletedEmail(email)
+            onStale()
+          }
           if (isApiProblem(error) && error.code === 'hubspot_choice_missing') {
             setErrors({ hubspot: PICK_A_CHOICE })
             return
@@ -1093,7 +1152,14 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
           Add a person
         </Button>
       </SheetTrigger>
-      <SheetContent className="flex flex-col gap-4 overflow-y-auto pb-6">
+      <SheetContent
+        className="flex flex-col gap-4 overflow-y-auto pb-6"
+        onCloseAutoFocus={(event) => {
+          // After "Restore Jo instead", the page gives Jo's row the focus.
+          if (restoredInstead.current) event.preventDefault()
+          restoredInstead.current = false
+        }}
+      >
         <SheetHeader>
           <SheetTitle>Add a person</SheetTitle>
           <SheetDescription>
@@ -1194,6 +1260,33 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
               ) : null}
               {outside ? <OutsideWarning id={`${id}-email-outside`} /> : null}
               {errors.email ? <FieldError>{errors.email}</FieldError> : null}
+              {offer ? (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-disabled={restoring || undefined}
+                    onClick={() => {
+                      if (restoring) return
+                      setRestoring(true)
+                      restoredInstead.current = true
+                      deletes.restore(offer).then(
+                        () => {
+                          setRestoring(false)
+                          handleOpenChange(false)
+                        },
+                        () => {
+                          restoredInstead.current = false
+                          setRestoring(false)
+                        },
+                      )
+                    }}
+                  >
+                    {restoreInstead(offer.name)}
+                  </Button>
+                </div>
+              ) : null}
             </Field>
             <Field>
               <FieldLabel htmlFor={`${id}-position`}>Position (optional)</FieldLabel>
@@ -1309,6 +1402,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
 export default function AdminPeopleTab() {
   const people = usePeople()
   const me = useMe()
+  const deletes = useDeletes(people.data)
   const myId = me.data?.state === 'signed_in' ? me.data.user.id : null
   if (people.error) {
     return (
@@ -1322,6 +1416,10 @@ export default function AdminPeopleTab() {
   if (!people.data) {
     return <PendingCards label="Loading the people." cards={2} />
   }
+  // PLAN-V37 choice 13: a deleted person is in Deleted, under the table, and only there.
+  const live = people.data.filter((person) => !isDeleted(person))
+  const deleted = people.data.filter(isDeleted)
+  const taken = takenUsers(people.data)
   return (
     <div className="flex flex-col gap-6">
       <Card>
@@ -1331,17 +1429,23 @@ export default function AdminPeopleTab() {
             Turn ticks on or off for each person, change their password or see it.
           </CardDescription>
           <CardAction>
-            <AddPerson taken={takenUsers(people.data)} />
+            <AddPerson
+              taken={taken}
+              deleted={deleted}
+              deletes={deletes}
+              onStale={() => void people.refetch()}
+            />
           </CardAction>
         </CardHeader>
         <CardContent>
-          {people.data.length === 0 ? (
+          {live.length === 0 ? (
             <p className="text-ui text-muted-foreground">
               Nobody has an account yet. Sign-in is off on this backend.
             </p>
           ) : (
-            <PeopleTable people={people.data} myId={myId} />
+            <PeopleTable people={live} myId={myId} taken={taken} deletes={deletes} />
           )}
+          <DeletedPeople people={deleted} deletes={deletes} />
         </CardContent>
       </Card>
     </div>

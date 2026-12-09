@@ -88,3 +88,15 @@ describe("the Activity page's words for invites (PLAN-V37 Part 1)", () => {
     expect(eventWords(line('sign_in_failed', {}))).toBe('Wrong password')
   })
 })
+
+describe("the Activity page's words for Delete (PLAN-V37 Part 2)", () => {
+  it('says a person was deleted or restored, and by whom', () => {
+    const deleted: SignInItem = {
+      ...changed({ admin_name: 'Pat Sample', was_active: true }),
+      event: 'account_deleted',
+    }
+    expect(eventWords(deleted)).toBe('Deleted')
+    expect(eventFacts(deleted)).toContain('By Pat Sample')
+    expect(eventWords({ ...changed({}), event: 'account_restored' })).toBe('Restored')
+  })
+})

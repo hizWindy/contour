@@ -8,7 +8,8 @@
  * it. The log holds no token and no Microsoft address, so neither can show.
  *
  * PLAN-V37 Part 1: "Invite sent" (or "Invite made, the email didn't go"), "Invite link copied" and
- * "Joined with the invite link". The log holds no link and no address.
+ * "Joined with the invite link". The log holds no link and no address. Part 2: "Deleted" and
+ * "Restored", with who did it under each.
  */
 import type { SignInItem } from '@/api/hooks/activity'
 
@@ -23,6 +24,8 @@ const EVENTS: Record<string, string> = {
   account_changed: 'Account changed',
   invite_sent: 'Invite sent', // PLAN-V37 T1-2
   invite_used: 'Joined with the invite link', // PLAN-V37 T1-1
+  account_deleted: 'Deleted', // PLAN-V37 T2-1
+  account_restored: 'Restored', // PLAN-V37 T2-1
 }
 
 const FIELDS: Record<string, string> = {

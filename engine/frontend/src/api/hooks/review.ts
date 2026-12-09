@@ -1,8 +1,14 @@
 /**
  * The review page (PLAN-V9 C3), the reject reasons (D1) and the People tab (E1), with its invites
- * (PLAN-V37 T1-2).
+ * (PLAN-V37 T1-2) and Delete and Restore (T2-3).
  */
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys } from '../query'
 import type { Schemas } from '../types'
@@ -175,6 +181,51 @@ export function useChangePerson() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: KEYS.people })
       void queryClient.invalidateQueries({ queryKey: ['auth'] })
+    },
+  })
+}
+
+/**
+ * Puts the answer in the list at once, so a deleted row moves to Deleted (and back) without
+ * waiting for the list to load again.
+ */
+function putPerson(queryClient: QueryClient, saved: Person): void {
+  queryClient.setQueryData<Person[]>(KEYS.people, (old) =>
+    old?.map((person) => (person.id === saved.id ? saved : person)),
+  )
+}
+
+/**
+ * Deletes a person (PLAN-V37 T2-1): hidden from People and every picker, signed out, with the
+ * record kept. Restore brings them back. The Activity page shows them either way.
+ */
+export function useDeletePerson() {
+  const queryClient = useQueryClient()
+  return useMutation<Person, ApiProblem, string>({
+    mutationFn: async (userId) =>
+      unwrap(await api.DELETE('/people/{user_id}', { params: { path: { user_id: userId } } })),
+    onSuccess: (saved) => {
+      putPerson(queryClient, saved)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: KEYS.people })
+    },
+  })
+}
+
+/** Brings a deleted person back as they were, signed out (PLAN-V37 choice 13). */
+export function useRestorePerson() {
+  const queryClient = useQueryClient()
+  return useMutation<Person, ApiProblem, string>({
+    mutationFn: async (userId) =>
+      unwrap(
+        await api.POST('/people/{user_id}/restore', { params: { path: { user_id: userId } } }),
+      ),
+    onSuccess: (saved) => {
+      putPerson(queryClient, saved)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: KEYS.people })
     },
   })
 }
