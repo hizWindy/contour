@@ -10,7 +10,9 @@ until it is used or ends. With no key on the server nothing is kept: the link sh
 
 **Once, for 7 days.** Using it clears the hash, the copy and both times, so the same code never
 works twice. Making a new one replaces the hash, so the old one stops at once. A switched-off,
-expired or deleted account's code doesn't work either.
+expired or deleted account's code doesn't work either, and nor does the code of a person who has
+signed in: a sign-in with a password, or a new password from the Platform admin, clears the link
+(`users.end_invite`; the review of T1-4).
 
 **The Welcome page's two routes** (`check` and `accept` here, `POST /auth/welcome/check` and
 `POST /auth/welcome`) need no session, like the sign-in. Opening the page only checks the code;
@@ -21,8 +23,10 @@ A used, ended or unknown code gets the same words, so the answer never says whic
 
 **The email** (choice 3) goes to the account's own address, with the Platform admin as the reply
 address. It says who added the person, the link, how long it works and what they sign in with.
-Never a password. A failed email never stops the account: the caller keeps the link to copy. It
-goes after the code is committed, so no row is locked while it waits, and `record_sent` then logs
+Never a password. A failed email never stops the account: the caller keeps the link to copy. On
+a server with the log sender (`SERVER_MODE` with `EMAIL_PROVIDER=log`) nothing would leave, so the
+email counts as not set up and isn't written, and the answer says so. It goes after the code is
+committed, so no row is locked while it waits, and `record_sent` then logs
 "invite sent" and marks a failed email on the person (PLAN-V37 T1-2).
 
 **Send again** gives the same link while it works and a copy is kept, for 7 more days from then
@@ -60,6 +64,9 @@ MAX_CODE_CHARS = 256  # a code is 43 characters; anything much longer isn't one,
 SUBJECT = "Your Contour account"
 UNKNOWN = "unknown_invite"  # the reason a wrong code is logged with, as a failed sign-in
 NO_SEND = "The email service had a problem"  # an email that failed in a way we didn't foresee
+# A server whose email is the log sender: nothing would leave (the review of T1-4). The page says
+# "The email didn't go: email isn't set up on this server. Copy the link and send it yourself."
+NOT_SET_UP = "Email isn't set up on this server"
 
 
 class InviteNotValid(Exception):
@@ -167,12 +174,8 @@ def kept_code(user: User, settings: Settings, now: datetime) -> str | None:
 
 
 def stop(user: User) -> None:
-    """The link stops: it was used, or the person was deleted."""
-    user.invite_hash = None
-    user.invite_sealed = None
-    user.invite_sent_at = None
-    user.invite_ends_at = None
-    user.invite_send_failed = False
+    """The link stops: it was used, or the person was deleted (`users.end_invite`)."""
+    users.end_invite(user)
 
 
 async def find(db: AsyncSession, code: str, *, lock: bool = False) -> User | None:
@@ -206,7 +209,10 @@ async def send_email(
     settings: Settings,
 ) -> Emailed:
     """Emails the link to the person's own address. Never raises: a failure comes back with the
-    email's own plain title, for "The email didn't go: ..."."""
+    email's own plain title, for "The email didn't go: ...". On a server, the log sender counts as
+    email that isn't set up: it would only write the email to the server's log."""
+    if settings.server_mode and settings.email_provider == "log":
+        return Emailed(False, NOT_SET_UP)
     text = email_text(added_by=added_by, link_text=link(settings, code), login=login_of(user))
     try:
         await sender.send([user.email], SUBJECT, text, settings=settings, reply_to=reply_to)
@@ -280,7 +286,9 @@ async def _usable(
         )
         await db.commit()
         raise InviteNotValid
-    if has_ended(user, now) or not can_sign_in(user, now):
+    # A person who has signed in has a password: the link is done (the review of T1-4). A
+    # sign-in clears it too; this is for a row from before that.
+    if has_ended(user, now) or not can_sign_in(user, now) or user.last_signed_in_at is not None:
         await db.rollback()  # let the row go
         raise InviteNotValid
     return user

@@ -159,8 +159,11 @@ function CopyRowLink({ person }: { person: Person }) {
           variant="outline"
           size="sm"
           aria-label={`Copy ${firstName(person.name)}'s invite link`}
-          disabled={ask.isPending}
+          // Not `disabled`: a disabled button drops the keyboard's focus to the page (the review
+          // of T1-4). It says it is busy, and a press while busy does nothing.
+          aria-disabled={ask.isPending || undefined}
           onClick={() => {
+            if (ask.isPending) return
             ask.mutate(person.id, {
               onSuccess: ({ link, ends_at }) => {
                 navigator.clipboard.writeText(link).then(
@@ -199,8 +202,9 @@ function SendRowInvite({ person }: { person: Person }) {
       variant="outline"
       size="sm"
       aria-label={`${label} to ${firstName(person.name)}`}
-      disabled={send.isPending}
+      aria-disabled={send.isPending || undefined}
       onClick={() => {
+        if (send.isPending) return // busy: the focus stays on the button (the review of T1-4)
         send.mutate(person.id, {
           onSuccess: (sent) => {
             if (sent.emailed) {

@@ -5,6 +5,7 @@
  * for a person who has never signed in. At 1440 and 390 px, and by keyboard. Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InviteSent, Person } from '@/api/hooks'
@@ -93,6 +94,26 @@ interface Call {
   body: unknown
 }
 
+/** While set, a row's invite calls wait for it: a slow email, to see the button while it works. */
+let gate: Promise<void> | null = null
+
+/** Holds the next invite calls until the returned function is called. */
+function holdInviteCalls(): () => void {
+  let release: () => void = () => undefined
+  gate = new Promise((resolve) => {
+    release = resolve
+  })
+  return release
+}
+
+/** Tab (forward) until `target` has the focus: the keyboard's own way there. */
+async function tabTo(user: UserEvent, target: HTMLElement): Promise<void> {
+  for (let step = 0; step < 120 && document.activeElement !== target; step += 1) {
+    await user.tab()
+  }
+  expect(target).toHaveFocus()
+}
+
 function serve(people: Person[] = [], invite: Partial<InviteSent> = {}): Call[] {
   const calls: Call[] = []
   vi.stubGlobal(
@@ -124,6 +145,7 @@ function serve(people: Person[] = [], invite: Partial<InviteSent> = {}): Call[] 
         }
         return Response.json(made, { status: 201 })
       }
+      if (path === `/people/${JO_ID}/invite` && gate) await gate
       if (path === `/people/${JO_ID}/invite` && request.method === 'GET') {
         return Response.json({ link: LINK, ends_at: '2026-12-16T01:00:00Z' })
       }
@@ -154,6 +176,7 @@ async function fillIn(
 }
 
 afterEach(() => {
+  gate = null
   toast.dismiss()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -341,6 +364,47 @@ describe("a row's invite", () => {
     expect(inName).toBeDefined()
     expect(screen.getByRole('button', { name: `${SEND_AGAIN} to Jo` })).toBeInTheDocument()
   })
+})
+
+describe("a row's invite buttons, by keyboard (the review of T1-4)", () => {
+  for (const [width, size] of [
+    [1440, asLaptop],
+    [390, asPhone],
+  ] as const) {
+    it(`keep the focus while they work, at ${String(width)} px`, async () => {
+      size()
+      const calls = serve([invited(0)])
+      const { user } = renderWithProviders(<AdminPeopleTab />, {
+        userEventOptions: { delay: null },
+      })
+
+      for (const [name, method] of [
+        ["Copy Jo's invite link", 'GET'],
+        [`${SEND_AGAIN} to Jo`, 'POST'],
+      ] as const) {
+        const button = await screen.findByRole('button', { name })
+        await tabTo(user, button)
+        const release = holdInviteCalls()
+        await user.keyboard('{Enter}')
+        // Busy: it says so, it keeps the focus, and a second press sends nothing more.
+        await waitFor(() => {
+          expect(button).toHaveAttribute('aria-disabled', 'true')
+        })
+        expect(button).toBeEnabled()
+        expect(button).toHaveFocus()
+        await user.keyboard('{Enter}')
+        release()
+        await waitFor(() => {
+          expect(button).not.toHaveAttribute('aria-disabled')
+        })
+        expect(button).toHaveFocus()
+        const asked = calls.filter(
+          (call) => call.method === method && call.path === `/people/${JO_ID}/invite`,
+        )
+        expect(asked).toHaveLength(1)
+      }
+    })
+  }
 })
 
 describe('isOutside', () => {

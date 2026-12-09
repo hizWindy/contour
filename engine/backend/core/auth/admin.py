@@ -187,15 +187,15 @@ async def reset_password(
     reset keeps no copy)."""
     require_good_password(password, email=user.email, username=user.username)
     password_hash = await (hasher or get_hasher()).ahash(password)
-    users.set_password(user, password_hash, now)
+    had_invite = user.invite_hash is not None
+    users.set_password(user, password_hash, now)  # an open invite stops with it
     user.shown_password = shown_password
     ended = await sessions.end_for_user(db, user.id, now) if sign_out else 0
+    details: dict[str, Any] = {"by": by, "signed_out": sign_out, "sessions_ended": ended}
+    if had_invite:
+        details["invite_stopped"] = True
     audit.add_entry(
-        db,
-        "password_changed",
-        user_id=user.id,
-        details={"by": by, "signed_out": sign_out, "sessions_ended": ended, **(made_by or {})},
-        at=now,
+        db, "password_changed", user_id=user.id, details={**details, **(made_by or {})}, at=now
     )
     await db.commit()
     return ended

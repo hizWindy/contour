@@ -9,8 +9,10 @@ through two cleaners:
   part quotes the values of the row that failed, like `Key (company_key)=(Acme) already
   exists.` or `Failing row contains (...)`, and those values are company names, notes and
   keys. (SQLAlchemy's `hide_parameters` hides only its own list of parameters, not this.)
+- `hide_invites` writes an invite link's code (PLAN-V37) as `/welcome#…`: the code is a key to
+  an account, so the log says only that there was a link (the review of T1-4).
 
-`scrub` does both.
+`scrub` does all three.
 """
 
 import json
@@ -51,6 +53,9 @@ _AFTER_DETAIL = (
     r"|\Z"
 )
 _DETAIL = re.compile(rf"(?:DETAIL:|Failing row contains).*?(?={_AFTER_DETAIL})", re.DOTALL)
+# An invite link's code: what follows /welcome# in a link (a code is URL-safe base64).
+_INVITE_CODE = re.compile(r"(/welcome#)[A-Za-z0-9_\-]+")
+INVITE_HIDDEN = "/welcome#…"
 
 
 def _written_forms(secret: str) -> list[str]:
@@ -125,13 +130,18 @@ def hide_detail(text: str) -> str:
     return _DETAIL.sub(DETAIL_HIDDEN, text)
 
 
+def hide_invites(text: str) -> str:
+    """`text` with each invite link's code written as `/welcome#…`."""
+    return _INVITE_CODE.sub(INVITE_HIDDEN, text)
+
+
 def scrub(text: str) -> str:
-    """`text` as safe to write: secrets redacted and Postgres row values hidden."""
-    return hide_detail(redact(text))
+    """`text` as safe to write: secrets redacted, Postgres row values and invite codes hidden."""
+    return hide_invites(hide_detail(redact(text)))
 
 
 def _scrub(text: str, pattern: re.Pattern[str]) -> str:
-    return hide_detail(pattern.sub(REDACTED, text))
+    return hide_invites(hide_detail(pattern.sub(REDACTED, text)))
 
 
 def _clean(value: Any, pattern: re.Pattern[str]) -> Any:

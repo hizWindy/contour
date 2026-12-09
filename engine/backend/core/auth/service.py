@@ -124,6 +124,9 @@ async def login(
         user.password_hash = await hasher.ahash(password)
     user.failed_attempts, user.locked_until = 0, None  # a right password ends the count
     user.last_signed_in_at = now
+    # They have a password that works: an open invite link stops (the review of PLAN-V37 T1-4),
+    # so a forwarded or stolen link can't reset it later.
+    invite_stopped = users.end_invite(user)
     session, token = await sessions.start(
         db, user, remember=remember, ip=ip, user_agent=user_agent, now=now, limits=limits
     )
@@ -133,7 +136,10 @@ async def login(
         user_id=user.id,
         ip=ip,
         user_agent=user_agent,
-        details={"keep_signed_in": remember},
+        details={
+            "keep_signed_in": remember,
+            **({"invite_stopped": True} if invite_stopped else {}),
+        },
         at=now,
     )
     await sessions.clean_up(db, now)

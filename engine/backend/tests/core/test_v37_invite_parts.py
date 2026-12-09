@@ -1,13 +1,20 @@
 """PLAN-V37 T1-1 and T1-2, the parts with no database: the code, its link, its kept copy, the
-email's words and the check for a Contour address. Every name and address is made up."""
+email's words and the check for a Contour address. And the review of T1-4: a new password ends an
+open invite, the log never holds a code, and on a server the log sender is email that isn't set
+up. Every name and address is made up."""
 
+import json
+import logging
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from pydantic import SecretStr
 
-from core.auth import invites, shown
+from core import logs
+from core.auth import invites, shown, users
 from core.auth.models import User
 from core.config import Settings
+from core.email import sender
 
 NOW = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
 KEY = "a-long-random-key-for-the-tests-only-0123456789"
@@ -113,3 +120,78 @@ def test_a_non_contour_address_is_outside() -> None:
 def test_what_they_sign_in_with() -> None:
     assert invites.login_of(person()) == "jo.sample"
     assert invites.login_of(person(username=None)) == "jo.sample@contourinteriors.com.au"
+
+
+# --- The review of T1-4 ---------------------------------------------------------------------------
+
+
+def test_a_new_password_or_a_sign_in_leaves_nothing_of_an_invite() -> None:
+    user = person()
+    invites.give(user, settings(), NOW)
+    users.set_password(user, "a-new-hash", NOW)
+    assert (user.invite_hash, user.invite_sealed, user.invite_sent_at, user.invite_ends_at) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert users.end_invite(user) is False  # nothing left to stop
+    invites.give(user, settings(), NOW)
+    assert users.end_invite(user) is True
+
+
+async def test_on_a_server_the_log_sender_counts_as_email_that_isnt_set_up() -> None:
+    outbox = sender.log_sender().sent
+    outbox.clear()
+    server = settings(
+        server_mode=True,
+        auth_required=True,
+        session_cookie_secure=True,
+        public_origin="https://hq.example.com",
+        client_ip_header="do-connecting-ip",
+        email_provider="log",
+    )
+    emailed = await invites.send_email(
+        person(), "abc", added_by=None, reply_to=None, settings=server
+    )
+    assert emailed == invites.Emailed(False, "Email isn't set up on this server")
+    assert outbox == []
+    # On the laptop the log sender is how an invite is read: it "goes".
+    laptop = await invites.send_email(
+        person(), "abc", added_by=None, reply_to=None, settings=settings()
+    )
+    assert laptop == invites.Emailed(True)
+    assert len(outbox) == 1
+    outbox.clear()
+
+
+CODE = "Zm9yLXRoZS10ZXN0cy1vbmx5_-0123456789abcdefghijk"
+
+
+def test_the_log_writes_an_invite_link_without_its_code() -> None:
+    text = f"Your link:\nhttps://hq.example.com/welcome#{CODE}\n\nIt works once."
+    assert logs.scrub(text) == "Your link:\nhttps://hq.example.com/welcome#…\n\nIt works once."
+    record = logging.LogRecord("t", logging.INFO, __file__, 1, f"sent {text}", None, None)
+    record.text = text
+    written = logs.JsonFormatter().format(record)
+    assert CODE not in written
+    assert json.loads(written)["text"].count("/welcome#…") == 1
+
+
+async def test_the_log_sender_writes_the_email_without_the_code_and_keeps_it_whole(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    outbox = sender.log_sender().sent
+    outbox.clear()
+    text = invites.email_text(
+        added_by="Pat Sample",
+        link_text=f"https://hq.example.com/welcome#{CODE}",
+        login="jo.sample",
+    )
+    with caplog.at_level(logging.INFO, logger=sender.__name__):
+        await sender.send(["jo@example.com"], invites.SUBJECT, text, settings=settings())
+    (logged,) = [r for r in caplog.records if r.getMessage() == "email_logged"]
+    assert CODE not in str(logged.__dict__)
+    assert "/welcome#…" in logged.text  # type: ignore[attr-defined]
+    assert CODE in outbox[0].text  # the tests and the fake backend read it whole
+    outbox.clear()

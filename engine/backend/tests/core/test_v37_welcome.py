@@ -225,15 +225,17 @@ async def test_two_clicks_at_once_use_the_code_once(invited: Invited) -> None:
     assert sorted(answer.status_code for answer in answers) == [200, 410]
 
 
-async def test_using_it_ends_any_open_session_of_that_account(invited: Invited) -> None:
+async def test_a_sign_in_with_a_password_stops_the_link_and_keeps_that_session(
+    invited: Invited,
+) -> None:
+    # The review of T1-4: once Jo has signed in, the link is a key nobody needs. It is refused,
+    # so whoever holds it can't set a new password, and Jo's own session goes on.
     async with invited.world.browser(FIREFOX) as old:
         assert (await sign_in(old, login="jo.sample", password=GOOD)).status_code == 200
         async with invited.world.browser() as new:
-            assert (
-                await new.post(WELCOME, json={"code": invited.code, "password": NEW})
-            ).is_success
-            assert (await me(new)).status_code == 200
-        assert (await me(old)).status_code == 401
+            assert ended(await new.post(WELCOME, json={"code": invited.code, "password": NEW}))
+            assert (await me(new)).status_code == 401
+        assert (await me(old)).status_code == 200
 
 
 # --- Only the hash and the encrypted copy --------------------------------------------------------

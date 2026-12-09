@@ -7,6 +7,7 @@ else a new one, and the old one stops. A person who has never signed in can get 
 has signed in can't. Every name and address is made up.
 """
 
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
@@ -382,3 +383,109 @@ async def test_only_the_platform_admin_sends_or_copies_an_invite(
     assert invites.hash_code(code_of(made["invite_sent"]["link"])) == (
         (await team.row(made["id"])).invite_hash
     )
+
+
+# --- The review of T1-4 ---------------------------------------------------------------------------
+
+
+async def test_a_sign_in_with_a_password_stops_an_open_invite_link(
+    team: Team, outbox: list[sender.Email]
+) -> None:
+    # Jo is added with "Set a password now", then gets an invite, then signs in with the password.
+    made = (await team.add()).json()
+    sent = await team.admin.post(f"{PEOPLE}/{made['id']}/invite")
+    code = code_of(sent.json()["link"])
+    assert (await welcome_check(team.world, code)).status_code == 200
+    async with team.world.browser(FIREFOX, ip="10.0.0.7") as jo:
+        signed = await sign_in(jo, login="jo.sample", password=made["starting_password"])
+        assert signed.status_code == 200, signed.text
+
+    # The link is done: the Welcome page refuses it, and it can't set a new password for Jo.
+    checked = await welcome_check(team.world, code)
+    assert (checked.status_code, checked.json()["code"]) == (410, "invite_ended")
+    async with team.world.browser(FIREFOX, ip="10.0.0.9") as holder:
+        taken = await holder.post(WELCOME, json={"code": code, "password": NEW})
+    assert (taken.status_code, taken.json()["code"]) == (410, "invite_ended")
+    row = await team.row(made["id"])
+    assert (row.invite_hash, row.invite_sealed, row.invite_sent_at, row.invite_ends_at) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    listed = await team.person(made["id"])
+    assert listed["invite"] is None
+    assert (await team.admin.get(f"{PEOPLE}/{made['id']}/invite")).status_code == 404
+    jo_signed = [e for e in await team.log("sign_in") if str(e.user_id) == made["id"]]
+    assert [(e.details or {}).get("invite_stopped") for e in jo_signed] == [True]
+    async with team.world.browser(FIREFOX, ip="10.0.0.7") as jo:
+        again = await sign_in(jo, login="jo.sample", password=made["starting_password"])
+        assert again.status_code == 200  # Jo's own password still works
+
+
+async def test_a_link_left_from_before_a_sign_in_is_refused(
+    team: Team, outbox: list[sender.Email]
+) -> None:
+    # A row whose invite columns outlived a sign-in (made before sign-in cleared them).
+    made = (await team.add()).json()
+    async with team.world.factory() as db:
+        row = await db.get(User, uuid.UUID(made["id"]))
+        assert row is not None
+        code = invites.give(
+            row, team.world.settings(people_password_key=KEY, app_url=SITE), team.world.clock.now
+        )
+        row.last_signed_in_at = team.world.clock.now
+        await db.commit()
+    checked = await welcome_check(team.world, code)
+    assert (checked.status_code, checked.json()["code"]) == (410, "invite_ended")
+
+
+async def test_a_new_password_from_the_platform_admin_stops_an_open_invite(
+    team: Team, outbox: list[sender.Email]
+) -> None:
+    made = (await team.add(invite=True)).json()
+    code = code_of(made["invite_sent"]["link"])
+    changed = await team.admin.post(
+        f"{PEOPLE}/{made['id']}/password", json={"password": NEW, "sign_out": True}
+    )
+    assert changed.status_code == 200, changed.text
+
+    # The row and the link agree: no invite on the row, and the link is refused.
+    assert (await team.person(made["id"]))["invite"] is None
+    assert (await team.row(made["id"])).invite_hash is None
+    checked = await welcome_check(team.world, code)
+    assert (checked.status_code, checked.json()["code"]) == (410, "invite_ended")
+    (logged,) = [e for e in await team.log("password_changed") if str(e.user_id) == made["id"]]
+    assert (logged.details or {})["invite_stopped"] is True
+    # A change for a person with no invite says nothing about one.
+    again = await team.admin.post(f"{PEOPLE}/{made['id']}/password", json={"sign_out": False})
+    assert again.status_code == 200
+    latest = [e for e in await team.log("password_changed") if str(e.user_id) == made["id"]]
+    assert "invite_stopped" not in (latest[-1].details or {})
+
+
+async def test_on_a_server_with_the_log_sender_the_invite_says_email_isnt_set_up(
+    team: Team, outbox: list[sender.Email]
+) -> None:
+    team.world.settings(
+        people_password_key=KEY,
+        app_url=SITE,
+        server_mode=True,
+        session_cookie_secure=True,
+        public_origin=SITE,
+        client_ip_header="do-connecting-ip",
+        email_provider="log",
+    )
+    # A server's cookie is a Secure one: the Platform admin signs in again, over https.
+    async with team.world.browser(base_url="https://localhost") as admin:
+        assert (await sign_in(admin)).status_code == 200
+        made = await admin.post(PEOPLE, json=new_person(invite=True))
+    assert made.status_code == 201, made.text
+    sent = made.json()["invite_sent"]
+    assert (sent["emailed"], sent["email_error"]) == (False, invites.NOT_SET_UP)
+    assert outbox == []  # nothing written as if it went
+    assert made.json()["invite"]["email_failed"] is True
+    (logged,) = await team.log("invite_sent")
+    assert (logged.details or {})["emailed"] is False
+    # The link is still there to copy.
+    assert (await welcome_check(team.world, code_of(sent["link"]))).status_code == 200

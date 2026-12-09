@@ -145,11 +145,27 @@ async def change_username(db: AsyncSession, user: User, username: str | None) ->
 
 def set_password(user: User, password_hash: str, now: datetime) -> None:
     """The new hash is the only password. A lock and the count of wrong tries start again. The
-    copy the People tab could show goes too: the Platform admin's change saves its own after."""
+    copy the People tab could show goes too: the Platform admin's change saves its own after.
+    An open invite stops too (the review of PLAN-V37 T1-4), so the People row and the link
+    agree: the person has a password to sign in with now."""
     user.password_hash = password_hash
     user.password_changed_at = now
     user.shown_password = None
+    end_invite(user)
     unlock(user)
+
+
+def end_invite(user: User) -> bool:
+    """Their invite link stops for good (PLAN-V37): it was used, the person signed in with a
+    password, got a new password, or was deleted. Nothing usable is left: the code's hash and its
+    encrypted copy go. True when there was one."""
+    had = user.invite_hash is not None
+    user.invite_hash = None
+    user.invite_sealed = None
+    user.invite_sent_at = None
+    user.invite_ends_at = None
+    user.invite_send_failed = False
+    return had
 
 
 def expired(user: User, now: datetime) -> bool:
