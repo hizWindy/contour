@@ -16,10 +16,10 @@ One Claude Code session on the web builds it, in five parts in order, on `plan-v
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 9 Dec 2026 at the laptop. Checked against the code on `master` (`e0db5e24`). Built from top to bottom on 8 Dec 2026 by one Claude Code session on the web, in five lanes joined as merge commits, and pushed to `plan-v36`. Not merged into `master` and not deployed (a push to `master` deploys).
+- **Status:** written on 9 Dec 2026 at the laptop. Checked against the code on `master` (`e0db5e24`). Built from top to bottom on 8 Dec 2026 by one Claude Code session on the web, in five lanes joined as merge commits, and pushed to `plan-v36`. On 9 Dec 2026 Al-khair said "Merge and deploy now": the merge check runs in the cloud first, and `master` moves and is pushed only if it passes (a push to `master` deploys; the deploy check waits for the laptop).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V35. **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 9 Dec 2026 (the cloud computer's date): M3's first look (the run page fits one laptop screen, and the companies' panel shows every column), with the Log.
-- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 5: 23 of 23. M1 to M4: 0 of 4.
+- **Last updated:** 9 Dec 2026 (the cloud computer's date): M3's first look (the run page fits one laptop screen, and the companies' panel shows every column), with the Log; the merge check started on Al-khair's word.
+- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 5: 23 of 23. M1 to M4: 0 of 4 (the merge check runs in the cloud on 9 Dec, on Al-khair's word).
 - **Sources:**
   - Al-khair's exploratory list of 8 Dec: 8 asks, with 6 screenshots of run `e3ea2abb` (Find new leads, Sydney), the Research list and Companies (`exploratory/explore-1.docx`). It stays off GitHub, because its screenshots show client names. Its words are copied below, so the cloud doesn't need it.
   - The chat of 8 to 9 Dec at the laptop: the decisions in "Decided in chat", and each change's risks and fixes. Al-khair: "we already decided and already have ideate properly so please create a plan for this properly. and then push it to the github after creating."
