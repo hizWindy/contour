@@ -18,7 +18,7 @@ One Claude Code session on the web builds it, in five parts in order, on `plan-v
 
 - **Status:** written on 9 Dec 2026 at the laptop. Checked against the code on `master` (`e0db5e24`). Built from top to bottom on 8 Dec 2026 by one Claude Code session on the web, in five lanes joined as merge commits, and pushed to `plan-v36`. Not merged into `master` and not deployed (a push to `master` deploys).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V35. **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 8 Dec 2026 (the cloud computer's date): the final review's fixes and the Log.
+- **Last updated:** 9 Dec 2026 (the cloud computer's date): M3's first look (the run page fits one laptop screen, and the companies' panel shows every column), with the Log.
 - **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 5: 23 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's exploratory list of 8 Dec: 8 asks, with 6 screenshots of run `e3ea2abb` (Find new leads, Sydney), the Research list and Companies (`exploratory/explore-1.docx`). It stays off GitHub, because its screenshots show client names. Its words are copied below, so the cloud doesn't need it.
@@ -476,4 +476,15 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - `test_coresignal_trigger_runs.py`: its sample company sat in Melbourne in a Sydney run, and T2-5's city check now leaves it out, as meant. It is in Sydney now.
     - `test_jobs_api.py`: the Jobs page said US$400 left today, not US$150. That is right: a scheduled run's part of the US$500 limit is 80% (T1-3).
   - **1 failed once in the full run, and passes alone and with its file:** `test_health_api.py`'s "Core Signal at 80%" (Claude and the database were marked as problems, probably from other tests' rows). Not confirmed yet: M1's full suite at the laptop shows it.
+- 9 Dec 2026, **M3, a first look** (Al-khair, from two screenshots of the live site, which still runs `master` without PLAN-V36): "it is still drop", and the bento on every run page should have "minimal scroll and fits with the screen".
+  - **"Drop" on the live site:** live doesn't have PLAN-V36 yet. On `plan-v36` every screen maps the stored values when it shows them (T3-2), so old runs and old Research rows read "Not now" and "D" once it is deployed. Nothing is saved again.
+  - **Already in PLAN-V36, from the same screenshots:** "Skipped" is "Left out", and Progress's line adds up (T3-3); the tables and the long list of signs are behind "Show all" (T3-4); a company researched twice is one row in Research (T4-2).
+  - **Fixed: the run page fits one laptop screen** (`run/index.tsx`, `run/feed.tsx`, `styles/index.css`).
+    - From 1280 by 700 pixels (Reporting's one-screen size, now also a CSS variant, `one-screen:`), the page doesn't scroll.
+    - Two columns, 7 to 5: Progress over What happened, and Companies, Cost and What it looked for beside them. The columns end level.
+    - The run's state moved onto the bar's line. What happened takes the room left: on a short screen its events scroll inside the box, and a keyboard can reach them.
+    - Below 1280px nothing changes: two boxes to a row from 1024px, and one column on a phone, in the same order.
+  - **Fixed: the companies' panel shows every column** (`run/details.tsx`). A long name pushed Cost past the panel's edge, as City was in the screenshot. The name now wraps.
+  - **Checks:** `scripts/run-page.js` passes. At 1440 by 900 and 1280 by 800 the page ends at 660px, with no scroll. At 1280 by 720, with long events, it fits (720 of 720) and the events scroll inside. On the phone it is one column. The companies' panel, with a long name, has no sideways scroll and shows every column. The run page's and Reporting's 416 website tests pass, with `tsc -b`, eslint, prettier and the build.
+  - **Open (TBC):** Al-khair's look at the new layout, at the laptop. What "I observed ?" in the same message meant is not confirmed yet: asked in chat.
 

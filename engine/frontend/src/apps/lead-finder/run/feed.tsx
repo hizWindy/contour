@@ -1,10 +1,11 @@
 /**
  * The run's events, as one plain line each, newest first (PLAN-V36 T3-4). "What happened" shows the
  * last 5, and "Show the full log" opens all of them in a panel, with "Leads only" (each company
- * researched) and "Problems only" (each warning and error).
+ * researched) and "Problems only" (each warning and error). On one laptop screen the last 5 scroll
+ * inside their box when the screen is too short for them (Al-khair's look, 9 Dec 2026).
  */
 import { CircleCheck, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react'
 import { Segmented } from '@/components/motion'
 import { Pending } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -41,9 +42,26 @@ function filterFeed(feed: readonly FeedItem[], filter: LogFilter): FeedItem[] {
 }
 
 /** Events newest first, each with its icon, its line and its time. */
-export function FeedList({ items, label }: { items: readonly FeedItem[]; label: string }) {
+export function FeedList({
+  items,
+  label,
+  className,
+  tabIndex,
+  ref,
+}: {
+  items: readonly FeedItem[]
+  label: string
+  className?: string
+  tabIndex?: number
+  ref?: Ref<HTMLOListElement>
+}) {
   return (
-    <ol aria-label={label} className="flex flex-col gap-2">
+    <ol
+      ref={ref}
+      aria-label={label}
+      tabIndex={tabIndex}
+      className={cn('flex flex-col gap-2', className)}
+    >
       {[...items].reverse().map((item) => {
         const Icon = TONE_ICON[item.tone]
         // What found the company, under its "Researching ..." line (PLAN-V34 T2-4)
@@ -75,6 +93,48 @@ export function FeedList({ items, label }: { items: readonly FeedItem[]; label: 
         )
       })}
     </ol>
+  )
+}
+
+/**
+ * True while the list is taller than its box, so it scrolls inside: measured after each new event
+ * and each time the box changes size. A test with no layout measures nothing, so it stays false.
+ */
+function useScrollsInside(list: RefObject<HTMLElement | null>, newest: number): boolean {
+  const [scrolls, setScrolls] = useState(false)
+  useLayoutEffect(() => {
+    const element = list.current
+    if (!element) return undefined
+    const measure = () => {
+      setScrolls(element.scrollHeight > element.clientHeight + 1)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [list, newest])
+  return scrolls
+}
+
+/**
+ * "What happened"'s last events. They fill the box's room: on one laptop screen a list too tall
+ * for it scrolls inside the box, never the page, and then it takes the focus too, so a keyboard
+ * can scroll it (as Reporting's lists do).
+ */
+export function LatestEvents({ feed }: { feed: readonly FeedItem[] }) {
+  const list = useRef<HTMLOListElement>(null)
+  const scrolls = useScrollsInside(list, feed.at(-1)?.seq ?? 0)
+  return (
+    <FeedList
+      ref={list}
+      items={feed.slice(-LATEST_EVENTS)}
+      label="Run events"
+      tabIndex={scrolls ? 0 : undefined}
+      className="min-h-0 overflow-y-auto focus-visible:outline-offset-[-2px]"
+    />
   )
 }
 

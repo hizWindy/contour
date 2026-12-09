@@ -50,7 +50,7 @@ import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-par
 import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { RunCostSplit, RunLeadsBody, RunSetupBody, TallyLine } from './details'
 import { endedLine, lookedForLine, runSubject, runTally } from './details-data'
-import { FeedList, FeedPending, FullLog, LATEST_EVENTS } from './feed'
+import { FeedPending, FullLog, LatestEvents, LATEST_EVENTS } from './feed'
 import { GoalBlock, ProgressSteps } from './goal'
 import { ShowAll } from './panel'
 import { goalProgress } from './goal-data'
@@ -207,8 +207,24 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
     }
   }, [researched, queryClient])
 
+  // The run's state in words: live or not while it goes, how it ended once it has.
+  const stateLine = (
+    <p data-slot="run-state" className="flex items-center gap-2 text-caption text-muted-foreground">
+      <CircleDot
+        aria-hidden="true"
+        className={cn('size-4 shrink-0', connection === 'live' && 'text-primary')}
+      />
+      {ended ? endedLine(final, status) : connectionWords(connection, events.error)}
+    </p>
+  )
+
   return (
-    <>
+    // One laptop screen (Al-khair's look, 9 Dec 2026): from 1280 by 700 the page is at most the
+    // screen's height, so it doesn't scroll; the last events scroll inside their box instead.
+    <div
+      data-slot="run-page"
+      className="flex flex-col gap-6 one-screen:max-h-[calc(100svh-6.5rem)]"
+    >
       <PageHeader
         icon={ListChecks}
         tone="lead"
@@ -268,9 +284,19 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
       ) : null}
 
       {/* The bento, short first (PLAN-V36 T3-4, choice 13): each box answers its question in one
-          line, and "Show all" opens the rest in a panel. Two columns on a laptop, read across;
-          one column on a phone, in the same order. */}
-      <div className="grid gap-6 lg:grid-cols-2">
+          line, and "Show all" opens the rest in a panel. On one laptop screen (from 1280px, Al-khair's
+          look of 9 Dec 2026) it fits the screen in two columns: Progress over What happened, and
+          Companies, Cost and What it looked for beside them. From 1024px, two boxes to a row with
+          What happened across both; one column on a phone. The order is the same everywhere. */}
+      <div
+        data-slot="run-bento"
+        className={cn(
+          'grid min-h-0 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]',
+          canResults
+            ? "xl:grid-rows-[auto_auto_minmax(auto,1fr)] xl:[grid-template-areas:'progress_companies'_'events_cost'_'events_setup']"
+            : "xl:grid-rows-[auto_minmax(auto,1fr)] xl:[grid-template-areas:'progress_cost'_'events_setup']",
+        )}
+      >
         <Box
           id="progress"
           title="Progress"
@@ -297,10 +323,16 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
           {progress ? (
             <div className="flex flex-col gap-2">
               <Progress value={progress.value} aria-label="Progress" />
-              <p className="text-caption text-muted-foreground">{progress.words}</p>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <p className="text-caption text-muted-foreground">{progress.words}</p>
+                {stateLine}
+              </div>
             </div>
           ) : (
-            <p className="text-ui text-muted-foreground">Planning the run.</p>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <p className="text-ui text-muted-foreground">Planning the run.</p>
+              {stateLine}
+            </div>
           )}
           <TallyLine tally={tally} />
           {final.stop_reason && !final.error && !whyShown ? (
@@ -312,16 +344,6 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               {state.capReached.detail}
             </p>
           ) : null}
-          <p
-            data-slot="run-state"
-            className="flex items-center gap-2 text-caption text-muted-foreground"
-          >
-            <CircleDot
-              aria-hidden="true"
-              className={cn('size-4 shrink-0', connection === 'live' && 'text-primary')}
-            />
-            {ended ? endedLine(final, status) : connectionWords(connection, events.error)}
-          </p>
         </Box>
 
         {canResults ? (
@@ -437,6 +459,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
           id="events"
           title="What happened"
           className="lg:col-span-2"
+          fill
           action={
             state.feed.length > LATEST_EVENTS ? (
               <ShowAll
@@ -457,43 +480,68 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               {ended ? 'This run has no events to show.' : 'Waiting for the first event.'}
             </p>
           ) : (
-            <FeedList items={state.feed.slice(-LATEST_EVENTS)} label="Run events" />
+            <LatestEvents feed={state.feed} />
           )}
         </Box>
       </div>
-    </>
+    </div>
   )
 }
 
+/** Where each box sits on one laptop screen (the bento's `grid-template-areas`). */
+const AREA: Record<BoxId, string> = {
+  progress: 'xl:[grid-area:progress]',
+  companies: 'xl:[grid-area:companies]',
+  cost: 'xl:[grid-area:cost]',
+  setup: 'xl:[grid-area:setup]',
+  events: 'xl:[grid-area:events]',
+}
+
+type BoxId = 'progress' | 'companies' | 'cost' | 'setup' | 'events'
+
 /**
  * One box of the run page's bento (PLAN-V36 T3-4): a region named by its title, with its "Show
- * all" at the top right and its one line under it.
+ * all" at the top right and its one line under it. 16px inside, so the page fits one laptop
+ * screen (Al-khair's look, 9 Dec 2026). `fill`: its body takes the box's room, and what doesn't
+ * fit scrolls inside it (What happened's events).
  */
 function Box({
   id,
   title,
   action,
   className,
+  fill = false,
   children,
 }: {
-  id: string
+  id: BoxId
   title: string
   action?: ReactNode
   className?: string
+  fill?: boolean
   children: ReactNode
 }) {
   const titleId = useId()
   return (
-    <Card role="region" aria-labelledby={titleId} data-box={id} className={className}>
-      <CardHeader>
+    <Card
+      size="sm"
+      role="region"
+      aria-labelledby={titleId}
+      data-box={id}
+      className={cn(AREA[id], fill && 'min-h-0', className)}
+    >
+      {/* The title and "Show all" share a centre line, and the button's words line up with the
+          box's right edge (its own 12px of padding sits in the box's). */}
+      <CardHeader className="items-center">
         <CardTitle>
           <h2 id={titleId} className="text-section font-semibold">
             {title}
           </h2>
         </CardTitle>
-        {action ? <CardAction>{action}</CardAction> : null}
+        {action ? <CardAction className="-mr-3 self-center">{action}</CardAction> : null}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">{children}</CardContent>
+      <CardContent className={cn('flex flex-col gap-4', fill && 'min-h-0 flex-1')}>
+        {children}
+      </CardContent>
     </Card>
   )
 }

@@ -121,12 +121,14 @@ const help = createColumnHelper<LeadRow>()
 /**
  * The company's name, which opens its card. In a discovery run, a company the HubSpot top up added
  * says "From HubSpot" under its name (PLAN-V21 T3-4). In a watchlist run every company is from
- * HubSpot, so the mark would say nothing there.
+ * HubSpot, so the mark would say nothing there. A long name wraps, so every column fits the panel
+ * with no sideways scroll (Al-khair's look of 9 Dec 2026: City was cut off).
  */
 const companyColumn = (markTopUp: boolean) =>
   help.accessor('company', {
     header: 'Company',
     enableSorting: false,
+    meta: { className: 'min-w-40 whitespace-normal' },
     cell: (info) => (
       <span className="flex min-w-0 flex-col items-start">
         <span className="flex flex-wrap items-center gap-2">

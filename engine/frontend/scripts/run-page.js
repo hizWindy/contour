@@ -1,22 +1,28 @@
 /**
- * PLAN-V36 T3-4's browser check: the run page's bento, short first.
+ * PLAN-V36 T3-4's browser check: the run page's bento, short first, on one laptop screen.
  *
  *   node scripts/run-page.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/run-page.js   # and a screenshot of each width and state there
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
  * from a made-up run in Perth), opens the run's page in Chromium, and checks, for a run that is
- * running and one that has ended, at 1440 by 900 and on a phone (390 by 844):
+ * running and one that has ended, at 1440 by 900, 1280 by 800 and on a phone (390 by 844):
  *
  * 1. the five boxes in order: Progress, Companies from this run, Cost, What it looked for, What
- *    happened. On a laptop, two to a row and What happened across both; on a phone, one column;
+ *    happened. On one laptop screen (from 1280px, Al-khair's look of 9 Dec 2026), two columns:
+ *    Progress over What happened, and Companies, Cost and What it looked for beside them, the two
+ *    columns ending level; on a phone, one column;
  * 2. each box's one line: the line that adds up, the results, the good leads, "Perth · 4 signs ·
  *    3 industries", and the last 5 events;
- * 3. by keyboard alone: Tab to each box's "Show all", Enter opens its panel (576px from the right
- *    on a laptop, 768px for the companies, a sheet from the bottom on a phone), Esc closes it and
- *    the focus is back on the button;
+ * 3. by keyboard alone (at 1440 by 900 and on the phone): Tab to each box's "Show all", Enter opens
+ *    its panel (576px from the right on a laptop, 768px for the companies, a sheet from the bottom
+ *    on a phone), Esc closes it and the focus is back on the button;
  * 4. an ended run opens no live stream (T3-1), and once the page has settled nothing is moving;
- * 5. nothing scrolls sideways and nothing is cut off.
+ * 5. nothing scrolls sideways and nothing is cut off, on the page and in the companies' panel,
+ *    where a long name wraps and every column shows, City too (Al-khair's look of 9 Dec 2026);
+ * 6. on a laptop the page doesn't scroll: it fits the screen. At 1280 by 720, close to the
+ *    smallest one screen, with long names and "Found by" lines, it still doesn't: the last events
+ *    scroll inside their box, and then a keyboard can reach that list to scroll it.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width and state, and the laptop's ended run in dark. Nothing is sent anywhere:
@@ -35,6 +41,10 @@ const { chromium } = require('playwright')
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
 const LAPTOP = { width: 1440, height: 900 }
+/** One screen's other laptop, where the boxes are narrowest. */
+const SMALL_LAPTOP = { width: 1280, height: 800 }
+/** Close to the smallest one screen (1280 by 700), for long events. */
+const SHORT_LAPTOP = { width: 1280, height: 720 }
 const PHONE = { width: 390, height: 844 }
 const RUN_ID = '0f3c9a2e-1111-2222-3333-444444444444'
 const BOXES = ['Progress', 'Companies from this run', 'Cost', 'What it looked for', 'What happened']
@@ -145,6 +155,25 @@ const LOG = [
 ]
 const FINISHED = event(13, 'run_finished', { status: 'done', cost_usd: '19.45', counts: COUNTS })
 
+/** Long names, as a big client's records have them, each with what found it (PLAN-V34 T2-4). */
+const LONG_NAMES = [
+  'Northwind Harbour Logistics and Cold Storage Services Pty Ltd',
+  'Sample Logistics Pty Ltd as trustee for the Sample Family Trust',
+  'Bluegum Sample Engineering, Construction and Facilities Management',
+  'Kent Town Legal and Sample Advisory Partners (Western Australia)',
+]
+const LONG_LOG = [
+  ...LOG.slice(0, 5),
+  ...LONG_NAMES.flatMap((name, index) => [
+    event(6 + index * 2, 'company_started', {
+      name,
+      found_by: 'Energy transition, Perth, and a new contract in the critical minerals sector',
+    }),
+    event(7 + index * 2, 'company_done', { name, result: 'watch', score: 60, cost_usd: '0.40' }),
+  ]),
+]
+const LONG_FINISHED = { ...FINISHED, seq: 6 + LONG_NAMES.length * 2 }
+
 function lead(index, company) {
   return {
     id: `1111111${String(index)}-2222-3333-4444-555555555555`,
@@ -160,8 +189,22 @@ function lead(index, company) {
   }
 }
 
-/** Answers the website's API calls for a run in this state, and counts the live streams asked. */
-function answerFor(state, seen) {
+/** The companies' panel: the companies above, and a ranked one with a long name and the widest result. */
+const LEADS = [
+  ...COMPANIES.map((name, index) => lead(index, name)),
+  {
+    ...lead(COMPANIES.length, LONG_NAMES[0]),
+    result: 'director_review',
+    tier: 'B',
+    score: 68,
+  },
+]
+
+/**
+ * Answers the website's API calls for a run in this state, and counts the live streams asked.
+ * `long`: an ended run whose last events have long names and "Found by" lines.
+ */
+function answerFor(state, seen, long = false) {
   return async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, '')
@@ -169,6 +212,7 @@ function answerFor(state, seen) {
     if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
     if (path === `/runs/${RUN_ID}`) return json(run(state))
     if (path === `/runs/${RUN_ID}/log`) {
+      if (long) return json({ items: [...LONG_LOG, LONG_FINISHED], last_seq: LONG_FINISHED.seq })
       return json({ items: [...LOG, FINISHED], last_seq: FINISHED.seq })
     }
     if (path === `/runs/${RUN_ID}/events`) {
@@ -193,7 +237,17 @@ function answerFor(state, seen) {
       })
     }
     if (path === '/lead-finder/leads') {
-      return json({ total: COMPANIES.length, items: COMPANIES.map((name, i) => lead(i, name)) })
+      return json({ total: LEADS.length, items: LEADS })
+    }
+    if (path === '/lead-finder/leads/marks') {
+      return json({
+        total: LEADS.length,
+        would_call: 2,
+        would_not_call: 1,
+        not_marked: LEADS.length - 3,
+        no_reason: 1,
+        reasons: [],
+      })
     }
     if (path === '/searches/totals') {
       return json({
@@ -228,10 +282,13 @@ const server = await createServer({
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5304/'
 
-async function open(page, state) {
+async function open(page, state, long = false) {
   await page.goto(`${base}runs/${RUN_ID}`)
   await page.getByRole('heading', { level: 1, name: 'Run 0f3c9a2e' }).waitFor({ timeout: 30_000 })
-  await page.getByText(/^Sample Minerals: Watch/).waitFor()
+  await page
+    .getByText(long ? /^Kent Town Legal and Sample/ : /^Sample Minerals: Watch/)
+    .first()
+    .waitFor()
   if (state === 'running') await page.getByText('Researched 40').first().waitFor()
   // The page's own fade in, then nothing moves.
   await page.waitForTimeout(600)
@@ -267,9 +324,19 @@ function measure(page) {
     const moving = document
       .getAnimations()
       .filter((animation) => animation.playState === 'running').length
+    const events = document.querySelector('ol[aria-label="Run events"]')
     return {
       boxes,
       sideways: document.documentElement.scrollWidth > window.innerWidth,
+      // The page scrolls when it is taller than the screen.
+      scrolls: document.documentElement.scrollHeight > window.innerHeight + 1,
+      height: document.documentElement.scrollHeight,
+      events: events
+        ? {
+            inside: events.scrollHeight > events.clientHeight + 1,
+            focusable: events.tabIndex === 0,
+          }
+        : null,
       cut,
       moving,
       tally: document.querySelector('[data-slot=run-tally]')?.textContent?.replace(/\s+/g, ' '),
@@ -327,6 +394,39 @@ async function panels(page, at, phone) {
         )
       }
     }
+    if (box === 'Companies from this run') {
+      // The tables fit the panel: a long name wraps, and nothing scrolls sideways or is cut off.
+      await panel.getByRole('table', { name: 'Ranked leads' }).waitFor()
+      const fits = await panel.evaluate((dialog) => {
+        const edge = dialog.getBoundingClientRect().right
+        const tables = dialog.querySelectorAll('table').length
+        const sideways = [...dialog.querySelectorAll('*')].filter((element) => {
+          if (element.getBoundingClientRect().width <= 1) return false
+          const style = getComputedStyle(element)
+          const scrolls = ['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowX)
+          return scrolls && element.scrollWidth > element.clientWidth + 1
+        }).length
+        const heads = [...dialog.querySelectorAll('th')]
+          .filter((head) => head.getBoundingClientRect().width > 1)
+          .map((head) => ({
+            name: (head.textContent ?? '').trim(),
+            cut: head.getBoundingClientRect().right > edge + 1,
+          }))
+        return { tables, sideways, heads }
+      })
+      check(
+        fits.tables > 0 && fits.sideways === 0,
+        `${at}: the companies' tables fit their panel, with no sideways scroll (${String(fits.sideways)})`,
+      )
+      if (!phone) {
+        const city = fits.heads.find((head) => head.name === 'City')
+        check(
+          city !== undefined && !fits.heads.some((head) => head.cut),
+          `${at}: every column shows in full, City too`,
+        )
+      }
+      if (SHOTS) await shot(page, `run-${at}-companies`)
+    }
     if (SHOTS && box === 'Progress') await shot(page, `run-${at}-panel`)
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'detached' })
@@ -342,10 +442,11 @@ const browser = await chromium.launch()
 try {
   for (const [size, phone] of [
     [LAPTOP, false],
+    [SMALL_LAPTOP, false],
     [PHONE, true],
   ]) {
     for (const state of ['running', 'ended']) {
-      const at = `${phone ? 'phone' : '1440'}-${state}`
+      const at = `${phone ? 'phone' : String(size.width)}-${state}`
       const seen = { streams: 0 }
       const page = await browser.newPage(
         phone ? { viewport: size, isMobile: true, hasTouch: true } : { viewport: size },
@@ -366,12 +467,23 @@ try {
           check(stacked, `${at}: one column, in the same order`)
         } else {
           check(
-            progress.top === companies.top && cost.top === looked.top,
-            `${at}: two boxes to a row`,
+            progress.top === companies.top &&
+              progress.left === happened.left &&
+              happened.top > progress.bottom &&
+              companies.left === cost.left &&
+              cost.left === looked.left &&
+              cost.top > companies.bottom &&
+              looked.top > cost.bottom &&
+              companies.left > progress.left + progress.width,
+            `${at}: two columns: Progress over What happened, Companies, Cost and What it looked for beside them`,
           )
           check(
-            happened.width > progress.width * 1.8,
-            `${at}: What happened runs across both columns`,
+            Math.abs(happened.bottom - looked.bottom) <= 1,
+            `${at}: the two columns end level (${String(happened.bottom)} and ${String(looked.bottom)})`,
+          )
+          check(
+            !fit.scrolls,
+            `${at}: the page fits the screen (${String(fit.height)}px of ${String(size.height)})`,
           )
         }
         const tally =
@@ -407,9 +519,27 @@ try {
       check(!fit.sideways, `${at}: nothing scrolls sideways`)
       check(fit.cut.length === 0, `${at}: nothing is cut off ${fit.cut.slice(0, 3).join('; ')}`)
       await shot(page, `run-${at}`)
-      await panels(page, at, phone)
+      if (size !== SMALL_LAPTOP) await panels(page, at, phone)
       await page.close()
     }
+  }
+
+  // A short laptop and long events: the page still fits, and the events scroll inside their box.
+  {
+    const at = '1280x720-long'
+    const page = await browser.newPage({ viewport: SHORT_LAPTOP })
+    await page.route('**/api/v1/**', answerFor('ended', { streams: 0 }, true))
+    await open(page, 'ended', true)
+    const fit = await measure(page)
+    check(
+      !fit.scrolls,
+      `${at}: the page fits the screen (${String(fit.height)}px of ${String(SHORT_LAPTOP.height)})`,
+    )
+    check(fit.events?.inside === true, `${at}: the last events scroll inside their box`)
+    check(fit.events?.focusable === true, `${at}: a keyboard can reach the events to scroll them`)
+    check(!fit.sideways, `${at}: nothing scrolls sideways`)
+    await shot(page, `run-${at}`)
+    await page.close()
   }
 
   // Dark, for the look: the ended run on a laptop, saved only.

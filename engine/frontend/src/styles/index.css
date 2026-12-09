@@ -44,6 +44,18 @@
 }
 
 /*
+  One laptop screen (PLAN-V31 choice 28): from 1280 by 700 pixels, a page that fits the screen
+  doesn't scroll, and a list too long for it scrolls inside its box. The same size as `ONE_SCREEN`
+  in `src/apps/dashboards/one-screen.ts`, which Reporting reads in code. The run page uses this one
+  (`src/apps/lead-finder/run/`, from Al-khair's look of 9 Dec 2026).
+*/
+@custom-variant one-screen {
+  @media (min-width: 1280px) and (min-height: 700px) {
+    @slot;
+  }
+}
+
+/*
   The Deals list as a table (`src/apps/deals/row.tsx`). The list's box decides, not the screen: with
   the side menu open or folded, on a phone or a wide screen, the deals are table rows once the box
   has room for every column, and one card each below that, so nothing ever scrolls sideways. One

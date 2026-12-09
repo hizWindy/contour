@@ -13,7 +13,10 @@
  */
 import { useMediaQuery } from '@/lib/use-media-query'
 
-/** A laptop's screen, wide and tall enough for a whole report. */
+/**
+ * A laptop's screen, wide and tall enough for a whole report. CSS has the same size as the
+ * `one-screen:` variant (`src/styles/index.css`): change both together.
+ */
 export const ONE_SCREEN = '(min-width: 1280px) and (min-height: 700px)'
 
 /**
