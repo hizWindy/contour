@@ -223,6 +223,8 @@ describe('Add person: how long, and a typed password', () => {
     })
     await user.click(within(sheet).getByRole('combobox', { name: 'Account lasts' }))
     await user.click(await screen.findByRole('option', { name: '30 days' }))
+    // PLAN-V37: an invite is picked to start. This test is the password way.
+    await user.click(within(sheet).getByRole('radio', { name: 'Set a password now' }))
     const password = within(sheet).getByLabelText('Password (optional)')
     expect(password).toHaveAttribute('type', 'password')
     await user.type(password, 'river stone oak 77')
@@ -248,6 +250,8 @@ describe('Add person: how long, and a typed password', () => {
     await waitFor(() => {
       expect(within(sheet).getByLabelText('Email')).toHaveValue('kai@example.test')
     })
+    // PLAN-V37: an invite is picked to start. This test is the password way.
+    await user.click(within(sheet).getByRole('radio', { name: 'Set a password now' }))
     await user.click(within(sheet).getByRole('button', { name: 'Add the person' }))
     expect(await within(sheet).findByText('made pass words 12')).toBeVisible()
     const post = calls.find((call) => call.method === 'POST' && call.path === '/people')
@@ -262,6 +266,8 @@ describe('Add person: how long, and a typed password', () => {
     await user.click(within(sheet).getByRole('combobox', { name: 'Account lasts' }))
     await user.click(await screen.findByRole('option', { name: 'Other number of days' }))
     await user.type(within(sheet).getByLabelText('Number of days'), '0')
+    // PLAN-V37: an invite is picked to start. This test is the password way.
+    await user.click(within(sheet).getByRole('radio', { name: 'Set a password now' }))
     await user.click(within(sheet).getByRole('button', { name: 'Add the person' }))
     expect(await within(sheet).findByText('Give a number of days from 1 to 3650.')).toBeVisible()
     expect(calls.some((call) => call.method === 'POST' && call.path === '/people')).toBe(false)

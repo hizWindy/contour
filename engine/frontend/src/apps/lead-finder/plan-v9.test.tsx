@@ -459,6 +459,8 @@ describe('the People tab (PLAN-V9 E1, PLAN-V19 T3-3 & T3-4)', () => {
     await user.type(screen.getByLabelText('Email'), 'marcus@example.test')
     // PLAN-V23 T3-4: a new person needs their HubSpot user, here the closest name.
     await user.click(await screen.findByRole('button', { name: 'Use Marcus Lee' }))
+    // PLAN-V37: an invite is picked to start. This test is the password way.
+    await user.click(screen.getByRole('radio', { name: 'Set a password now' }))
     await user.click(screen.getByRole('button', { name: 'Add the person' }))
     await waitFor(() => {
       expect(calls.find((call) => call.method === 'POST')?.body).toEqual({

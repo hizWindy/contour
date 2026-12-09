@@ -9,6 +9,8 @@
  *   `invalid_credentials`; too many tries is a 429 `too_many_attempts`. Both may say how long to
  *   wait (`retry_after_seconds`).
  * - `POST /auth/logout` ends this browser's session.
+ * - `POST /auth/welcome/check` and `POST /auth/welcome` (PLAN-V37 T1-1): the Welcome page asks who
+ *   an invite link is for, then sets their own password and signs them in, as sign-in does.
  *
  * `useMe` turns the answer into one of three states, so the app never has to read a 401 itself.
  */
@@ -224,6 +226,50 @@ export function useLogout() {
     onSettled: (_data, _error, _variables, started) => {
       if (started?.userId) runSignOutSteps(started.userId)
       startOver(queryClient, { state: 'signed_out', reason: 'signed_out', detail: null })
+    },
+  })
+}
+
+export type WelcomeCheck = Schemas['WelcomeOut']
+export type WelcomeBody = Schemas['WelcomeIn']
+
+/**
+ * Who an invite link is for (`POST /auth/welcome/check`, PLAN-V37 choice 5): their first name and
+ * what they'll sign in with. It doesn't use the code. The code goes in the body only, and the key
+ * holds no code. It sits under "auth", so signing in with the link keeps it while the page moves
+ * on. A used, ended or unknown link (410) is an answer, never tried again.
+ */
+export function useWelcomeCheck(code: string) {
+  return useQuery({
+    queryKey: [...queryKeys.auth.all, 'welcome'] as const,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.POST('/auth/welcome/check', { body: { code }, signal })),
+    retry: shouldRetry,
+    retryDelay,
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  })
+}
+
+/**
+ * Sets a new person's own password with their invite link, and signs them in (`POST
+ * /auth/welcome`), as sign-in does: the cookie comes with the answer, and every saved answer
+ * starts afresh.
+ */
+export function useWelcome() {
+  const queryClient = useQueryClient()
+  return useMutation<SignedInUser, ApiProblem, WelcomeBody>({
+    mutationFn: async (body) => {
+      const answer = unwrap(await api.POST('/auth/welcome', { body }))
+      startOver(queryClient, {
+        state: 'signed_in',
+        user: answer.user,
+        ...(answer.platform_admin_name ? { platformAdminName: answer.platform_admin_name } : {}),
+        ...(answer.live_voice === true ? { liveVoice: true } : {}),
+        ...(answer.open_apps && answer.open_apps.length > 0 ? { openApps: answer.open_apps } : {}),
+      })
+      return answer.user
     },
   })
 }
