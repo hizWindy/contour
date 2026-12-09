@@ -83,15 +83,19 @@ import {
 type ChoicePart = AITask['model']
 type LimitPart = AITask['output_limit']
 
-/** From a laptop up, a row's columns: the task, the model, the effort, Think first, the limit. */
-const COLUMNS = 'xl:grid-cols-[minmax(0,1fr)_10.5rem_7.5rem_5.5rem_13rem]'
+/**
+ * Where the Settings card has room (848px, a container query: since PLAN-V37 T3-2 the groups' side
+ * list sits beside it, so a 1440px screen has the room and 1366px doesn't), a row's columns: the
+ * task, the model, the effort, Think first, the limit.
+ */
+const COLUMNS = '@min-[53rem]:grid-cols-[minmax(0,1fr)_10.5rem_7.5rem_5.5rem_13rem]'
 
-/** Each field's width below a laptop, where the fields wrap (a phone, then a tablet). */
+/** Each field's width with less room, where the fields wrap (a phone, a tablet, a smaller laptop). */
 const WIDTHS = {
-  model: 'w-full sm:w-42 xl:w-auto',
-  effort: 'w-[calc(50%-0.5rem)] sm:w-30 xl:w-auto',
-  think: 'w-[calc(50%-0.5rem)] sm:w-22 xl:w-auto',
-  limit: 'w-full sm:w-52 xl:w-auto',
+  model: 'w-full sm:w-42 @min-[53rem]:w-auto',
+  effort: 'w-[calc(50%-0.5rem)] sm:w-30 @min-[53rem]:w-auto',
+  think: 'w-[calc(50%-0.5rem)] sm:w-22 @min-[53rem]:w-auto',
+  limit: 'w-full sm:w-52 @min-[53rem]:w-auto',
 } as const
 
 /** A setting as it is saved now (blank is null), from the Settings page's own answer. */
@@ -113,7 +117,7 @@ function byGroup(tasks: readonly AITask[]): [string, AITask[]][] {
   return [...groups]
 }
 
-/** A field with its name above it, until the column names take over on a laptop. */
+/** A field with its name above it, until the column names take over where there is room. */
 function Cell({
   label,
   className,
@@ -126,7 +130,7 @@ function Cell({
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       {label ? (
-        <span aria-hidden="true" className="text-caption text-muted-foreground xl:hidden">
+        <span aria-hidden="true" className="text-caption text-muted-foreground @min-[53rem]:hidden">
           {label}
         </span>
       ) : null}
@@ -445,9 +449,12 @@ function TaskRow({
   return (
     <li
       data-slot="ai-task"
-      className={cn('flex flex-col gap-3 py-4 xl:grid xl:items-start xl:gap-x-4', COLUMNS)}
+      className={cn(
+        'flex flex-col gap-3 py-4 @min-[53rem]:grid @min-[53rem]:items-start @min-[53rem]:gap-x-4',
+        COLUMNS,
+      )}
     >
-      <div className="flex min-w-0 flex-col gap-1 xl:pt-2">
+      <div className="flex min-w-0 flex-col gap-1 @min-[53rem]:pt-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-ui font-semibold">{row.name}</h3>
           {row.overridden ? (
@@ -478,7 +485,7 @@ function TaskRow({
           </span>
         </p>
       </div>
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 xl:contents">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 @min-[53rem]:contents">
         <Cell label={MODEL} className={WIDTHS.model}>
           <ChoiceSelect
             name={partName(row.name, 'model')}
@@ -544,7 +551,7 @@ function TaskRow({
         <p
           id={problemId}
           role="alert"
-          className="text-caption text-destructive-ink xl:col-span-full"
+          className="text-caption text-destructive-ink @min-[53rem]:col-span-full"
         >
           {problem.words}
         </p>
@@ -576,7 +583,7 @@ function TaskGroup({
           <span
             key={name}
             aria-hidden="true"
-            className="hidden text-caption text-muted-foreground xl:block"
+            className="hidden text-caption text-muted-foreground @min-[53rem]:block"
           >
             {name}
           </span>
@@ -599,14 +606,17 @@ function PendingTasks() {
       {Array.from({ length: 6 }, (_, index) => (
         <div
           key={index}
-          className={cn('flex flex-col gap-3 border-t py-4 xl:grid xl:gap-x-4', COLUMNS)}
+          className={cn(
+            'flex flex-col gap-3 border-t py-4 @min-[53rem]:grid @min-[53rem]:gap-x-4',
+            COLUMNS,
+          )}
         >
-          <div className="flex flex-col gap-2 xl:pt-2">
+          <div className="flex flex-col gap-2 @min-[53rem]:pt-2">
             <Skeleton className="h-4 w-36" />
             <Skeleton className="h-4 w-4/5" />
             <Skeleton className="h-4 w-3/5" />
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-3 xl:contents">
+          <div className="flex flex-wrap gap-x-4 gap-y-3 @min-[53rem]:contents">
             <Skeleton className={cn('h-9', WIDTHS.model)} />
             <Skeleton className={cn('h-9', WIDTHS.effort)} />
             <Skeleton className={cn('h-9', WIDTHS.think)} />

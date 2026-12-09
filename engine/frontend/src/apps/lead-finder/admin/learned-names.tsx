@@ -3,6 +3,9 @@
  * misheard and the company a rep picked for it, kept for the whole team. The mic tries these
  * first. Newest first: the words heard, the company, who taught it and when.
  *
+ * Since PLAN-V37 T3-2 it is an entry of Settings' side list, shown in the Settings card in a
+ * group's place, so it has no card of its own: the card's title line says what it is for.
+ *
  * Remove forgets one at once, with Undo in the toast. Undo teaches the same pair again, so it then
  * shows as taught by the Admin who undid it (TBC). A pair someone removed already counts as gone.
  */
@@ -20,7 +23,6 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Table,
   TableBody,
@@ -31,10 +33,8 @@ import {
 } from '@/components/ui/table'
 import { formatDate } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
+import { LEARNED_TITLE } from './settings-groups'
 
-const LEARNED_TITLE = 'Names the mic learned'
-const LEARNED_PURPOSE =
-  'Each is a name the mic misheard, and the company a rep picked for it. The mic tries these first, for the whole team. Remove one that is wrong.'
 const NONE_YET = 'No learned names yet.'
 const NONE_YET_NEXT =
   'When a rep picks the right company for a name the mic misheard, it shows here.'
@@ -179,12 +179,8 @@ export function LearnedNames() {
   }
 
   return (
-    <Card data-slot="learned-names">
-      <CardHeader>
-        <CardTitle className="text-section font-semibold">{LEARNED_TITLE}</CardTitle>
-        <CardDescription>{LEARNED_PURPOSE}</CardDescription>
-      </CardHeader>
-      <CardContent>{body}</CardContent>
-    </Card>
+    <section data-slot="learned-names" aria-label={LEARNED_TITLE}>
+      {body}
+    </section>
   )
 }

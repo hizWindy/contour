@@ -8,6 +8,7 @@ import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import AdminSettingsTab from './settings'
 import { groupOf } from './settings-groups'
 
@@ -79,18 +80,13 @@ describe('the Sources group (PLAN-V34 choices 20 and 23)', () => {
     })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByLabelText('Cap for one run (US$)')
-    const groups = screen.getByRole('radiogroup', { name: 'Settings group' })
-    expect(
-      within(groups)
-        .getAllByRole('radio')
-        .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'Sources'])
+    expect(await settingsEntries(user)).toEqual(['Money', 'Sources', 'Names the mic learned'])
 
     // Money: the newsletters' daily limit, with the run's cap.
     const money = screen.getByRole('list', { name: 'Money' })
     expect(within(money).getByLabelText('Newsletters: daily limit (US$)')).toHaveValue('1.00')
 
-    await user.click(within(groups).getByRole('radio', { name: 'Sources' }))
+    await openSettingsEntry(user, 'Sources')
     const sources = await screen.findByRole('list', { name: 'Sources' })
     expect(within(sources).getAllByRole('switch')).toHaveLength(3)
     for (const label of [

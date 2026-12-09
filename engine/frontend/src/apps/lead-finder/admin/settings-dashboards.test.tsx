@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import type { SettingField } from '@/api/types'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import AdminSettingsTab from './settings'
 import { groupOf } from './settings-groups'
@@ -164,10 +165,9 @@ function server(): Call[] {
 async function openTargets() {
   const rendered = renderWithProviders(<AdminSettingsTab />)
   await screen.findByLabelText('Cap for one run (US$)')
-  const groups = screen.getByRole('radiogroup', { name: 'Settings group' })
-  await rendered.user.click(within(groups).getByRole('radio', { name: 'Reporting targets' }))
+  await openSettingsEntry(rendered.user, 'Reporting targets')
   const list = await screen.findByRole('list', { name: 'Reporting targets' })
-  return { ...rendered, groups, list: within(list) }
+  return { ...rendered, list: within(list) }
 }
 
 describe('the Reporting targets group', () => {
@@ -198,12 +198,13 @@ describe.each([
   it('is a group of its own, last, and says a change shows at once', async () => {
     width()
     server()
-    const { groups, list } = await openTargets()
-    expect(
-      within(groups)
-        .getAllByRole('radio')
-        .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'Call prep', 'Reporting targets'])
+    const { user, list } = await openTargets()
+    expect(await settingsEntries(user)).toEqual([
+      'Money',
+      'Call prep',
+      'Reporting targets',
+      'Names the mic learned',
+    ])
     expect(list.getByLabelText('BD target: calls a rep a week')).toHaveValue('14')
     expect(list.queryByLabelText('Cap for one run (US$)')).toBeNull()
     expect(screen.getByText(/^Each change shows in Reporting at once\./)).toBeInTheDocument()
@@ -312,8 +313,8 @@ describe.each([
   it('still says "The main model" for a model left blank, as before', async () => {
     width()
     server()
-    const { user, groups } = await openTargets()
-    await user.click(within(groups).getByRole('radio', { name: 'Call prep' }))
+    const { user } = await openTargets()
+    await openSettingsEntry(user, 'Call prep')
     const prep = within(await screen.findByRole('list', { name: 'Call prep' }))
     expect(prep.getByText('Model for call prep').closest('li')).toHaveTextContent(
       'Default The main model',

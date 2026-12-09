@@ -8,6 +8,7 @@ import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import AdminSettingsTab from './settings'
 import { groupOf } from './settings-groups'
@@ -79,21 +80,16 @@ describe.each([
     })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByLabelText('Cap for one run (US$)')
-    const groups = screen.getByRole('radiogroup', { name: 'Settings group' })
-    expect(
-      within(groups)
-        .getAllByRole('radio')
-        .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'Deals'])
+    expect(await settingsEntries(user)).toEqual(['Money', 'Deals', 'Names the mic learned'])
 
-    await user.click(within(groups).getByRole('radio', { name: 'Deals' }))
+    await openSettingsEntry(user, 'Deals')
     const deals = await screen.findByRole('list', { name: 'Deals' })
     expect(within(deals).getByRole('switch', { name: 'Deal reviews are on' })).not.toBeChecked()
     expect(within(deals).getByLabelText('Days a deal review is reused')).toHaveValue('7')
     expect(within(deals).queryByLabelText('Cap for one run (US$)')).toBeNull()
     // The day cap sits under Money, with every other US$ cap (M1's review)
     expect(within(deals).queryByLabelText('Cap for deal reviews, per day (US$)')).toBeNull()
-    await user.click(within(groups).getByRole('radio', { name: 'Money' }))
+    await openSettingsEntry(user, 'Money')
     const money = await screen.findByRole('list', { name: 'Money' })
     expect(within(money).getByLabelText('Cap for deal reviews, per day (US$)')).toHaveValue('5.00')
     // Only read: nothing is saved by looking.

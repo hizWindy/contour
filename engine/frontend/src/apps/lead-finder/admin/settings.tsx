@@ -1,18 +1,28 @@
 /**
- * Admin, Settings (PLAN-V13 T1-9): the limits, models and switches a person may change, in six
- * groups (Money, Claude, Runs, Why now, Call prep, and Call notes since PLAN-V17 T3-7) with one
- * group shown at a time, so a group fits on one laptop screen. On a phone the group control scrolls
- * sideways inside its own box (`Segmented`), so the page never does. Each setting is one row: its name and one line, and the field. "Show the
- * details" adds the full words and the allowed range. The values only the server's own settings
- * (`engine/.env` on the laptop) can change are under "Set on the server" (PLAN-V15 T2-3: no file name
- * on screen).
+ * Admin, Settings (PLAN-V13 T1-9): the limits, models and switches a person may change, in groups
+ * (15 since PLAN-V35, `settings-groups.ts`) with one group shown at a time. Each setting is one
+ * row: its name and one line, and the field. "Show the details" adds the full words and the
+ * allowed range. The values only the server's own settings (`engine/.env` on the laptop) can
+ * change are under "Set on the server" (PLAN-V15 T2-3: no file name on screen).
+ *
+ * Every group in one place (PLAN-V37 T3-2, choices 18 and 19; Al-khair, 9 Dec 2026: no scrolling
+ * sideways through the groups, and none down the page to find one):
+ * - From 1024px the groups sit in a list on the left of the card, all in view, the open one marked
+ *   with the accent's tint, which slides to the next (as `Segmented`'s did). "Names the mic
+ *   learned" and "Set on the server (12)" are its last two entries, so nothing waits below the card.
+ * - The list stays in view (sticky, under the top bar) while a long group scrolls.
+ * - The open group is in the address (`?group=runs`), so a link opens it and Back works. A group
+ *   with a change not saved yet shows a dot. A value the server refuses opens its group by itself.
+ * - Under 1024px, one "Settings group" list at the top of the card holds every entry instead.
+ * - A group's rows take two columns where the card has room for them (a container query), and the
+ *   AI tasks' columns follow the same room (`ai-tasks.tsx`).
  *
  * Changes are saved together, all or nothing: a value the server refuses comes back beside its field
  * and nothing is saved. A changed setting can go back to its default. A change applies from the next
  * run, said once at the top: a run in progress keeps the caps it started with.
  *
- * Under the settings, the names the mic learned (PLAN-V23 T1-2, T1-5), with Remove
- * (`learned-names.tsx`).
+ * The names the mic learned (PLAN-V23 T1-2, T1-5), with Remove (`learned-names.tsx`), are the side
+ * list's second last entry.
  *
  * Live voice (PLAN-V28 T1-1, T1-5): its monthly limit sits in Money, with the other US$ limits, and
  * this month's use shows right under it, where the limit is changed: "Live voice this month: 42
@@ -30,7 +40,9 @@
  * own, and its settings never show as plain rows in another group.
  */
 import { RotateCcw, Save } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { m } from 'motion/react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { fieldErrorMap, toApiProblem } from '@/api/client'
 import { useResetSetting, useSettings, useUpdateSettings } from '@/api/hooks'
@@ -40,28 +52,24 @@ import type { SettingField, SettingValue } from '@/api/types'
 import { useIsPlatformAdmin } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
-import { Segmented } from '@/components/motion'
+import { springs, useStill } from '@/components/motion'
 import { PendingForm } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { toastProblem } from '@/lib/problems'
+import { cn } from '@/lib/utils'
 import { aboutWords, otherChangesWords } from './ai-task-words'
 import { AITaskList } from './ai-tasks'
 import { LearnedNames } from './learned-names'
@@ -69,10 +77,20 @@ import {
   aiTaskKeys,
   choiceWords,
   firstSentence,
+  GROUP_LIST,
+  GROUP_PICK,
   groupOf,
   GROUPS,
   isShown,
+  LEARNED_ENTRY,
+  LEARNED_PURPOSE,
+  LEARNED_TITLE,
+  NOT_SAVED,
+  SERVER_ENTRY,
+  SERVER_PURPOSE,
+  serverEntryWords,
   switchWords,
+  type EntryId,
   type GroupId,
 } from './settings-groups'
 
@@ -80,6 +98,12 @@ import {
 const AI_TASK_DAYS = 30
 
 const DEFAULT_CHOICE = '__default__'
+
+/** Narrower than a laptop: one list to pick from, at the top of the card (PLAN-V37 choice 18). */
+const NARROW = '(max-width: 1023px)'
+
+/** Where a refused value's field comes back in the server's answer. */
+const ERROR_PREFIXES = ['body.values.', 'values.']
 
 /** Live voice's monthly limit (PLAN-V28): this month's use shows under it. */
 const LIVE_VOICE_CAP = 'live_voice_month_cap_usd'
@@ -294,6 +318,139 @@ function SettingRow({
   )
 }
 
+/** One entry of the side list: a group, or one of the two after them. */
+interface Entry {
+  value: EntryId
+  label: string
+  /** A change not saved yet: the entry shows a dot. */
+  dirty: boolean
+}
+
+/**
+ * An entry's name, with ", changes not saved" for a screen reader where it has the dot (one
+ * element, so the name reads as one phrase), and the dot itself for the eye.
+ */
+function EntryName({ entry }: { entry: Entry }) {
+  return (
+    <>
+      {/* Over the tint, also while it slides past on its way to another entry. */}
+      <span className="relative z-10 min-w-0 flex-1">
+        {entry.label}
+        {entry.dirty ? <span className="sr-only">, {NOT_SAVED}</span> : null}
+      </span>
+      {entry.dirty ? (
+        <span
+          aria-hidden="true"
+          data-slot="unsaved-dot"
+          className="relative z-10 size-2 shrink-0 rounded-xs bg-foreground"
+        />
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * The groups on the left of the card, from 1024px: links, so each has its address and Back works.
+ * The open one has the accent's tint, which slides to the next (with reduced motion it moves at
+ * once). Sticky under the top bar (56px), with 16px to spare; should it be taller than the
+ * screen (big text, touch), it scrolls inside itself, so its focus ring is drawn just inside.
+ */
+function GroupList({
+  entries,
+  extras,
+  open,
+}: {
+  entries: readonly Entry[]
+  extras: readonly Entry[]
+  open: EntryId
+}) {
+  const still = useStill()
+  const item = (entry: Entry) => {
+    const here = entry.value === open
+    return (
+      <li key={entry.value}>
+        <Link
+          to={{ search: `?group=${entry.value}` }}
+          preventScrollReset
+          aria-current={here ? 'page' : undefined}
+          className={cn(
+            'relative flex items-center gap-2 rounded-md px-3 py-1 text-ui transition-colors duration-(--duration-fast) ease-(--ease) touch:min-h-11 focus-visible:outline-offset-[-2px]',
+            here
+              ? 'font-semibold text-accent-ink'
+              : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+          )}
+        >
+          {here ? (
+            still ? (
+              <span aria-hidden="true" className="absolute inset-0 rounded-md bg-accent-soft" />
+            ) : (
+              <m.span
+                aria-hidden="true"
+                layoutId="settings-group"
+                transition={springs.snappy}
+                className="absolute inset-0 rounded-md bg-accent-soft"
+              />
+            )
+          ) : null}
+          <EntryName entry={entry} />
+        </Link>
+      </li>
+    )
+  }
+  return (
+    <nav
+      aria-label={GROUP_LIST}
+      className="sticky top-18 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto"
+    >
+      <ul className="flex flex-col gap-0.5">{entries.map(item)}</ul>
+      <ul className="mt-2 flex flex-col gap-0.5 border-t pt-2">{extras.map(item)}</ul>
+    </nav>
+  )
+}
+
+/** Under 1024px: one list at the top of the card holds every entry. */
+function GroupPick({
+  entries,
+  extras,
+  open,
+  onPick,
+}: {
+  entries: readonly Entry[]
+  extras: readonly Entry[]
+  open: EntryId
+  onPick: (value: EntryId) => void
+}) {
+  const id = useId()
+  const option = (entry: Entry) => (
+    <SelectItem key={entry.value} value={entry.value}>
+      <EntryName entry={entry} />
+    </SelectItem>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <label id={`${id}-label`} htmlFor={id} className="shrink-0 text-ui text-muted-foreground">
+        {GROUP_PICK}
+      </label>
+      <Select
+        value={open}
+        onValueChange={(value) => {
+          const picked = [...entries, ...extras].find((entry) => entry.value === value)
+          if (picked) onPick(picked.value)
+        }}
+      >
+        <SelectTrigger id={id} aria-labelledby={`${id}-label`} className="min-w-48 flex-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {entries.map(option)}
+          <SelectSeparator />
+          {extras.map(option)}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
 export default function AdminSettingsTab() {
   const settings = useSettings()
   const update = useUpdateSettings()
@@ -302,8 +459,20 @@ export default function AdminSettingsTab() {
   const platformAdmin = useIsPlatformAdmin()
   const aiTasks = useAITasks(platformAdmin)
   const [drafts, setDrafts] = useState<Record<string, SettingValue>>({})
-  const [group, setGroup] = useState<GroupId>('money')
   const [details, setDetails] = useState(false)
+  // The open entry is in the address, so a link opens it and Back works (PLAN-V37 choice 18).
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('group')
+  const narrow = useMediaQuery(NARROW)
+  // A new entry opened further down the page brings the card's top into view, under the top bar.
+  const card = useRef<HTMLDivElement>(null)
+  const lastAsked = useRef(asked)
+  useEffect(() => {
+    if (lastAsked.current === asked) return
+    lastAsked.current = asked
+    const box = card.current
+    if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' })
+  }, [asked])
 
   if (settings.error) {
     return <ErrorState error={settings.error} context="The settings couldn't be loaded." />
@@ -327,22 +496,38 @@ export default function AdminSettingsTab() {
       return same(field.value, saved) ? [] : [[key, saved] as const]
     }),
   )
-  const errors = update.error
-    ? fieldErrorMap(toApiProblem(update.error), ['body.values.', 'values.'])
-    : {}
+  const errors = update.error ? fieldErrorMap(toApiProblem(update.error), ERROR_PREFIXES) : {}
   const groups = GROUPS.filter(
     (item) =>
       (item.value !== 'ai_tasks' || platformAdmin) &&
       editable.some((field) => groupFor(field.key) === item.value),
   )
-  // A group with a refused value is shown, so an error is never hidden on another group. The AI
-  // tasks save on their own, so a refused value of theirs says so on its row.
-  const withError = Object.keys(errors)
-    .map(groupFor)
-    .find((id) => id !== 'ai_tasks')
-  const open = withError ?? (groups.some((item) => item.value === group) ? group : groups[0]?.value)
+  // Each group with a change not saved yet gets its dot.
+  const dirty = new Set(Object.keys(changed).map(groupFor))
+  const entries: Entry[] = groups.map((item) => ({ ...item, dirty: dirty.has(item.value) }))
+  const learned: Entry = { value: LEARNED_ENTRY, label: LEARNED_TITLE, dirty: false }
+  const server: Entry = { value: SERVER_ENTRY, label: serverEntryWords(fixed.length), dirty: false }
+  const extras = fixed.length > 0 ? [learned, server] : [learned]
+  const open: EntryId =
+    [...entries, ...extras].find((entry) => entry.value === asked)?.value ??
+    entries[0]?.value ??
+    LEARNED_ENTRY
+  const go = (to: EntryId, replace = false): void => {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.set('group', to)
+        return next
+      },
+      { replace, preventScrollReset: true },
+    )
+  }
   const tasksOpen = open === 'ai_tasks'
-  const shownFields = tasksOpen ? [] : editable.filter((field) => groupFor(field.key) === open)
+  const learnedOpen = open === LEARNED_ENTRY
+  const serverOpen = open === SERVER_ENTRY
+  // A group of plain rows, with "Show the details" and its own Save.
+  const rowsOpen = !tasksOpen && !learnedOpen && !serverOpen
+  const shownFields = rowsOpen ? editable.filter((field) => groupFor(field.key) === open) : []
   const count = Object.keys(changed).length
 
   const save = (): void => {
@@ -357,97 +542,136 @@ export default function AdminSettingsTab() {
             : 'Settings saved. They apply from the next run.',
         )
       },
+      onError: (error) => {
+        // A group with a refused value opens by itself, so the error is never hidden on another
+        // group. The AI tasks save on their own, so a refused value of theirs says so on its row.
+        const refused = Object.keys(fieldErrorMap(toApiProblem(error), ERROR_PREFIXES))
+          .map(groupFor)
+          .find((id) => id !== 'ai_tasks')
+        if (refused !== undefined) go(refused, true)
+      },
     })
   }
 
+  let about: ReactNode
+  if (tasksOpen) about = aboutWords(aiTasks.data?.days ?? AI_TASK_DAYS)
+  else if (learnedOpen) about = LEARNED_PURPOSE
+  else if (serverOpen) about = SERVER_PURPOSE
+  else {
+    about = (
+      <>
+        {open === 'dashboards'
+          ? 'Each change shows in Reporting at once.'
+          : 'Applies from the next run.'}{' '}
+        Left today across every run: <Money value={settings.data.daily_left_usd} />.
+      </>
+    )
+  }
+
+  let pane: ReactNode
+  if (tasksOpen) pane = <AITaskList fields={fields} />
+  else if (learnedOpen) pane = <LearnedNames />
+  else if (serverOpen) {
+    pane = (
+      <section aria-label={serverEntryWords(fixed.length)}>
+        <dl className="grid gap-x-6 gap-y-2 text-ui sm:grid-cols-[auto_1fr]">
+          {fixed.map((field) => (
+            <div key={field.key} className="contents">
+              <dt className="font-semibold">{field.label}</dt>
+              <dd className="text-muted-foreground">
+                {shown(field, field.value)}. {firstSentence(field.description)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  } else {
+    pane = (
+      // Two columns where the card has room for them, so a group fits on one screen.
+      <ul
+        aria-label={GROUPS.find((item) => item.value === open)?.label ?? 'Settings'}
+        className="grid @2xl:grid-cols-2 @2xl:gap-x-10"
+      >
+        {shownFields.map((field) => (
+          <SettingRow
+            key={field.key}
+            field={field}
+            draft={field.key in drafts ? (drafts[field.key] ?? null) : field.value}
+            error={errors[field.key]}
+            details={details}
+            resetting={reset.isPending}
+            under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
+            onChange={(value) => {
+              setDrafts((current) => ({ ...current, [field.key]: value }))
+            }}
+            onReset={() => {
+              reset.mutate(field.key, {
+                onSuccess: () => {
+                  setDrafts((current) => {
+                    const next = { ...current }
+                    delete next[field.key]
+                    return next
+                  })
+                },
+                onError: toastProblem,
+              })
+            }}
+          />
+        ))}
+      </ul>
+    )
+  }
+
+  // The open entry's name and what it is for, with "Show the details" for a group of rows. Under
+  // 1024px the list above already names it.
+  const title = [...entries, ...extras].find((entry) => entry.value === open)?.label
+  const head = (
+    <div data-slot="settings-head" className="flex items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        {narrow ? null : <div className="text-section font-semibold">{title}</div>}
+        <p className="text-ui text-muted-foreground">{about}</p>
+      </div>
+      {/* Only a group of rows has details to show: the AI tasks show all theirs. */}
+      {rowsOpen ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="shrink-0"
+          aria-pressed={details}
+          onClick={() => {
+            setDetails((on) => !on)
+          }}
+        >
+          {details ? 'Hide the details' : 'Show the details'}
+        </Button>
+      ) : null}
+    </div>
+  )
+
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-section font-semibold">Settings</CardTitle>
-          <CardDescription>
-            {tasksOpen ? (
-              aboutWords(aiTasks.data?.days ?? AI_TASK_DAYS)
-            ) : (
-              <>
-                {open === 'dashboards'
-                  ? 'Each change shows in Reporting at once.'
-                  : 'Applies from the next run.'}{' '}
-                Left today across every run: <Money value={settings.data.daily_left_usd} />.
-              </>
-            )}
-          </CardDescription>
-          {/* The AI tasks show every detail they have, so the button is only for the rows. */}
-          {tasksOpen ? null : (
-            <CardAction>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-pressed={details}
-                onClick={() => {
-                  setDetails((on) => !on)
-                }}
-              >
-                {details ? 'Hide the details' : 'Show the details'}
-              </Button>
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+    <Card ref={card} className="scroll-mt-18 overflow-visible">
+      <CardContent
+        className={
+          narrow
+            ? 'flex flex-col gap-4'
+            : 'grid grid-cols-[12rem_minmax(0,1fr)] items-start gap-x-8'
+        }
+      >
+        {narrow ? (
+          <GroupPick entries={entries} extras={extras} open={open} onPick={go} />
+        ) : (
+          <GroupList entries={entries} extras={extras} open={open} />
+        )}
+        <div className="@container flex min-w-0 flex-col gap-4">
+          {head}
           {update.error && Object.keys(errors).length === 0 ? (
             <ErrorState error={update.error} />
           ) : null}
-          {groups.length > 1 && open ? (
-            <div className="flex">
-              <Segmented
-                aria-label="Settings group"
-                options={groups}
-                value={open}
-                onChange={(value) => {
-                  setGroup(value)
-                }}
-              />
-            </div>
-          ) : null}
-          {tasksOpen ? (
-            <AITaskList fields={fields} />
-          ) : (
-            // Two columns from a laptop up, so a group fits on one screen.
-            <ul
-              aria-label={GROUPS.find((item) => item.value === open)?.label ?? 'Settings'}
-              className="grid lg:grid-cols-2 lg:gap-x-10"
-            >
-              {shownFields.map((field) => (
-                <SettingRow
-                  key={field.key}
-                  field={field}
-                  draft={field.key in drafts ? (drafts[field.key] ?? null) : field.value}
-                  error={errors[field.key]}
-                  details={details}
-                  resetting={reset.isPending}
-                  under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
-                  onChange={(value) => {
-                    setDrafts((current) => ({ ...current, [field.key]: value }))
-                  }}
-                  onReset={() => {
-                    reset.mutate(field.key, {
-                      onSuccess: () => {
-                        setDrafts((current) => {
-                          const next = { ...current }
-                          delete next[field.key]
-                          return next
-                        })
-                      },
-                      onError: toastProblem,
-                    })
-                  }}
-                />
-              ))}
-            </ul>
-          )}
-          {/* The AI tasks save each change at once: Save is only for what other groups hold. */}
-          {tasksOpen && count === 0 ? null : (
+          {pane}
+          {/* Save is for the groups of rows: elsewhere, only while their changes wait. */}
+          {!rowsOpen && count === 0 ? null : (
             <div className="flex flex-wrap items-center gap-3 border-t pt-4">
               <Button type="button" disabled={count === 0 || update.isPending} onClick={save}>
                 <Save aria-hidden="true" />
@@ -466,37 +690,16 @@ export default function AdminSettingsTab() {
                     Discard changes
                   </Button>
                   <span className="text-caption text-muted-foreground">
-                    {tasksOpen
-                      ? otherChangesWords(count)
-                      : `${count === 1 ? '1 change' : `${String(count)} changes`}, saved together.`}
+                    {rowsOpen
+                      ? `${count === 1 ? '1 change' : `${String(count)} changes`}, saved together.`
+                      : otherChangesWords(count)}
                   </span>
                 </>
               ) : null}
             </div>
           )}
-        </CardContent>
-      </Card>
-      <LearnedNames />
-      {fixed.length > 0 ? (
-        <details className="rounded-lg border bg-card px-6 py-4 text-ui">
-          <summary className="cursor-pointer font-semibold">
-            Set on the server ({fixed.length})
-          </summary>
-          <p className="mt-1 text-caption text-muted-foreground">
-            These change only in the server's own settings, then a restart.
-          </p>
-          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            {fixed.map((field) => (
-              <div key={field.key} className="contents">
-                <dt className="font-semibold">{field.label}</dt>
-                <dd className="text-muted-foreground">
-                  {shown(field, field.value)}. {firstSentence(field.description)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      ) : null}
-    </div>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import AdminSettingsTab from './settings'
 
 const SETTING = {
@@ -69,7 +70,8 @@ describe('Admin, Settings', () => {
     expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
       values: { run_cap_usd: '75' },
     })
-    // The approval from Levi is read only.
+    // The approval from Levi is read only, in the side list's last entry.
+    await openSettingsEntry(user, 'Set on the server (1)')
     expect(screen.getByText('HubSpot names may go to Claude')).toBeInTheDocument()
     expect(screen.queryByLabelText('HubSpot names may go to Claude')).not.toBeInTheDocument()
   })
@@ -107,7 +109,7 @@ describe('Admin, Settings', () => {
     expect(screen.getByRole('list', { name: 'Money' })).toBeInTheDocument()
     expect(screen.queryByText('Main Claude model')).toBeNull()
 
-    await user.click(screen.getByRole('radio', { name: 'Claude' }))
+    await openSettingsEntry(user, 'Claude')
     expect(screen.getByRole('list', { name: 'Claude' })).toBeInTheDocument()
     expect(
       screen.getByText('Used for every step that has no model of its own.'),
@@ -174,18 +176,19 @@ describe('Admin, Settings', () => {
     })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByRole('list', { name: 'Money' })
-    const groups = within(screen.getByRole('radiogroup', { name: 'Settings group' }))
-    expect(groups.getAllByRole('radio').map((radio) => radio.textContent)).toEqual([
+    expect(await settingsEntries(user)).toEqual([
       'Money',
       'Runs',
       'Call notes',
+      'Names the mic learned',
+      'Set on the server (1)',
     ])
 
-    await user.click(groups.getByRole('radio', { name: 'Runs' }))
+    await openSettingsEntry(user, 'Runs')
     expect(screen.getByRole('list', { name: 'Runs' })).toHaveTextContent('Companies in one run')
     expect(screen.queryByText('Call notes are on')).toBeNull()
 
-    await user.click(groups.getByRole('radio', { name: 'Call notes' }))
+    await openSettingsEntry(user, 'Call notes')
     const notes = screen.getByRole('list', { name: 'Call notes' })
     expect(
       within(notes)
@@ -244,7 +247,7 @@ describe('Admin, Settings', () => {
     })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByRole('list', { name: 'Money' })
-    await user.click(screen.getByRole('radio', { name: 'Call notes' }))
+    await openSettingsEntry(user, 'Call notes')
     const notes = screen.getByRole('list', { name: 'Call notes' })
     const select = within(notes).getByRole('combobox')
     expect(select).toHaveTextContent(
@@ -282,7 +285,7 @@ describe('Admin, Settings', () => {
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByRole('list', { name: 'Money' })
     expect(screen.queryByText('Days before a deal is quiet')).toBeNull()
-    await user.click(screen.getByRole('radio', { name: 'Call notes' }))
+    await openSettingsEntry(user, 'Call notes')
     const notes = screen.getByRole('list', { name: 'Call notes' })
     expect(within(notes).getByText('Days before a deal is quiet')).toBeInTheDocument()
   })
@@ -296,7 +299,7 @@ describe('Admin, Settings', () => {
     })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByRole('list', { name: 'Money' })
-    await user.click(screen.getByRole('radio', { name: 'Call notes' }))
+    await openSettingsEntry(user, 'Call notes')
     const select = within(screen.getByRole('list', { name: 'Call notes' })).getByRole('combobox')
     expect(select).toHaveTextContent(
       "The browser's speech service: the voice goes to Google or Microsoft",
@@ -338,9 +341,10 @@ describe('Admin, Settings', () => {
         ],
       },
     })
-    renderWithProviders(<AdminSettingsTab />)
+    const { user } = renderWithProviders(<AdminSettingsTab />)
     // Levi's approval, and the forms switch.
     expect(await screen.findByText(/Set on the server \(2\)/)).toBeInTheDocument()
+    await openSettingsEntry(user, 'Set on the server (2)')
     expect(screen.getByText('Pre-meeting forms are on')).toBeInTheDocument()
   })
 })
@@ -389,7 +393,7 @@ describe('the Sources settings (PLAN-V16 T3-6)', () => {
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByText(/Applies from the next run\./)
 
-    await user.click(screen.getByRole('radio', { name: 'Sources' }))
+    await openSettingsEntry(user, 'Sources')
     const sources = screen.getByRole('list', { name: 'Sources' })
     for (const label of [
       'Property Daily is switched on',
@@ -401,11 +405,12 @@ describe('the Sources settings (PLAN-V16 T3-6)', () => {
     }
     expect(sources).not.toHaveTextContent('Good leads to aim for')
 
-    await user.click(screen.getByRole('radio', { name: 'Runs' }))
+    await openSettingsEntry(user, 'Runs')
     expect(screen.getByRole('list', { name: 'Runs' })).toHaveTextContent(
       'Good leads to aim for every 2 weeks',
     )
     // An approval set on the server is read only, with the others.
+    await openSettingsEntry(user, 'Set on the server (2)')
     expect(screen.getByText('Arealytics facts may go to Claude')).toBeInTheDocument()
     expect(screen.queryByLabelText('Arealytics facts may go to Claude')).toBeNull()
   })
@@ -433,7 +438,7 @@ describe('the names the mic learned (PLAN-V23 T1-2, T1-5)', () => {
         total: 2,
       },
     })
-    renderWithProviders(<AdminSettingsTab />)
+    renderWithProviders(<AdminSettingsTab />, { route: '/?group=learned' })
     const table = await screen.findByRole('table', { name: 'Names the mic learned' })
     const rows = within(table).getAllByRole('row')
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -452,7 +457,7 @@ describe('the names the mic learned (PLAN-V23 T1-2, T1-5)', () => {
           : Response.json({ items: [PAIR], total: 1 }),
       [`${LEARNED}/${PAIR.id}`]: () => new Response(null, { status: 204 }),
     })
-    const { user } = renderWithProviders(<AdminSettingsTab />)
+    const { user } = renderWithProviders(<AdminSettingsTab />, { route: '/?group=learned' })
     await user.click(await screen.findByRole('button', { name: 'Remove north wind' }))
     expect(screen.queryByRole('button', { name: 'Remove north wind' })).toBeNull()
     await waitFor(() => {
@@ -470,7 +475,7 @@ describe('the names the mic learned (PLAN-V23 T1-2, T1-5)', () => {
 
   it('says so, in the serif voice, when there are none yet', async () => {
     mockApi({ '/api/v1/settings': settingsOut(), [LEARNED]: { items: [], total: 0 } })
-    renderWithProviders(<AdminSettingsTab />)
+    renderWithProviders(<AdminSettingsTab />, { route: '/?group=learned' })
     expect(await screen.findByText('No learned names yet.')).toHaveClass('font-serif')
   })
 })
@@ -524,15 +529,16 @@ describe("Core Signal's settings (PLAN-V30 T2-3, T2-5)", () => {
       ),
     ).toBeInTheDocument()
     // Not under Runs, where a setting nobody placed goes.
-    expect(screen.queryByRole('radio', { name: 'Runs' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Runs' })).toBeNull()
   })
 
   it('lists the two server switches as off, and as changed only on the server', async () => {
     mockApi({
       '/api/v1/settings': { daily_left_usd: '48.50', fields: [SETTING, alerts, hubspot] },
     })
-    renderWithProviders(<AdminSettingsTab />)
+    const { user } = renderWithProviders(<AdminSettingsTab />)
     expect(await screen.findByText(/Set on the server \(2\)/)).toBeInTheDocument()
+    await openSettingsEntry(user, 'Set on the server (2)')
     expect(
       screen.getByText("These change only in the server's own settings, then a restart."),
     ).toBeInTheDocument()

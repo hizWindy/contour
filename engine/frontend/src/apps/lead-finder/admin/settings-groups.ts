@@ -64,6 +64,30 @@ export type GroupId =
   | 'ops'
   | 'finance'
 
+/**
+ * The two entries after the groups in Settings' side list (PLAN-V37 choice 18): the names the mic
+ * learned, and the values only the server sets. They sat under the Settings card until then. Each
+ * has its own address, like a group (`?group=learned`, `?group=server`).
+ */
+export const LEARNED_ENTRY = 'learned'
+export const SERVER_ENTRY = 'server'
+export type EntryId = GroupId | typeof LEARNED_ENTRY | typeof SERVER_ENTRY
+
+/** The side list's name, and the one list that replaces it under 1024px (PLAN-V37 choice 18). */
+export const GROUP_LIST = 'Settings groups'
+export const GROUP_PICK = 'Settings group'
+/** Said after a group's name, for a screen reader, beside the dot of a change not saved yet. */
+export const NOT_SAVED = 'changes not saved'
+
+export const LEARNED_TITLE = 'Names the mic learned'
+export const LEARNED_PURPOSE =
+  'Each is a name the mic misheard, and the company a rep picked for it. The mic tries these first, for the whole team. Remove one that is wrong.'
+export const SERVER_PURPOSE = "These change only in the server's own settings, then a restart."
+
+export function serverEntryWords(count: number): string {
+  return `Set on the server (${String(count)})`
+}
+
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
   { value: 'claude', label: 'Claude' },

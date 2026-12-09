@@ -13,7 +13,13 @@
  *    and the room the row has, and how many lines they take;
  * 2. at 1280 px, each tab's link opens its own address, and the underline follows it;
  * 3. on a phone (390 by 844, a finger): no tab row, one "Admin section" list instead, picked by
- *    keyboard alone, which opens that tab's address; nothing scrolls sideways.
+ *    keyboard alone, which opens that tab's address; nothing scrolls sideways;
+ * 4. Settings' side list (T3-2, choices 18 and 19) at 1440 and 1280 px: the 15 groups, then
+ *    "Names the mic learned" and "Set on the server (12)", all in view on the first screen, on the
+ *    left of the group, and still in view after the page scrolls down a long group (Runs); a
+ *    change not saved gives Runs its dot; Back returns to the group before; a refused value opens
+ *    its group by itself; `?group=calendar` opens Calendar, and the two entries open in the card;
+ *    on the phone, one "Settings group" list at the top of the card instead, picked by keyboard.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -51,6 +57,7 @@ await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5311/'
 const { ALL_FEATURES } = await server.ssrLoadModule('/src/auth/can.ts')
 const { ADMIN_TABS } = await server.ssrLoadModule('/src/shell/nav.ts')
+const { GROUPS } = await server.ssrLoadModule('/src/apps/lead-finder/admin/settings-groups.ts')
 
 const ME = {
   auth_required: true,
@@ -118,22 +125,44 @@ const RUNS_KEYS = [
   'hubspot_quiet_months',
   'lead_finder_goal_good_leads',
 ]
+/** The values only the server sets, as many as live has (12). */
+const SERVER_VALUES = 12
 const SETTINGS = {
   daily_left_usd: '120.00',
   fields: [
     ...Object.entries(GROUP_KEYS).map(([group, key]) => field(key, `Sample ${group} setting`)),
     ...RUNS_KEYS.map((key, index) => field(key, `Sample runs setting ${String(index + 1)}`)),
-    ...['Sample server value one', 'Sample server value two'].map((label, index) =>
-      field(`server_only_${String(index)}`, label, { editable: false }),
+    // A setting nobody placed goes under Runs: these make it long, so the page scrolls.
+    ...Array.from({ length: 15 }, (_, index) =>
+      field(`sample_unplaced_${String(index)}`, `Sample later setting ${String(index + 1)}`),
+    ),
+    ...Array.from({ length: SERVER_VALUES }, (_, index) =>
+      field(
+        `server_only_${String(index)}`,
+        index === 0 ? 'Sample server value one' : `Sample server value ${String(index + 1)}`,
+        { editable: false },
+      ),
     ),
   ],
 }
+/** The server's words for a refused value: the first Runs setting is refused on Save. */
+const REFUSED = 'Must be 100 or less.'
 
 function answer(route) {
   const url = new URL(route.request().url())
   const path = url.pathname.replace(/^\/api\/v1/, '')
   const json = (body, status = 200) => route.fulfill({ status, json: body })
   if (path === '/auth/me') return json(ME)
+  if (path === '/settings' && route.request().method() === 'PATCH') {
+    return json(
+      {
+        title: "The settings aren't valid",
+        status: 422,
+        errors: [{ field: 'body.values.run_max_companies', message: REFUSED }],
+      },
+      422,
+    )
+  }
   if (path === '/settings') return json(SETTINGS)
   if (path === '/ai/tasks') return json({ days: 30, tasks: [] })
   if (path === '/companies/assistant/learned') return json({ items: [], total: 0 })
@@ -220,6 +249,19 @@ function focused(page) {
       name: label.trim().replace(/\s+/g, ' '),
     }
   })
+}
+
+/** Presses Tab from the top of the page until the focus is on a control whose name starts so. */
+async function tabTo(page, name, most = 60) {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
+  for (let presses = 0; presses < most; presses += 1) {
+    await page.keyboard.press('Tab')
+    const now = await focused(page)
+    if (now.name.startsWith(name)) return true
+  }
+  return false
 }
 
 const browser = await chromium.launch()
@@ -339,6 +381,177 @@ try {
     }
     check(!(await sideways(page)), "phone: the page doesn't scroll sideways")
     await shot(page, 'admin-tabs-phone')
+    await context.close()
+  }
+
+  // 4. Settings' side list.
+  for (const width of [1440, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    await page.route('**/api/v1/**', answer)
+    await page.goto(`${base}admin/settings`)
+    await waitForAdmin(page)
+    const list = page.getByRole('navigation', { name: 'Settings groups' })
+    const ready = (await list.count()) === 1
+    check(ready, `${String(width)}: Settings has its side list`)
+    if (ready) {
+      const entries = (await list.getByRole('link').allTextContents()).map((entry) => entry.trim())
+      const want = [
+        ...GROUPS.map((group) => group.label),
+        'Names the mic learned',
+        `Set on the server (${String(SERVER_VALUES)})`,
+      ]
+      check(
+        entries.join(' / ') === want.join(' / '),
+        `${String(width)}: the list holds the 15 groups, then the two entries (${String(entries.length)})`,
+      )
+      const fit = await list.evaluate((nav) => {
+        const pane = document.querySelector('ul[aria-label="Money"]')
+        const box = nav.getBoundingClientRect()
+        return {
+          beside: pane !== null && box.right <= pane.getBoundingClientRect().left,
+          top: Math.round(box.top),
+          bottom: Math.round(box.bottom),
+          height: Math.round(box.height),
+        }
+      })
+      console.log(
+        `      ${String(width)}px: on the first screen the list runs from ${String(fit.top)} to ${String(fit.bottom)}px (${String(fit.height)}px tall)`,
+      )
+      check(fit.beside, `${String(width)}: the list sits on the left of the group`)
+      // A long group: open Runs, scroll down, and the whole list is in view.
+      await list.getByRole('link', { name: 'Runs', exact: true }).click()
+      await page.locator('ul[aria-label="Runs"]').waitFor()
+      await page.waitForTimeout(300)
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      })
+      await page.waitForTimeout(400)
+      const scrolled = await page.evaluate(() => window.scrollY)
+      const stays = await list.evaluate((nav) => {
+        const view = window.innerHeight
+        const rect = nav.getBoundingClientRect()
+        return (
+          rect.top >= 56 &&
+          rect.height > 0 &&
+          [...nav.querySelectorAll('a')].every((link) => {
+            const one = link.getBoundingClientRect()
+            return one.top >= 56 && one.bottom <= view
+          })
+        )
+      })
+      check(
+        scrolled > 400 && stays,
+        `${String(width)}: every entry stays in view while Runs scrolls (down ${String(Math.round(scrolled))}px)`,
+      )
+      await shot(page, `settings-${String(width)}-runs-scrolled`)
+      // A change not saved: Runs gets its dot, and keeps it on another group.
+      await page.getByLabel('Sample runs setting 1', { exact: true }).fill('7')
+      await list.getByRole('link', { name: 'Deals', exact: true }).click()
+      await page.locator('ul[aria-label="Deals"]').waitFor()
+      const names = await list
+        .getByRole('link')
+        .evaluateAll((links) => links.map((link) => (link.textContent ?? '').trim()))
+      // Chromium reads the hidden words as a block, with a space before the comma.
+      const dotted = list.getByRole('link', { name: /^Runs ?, changes not saved$/ })
+      check(
+        (await dotted.count()) === 1 &&
+          (await dotted.locator('[data-slot=unsaved-dot]').count()) === 1,
+        `${String(width)}: Runs shows its dot on Deals (${names.filter((name) => name.includes('not saved')).join(', ')})`,
+      )
+      // Back returns to Runs.
+      await page.goBack()
+      await page.waitForURL((url) => url.searchParams.get('group') === 'runs')
+      const marked = await list.locator('[aria-current=page]').textContent()
+      check(marked?.startsWith('Runs') === true, `${String(width)}: Back returns to Runs, marked`)
+      // A refused value opens its group by itself.
+      await list.getByRole('link', { name: 'Money', exact: true }).click()
+      await page.locator('ul[aria-label="Money"]').waitFor()
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      const opened = await page
+        .waitForURL((url) => url.searchParams.get('group') === 'runs', { timeout: 5000 })
+        .then(() => page.getByText(REFUSED).waitFor({ timeout: 5000 }))
+        .then(
+          () => true,
+          () => false,
+        )
+      check(
+        opened && (await page.getByText(REFUSED).count()) === 1,
+        `${String(width)}: a refused value opens Runs, with its words`,
+      )
+      await shot(page, `settings-${String(width)}-refused`)
+      check(!(await sideways(page)), `${String(width)}: Settings doesn't scroll sideways`)
+      await page.goto(`${base}admin/settings`)
+      await waitForAdmin(page)
+      await shot(page, `settings-${String(width)}`)
+    }
+    await page.close()
+  }
+  {
+    // A link opens its group, and the two entries open in a group's place.
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    await page.route('**/api/v1/**', answer)
+    await page.goto(`${base}admin/settings?group=calendar`)
+    await waitForAdmin(page)
+    const list = page.getByRole('navigation', { name: 'Settings groups' })
+    const marked = await list.locator('[aria-current=page]').textContent()
+    check(marked?.trim() === 'Calendar', '1280: ?group=calendar opens Calendar')
+    await list.getByRole('link', { name: 'Names the mic learned' }).click()
+    await page.getByText('No learned names yet.').waitFor({ timeout: 5000 })
+    check(true, '1280: "Names the mic learned" opens in the card')
+    await list.getByRole('link', { name: /^Set on the server/ }).click()
+    await page.getByText('Sample server value one', { exact: true }).waitFor({ timeout: 5000 })
+    check(true, '1280: "Set on the server" opens in the card')
+    await shot(page, 'settings-1280-server')
+    await page.close()
+  }
+  {
+    const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
+    const page = await context.newPage()
+    await page.route('**/api/v1/**', answer)
+    await page.goto(`${base}admin/settings`)
+    await waitForAdmin(page)
+    check(
+      (await page.getByRole('navigation', { name: 'Settings groups' }).count()) === 0,
+      'phone: no side list',
+    )
+    const list = page.getByRole('combobox', { name: 'Settings group' })
+    check((await list.count()) === 1, 'phone: one "Settings group" list')
+    if ((await list.count()) === 1) {
+      const above = await page.evaluate(() => {
+        const pick = document.querySelector('[role=combobox]')
+        const first = document.querySelector('ul[aria-label="Money"]')
+        return Boolean(
+          pick && first && pick.getBoundingClientRect().bottom <= first.getBoundingClientRect().top,
+        )
+      })
+      check(above, "phone: the list is at the top of the card, above the group's rows")
+      check(await tabTo(page, 'Settings group'), 'phone: Tab reaches the "Settings group" list')
+      await page.keyboard.press('Enter')
+      const options = page.getByRole('option')
+      await options.first().waitFor()
+      check(
+        (await options.count()) === GROUPS.length + 2,
+        `phone: the list holds every group and the two entries (${String(await options.count())})`,
+      )
+      await shot(page, 'settings-phone-open')
+      await page.waitForTimeout(300)
+      let onRuns = false
+      for (let step = 0; step < GROUPS.length && !onRuns; step += 1) {
+        await page.keyboard.press('ArrowDown')
+        await page.waitForTimeout(50)
+        onRuns = (await focused(page)).name === 'Runs'
+      }
+      await page.keyboard.press('Enter')
+      const opened = await page
+        .waitForURL((url) => url.searchParams.get('group') === 'runs', { timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        )
+      check(onRuns && opened, 'phone: picking Runs by keyboard opens ?group=runs')
+    }
+    check(!(await sideways(page)), "phone: Settings doesn't scroll sideways")
+    await shot(page, 'settings-phone')
     await context.close()
   }
 } finally {
