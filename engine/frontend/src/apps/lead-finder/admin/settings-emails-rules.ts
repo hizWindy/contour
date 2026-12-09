@@ -21,10 +21,49 @@ const SUGGESTIONS_MAX = 6
  * doesn't send its list to the page yet). An address outside it gets a warning, never a block.
  */
 const CONTOUR_DOMAINS: readonly string[] = ['contourinteriors.com.au']
-/** One address, as the server checks it: something, an @, then a domain with a dot. */
-const ADDRESS = /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/
+/**
+ * One address, as the server checks it: something, an @, then a domain with a dot, with no quote
+ * (PLAN-V37 T4-3).
+ */
+const ADDRESS = /^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$/
+/** The longest email address there is, as the server takes it. */
+export const ADDRESS_MAX = 254
+/**
+ * A control or invisible character (NUL, a zero-width space, a right-to-left mark), a line or
+ * paragraph separator, or one with no letter at all: the server refuses each (PLAN-V37 T4-3).
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Cn}]/u
+const HIDDEN_ALL = new RegExp(HIDDEN.source, 'gu')
 /** What may sit between addresses in a paste: commas, semicolons and spaces. */
 export const BETWEEN = /[,;\s]+/
+/** One piece of a paste, with where it starts: everything between the commas, semicolons and spaces. */
+const PIECE = /[^,;\s]+/g
+/** The most of an address the words repeat, as the server's. */
+const SHOWN_MAX = 60
+/** The most addresses the warning names, so a screen reader doesn't read a long list each time. */
+const NAMED_MAX = 3
+
+/** Whether the text is one email address, as the server takes it. */
+export function isAddress(text: string): boolean {
+  const address = text.trim()
+  return address.length <= ADDRESS_MAX && !HIDDEN.test(address) && ADDRESS.test(address)
+}
+
+function shortened(text: string): string {
+  return text.length <= SHOWN_MAX ? text : `${text.slice(0, SHOWN_MAX - 1)}…`
+}
+
+/** Why a piece of text isn't an address, in the server's words, or null when it is one. */
+export function addressProblem(text: string): string | null {
+  if (HIDDEN.test(text)) {
+    const seen = shortened(text.replace(HIDDEN_ALL, ''))
+    return `${seen} has a character that can't be saved, like a hidden space. Type the address again.`
+  }
+  if (text.length > ADDRESS_MAX) {
+    return `${shortened(text)} is too long for an email address: ${String(ADDRESS_MAX)} characters at most.`
+  }
+  return ADDRESS.test(text) ? null : `${shortened(text)} isn't an email address.`
+}
 
 export function isContourAddress(address: string): boolean {
   const domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase()
@@ -56,12 +95,18 @@ export function testSentWords(count: number, loggedOnly: boolean): string {
   return loggedOnly ? `${sent} This server writes emails to its log, so nothing left it.` : sent
 }
 
-/** The warning for addresses outside Contour that aren't saved yet (PLAN-V37 choice 22). */
+/**
+ * The warning for addresses outside Contour that aren't saved yet (PLAN-V37 choice 22). It names 3
+ * at most, then "and 2 more", as a screen reader says it again on each change (T4-3).
+ */
 export function outsideWords(addresses: readonly string[]): string {
   if (addresses.length === 1) {
     return `${addresses[0] ?? ''} isn't a Contour address. Check it before you save.`
   }
-  const named = `${addresses.slice(0, -1).join(', ')} and ${addresses.at(-1) ?? ''}`
+  const named =
+    addresses.length > NAMED_MAX
+      ? `${addresses.slice(0, NAMED_MAX).join(', ')} and ${String(addresses.length - NAMED_MAX)} more`
+      : `${addresses.slice(0, -1).join(', ')} and ${addresses.at(-1) ?? ''}`
   return `${named} aren't Contour addresses. Check them before you save.`
 }
 
@@ -94,7 +139,7 @@ export function matchingPeople(
 export interface Added {
   /** The list with what could be added. */
   list: string[]
-  /** What stays in the box: from the first address that couldn't be added. */
+  /** What stays in the box: from the first address that couldn't be added, as it was typed. */
   left: string
   /** Why something wasn't added, in plain words, or null. */
   problem: string | null
@@ -103,20 +148,20 @@ export interface Added {
 /**
  * Adds every address in `text` (one, or a paste with commas, semicolons or spaces between them),
  * each in lower case and once, up to `max`. It stops at the first address that isn't one, or at
- * the limit, and leaves the rest in the box. One already on the list is skipped, and said.
+ * the limit, and leaves the rest in the box as it was typed (PLAN-V37 T4-3: "Ben S" stays "Ben
+ * S"). One already on the list is skipped, and said.
  */
 export function addAddresses(list: readonly string[], text: string, max: number): Added {
   const next = [...list]
-  const parts = text
-    .split(BETWEEN)
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean)
   let problem: string | null = null
-  for (const [index, address] of parts.entries()) {
-    const rest = parts.slice(index).join(', ')
-    if (!ADDRESS.test(address)) {
-      return { list: next, left: rest, problem: `${address} isn't an email address.` }
-    }
+  let first = true
+  for (const piece of text.matchAll(PIECE)) {
+    // At the first piece, the whole text stays as it was; later, from this piece on.
+    const rest = first ? text : text.slice(piece.index).trim()
+    first = false
+    const wrong = addressProblem(piece[0])
+    if (wrong) return { list: next, left: rest, problem: wrong }
+    const address = piece[0].toLowerCase()
     if (next.includes(address)) {
       problem = `${address} is already on the list.`
       continue

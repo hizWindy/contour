@@ -34,6 +34,7 @@ read (PLAN-V34 T3-4), read and written only by `core/sources/newsletters/store.p
 
 import logging
 import re
+import unicodedata
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -1061,6 +1062,24 @@ def to_json(key: str, value: Any) -> SettingValue:
 EMAILS_MAX = MAX_RECIPIENTS
 # The most of a refused address an error repeats, so a long paste doesn't fill the page.
 SHOWN_ADDRESS_MAX = 60
+# The longest email address there is (RFC 5321's 256, less the brackets around it).
+ADDRESS_MAX = 254
+# A control character (NUL, which PostgreSQL can't store, a bell, a line break) or an invisible one
+# (a zero-width space, a right-to-left mark, a byte-order mark), a line or paragraph separator, and
+# characters with no letter at all (private use, a lone surrogate, unassigned). PLAN-V37 T4-3.
+_HIDDEN_KINDS = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"})
+# The text kind's words for such a character, which emails say too.
+CANT_BE_SAVED = "has a character that can't be saved"
+
+
+def _hidden(text: str) -> bool:
+    """Whether `text` holds a character no one types on purpose (`_HIDDEN_KINDS`)."""
+    return any(unicodedata.category(char) in _HIDDEN_KINDS for char in text)
+
+
+def _visible(text: str) -> str:
+    """`text` without its hidden characters, as an error may repeat it."""
+    return "".join(char for char in text if unicodedata.category(char) not in _HIDDEN_KINDS)
 
 
 def _quoted(address: str) -> str:
@@ -1071,8 +1090,10 @@ def email_list(raw: Any) -> list[str]:
     """A list of email addresses (PLAN-V37 choice 21), from a request or a stored row: a JSON
     list, or text with commas, semicolons or spaces between them, as the server's own list takes.
     Each address is checked as that list is (`core/config.py`), in lower case. Blanks are skipped.
-    Raises ValueError with plain words for something that isn't an address, an address that is
-    there twice and more than `EMAILS_MAX` addresses. An empty list is fine: no one gets it."""
+    Raises ValueError with plain words for something that isn't an address (a quote in it too), a
+    hidden or control character (`_hidden`: NUL would be a 500 from PostgreSQL), an address longer
+    than `ADDRESS_MAX`, an address that is there twice and more than `EMAILS_MAX` addresses. An
+    empty list is fine: no one gets it."""
     if isinstance(raw, str):
         raw = [part for part in re.split(r"[,;\s]+", raw) if part]
     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
@@ -1083,7 +1104,17 @@ def email_list(raw: Any) -> list[str]:
         address = item.strip().lower()
         if not address:
             continue
-        if not is_address(address):
+        if _hidden(address):
+            raise ValueError(
+                f"{_quoted(_visible(address))} {CANT_BE_SAVED}, like a hidden space. "
+                "Type the address again."
+            )
+        if len(address) > ADDRESS_MAX:
+            raise ValueError(
+                f"{_quoted(address)} is too long for an email address: "
+                f"{ADDRESS_MAX} characters at most."
+            )
+        if '"' in address or not is_address(address):
             raise ValueError(f"{_quoted(address)} isn't an email address.")
         if address in seen:
             raise ValueError(f"{_quoted(address)} is in the list twice.")
@@ -1112,8 +1143,9 @@ def _read(key: str, raw: Any, *, strict: bool, choices: list[str] | None = None)
         text = " ".join(raw.split())  # one line, its spaces squeezed
         if not text:
             raise ValueError("Write something here.")
-        if "\x00" in text:
-            raise ValueError("This text has a character that can't be saved.")
+        # A control character, like NUL (PostgreSQL can't store it); line breaks are gone already.
+        if any(unicodedata.category(char) == "Cc" for char in text):
+            raise ValueError(f"This text {CANT_BE_SAVED}.")
         return text
     if kind == "int":
         if isinstance(raw, bool) or not isinstance(raw, int):

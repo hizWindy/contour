@@ -5,15 +5,20 @@
  * - Each address is a chip with ×. The "Add an email" box adds one on Enter or a comma, and a paste
  *   like "a, b; c" adds them all. Each is checked as the server checks it, in lower case and once,
  *   20 at most (the field's `max`, Resend's limit for one email), with plain words for a bad
- *   address, a repeat or one too many. Leaving the box adds what is in it.
- * - As you type, the box suggests the emails of people in People (`suggestedPeople`). Any address
- *   is allowed: one outside Contour gets a warning until it is saved.
+ *   address, a repeat or one too many. What couldn't be added stays in the box as it was typed.
+ *   Leaving the box adds what is in it, if it has an @ (a name stays as typed).
+ * - As you type, the box suggests the emails of people in People (`suggestedPeople`). While the
+ *   text isn't an address, the first is marked, and Enter or Tab picks it ("Ben S" picks Ben
+ *   Sample). Any address is allowed: one outside Contour gets a warning until it is saved.
+ * - The box stays open at 20, so the focus never falls out of the row (PLAN-V37 T4-3): a 21st
+ *   gets "20 at most.", and removing a chip puts the focus in the box.
  * - Empty means no run email: "No one gets the run email."
  * - Save and Reset work as for every row: the page's Save sends the list, and "Use the default"
  *   goes back to the server's list. A change not saved yet gives Runs its dot in the side list.
  * - "Send a test" sends a short email to the saved list now, so you know it arrives. It waits while
  *   the list has a change not saved, because the test goes to the saved list. At most once a
- *   minute (the server says when to try again).
+ *   minute (the server says when to try again). A second press while one is on its way does
+ *   nothing, and what came of a test shows until the saved list changes.
  */
 import { CircleCheck, RotateCcw, Send, TriangleAlert, X } from 'lucide-react'
 import { useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
@@ -33,6 +38,7 @@ import {
   asList,
   BETWEEN,
   emailsMax,
+  isAddress,
   isContourAddress,
   matchingPeople,
   maxWords,
@@ -44,13 +50,23 @@ import {
 } from './settings-emails-rules'
 import { firstSentence } from './settings-groups'
 
-type Tested = { ok: true; words: string } | { ok: false; words: string }
+/** What came of a test, for the saved list it went to. */
+interface Tested {
+  ok: boolean
+  words: string
+  /** The saved list then: a new save or the default hides it. */
+  list: string
+}
 
 /** "Send a test", and what came of it: a line with an icon and words. */
-function SendTest({ unsaved, savedCount }: { unsaved: boolean; savedCount: number }) {
+function SendTest({ unsaved, saved }: { unsaved: boolean; saved: readonly string[] }) {
   const send = useSendRunEmailTest()
   const [tested, setTested] = useState<Tested | null>(null)
-  const empty = savedCount === 0
+  // Set at once, before the button greys out: a second fast press sends nothing (T4-3).
+  const sending = useRef(false)
+  const empty = saved.length === 0
+  const list = saved.join(',')
+  const shown = tested !== null && tested.list === list && !unsaved ? tested : null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <Button
@@ -60,18 +76,22 @@ function SendTest({ unsaved, savedCount }: { unsaved: boolean; savedCount: numbe
         disabled={unsaved || empty || send.isPending}
         aria-describedby={unsaved ? 'run-email-save-first' : undefined}
         onClick={() => {
+          if (sending.current) return
+          sending.current = true
           setTested(null)
           send.mutate(undefined, {
             onSuccess: (answer) => {
-              setTested({ ok: true, words: testSentWords(answer.sent_to, answer.logged_only) })
+              const words = testSentWords(answer.sent_to, answer.logged_only)
+              setTested({ ok: true, words, list })
             },
             onError: (error) => {
               const problem = toApiProblem(error)
               const detail = changeDetail(problem)
-              setTested({
-                ok: false,
-                words: detail ? `${problem.title}. ${detail}` : problem.title,
-              })
+              const words = detail ? `${problem.title}. ${detail}` : problem.title
+              setTested({ ok: false, words, list })
+            },
+            onSettled: () => {
+              sending.current = false
             },
           })
         }}
@@ -85,20 +105,20 @@ function SendTest({ unsaved, savedCount }: { unsaved: boolean; savedCount: numbe
         </span>
       ) : null}
       <span role="status" className="text-caption">
-        {tested && !unsaved ? (
+        {shown ? (
           <span
             data-slot="run-email-test"
             className={cn(
               'flex items-start gap-1.5',
-              tested.ok ? 'text-foreground' : 'text-destructive-ink',
+              shown.ok ? 'text-foreground' : 'text-destructive-ink',
             )}
           >
-            {tested.ok ? (
+            {shown.ok ? (
               <CircleCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             ) : (
               <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             )}
-            <span>{tested.words}</span>
+            <span>{shown.words}</span>
           </span>
         ) : null}
       </span>
@@ -135,6 +155,7 @@ export function EmailListRow({
   const titleId = `${id}-title`
   const lineId = `${id}-line`
   const noteId = `${id}-note`
+  const hintId = `${id}-hint`
   const listboxId = `${id}-suggestions`
   const box = useRef<HTMLInputElement>(null)
   const people = usePeople()
@@ -145,10 +166,16 @@ export function EmailListRow({
   const [problem, setProblem] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  // Tab picked a suggestion: the blur that follows has nothing left to add.
+  const tabbed = useRef(false)
   const full = list.length >= max
 
   const suggestions = open ? matchingPeople(people.data ?? [], text, list) : []
   const showing = suggestions.length > 0
+  // The marked suggestion: the one the arrows moved to, or the first while the text isn't an
+  // address (a name), so Enter and Tab pick a person instead of saying it isn't an address.
+  const marked = active >= 0 ? active : showing && !isAddress(text) ? 0 : -1
+  const chosen = showing && marked >= 0 ? suggestions[marked] : undefined
   // Outside Contour and not saved yet: check it before the save (PLAN-V37 choice 22).
   const outside = list.filter((address) => !saved.includes(address) && !isContourAddress(address))
 
@@ -163,9 +190,9 @@ export function EmailListRow({
   const pick = (person: Person): void => {
     add(person.email)
     setOpen(false)
-    box.current?.focus()
   }
 
+  // The box stays open at the limit, so it can always take the focus.
   const remove = (address: string): void => {
     onChange(list.filter((item) => item !== address))
     setProblem(null)
@@ -185,9 +212,12 @@ export function EmailListRow({
       setActive(-1)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const chosen = showing && active >= 0 ? suggestions[active] : undefined
       if (chosen) pick(chosen)
       else if (text.trim()) add(text)
+    } else if (event.key === 'Tab' && !event.shiftKey && chosen) {
+      // The focus moves on as usual, with the person added.
+      tabbed.current = true
+      pick(chosen)
     }
   }
 
@@ -215,11 +245,18 @@ export function EmailListRow({
     setProblem(added.problem)
   }
 
-  let note: { words: string; tone: 'problem' | 'warning' | 'hint' }
-  if (problem ?? error) note = { words: problem ?? error ?? '', tone: 'problem' }
-  else if (outside.length > 0) note = { words: outsideWords(outside), tone: 'warning' }
-  else if (full) note = { words: maxWords(max), tone: 'hint' }
-  else note = { words: `${ADD_HINT} ${maxWords(max)}`, tone: 'hint' }
+  // A problem or the outside warning, and the hint under it: "20 at most." shows beside the
+  // warning at the limit (T4-3), as the warning would hide it otherwise.
+  const wrong = problem ?? error ?? null
+  const alert: { words: string; tone: 'problem' | 'warning' } | null = wrong
+    ? { words: wrong, tone: 'problem' }
+    : outside.length > 0
+      ? { words: outsideWords(outside), tone: 'warning' }
+      : null
+  let hint: string | null = null
+  if (alert === null) hint = full ? maxWords(max) : `${ADD_HINT} ${maxWords(max)}`
+  else if (alert.tone === 'warning' && full) hint = maxWords(max)
+  const described = [alert ? noteId : null, hint ? hintId : null].filter(Boolean).join(' ')
 
   return (
     <li data-slot="run-email-row" className="border-b py-2.5 @2xl:col-span-2">
@@ -254,7 +291,7 @@ export function EmailListRow({
             {list.map((address) => (
               <li
                 key={address}
-                className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-card pl-2 text-caption touch:h-9"
+                className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-card pl-2 text-caption touch:h-11"
               >
                 <span className="min-w-0 truncate" title={address}>
                   {address}
@@ -263,7 +300,7 @@ export function EmailListRow({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-6 shrink-0 touch:size-9"
+                  className="size-6 shrink-0 touch:size-11"
                   aria-label={`Remove ${address}`}
                   onClick={() => {
                     remove(address)
@@ -288,17 +325,14 @@ export function EmailListRow({
             aria-autocomplete="list"
             aria-expanded={showing}
             aria-controls={showing ? listboxId : undefined}
-            aria-activedescendant={
-              showing && active >= 0 ? `${listboxId}-${String(active)}` : undefined
-            }
-            aria-describedby={noteId}
-            aria-invalid={note.tone === 'problem' ? true : undefined}
+            aria-activedescendant={chosen ? `${listboxId}-${String(marked)}` : undefined}
+            aria-describedby={described || undefined}
+            aria-invalid={alert?.tone === 'problem' ? true : undefined}
             type="email"
             inputMode="email"
             autoComplete="off"
             spellCheck={false}
             placeholder={ADD_EMAIL}
-            disabled={full && !text}
             value={text}
             onChange={(event) => {
               typed(event.target.value)
@@ -306,12 +340,18 @@ export function EmailListRow({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
             onFocus={() => {
+              tabbed.current = false
               setOpen(true)
             }}
             onBlur={() => {
               setOpen(false)
               setActive(-1)
-              if (text.trim()) add(text)
+              if (tabbed.current) {
+                tabbed.current = false
+                return
+              }
+              // A name isn't split or refused on the way out: it stays as typed.
+              if (text.includes('@')) add(text)
             }}
           />
           {showing ? (
@@ -326,10 +366,10 @@ export function EmailListRow({
                   key={person.id}
                   id={`${listboxId}-${String(index)}`}
                   role="option"
-                  aria-selected={index === active}
+                  aria-selected={index === marked}
                   className={cn(
                     'flex cursor-default flex-col px-3 py-1.5 text-ui touch:min-h-11',
-                    index === active ? 'bg-muted' : 'hover:bg-muted/60',
+                    index === marked ? 'bg-muted' : 'hover:bg-muted/60',
                   )}
                   onMouseDown={(event) => {
                     event.preventDefault() // keep the box focused, so it doesn't add the typed text
@@ -346,24 +386,27 @@ export function EmailListRow({
           ) : null}
         </div>
 
-        <p
-          id={noteId}
-          role={note.tone === 'hint' ? undefined : 'alert'}
-          data-slot={`run-email-${note.tone}`}
-          className={cn(
-            'flex items-start gap-1.5 text-caption',
-            note.tone === 'problem' && 'text-destructive-ink',
-            note.tone === 'warning' && 'text-review-ink',
-            note.tone === 'hint' && 'text-muted-foreground',
-          )}
-        >
-          {note.tone === 'hint' ? null : (
+        {alert ? (
+          <p
+            id={noteId}
+            role="alert"
+            data-slot={`run-email-${alert.tone}`}
+            className={cn(
+              'flex items-start gap-1.5 text-caption',
+              alert.tone === 'problem' ? 'text-destructive-ink' : 'text-review-ink',
+            )}
+          >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          )}
-          <span>{note.words}</span>
-        </p>
+            <span>{alert.words}</span>
+          </p>
+        ) : null}
+        {hint ? (
+          <p id={hintId} data-slot="run-email-hint" className="text-caption text-muted-foreground">
+            {hint}
+          </p>
+        ) : null}
 
-        <SendTest unsaved={unsaved} savedCount={saved.length} />
+        <SendTest unsaved={unsaved} saved={saved} />
       </div>
     </li>
   )

@@ -3,6 +3,11 @@
  * chip with ×, an "Add an email" box where Enter, a comma or a paste adds, People's emails as you
  * type, a warning for an address outside Contour, the empty words, 20 at most, Save and Reset as
  * for every row, and "Send a test" to the saved list. At 1440 and 390 px.
+ *
+ * T4-3, the review's fixes: the box stays open at 20 (the focus never falls out), a typed name
+ * picks the marked person and is never split, the server's checks for a hidden character, a quote
+ * and a long address, one test for two fast presses, its line cleared when the saved list
+ * changes, 3 names at most in the warning, and a 44px × on touch.
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -14,6 +19,7 @@ import { asWidth } from '@/test/screen'
 import AdminSettingsTab from './settings'
 import {
   addAddresses,
+  addressProblem,
   ADD_EMAIL,
   matchingPeople,
   NO_ONE,
@@ -169,6 +175,37 @@ describe('adding addresses', () => {
     })
   })
 
+  it('leaves what couldn’t be added as it was typed, never split or in lower case', () => {
+    expect(addAddresses([], 'Ben S', 20)).toEqual({
+      list: [],
+      left: 'Ben S',
+      problem: "Ben isn't an email address.",
+    })
+    expect(addAddresses([], 'A@example.com  Ben S', 20)).toEqual({
+      list: ['a@example.com'],
+      left: 'Ben S',
+      problem: "Ben isn't an email address.",
+    })
+  })
+
+  it('refuses what the server refuses: a hidden character, a quote, a very long address', () => {
+    const hidden =
+      "jo@example.com has a character that can't be saved, like a hidden space. Type the address again."
+    expect(addressProblem('jo\u200b@example.com')).toBe(hidden)
+    expect(addressProblem('\u202ejo@example.com')).toBe(hidden)
+    expect(addressProblem('jo\u0000@example.com')).toBe(hidden)
+    expect(addressProblem('"jo"@example.com')).toBe('"jo"@example.com isn\'t an email address.')
+    expect(addressProblem(`${'a'.repeat(242)}@example.com`)).toBeNull()
+    expect(addressProblem(`${'a'.repeat(243)}@example.com`)).toBe(
+      `${'a'.repeat(59)}… is too long for an email address: 254 characters at most.`,
+    )
+    expect(addAddresses([], 'jo\u200b@example.com', 20)).toEqual({
+      list: [],
+      left: 'jo\u200b@example.com',
+      problem: hidden,
+    })
+  })
+
   it('stops at 20', () => {
     const nineteen = Array.from({ length: 19 }, (_, index) => `p${String(index)}@example.com`)
     expect(addAddresses(nineteen, 'x@example.com, y@example.com', 20)).toEqual({
@@ -196,6 +233,12 @@ describe('adding addresses', () => {
     )
     expect(outsideWords(['a@example.com', 'b@example.com', OUTSIDE])).toBe(
       `a@example.com, b@example.com and ${OUTSIDE} aren't Contour addresses. Check them before you save.`,
+    )
+    // 3 names at most: a screen reader says it again on each change.
+    expect(
+      outsideWords(['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com', OUTSIDE]),
+    ).toBe(
+      "a@example.com, b@example.com, c@example.com and 2 more aren't Contour addresses. Check them before you save.",
     )
   })
 })
@@ -274,8 +317,74 @@ describe.each([1440, 390])('the run email row at %i px', (width) => {
     expect(box()).toHaveValue(LEVI)
     expect(screen.getByRole('alert')).toHaveTextContent('20 at most.')
     await user.clear(box())
-    expect(box()).toBeDisabled()
+    // The box stays open at 20 (T4-3), so the focus stays in the row.
+    expect(box()).toBeEnabled()
+    expect(box()).toHaveFocus()
     expect(screen.getByText('20 at most.')).toBeVisible()
+    // A 21st says so, and stays in the box as typed.
+    await user.type(box(), 'Sam@Northwind.example{Enter}')
+    expect(chips()).toHaveLength(20)
+    expect(screen.getByRole('alert')).toHaveTextContent('20 at most.')
+    expect(box()).toHaveValue('Sam@Northwind.example')
+    // Removing a chip at 20 puts the focus in the box, where the 21st can go.
+    await user.click(screen.getByRole('button', { name: 'Remove p0@contourinteriors.com.au' }))
+    expect(box()).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(chips()).toHaveLength(20)
+    expect(chips()).toContain(OUTSIDE)
+    // At 20, the warning for an address outside Contour and "20 at most." both show.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      `${OUTSIDE} isn't a Contour address. Check it before you save.`,
+    )
+    expect(screen.getByText('20 at most.')).toBeVisible()
+    const described = box().getAttribute('aria-describedby') ?? ''
+    expect(described.split(' ')).toHaveLength(2)
+  })
+
+  it('picks the marked person for a typed name, and never splits it', async () => {
+    server([LEVI])
+    const { user } = await openRuns(width)
+    // A name with a person showing: the first is marked, and Enter picks it.
+    await user.type(box(), 'Ann S')
+    const option = await screen.findByRole('option', { name: /Ann Sample/ })
+    expect(option).toHaveAttribute('aria-selected', 'true')
+    expect(box()).toHaveAttribute('aria-activedescendant', option.id)
+    await user.keyboard('{Enter}')
+    expect(chips()).toEqual([LEVI, 'ann.sample@contourinteriors.com.au'])
+    expect(box()).toHaveValue('')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // Tab picks it too, and the focus moves on.
+    await user.type(box(), 'Jo Sa')
+    await screen.findByRole('option', { name: /Jo Sample/ })
+    await user.tab()
+    expect(chips()).toEqual([LEVI, 'ann.sample@contourinteriors.com.au', JO])
+    expect(box()).not.toHaveFocus()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // A name no one has: Enter says so, and the text stays as typed.
+    await user.click(box())
+    await user.type(box(), 'Zed Q')
+    expect(screen.queryByRole('option')).toBeNull()
+    await user.keyboard('{Enter}')
+    expect(box()).toHaveValue('Zed Q')
+    expect(screen.getByRole('alert')).toHaveTextContent("Zed isn't an email address.")
+
+    // Leaving the box with a name in it neither splits nor refuses it.
+    await user.clear(box())
+    await user.type(box(), 'Zed Q')
+    await user.click(screen.getByText('The email when a scheduled Lead Finder run ends.'))
+    expect(box()).toHaveValue('Zed Q')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(chips()).toHaveLength(3)
+  })
+
+  it('has a 44px × on each chip on touch', async () => {
+    server([LEVI])
+    await openRuns(width)
+    const remove = screen.getByRole('button', { name: `Remove ${LEVI}` })
+    expect(remove).toHaveClass('touch:size-11')
+    expect(remove.closest('li')).toHaveClass('touch:h-11')
   })
 
   it('suggests People’s emails as you type', async () => {
@@ -365,6 +474,25 @@ describe.each([1440, 390])('the run email row at %i px', (width) => {
         'One test a minute. A test email went less than a minute ago. Try again in 40 seconds.',
       ),
     ).toBeVisible()
+  })
+
+  it('sends one test for two fast presses, and clears its line when the saved list changes', async () => {
+    const fake = server([JO, 'ann.sample@contourinteriors.com.au'])
+    const { user } = await openRuns(width)
+    const button = screen.getByRole('button', { name: SEND_TEST })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(await screen.findByText('Test email sent to 2 addresses.')).toBeVisible()
+    expect(
+      fake.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/run-email/test')),
+    ).toHaveLength(1)
+
+    // The default is another list: what came of the test no longer says anything about it.
+    await user.click(screen.getByRole('button', { name: 'Use the default' }))
+    await waitFor(() => {
+      expect(chips()).toEqual([LEVI])
+    })
+    expect(screen.queryByText('Test email sent to 2 addresses.')).toBeNull()
   })
 
   it('has no test to send while no one gets the email', async () => {

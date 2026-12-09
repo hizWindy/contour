@@ -38,6 +38,7 @@ from core.prefs.service import (
 from tests.core.auth_world import World, make_account, make_platform_admin, sign_in
 
 KEY = "lead_finder_notify_emails"
+HIDDEN = "has a character that can't be saved, like a hidden space. Type the address again."
 SETTINGS = "/api/v1/settings"
 TEST = f"{SETTINGS}/run-email/test"
 SERVER_LIST = "Levi.Sample@ContourInteriors.com.au; jo.sample@contourinteriors.com.au"
@@ -143,12 +144,29 @@ def test_each_address_is_checked_in_lower_case_and_once() -> None:
         ([1, 2], "Send a list of email addresses."),
         (None, "Send a list of email addresses."),
         (["x" * 100 + "@"], "x" * 59 + "… isn't an email address."),
+        # PLAN-V37 T4-3: a quote, a hidden or control character, and a very long address.
+        (['"jo"@example.com'], '"jo"@example.com isn\'t an email address.'),
+        (["jo\x00@example.com"], f"jo@example.com {HIDDEN}"),
+        (["jo\u200b@example.com"], f"jo@example.com {HIDDEN}"),
+        (["\u202ejo@example.com"], f"jo@example.com {HIDDEN}"),
+        (["jo\ufeff@example.com"], f"jo@example.com {HIDDEN}"),
+        (["jo\x07@example.com"], f"jo@example.com {HIDDEN}"),
+        (
+            ["a" * 243 + "@example.com"],
+            "a" * 59 + "… is too long for an email address: 254 characters at most.",
+        ),
     ],
 )
 def test_a_bad_address_a_repeat_or_a_21st_gets_plain_words(raw: Any, words: str) -> None:
     with pytest.raises(ValueError, match=r".") as caught:
         email_list(raw)
     assert str(caught.value) == words
+
+
+def test_an_address_of_254_characters_is_the_longest_taken() -> None:
+    longest = "a" * 242 + "@example.com"
+    assert len(longest) == 254
+    assert email_list([longest]) == [longest]
 
 
 # --- The test email (fast) -----------------------------------------------------------------------
@@ -228,6 +246,7 @@ async def test_the_servers_own_list_saves_no_row_and_an_empty_list_does(
         (["jo@example.com", "jo@example"], "jo@example isn't an email address."),
         (["jo@example.com", "JO@example.com"], "jo@example.com is in the list twice."),
         (many(21), "20 addresses at most. Remove 1."),
+        (["jo\x00@example.com"], f"jo@example.com {HIDDEN}"),
     ],
 )
 async def test_a_bad_list_is_a_422_in_plain_words_and_saves_nothing(
@@ -295,6 +314,22 @@ async def test_the_page_reads_and_saves_the_list_over_http(setup: Setup) -> None
     assert refused.json()["errors"] == [
         {"field": f"body.values.{KEY}", "message": "jo@example isn't an email address."}
     ]
+
+
+@db
+async def test_a_nul_or_a_hidden_character_is_a_422_over_http_not_a_500(setup: Setup) -> None:
+    for address in ("jo\u0000@example.com", "jo\u200b@example.com"):
+        answer = await setup.client.patch(SETTINGS, json={"values": {KEY: [address]}})
+        assert answer.status_code == 422, answer.text
+        assert answer.json()["errors"] == [
+            {"field": f"body.values.{KEY}", "message": f"jo@example.com {HIDDEN}"}
+        ]
+    # The text kind refuses a control character with the same words.
+    answer = await setup.client.patch(SETTINGS, json={"values": {"bd_team_name": "BD\u0000"}})
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["errors"][0]["message"] == "This text has a character that can't be saved."
+    field = next(f for f in (await setup.client.get(SETTINGS)).json()["fields"] if f["key"] == KEY)
+    assert field["overridden"] is False
 
 
 @db
@@ -381,16 +416,35 @@ async def test_email_not_set_up_and_an_email_that_didnt_go_say_so_in_plain_words
 @db
 async def test_only_the_platform_admin_may_change_the_list_or_send_a_test(world: World) -> None:
     world.app.state.email_sender = LogSender()
-    await make_account(world, email="mid@example.test", username="mid", name="Sam Sample")
+    # An Admin, a Staff member and a Viewer (PLAN-V37 T4-3: every role below the Platform admin).
+    for role, login, name in (
+        ("admin", "mid", "Sam Sample"),
+        ("staff", "staffer", "Pat Sample"),
+        ("viewer", "looker", "Lee Sample"),
+    ):
+        await make_account(
+            world, email=f"{login}@example.test", username=login, name=name, role=role
+        )
     await make_platform_admin(world, email="al@example.test", username="alsample", name="Al Sample")
     change = {"values": {KEY: ["jo@example.com"]}}
     async with world.browser() as nobody:
         assert (await nobody.post(TEST)).status_code == 401
         assert (await nobody.patch(SETTINGS, json=change)).status_code == 401
-    async with world.browser() as staff:
-        assert (await sign_in(staff, login="mid")).status_code == 200
-        for answer in (await staff.post(TEST), await staff.patch(SETTINGS, json=change)):
-            assert (answer.status_code, answer.json()["code"]) == (403, "platform_admin_only")
+    for login in ("mid", "staffer", "looker"):
+        async with world.browser() as someone:
+            assert (await sign_in(someone, login=login)).status_code == 200
+            answers = (
+                await someone.get(SETTINGS),
+                await someone.patch(SETTINGS, json=change),
+                await someone.delete(f"{SETTINGS}/{KEY}"),
+                await someone.post(TEST),
+            )
+            for answer in answers:
+                assert (answer.status_code, answer.json()["code"]) == (
+                    403,
+                    "platform_admin_only",
+                ), (login, answer.request.method, answer.request.url.path)
+    assert world.app.state.email_sender.sent == []
     async with world.browser() as admin:
         assert (await sign_in(admin, login="alsample")).status_code == 200
         assert (await admin.patch(SETTINGS, json=change)).status_code == 200
