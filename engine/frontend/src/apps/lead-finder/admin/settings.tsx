@@ -38,6 +38,10 @@
  * AI tasks (PLAN-V31 T1-5): one row for each kind of request to Claude, drawn by `ai-tasks.tsx`
  * for the Platform admin. Each change there saves at once, so this group has no Save button of its
  * own, and its settings never show as plain rows in another group.
+ *
+ * Who gets the run email (PLAN-V37 T4-2, choices 21 to 23): a list of emails (the `emails` kind),
+ * drawn by `settings-emails.tsx` as chips with an add box and "Send a test". It comes first in Runs,
+ * across both columns, and saves with the group's Save like any row.
  */
 import { RotateCcw, Save } from 'lucide-react'
 import { m } from 'motion/react'
@@ -73,6 +77,8 @@ import { cn } from '@/lib/utils'
 import { aboutWords, otherChangesWords } from './ai-task-words'
 import { AITaskList } from './ai-tasks'
 import { LearnedNames } from './learned-names'
+import { EmailListRow } from './settings-emails'
+import { addressWords } from './settings-emails-rules'
 import {
   aiTaskKeys,
   choiceWords,
@@ -137,6 +143,7 @@ function blankWords(field: SettingField): string {
 
 function shown(field: SettingField, value: SettingValue): string {
   if (value === null) return blankWords(field)
+  if (Array.isArray(value)) return addressWords(value.length) // a list of emails: how many
   if (typeof value === 'boolean') return switchWords(field.key, value)
   if (field.type === 'choice' || field.type === 'choice_or_null') {
     return choiceWords(field.key, String(value))
@@ -527,7 +534,12 @@ export default function AdminSettingsTab() {
   const serverOpen = open === SERVER_ENTRY
   // A group of plain rows, with "Show the details" and its own Save.
   const rowsOpen = !tasksOpen && !learnedOpen && !serverOpen
-  const shownFields = rowsOpen ? editable.filter((field) => groupFor(field.key) === open) : []
+  // A list of emails comes first, across both columns (PLAN-V37 T4-2): the run email in Runs.
+  const shownFields = rowsOpen
+    ? editable
+        .filter((field) => groupFor(field.key) === open)
+        .sort((a, b) => Number(b.type === 'emails') - Number(a.type === 'emails'))
+    : []
   const count = Object.keys(changed).length
 
   const save = (): void => {
@@ -593,32 +605,49 @@ export default function AdminSettingsTab() {
         aria-label={GROUPS.find((item) => item.value === open)?.label ?? 'Settings'}
         className="grid @2xl:grid-cols-2 @2xl:gap-x-10"
       >
-        {shownFields.map((field) => (
-          <SettingRow
-            key={field.key}
-            field={field}
-            draft={field.key in drafts ? (drafts[field.key] ?? null) : field.value}
-            error={errors[field.key]}
-            details={details}
-            resetting={reset.isPending}
-            under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
-            onChange={(value) => {
-              setDrafts((current) => ({ ...current, [field.key]: value }))
-            }}
-            onReset={() => {
-              reset.mutate(field.key, {
-                onSuccess: () => {
-                  setDrafts((current) => {
-                    const next = { ...current }
-                    delete next[field.key]
-                    return next
-                  })
-                },
-                onError: toastProblem,
-              })
-            }}
-          />
-        ))}
+        {shownFields.map((field) => {
+          const draft = field.key in drafts ? (drafts[field.key] ?? null) : field.value
+          const onChange = (value: SettingValue): void => {
+            setDrafts((current) => ({ ...current, [field.key]: value }))
+          }
+          const onReset = (): void => {
+            reset.mutate(field.key, {
+              onSuccess: () => {
+                setDrafts((current) => {
+                  const next = { ...current }
+                  delete next[field.key]
+                  return next
+                })
+              },
+              onError: toastProblem,
+            })
+          }
+          return field.type === 'emails' ? (
+            <EmailListRow
+              key={field.key}
+              field={field}
+              draft={draft}
+              error={errors[field.key]}
+              details={details}
+              resetting={reset.isPending}
+              unsaved={field.key in changed}
+              onChange={onChange}
+              onReset={onReset}
+            />
+          ) : (
+            <SettingRow
+              key={field.key}
+              field={field}
+              draft={draft}
+              error={errors[field.key]}
+              details={details}
+              resetting={reset.isPending}
+              under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
+              onChange={onChange}
+              onReset={onReset}
+            />
+          )
+        })}
       </ul>
     )
   }
