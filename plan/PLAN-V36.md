@@ -498,3 +498,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **M2:** the push is the deploy. Open: the deploy is active and `0052` ran; `HARD_DAILY_CAP_USD` to 1,000 in App Platform (until then, a lower value there keeps the day's cap lower, and runs stop at 80% of it, which is the safe side); and in Admin → Settings, `hubspot_quiet_months` at 0 for new leads only and `discovery_max_sweeps` at 8 (a saved 12 or 4 beats the new defaults).
   - **M3:** open: his look at each screen marked "waiting for a look".
   - **M4:** DESIGN.md, `engine/AGENTS.md`, the root `AGENTS.md` and `Criteria_v3.md` are done. The AI Brain's note waits for the laptop.
+- 9 Dec 2026, **the deploy, seen from the cloud** (M2's first half; this session's network moved to the "contour" environment, which allows the live site):
+  - The live site served the new build about 7 minutes after the push (the front page's `last-modified` is 05:22:57 UTC), and its run page is the one-screen bento. The health check says ok, with the database.
+  - **Open at the laptop:** the deploy is active in App Platform, `0052` ran, and M2's settings.
+  - **The checks that were cut short finished after the push.** The website's whole suite: 6,875 passed in 390 files. The database tests of the 48 changed test files: 501 passed and 31 failed, and every one of the 31 fails on the memory model this computer can't load ("Could not load model"), as on 8 Dec. The first visit is still 272 kB gzip of JavaScript and 29 kB of CSS.
