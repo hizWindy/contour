@@ -28,11 +28,20 @@ works and a copy is kept, else a new one, and the old one stops), and `GET /peop
 gives the link to copy. Each person says where their invite stands (`invite`). A non-Contour
 address is allowed, and flagged (`outside`, and `GET /people/email-domains` for the warning under
 the email box).
+
+PLAN-V37 T2-1 (choices 9 to 14 and 16): `DELETE /people/{id}` deletes a person and keeps the
+record (`core.auth.deletion`): they're signed out and can't sign in, their HubSpot user is free,
+their invite stops and their Outlook keys go. `POST /people/{id}/restore` brings them back. The
+list gives each person's `deleted_at` and who deleted them. A deleted person's email and username
+stay theirs: Add person with one gets 409 `restore_instead`, naming them. A deleted person can't be
+changed until they are restored (409 `person_deleted`).
 """
 
 import uuid
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -43,7 +52,7 @@ from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OutModel, SafeText, no_default_in_types, optional_in_types
 from core.api.signin import AuthSettingsDep, HasherDep, NowDep, PlatformAdminDep, client_ip
-from core.auth import audit, clean, invites, sessions, shown, users
+from core.auth import audit, clean, deletion, invites, sessions, shown, users
 from core.auth.admin import BY_COMMAND, clean_name, create_person, reset_password
 from core.auth.features import (
     APPS_ORDER,
@@ -68,6 +77,7 @@ from core.config import Settings
 from core.hubspot import owners
 from core.hubspot.client import HubSpotError, email_key
 from core.hubspot.connection import open_hubspot
+from core.hubspot.mapping import DEFAULT_TIME_ZONE
 from core.hubspot.owners import HUBSPOT_USER_HELP, HubSpotOwnerLink, HubSpotUser
 
 router = APIRouter(prefix="/people", tags=["people"])
@@ -150,6 +160,8 @@ PERSON_OPTIONAL = (
     "password_shown",
     "weekly_report",
     "invite",
+    "deleted_at",
+    "deleted_by_name",
 )
 
 
@@ -218,6 +230,22 @@ class PersonOut(OutModel):
         description=(
             "Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it "
             "ends, and whether its email failed. null: no invite waiting, or they have signed in"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    deleted_at: datetime | None = Field(
+        None,
+        description=(
+            "When they were deleted (PLAN-V37 choice 13): hidden, can't sign in, record kept. "
+            "Restore brings them back. null: not deleted"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    deleted_by_name: str | None = Field(
+        None,
+        description=(
+            "The name of who deleted them, for 'Deleted 9 Dec by Al-khair'. null: not deleted, "
+            "or that account is gone"
         ),
         json_schema_extra=no_default_in_types,
     )
@@ -467,6 +495,7 @@ def _out_fields(
     hubspot_owner: HubSpotOwnerLink | None,
     lock: LockOut | None,
     invite: InviteStateOut | None,
+    names: Mapping[uuid.UUID, str],
 ) -> dict[str, object]:
     resolved_features = effective_features(user.role, user.features)
     resolved_apps = apps_from_features(resolved_features) or list(user.apps or [])
@@ -490,14 +519,26 @@ def _out_fields(
         "expires_at": user.expires_at,
         "password_shown": user.shown_password is not None,
         "invite": invite,
+        "deleted_at": user.deleted_at,
+        "deleted_by_name": names.get(user.deleted_by) if user.deleted_by else None,
     }
 
 
 def _out(
-    user: User, hubspot_owner: HubSpotOwnerLink | None, now: datetime, settings: Settings
+    user: User,
+    hubspot_owner: HubSpotOwnerLink | None,
+    now: datetime,
+    settings: Settings,
+    names: Mapping[uuid.UUID, str],
 ) -> PersonOut:
     return PersonOut.model_validate(
-        _out_fields(user, hubspot_owner, _lock(user, now, settings), _invite(user, now, settings))
+        _out_fields(
+            user,
+            hubspot_owner,
+            _lock(user, now, settings),
+            _invite(user, now, settings),
+            names,
+        )
     )
 
 
@@ -505,7 +546,8 @@ async def _out_with_owner(
     session: AsyncSession, user: User, now: datetime, settings: Settings
 ) -> PersonOut:
     links = await owners.links_of(session, [user])
-    return _out(user, links.get(user.id), now, settings)
+    names = await users.names_of(session, [user.deleted_by] if user.deleted_by else [])
+    return _out(user, links.get(user.id), now, settings, names)
 
 
 def _made_by(admin: AuthContext | None, request: Request) -> dict[str, object]:
@@ -599,6 +641,47 @@ NO_INVITE_LINK = Problem(
     "It was used or has ended, or no copy of it was kept. Send again makes a new one.",
     code="no_invite_link",
 )
+CANNOT_DELETE = Problem(
+    409,
+    "This account can't be deleted",
+    "Nobody can delete their own account or the Platform admin's.",
+    code="cannot_delete",
+)
+PERSON_DELETED = Problem(
+    409,
+    "This person is deleted",
+    "Restore them first, from Deleted.",
+    code="person_deleted",
+)
+NO_PERSON = "The account may have been removed."
+
+
+def _not_deleted(user: User) -> None:
+    """A deleted person can't be changed until they are restored (PLAN-V37 choice 13)."""
+    if users.is_deleted(user):
+        raise PERSON_DELETED
+
+
+def _day(moment: datetime) -> str:
+    """ "9 Dec", in Contour's own time zone."""
+    local = moment.astimezone(ZoneInfo(DEFAULT_TIME_ZONE))
+    return f"{local.day} {local:%b}"
+
+
+def restore_instead(person: User, field: str) -> Problem:
+    """Add person with a deleted person's email or username (PLAN-V37 choice 14): their login
+    stays theirs, so one person never gets two accounts. It names them, so the page can offer
+    Restore (`person_id`)."""
+    deleted_at = person.deleted_at or datetime.now(ZoneInfo(DEFAULT_TIME_ZONE))
+    words = f"{person.name} had this {field}, and was deleted on {_day(deleted_at)}."
+    return Problem(
+        409,
+        "This person was deleted",
+        words,
+        code="restore_instead",
+        errors=[{"field": f"body.{field}", "message": words}],
+        person_id=str(person.id),
+    )
 
 
 async def _send_invite(
@@ -655,13 +738,22 @@ async def _send_invite(
     )
 
 
-@router.get("", response_model=list[PersonOut], summary="Everyone with an account")
+@router.get(
+    "",
+    response_model=list[PersonOut],
+    summary="Everyone with an account",
+    description=(
+        "Every account, by name, deleted ones too (PLAN-V37): a deleted person has `deleted_at` "
+        "and `deleted_by_name`, and the page lists them under Deleted. Platform admin only."
+    ),
+)
 async def list_people(
     session: SessionDep, admin: PlatformAdminDep, now: NowDep, settings: AuthSettingsDep
 ) -> list[PersonOut]:
     people = list(await session.scalars(select(User).order_by(func.lower(User.name), User.email)))
     links = await owners.links_of(session, people)
-    return [_out(user, links.get(user.id), now, settings) for user in people]
+    names = {user.id: user.name for user in people}
+    return [_out(user, links.get(user.id), now, settings, names) for user in people]
 
 
 @router.post(
@@ -706,6 +798,11 @@ async def add_person(
         cleaned_position = clean.position(body.position)
     except ValueError as error:
         raise _invalid("position", str(error)) from None
+    was_deleted = await users.deleted_with_login(
+        session, email=cleaned_email, username=cleaned_username
+    )
+    if was_deleted is not None:
+        raise restore_instead(*was_deleted)
     if body.hubspot_owner_id is None and not body.no_hubspot_user:
         raise hubspot_choice_missing()
     if body.hubspot_owner_id is not None and body.no_hubspot_user:
@@ -791,7 +888,8 @@ async def send_invite(
 ) -> InviteSentOut:
     user = await session.get(User, user_id, with_for_update=True)
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
+    _not_deleted(user)
     if user.last_signed_in_at is not None:
         raise ALREADY_JOINED
     if not invites.can_sign_in(user, now):
@@ -824,7 +922,7 @@ async def invite_link(
 ) -> InviteLinkOut:
     user = await session.get(User, user_id)
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
     usable = user.last_signed_in_at is None and invites.can_sign_in(user, now)
     code = invites.kept_code(user, settings, now) if usable else None
     if code is None or user.invite_ends_at is None:
@@ -880,7 +978,8 @@ async def change_person(
 ) -> PersonOut:
     user = await session.get(User, user_id, with_for_update=True)
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
+    _not_deleted(user)
     sent = body.model_fields_set
     is_self = admin is not None and admin.user.id == user.id
     if is_self and "role" in sent and body.role != user.role:
@@ -961,6 +1060,79 @@ async def change_person(
     return await _out_with_owner(session, user, now, settings)
 
 
+@router.delete(
+    "/{user_id}",
+    response_model=PersonOut,
+    summary="Delete a person",
+    description=(
+        "Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are "
+        "signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared "
+        "so it's free for someone else, their invite link stops, and their Outlook calendar is "
+        "disconnected (its keys deleted). Their calls, notes, claims and runs stay, with their "
+        "name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it "
+        "changed. Answers the person, with `deleted_at`. A person already deleted is answered as "
+        "they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform "
+        "admin only."
+    ),
+)
+async def delete_person(
+    user_id: Annotated[uuid.UUID, Path()],
+    request: Request,
+    session: SessionDep,
+    admin: PlatformAdminDep,
+    now: NowDep,
+    settings: AuthSettingsDep,
+) -> PersonOut:
+    user = await session.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise Problem(404, "No such person", NO_PERSON)
+    by_id = admin.user.id if admin is not None else None
+    if not deletion.may_delete(user, by_id):
+        raise CANNOT_DELETE
+    if not users.is_deleted(user):
+        await deletion.delete(
+            session,
+            user,
+            app=request.app,
+            specs=request.app.state.apps,
+            by_id=by_id,
+            made_by=_made_by(admin, request),
+            now=now,
+        )
+        await session.commit()
+        await session.refresh(user)
+    return await _out_with_owner(session, user, now, settings)
+
+
+@router.post(
+    "/{user_id}/restore",
+    response_model=PersonOut,
+    summary="Restore a deleted person",
+    description=(
+        "Brings a deleted person back as they were, signed out (PLAN-V37 choice 13): sign-in as "
+        "it was before the Delete, and their HubSpot user only while no other account has it. "
+        "Their Outlook calendar needs connecting again. The sign-in log gets 'account restored'. "
+        "A person who isn't deleted is answered as they are. Platform admin only."
+    ),
+)
+async def restore_person(
+    user_id: Annotated[uuid.UUID, Path()],
+    request: Request,
+    session: SessionDep,
+    admin: PlatformAdminDep,
+    now: NowDep,
+    settings: AuthSettingsDep,
+) -> PersonOut:
+    user = await session.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise Problem(404, "No such person", NO_PERSON)
+    if users.is_deleted(user):
+        await deletion.restore(session, user, made_by=_made_by(admin, request), now=now)
+        await session.commit()
+        await session.refresh(user)
+    return await _out_with_owner(session, user, now, settings)
+
+
 @router.post(
     "/{user_id}/password",
     response_model=ResetPasswordOut,
@@ -985,7 +1157,8 @@ async def reset_person_password(
 ) -> ResetPasswordOut:
     user = await session.get(User, user_id, with_for_update=True)
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
+    _not_deleted(user)
     starting = _new_password(
         body.password if body else None, email=user.email, username=user.username
     )
@@ -1035,7 +1208,7 @@ async def show_person_password(
 ) -> ShownPasswordOut:
     user = await session.get(User, user_id)
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
     password = shown.unseal(user.shown_password, settings)
     if password is None:
         raise NO_COPY
@@ -1116,7 +1289,7 @@ async def unlock_person(
 ) -> PersonOut:
     user = await session.get(User, user_id, with_for_update=True)
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
     if user.failed_attempts or user.locked_until is not None:
         # The log's kinds are a fixed list in the database, so an unlock is an `account_changed`.
         was = {
@@ -1165,12 +1338,15 @@ async def set_hubspot_owner(
     mark = body.no_hubspot_user is True
     if body.owner_id is not None and mark:
         raise _invalid("no_hubspot_user", BOTH_CHOICES)
+    found = await session.get(User, user_id, with_for_update=True)
+    if found is not None:
+        _not_deleted(found)  # a deleted person's HubSpot user stays free
     try:
         user = await owners.set_by_hand(session, user_id, body.owner_id, no_hubspot_user=mark)
     except owners.OwnerNotActive:
         raise owner_not_active() from None
     if user is None:
-        raise Problem(404, "No such person", "The account may have been removed.")
+        raise Problem(404, "No such person", NO_PERSON)
     audit.add_entry(
         session,
         "account_changed",

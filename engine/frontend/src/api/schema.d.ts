@@ -4498,7 +4498,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everyone with an account */
+        /**
+         * Everyone with an account
+         * @description Every account, by name, deleted ones too (PLAN-V37): a deleted person has `deleted_at` and `deleted_by_name`, and the page lists them under Deleted. Platform admin only.
+         */
         get: operations["list_people"];
         put?: never;
         /**
@@ -4562,7 +4565,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a person
+         * @description Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.
+         */
+        delete: operations["delete_person"];
         options?: never;
         head?: never;
         /**
@@ -4778,6 +4785,26 @@ export interface paths {
          * @description The password the Platform admin made or typed last, from its encrypted copy, with what they sign in with. Each look is in the sign-in log. 404 `no_password_copy` when there is none: the person chose their own, it was set before copies were kept (7 Dec 2026), or the server's key changed. Platform admin only.
          */
         post: operations["show_person_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{user_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted person
+         * @description Brings a deleted person back as they were, signed out (PLAN-V37 choice 13): sign-in as it was before the Delete, and their HubSpot user only while no other account has it. Their Outlook calendar needs connecting again. The sign-in log gets 'account restored'. A person who isn't deleted is answered as they are. Platform admin only.
+         */
+        post: operations["restore_person"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18060,6 +18087,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Deleted At
+             * @description When they were deleted (PLAN-V37 choice 13): hidden, can't sign in, record kept. Restore brings them back. null: not deleted
+             */
+            deleted_at?: string | null;
+            /**
+             * Deleted By Name
+             * @description The name of who deleted them, for 'Deleted 9 Dec by Al-khair'. null: not deleted, or that account is gone
+             */
+            deleted_by_name?: string | null;
             /** Email */
             email: string;
             /**
@@ -18213,6 +18250,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Deleted At
+             * @description When they were deleted (PLAN-V37 choice 13): hidden, can't sign in, record kept. Restore brings them back. null: not deleted
+             */
+            deleted_at?: string | null;
+            /**
+             * Deleted By Name
+             * @description The name of who deleted them, for 'Deleted 9 Dec by Al-khair'. null: not deleted, or that account is gone
+             */
+            deleted_by_name?: string | null;
             /** Email */
             email: string;
             /**
@@ -58608,6 +58655,127 @@ export interface operations {
             };
         };
     };
+    delete_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     change_person: {
         parameters: {
             query?: never;
@@ -60109,6 +60277,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShownPasswordOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restore_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"];
                 };
             };
             /** @description The request can't be understood */

@@ -11,7 +11,8 @@ It never imports another project, and none imports it. The core's hooks join the
 pre-read starts through `meeting_booked`, Meetings' "Booked here" mark reads `booked_here`,
 "How did it go?" is marked after each meetings refresh through `meetings_refreshed`, a call
 note reads the rep's time zone through `person_zone`, and the Assistant's book, move and cancel
-cards read whether a person can book and their own bookings through `own_bookings`.
+cards read whether a person can book and their own bookings through `own_bookings`. A deleted
+person's Outlook keys go through `person_deleted` (PLAN-V37 choice 10).
 
 - `router`: the routes behind the "Book meetings in Outlook" tick (and an Admin's Disconnect).
 - `public_router`: the one route Microsoft sends the browser back to. It has no session, checks
@@ -29,6 +30,7 @@ from apps.calendar import (
     api_connect,
     api_times,
     booking_store,
+    connect,
     connection_store,
     follow_up,
     own_bookings,
@@ -74,6 +76,18 @@ async def meetings_refreshed(session: AsyncSession, now: datetime) -> int:
     return await follow_up.mark_due(session, now)
 
 
+async def person_deleted(app: FastAPI, session: AsyncSession, user_id: uuid.UUID) -> list[str]:
+    """PLAN-V37 choice 10: a deleted person's saved Outlook keys go, as with Disconnect, in the
+    Delete's own transaction. Meetings already booked stay in Outlook and HubSpot. Restore
+    doesn't bring the keys back: the person connects again."""
+    outlook: Outlook | None = getattr(app.state, "outlook", None)
+    if outlook is not None:  # never while a renewal is saving new keys
+        gone = await outlook.disconnect(session, user_id)
+    else:
+        gone = await connect.forget(session, user_id)
+    return ["outlook_calendar"] if gone else []
+
+
 async def close_outlook(app: FastAPI) -> None:
     """At backend stop: the Microsoft client is closed."""
     outlook: Outlook | None = getattr(app.state, "outlook", None)
@@ -101,4 +115,5 @@ APP = AppSpec(
     meetings_refreshed=meetings_refreshed,  # with the 15-minute meetings refresh
     person_zone=person_zone,
     own_bookings=own_bookings.DESK,  # the Assistant's book, move and cancel cards (T6-4)
+    person_deleted=person_deleted,  # PLAN-V37: a deleted person's Outlook keys go
 )

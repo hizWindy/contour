@@ -97,6 +97,20 @@ def test_the_plan_links_clears_and_never_touches_a_link_set_by_hand() -> None:
     assert changes == {new.id: "301", left.id: None}
 
 
+def test_the_plan_links_never_links_a_deleted_person_again() -> None:
+    """PLAN-V37 choice 10: Delete frees their HubSpot user, and the sync's email match leaves it
+    free, whatever the email says."""
+    gone = Account(id=uuid.uuid4(), email=JO, owner_id=None, matched_by=None, deleted=True)
+    stale = Account(
+        id=uuid.uuid4(),
+        email="lee.sample@contourinteriors.com.au",
+        owner_id="302",
+        matched_by="email",
+        deleted=True,
+    )
+    assert plan_links([gone, stale], {JO: "301"}, active={"301", "302"}) == {}
+
+
 async def test_with_sign_in_off_there_is_no_owner_and_the_database_is_not_read() -> None:
     session: object = object()  # any use of it would fail
     assert await activities.owner_of(session, None) is None  # type: ignore[arg-type]

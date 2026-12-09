@@ -157,6 +157,29 @@ def expired(user: User, now: datetime) -> bool:
     return user.expires_at is not None and user.expires_at <= now
 
 
+def is_deleted(user: User) -> bool:
+    """Deleted on the People tab (PLAN-V37 choice 9): hidden, can't sign in, record kept. Delete
+    also switches the account off, so code that only checks `active` keeps them out too."""
+    return user.deleted_at is not None
+
+
+async def deleted_with_login(
+    db: AsyncSession, *, email: str, username: str | None
+) -> tuple[User, str] | None:
+    """A deleted person who has this email or this username, with which of the two, or None
+    (PLAN-V37 choice 14: their email and username stay theirs, so Add person offers Restore).
+    Both must already be clean. The email is looked at first."""
+    found = await db.scalar(select(User).where(User.email == email, User.deleted_at.is_not(None)))
+    if found is not None:
+        return found, "email"
+    if username is None:
+        return None
+    found = await db.scalar(
+        select(User).where(User.username == username, User.deleted_at.is_not(None))
+    )
+    return (found, "username") if found is not None else None
+
+
 def unlock(user: User) -> None:
     """Lifts the lock and clears the count of wrong tries."""
     user.failed_attempts = 0

@@ -1,9 +1,10 @@
 """Signing in and out. PLAN-V6 B3 and B4.
 
 `login` checks the password and starts a session. It answers the same way, and takes as long,
-whether the login is unknown, the account is switched off or the password is wrong, so nobody can
-learn which accounts exist from the words or from the clock. The limits on guessing are in
-`core.auth.throttle`: this function applies them, in this order, before any password is hashed:
+whether the login is unknown, the account is switched off or deleted (PLAN-V37 choice 16) or the
+password is wrong, so nobody can learn which accounts exist from the words or from the clock.
+The limits on guessing are in `core.auth.throttle`: this function applies them, in this order,
+before any password is hashed:
 
 1. **The IP address.** Too many wrong tries from this address lately: it waits.
 2. **The login.** The account's row is locked (so tries at one account are checked one after the
@@ -104,8 +105,9 @@ async def login(
         unknown.record(identifier, after)
         await hasher.aburn(password)  # as much work as a real check
         right, rehash = False, False
-    elif not user.active or users.expired(user, now):
-        await hasher.aburn(password)  # switched off, or its days are up (the People tab)
+    elif not user.active or users.expired(user, now) or users.is_deleted(user):
+        # Switched off, its days are up, or deleted (the People tab): the same words and time.
+        await hasher.aburn(password)
         right, rehash = False, False
     else:
         right, rehash = await hasher.averify(user.password_hash, password)
@@ -155,6 +157,8 @@ def _write_failure(
     reason = (
         "unknown_login"
         if user is None
+        else "deleted"
+        if users.is_deleted(user)
         else "inactive"
         if not user.active
         else "expired"

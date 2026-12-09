@@ -254,6 +254,8 @@ ROUTES = [
     ("POST", f"{API}/people/{{user_id}}/invite"),  # PLAN-V37 T1-2: send an invite, or again
     ("GET", f"{API}/people/{{user_id}}/invite"),  # PLAN-V37 T1-2: the invite link to copy
     ("GET", f"{API}/people/email-domains"),  # PLAN-V37 T1-2: for the non-Contour warning
+    ("DELETE", f"{API}/people/{{user_id}}"),  # PLAN-V37 T2-1: Delete, record kept
+    ("POST", f"{API}/people/{{user_id}}/restore"),  # PLAN-V37 T2-1: Restore
     ("GET", f"{API}/people/{{user_id}}/activity/sign-ins"),
     ("GET", f"{API}/people/{{user_id}}/activity/devices"),
     ("GET", f"{API}/people/{{user_id}}/activity/calls"),
