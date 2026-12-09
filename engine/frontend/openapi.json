@@ -24672,7 +24672,11 @@
               "sign_out_everywhere",
               "password_changed",
               "account_created",
-              "account_changed"
+              "account_changed",
+              "invite_sent",
+              "invite_used",
+              "account_deleted",
+              "account_restored"
             ],
             "title": "Event",
             "type": "string"
@@ -45545,6 +45549,89 @@
         "title": "WeeklyReportsOut",
         "type": "object"
       },
+      "WelcomeCodeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code after the # in the invite link. It never goes in an address, so it never reaches a log. Checking it doesn't use it",
+            "examples": [
+              "Zm9yIHRoZSB0ZXN0cyBvbmx5LCBub3QgYSByZWFsIGNvZGU"
+            ],
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "WelcomeCodeIn",
+        "type": "object"
+      },
+      "WelcomeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code after the # in the invite link. It never goes in an address, so it never reaches a log. Checking it doesn't use it",
+            "examples": [
+              "Zm9yIHRoZSB0ZXN0cyBvbmx5LCBub3QgYSByZWFsIGNvZGU"
+            ],
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "keep_signed_in": {
+            "default": false,
+            "description": "As at sign-in: no idle limit, 14 days",
+            "title": "Keep Signed In",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "Their own new password, by today's rules. It is never saved or logged",
+            "examples": [
+              "a few words in a row"
+            ],
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "password"
+        ],
+        "title": "WelcomeIn",
+        "type": "object"
+      },
+      "WelcomeOut": {
+        "properties": {
+          "first_name": {
+            "description": "For \"Welcome to Contour, Jo.\"",
+            "examples": [
+              "Jo"
+            ],
+            "title": "First Name",
+            "type": "string"
+          },
+          "login": {
+            "description": "What they will sign in with: their username, else their email",
+            "examples": [
+              "jo.sample"
+            ],
+            "title": "Login",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_name",
+          "login"
+        ],
+        "title": "WelcomeOut",
+        "type": "object"
+      },
       "WhatChanged": {
         "properties": {
           "kind": {
@@ -47787,6 +47874,310 @@
           }
         ],
         "summary": "Your signed-in browsers",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/welcome": {
+      "post": {
+        "description": "Sets a new person's own password with their invite link's code (PLAN-V37 choice 5), uses\nthe code, and signs them in with a session cookie, as `POST /auth/login` does. The password\nthe Platform admin may have made for them is no longer kept to show. Needs no session; the\nwaits by internet address and the origin check are sign-in's own. The sign-in log gets\n\"invite used\", the password change and the sign-in.",
+        "operationId": "welcome",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WelcomeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginOut"
+                }
+              }
+            },
+            "description": "The password is set, the link is used, and the cookie is set."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The link was used, has ended, matches nothing, or its account can't sign in (code `invite_ended`). One answer for all, naming the Platform admin to ask"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "The password breaks a rule (code `password_refused`, each problem on `body.password`). The link still works"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many wrong tries from this address, as at sign-in (code `too_many_attempts`). Nothing was checked. `retry_after_seconds` and `Retry-After` say how long"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "summary": "Set your password with an invite link, and sign in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/welcome/check": {
+      "post": {
+        "description": "What the Welcome page greets a new person with (PLAN-V37 choice 5): their first name and\nwhat they will sign in with. It doesn't use the code, so an email scanner that opens the link\ncan't use it up. Needs no session. A code that matches nothing counts as a wrong sign-in from\nthis address, so many wrong codes wait as sign-in's wrong tries do.",
+        "operationId": "welcome_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WelcomeCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelcomeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The link was used, has ended, matches nothing, or its account can't sign in (code `invite_ended`). One answer for all, naming the Platform admin to ask"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many wrong tries from this address, as at sign-in (code `too_many_attempts`). Nothing was checked. `retry_after_seconds` and `Retry-After` say how long"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "summary": "Check an invite link",
         "tags": [
           "auth"
         ]

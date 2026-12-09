@@ -22,6 +22,13 @@ of every sign-in (core.audit_log). PLAN-V6 B1.
 - **The password to show** (7 Dec 2026): `shown_password` is the password the Platform admin made
   or typed on the People tab, encrypted (`core.auth.shown`), so the tab can show and copy it. Any
   other change of password clears it, so a password a person chose is never kept this way.
+- **The invite** (PLAN-V37 Part 1, choice 2): a link that works once, for 7 days, where a new
+  person sets their own password (`core.auth.invites`). Only the code's SHA-256 is kept for the
+  lookup (`invite_hash`, like a session's token), with an encrypted copy (`invite_sealed`) so the
+  People tab can give the same link again until it is used or ends. Using it clears all four.
+  `invite_send_failed` says the last email with the link didn't go.
+- **Deleted** (PLAN-V37 Part 2, choice 9): `deleted_at` and `deleted_by` hide a person and keep
+  the record, like a run's recycle bin. Restore clears both.
 """
 
 import uuid
@@ -61,6 +68,10 @@ AUDIT_EVENTS = (
     "password_changed",  # a new password was set (a reset by command, or a change)
     "account_created",  # `create-admin`, `engine migrate` with FIRST_ADMIN_*, or the People tab
     "account_changed",  # an Admin changed a person's projects, role or sign-in (PLAN-V9 E1)
+    "invite_sent",  # an invite link was made or emailed again (PLAN-V37 choice 7)
+    "invite_used",  # a person set their own password with their invite link
+    "account_deleted",  # the Platform admin deleted a person: hidden, record kept (choice 9)
+    "account_restored",  # a deleted person was brought back
 )
 
 USER_AGENT_MAX = 300  # the browser's name is cut to this many characters before it is saved
@@ -93,6 +104,11 @@ class User(Base):
             "(hubspot_owner_id IS NULL) = (hubspot_owner_matched_by IS NULL)",
             name="hubspot_owner_link",
         ),
+        CheckConstraint(
+            f"invite_hash IS NULL OR invite_hash ~ '{TOKEN_HASH_PATTERN}'", name="invite_hash"
+        ),
+        # An invite always has its end, and an end belongs to an invite.
+        CheckConstraint("(invite_hash IS NULL) = (invite_ends_at IS NULL)", name="invite_ends"),
         Index(
             "ix_users_one_platform_admin",
             "role",
@@ -151,6 +167,21 @@ class User(Base):
     # one person off in Edit person. The report itself also needs a HubSpot user and the Call
     # logs tick (apps/companies/weekly_report.py).
     weekly_report: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # The invite (PLAN-V37 choice 2): the code's SHA-256 (the lookup), its encrypted copy (so
+    # "Copy invite link" gives the same link again), when it was last sent and when it ends. All
+    # empty once it is used, and for a person who never had one.
+    invite_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    invite_sealed: Mapped[str | None] = mapped_column(Text)
+    invite_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invite_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invite_send_failed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    # Deleted (PLAN-V37 choice 9): hidden, can't sign in, record kept. Restore clears both.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey(f"{CORE_SCHEMA}.users.id", ondelete="SET NULL")
+    )
 
 
 class UserSession(Base):

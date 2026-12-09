@@ -125,10 +125,13 @@ async def test_every_route_without_a_session_is_a_401_except_the_public_ones() -
         ("GET", f"{PREFIX}/calendar/connect/return"),
         ("GET", f"{PREFIX}/health"),
         ("POST", f"{PREFIX}/auth/login"),
+        # PLAN-V37 T1-1: the Welcome page's two. The invite's code in the body is the check.
+        ("POST", f"{PREFIX}/auth/welcome"),
+        ("POST", f"{PREFIX}/auth/welcome/check"),
         ("POST", f"{PREFIX}/coresignal/changes/{{secret}}"),
         ("POST", f"{PREFIX}/signalhire/person/{{secret}}"),
     ]
-    assert len(refused) == sum(len(route.methods) for route in routes) - 5
+    assert len(refused) == sum(len(route.methods) for route in routes) - 7
 
 
 async def test_the_sign_in_and_the_health_check_are_reached_without_a_session() -> None:

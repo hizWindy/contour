@@ -1,0 +1,308 @@
+"""Invite links (PLAN-V37 Part 1, choices 2, 3, 5 and 7): how a new person sets their own password.
+
+**The code.** 32 random bytes (`secrets.token_urlsafe`), in a link like
+`https://<the site>/welcome#<code>`. It sits after the #, so a browser never sends it to the server
+in an address, and it never reaches a log. Only its SHA-256 is saved, for the lookup, like a
+session's token: the code is random, so a fast hash is right and there is nothing to slow down.
+An encrypted copy (`core.auth.shown.seal_code`) lets "Copy invite link" give the same link again
+until it is used or ends. With no key on the server nothing is kept: the link shows once, and
+"Send again" makes a new one.
+
+**Once, for 7 days.** Using it clears the hash, the copy and both times, so the same code never
+works twice. Making a new one replaces the hash, so the old one stops at once. A switched-off,
+expired or deleted account's code doesn't work either.
+
+**The Welcome page's two routes** (`check` and `accept` here, `POST /auth/welcome/check` and
+`POST /auth/welcome`) need no session, like the sign-in. Opening the page only checks the code;
+only the button uses it, so an email scanner that opens links can't use it up. A code that matches
+nothing counts as a wrong sign-in from that internet address (`sign_in_failed`, reason
+`unknown_invite`), so many wrong codes from one address wait as sign-in's do (`throttle.ip_wait`).
+A used, ended or unknown code gets the same words, so the answer never says which.
+
+**The email** (choice 3) goes to the account's own address, with the Platform admin as the reply
+address. It says who added the person, the link, how long it works and what they sign in with.
+Never a password. A failed email never stops the account: the caller keeps the link to copy.
+
+These functions add to the caller's transaction, except `check` and `accept`, which commit (they
+are called with a database session of their own, one request).
+"""
+
+import hashlib
+import logging
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.auth import audit, sessions, shown, throttle, users
+from core.auth.models import User
+from core.auth.passwords import Hasher, get_hasher, require_good_password
+from core.auth.service import LoginResult, TooManyTries
+from core.auth.sessions import Limits
+from core.auth.throttle import Rules
+from core.config import Settings
+from core.email import sender
+from core.email.internal import only_internal
+
+log = logging.getLogger(__name__)
+
+LIFETIME = timedelta(days=7)  # how long a link works (A1, TBC)
+CODE_BYTES = 32  # 256 bits
+MAX_CODE_CHARS = 256  # a code is 43 characters; anything much longer isn't one, and isn't hashed
+SUBJECT = "Your Contour account"
+UNKNOWN = "unknown_invite"  # the reason a wrong code is logged with, as a failed sign-in
+NO_SEND = "The email service had a problem"  # an email that failed in a way we didn't foresee
+
+
+class InviteNotValid(Exception):
+    """The code was used, has ended, matches nothing, or its account can't sign in. One answer
+    for all four, so it never says which."""
+
+
+@dataclass(frozen=True)
+class Welcome:
+    """What the Welcome page greets the person with."""
+
+    first_name: str
+    login: str  # what they will sign in with: their username, else their email
+
+
+@dataclass(frozen=True)
+class Emailed:
+    """How the invite's email went. `error` is the email's own plain title when it didn't go."""
+
+    sent: bool
+    error: str | None = None
+
+
+def new_code() -> str:
+    return secrets.token_urlsafe(CODE_BYTES)
+
+
+def hash_code(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def app_url(settings: Settings) -> str:
+    """The website's address for links: APP_URL, else the public origin, else the laptop's (as
+    the run email builds its links, `apps/lead_finder/run_email.py`)."""
+    for url in (settings.app_url, settings.public_origin, *settings.cors_origins):
+        if url:
+            return url.rstrip("/")
+    return "http://localhost:5173"
+
+
+def link(settings: Settings, code: str) -> str:
+    """The Welcome page's link. The code goes after the #, so the server never sees it."""
+    return f"{app_url(settings)}/welcome#{code}"
+
+
+def login_of(user: User) -> str:
+    """What a person signs in with: their username, else their email."""
+    return user.username or user.email
+
+
+def is_outside(email: str, settings: Settings) -> bool:
+    """Not a Contour address (choice 4): its domain isn't one of `internal_email_domains`."""
+    return not only_internal([email], settings.internal_email_domains).allowed
+
+
+def has_one(user: User) -> bool:
+    """The person has an invite that hasn't been used (it may have ended)."""
+    return user.invite_hash is not None
+
+
+def has_ended(user: User, now: datetime) -> bool:
+    return user.invite_ends_at is None or user.invite_ends_at <= now
+
+
+def can_sign_in(user: User, now: datetime) -> bool:
+    """The account itself may sign in: switched on, its days not up, not deleted."""
+    return user.active and not users.expired(user, now) and user.deleted_at is None
+
+
+def give(user: User, settings: Settings, now: datetime) -> str:
+    """A new code for this person, from now for 7 days. Any old one stops. Returns the code, the
+    only time it is in the clear: for the link and the email."""
+    code = new_code()
+    user.invite_hash = hash_code(code)
+    user.invite_sealed = shown.seal_code(code, settings)
+    user.invite_sent_at = now
+    user.invite_ends_at = now + LIFETIME
+    user.invite_send_failed = False
+    return code
+
+
+def kept_code(user: User, settings: Settings, now: datetime) -> str | None:
+    """The code of a link that still works, from its encrypted copy, or None: no invite, used,
+    ended, no copy kept, or a key that changed since."""
+    if not has_one(user) or has_ended(user, now):
+        return None
+    code = shown.unseal_code(user.invite_sealed, settings)
+    if code is None or hash_code(code) != user.invite_hash:
+        return None
+    return code
+
+
+def stop(user: User) -> None:
+    """The link stops: it was used, or the person was deleted."""
+    user.invite_hash = None
+    user.invite_sealed = None
+    user.invite_sent_at = None
+    user.invite_ends_at = None
+    user.invite_send_failed = False
+
+
+async def find(db: AsyncSession, code: str, *, lock: bool = False) -> User | None:
+    """The person whose invite this code is, or None. With `lock` the row is locked until the
+    transaction ends, so two clicks on one link can't both use it."""
+    cleaned = code.strip()
+    if not cleaned or len(cleaned) > MAX_CODE_CHARS:
+        return None
+    query = select(User).where(User.invite_hash == hash_code(cleaned))
+    return await db.scalar(query.with_for_update() if lock else query)
+
+
+def email_text(*, added_by: str | None, link_text: str, login: str) -> str:
+    """The email's words (PLAN-V37 "Words on screen"). The link has a line of its own, so no mail
+    program takes the full stop after it as part of the address."""
+    who = f"{added_by} added you to Contour." if added_by else "You were added to Contour."
+    return (
+        f"{who}\n\n"
+        "Set your password here:\n"
+        f"{link_text}\n\n"
+        f"The link works once, for 7 days. You'll sign in with {login}.\n"
+    )
+
+
+async def send_email(
+    user: User,
+    code: str,
+    *,
+    added_by: str | None,
+    reply_to: str | None,
+    settings: Settings,
+) -> Emailed:
+    """Emails the link to the person's own address. Never raises: a failure comes back with the
+    email's own plain title, for "The email didn't go: ..."."""
+    text = email_text(added_by=added_by, link_text=link(settings, code), login=login_of(user))
+    try:
+        await sender.send([user.email], SUBJECT, text, settings=settings, reply_to=reply_to)
+    except sender.EmailError as error:
+        log.warning("invite_send_failed", extra={"title": error.title})
+        return Emailed(False, error.title)
+    except Exception:  # an account is never lost to an email: the link is still there to copy
+        log.exception("invite_send_failed")
+        return Emailed(False, NO_SEND)
+    return Emailed(True)
+
+
+# --- The Welcome page ---------------------------------------------------------------------------
+
+
+async def _usable(
+    db: AsyncSession,
+    code: str,
+    *,
+    lock: bool,
+    ip: str | None,
+    user_agent: str | None,
+    now: datetime,
+    rules: Rules,
+) -> User:
+    """The person whose code this is, if it works now. Raises `TooManyTries` when this address
+    has made too many wrong tries, and `InviteNotValid` otherwise. A code that matches nothing is
+    logged and committed as a wrong try first, since the refusal rolls the request back."""
+    wait = await throttle.ip_wait(db, ip, rules, now)
+    if wait is not None:
+        raise TooManyTries(wait)
+    user = await find(db, code, lock=lock)
+    if user is None:
+        audit.add_entry(
+            db,
+            "sign_in_failed",
+            ip=ip,
+            user_agent=user_agent,
+            details={"reason": UNKNOWN},
+            at=now,
+        )
+        await db.commit()
+        raise InviteNotValid
+    if has_ended(user, now) or not can_sign_in(user, now):
+        await db.rollback()  # let the row go
+        raise InviteNotValid
+    return user
+
+
+async def check(
+    db: AsyncSession,
+    code: str,
+    *,
+    ip: str | None,
+    user_agent: str | None,
+    now: datetime,
+    rules: Rules,
+) -> Welcome:
+    """What the Welcome page shows for this code. It doesn't use the code."""
+    user = await _usable(db, code, lock=False, ip=ip, user_agent=user_agent, now=now, rules=rules)
+    return Welcome(first_name=users.first_name(user.name), login=login_of(user))
+
+
+async def accept(
+    db: AsyncSession,
+    *,
+    code: str,
+    password: str,
+    remember: bool,
+    ip: str | None,
+    user_agent: str | None,
+    now: datetime,
+    limits: Limits,
+    rules: Rules,
+    hasher: Hasher | None = None,
+) -> LoginResult:
+    """Sets the person's own password with their code, uses the code, and signs them in.
+
+    Raises `TooManyTries`, `InviteNotValid`, or `PasswordRefused` (today's rules, today's words;
+    the code still works then). The kept copy of a password the Platform admin made goes
+    (`users.set_password`), any open session ends, and the log gets "invite used", the password
+    change (by the person, so no "starting password" note follows) and the sign-in.
+    """
+    hasher = hasher or get_hasher()
+    user = await _usable(db, code, lock=True, ip=ip, user_agent=user_agent, now=now, rules=rules)
+    try:
+        require_good_password(password, email=user.email, username=user.username)
+    except Exception:
+        await db.rollback()
+        raise
+    users.set_password(user, await hasher.ahash(password), now)
+    stop(user)
+    ended = await sessions.end_for_user(db, user.id, now)
+    audit.add_entry(db, "invite_used", user_id=user.id, ip=ip, user_agent=user_agent, at=now)
+    audit.add_entry(
+        db,
+        "password_changed",
+        user_id=user.id,
+        ip=ip,
+        user_agent=user_agent,
+        details={"by": "person", "via": "invite", "sessions_ended": ended},
+        at=now,
+    )
+    user.last_signed_in_at = now
+    session, token = await sessions.start(
+        db, user, remember=remember, ip=ip, user_agent=user_agent, now=now, limits=limits
+    )
+    audit.add_entry(
+        db,
+        "sign_in",
+        user_id=user.id,
+        ip=ip,
+        user_agent=user_agent,
+        details={"keep_signed_in": remember, "via": "invite"},
+        at=now,
+    )
+    await sessions.clean_up(db, now)
+    await db.commit()
+    return LoginResult(user, session, token)

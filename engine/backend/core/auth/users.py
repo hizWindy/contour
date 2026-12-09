@@ -56,6 +56,19 @@ async def platform_admin_name(db: AsyncSession) -> str | None:
     )
 
 
+async def platform_admin(db: AsyncSession) -> User | None:
+    """The Platform admin's account, or None: who an invite names and where a reply goes."""
+    return await db.scalar(
+        select(User).where(User.role == "platform_admin").order_by(User.created_at).limit(1)
+    )
+
+
+def first_name(name: str) -> str:
+    """ "Al-khair Pama" becomes "Al-khair": how a page greets a person or names who to ask."""
+    words = name.split()
+    return words[0] if words else name
+
+
 async def names_of(db: AsyncSession, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Each person's display name, by id. A removed account has none."""
     wanted = set(user_ids)

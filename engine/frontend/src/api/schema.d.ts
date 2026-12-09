@@ -217,6 +217,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/welcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set your password with an invite link, and sign in
+         * @description Sets a new person's own password with their invite link's code (PLAN-V37 choice 5), uses
+         *     the code, and signs them in with a session cookie, as `POST /auth/login` does. The password
+         *     the Platform admin may have made for them is no longer kept to show. Needs no session; the
+         *     waits by internet address and the origin check are sign-in's own. The sign-in log gets
+         *     "invite used", the password change and the sign-in.
+         */
+        post: operations["welcome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/welcome/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check an invite link
+         * @description What the Welcome page greets a new person with (PLAN-V37 choice 5): their first name and
+         *     what they will sign in with. It doesn't use the code, so an email scanner that opens the link
+         *     can't use it up. Needs no session. A code that matches nothing counts as a wrong sign-in from
+         *     this address, so many wrong codes wait as sign-in's wrong tries do.
+         */
+        post: operations["welcome_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/bookings": {
         parameters: {
             query?: never;
@@ -16325,7 +16372,7 @@ export interface components {
              * Event
              * @enum {string}
              */
-            event: "sign_in" | "sign_in_failed" | "account_locked" | "sign_out" | "sign_out_everywhere" | "password_changed" | "account_created" | "account_changed";
+            event: "sign_in" | "sign_in_failed" | "account_locked" | "sign_out" | "sign_out_everywhere" | "password_changed" | "account_created" | "account_changed" | "invite_sent" | "invite_used" | "account_deleted" | "account_restored";
             /** Id */
             id: number;
             /** Ip */
@@ -26421,6 +26468,51 @@ export interface components {
              */
             why_not: string | null;
         };
+        /** WelcomeCodeIn */
+        WelcomeCodeIn: {
+            /**
+             * Code
+             * @description The code after the # in the invite link. It never goes in an address, so it never reaches a log. Checking it doesn't use it
+             * @example Zm9yIHRoZSB0ZXN0cyBvbmx5LCBub3QgYSByZWFsIGNvZGU
+             */
+            code: string;
+        };
+        /** WelcomeIn */
+        WelcomeIn: {
+            /**
+             * Code
+             * @description The code after the # in the invite link. It never goes in an address, so it never reaches a log. Checking it doesn't use it
+             * @example Zm9yIHRoZSB0ZXN0cyBvbmx5LCBub3QgYSByZWFsIGNvZGU
+             */
+            code: string;
+            /**
+             * Keep Signed In
+             * @description As at sign-in: no idle limit, 14 days
+             * @default false
+             */
+            keep_signed_in: boolean;
+            /**
+             * Password
+             * @description Their own new password, by today's rules. It is never saved or logged
+             * @example a few words in a row
+             */
+            password: string;
+        };
+        /** WelcomeOut */
+        WelcomeOut: {
+            /**
+             * First Name
+             * @description For "Welcome to Contour, Jo."
+             * @example Jo
+             */
+            first_name: string;
+            /**
+             * Login
+             * @description What they will sign in with: their username, else their email
+             * @example jo.sample
+             */
+            login: string;
+        };
         /** WhatChanged */
         WhatChanged: {
             /**
@@ -27951,6 +28043,270 @@ export interface operations {
                 };
             };
             /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    welcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WelcomeIn"];
+            };
+        };
+        responses: {
+            /** @description The password is set, the link is used, and the cookie is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The link was used, has ended, matches nothing, or its account can't sign in (code `invite_ended`). One answer for all, naming the Platform admin to ask */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The password breaks a rule (code `password_refused`, each problem on `body.password`). The link still works */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many wrong tries from this address, as at sign-in (code `too_many_attempts`). Nothing was checked. `retry_after_seconds` and `Retry-After` say how long */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    welcome_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WelcomeCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WelcomeOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The link was used, has ended, matches nothing, or its account can't sign in (code `invite_ended`). One answer for all, naming the Platform admin to ask */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many wrong tries from this address, as at sign-in (code `too_many_attempts`). Nothing was checked. `retry_after_seconds` and `Retry-After` say how long */
             429: {
                 headers: {
                     [name: string]: unknown;

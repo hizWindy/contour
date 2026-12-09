@@ -236,6 +236,8 @@ ROUTES = [
     ("POST", f"{API}/dashboards/ask"),
     ("GET", f"{API}/dashboards/bd/leads-worked"),
     ("POST", f"{API}/auth/login"),
+    ("POST", f"{API}/auth/welcome/check"),  # PLAN-V37 T1-1: the Welcome page
+    ("POST", f"{API}/auth/welcome"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),
     ("POST", f"{API}/auth/password"),

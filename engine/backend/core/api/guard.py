@@ -45,13 +45,17 @@ from core.db.engine import get_sessionmaker
 from core.work import Work
 
 API_PREFIX = "/api/v1"
-# The only operations that need no session: the health check (the container's own check calls it)
-# and the sign-in itself.
+# The only operations that need no session: the health check (the container's own check calls it),
+# the sign-in itself and the Welcome page's two.
 PUBLIC = frozenset(
     {
         ("GET", f"{API_PREFIX}/health"),
         ("HEAD", f"{API_PREFIX}/health"),
         ("POST", f"{API_PREFIX}/auth/login"),
+        # The Welcome page's two (PLAN-V37 T1-1): a new person has no session yet. The code in
+        # the body is the check, with sign-in's waits by internet address.
+        ("POST", f"{API_PREFIX}/auth/welcome/check"),
+        ("POST", f"{API_PREFIX}/auth/welcome"),
         # Where Microsoft sends a person's browser back after they connect their Outlook
         # calendar (PLAN-V35 T6-2). The session cookie is SameSite=Strict, so it doesn't come
         # with a request that arrives from another site. The route's check is the sign-in's own
