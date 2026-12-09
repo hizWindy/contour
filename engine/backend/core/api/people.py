@@ -19,6 +19,15 @@ type the new password or let one be made; the password the Platform admin made o
 encrypted (`core.auth.shown`) so Show password can give it back, and each look is in the log; and
 `GET /people/hubspot-email` reads a HubSpot user's email from HubSpot, to fill in Add person. That
 email is never saved or logged: only the account made with it keeps it, as its own email.
+
+PLAN-V37 T1-2 (choices 1, 3, 4, 6 and 8): Add person may send an invite (`invite: true`): the
+account gets a random password nobody sees, and an email with a link to set their own
+(`core.auth.invites`). The answer has the link, when it ends, and whether the email went: a failed
+email never stops the account. `POST /people/{id}/invite` sends it again (the same link while it
+works and a copy is kept, else a new one, and the old one stops), and `GET /people/{id}/invite`
+gives the link to copy. Each person says where their invite stands (`invite`). A non-Contour
+address is allowed, and flagged (`outside`, and `GET /people/email-domains` for the warning under
+the email box).
 """
 
 import uuid
@@ -34,7 +43,7 @@ from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OutModel, SafeText, no_default_in_types, optional_in_types
 from core.api.signin import AuthSettingsDep, HasherDep, NowDep, PlatformAdminDep, client_ip
-from core.auth import audit, clean, sessions, shown, users
+from core.auth import audit, clean, invites, sessions, shown, users
 from core.auth.admin import BY_COMMAND, clean_name, create_person, reset_password
 from core.auth.features import (
     APPS_ORDER,
@@ -75,20 +84,77 @@ DAYS_HELP = (
 )
 
 
+class InviteStateOut(OutModel):
+    sent_at: datetime = Field(description="When the invite went last")
+    ends_at: datetime = Field(description="When its link stops working: 7 days after it went")
+    ended: bool = Field(description="true: the link has ended. Send again makes a new one")
+    email_failed: bool = Field(
+        description="true: its email didn't go. Copy invite link and send it by hand"
+    )
+    can_copy: bool = Field(
+        description=(
+            "true: Copy invite link can give the link (GET /people/{id}/invite). false: it ended, "
+            "or no encrypted copy is kept, so Send again makes a new one"
+        )
+    )
+
+
+class InviteSentOut(OutModel):
+    to: str = Field(description="The address the invite went to: the account's own email")
+    link: str = Field(
+        description=(
+            "The link to copy: it works once, until ends_at. A key to the account: never logged"
+        )
+    )
+    ends_at: datetime
+    emailed: bool = Field(
+        description="false: the email didn't go. The account and the link are there all the same"
+    )
+    email_error: str | None = Field(
+        description="The email's own plain words when it didn't go, like Email isn't set up"
+    )
+    outside: bool = Field(description="true: not a Contour address (choice 4): check it")
+    new_link: bool = Field(
+        description=(
+            "true: a new link was made, and any old one stopped. false: the same link went again, "
+            "and works 7 days from now"
+        )
+    )
+
+
+class InviteLinkOut(OutModel):
+    link: str = Field(description="The invite link, from its encrypted copy")
+    ends_at: datetime = Field(description="When it stops working")
+
+
+class EmailDomainsOut(OutModel):
+    domains: list[str] = Field(
+        description="Contour's own email domains: an address with another one gets a warning",
+        examples=[["contourinteriors.com.au"]],
+    )
+
+
 class LockOut(OutModel):
     until: datetime = Field(description="When the lock ends by itself")
     wrong_tries: int = Field(description="The wrong passwords in a row that locked it")
 
 
+# `hubspot` (PLAN-V23 T3-1), `lock` (PLAN-V26 T2-4), `live_voice` (PLAN-V28 T1-1) and later ones:
+# the API always sends them, and the website's types leave them optional, so older test data
+# still type-checks.
+PERSON_OPTIONAL = (
+    "hubspot",
+    "lock",
+    "live_voice",
+    "expires_at",
+    "password_shown",
+    "weekly_report",
+    "invite",
+)
+
+
 class PersonOut(OutModel):
-    # `hubspot` (PLAN-V23 T3-1), `lock` (PLAN-V26 T2-4) and `live_voice` (PLAN-V28 T1-1): the API
-    # always sends them, and the website's types leave them optional, so older test data still
-    # type-checks.
-    model_config = ConfigDict(
-        json_schema_extra=optional_in_types(
-            "hubspot", "lock", "live_voice", "expires_at", "password_shown", "weekly_report"
-        )
-    )
+    model_config = ConfigDict(json_schema_extra=optional_in_types(*PERSON_OPTIONAL))
 
     id: uuid.UUID
     name: str
@@ -147,14 +213,32 @@ class PersonOut(OutModel):
         ),
         json_schema_extra=no_default_in_types,
     )
+    invite: InviteStateOut | None = Field(
+        None,
+        description=(
+            "Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it "
+            "ends, and whether its email failed. null: no invite waiting, or they have signed in"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class PersonCreatedOut(PersonOut):
-    starting_password: str = Field(
+    model_config = ConfigDict(json_schema_extra=optional_in_types(*PERSON_OPTIONAL, "invite_sent"))
+
+    starting_password: str | None = Field(
         description=(
             "The starting password, typed or made. Show password gives it again later, from an "
-            "encrypted copy"
+            "encrypted copy. null with an invite: no password is shown"
         )
+    )
+    invite_sent: InviteSentOut | None = Field(
+        None,
+        description=(
+            "With `invite: true` (PLAN-V37): the link, when it ends, and whether the email went. "
+            "null: no invite"
+        ),
+        json_schema_extra=no_default_in_types,
     )
 
 
@@ -254,8 +338,17 @@ class PersonIn(BaseModel):
         json_schema_extra=no_default_in_types,
         description=(
             "The starting password, typed by the Platform admin. Left out or null: one is made. "
-            "It must meet the password rules (422 with each problem)"
+            "It must meet the password rules (422 with each problem). Not with `invite`"
         ),
+    )
+    invite: bool = Field(
+        False,
+        description=(
+            "true: send an invite (PLAN-V37 choice 1). The account gets a random password nobody "
+            "sees, and an email with a link to set their own. The answer has the link and whether "
+            "the email went. Left out or false: the starting password, as before"
+        ),
+        json_schema_extra=no_default_in_types,
     )
 
     @field_validator("features")
@@ -355,8 +448,25 @@ def _lock(user: User, now: datetime, settings: Settings) -> LockOut | None:
     return LockOut(until=until, wrong_tries=user.failed_attempts)
 
 
+def _invite(user: User, now: datetime, settings: Settings) -> InviteStateOut | None:
+    """Where the person's invite stands, until they join (PLAN-V37 choice 6)."""
+    ends_at = user.invite_ends_at
+    if user.invite_hash is None or ends_at is None or user.last_signed_in_at is not None:
+        return None
+    return InviteStateOut(
+        sent_at=user.invite_sent_at or ends_at - invites.LIFETIME,
+        ends_at=ends_at,
+        ended=invites.has_ended(user, now),
+        email_failed=bool(user.invite_send_failed),
+        can_copy=invites.kept_code(user, settings, now) is not None,
+    )
+
+
 def _out_fields(
-    user: User, hubspot_owner: HubSpotOwnerLink | None, lock: LockOut | None
+    user: User,
+    hubspot_owner: HubSpotOwnerLink | None,
+    lock: LockOut | None,
+    invite: InviteStateOut | None,
 ) -> dict[str, object]:
     resolved_features = effective_features(user.role, user.features)
     resolved_apps = apps_from_features(resolved_features) or list(user.apps or [])
@@ -379,18 +489,23 @@ def _out_fields(
         "weekly_report": bool(user.weekly_report),
         "expires_at": user.expires_at,
         "password_shown": user.shown_password is not None,
+        "invite": invite,
     }
 
 
-def _out(user: User, hubspot_owner: HubSpotOwnerLink | None, lock: LockOut | None) -> PersonOut:
-    return PersonOut.model_validate(_out_fields(user, hubspot_owner, lock))
+def _out(
+    user: User, hubspot_owner: HubSpotOwnerLink | None, now: datetime, settings: Settings
+) -> PersonOut:
+    return PersonOut.model_validate(
+        _out_fields(user, hubspot_owner, _lock(user, now, settings), _invite(user, now, settings))
+    )
 
 
 async def _out_with_owner(
     session: AsyncSession, user: User, now: datetime, settings: Settings
 ) -> PersonOut:
     links = await owners.links_of(session, [user])
-    return _out(user, links.get(user.id), _lock(user, now, settings))
+    return _out(user, links.get(user.id), now, settings)
 
 
 def _made_by(admin: AuthContext | None, request: Request) -> dict[str, object]:
@@ -465,13 +580,88 @@ def owner_not_active() -> Problem:
     return _invalid("owner_id", "This isn't an active HubSpot owner. Pick one from the list.")
 
 
+INVITE_WITH_PASSWORD = "Leave the password out when you send an invite."
+ALREADY_JOINED = Problem(
+    409,
+    "They've signed in already",
+    "This person set up their account, so an invite isn't needed. Reset their password instead.",
+    code="already_joined",
+)
+CANNOT_SIGN_IN = Problem(
+    409,
+    "This account can't sign in",
+    "Switch it on, or give it more days, then send the invite.",
+    code="cannot_sign_in",
+)
+NO_INVITE_LINK = Problem(
+    404,
+    "There's no link to copy",
+    "It was used or has ended, or no copy of it was kept. Send again makes a new one.",
+    code="no_invite_link",
+)
+
+
+async def _send_invite(
+    session: AsyncSession,
+    user: User,
+    *,
+    admin: AuthContext | None,
+    request: Request,
+    settings: Settings,
+    now: datetime,
+) -> InviteSentOut:
+    """Gives the person a link and emails it (PLAN-V37 choices 2, 3 and 6): the same link while
+    it works and a copy is kept (for 7 more days), else a new one, and the old one stops.
+
+    The link is committed before the email goes, so it works whatever the email does, and no row
+    is locked while the email waits. A failed email is said in the answer, and the link is there.
+    """
+    again = invites.has_one(user)
+    code = invites.kept_code(user, settings, now)
+    new_link = code is None
+    if code is None:
+        code = invites.give(user, settings, now)
+    else:
+        invites.renew(user, now)
+    ends_at = user.invite_ends_at or now + invites.LIFETIME
+    platform_admin = await users.platform_admin(session)
+    made_by = _made_by(admin, request)
+    await session.commit()
+    emailed = await invites.send_email(
+        user,
+        code,
+        added_by=admin.user.name if admin else None,
+        reply_to=platform_admin.email if platform_admin else None,
+        settings=settings,
+    )
+    await invites.record_sent(
+        session,
+        user,
+        code,
+        emailed=emailed,
+        again=again,
+        new_link=new_link,
+        made_by=made_by,
+        now=now,
+    )
+    return InviteSentOut(
+        to=user.email,
+        link=invites.link(settings, code),
+        ends_at=ends_at,
+        emailed=emailed.sent,
+        email_error=emailed.error,
+        outside=invites.is_outside(user.email, settings),
+        new_link=new_link,
+    )
+
+
 @router.get("", response_model=list[PersonOut], summary="Everyone with an account")
 async def list_people(
     session: SessionDep, admin: PlatformAdminDep, now: NowDep, settings: AuthSettingsDep
 ) -> list[PersonOut]:
     people = list(await session.scalars(select(User).order_by(func.lower(User.name), User.email)))
     links = await owners.links_of(session, people)
-    return [_out(user, links.get(user.id), _lock(user, now, settings)) for user in people]
+    return [_out(user, links.get(user.id), now, settings) for user in people]
 
 
 @router.post(
@@ -481,7 +671,11 @@ async def list_people(
     summary="Add a person",
     description=(
         "A new account with a starting password in this answer: the one typed in `password`, or "
-        "a made one. Show password gives it again later. `days`: how long the account lasts. It "
+        "a made one. Show password gives it again later. With `invite: true` (PLAN-V37) no "
+        "password is shown: the account gets a random one nobody sees, an email goes to its "
+        "address with a link to set their own, and `invite_sent` has the link, when it ends and "
+        "whether the email went (a failed email never stops the account). `invite` with "
+        "`password` is a field error. `days`: how long the account lasts. It "
         "needs "
         "one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET "
         "/hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 "
@@ -523,7 +717,14 @@ async def add_person(
             "hubspot_owner_id", "This isn't an active HubSpot owner. Pick one from the list."
         )
 
-    starting = _new_password(body.password, email=cleaned_email, username=cleaned_username)
+    if body.invite and body.password is not None:
+        raise _invalid("password", INVITE_WITH_PASSWORD)
+    if body.invite:
+        starting = invites.unused_password()  # nobody sees it, and no copy is kept
+        kept = None
+    else:
+        starting = _new_password(body.password, email=cleaned_email, username=cleaned_username)
+        kept = shown.seal(starting, settings)
     if body.features is not None:
         chosen_features = [str(feature) for feature in body.features]
     elif body.no_hubspot_user:
@@ -547,13 +748,112 @@ async def add_person(
             no_hubspot_user=body.no_hubspot_user,
             made_by=_made_by(admin, request),
             expires_at=_ends(now, body.days),
-            shown_password=shown.seal(starting, settings),
+            shown_password=kept,
         )
     except LoginTaken as taken:
         raise _invalid(taken.field, f"This {taken.field} already has an account.") from None
     response.headers["Cache-Control"] = "no-store"
+    sent = None
+    if body.invite:
+        sent = await _send_invite(
+            session, user, admin=admin, request=request, settings=settings, now=now
+        )
+        await session.refresh(user)
     created = await _out_with_owner(session, user, now, settings)
-    return PersonCreatedOut.model_validate(created.model_dump() | {"starting_password": starting})
+    return PersonCreatedOut.model_validate(
+        created.model_dump()
+        | {"starting_password": None if body.invite else starting, "invite_sent": sent}
+    )
+
+
+@router.post(
+    "/{user_id}/invite",
+    response_model=InviteSentOut,
+    summary="Send an invite, or send it again",
+    description=(
+        "Emails the person a link to set their own password (PLAN-V37 T1-2): the same link while "
+        "it works and a copy is kept (it then works 7 days from now), else a new one, and the old "
+        "one stops. For a person who has never signed in, like one added with a password. The "
+        "answer has the link, so a failed email (`emailed` false, with its words) can be sent by "
+        "hand. 409 `already_joined` for a person who has signed in, and `cannot_sign_in` for an "
+        "account that is switched off or whose days are up. Each send is in the sign-in log. "
+        "Platform admin only."
+    ),
+)
+async def send_invite(
+    user_id: Annotated[uuid.UUID, Path()],
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    admin: PlatformAdminDep,
+    now: NowDep,
+    settings: AuthSettingsDep,
+) -> InviteSentOut:
+    user = await session.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise Problem(404, "No such person", "The account may have been removed.")
+    if user.last_signed_in_at is not None:
+        raise ALREADY_JOINED
+    if not invites.can_sign_in(user, now):
+        raise CANNOT_SIGN_IN
+    response.headers["Cache-Control"] = "no-store"
+    return await _send_invite(
+        session, user, admin=admin, request=request, settings=settings, now=now
+    )
+
+
+@router.get(
+    "/{user_id}/invite",
+    response_model=InviteLinkOut,
+    summary="The invite link to copy",
+    description=(
+        "The person's invite link, from its encrypted copy, while it works (PLAN-V37 choice 6). "
+        "Each look is in the sign-in log. 404 `no_invite_link` when there is none to give: it was "
+        "used or has ended, the person has signed in or can't, or no copy was kept (no key on "
+        "the server). Send again then makes a new one. Platform admin only."
+    ),
+)
+async def invite_link(
+    user_id: Annotated[uuid.UUID, Path()],
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    admin: PlatformAdminDep,
+    now: NowDep,
+    settings: AuthSettingsDep,
+) -> InviteLinkOut:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise Problem(404, "No such person", "The account may have been removed.")
+    usable = user.last_signed_in_at is None and invites.can_sign_in(user, now)
+    code = invites.kept_code(user, settings, now) if usable else None
+    if code is None or user.invite_ends_at is None:
+        raise NO_INVITE_LINK
+    # A look is an `account_changed` that changed no field, as Show password's is. Never the link.
+    audit.add_entry(
+        session,
+        "account_changed",
+        user_id=user.id,
+        details={"fields": [], "looked_at": "invite_link", **_made_by(admin, request)},
+        at=now,
+    )
+    ends_at = user.invite_ends_at
+    await session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return InviteLinkOut(link=invites.link(settings, code), ends_at=ends_at)
+
+
+@router.get(
+    "/email-domains",
+    response_model=EmailDomainsOut,
+    summary="Contour's own email domains",
+    description=(
+        "The domains a Contour address has (PLAN-V37 choice 4), so Add person can warn under the "
+        "email box before an invite goes to another one. Platform admin only."
+    ),
+)
+async def email_domains(admin: PlatformAdminDep, settings: AuthSettingsDep) -> EmailDomainsOut:
+    return EmailDomainsOut(domains=list(settings.internal_email_domains))
 
 
 @router.patch(

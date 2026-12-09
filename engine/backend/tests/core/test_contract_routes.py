@@ -251,6 +251,9 @@ ROUTES = [
     ("POST", f"{API}/people/{{user_id}}/unlock"),  # PLAN-V26 T2-4
     ("POST", f"{API}/people/{{user_id}}/password/show"),  # 7 Dec 2026: Show password
     ("GET", f"{API}/people/hubspot-email"),  # 7 Dec 2026: Add person's email from HubSpot
+    ("POST", f"{API}/people/{{user_id}}/invite"),  # PLAN-V37 T1-2: send an invite, or again
+    ("GET", f"{API}/people/{{user_id}}/invite"),  # PLAN-V37 T1-2: the invite link to copy
+    ("GET", f"{API}/people/email-domains"),  # PLAN-V37 T1-2: for the non-Contour warning
     ("GET", f"{API}/people/{{user_id}}/activity/sign-ins"),
     ("GET", f"{API}/people/{{user_id}}/activity/devices"),
     ("GET", f"{API}/people/{{user_id}}/activity/calls"),

@@ -1017,7 +1017,7 @@ function AddPerson({ taken }: { taken: ReadonlyMap<string, string> }) {
           setCreated({
             name: person.name,
             login: person.username ?? person.email,
-            password: person.starting_password,
+            password: person.starting_password ?? '',
           })
           resetForm()
         },

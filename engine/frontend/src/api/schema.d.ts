@@ -4503,9 +4503,29 @@ export interface paths {
         put?: never;
         /**
          * Add a person
-         * @description A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.
+         * @description A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. With `invite: true` (PLAN-V37) no password is shown: the account gets a random one nobody sees, an email goes to its address with a link to set their own, and `invite_sent` has the link, when it ends and whether the email went (a failed email never stops the account). `invite` with `password` is a field error. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.
          */
         post: operations["add_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/email-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contour's own email domains
+         * @description The domains a Contour address has (PLAN-V37 choice 4), so Add person can warn under the email box before an invite goes to another one. Platform admin only.
+         */
+        get: operations["email_domains"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4694,6 +4714,30 @@ export interface paths {
          */
         put: operations["set_hubspot_owner"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{user_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The invite link to copy
+         * @description The person's invite link, from its encrypted copy, while it works (PLAN-V37 choice 6). Each look is in the sign-in log. 404 `no_invite_link` when there is none to give: it was used or has ended, the person has signed in or can't, or no copy was kept (no key on the server). Send again then makes a new one. Platform admin only.
+         */
+        get: operations["invite_link"];
+        put?: never;
+        /**
+         * Send an invite, or send it again
+         * @description Emails the person a link to set their own password (PLAN-V37 T1-2): the same link while it works and a copy is kept (it then works 7 days from now), else a new one, and the old one stops. For a person who has never signed in, like one added with a password. The answer has the link, so a failed email (`emailed` false, with its words) can be sent by hand. 409 `already_joined` for a person who has signed in, and `cannot_sign_in` for an account that is switched off or whose days are up. Each send is in the sign-in log. Platform admin only.
+         */
+        post: operations["send_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12544,6 +12588,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** EmailDomainsOut */
+        EmailDomainsOut: {
+            /**
+             * Domains
+             * @description Contour's own email domains: an address with another one gets a warning
+             * @example [
+             *       "contourinteriors.com.au"
+             *     ]
+             */
+            domains: string[];
+        };
         /**
          * EmailOut
          * @description Get email's answer. Shown until the page closes; never kept.
@@ -14036,6 +14091,88 @@ export interface components {
             max: number | null;
             /** Min */
             min: number | null;
+        };
+        /** InviteLinkOut */
+        InviteLinkOut: {
+            /**
+             * Ends At
+             * Format: date-time
+             * @description When it stops working
+             */
+            ends_at: string;
+            /**
+             * Link
+             * @description The invite link, from its encrypted copy
+             */
+            link: string;
+        };
+        /** InviteSentOut */
+        InviteSentOut: {
+            /**
+             * Email Error
+             * @description The email's own plain words when it didn't go, like Email isn't set up
+             */
+            email_error: string | null;
+            /**
+             * Emailed
+             * @description false: the email didn't go. The account and the link are there all the same
+             */
+            emailed: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Link
+             * @description The link to copy: it works once, until ends_at. A key to the account: never logged
+             */
+            link: string;
+            /**
+             * New Link
+             * @description true: a new link was made, and any old one stopped. false: the same link went again, and works 7 days from now
+             */
+            new_link: boolean;
+            /**
+             * Outside
+             * @description true: not a Contour address (choice 4): check it
+             */
+            outside: boolean;
+            /**
+             * To
+             * @description The address the invite went to: the account's own email
+             */
+            to: string;
+        };
+        /** InviteStateOut */
+        InviteStateOut: {
+            /**
+             * Can Copy
+             * @description true: Copy invite link can give the link (GET /people/{id}/invite). false: it ended, or no encrypted copy is kept, so Send again makes a new one
+             */
+            can_copy: boolean;
+            /**
+             * Email Failed
+             * @description true: its email didn't go. Copy invite link and send it by hand
+             */
+            email_failed: boolean;
+            /**
+             * Ended
+             * @description true: the link has ended. Send again makes a new one
+             */
+            ended: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description When its link stops working: 7 days after it went
+             */
+            ends_at: string;
+            /**
+             * Sent At
+             * Format: date-time
+             * @description When the invite went last
+             */
+            sent_at: string;
         };
         /** Item */
         Item: {
@@ -17948,6 +18085,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** @description Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it ends, and whether its email failed. null: no invite waiting, or they have signed in */
+            invite?: components["schemas"]["InviteStateOut"] | null;
+            /** @description With `invite: true` (PLAN-V37): the link, when it ends, and whether the email went. null: no invite */
+            invite_sent?: components["schemas"]["InviteSentOut"] | null;
             /** Last Signed In At */
             last_signed_in_at: string | null;
             /**
@@ -17976,9 +18117,9 @@ export interface components {
             role: "platform_admin" | "admin" | "staff" | "viewer";
             /**
              * Starting Password
-             * @description The starting password, typed or made. Show password gives it again later, from an encrypted copy
+             * @description The starting password, typed or made. Show password gives it again later, from an encrypted copy. null with an invite: no password is shown
              */
-            starting_password: string;
+            starting_password: string | null;
             /** Username */
             username: string | null;
             /**
@@ -18024,6 +18165,11 @@ export interface components {
              */
             hubspot_owner_id?: string | null;
             /**
+             * Invite
+             * @description true: send an invite (PLAN-V37 choice 1). The account gets a random password nobody sees, and an email with a link to set their own. The answer has the link and whether the email went. Left out or false: the starting password, as before
+             */
+            invite?: boolean;
+            /**
              * Name
              * @example Marcus Lee
              */
@@ -18036,7 +18182,7 @@ export interface components {
             no_hubspot_user: boolean;
             /**
              * Password
-             * @description The starting password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem)
+             * @description The starting password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem). Not with `invite`
              */
             password?: string | null;
             /** Position */
@@ -18092,6 +18238,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** @description Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it ends, and whether its email failed. null: no invite waiting, or they have signed in */
+            invite?: components["schemas"]["InviteStateOut"] | null;
             /** Last Signed In At */
             last_signed_in_at: string | null;
             /**
@@ -58220,6 +58368,125 @@ export interface operations {
             };
         };
     };
+    email_domains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDomainsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     hubspot_email: {
         parameters: {
             query: {
@@ -59354,6 +59621,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    invite_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLinkOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteSentOut"];
                 };
             };
             /** @description The request can't be understood */

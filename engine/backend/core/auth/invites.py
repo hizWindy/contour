@@ -21,7 +21,12 @@ A used, ended or unknown code gets the same words, so the answer never says whic
 
 **The email** (choice 3) goes to the account's own address, with the Platform admin as the reply
 address. It says who added the person, the link, how long it works and what they sign in with.
-Never a password. A failed email never stops the account: the caller keeps the link to copy.
+Never a password. A failed email never stops the account: the caller keeps the link to copy. It
+goes after the code is committed, so no row is locked while it waits, and `record_sent` then logs
+"invite sent" and marks a failed email on the person (PLAN-V37 T1-2).
+
+**Send again** gives the same link while it works and a copy is kept, for 7 more days from then
+(`renew`), else a new one (`give`), and the old one stops.
 
 These functions add to the caller's transaction, except `check` and `accept`, which commit (they
 are called with a database session of their own, one request).
@@ -30,10 +35,11 @@ are called with a database session of their own, one request).
 import hashlib
 import logging
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import audit, sessions, shown, throttle, users
@@ -135,6 +141,20 @@ def give(user: User, settings: Settings, now: datetime) -> str:
     return code
 
 
+def renew(user: User, now: datetime) -> None:
+    """The same link goes again ("Send again" while it works): from now it works 7 more days, so
+    the email's "for 7 days" stays true. The code doesn't change."""
+    user.invite_sent_at = now
+    user.invite_ends_at = now + LIFETIME
+    user.invite_send_failed = False
+
+
+def unused_password() -> str:
+    """The password an invited account starts with (choice 1): random, never shown, never kept,
+    so nobody can sign in with it. The person sets their own with the link."""
+    return secrets.token_urlsafe(CODE_BYTES)
+
+
 def kept_code(user: User, settings: Settings, now: datetime) -> str | None:
     """The code of a link that still works, from its encrypted copy, or None: no invite, used,
     ended, no copy kept, or a key that changed since."""
@@ -197,6 +217,36 @@ async def send_email(
         log.exception("invite_send_failed")
         return Emailed(False, NO_SEND)
     return Emailed(True)
+
+
+async def record_sent(
+    db: AsyncSession,
+    user: User,
+    code: str,
+    *,
+    emailed: Emailed,
+    again: bool,
+    new_link: bool,
+    made_by: Mapping[str, object],
+    now: datetime,
+) -> None:
+    """After the email: a failed one is marked on the person (only if this link is still theirs),
+    and the log gets "invite sent", with who sent it and how the email went. No address goes in
+    the log: the entry names the person. Commits."""
+    if not emailed.sent:
+        await db.execute(
+            update(User)
+            .where(User.id == user.id, User.invite_hash == hash_code(code))
+            .values(invite_send_failed=True)
+        )
+    audit.add_entry(
+        db,
+        "invite_sent",
+        user_id=user.id,
+        details={"again": again, "new_link": new_link, "emailed": emailed.sent, **made_by},
+        at=now,
+    )
+    await db.commit()
 
 
 # --- The Welcome page ---------------------------------------------------------------------------

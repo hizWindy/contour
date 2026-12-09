@@ -16239,6 +16239,28 @@
         "title": "EditsOut",
         "type": "object"
       },
+      "EmailDomainsOut": {
+        "properties": {
+          "domains": {
+            "description": "Contour's own email domains: an address with another one gets a warning",
+            "examples": [
+              [
+                "contourinteriors.com.au"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Domains",
+            "type": "array"
+          }
+        },
+        "required": [
+          "domains"
+        ],
+        "title": "EmailDomainsOut",
+        "type": "object"
+      },
       "EmailOut": {
         "description": "Get email's answer. Shown until the page closes; never kept.",
         "properties": {
@@ -19410,6 +19432,124 @@
           "max"
         ],
         "title": "IntRange",
+        "type": "object"
+      },
+      "InviteLinkOut": {
+        "properties": {
+          "ends_at": {
+            "description": "When it stops working",
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "link": {
+            "description": "The invite link, from its encrypted copy",
+            "title": "Link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link",
+          "ends_at"
+        ],
+        "title": "InviteLinkOut",
+        "type": "object"
+      },
+      "InviteSentOut": {
+        "properties": {
+          "email_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email's own plain words when it didn't go, like Email isn't set up",
+            "title": "Email Error"
+          },
+          "emailed": {
+            "description": "false: the email didn't go. The account and the link are there all the same",
+            "title": "Emailed",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "link": {
+            "description": "The link to copy: it works once, until ends_at. A key to the account: never logged",
+            "title": "Link",
+            "type": "string"
+          },
+          "new_link": {
+            "description": "true: a new link was made, and any old one stopped. false: the same link went again, and works 7 days from now",
+            "title": "New Link",
+            "type": "boolean"
+          },
+          "outside": {
+            "description": "true: not a Contour address (choice 4): check it",
+            "title": "Outside",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "The address the invite went to: the account's own email",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "link",
+          "ends_at",
+          "emailed",
+          "email_error",
+          "outside",
+          "new_link"
+        ],
+        "title": "InviteSentOut",
+        "type": "object"
+      },
+      "InviteStateOut": {
+        "properties": {
+          "can_copy": {
+            "description": "true: Copy invite link can give the link (GET /people/{id}/invite). false: it ended, or no encrypted copy is kept, so Send again makes a new one",
+            "title": "Can Copy",
+            "type": "boolean"
+          },
+          "email_failed": {
+            "description": "true: its email didn't go. Copy invite link and send it by hand",
+            "title": "Email Failed",
+            "type": "boolean"
+          },
+          "ended": {
+            "description": "true: the link has ended. Send again makes a new one",
+            "title": "Ended",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "description": "When its link stops working: 7 days after it went",
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "sent_at": {
+            "description": "When the invite went last",
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sent_at",
+          "ends_at",
+          "ended",
+          "email_failed",
+          "can_copy"
+        ],
+        "title": "InviteStateOut",
         "type": "object"
       },
       "Item": {
@@ -27999,6 +28139,28 @@
             "title": "Id",
             "type": "string"
           },
+          "invite": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InviteStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it ends, and whether its email failed. null: no invite waiting, or they have signed in"
+          },
+          "invite_sent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InviteSentOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `invite: true` (PLAN-V37): the link, when it ends, and whether the email went. null: no invite"
+          },
           "last_signed_in_at": {
             "anyOf": [
               {
@@ -28059,9 +28221,16 @@
             "type": "string"
           },
           "starting_password": {
-            "description": "The starting password, typed or made. Show password gives it again later, from an encrypted copy",
-            "title": "Starting Password",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The starting password, typed or made. Show password gives it again later, from an encrypted copy. null with an invite: no password is shown",
+            "title": "Starting Password"
           },
           "username": {
             "anyOf": [
@@ -28233,6 +28402,11 @@
             ],
             "title": "Hubspot Owner Id"
           },
+          "invite": {
+            "description": "true: send an invite (PLAN-V37 choice 1). The account gets a random password nobody sees, and an email with a link to set their own. The answer has the link and whether the email went. Left out or false: the starting password, as before",
+            "title": "Invite",
+            "type": "boolean"
+          },
           "name": {
             "examples": [
               "Marcus Lee"
@@ -28260,7 +28434,7 @@
                 "type": "null"
               }
             ],
-            "description": "The starting password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem)",
+            "description": "The starting password, typed by the Platform admin. Left out or null: one is made. It must meet the password rules (422 with each problem). Not with `invite`",
             "title": "Password"
           },
           "position": {
@@ -28377,6 +28551,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "invite": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InviteStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it ends, and whether its email failed. null: no invite waiting, or they have signed in"
           },
           "last_signed_in_at": {
             "anyOf": [
@@ -88944,7 +89129,7 @@
         ]
       },
       "post": {
-        "description": "A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.",
+        "description": "A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. With `invite: true` (PLAN-V37) no password is shown: the account gets a random one nobody sees, an email goes to its address with a link to set their own, and `invite_sent` has the link, when it ends and whether the email went (a failed email never stops the account). `invite` with `password` is a field error. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.",
         "operationId": "add_person",
         "requestBody": {
           "content": {
@@ -89084,6 +89269,143 @@
           }
         ],
         "summary": "Add a person",
+        "tags": [
+          "people"
+        ]
+      }
+    },
+    "/people/email-domains": {
+      "get": {
+        "description": "The domains a Contour address has (PLAN-V37 choice 4), so Add person can warn under the email box before an invite goes to another one. Platform admin only.",
+        "operationId": "email_domains",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomainsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Contour's own email domains",
         "tags": [
           "people"
         ]
@@ -90689,6 +91011,302 @@
           }
         ],
         "summary": "Set or clear who a person is in HubSpot",
+        "tags": [
+          "people"
+        ]
+      }
+    },
+    "/people/{user_id}/invite": {
+      "get": {
+        "description": "The person's invite link, from its encrypted copy, while it works (PLAN-V37 choice 6). Each look is in the sign-in log. 404 `no_invite_link` when there is none to give: it was used or has ended, the person has signed in or can't, or no copy was kept (no key on the server). Send again then makes a new one. Platform admin only.",
+        "operationId": "invite_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The invite link to copy",
+        "tags": [
+          "people"
+        ]
+      },
+      "post": {
+        "description": "Emails the person a link to set their own password (PLAN-V37 T1-2): the same link while it works and a copy is kept (it then works 7 days from now), else a new one, and the old one stops. For a person who has never signed in, like one added with a password. The answer has the link, so a failed email (`emailed` false, with its words) can be sent by hand. 409 `already_joined` for a person who has signed in, and `cannot_sign_in` for an account that is switched off or whose days are up. Each send is in the sign-in log. Platform admin only.",
+        "operationId": "send_invite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteSentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send an invite, or send it again",
         "tags": [
           "people"
         ]
