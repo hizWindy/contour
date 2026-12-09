@@ -11,6 +11,9 @@ export const DELETE = 'Delete'
 export const CANCEL = 'Cancel'
 export const UNDO = 'Undo'
 export const RESTORE = 'Restore'
+/** While a Delete or a Restore goes: the button says so (the review of T2-4). Not in the plan. */
+export const DELETING = 'Deleting.'
+export const RESTORING = 'Restoring.'
 
 /** What Delete does, said in its one confirm (choice 12). */
 export const DELETE_WORDS =
@@ -58,11 +61,4 @@ export function isDeleted(person: Person): boolean {
  */
 export function canDelete(person: Person, self: boolean): boolean {
   return !self && person.role !== 'platform_admin' && !isDeleted(person)
-}
-
-/** The deleted person who had this email, for Add person's "Restore Jo instead". */
-export function deletedWithEmail(people: readonly Person[], email: string): Person | undefined {
-  const wanted = email.trim().toLowerCase()
-  if (wanted === '') return undefined
-  return people.find((person) => isDeleted(person) && person.email.toLowerCase() === wanted)
 }

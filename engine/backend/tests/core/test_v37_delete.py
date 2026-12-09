@@ -402,6 +402,7 @@ async def test_restore_brings_them_back_signed_out_with_their_hubspot_user(team:
         assert (await team.jo_signs_in(jo)).status_code == 200  # and can sign in again
     (entry,) = await team.log("account_restored")
     assert entry.details["hubspot_back"] is True
+    assert entry.details["hubspot_archived"] is False
     assert entry.details["hubspot_owner_id"] == OWNER
     assert entry.details["admin_name"] == "Al-khair Pama"
 
@@ -420,6 +421,30 @@ async def test_restore_leaves_the_hubspot_user_with_whoever_has_it_now(team: Tea
     assert (await team.row(sam.id)).hubspot_owner_id == OWNER
     (entry,) = await team.log("account_restored")
     assert (entry.details["hubspot_back"], entry.details["hubspot_taken"]) == (False, True)
+
+
+async def test_restore_never_gives_back_a_hubspot_user_archived_since(team: Team) -> None:
+    # The review of T2-4: the same check as setting one by hand, which refuses an archived user.
+    await team.link(team.jo.id, OWNER, "person")
+    assert (await team.delete()).status_code == 200
+    async with team.world.factory() as db:  # Jo left HubSpot too, and the sync saw it
+        await db.execute(
+            update(HubSpotOwner).where(HubSpotOwner.owner_id == OWNER).values(archived=True)
+        )
+        await db.commit()
+
+    restored = await team.restore()
+    assert restored.status_code == 200
+    assert (restored.json()["hubspot"], restored.json()["hubspot_owner"]) == ("not_set", None)
+    assert (await team.row()).hubspot_owner_id is None
+    (entry,) = await team.log("account_restored")
+    details = entry.details
+    assert (details["hubspot_back"], details["hubspot_taken"], details["hubspot_archived"]) == (
+        False,
+        False,
+        True,
+    )
+    assert details["hubspot_owner_id"] is None
 
 
 async def test_someone_switched_off_before_the_delete_comes_back_switched_off(team: Team) -> None:

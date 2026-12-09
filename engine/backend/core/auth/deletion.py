@@ -20,8 +20,9 @@ and what each project forgot.
 
 **Restore** brings them back as they were, signed out: sign-in as it was before Delete (read from
 that log entry; switched on when the entry is gone), and their HubSpot user only while no other
-account has it. Their Outlook needs connecting again, and an ended invite stays ended. The log
-gets "account restored".
+account has it and it is still an active user in our copy of HubSpot (the same check as setting
+one by hand; the review of T2-4). Their Outlook needs connecting again, and an ended invite stays
+ended. The log gets "account restored".
 
 Both add to the caller's transaction, whose row for the person is locked. The caller commits.
 """
@@ -52,6 +53,7 @@ RESTORED = "account_restored"
 class Restored:
     hubspot_back: bool  # their HubSpot user came back
     hubspot_taken: bool  # they had one, and another account has it now
+    hubspot_archived: bool = False  # they had one, and it isn't active in HubSpot now
 
 
 def may_delete(user: User, by_id: uuid.UUID | None) -> bool:
@@ -109,10 +111,11 @@ async def restore(
     was = entry.details if entry is not None else {}
     owner_id = was.get("hubspot_owner_id")
     matched_by = was.get("hubspot_owner_matched_by")
-    back = taken = False
+    back = taken = archived = False
     if isinstance(owner_id, str) and owner_id and user.hubspot_owner_id is None:
         taken = await owners.held_by_another(db, owner_id, user.id)
-        if not taken and not user.no_hubspot_user:
+        archived = not await owners.is_active(db, owner_id)
+        if not taken and not archived and not user.no_hubspot_user:
             user.hubspot_owner_id = owner_id
             user.hubspot_owner_matched_by = (
                 matched_by if matched_by in OWNER_MATCHES else owners.BY_PERSON
@@ -130,8 +133,9 @@ async def restore(
             "hubspot_owner_id": owner_id if back else None,
             "hubspot_back": back,
             "hubspot_taken": taken,
+            "hubspot_archived": archived,
             **made_by,
         },
         at=now,
     )
-    return Restored(hubspot_back=back, hubspot_taken=taken)
+    return Restored(hubspot_back=back, hubspot_taken=taken, hubspot_archived=archived)

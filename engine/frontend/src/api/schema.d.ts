@@ -4802,7 +4802,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a deleted person
-         * @description Brings a deleted person back as they were, signed out (PLAN-V37 choice 13): sign-in as it was before the Delete, and their HubSpot user only while no other account has it. Their Outlook calendar needs connecting again. The sign-in log gets 'account restored'. A person who isn't deleted is answered as they are. Platform admin only.
+         * @description Brings a deleted person back as they were, signed out (PLAN-V37 choice 13): sign-in as it was before the Delete, and their HubSpot user only while no other account has it and it is still active in HubSpot. Their Outlook calendar needs connecting again. The sign-in log gets 'account restored'. A person who isn't deleted is answered as they are. Platform admin only.
          */
         post: operations["restore_person"];
         delete?: never;

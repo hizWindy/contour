@@ -18,13 +18,14 @@ import {
   CANCEL,
   DELETE,
   DELETE_WORDS,
+  DELETING,
   RESTORE,
+  RESTORING,
   UNDO,
   canDelete,
   deleteTitle,
   deletedLine,
   deletedTitle,
-  deletedWithEmail,
   deletedWords,
   restoreInstead,
   restoredWords,
@@ -85,6 +86,36 @@ const KIM: Person = {
 
 /** "Rob Sample had this email, and was deleted on 9 Dec.", as the server says it. */
 const ROB_HAD_IT = 'Rob Sample had this email, and was deleted on 9 Dec.'
+/** The same for a username: the page offers Restore by the id the server names. */
+const KIM_HAD_IT = 'Kim Sample had this username, and was deleted on 9 Dec.'
+const KIM_NEW_EMAIL = 'kim.new@example.com'
+
+/** While set, Delete and Restore wait for it: a slow answer, to see the button while it works. */
+let gate: Promise<void> | null = null
+
+/** Holds the next Delete and Restore calls until the returned function is called. */
+function holdCalls(): () => void {
+  let release: () => void = () => undefined
+  gate = new Promise((resolve) => {
+    release = resolve
+  })
+  return release
+}
+
+/** The server's 409 for a deleted person's login, naming them. */
+function hadIt(field: string, words: string, personId: string): Response {
+  return Response.json(
+    {
+      title: 'This person was deleted',
+      status: 409,
+      detail: words,
+      code: 'restore_instead',
+      errors: [{ field: `body.${field}`, message: words }],
+      person_id: personId,
+    },
+    { status: 409, headers: { 'content-type': 'application/problem+json' } },
+  )
+}
 
 interface Call {
   method: string
@@ -118,22 +149,13 @@ function serve(start: Person[], { signedIn = true }: { signedIn?: boolean } = {}
       if (path === '/people' && request.method === 'GET') return Response.json(people)
       if (path === '/people' && request.method === 'POST') {
         const asked = (await request.json()) as { email: string }
-        if (asked.email.trim().toLowerCase() === ROB.email) {
-          return Response.json(
-            {
-              title: 'This person was deleted',
-              status: 409,
-              detail: ROB_HAD_IT,
-              code: 'restore_instead',
-              errors: [{ field: 'body.email', message: ROB_HAD_IT }],
-              person_id: ROB_ID,
-            },
-            { status: 409, headers: { 'content-type': 'application/problem+json' } },
-          )
-        }
+        const typed = asked.email.trim().toLowerCase()
+        if (typed === ROB.email) return hadIt('email', ROB_HAD_IT, ROB_ID)
+        if (typed === KIM_NEW_EMAIL) return hadIt('username', KIM_HAD_IT, KIM_ID)
         return Response.json({ title: 'Not faked', status: 404 }, { status: 404 })
       }
       const match = /^\/people\/([^/]+)(\/restore)?$/.exec(path)
+      if (match && gate) await gate
       if (match && request.method === 'DELETE') {
         return Response.json(
           put(match[1] ?? '', {
@@ -175,6 +197,7 @@ async function tabTo(user: UserEvent, target: HTMLElement): Promise<void> {
 }
 
 afterEach(() => {
+  gate = null
   toast.dismiss()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -207,10 +230,9 @@ describe("Delete's words", () => {
     expect(canDelete(ROB, false)).toBe(false)
   })
 
-  it('finds the deleted person who had an email, whatever its case', () => {
-    expect(deletedWithEmail([BASE, ROB], ' Rob@ContourInteriors.com.au ')?.id).toBe(ROB_ID)
-    expect(deletedWithEmail([BASE, ROB], BASE.email)).toBeUndefined()
-    expect(deletedWithEmail([BASE, ROB], '')).toBeUndefined()
+  it('say a Delete or a Restore is under way, as the other busy buttons do', () => {
+    expect(DELETING).toBe('Deleting.')
+    expect(RESTORING).toBe('Restoring.')
   })
 })
 
@@ -313,6 +335,64 @@ describe('People at 1440 px', () => {
     expect(screen.queryByRole('button', { name: /^Deleted/ })).toBeNull()
   })
 
+  it("gives Undo's focus to their Edit, even with others still in Deleted", async () => {
+    asLaptop()
+    serve([SAM, BASE, ROB])
+    const { user } = render()
+
+    await screen.findByRole('table', { name: 'People' })
+    await user.click(screen.getByRole('button', { name: 'Delete Jo Sample' }))
+    const box = await screen.findByRole('alertdialog', { name: 'Delete Jo Sample?' })
+    await user.click(within(box).getByRole('button', { name: DELETE }))
+    const toggle = await screen.findByRole('button', { name: 'Deleted (2)' })
+    await waitFor(() => {
+      expect(toggle).toHaveFocus()
+    })
+
+    // The toast hands the focus back to the toggle as it leaves; it must not take it from Edit.
+    await user.click(await screen.findByRole('button', { name: UNDO }))
+    expect(await screen.findByText(restoredWords('Jo Sample'))).toBeInTheDocument()
+    const edit = await screen.findByRole('button', { name: 'Edit Jo Sample' })
+    await waitFor(() => {
+      expect(edit).toHaveFocus()
+    })
+    toast.dismiss()
+    await waitFor(() => {
+      expect(document.querySelector('[data-sonner-toast]')).toBeNull()
+    })
+    expect(edit).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Deleted (1)' })).not.toHaveFocus()
+  })
+
+  it('says "Deleting." and "Restoring." while they work, and a second press does nothing', async () => {
+    asLaptop()
+    const calls = serve([SAM, BASE, ROB])
+    const { user } = render()
+
+    await screen.findByRole('table', { name: 'People' })
+    await user.click(screen.getByRole('button', { name: 'Delete Jo Sample' }))
+    const box = await screen.findByRole('alertdialog', { name: 'Delete Jo Sample?' })
+    let release = holdCalls()
+    await user.click(within(box).getByRole('button', { name: DELETE }))
+    const deleting = within(box).getByRole('button', { name: DELETING })
+    expect(deleting).toHaveAttribute('aria-disabled', 'true')
+    await user.click(deleting)
+    release()
+    expect(await screen.findByText(deletedWords('Jo Sample'))).toBeInTheDocument()
+    expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Deleted (2)' }))
+    release = holdCalls()
+    await user.click(screen.getByRole('button', { name: 'Restore Rob Sample' }))
+    const restoring = screen.getByRole('button', { name: 'Restoring Rob Sample.' })
+    expect(restoring).toHaveTextContent(RESTORING)
+    expect(restoring).toHaveAttribute('aria-disabled', 'true')
+    await user.click(restoring)
+    release()
+    expect(await screen.findByText(restoredWords('Rob Sample'))).toBeInTheDocument()
+    expect(calls.filter((call) => call.path === `/people/${ROB_ID}/restore`)).toHaveLength(1)
+  })
+
   it('deletes from the bottom of Edit person, and never offers it in your own', async () => {
     asLaptop()
     const calls = serve([SAM, BASE])
@@ -392,6 +472,34 @@ describe('People at 1440 px', () => {
     })
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Edit Rob Sample' })).toHaveFocus()
+    })
+  })
+})
+
+describe("Add person's offer for a deleted person's username", () => {
+  it('says it under the email box and offers "Restore Kim instead", found by the id', async () => {
+    asLaptop()
+    const calls = serve([SAM, BASE, ROB, KIM])
+    const { user } = render()
+
+    await user.click(await screen.findByRole('button', { name: 'Add a person' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add a person' })
+    await user.click(within(sheet).getByRole('combobox', { name: 'HubSpot user' }))
+    await user.click(await screen.findByRole('option', { name: /^No HubSpot user/ }))
+    await user.type(within(sheet).getByLabelText('Name'), 'Kim Sample')
+    await user.type(within(sheet).getByLabelText('Email'), KIM_NEW_EMAIL)
+    await user.click(within(sheet).getByRole('button', { name: 'Add and send the invite' }))
+
+    expect(await within(sheet).findByText(KIM_HAD_IT)).toBeInTheDocument()
+    expect(within(sheet).getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
+    // Kim's email isn't this one: the page finds Kim by the server's id, not by the address.
+    expect(within(sheet).queryByRole('button', { name: 'Restore Rob instead' })).toBeNull()
+    await user.click(within(sheet).getByRole('button', { name: restoreInstead('Kim Sample') }))
+
+    expect(await screen.findByText(restoredWords('Kim Sample'))).toBeInTheDocument()
+    expect(calls).toContainEqual({ method: 'POST', path: `/people/${KIM_ID}/restore` })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Edit Kim Sample' })).toHaveFocus()
     })
   })
 })

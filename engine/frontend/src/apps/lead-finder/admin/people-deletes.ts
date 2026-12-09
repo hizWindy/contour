@@ -2,7 +2,11 @@
  * Admin, People: Delete and Restore's calls for the whole page (PLAN-V37 T2-3). The page holds
  * them, so a toast's Undo still works once the row that asked is gone, and the focus moves to
  * where the person went: the Deleted list's toggle after a Delete, their row's Edit after a
- * Restore (DESIGN.md: the focus never falls off the page).
+ * Restore, the toast's Undo included (DESIGN.md: the focus never falls off the page).
+ *
+ * The toast hands the focus back to where it came from when it loses it. So Undo lets go of the
+ * focus at once, while the Restore goes, and the toast's hand-back is done before the focus moves
+ * to their Edit (the review of T2-4).
  */
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -83,7 +87,10 @@ export function useDeletes(people: readonly Person[] | undefined): Deletes {
     toast(deletedWords(person.name), {
       action: {
         label: UNDO,
-        onClick: () => {
+        onClick: (event) => {
+          // The toast hands the focus back to where it came from as it leaves: let it do that
+          // now, while Undo works, so it never takes the focus back from their Edit later.
+          event.currentTarget.blur()
           restore(person).catch(() => undefined)
         },
       },
