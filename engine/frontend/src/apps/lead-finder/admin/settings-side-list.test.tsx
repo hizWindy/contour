@@ -3,6 +3,9 @@
  * mic learned and the values set on the server as its last two entries, the open group in the
  * address, a dot for a change not saved, and one "Settings group" list under 1024px.
  * `scripts/admin-tabs.js` checks the same in a browser: the list in view, and sticky.
+ *
+ * T3-3, the review's fixes: the Save row names the groups with a change, a refused value's group
+ * is a new step in the history, and a pick in the side list puts the focus on the group's title.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { useLocation, useNavigate } from 'react-router'
@@ -12,7 +15,7 @@ import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { asWidth } from '@/test/screen'
 import AdminSettingsTab from './settings'
-import { GROUPS } from './settings-groups'
+import { changesWords, GROUPS } from './settings-groups'
 
 /** One made-up setting in every group, Runs with two, and two values set on the server. */
 const KEYS: Record<string, string> = {
@@ -194,8 +197,13 @@ describe.each([1440, 1280])('Settings at %i px', (width) => {
     expect(runs.querySelector('[data-slot=unsaved-dot]')).not.toBeNull()
     expect(within(sideList()).getByRole('link', { name: 'Deals' })).toBeInTheDocument()
     expect(sideList().querySelectorAll('[data-slot=unsaved-dot]')).toHaveLength(1)
-    // Save waits for them, on any group.
-    expect(screen.getByText('1 change, saved together.')).toBeInTheDocument()
+    // Save waits for them, on any group, and says where they are.
+    expect(screen.getByText('1 change in Runs, saved together.')).toBeInTheDocument()
+    const deals = screen.getByLabelText('Sample deals setting')
+    await user.clear(deals)
+    await user.type(deals, '8')
+    expect(screen.getByText('2 changes in Runs and Deals, saved together.')).toBeInTheDocument()
+    expect(sideList().querySelectorAll('[data-slot=unsaved-dot]')).toHaveLength(2)
 
     await user.click(screen.getByRole('button', { name: 'Discard changes' }))
     expect(sideList().querySelectorAll('[data-slot=unsaved-dot]')).toHaveLength(0)
@@ -223,6 +231,51 @@ describe.each([1440, 1280])('Settings at %i px', (width) => {
     expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
       values: { run_max_companies: 700 },
     })
+    // Not a pick: the focus stays where it was.
+    expect(screen.getByRole('heading', { level: 2, name: 'Runs' })).not.toHaveFocus()
+    // A new step in the history: Back returns to Money, where Save was pressed.
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('list', { name: 'Money' })).toBeInTheDocument()
+    expect(address()).toBe('/admin/settings?group=money')
+  })
+
+  it('puts the focus on the group’s title after a pick, so the next Tab is in the group', async () => {
+    asWidth(width)
+    server()
+    const { user } = renderSettings('/admin/settings?group=calendar')
+    await screen.findByRole('list', { name: 'Calendar' })
+    // Opening the page leaves the focus alone.
+    expect(screen.getByRole('heading', { level: 2, name: 'Calendar' })).not.toHaveFocus()
+
+    await user.click(within(sideList()).getByRole('link', { name: 'Deals' }))
+    await screen.findByRole('list', { name: 'Deals' })
+    expect(screen.getByRole('heading', { level: 2, name: 'Deals' })).toHaveFocus()
+    // Then "Show the details", then the group's first field.
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Show the details' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByLabelText('Sample deals setting')).toHaveFocus()
+
+    // The open group again: its title takes the focus too.
+    await user.click(within(sideList()).getByRole('link', { name: 'Deals' }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Deals' })).toHaveFocus()
+
+    // Back isn't a pick: the focus stays on Back.
+    const back = screen.getByRole('button', { name: 'Back' })
+    await user.click(back)
+    await screen.findByRole('list', { name: 'Calendar' })
+    expect(back).toHaveFocus()
+  })
+
+  it('picks by keyboard alone: Enter on an entry, then Tab into the group', async () => {
+    asWidth(width)
+    server()
+    const { user } = renderSettings()
+    await screen.findByRole('list', { name: 'Money' })
+    within(sideList()).getByRole('link', { name: 'Research' }).focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('list', { name: 'Research' })
+    expect(screen.getByRole('heading', { level: 2, name: 'Research' })).toHaveFocus()
   })
 
   it('opens the names the mic learned and the server’s values in the card, in a group’s place', async () => {
@@ -254,6 +307,17 @@ describe.each([1440, 1280])('Settings at %i px', (width) => {
   })
 })
 
+describe('the Save row’s words (PLAN-V37 T3-3)', () => {
+  it('name each group with a change, in the list’s order', () => {
+    expect(changesWords(1, ['Runs'])).toBe('1 change in Runs, saved together.')
+    expect(changesWords(3, ['Money', 'Runs'])).toBe('3 changes in Money and Runs, saved together.')
+    expect(changesWords(4, ['Money', 'Runs', 'Deals'])).toBe(
+      '4 changes in Money, Runs and Deals, saved together.',
+    )
+    expect(changesWords(2, [])).toBe('2 changes, saved together.')
+  })
+})
+
 describe('Settings on a phone (390 px)', () => {
   it('has one "Settings group" list at the top of the card, with every entry', async () => {
     asWidth(390)
@@ -267,6 +331,8 @@ describe('Settings on a phone (390 px)', () => {
     expect(screen.queryByRole('navigation', { name: 'Settings groups' })).toBeNull()
     const pick = await screen.findByRole('combobox', { name: 'Settings group' })
     expect(pick).toHaveTextContent('Money')
+    // The list names the group on screen; its title is there for a screen reader.
+    expect(screen.getByRole('heading', { level: 2, name: 'Money' })).toHaveClass('sr-only')
     // At the top of the card: before the group's rows.
     expect(
       pick.compareDocumentPosition(screen.getByRole('list', { name: 'Money' })) &

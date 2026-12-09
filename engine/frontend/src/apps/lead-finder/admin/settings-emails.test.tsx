@@ -301,7 +301,7 @@ describe.each([1440, 390])('the run email row at %i px', (width) => {
     const { user } = await openRuns(width)
     expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
     await user.type(box(), `${JO}{Enter}`)
-    expect(screen.getByText('1 change, saved together.')).toBeInTheDocument()
+    expect(screen.getByText('1 change in Runs, saved together.')).toBeInTheDocument()
     if (width === 1440) {
       const side = screen.getByRole('navigation', { name: 'Settings groups' })
       expect(within(side).getByRole('link', { name: 'Runs, changes not saved' })).toBeVisible()

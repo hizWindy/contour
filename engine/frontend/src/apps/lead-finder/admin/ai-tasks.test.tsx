@@ -347,7 +347,7 @@ async function openTasks() {
 
 /** One task's row. */
 function row(name: string): HTMLElement {
-  const item = screen.getByRole('heading', { level: 3, name }).closest('li')
+  const item = screen.getByRole('heading', { level: 4, name }).closest('li')
   if (!item) throw new Error(`No row for ${name}`)
   return item
 }
@@ -478,7 +478,7 @@ describe.each([
     // Grouped by project, in the server's order.
     const names = (group: string) =>
       within(screen.getByRole('region', { name: group }))
-        .getAllByRole('heading', { level: 3 })
+        .getAllByRole('heading', { level: 4 })
         .map((heading) => heading.textContent)
     expect(names('Companies')).toEqual(['Deal review', 'Pre-read'])
     expect(names('Lead Finder')).toEqual(['Discovery', 'Why now'])
@@ -761,7 +761,7 @@ describe.each([
     fakeServer({}, { specs: [...SPECS, SITE_VISIT] })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await openSettingsEntry(user, 'AI tasks')
-    expect(await screen.findByRole('heading', { level: 3, name: 'Site visit' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 4, name: 'Site visit' })).toBeInTheDocument()
     expect(await settingsEntries(user)).not.toContain('Runs')
   })
 

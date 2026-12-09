@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ADMIN_TABS } from '@/shell/nav'
 import { asWidth } from '@/test/screen'
 import { renderWithProviders } from '@/test/render'
@@ -51,8 +51,10 @@ describe('the Admin tabs, without scrolling (PLAN-V37 T3-1, choice 17)', () => {
   it('give a phone one "Admin section" list with every tab, and a pick opens its address', async () => {
     asWidth(390)
     const { user } = renderAdmin('/admin/health')
-    expect(screen.queryByRole('navigation', { name: 'Admin sections' })).toBeNull()
-    const list = screen.getByRole('combobox', { name: 'Admin section' })
+    // The tabs' landmark holds the list instead of the tabs (PLAN-V37 T3-3).
+    const sections = screen.getByRole('navigation', { name: 'Admin sections' })
+    expect(within(sections).queryAllByRole('link')).toHaveLength(0)
+    const list = within(sections).getByRole('combobox', { name: 'Admin section' })
     expect(list).toHaveTextContent('Health')
     // The list, then the purpose line, then the tab.
     const purpose = screen.getByText('Is everything working?')
@@ -69,6 +71,28 @@ describe('the Admin tabs, without scrolling (PLAN-V37 T3-1, choice 17)', () => {
       screen.getByText('Who can sign in, and which projects each may use.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Admin section' })).toHaveTextContent('People')
+  })
+
+  it("keeps the phone's list controlled at /admin, before it moves on to a tab (PLAN-V37 T3-3)", async () => {
+    asWidth(390)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const { user } = renderAdmin('/admin')
+      const list = screen.getByRole('combobox', { name: 'Admin section' })
+      // No tab yet: the list shows none, and no purpose line.
+      expect(list).not.toHaveTextContent('Health')
+      expect(screen.queryByText('Is everything working?')).toBeNull()
+      await user.click(list)
+      await user.click(screen.getByRole('option', { name: 'Health' }))
+      expect(await screen.findByText('Content of Health')).toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Admin section' })).toHaveTextContent('Health')
+      const said = [...warn.mock.calls, ...error.mock.calls].flat().map(String).join('\n')
+      expect(said).not.toMatch(/uncontrolled to controlled/)
+    } finally {
+      warn.mockRestore()
+      error.mockRestore()
+    }
   })
 })
 

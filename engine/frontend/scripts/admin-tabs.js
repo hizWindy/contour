@@ -12,14 +12,18 @@
  *    tab is the one marked, and the purpose line follows the tabs. It prints what the tabs need
  *    and the room the row has, and how many lines they take;
  * 2. at 1280 px, each tab's link opens its own address, and the underline follows it;
- * 3. on a phone (390 by 844, a finger): no tab row, one "Admin section" list instead, picked by
- *    keyboard alone, which opens that tab's address; nothing scrolls sideways;
- * 4. Settings' side list (T3-2, choices 18 and 19) at 1440 and 1280 px: the 15 groups, then
- *    "Names the mic learned" and "Set on the server (12)", all in view on the first screen, on the
- *    left of the group, and still in view after the page scrolls down a long group (Runs); a
- *    change not saved gives Runs its dot; Back returns to the group before; a refused value opens
- *    its group by itself; `?group=calendar` opens Calendar, and the two entries open in the card;
- *    on the phone, one "Settings group" list at the top of the card instead, picked by keyboard.
+ * 3. on a phone (390 by 844, a finger): no tab row, one "Admin section" list instead, in the
+ *    tabs' landmark ("Admin sections"), picked by keyboard alone, which opens that tab's address;
+ *    nothing scrolls sideways;
+ * 4. Settings' side list (T3-2, choices 18 and 19, and T3-3's fixes) at 1440 by 900, 1280 by 800
+ *    and 1366 by 768: the 15 groups, then "Names the mic learned" and "Set on the server (12)", all
+ *    in view on the first screen (the last entry's bottom is inside the window), on the left of
+ *    the group, and still in view after the page scrolls down a long group (Runs, with the run
+ *    email first); a pick puts the focus on the group's title; a change not saved gives Runs its
+ *    dot, and the Save row names Runs while Deals is open; Back returns to the group before; a
+ *    refused value opens its group by itself, and Back then returns to the group where Save was
+ *    pressed; `?group=calendar` opens Calendar, and the two entries open in the card; on the
+ *    phone, one "Settings group" list at the top of the card instead, picked by keyboard.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -109,6 +113,7 @@ const GROUP_KEYS = {
   ai_tasks: 'max_tokens_deal_review',
 }
 const RUNS_KEYS = [
+  'lead_finder_notify_emails',
   'run_max_companies',
   'target_companies_default',
   'discovery_max_sweeps',
@@ -131,7 +136,17 @@ const SETTINGS = {
   daily_left_usd: '120.00',
   fields: [
     ...Object.entries(GROUP_KEYS).map(([group, key]) => field(key, `Sample ${group} setting`)),
-    ...RUNS_KEYS.map((key, index) => field(key, `Sample runs setting ${String(index + 1)}`)),
+    // The run email first (PLAN-V37 T4-2): a list of emails, drawn as chips.
+    field('lead_finder_notify_emails', 'Who gets the run email', {
+      type: 'emails',
+      value: ['jo.sample@contourinteriors.com.au'],
+      default: ['jo.sample@contourinteriors.com.au'],
+      min: null,
+      max: 20,
+    }),
+    ...RUNS_KEYS.slice(1).map((key, index) =>
+      field(key, `Sample runs setting ${String(index + 1)}`),
+    ),
     // A setting nobody placed goes under Runs: these make it long, so the page scrolls.
     ...Array.from({ length: 15 }, (_, index) =>
       field(`sample_unplaced_${String(index)}`, `Sample later setting ${String(index + 1)}`),
@@ -166,6 +181,7 @@ function answer(route) {
   if (path === '/settings') return json(SETTINGS)
   if (path === '/ai/tasks') return json({ days: 30, tasks: [] })
   if (path === '/companies/assistant/learned') return json({ items: [], total: 0 })
+  if (path === '/people') return json([])
   return json(
     { title: 'Not found', status: 404, detail: 'Not in this check.', code: null, request_id: 'A3' },
     404,
@@ -184,6 +200,8 @@ function tabRow(page) {
     const nav = document.querySelector('nav[aria-label="Admin sections"]')
     if (!nav || nav.getBoundingClientRect().width === 0) return null
     const links = [...nav.querySelectorAll('a')]
+    // A phone's landmark holds the one list instead: no tab row.
+    if (links.length === 0) return null
     const style = getComputedStyle(nav)
     const gap = Number.parseFloat(style.columnGap) || 0
     const widths = links.map((link) => link.getBoundingClientRect().width)
@@ -344,8 +362,10 @@ try {
     await page.goto(`${base}admin/health`)
     await waitForAdmin(page)
     check((await tabRow(page)) === null, 'phone: no tab row')
-    const list = page.getByRole('combobox', { name: 'Admin section' })
-    check((await list.count()) === 1, 'phone: one "Admin section" list')
+    const list = page
+      .getByRole('navigation', { name: 'Admin sections' })
+      .getByRole('combobox', { name: 'Admin section' })
+    check((await list.count()) === 1, 'phone: one "Admin section" list, in the tabs\' landmark')
     if ((await list.count()) === 1) {
       check((await list.textContent())?.includes('Health') === true, 'phone: it shows Health')
       const box = await list.boundingBox()
@@ -385,8 +405,12 @@ try {
   }
 
   // 4. Settings' side list.
-  for (const width of [1440, 1280]) {
-    const page = await browser.newPage({ viewport: { width, height: 800 } })
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 800],
+    [1366, 768],
+  ]) {
+    const page = await browser.newPage({ viewport: { width, height } })
     await page.route('**/api/v1/**', answer)
     await page.goto(`${base}admin/settings`)
     await waitForAdmin(page)
@@ -407,21 +431,38 @@ try {
       const fit = await list.evaluate((nav) => {
         const pane = document.querySelector('ul[aria-label="Money"]')
         const box = nav.getBoundingClientRect()
+        const links = [...nav.querySelectorAll('a')]
+        const last = links[links.length - 1]?.getBoundingClientRect()
         return {
           beside: pane !== null && box.right <= pane.getBoundingClientRect().left,
           top: Math.round(box.top),
           bottom: Math.round(box.bottom),
           height: Math.round(box.height),
+          lastBottom: last ? Math.round(last.bottom) : Number.POSITIVE_INFINITY,
+          scrolled: window.scrollY,
         }
       })
       console.log(
-        `      ${String(width)}px: on the first screen the list runs from ${String(fit.top)} to ${String(fit.bottom)}px (${String(fit.height)}px tall)`,
+        `      ${String(width)}x${String(height)}: on the first screen the list runs from ${String(fit.top)} to ${String(fit.bottom)}px (${String(fit.height)}px tall)`,
+      )
+      check(
+        fit.scrolled === 0 && fit.lastBottom <= height,
+        `${String(width)}x${String(height)}: the whole list is on the first screen (the last entry ends at ${String(fit.lastBottom)}px of ${String(height)})`,
       )
       check(fit.beside, `${String(width)}: the list sits on the left of the group`)
       // A long group: open Runs, scroll down, and the whole list is in view.
       await list.getByRole('link', { name: 'Runs', exact: true }).click()
       await page.locator('ul[aria-label="Runs"]').waitFor()
       await page.waitForTimeout(300)
+      // A pick puts the focus on the group's title, so the next Tab is in the group.
+      const title = await page.evaluate(() => {
+        const here = document.activeElement
+        return here?.tagName === 'H2' ? (here.textContent ?? '').trim() : (here?.tagName ?? '')
+      })
+      check(
+        title === 'Runs',
+        `${String(width)}: a pick puts the focus on the group's title (${title})`,
+      )
       await page.evaluate(() => {
         window.scrollTo(0, document.documentElement.scrollHeight)
       })
@@ -458,6 +499,10 @@ try {
           (await dotted.locator('[data-slot=unsaved-dot]').count()) === 1,
         `${String(width)}: Runs shows its dot on Deals (${names.filter((name) => name.includes('not saved')).join(', ')})`,
       )
+      check(
+        (await page.getByText('1 change in Runs, saved together.', { exact: true }).count()) === 1,
+        `${String(width)}: on Deals, the Save row says the change is in Runs`,
+      )
       // Back returns to Runs.
       await page.goBack()
       await page.waitForURL((url) => url.searchParams.get('group') === 'runs')
@@ -479,6 +524,15 @@ try {
         `${String(width)}: a refused value opens Runs, with its words`,
       )
       await shot(page, `settings-${String(width)}-refused`)
+      // A new step in the history: Back returns to Money, where Save was pressed.
+      await page.goBack()
+      const back = await page
+        .waitForURL((url) => url.searchParams.get('group') === 'money', { timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        )
+      check(back, `${String(width)}: after a refused value, Back returns to Money`)
       check(!(await sideways(page)), `${String(width)}: Settings doesn't scroll sideways`)
       await page.goto(`${base}admin/settings`)
       await waitForAdmin(page)

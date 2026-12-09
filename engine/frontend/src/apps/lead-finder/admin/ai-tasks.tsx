@@ -456,7 +456,7 @@ function TaskRow({
     >
       <div className="flex min-w-0 flex-col gap-1 @min-[53rem]:pt-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="text-ui font-semibold">{row.name}</h3>
+          <h4 className="text-ui font-semibold">{row.name}</h4>
           {row.overridden ? (
             <>
               <Badge variant="outline">{CHANGED}</Badge>
@@ -576,9 +576,9 @@ function TaskGroup({
   return (
     <section aria-labelledby={id} className="flex flex-col">
       <div className={cn('grid items-end gap-x-4 border-b pb-2', COLUMNS)}>
-        <h2 id={id} className="text-ui font-semibold">
+        <h3 id={id} className="text-ui font-semibold">
           {group}
-        </h2>
+        </h3>
         {[MODEL, EFFORT, THINK_FIRST, OUTPUT_LIMIT].map((name) => (
           <span
             key={name}

@@ -259,9 +259,9 @@ describe.each([
     const { user, list } = await openTargets()
     const field = list.getByLabelText('BD target: first meetings a rep a month')
     await user.type(field, '6')
-    expect(screen.getByText('1 change, saved together.')).toBeInTheDocument()
+    expect(screen.getByText('1 change in Reporting targets, saved together.')).toBeInTheDocument()
     await user.clear(field)
-    expect(screen.queryByText('1 change, saved together.')).toBeNull()
+    expect(screen.queryByText('1 change in Reporting targets, saved together.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 

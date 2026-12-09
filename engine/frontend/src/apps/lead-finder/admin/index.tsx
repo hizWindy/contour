@@ -57,12 +57,20 @@ function AdminTabs({ pathname }: { pathname: string }) {
   )
 }
 
-/** The phone's one list of every tab. Picking one opens its address, as its tab would. */
-function AdminSectionList({ value }: { value: string | undefined }) {
+/**
+ * The phone's one list of every tab. Picking one opens its address, as its tab would. It keeps the
+ * tabs' landmark, "Admin sections", so a screen reader finds it the same way. Before `/admin`
+ * moves on to Health the list has no tab: an empty value (not none), so it stays controlled.
+ */
+function AdminSectionList({ value }: { value: string }) {
   const navigate = useNavigate()
   const id = useId()
   return (
-    <div data-slot="admin-section" className="-mt-2 flex items-center gap-3">
+    <nav
+      aria-label="Admin sections"
+      data-slot="admin-section"
+      className="-mt-2 flex items-center gap-3"
+    >
       <label id={`${id}-label`} htmlFor={id} className="shrink-0 text-ui text-muted-foreground">
         {ADMIN_SECTION}
       </label>
@@ -84,7 +92,7 @@ function AdminSectionList({ value }: { value: string | undefined }) {
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </nav>
   )
 }
 
@@ -95,7 +103,7 @@ function AdminContent() {
   return (
     <>
       <PageHeader title="Admin" description="What every project shares, and whether it works." />
-      {phone ? <AdminSectionList value={tab?.to} /> : <AdminTabs pathname={pathname} />}
+      {phone ? <AdminSectionList value={tab?.to ?? ''} /> : <AdminTabs pathname={pathname} />}
       {/* What this tab is for, under the tabs and above its content, so it changes with the tab. */}
       {tab?.purpose ? (
         <p data-slot="admin-purpose" className="text-ui text-muted-foreground">

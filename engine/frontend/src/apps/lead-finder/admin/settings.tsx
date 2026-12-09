@@ -12,7 +12,13 @@
  *   learned" and "Set on the server (12)" are its last two entries, so nothing waits below the card.
  * - The list stays in view (sticky, under the top bar) while a long group scrolls.
  * - The open group is in the address (`?group=runs`), so a link opens it and Back works. A group
- *   with a change not saved yet shows a dot. A value the server refuses opens its group by itself.
+ *   with a change not saved yet shows a dot, and the Save row names each such group ("1 change in
+ *   Runs, saved together."). A value the server refuses opens its group by itself, as a new step
+ *   in the history, so Back returns to the group that was open.
+ * - A pick in the side list puts the focus on the group's title (a heading), so the next Tab is
+ *   the group's first field. Opening the page, Back and a refused value leave the focus alone.
+ * - The entries are 24px tall, with no gap between them, so all 17 fit the first screen at 1280 by
+ *   800 and 1366 by 768 (`scripts/admin-tabs.js` checks it). On touch they stay 44px.
  * - Under 1024px, one "Settings group" list at the top of the card holds every entry instead.
  * - A group's rows take two columns where the card has room for them (a container query), and the
  *   AI tasks' columns follow the same room (`ai-tasks.tsx`).
@@ -74,13 +80,14 @@ import { Switch } from '@/components/ui/switch'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
-import { aboutWords, otherChangesWords } from './ai-task-words'
+import { aboutWords } from './ai-task-words'
 import { AITaskList } from './ai-tasks'
 import { LearnedNames } from './learned-names'
 import { EmailListRow } from './settings-emails'
 import { addressWords } from './settings-emails-rules'
 import {
   aiTaskKeys,
+  changesWords,
   choiceWords,
   firstSentence,
   GROUP_LIST,
@@ -366,10 +373,13 @@ function GroupList({
   entries,
   extras,
   open,
+  onPick,
 }: {
   entries: readonly Entry[]
   extras: readonly Entry[]
   open: EntryId
+  /** A person picked this entry (not the page opening it, nor Back). */
+  onPick: (value: EntryId) => void
 }) {
   const still = useStill()
   const item = (entry: Entry) => {
@@ -380,8 +390,11 @@ function GroupList({
           to={{ search: `?group=${entry.value}` }}
           preventScrollReset
           aria-current={here ? 'page' : undefined}
+          onClick={() => {
+            onPick(entry.value)
+          }}
           className={cn(
-            'relative flex items-center gap-2 rounded-md px-3 py-1 text-ui transition-colors duration-(--duration-fast) ease-(--ease) touch:min-h-11 focus-visible:outline-offset-[-2px]',
+            'relative flex items-center gap-2 rounded-md px-3 py-0.5 text-ui transition-colors duration-(--duration-fast) ease-(--ease) touch:min-h-11 focus-visible:outline-offset-[-2px]',
             here
               ? 'font-semibold text-accent-ink'
               : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -409,8 +422,8 @@ function GroupList({
       aria-label={GROUP_LIST}
       className="sticky top-18 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto"
     >
-      <ul className="flex flex-col gap-0.5">{entries.map(item)}</ul>
-      <ul className="mt-2 flex flex-col gap-0.5 border-t pt-2">{extras.map(item)}</ul>
+      <ul className="flex flex-col">{entries.map(item)}</ul>
+      <ul className="mt-1 flex flex-col border-t pt-1">{extras.map(item)}</ul>
     </nav>
   )
 }
@@ -474,11 +487,19 @@ export default function AdminSettingsTab() {
   // A new entry opened further down the page brings the card's top into view, under the top bar.
   const card = useRef<HTMLDivElement>(null)
   const lastAsked = useRef(asked)
+  // The open entry's title takes the focus after a pick in the side list (not on opening the page,
+  // Back, or a refused value), so the next Tab is its first field.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const picked = useRef(false)
   useEffect(() => {
     if (lastAsked.current === asked) return
     lastAsked.current = asked
     const box = card.current
     if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' })
+    if (picked.current) {
+      picked.current = false
+      heading.current?.focus({ preventScroll: true })
+    }
   }, [asked])
 
   if (settings.error) {
@@ -519,15 +540,21 @@ export default function AdminSettingsTab() {
     [...entries, ...extras].find((entry) => entry.value === asked)?.value ??
     entries[0]?.value ??
     LEARNED_ENTRY
-  const go = (to: EntryId, replace = false): void => {
+  // Each new entry is a step in the history, a refused value's too, so Back returns to the last.
+  const go = (to: EntryId): void => {
     setParams(
       (current) => {
         const next = new URLSearchParams(current)
         next.set('group', to)
         return next
       },
-      { replace, preventScrollReset: true },
+      { preventScrollReset: true },
     )
+  }
+  const pick = (to: EntryId): void => {
+    // The open entry again: nothing changes, so its title takes the focus at once.
+    if (to === open) heading.current?.focus({ preventScroll: true })
+    else picked.current = true
   }
   const tasksOpen = open === 'ai_tasks'
   const learnedOpen = open === LEARNED_ENTRY
@@ -541,6 +568,8 @@ export default function AdminSettingsTab() {
         .sort((a, b) => Number(b.type === 'emails') - Number(a.type === 'emails'))
     : []
   const count = Object.keys(changed).length
+  // The groups with a change not saved, in the side list's order, named in the Save row.
+  const changedIn = entries.filter((entry) => entry.dirty).map((entry) => entry.label)
 
   const save = (): void => {
     // Reporting's settings alone show there at once: the server counts again with the new ones.
@@ -560,7 +589,7 @@ export default function AdminSettingsTab() {
         const refused = Object.keys(fieldErrorMap(toApiProblem(error), ERROR_PREFIXES))
           .map(groupFor)
           .find((id) => id !== 'ai_tasks')
-        if (refused !== undefined) go(refused, true)
+        if (refused !== undefined) go(refused)
       },
     })
   }
@@ -653,12 +682,19 @@ export default function AdminSettingsTab() {
   }
 
   // The open entry's name and what it is for, with "Show the details" for a group of rows. Under
-  // 1024px the list above already names it.
+  // 1024px the list above already names it, so its heading is for a screen reader only.
   const title = [...entries, ...extras].find((entry) => entry.value === open)?.label
   const head = (
     <div data-slot="settings-head" className="flex items-start justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        {narrow ? null : <div className="text-section font-semibold">{title}</div>}
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          data-slot="settings-title"
+          className={narrow ? 'sr-only' : 'text-section font-semibold'}
+        >
+          {title}
+        </h2>
         <p className="text-ui text-muted-foreground">{about}</p>
       </div>
       {/* Only a group of rows has details to show: the AI tasks show all theirs. */}
@@ -691,7 +727,7 @@ export default function AdminSettingsTab() {
         {narrow ? (
           <GroupPick entries={entries} extras={extras} open={open} onPick={go} />
         ) : (
-          <GroupList entries={entries} extras={extras} open={open} />
+          <GroupList entries={entries} extras={extras} open={open} onPick={pick} />
         )}
         <div className="@container flex min-w-0 flex-col gap-4">
           {head}
@@ -719,9 +755,7 @@ export default function AdminSettingsTab() {
                     Discard changes
                   </Button>
                   <span className="text-caption text-muted-foreground">
-                    {rowsOpen
-                      ? `${count === 1 ? '1 change' : `${String(count)} changes`}, saved together.`
-                      : otherChangesWords(count)}
+                    {changesWords(count, changedIn)}
                   </span>
                 </>
               ) : null}
