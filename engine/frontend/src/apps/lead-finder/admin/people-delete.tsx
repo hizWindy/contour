@@ -30,7 +30,9 @@ import {
   CANCEL,
   DELETE,
   DELETE_WORDS,
+  DELETING,
   RESTORE,
+  RESTORING,
   deleteTitle,
   deletedLine,
   deletedTitle,
@@ -104,7 +106,7 @@ export function DeletePerson({
               )
             }}
           >
-            {DELETE}
+            {busy ? DELETING : DELETE}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -128,7 +130,7 @@ function DeletedLine({ person, deletes }: { person: Person; deletes: Deletes }) 
         type="button"
         variant="outline"
         size="sm"
-        aria-label={`${RESTORE} ${person.name}`}
+        aria-label={busy ? `Restoring ${person.name}.` : `${RESTORE} ${person.name}`}
         aria-disabled={busy || undefined}
         onClick={() => {
           if (busy) return
@@ -139,7 +141,7 @@ function DeletedLine({ person, deletes }: { person: Person; deletes: Deletes }) 
         }}
       >
         <RotateCcw aria-hidden="true" />
-        {RESTORE}
+        {busy ? RESTORING : RESTORE}
       </Button>
     </li>
   )

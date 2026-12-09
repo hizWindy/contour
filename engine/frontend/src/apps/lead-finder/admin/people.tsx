@@ -136,7 +136,7 @@ import {
   SignInLines,
 } from './people-extras'
 import { DeletePerson, DeletedPeople } from './people-delete'
-import { canDelete, deletedWithEmail, isDeleted, restoreInstead } from './people-delete-words'
+import { RESTORING, canDelete, isDeleted, restoreInstead } from './people-delete-words'
 import { editMark, useDeletes, type Deletes } from './people-deletes'
 import { InviteNote, InviteSentBox, OutsideWarning } from './people-invite'
 import {
@@ -971,18 +971,18 @@ function AddPerson({
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [created, setCreated] = useState<Created | null>(null)
-  // PLAN-V37 choice 14: the email a deleted person had, from the server's 409, for "Restore Jo
-  // instead". Restoring closes the sheet and the page gives Jo's row the focus.
-  const [deletedEmail, setDeletedEmail] = useState<string | null>(null)
+  // PLAN-V37 choice 14: the server's 409 names the deleted person who had this email or username,
+  // for "Restore Jo instead". Restoring closes the sheet and the page gives Jo's row the focus.
+  const [hadIt, setHadIt] = useState<{ personId: string | null; words: string } | null>(null)
   const restoredInstead = useRef(false)
   const [restoring, setRestoring] = useState(false)
-  const offer = deletedEmail === null ? undefined : deletedWithEmail(deleted, deletedEmail)
+  const offer = hadIt ? deleted.find((person) => person.id === hadIt.personId) : undefined
   // PLAN-V37 choice 4: a non-Contour address is said under the email box, before an invite goes.
   const domains = useEmailDomains()
   const outside = way === 'invite' && isOutside(email, domains.data)
 
   const clearError = (field: string): void => {
-    if (field === 'email') setDeletedEmail(null)
+    if (field === 'email') setHadIt(null)
     setErrors((now) => {
       if (!(field in now)) return now
       const next = { ...now }
@@ -1007,7 +1007,7 @@ function AddPerson({
     setWay('invite')
     setPassword('')
     setErrors({})
-    setDeletedEmail(null)
+    setHadIt(null)
   }
 
   /** Their email from HubSpot. `force`: fill it even over one typed by hand. */
@@ -1113,8 +1113,15 @@ function AddPerson({
         },
         onError: (error) => {
           if (isApiProblem(error) && error.code === 'restore_instead') {
-            setDeletedEmail(email)
+            // Their email or their username: said under the email box either way (the form has
+            // no username box), and the person is found by the id the server names.
+            setErrors({})
+            setHadIt({
+              personId: error.person_id,
+              words: error.errors[0]?.message ?? error.detail ?? error.title,
+            })
             onStale()
+            return
           }
           if (isApiProblem(error) && error.code === 'hubspot_choice_missing') {
             setErrors({ hubspot: PICK_A_CHOICE })
@@ -1237,7 +1244,7 @@ function AddPerson({
                 type="email"
                 value={email}
                 autoComplete="off"
-                aria-invalid={errors.email ? true : undefined}
+                aria-invalid={errors.email || hadIt ? true : undefined}
                 aria-describedby={
                   [emailNote ? `${id}-email-note` : '', outside ? `${id}-email-outside` : '']
                     .filter(Boolean)
@@ -1260,6 +1267,7 @@ function AddPerson({
               ) : null}
               {outside ? <OutsideWarning id={`${id}-email-outside`} /> : null}
               {errors.email ? <FieldError>{errors.email}</FieldError> : null}
+              {hadIt ? <FieldError>{hadIt.words}</FieldError> : null}
               {offer ? (
                 <div>
                   <Button
@@ -1283,7 +1291,7 @@ function AddPerson({
                       )
                     }}
                   >
-                    {restoreInstead(offer.name)}
+                    {restoring ? RESTORING : restoreInstead(offer.name)}
                   </Button>
                 </div>
               ) : null}
