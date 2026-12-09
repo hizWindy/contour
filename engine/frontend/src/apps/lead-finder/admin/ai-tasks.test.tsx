@@ -14,6 +14,7 @@ import type { AITask, SettingField, SettingValue } from '@/api/types'
 import { SAMPLE_USER, signedIn } from '@/test/fake-auth'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import { effortWords, failuresWords, modelWords, readLimit, usualTimeWords } from './ai-task-words'
 import AdminSettingsTab from './settings'
@@ -339,14 +340,14 @@ function patches(calls: Call[]): unknown[] {
 /** Opens Settings on its AI tasks. */
 async function openTasks() {
   const rendered = renderWithProviders(<AdminSettingsTab />)
-  await rendered.user.click(await screen.findByRole('radio', { name: 'AI tasks' }))
+  await openSettingsEntry(rendered.user, 'AI tasks')
   await screen.findByRole('region', { name: 'Companies' })
   return rendered
 }
 
 /** One task's row. */
 function row(name: string): HTMLElement {
-  const item = screen.getByRole('heading', { level: 3, name }).closest('li')
+  const item = screen.getByRole('heading', { level: 4, name }).closest('li')
   if (!item) throw new Error(`No row for ${name}`)
   return item
 }
@@ -446,24 +447,24 @@ describe.each([
     width()
     fakeServer()
     const { user } = renderWithProviders(<AdminSettingsTab />)
-    const groups = within(await screen.findByRole('radiogroup', { name: 'Settings group' }))
     // It shows once the page knows who is signed in.
-    await waitFor(() => {
-      expect(groups.getAllByRole('radio').map((radio) => radio.textContent)).toEqual([
+    await waitFor(async () => {
+      expect(await settingsEntries(user)).toEqual([
         'Money',
         'Claude',
         'AI tasks',
         'Call prep',
+        'Names the mic learned',
       ])
     })
     // Not under Runs, where a setting nobody placed goes.
     for (const name of ['Money', 'Claude', 'Call prep']) {
-      await user.click(groups.getByRole('radio', { name }))
+      await openSettingsEntry(user, name)
       const list = screen.getByRole('list', { name })
       expect(list).not.toHaveTextContent(/: (model|effort|Think first|output limit)/)
     }
     // The shared settings a blank row follows stay, in words.
-    await user.click(groups.getByRole('radio', { name: 'Claude' }))
+    await openSettingsEntry(user, 'Claude')
     expect(screen.getByRole('combobox', { name: 'Main Claude model' })).toHaveTextContent(
       'Claude Opus 5.5',
     )
@@ -477,7 +478,7 @@ describe.each([
     // Grouped by project, in the server's order.
     const names = (group: string) =>
       within(screen.getByRole('region', { name: group }))
-        .getAllByRole('heading', { level: 3 })
+        .getAllByRole('heading', { level: 4 })
         .map((heading) => heading.textContent)
     expect(names('Companies')).toEqual(['Deal review', 'Pre-read'])
     expect(names('Lead Finder')).toEqual(['Discovery', 'Why now'])
@@ -554,14 +555,10 @@ describe.each([
       within(row('Pre-read')).getByRole('combobox', { name: 'Pre-read: model' }),
     ).toHaveTextContent('Claude Sonnet 5.5')
 
-    // No change sends a request to Claude: only the settings and the AI tasks are asked.
+    // No change sends a request to Claude: only the settings and the AI tasks are asked. (The
+    // names the mic learned are read only when their entry opens, since PLAN-V37 T3-2.)
     const asked = new Set(calls.map((call) => call.path))
-    expect([...asked].sort()).toEqual([
-      '/api/v1/ai/tasks',
-      '/api/v1/auth/me',
-      '/api/v1/companies/assistant/learned',
-      '/api/v1/settings',
-    ])
+    expect([...asked].sort()).toEqual(['/api/v1/ai/tasks', '/api/v1/auth/me', '/api/v1/settings'])
   })
 
   it('marks the default, and picking it again leaves the setting blank where it may be', async () => {
@@ -763,18 +760,15 @@ describe.each([
     width()
     fakeServer({}, { specs: [...SPECS, SITE_VISIT] })
     const { user } = renderWithProviders(<AdminSettingsTab />)
-    await user.click(await screen.findByRole('radio', { name: 'AI tasks' }))
-    expect(await screen.findByRole('heading', { level: 3, name: 'Site visit' })).toBeInTheDocument()
-    const groups = within(screen.getByRole('radiogroup', { name: 'Settings group' }))
-    expect(groups.queryByRole('radio', { name: 'Runs' })).toBeNull()
+    await openSettingsEntry(user, 'AI tasks')
+    expect(await screen.findByRole('heading', { level: 4, name: 'Site visit' })).toBeInTheDocument()
+    expect(await settingsEntries(user)).not.toContain('Runs')
   })
 
   it("says so when the AI tasks can't be loaded", async () => {
     width()
     fakeServer({}, { failTasks: true })
-    await renderWithProviders(<AdminSettingsTab />).user.click(
-      await screen.findByRole('radio', { name: 'AI tasks' }),
-    )
+    await openSettingsEntry(renderWithProviders(<AdminSettingsTab />).user, 'AI tasks')
     expect(await screen.findByText("The AI tasks couldn't be loaded.")).toBeInTheDocument()
   })
 
@@ -782,7 +776,6 @@ describe.each([
     width()
     const { calls } = fakeServer({}, { role: 'admin' })
     const { user, queryClient } = renderWithProviders(<AdminSettingsTab />)
-    const groups = within(await screen.findByRole('radiogroup', { name: 'Settings group' }))
     // Once the page knows who is signed in: an Admin, not the Platform admin.
     await waitFor(() => {
       expect(queryClient.getQueryData(queryKeys.auth.me())).toMatchObject({
@@ -790,13 +783,14 @@ describe.each([
         user: { role: 'admin' },
       })
     })
-    expect(groups.getAllByRole('radio').map((radio) => radio.textContent)).toEqual([
+    expect(await settingsEntries(user)).toEqual([
       'Money',
       'Claude',
       'Call prep',
+      'Names the mic learned',
     ])
     for (const name of ['Money', 'Claude', 'Call prep']) {
-      await user.click(groups.getByRole('radio', { name }))
+      await openSettingsEntry(user, name)
       expect(screen.getByRole('list', { name })).not.toHaveTextContent(
         /: (model|effort|Think first|output limit)/,
       )

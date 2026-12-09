@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { SettingField } from '@/api/types'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import AdminSettingsTab from './settings'
 import { GROUPS, groupOf } from './settings-groups'
@@ -117,14 +118,9 @@ describe.each([
     const calls = serve()
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByLabelText('Cap for one run (US$)')
-    const groups = screen.getByRole('radiogroup', { name: 'Settings group' })
-    expect(
-      within(groups)
-        .getAllByRole('radio')
-        .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'Calendar'])
+    expect(await settingsEntries(user)).toEqual(['Money', 'Calendar', 'Names the mic learned'])
 
-    await user.click(within(groups).getByRole('radio', { name: 'Calendar' }))
+    await openSettingsEntry(user, 'Calendar')
     const calendar = await screen.findByRole('list', { name: 'Calendar' })
     expect(within(calendar).getByLabelText('Calendar: working day starts')).toHaveValue('08:30')
     expect(within(calendar).getByLabelText('Calendar: working day ends')).toHaveValue('17:30')
@@ -162,7 +158,7 @@ describe('the Calendar group', () => {
     const calls = serve()
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByLabelText('Cap for one run (US$)')
-    await user.click(screen.getByRole('radio', { name: 'Calendar' }))
+    await openSettingsEntry(user, 'Calendar')
     const start = await screen.findByLabelText('Calendar: working day starts')
 
     await user.clear(start)

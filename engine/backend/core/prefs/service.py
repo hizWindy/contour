@@ -11,6 +11,9 @@ The rules this follows:
   like the BD team's name) is one line of text, its spaces squeezed.
 - A setting that may be blank (its type allows None, like a dashboard target nobody set, PLAN-V30
   choice 5) takes null, or an empty string, as blank, and is stored as null.
+- A list of emails (PLAN-V37 choice 21, who gets the run email) is stored as a JSON list of
+  addresses. Each is checked as the server's own list is (`core/config.py`), in lower case, each
+  once, `EMAILS_MAX` (20) at most, and a bad one, a repeat or one too many gets plain words.
 - A change is checked as a whole: the result must be a valid `Settings` (so the rules between two
   settings apply, like "the reserve can't be more than its cap"), and no value may be above its
   ceiling from .env. Then everything is saved in one step, or nothing is.
@@ -30,6 +33,8 @@ read (PLAN-V34 T3-4), read and written only by `core/sources/newsletters/store.p
 """
 
 import logging
+import re
+import unicodedata
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -51,6 +56,7 @@ from core.config import (
     field_bounds,
     get_settings,
 )
+from core.email.sender import MAX_RECIPIENTS, is_address
 from core.prefs.models import Setting
 from core.prefs.schemas import SettingField, SettingsOut, SettingType, SettingValue
 
@@ -647,6 +653,13 @@ TEXT: dict[str, tuple[str, str]] = {
         "Look-alike similarity (0 to 1)",
         "How alike two company profiles must be to count as a look-alike.",
     ),
+    # PLAN-V37 choice 20: the list moved here from the server's settings, which it starts from
+    "lead_finder_notify_emails": (
+        "Who gets the run email",
+        "The email when a scheduled Lead Finder run ends. It has the run's good leads, its cost "
+        "and a link to review them. Empty: no one gets it. A change applies from the next "
+        "scheduled run.",
+    ),
     # PLAN-V31 choice 11: Admin's AI tasks, each task's own model, effort, Think first and
     # output limit. Admin shows them as rows; the Settings page shows them too.
     "model_deal_review": (
@@ -984,6 +997,8 @@ def setting_type(key: str) -> SettingType:
         return "decimal"
     if annotation is str:
         return "text"
+    if get_origin(annotation) is list:
+        return "emails"  # the only list a person can change: who gets the run email (PLAN-V37)
     raise TypeError(f"{key} has a type the Settings page does not know: {annotation!r}")
 
 
@@ -1037,8 +1052,78 @@ def to_json(key: str, value: Any) -> SettingValue:
         return decimal_text(value)
     if kind == "int":
         return int(value)
+    if kind == "emails":
+        return [str(address) for address in value]
     plain: SettingValue = value  # a bool, a choice, or None
     return plain
+
+
+# The most addresses in a list of emails: Resend's limit for one email (PLAN-V37 choice 21).
+EMAILS_MAX = MAX_RECIPIENTS
+# The most of a refused address an error repeats, so a long paste doesn't fill the page.
+SHOWN_ADDRESS_MAX = 60
+# The longest email address there is (RFC 5321's 256, less the brackets around it).
+ADDRESS_MAX = 254
+# A control character (NUL, which PostgreSQL can't store, a bell, a line break) or an invisible one
+# (a zero-width space, a right-to-left mark, a byte-order mark), a line or paragraph separator, and
+# characters with no letter at all (private use, a lone surrogate, unassigned). PLAN-V37 T4-3.
+_HIDDEN_KINDS = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"})
+# The text kind's words for such a character, which emails say too.
+CANT_BE_SAVED = "has a character that can't be saved"
+
+
+def _hidden(text: str) -> bool:
+    """Whether `text` holds a character no one types on purpose (`_HIDDEN_KINDS`)."""
+    return any(unicodedata.category(char) in _HIDDEN_KINDS for char in text)
+
+
+def _visible(text: str) -> str:
+    """`text` without its hidden characters, as an error may repeat it."""
+    return "".join(char for char in text if unicodedata.category(char) not in _HIDDEN_KINDS)
+
+
+def _quoted(address: str) -> str:
+    return address if len(address) <= SHOWN_ADDRESS_MAX else address[: SHOWN_ADDRESS_MAX - 1] + "…"
+
+
+def email_list(raw: Any) -> list[str]:
+    """A list of email addresses (PLAN-V37 choice 21), from a request or a stored row: a JSON
+    list, or text with commas, semicolons or spaces between them, as the server's own list takes.
+    Each address is checked as that list is (`core/config.py`), in lower case. Blanks are skipped.
+    Raises ValueError with plain words for something that isn't an address (a quote in it too), a
+    hidden or control character (`_hidden`: NUL would be a 500 from PostgreSQL), an address longer
+    than `ADDRESS_MAX`, an address that is there twice and more than `EMAILS_MAX` addresses. An
+    empty list is fine: no one gets it."""
+    if isinstance(raw, str):
+        raw = [part for part in re.split(r"[,;\s]+", raw) if part]
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        raise ValueError("Send a list of email addresses.")
+    found: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        address = item.strip().lower()
+        if not address:
+            continue
+        if _hidden(address):
+            raise ValueError(
+                f"{_quoted(_visible(address))} {CANT_BE_SAVED}, like a hidden space. "
+                "Type the address again."
+            )
+        if len(address) > ADDRESS_MAX:
+            raise ValueError(
+                f"{_quoted(address)} is too long for an email address: "
+                f"{ADDRESS_MAX} characters at most."
+            )
+        if '"' in address or not is_address(address):
+            raise ValueError(f"{_quoted(address)} isn't an email address.")
+        if address in seen:
+            raise ValueError(f"{_quoted(address)} is in the list twice.")
+        seen.add(address)
+        found.append(address)
+    if len(found) > EMAILS_MAX:
+        extra = len(found) - EMAILS_MAX
+        raise ValueError(f"{EMAILS_MAX} addresses at most. Remove {extra}.")
+    return found
 
 
 def _read(key: str, raw: Any, *, strict: bool, choices: list[str] | None = None) -> Any:
@@ -1050,14 +1135,17 @@ def _read(key: str, raw: Any, *, strict: bool, choices: list[str] | None = None)
     blank = raw is None or (isinstance(raw, str) and not raw.strip())
     if blank and kind != "choice_or_null" and setting_nullable(key):
         return None
+    if kind == "emails":
+        return email_list(raw)
     if kind == "text":
         if not isinstance(raw, str):
             raise ValueError("Send this as text.")
         text = " ".join(raw.split())  # one line, its spaces squeezed
         if not text:
             raise ValueError("Write something here.")
-        if "\x00" in text:
-            raise ValueError("This text has a character that can't be saved.")
+        # A control character, like NUL (PostgreSQL can't store it); line breaks are gone already.
+        if any(unicodedata.category(char) == "Cc" for char in text):
+            raise ValueError(f"This text {CANT_BE_SAVED}.")
         return text
     if kind == "int":
         if isinstance(raw, bool) or not isinstance(raw, int):
@@ -1171,6 +1259,8 @@ def _editable_field(key: str, resolved: Resolved) -> SettingField:
     high: SettingValue = None
     if kind == "text":
         high = text_max(key)  # the most characters, for the page's box
+    elif kind == "emails":
+        high = EMAILS_MAX  # the most addresses
     elif kind in ("int", "decimal"):
         raw_low, raw_high = field_bounds(key)
         if key in CEILINGS:  # the page shows the real top: the lower of the field's and the ceiling

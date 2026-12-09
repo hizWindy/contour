@@ -8,6 +8,7 @@ import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import AdminSettingsTab from './settings'
 import { groupOf, GROUPS } from './settings-groups'
@@ -96,14 +97,9 @@ describe.each([
     })
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByLabelText('Cap for one run (US$)')
-    const groups = screen.getByRole('radiogroup', { name: 'Settings group' })
-    expect(
-      within(groups)
-        .getAllByRole('radio')
-        .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'AI helpers'])
+    expect(await settingsEntries(user)).toEqual(['Money', 'AI helpers', 'Names the mic learned'])
 
-    await user.click(within(groups).getByRole('radio', { name: 'AI helpers' }))
+    await openSettingsEntry(user, 'AI helpers')
     const helpers = within(await screen.findByRole('list', { name: 'AI helpers' }))
     // Off until someone switches it on.
     expect(helpers.getByRole('switch', { name: 'AI drafts the weekly report' })).not.toBeChecked()

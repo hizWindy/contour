@@ -96,6 +96,7 @@ export type ToolList = Schemas['ToolList']
 export type SettingsOut = Schemas['SettingsOut']
 export type SettingField = Schemas['SettingField']
 export type SettingValue = Schemas['SettingValue']
+export type RunEmailTestOut = Schemas['RunEmailTestOut']
 /** Admin's AI tasks (PLAN-V31 T1-5): one row for each kind of request to Claude. */
 export type AITasks = Schemas['AITasksOut']
 export type AITask = Schemas['AITaskOut']

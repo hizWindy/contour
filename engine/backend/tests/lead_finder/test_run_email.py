@@ -3,6 +3,7 @@ person started sends none. Sent with the log sender, so nothing leaves this comp
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -19,7 +20,9 @@ from apps.lead_finder.run_email import (
     review_link,
     should_email,
 )
+from core.config import Settings
 from core.email.sender import log_sender
+from core.prefs.service import effective_settings, patch_settings
 from core.runs.manager import RunManager
 from core.runs.schemas import RunCaps, RunCounts, RunOut
 from core.schedules.jobs import JobContext
@@ -212,3 +215,54 @@ async def test_no_addresses_means_no_email(
     await start_discovery(scheduled(manager, schedule.id, CHOICES))
     await wait_until_idle(manager, timeout=60)
     assert log_sender().sent[before:] == []
+
+
+# --- The list saved in Settings (PLAN-V37 T4-1) --------------------------------------------------
+
+KEY = "lead_finder_notify_emails"
+
+
+async def the_saved_list(
+    make_lf_manager: MakeLeadFinderManager, session_factory: Any, saved: list[str]
+) -> list[Any]:
+    """Saves the list as Settings → Runs does, then runs one scheduled run on the settings the
+    backend gives a run (the server's own with the page's on top), and gives what it emailed."""
+    async with session_factory() as session:
+        await patch_settings(session, {KEY: saved})
+
+    async def as_the_backend() -> Settings:
+        async with session_factory() as session:
+            return await effective_settings(session)
+
+    await add_past_prices(session_factory)
+    schedule = await the_schedule(session_factory, CHOICES)
+    claude = FakeClaude(scenario=sample_scenario())
+    manager = make_lf_manager(claude, settings_provider=as_the_backend)
+    before = len(log_sender().sent)
+    await start_discovery(scheduled(manager, schedule.id, CHOICES))
+    await wait_until_idle(manager, timeout=60)
+    return log_sender().sent[before:]
+
+
+@db
+async def test_the_next_scheduled_run_emails_the_list_saved_in_settings(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: Any,
+    server_env: Callable[..., None],
+) -> None:
+    server_env(LEAD_FINDER_NOTIFY_EMAILS="levi@example.com")
+    sent = await the_saved_list(
+        make_lf_manager, session_factory, ["Jo@Example.com", "ann.sample@contourinteriors.com.au"]
+    )
+    (email,) = sent
+    assert email.to == ["jo@example.com", "ann.sample@contourinteriors.com.au"]
+
+
+@db
+async def test_an_empty_saved_list_sends_no_email_whatever_the_server_has(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: Any,
+    server_env: Callable[..., None],
+) -> None:
+    server_env(LEAD_FINDER_NOTIFY_EMAILS="levi@example.com")
+    assert await the_saved_list(make_lf_manager, session_factory, []) == []

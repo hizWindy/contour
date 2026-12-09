@@ -144,8 +144,3 @@ export const LOADING = 'Loading the task settings.'
 export const FAILED = "The AI tasks couldn't be loaded."
 export const NONE = 'No AI tasks yet.'
 export const NONE_NEXT = 'Each project lists its requests to Claude here.'
-
-/** Under the AI tasks, when other groups have changes still to save. */
-export function otherChangesWords(count: number): string {
-  return `${pluralise(count, 'change')} in other groups, saved together.`
-}

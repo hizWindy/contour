@@ -5050,6 +5050,26 @@ export interface paths {
         patch: operations["update_settings"];
         trace?: never;
     };
+    "/settings/run-email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test of the run email to the saved list
+         * @description Sends a short test email now to the list in use (`lead_finder_notify_emails`: the one saved on this page, else the server's), never to addresses in the request, so the Platform admin knows it arrives (PLAN-V37 choice 23). Platform admin only. At most once a minute for the whole backend: sooner is a 429 `run_email_test_too_soon` with `Retry-After`. An empty list is a 409 `run_email_list_empty`, and email not set up on the server a 409 `email_not_set_up`; nothing is sent. An email the email service didn't take is a 502 `email_failed` with its plain words. The log names each address by its domain only. `logged_only` is true where the server writes emails to its log instead of sending them (the laptop).
+         */
+        post: operations["send_run_email_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/{key}": {
         parameters: {
             query?: never;
@@ -21184,6 +21204,23 @@ export interface components {
             run_ids: string[];
         };
         /**
+         * RunEmailTestOut
+         * @description A test of the run email went (PLAN-V37 T4-1, choice 23).
+         */
+        RunEmailTestOut: {
+            /**
+             * Logged Only
+             * @description True when this server writes emails to its log instead of sending them (the laptop): then nothing left it
+             */
+            logged_only: boolean;
+            /**
+             * Sent To
+             * @description How many addresses the test went to
+             * @example 3
+             */
+            sent_to: number;
+        };
+        /**
          * RunEstimate
          * @description What a run would cost. An invalid body is a normal answer with `valid` false.
          */
@@ -22457,7 +22494,7 @@ export interface components {
              * @example Cap for one run (US$)
              */
             label: string;
-            /** @description The highest allowed value, for numbers (a string for a decimal). For text: the most characters */
+            /** @description The highest allowed value, for numbers (a string for a decimal). For text: the most characters. For emails: the most addresses */
             max: components["schemas"]["SettingValue"];
             /** @description The lowest allowed value, for numbers (a string for a decimal) */
             min: components["schemas"]["SettingValue"];
@@ -22474,14 +22511,14 @@ export interface components {
             overridden: boolean;
             /**
              * Type
-             * @description int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like "2.50", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default. text: a string on one line. Any of them may be null when `nullable` is true.
+             * @description int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like "2.50", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default. text: a string on one line. emails: a list of email addresses, each in lower case and once, `max` of them at most; an empty list is allowed. Any of them may be null when `nullable` is true.
              * @enum {string}
              */
-            type: "int" | "decimal" | "bool" | "choice" | "choice_or_null" | "text";
+            type: "int" | "decimal" | "bool" | "choice" | "choice_or_null" | "text" | "emails";
             /** @description The value in use now (a string for a decimal, a number for an int) */
             value: components["schemas"]["SettingValue"];
         };
-        SettingValue: number | string | boolean | null;
+        SettingValue: number | string | boolean | string[] | null;
         /** SettingsOut */
         SettingsOut: {
             /**
@@ -22499,8 +22536,11 @@ export interface components {
         SettingsPatch: {
             /**
              * Values
-             * @description Setting key to new value. Send a decimal (money or a share) as a string like "15.00" and an int as a number. A bad value comes back as a 422 whose error field is body.values.<key>.
+             * @description Setting key to new value. Send a decimal (money or a share) as a string like "15.00", an int as a number and emails as a list of addresses. A bad value comes back as a 422 whose error field is body.values.<key>.
              * @example {
+             *       "lead_finder_notify_emails": [
+             *         "jo.sample@contourinteriors.com.au"
+             *       ],
              *       "run_cap_usd": "15.00",
              *       "run_max_companies": 10
              *     }
@@ -61919,6 +61959,134 @@ export interface operations {
             };
             /** @description Not built yet */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_run_email_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEmailTestOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `run_email_list_empty` or `email_not_set_up`. Nothing was sent. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description `run_email_test_too_soon`: a test went less than a minute ago. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `email_failed`: the email service didn't take the email. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

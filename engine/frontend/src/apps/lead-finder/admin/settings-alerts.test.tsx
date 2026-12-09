@@ -9,6 +9,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import AdminSettingsTab from './settings'
 
@@ -79,12 +80,8 @@ describe.each([
     const { user } = renderWithProviders(<AdminSettingsTab />)
     await screen.findByRole('list', { name: 'Money' })
     // Not under Runs, where a setting nobody placed would land.
-    const groups = within(screen.getByRole('radiogroup', { name: 'Settings group' }))
-    expect(groups.getAllByRole('radio').map((radio) => radio.textContent)).toEqual([
-      'Money',
-      'Call notes',
-    ])
-    await user.click(groups.getByRole('radio', { name: 'Call notes' }))
+    expect(await settingsEntries(user)).toEqual(['Money', 'Call notes', 'Names the mic learned'])
+    await openSettingsEntry(user, 'Call notes')
     const notes = within(screen.getByRole('list', { name: 'Call notes' }))
 
     const fyi = notes.getByRole('switch', { name: 'Tell the owner about calls on their companies' })

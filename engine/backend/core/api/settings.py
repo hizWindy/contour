@@ -1,9 +1,10 @@
 """Settings endpoints: read them, change some, put one back to its default.
 
-These are the settings a person may change (caps, concurrency, models, thresholds). The hard
-ceilings, the daily limit, the HubSpot approval switch and the OK for the browser's speech service
-come from engine/.env and show as read-only rows. The rules and the checks are in
-`core.prefs.service`.
+These are the settings a person may change (caps, concurrency, models, thresholds, and who gets
+the run email). The hard ceilings, the daily limit, the HubSpot approval switch and the OK for the
+browser's speech service come from engine/.env and show as read-only rows. The rules and the checks
+are in `core.prefs.service`. "Send a test" of the run email (PLAN-V37 T4-1) is in
+`core.prefs.email_test`.
 """
 
 from typing import Annotated
@@ -12,10 +13,11 @@ from fastapi import APIRouter, Path, Request
 
 from core import ai_tasks
 from core.api.deps import SessionDep
+from core.api.errors import ProblemDetails
 from core.api.models import SafeText
 from core.api.signin import PlatformAdminDep
-from core.prefs import service
-from core.prefs.schemas import SettingsOut, SettingsPatch
+from core.prefs import email_test, service
+from core.prefs.schemas import RunEmailTestOut, SettingsOut, SettingsPatch
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 # What both routes say about the mic's browser speech service (PLAN-V18 M1).
@@ -81,3 +83,39 @@ async def reset_setting_to_default(
 ) -> SettingsOut:
     check = ai_tasks.settings_check(request.app.state.apps)
     return await service.reset_setting(session, key, check=check)
+
+
+@router.post(
+    "/run-email/test",
+    response_model=RunEmailTestOut,
+    summary="Send a test of the run email to the saved list",
+    description=(
+        "Sends a short test email now to the list in use (`lead_finder_notify_emails`: the one "
+        "saved on this page, else the server's), never to addresses in the request, so the "
+        "Platform admin knows it arrives (PLAN-V37 choice 23). Platform admin only. At most once "
+        "a minute for the whole backend: sooner is a 429 `run_email_test_too_soon` with "
+        "`Retry-After`. An empty list is a 409 `run_email_list_empty`, and email not set up on "
+        "the server a 409 `email_not_set_up`; nothing is sent. An email the email service "
+        "didn't take is a 502 `email_failed` with its plain words. The log names each address "
+        "by its domain only. `logged_only` is true where the server writes emails to its log "
+        "instead of sending them (the laptop)."
+    ),
+    responses={
+        409: {
+            "model": ProblemDetails,
+            "description": "`run_email_list_empty` or `email_not_set_up`. Nothing was sent.",
+        },
+        429: {
+            "model": ProblemDetails,
+            "description": "`run_email_test_too_soon`: a test went less than a minute ago.",
+        },
+        502: {
+            "model": ProblemDetails,
+            "description": "`email_failed`: the email service didn't take the email.",
+        },
+    },
+)
+async def send_run_email_test(
+    request: Request, session: SessionDep, admin: PlatformAdminDep
+) -> RunEmailTestOut:
+    return await email_test.send_test(session, request.app, admin)

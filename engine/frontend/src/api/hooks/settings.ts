@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys } from '../query'
-import type { SettingsOut, SettingValue } from '../types'
+import type { RunEmailTestOut, SettingsOut, SettingValue } from '../types'
 
 /** The editable settings with their limits, and what is left of today's cost limit. */
 export function settingsQueryOptions() {
@@ -60,5 +60,15 @@ export function useResetSetting() {
     onSuccess: (settings) => {
       void refreshAfterSettings(queryClient, settings)
     },
+  })
+}
+
+/**
+ * Sends a short test of the run email to the saved list now (PLAN-V37 T4-1, choice 23), so the
+ * Platform admin knows it arrives. At most once a minute: the server's 429 says when to try again.
+ */
+export function useSendRunEmailTest() {
+  return useMutation<RunEmailTestOut, ApiProblem, undefined>({
+    mutationFn: async () => unwrap(await api.POST('/settings/run-email/test')),
   })
 }

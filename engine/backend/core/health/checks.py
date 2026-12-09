@@ -583,7 +583,7 @@ def email_finding(settings: Settings) -> Finding:
     who = (
         f" The run email goes to {plural(people, 'person', 'people')}."
         if people
-        else " No one gets the run email yet (LEAD_FINDER_NOTIFY_EMAILS is empty)."
+        else " No one gets the run email yet: add people in Settings, Runs."
     )
     if settings.email_provider == "log":
         return Finding(
@@ -614,7 +614,12 @@ def email_finding(settings: Settings) -> Finding:
 
 
 async def check_email(ctx: Context) -> Finding:
-    return email_finding(ctx.settings)
+    """Who gets the run email is a setting since PLAN-V37 (choice 20): the list in use counts."""
+    from core.prefs.service import effective_settings
+
+    async with ctx.sessions() as session:
+        settings = await effective_settings(session, base=ctx.settings)
+    return email_finding(settings)
 
 
 # --- The tools (PLAN-V16 T2-8) ---------------------------------------------------------------
