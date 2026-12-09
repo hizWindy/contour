@@ -13,7 +13,8 @@ Two kinds of setting:
   limits. They change only in engine/.env, then a restart. The website can't change them.
 - **Editable:** caps, concurrency, models and thresholds (the keys in EDITABLE_KEYS), and each
   AI task's own model, effort, Think first and output limit (PLAN-V31 choice 11, Admin's AI
-  tasks; the pre-read's model has been editable since then). The `core.prefs` package stores
+  tasks; the pre-read's model has been editable since then), and who gets the run email (PLAN-V37
+  choice 20, a list of emails that starts from .env). The `core.prefs` package stores
   overrides in the database, checks each against its min and max here, and then clamps the result
   to the ceilings with `clamp_to_ceilings`.
 """
@@ -137,6 +138,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     "coresignal_tracking_share",
     "match_fuzzy_min",
     "match_profile_min",
+    # Who gets the run email (PLAN-V37 choice 20): a list of emails (the `emails` kind). The
+    # server's list (LEAD_FINDER_NOTIFY_EMAILS) is where it starts, and what Reset goes back to.
+    "lead_finder_notify_emails",
     # Call prep (PLAN-V10 D3, D5)
     "prep_enabled",
     "prep_cap_usd",
@@ -675,7 +679,8 @@ class Settings(BaseSettings):
     # The website's address, for links in emails. Empty: the public origin, else the laptop's.
     app_url: str | None = None
     # Who gets the email when a scheduled Lead Finder run ends (PLAN-V9 C2, Levi TBC). A
-    # comma-separated list. Empty: no email.
+    # comma-separated list. Empty: no email. Since PLAN-V37 (choice 20) it is the starting list:
+    # Admin → Settings → Runs changes it (EDITABLE_KEYS), and Reset goes back to this one.
     lead_finder_notify_emails: Annotated[list[str], NoDecode] = []
 
     # --- HubSpot: the service key (PLAN-V5). None means no call reaches HubSpot. ---------

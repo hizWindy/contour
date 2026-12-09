@@ -158,7 +158,9 @@ TEXT_KEYS = {
     *(f"weekly_report_question_{name}" for name in ("wins", "help", "focus")),
     "weekly_report_to",
 }
-NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS
+# PLAN-V37 choice 21: who gets the run email, a list of emails
+EMAILS_KEYS = {"lead_finder_notify_emails"}
+NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS | EMAILS_KEYS
 
 
 @pytest.fixture(autouse=True)

@@ -1,8 +1,13 @@
 """The email when a scheduled run ends (PLAN-V9 C2).
 
-When a run that a schedule started ends, the addresses in `LEAD_FINDER_NOTIFY_EMAILS` get one
+When a run that a schedule started ends, the addresses in `lead_finder_notify_emails` get one
 email (Levi, TBC). A run a person started by hand sends none, so tests and trial runs never email
 Levi. The run engine calls `run_finished` through the discovery `RunKind`'s `finished` hook.
+
+Who gets it is a setting since PLAN-V37 (choice 20): the list in Admin → Settings → Runs, which
+starts from the server's own list. Like every setting, the run reads it when it starts (the
+`settings` the hook is given are the run's own, `effective_settings` at its start or its resume),
+so a change applies from the next scheduled run.
 
 What it shows:
 - the city, and the number of good leads (Pass and Director review), Watch and Drop;
@@ -240,8 +245,9 @@ async def run_finished(
     *,
     sender: EmailSender | None = None,
 ) -> Sent | None:
-    """Emails the run's result to `lead_finder_notify_emails`, if it was a scheduled run that
-    ended. Never raises: a problem is logged, and the run is not touched."""
+    """Emails the run's result to `lead_finder_notify_emails` (the run's own settings: the saved
+    list, else the server's), if it was a scheduled run that ended. Never raises: a problem is
+    logged, and the run is not touched."""
     if not should_email(run):
         return None
     to = list(settings.lead_finder_notify_emails)

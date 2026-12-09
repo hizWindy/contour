@@ -34872,6 +34872,30 @@
         "title": "RunDeleteUndo",
         "type": "object"
       },
+      "RunEmailTestOut": {
+        "description": "A test of the run email went (PLAN-V37 T4-1, choice 23).",
+        "properties": {
+          "logged_only": {
+            "description": "True when this server writes emails to its log instead of sending them (the laptop): then nothing left it",
+            "title": "Logged Only",
+            "type": "boolean"
+          },
+          "sent_to": {
+            "description": "How many addresses the test went to",
+            "examples": [
+              3
+            ],
+            "title": "Sent To",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sent_to",
+          "logged_only"
+        ],
+        "title": "RunEmailTestOut",
+        "type": "object"
+      },
       "RunEstimate": {
         "description": "What a run would cost. An invalid body is a normal answer with `valid` false.",
         "properties": {
@@ -37595,7 +37619,7 @@
           },
           "max": {
             "$ref": "#/components/schemas/SettingValue",
-            "description": "The highest allowed value, for numbers (a string for a decimal). For text: the most characters"
+            "description": "The highest allowed value, for numbers (a string for a decimal). For text: the most characters. For emails: the most addresses"
           },
           "min": {
             "$ref": "#/components/schemas/SettingValue",
@@ -37613,14 +37637,15 @@
             "type": "boolean"
           },
           "type": {
-            "description": "int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like \"2.50\", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default. text: a string on one line. Any of them may be null when `nullable` is true.",
+            "description": "int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like \"2.50\", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default. text: a string on one line. emails: a list of email addresses, each in lower case and once, `max` of them at most; an empty list is allowed. Any of them may be null when `nullable` is true.",
             "enum": [
               "int",
               "decimal",
               "bool",
               "choice",
               "choice_or_null",
-              "text"
+              "text",
+              "emails"
             ],
             "title": "Type",
             "type": "string"
@@ -37661,6 +37686,12 @@
             "type": "boolean"
           },
           {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
             "type": "null"
           }
         ]
@@ -37695,9 +37726,12 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/SettingValue"
             },
-            "description": "Setting key to new value. Send a decimal (money or a share) as a string like \"15.00\" and an int as a number. A bad value comes back as a 422 whose error field is body.values.<key>.",
+            "description": "Setting key to new value. Send a decimal (money or a share) as a string like \"15.00\", an int as a number and emails as a list of addresses. A bad value comes back as a 422 whose error field is body.values.<key>.",
             "examples": [
               {
+                "lead_finder_notify_emails": [
+                  "jo.sample@contourinteriors.com.au"
+                ],
                 "run_cap_usd": "15.00",
                 "run_max_companies": 10
               }
@@ -94050,6 +94084,153 @@
           }
         ],
         "summary": "Change some settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/settings/run-email/test": {
+      "post": {
+        "description": "Sends a short test email now to the list in use (`lead_finder_notify_emails`: the one saved on this page, else the server's), never to addresses in the request, so the Platform admin knows it arrives (PLAN-V37 choice 23). Platform admin only. At most once a minute for the whole backend: sooner is a 429 `run_email_test_too_soon` with `Retry-After`. An empty list is a 409 `run_email_list_empty`, and email not set up on the server a 409 `email_not_set_up`; nothing is sent. An email the email service didn't take is a 502 `email_failed` with its plain words. The log names each address by its domain only. `logged_only` is true where the server writes emails to its log instead of sending them (the laptop).",
+        "operationId": "send_run_email_test",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEmailTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "`run_email_list_empty` or `email_not_set_up`. Nothing was sent."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "`run_email_test_too_soon`: a test went less than a minute ago."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "`email_failed`: the email service didn't take the email."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send a test of the run email to the saved list",
         "tags": [
           "settings"
         ]

@@ -283,6 +283,7 @@ ROUTES = [
     ("GET", f"{API}/settings"),
     ("PATCH", f"{API}/settings"),
     ("DELETE", f"{API}/settings/{{key}}"),
+    ("POST", f"{API}/settings/run-email/test"),  # PLAN-V37 T4-1
     ("GET", f"{API}/ai/tasks"),  # Admin's AI tasks (PLAN-V31 T1-5)
     ("POST", f"{API}/ai/tasks/{{key}}/reset"),
     ("GET", f"{API}/schedules"),
