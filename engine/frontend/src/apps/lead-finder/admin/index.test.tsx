@@ -1,8 +1,8 @@
 import { screen, within } from '@testing-library/react'
-import { vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { ADMIN_TABS } from '@/shell/nav'
+import { asWidth } from '@/test/screen'
 import { renderWithProviders } from '@/test/render'
 import AdminPage from './index'
 
@@ -27,22 +27,48 @@ function follows(first: Node, second: Node): boolean {
   return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 }
 
-describe('the Admin tabs on a narrow screen', () => {
-  it('stay in one row that scrolls sideways, with the open tab brought into view', async () => {
-    const scrolled = vi.fn()
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(scrolled)
-    const { user } = renderAdmin('/admin/runs')
-    const tabs = screen.getByRole('navigation', { name: 'Admin sections' })
-    // One row: it never wraps, and it scrolls when the screen is too narrow for all the tabs.
-    expect(tabs).toHaveClass('overflow-x-auto')
-    expect(tabs).not.toHaveClass('flex-wrap')
+describe('the Admin tabs, without scrolling (PLAN-V37 T3-1, choice 17)', () => {
+  it.each([1024, 1280, 1366, 1440])(
+    'wrap onto a second line at %ipx instead of scrolling sideways, each tab with its address',
+    (width) => {
+      asWidth(width)
+      renderAdmin('/admin/settings')
+      const tabs = screen.getByRole('navigation', { name: 'Admin sections' })
+      // Where the row doesn't fit, it wraps: it never scrolls sideways (scripts/admin-tabs.js
+      // measures it in a browser).
+      expect(tabs).toHaveClass('flex-wrap')
+      expect(tabs).not.toHaveClass('overflow-x-auto')
+      const links = within(tabs).getAllByRole('link')
+      expect(links.map((link) => link.textContent)).toEqual(ADMIN_TABS.map((tab) => tab.label))
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        ADMIN_TABS.map((tab) => tab.to),
+      )
+      expect(within(tabs).getByRole('link', { current: 'page' })).toHaveTextContent('Settings')
+      expect(screen.queryByRole('combobox', { name: 'Admin section' })).toBeNull()
+    },
+  )
 
-    await user.click(within(tabs).getByRole('link', { name: 'Settings' }))
+  it('give a phone one "Admin section" list with every tab, and a pick opens its address', async () => {
+    asWidth(390)
+    const { user } = renderAdmin('/admin/health')
+    expect(screen.queryByRole('navigation', { name: 'Admin sections' })).toBeNull()
+    const list = screen.getByRole('combobox', { name: 'Admin section' })
+    expect(list).toHaveTextContent('Health')
+    // The list, then the purpose line, then the tab.
+    const purpose = screen.getByText('Is everything working?')
+    expect(follows(list, purpose)).toBe(true)
 
-    const last = scrolled.mock.contexts.at(-1) as HTMLElement
-    expect(last).toHaveAttribute('aria-current', 'page')
-    expect(last).toHaveTextContent('Settings')
-    expect(scrolled).toHaveBeenLastCalledWith({ inline: 'center', block: 'nearest' })
+    await user.click(list)
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
+      ADMIN_TABS.map((tab) => tab.label),
+    )
+    await user.click(screen.getByRole('option', { name: 'People' }))
+
+    expect(await screen.findByText('Content of People')).toBeInTheDocument()
+    expect(
+      screen.getByText('Who can sign in, and which projects each may use.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Admin section' })).toHaveTextContent('People')
   })
 })
 
