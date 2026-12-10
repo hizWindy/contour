@@ -362,11 +362,15 @@ export function SidebarAccount() {
               className="data-[state=open]:bg-sidebar-accent"
             >
               <Initials name={user.name} className="size-8 text-ui" />
-              <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
+              {/* Folded to icons, only the initials show: the name and the arrows would spill out. */}
+              <span className="flex min-w-0 flex-1 flex-col text-left leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-semibold">{user.name}</span>
                 <span className="truncate text-caption text-muted-foreground">{role}</span>
               </span>
-              <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground" />
+              <ChevronsUpDown
+                aria-hidden="true"
+                className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden"
+              />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <AccountMenuContent

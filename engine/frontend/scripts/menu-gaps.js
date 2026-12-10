@@ -17,9 +17,13 @@
  * foot (Admin and the account). It also checks that the words of "To be developed" start where
  * the rows' words start, and that each row takes its own clicks: in each of the four menus, what
  * the browser finds at a row's middle, and 3px in from its top and its bottom, is that row (no
- * invisible box over it, like a folded group's name). It prints each gap, then "All checks
- * passed." and code 0, or the failed checks and code 1. The window is 1,600px tall, so the whole
- * menu shows without scrolling.
+ * invisible box over it, like a folded group's name).
+ *
+ * Folded, it also checks (10 Dec 2026) that the menu is short: a project with several pages is one
+ * icon, which opens its pages in a list to the right of the menu, and nothing reaches past the
+ * menu's edge (the account's arrows did). It prints each gap, then "All checks passed." and code 0,
+ * or the failed checks and code 1. The window is 1,600px tall, so the whole menu shows without
+ * scrolling.
  *
  * Nothing is sent anywhere: an API call it doesn't know gets a 404 here, and the dev server's own
  * `/api` proxy points at a closed port while it runs. Made-up names only.
@@ -213,6 +217,74 @@ function checkGaps(rows, sizes, at, folded = false) {
   )
 }
 
+/** Folded: what reaches past the menu's right edge (the rail, which straddles it, aside). */
+function spillOf(page) {
+  return page.evaluate(() => {
+    const menu = document.querySelector('[data-slot=sidebar-container]')
+    if (!menu) return ['no menu']
+    const edge = menu.getBoundingClientRect().right
+    const out = []
+    for (const element of menu.querySelectorAll('svg, span, a, button, img')) {
+      if (element.closest('[data-sidebar=rail]')) continue
+      const rect = element.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      if (rect.width === 0 || style.display === 'none' || style.visibility === 'hidden') continue
+      if (rect.right > edge + 0.5) {
+        const name = element.getAttribute('aria-label') ?? element.getAttribute('class') ?? ''
+        out.push(
+          `${element.tagName.toLowerCase()} ${name.slice(0, 40)} ends ${(rect.right - edge).toFixed(1)}px past it`,
+        )
+      }
+    }
+    return out
+  })
+}
+
+/**
+ * Folded: each project with several pages is one icon. The Lead Finder's opens a list of its pages
+ * to the right of the menu, and Escape shuts it.
+ */
+async function checkFoldedProject(page, kind) {
+  const menu = page.getByRole('navigation', { name: 'Main menu' })
+  const groups = menu.getByRole('group').filter({ hasNot: page.locator('#menu-planned') })
+  for (const name of ['Assistant', 'Lead Finder']) {
+    const group = menu.getByRole('group', { name, exact: true })
+    const links = await group.getByRole('link').count()
+    const icons = await group.getByRole('button').count()
+    check(
+      links === 0 && icons === 1,
+      `${kind}, folded: ${name} is one icon (${icons.toString()} button, ${links.toString()} links)`,
+    )
+  }
+  check((await groups.count()) > 0, `${kind}, folded: the projects are still groups`)
+  const icon = menu.getByRole('button', { name: 'Lead Finder', exact: true })
+  await icon.click()
+  const list = page.getByRole('menu')
+  await list.waitFor({ timeout: 5_000 })
+  await page.waitForTimeout(300)
+  const pages = await list.getByRole('menuitem').allTextContents()
+  check(
+    pages.length > 1,
+    `${kind}, folded: the Lead Finder's list has its pages (${pages.join(', ')})`,
+  )
+  const edge = await page.locator('[data-slot=sidebar-container]').boundingBox()
+  const box = await list.boundingBox()
+  check(
+    edge !== null && box !== null && box.x >= edge.x + edge.width - 0.5,
+    `${kind}, folded: the list opens to the right of the menu (${box?.x.toFixed(1) ?? '?'}px, the menu ends at ${edge ? (edge.x + edge.width).toFixed(1) : '?'}px)`,
+  )
+  // The list sits outside the menu, so this one is a corner of the page.
+  if (SHOTS) {
+    await page.screenshot({
+      path: join(SHOTS, `menu-${kind}-folded-list.png`),
+      clip: { x: 0, y: 0, width: 360, height: 640 },
+    })
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  check((await page.getByRole('menu').count()) === 0, `${kind}, folded: Escape shuts the list`)
+}
+
 async function shot(page, name) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
@@ -251,8 +323,17 @@ async function measure(page, sizes, kind) {
   await page.waitForTimeout(500)
   const state = await page.locator('[data-slot=sidebar]').getAttribute('data-state')
   check(state === 'collapsed', `${kind}: the menu folds to icons`)
-  checkGaps(await rowsOf(page), sizes, `${kind}, folded`, true)
+  const folded = await rowsOf(page)
+  checkGaps(folded, sizes, `${kind}, folded`, true)
+  // One icon a project, not one a page: about 13 rows, not 23 (10 Dec 2026).
+  check(folded.length <= 14, `${kind}, folded: ${folded.length.toString()} icons, 14 at most`)
+  const spill = await spillOf(page)
+  check(
+    spill.length === 0,
+    `${kind}, folded: nothing reaches past the menu's edge${spill.length > 0 ? `, but ${spill.join('; ')}` : ''}`,
+  )
   await shot(page, `menu-${kind}-folded`)
+  await checkFoldedProject(page, kind)
 }
 
 const browser = await chromium.launch()

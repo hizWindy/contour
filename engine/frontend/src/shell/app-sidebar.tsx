@@ -5,6 +5,13 @@ import { GlassMenu } from '@/components/motion/glass'
 import { useGlassRow } from '@/components/motion/glass-row'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -111,10 +118,8 @@ function SubLink({ item, pathname }: { item: NavItem; pathname: string }) {
  * row and its pages are a column with the same gap, and the pages' list has no padding above or
  * below. It is still a group named by its row, so a screen reader hears "Assistant, group".
  *
- * When the whole menu is folded to icons there is no room for the row, so the pages show as plain
- * icons (each with its name as a tooltip), and they can always be reached. The group's name is
- * still there for a screen reader, with no box: the menu's folded label is a 32px box pulled 32px
- * up, so it would sit over the row above and take its clicks, its tooltip and its glass.
+ * When the whole menu is folded to icons, the project is one icon (`FoldedModule`), not one icon a
+ * page, so the folded menu stays short (10 Dec 2026, at Al-khair's look).
  */
 function ModuleGroup({ group, pathname }: { group: MenuGroup; pathname: string }) {
   const { app, pages } = group
@@ -124,20 +129,7 @@ function ModuleGroup({ group, pathname }: { group: MenuGroup; pathname: string }
   const labelId = `menu-${app.id}`
 
   if (state === 'collapsed' && !isMobile) {
-    return (
-      <SidebarGroup role="group" aria-labelledby={labelId} className="p-0">
-        <span id={labelId} className="sr-only">
-          {app.name}
-        </span>
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {pages.map((item) => (
-              <MenuLink key={item.to} item={item} pathname={pathname} />
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
-    )
+    return <FoldedModule group={group} pathname={pathname} labelId={labelId} />
   }
 
   const inside = pages.some((item) => isHere(pathname, item))
@@ -170,6 +162,83 @@ function ModuleGroup({ group, pathname }: { group: MenuGroup; pathname: string }
         </Collapsible>
       </SidebarMenu>
     </SidebarGroup>
+  )
+}
+
+/**
+ * A project in the menu folded to icons: one icon, in the project's colour, with its name as a
+ * tooltip. It opens a small list to its right, headed by the project's name, with its pages and
+ * their counts, the page you are on in bold. The icon is marked while you are on one of its pages,
+ * so you still see where you are. Picking a page goes there and closes the list.
+ *
+ * The group's name is there for a screen reader, with no box: the menu's folded label is a 32px
+ * box pulled 32px up, so it would sit over the row above and take its clicks, its tooltip and its
+ * glass.
+ */
+function FoldedModule({
+  group,
+  pathname,
+  labelId,
+}: {
+  group: MenuGroup
+  pathname: string
+  labelId: string
+}) {
+  const { app, pages } = group
+  const Icon = app.icon
+  const inside = pages.some((item) => isHere(pathname, item))
+  return (
+    <SidebarGroup role="group" aria-labelledby={labelId} className="p-0">
+      <span id={labelId} className="sr-only">
+        {app.name}
+      </span>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton
+                  isActive={inside}
+                  tooltip={app.name}
+                  className="data-[state=open]:bg-sidebar-accent"
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={app.tone ? TONE_CLASSES[app.tone].icon : undefined}
+                  />
+                  <span className="truncate">{app.name}</span>
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              {/* 16px from the icon: just past the menu's edge (the icon ends 12px in from it). */}
+              <DropdownMenuContent side="right" align="start" sideOffset={16} className="w-56">
+                <DropdownMenuLabel>{app.name}</DropdownMenuLabel>
+                {pages.map((item) => (
+                  <FoldedPage key={item.to} item={item} pathname={pathname} />
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+/** A page in a folded project's list: its icon, its name and its count, bold while you are on it. */
+function FoldedPage({ item, pathname }: { item: NavItem; pathname: string }) {
+  const Icon = item.icon
+  const here = isHere(pathname, item)
+  return (
+    <DropdownMenuItem
+      asChild
+      className={cn('touch:min-h-11', here && 'bg-accent-soft font-semibold text-accent-ink')}
+    >
+      <Link to={item.to} aria-current={here ? 'page' : undefined}>
+        <Icon aria-hidden="true" />
+        <span className="truncate">{item.label}</span>
+        <PageCount item={item} />
+      </Link>
+    </DropdownMenuItem>
   )
 }
 
@@ -268,10 +337,10 @@ function RowLink({ row, pathname }: { row: MenuRow; pathname: string }) {
  * 24), then one dropdown per project with its own pages (from src/modules.ts), the projects still
  * to be developed (one row that starts closed), and the shared Admin at the bottom, with the
  * signed-in person's name and role under it (PLAN-V13 T1-6). It folds to icons, and each icon
- * keeps a tooltip with the page name. A page shows as selected while you are on it or inside it.
- * A page may show a count at the end of its row, like Call logs' calls to confirm (PLAN-V17 T3-7,
- * `NavItem.count`). Only the projects this person may use are drawn, so a count is asked for only
- * by someone who sees its project.
+ * keeps a tooltip with its name: a project with several pages is one icon that opens its pages. A
+ * page shows as selected while you are on it or inside it. A page may show a count at the end of
+ * its row, like Call logs' calls to confirm (PLAN-V17 T3-7, `NavItem.count`). Only the projects
+ * this person may use are drawn, so a count is asked for only by someone who sees its project.
  *
  * Every row is the same distance from the next: 2px with a mouse, 4px on touch and under 640px
  * (PLAN-V33 T1-1). The gap is bigger only above "To be developed" and above the foot.

@@ -100,16 +100,65 @@ describe('the projects still to be developed, in the open menu', () => {
 })
 
 describe('the menu folded to icons', () => {
-  it('shows the pages as icons, with no dropdown to open first', async () => {
+  /*
+    10 Dec 2026, at Al-khair's look: folded, a project with several pages is one icon, not one icon
+    a page, so the folded menu stays short. The icon opens a list of its pages to its right.
+  */
+  it('shows each project as one icon, marked while you are on one of its pages', async () => {
     // A tablet: the menu starts folded.
     renderAt('/runs')
     await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+    expect(document.querySelector('[data-slot=sidebar]')).toHaveAttribute('data-state', 'collapsed')
 
-    expect(mainMenu().queryByRole('button', { name: LEAD_FINDER.name })).not.toBeInTheDocument()
-    const group = within(mainMenu().getByRole('group', { name: LEAD_FINDER.name }))
-    for (const item of LEAD_FINDER.pages) {
-      expect(group.getByRole('link', { name: item.label })).toHaveAttribute('href', item.to)
+    for (const app of [ASSISTANT, LEAD_FINDER]) {
+      const group = within(mainMenu().getByRole('group', { name: app.name }))
+      const icon = group.getByRole('button', { name: app.name })
+      expect(icon).toHaveAttribute('aria-haspopup', 'menu')
+      expect(icon).toHaveAttribute('aria-expanded', 'false')
+      // Its pages wait in the list: none of them is a row of its own.
+      expect(group.queryAllByRole('link')).toHaveLength(0)
     }
+    expect(mainMenu().queryByRole('link', { name: 'Runs' })).not.toBeInTheDocument()
+    expect(mainMenu().getByRole('button', { name: LEAD_FINDER.name })).toHaveAttribute(
+      'data-active',
+      'true',
+    )
+    expect(mainMenu().getByRole('button', { name: ASSISTANT.name })).toHaveAttribute(
+      'data-active',
+      'false',
+    )
+  })
+
+  it("opens the project's pages beside it, the page you are on marked, and goes to the one picked", async () => {
+    const { user } = renderAt('/runs')
+    await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+
+    await user.click(mainMenu().getByRole('button', { name: LEAD_FINDER.name }))
+    const list = await screen.findByRole('menu')
+    expect(within(list).getByText(LEAD_FINDER.name)).toBeInTheDocument()
+    const pages = within(list).getAllByRole('menuitem')
+    expect(pages.map((page) => page.getAttribute('href'))).toEqual(
+      LEAD_FINDER.pages.map((item) => item.to),
+    )
+    expect(within(list).getByRole('menuitem', { name: 'Runs' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(list).getByRole('menuitem', { name: 'Results' })).not.toHaveAttribute(
+      'aria-current',
+    )
+
+    await user.click(within(list).getByRole('menuitem', { name: 'Results' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Results' }, { timeout: LAZY }),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+    expect(mainMenu().getByRole('button', { name: LEAD_FINDER.name })).toHaveAttribute(
+      'data-active',
+      'true',
+    )
   })
 })
 
@@ -236,6 +285,13 @@ describe('the account at the foot of the menu (PLAN-V13 T1-6, PLAN-V19 T3-2)', (
     )
     expect(mainMenu().getByText('Al-khair M. Pama')).toBeInTheDocument()
     expect(mainMenu().getByText('Platform admin')).toBeInTheDocument()
+    // Folded to icons, only the initials show: the name and the arrows would spill out (10 Dec).
+    expect(account.querySelector('svg.lucide-chevrons-up-down')).toHaveClass(
+      'group-data-[collapsible=icon]:hidden',
+    )
+    expect(mainMenu().getByText('Platform admin').parentElement).toHaveClass(
+      'group-data-[collapsible=icon]:hidden',
+    )
     await user.click(account)
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByText('al@example.test')).toBeInTheDocument()

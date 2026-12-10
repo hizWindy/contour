@@ -9,6 +9,7 @@ import { routes } from '@/router'
 import { ADMIN, ADMIN_TABS, HOME } from '@/shell/nav'
 import { RouteError } from '@/shell/route-error'
 import { renderWithProviders } from '@/test/render'
+import { asLaptop } from '@/test/screen'
 
 // The pages call the API. These tests are about addresses, titles and the menu, so every call
 // answers 404: a page then shows its title and a plain error, which is enough here. A run or a
@@ -205,6 +206,9 @@ describe('the router', () => {
   )
 
   it('lists Home, each project with its own pages, and Admin, and marks the page you are on', async () => {
+    // A laptop: the menu is open. Folded to icons, a project is one icon that opens its pages
+    // (src/shell/app-sidebar.test.tsx).
+    asLaptop()
     renderAt('/runs/0f3c9a2e-1111-2222-3333-444444444444')
     await screen.findByRole('heading', { level: 1, name: 'Run 0f3c9a2e' })
 
@@ -263,6 +267,7 @@ describe('the router', () => {
   })
 
   it('marks Call logs in the menu on its page, and not Today, whose address it sits in', async () => {
+    asLaptop()
     renderAt('/assistant/call-logs')
     await screen.findByRole('heading', { level: 1, name: 'Call logs' }, { timeout: LAZY })
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
@@ -272,6 +277,7 @@ describe('the router', () => {
   })
 
   it('marks Tasks in the menu on its page, and not Today, whose address it sits in', async () => {
+    asLaptop()
     renderAt('/assistant/tasks')
     await screen.findByRole('heading', { level: 1, name: 'Tasks' }, { timeout: LAZY })
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
@@ -280,6 +286,7 @@ describe('the router', () => {
   })
 
   it('marks Today in the menu on its page, and only Today', async () => {
+    asLaptop()
     renderAt('/assistant')
     await screen.findByRole('heading', { level: 1, name: 'Today' }, { timeout: LAZY })
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
@@ -325,6 +332,7 @@ describe('the router', () => {
     // A pre-read's own page sits under Meetings (T3-10): here every call answers 404.
     ['/assistant/meetings/0f3c9a2e-1111-2222-3333-444444444444', 'Pre-read'],
   ])('marks Meetings in the menu at %s, and not Today or Companies', async (path, title) => {
+    asLaptop()
     renderAt(path)
     await screen.findByRole('heading', { level: 1, name: title }, { timeout: LAZY })
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
@@ -383,6 +391,7 @@ describe('the router', () => {
   })
 
   it('keeps Results marked while a lead card is open', async () => {
+    asLaptop()
     renderAt('/leads/99999999-2222-3333-4444-555555555555')
     await screen.findByRole('heading', { level: 1, name: 'Lead' })
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))

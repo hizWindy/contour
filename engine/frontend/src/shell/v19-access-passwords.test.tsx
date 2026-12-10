@@ -33,6 +33,7 @@ import { routes } from '@/router'
 import { ROLE_NAMES } from '@/shell/roles'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { asLaptop } from '@/test/screen'
 
 const LAZY = 5000
 
@@ -372,6 +373,8 @@ describe('PLAN-V19 T3-2: Platform admin vs Admin and plain role names', () => {
   })
 
   it('shows Admin, Test set and Runs and cost to Platform admin', async () => {
+    // A laptop: the menu is open, with the Lead Finder's pages under its name.
+    asLaptop()
     const owner = makeSignedInUser('platform_admin', [...ALL_FEATURES], {
       name: 'Al-khair',
       position: null,
@@ -640,6 +643,8 @@ Password: amber cedar pine 42`,
 
 describe('PLAN-V19 T3-4: Route guards, zero 403s on Home, and Viewer read-only', () => {
   it('fires zero Lead Finder or non-Call-logs Companies fetches on Home for Pat and blocks restricted direct routes', async () => {
+    // A laptop: the menu is open, with the Assistant's pages under its name.
+    asLaptop()
     const pat = makeSignedInUser('staff', ['companies.call_logs'], {
       name: 'Pat Sample',
       position: 'Inside Sales',

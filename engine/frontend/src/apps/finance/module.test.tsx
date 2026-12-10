@@ -18,6 +18,7 @@ import { routes } from '@/router'
 import { visibleModules, visiblePages } from '@/shell/visible-modules'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { asLaptop } from '@/test/screen'
 import {
   CLAIM_ID,
   FORM,
@@ -143,6 +144,8 @@ describe('Finance in the website', () => {
   it(
     'opens My claims at /finance, and keeps the approver’s page from someone with no tick',
     async () => {
+      // A laptop: the menu is open, with Finance's pages under its name.
+      asLaptop()
       mockApi({
         '/api/v1/auth/me': me(STAFF),
         [MINE]: myPage([claim()]),
