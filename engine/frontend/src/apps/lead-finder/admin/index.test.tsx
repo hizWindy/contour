@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { ADMIN_TABS } from '@/shell/nav'
+import { ADMIN_GROUPS, ADMIN_TABS } from '@/shell/nav'
 import { asWidth } from '@/test/screen'
 import { renderWithProviders } from '@/test/render'
 import AdminPage from './index'
@@ -27,24 +27,49 @@ function follows(first: Node, second: Node): boolean {
   return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 }
 
-describe('the Admin tabs, without scrolling (PLAN-V37 T3-1, choice 17)', () => {
-  it.each([1024, 1280, 1366, 1440])(
-    'wrap onto a second line at %ipx instead of scrolling sideways, each tab with its address',
+describe('the Admin sections, without scrolling or a second line (PLAN-V37 T3-1, 10 Dec 2026)', () => {
+  it.each([1280, 1366, 1440])(
+    'are a side list in three groups at %ipx, each section with its address',
     (width) => {
       asWidth(width)
       renderAdmin('/admin/settings')
-      const tabs = screen.getByRole('navigation', { name: 'Admin sections' })
-      // Where the row doesn't fit, it wraps: it never scrolls sideways (scripts/admin-tabs.js
-      // measures it in a browser).
-      expect(tabs).toHaveClass('flex-wrap')
-      expect(tabs).not.toHaveClass('overflow-x-auto')
-      const links = within(tabs).getAllByRole('link')
+      const sections = screen.getByRole('navigation', { name: 'Admin sections' })
+      // The groups, each a list named by its heading, in order
+      const groups = within(sections).getAllByRole('list')
+      expect(groups.map((group) => group.getAttribute('aria-labelledby'))).toHaveLength(3)
+      expect(
+        groups.map(
+          (group) =>
+            document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent,
+        ),
+      ).toEqual(ADMIN_GROUPS.map((group) => group.label))
+      groups.forEach((group, index) => {
+        expect(
+          within(group)
+            .getAllByRole('link')
+            .map((link) => link.getAttribute('href')),
+        ).toEqual(ADMIN_GROUPS[index]?.tabs)
+      })
+      const links = within(sections).getAllByRole('link')
       expect(links.map((link) => link.textContent)).toEqual(ADMIN_TABS.map((tab) => tab.label))
-      expect(links.map((link) => link.getAttribute('href'))).toEqual(
-        ADMIN_TABS.map((tab) => tab.to),
-      )
-      expect(within(tabs).getByRole('link', { current: 'page' })).toHaveTextContent('Settings')
+      expect(within(sections).getByRole('link', { current: 'page' })).toHaveTextContent('Settings')
+      // No row of tabs to wrap or scroll sideways
+      expect(sections).not.toHaveClass('flex-wrap')
+      expect(sections).not.toHaveClass('overflow-x-auto')
       expect(screen.queryByRole('combobox', { name: 'Admin section' })).toBeNull()
+    },
+  )
+
+  it.each([1024, 1199])(
+    'are one "Admin section" list at %ipx, so the section keeps its width',
+    (width) => {
+      asWidth(width)
+      renderAdmin('/admin/settings')
+      const sections = screen.getByRole('navigation', { name: 'Admin sections' })
+      expect(within(sections).queryAllByRole('link')).toHaveLength(0)
+      expect(within(sections).getByRole('combobox', { name: 'Admin section' })).toHaveTextContent(
+        'Settings',
+      )
     },
   )
 
@@ -64,6 +89,16 @@ describe('the Admin tabs, without scrolling (PLAN-V37 T3-1, choice 17)', () => {
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
       ADMIN_TABS.map((tab) => tab.label),
     )
+    // In the side list's three groups, each under its heading
+    const groups = screen.getAllByRole('group')
+    expect(groups.map((group) => within(group).getAllByRole('option')[0]?.textContent)).toEqual([
+      'Health',
+      'Memory',
+      'People',
+    ])
+    for (const group of ADMIN_GROUPS) {
+      expect(screen.getByText(group.label)).toBeInTheDocument()
+    }
     await user.click(screen.getByRole('option', { name: 'People' }))
 
     expect(await screen.findByText('Content of People')).toBeInTheDocument()
@@ -107,20 +142,22 @@ describe('the Admin tabs', () => {
       'HubSpot',
       'Sources',
       'Newsletters', // PLAN-V34 T3-4
+      'Data', // PLAN-V26 T4-1; with Data and connections since 10 Dec 2026
       'People',
-      'Data', // PLAN-V26 T4-1
       'Settings',
     ])
+    // Each section in one group, and the groups in the sections' order (10 Dec 2026)
+    expect(ADMIN_GROUPS.flatMap((group) => group.tabs)).toEqual(ADMIN_TABS.map((tab) => tab.to))
     expect(ADMIN_TABS[0]?.purpose).toBe('Is everything working?')
     for (const tab of ADMIN_TABS) {
       expect(tab.purpose?.length, tab.label).toBeLessThanOrEqual(60)
     }
   })
 
-  it('mark the open tab with the accent underline, and only that one', async () => {
+  it("mark the open section with the accent's tint, and only that one", async () => {
     const { user } = renderAdmin('/admin/health')
     const tabs = screen.getByRole('navigation', { name: 'Admin sections' })
-    const underlines = () => tabs.querySelectorAll('[data-slot=tab-indicator]')
+    const underlines = () => tabs.querySelectorAll('[data-slot=admin-section-mark]')
     expect(underlines()).toHaveLength(1)
     expect(within(tabs).getByRole('link', { current: 'page' })).toContainElement(
       underlines()[0] as HTMLElement,

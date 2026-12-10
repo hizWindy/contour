@@ -1,5 +1,6 @@
 /**
- * PLAN-V37 Part 3's browser check: Admin without scrolling.
+ * PLAN-V37 Part 3's browser check: Admin without scrolling, and since Al-khair's ask of 10 Dec 2026,
+ * without a second line of tabs either: a side list in three groups from 1200px.
  *
  *   node scripts/admin-tabs.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/admin-tabs.js   # and a screenshot of each width there
@@ -7,14 +8,17 @@
  * It starts the website with Vite on a free port (no backend: every API call is answered here, as
  * a made-up Platform admin), opens Admin in Chromium, and checks:
  *
- * 1. Admin's tabs (T3-1, choice 17) at 1024, 1280, 1366 and 1440 px wide: every tab is in view,
- *    the row never scrolls sideways (it wraps onto a second line where it doesn't fit), the open
- *    tab is the one marked, and the purpose line follows the tabs. It prints what the tabs need
- *    and the room the row has, and how many lines they take;
- * 2. at 1280 px, each tab's link opens its own address, and the underline follows it;
- * 3. on a phone (390 by 844, a finger): no tab row, one "Admin section" list instead, in the
- *    tabs' landmark ("Admin sections"), picked by keyboard alone, which opens that tab's address;
- *    nothing scrolls sideways;
+ * 1. Admin's sections at 1280, 1366 and 1440 px wide: a side list on the left, "Admin sections",
+ *    with the three groups' headings and all 11 sections in order, each on one line and in view on
+ *    the first screen; the open one (Settings) is marked with the tint; the purpose line is beside
+ *    it, level with its top, and the section's content under the purpose; nothing scrolls
+ *    sideways. At 1024 px: no side list, one "Admin section" list in the landmark instead, and the
+ *    purpose line after it. It prints the room each width leaves the section;
+ * 2. at 1280 px, each section's link opens its own address, and the tint follows it; the side list
+ *    stays in view while a long section (Settings' Runs) scrolls;
+ * 3. on a phone (390 by 844, a finger): no side list, one "Admin section" list instead, in the
+ *    same landmark, with the three groups, picked by keyboard alone, which opens that section's
+ *    address; nothing scrolls sideways;
  * 4. Settings' side list (T3-2, choices 18 and 19, and T3-3's fixes) at 1440 by 900, 1280 by 800
  *    and 1366 by 768: the 15 groups, then "Names the mic learned" and "Set on the server (12)", all
  *    in view on the first screen (the last entry's bottom is inside the window), on the left of
@@ -41,6 +45,8 @@ const { chromium } = require('playwright')
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
 const WIDTHS = [1024, 1280, 1366, 1440]
+/** From this width the sections are a side list (`NARROW` in admin/index.tsx is 1199px). */
+const SIDE_LIST_FROM = 1200
 const PHONE = { width: 390, height: 844 }
 
 // Any call that slips past the routes here fails at once, and never reaches a backend.
@@ -60,7 +66,7 @@ const server = await createServer({
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5311/'
 const { ALL_FEATURES } = await server.ssrLoadModule('/src/auth/can.ts')
-const { ADMIN_TABS } = await server.ssrLoadModule('/src/shell/nav.ts')
+const { ADMIN_GROUPS, ADMIN_TABS } = await server.ssrLoadModule('/src/shell/nav.ts')
 const { GROUPS } = await server.ssrLoadModule('/src/apps/lead-finder/admin/settings-groups.ts')
 
 const ME = {
@@ -194,43 +200,55 @@ async function shot(page, name) {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) })
 }
 
-/** The tab row: what its tabs need, the room it has, its lines, and each tab against the screen. */
-function tabRow(page) {
+/**
+ * The side list: its headings, its links in order, each against the screen, the marked one, and
+ * where the purpose line and the section are. Null where the landmark holds no links (the list).
+ */
+function sideList(page) {
   return page.evaluate(() => {
     const nav = document.querySelector('nav[aria-label="Admin sections"]')
     if (!nav || nav.getBoundingClientRect().width === 0) return null
     const links = [...nav.querySelectorAll('a')]
-    // A phone's landmark holds the one list instead: no tab row.
+    // Under 1200px the landmark holds the one list instead: no side list.
     if (links.length === 0) return null
-    const style = getComputedStyle(nav)
-    const gap = Number.parseFloat(style.columnGap) || 0
-    const widths = links.map((link) => link.getBoundingClientRect().width)
-    const room =
-      nav.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+    const box = nav.getBoundingClientRect()
     const view = document.documentElement.clientWidth
-    const rows = new Set(links.map((link) => Math.round(link.getBoundingClientRect().top))).size
     const outside = links
       .filter((link) => {
         const rect = link.getBoundingClientRect()
-        const box = nav.getBoundingClientRect()
-        return rect.left < box.left - 1 || rect.right > box.right + 1 || rect.right > view + 1
+        return rect.right > view + 1 || rect.bottom > window.innerHeight + 1 || rect.left < 0
       })
+      .map((link) => (link.textContent ?? '').trim())
+    // One line each: no link is taller than a touch target.
+    const wrapped = links
+      .filter((link) => link.getBoundingClientRect().height > 44)
       .map((link) => (link.textContent ?? '').trim())
     const current = nav.querySelector('[aria-current=page]')
     const purpose = document.querySelector('[data-slot=admin-purpose]')
+    const purposeBox = purpose?.getBoundingClientRect()
+    const content = purpose?.nextElementSibling?.getBoundingClientRect()
     return {
-      needed: Math.round(widths.reduce((sum, width) => sum + width, 0) + gap * (links.length - 1)),
-      room: Math.round(room),
-      rows,
-      scrolls: nav.scrollWidth > nav.clientWidth + 1,
+      headings: [...nav.querySelectorAll('ul[aria-labelledby]')].map((list) =>
+        (
+          document.getElementById(list.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''
+        ).trim(),
+      ),
+      labels: links.map((link) => (link.textContent ?? '').trim()),
       outside,
+      wrapped,
       count: links.length,
       current: (current?.textContent ?? '').trim(),
-      underline: current?.querySelector('[data-slot=tab-indicator]') !== null,
-      purposeAfter:
-        purpose !== null &&
+      marked: current?.querySelector('[data-slot=admin-section-mark]') !== null,
+      purposeBeside:
+        purposeBox !== undefined &&
+        purposeBox.left >= box.right &&
+        Math.abs(purposeBox.top - box.top) <= 8 &&
         (nav.compareDocumentPosition(purpose) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-      top: Math.round(nav.getBoundingClientRect().bottom),
+      contentBelow:
+        content !== undefined && purposeBox !== undefined && content.top >= purposeBox.bottom,
+      room: Math.round(content?.width ?? 0),
+      top: Math.round(box.top),
+      bottom: Math.round(box.bottom),
     }
   })
 }
@@ -284,41 +302,71 @@ async function tabTo(page, name, most = 60) {
 
 const browser = await chromium.launch()
 try {
-  // 1. Every tab in view at each laptop width, with no sideways scroll.
+  // 1. The side list at each laptop width, the one list at 1024; no sideways scroll.
   for (const width of WIDTHS) {
     const page = await browser.newPage({ viewport: { width, height: 800 } })
     await page.route('**/api/v1/**', answer)
     await page.goto(`${base}admin/settings`)
     await waitForAdmin(page)
-    const row = await tabRow(page)
-    if (!row) {
-      check(false, `${String(width)}: the tab row shows`)
-      await page.close()
-      continue
+    const side = await sideList(page)
+    if (width < SIDE_LIST_FROM) {
+      check(side === null, `${String(width)}: no side list`)
+      const list = page
+        .getByRole('navigation', { name: 'Admin sections' })
+        .getByRole('combobox', { name: 'Admin section' })
+      check((await list.count()) === 1, `${String(width)}: one "Admin section" list instead`)
+      check(
+        (await list.textContent())?.includes('Settings') === true,
+        `${String(width)}: it shows Settings`,
+      )
+      const after = await page.evaluate(() => {
+        const nav = document.querySelector('nav[aria-label="Admin sections"]')
+        const purpose = document.querySelector('[data-slot=admin-purpose]')
+        return (
+          nav !== null &&
+          purpose !== null &&
+          (nav.compareDocumentPosition(purpose) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        )
+      })
+      check(after, `${String(width)}: the purpose line follows the list`)
+    } else if (!side) {
+      check(false, `${String(width)}: the side list shows`)
+    } else {
+      console.log(
+        `      ${String(width)}px: the side list runs from ${String(side.top)}px to ${String(side.bottom)}px, and leaves the section ${String(side.room)}px`,
+      )
+      check(
+        side.headings.join(' / ') === ADMIN_GROUPS.map((group) => group.label).join(' / '),
+        `${String(width)}: the three groups' headings: ${side.headings.join(', ')}`,
+      )
+      check(
+        side.labels.join(' / ') === ADMIN_TABS.map((tab) => tab.label).join(' / '),
+        `${String(width)}: all ${String(ADMIN_TABS.length)} sections, in order (${String(side.count)})`,
+      )
+      check(
+        side.outside.length === 0,
+        `${String(width)}: every section is in view on the first screen ${side.outside.join(', ')}`,
+      )
+      check(
+        side.wrapped.length === 0,
+        `${String(width)}: each on one line ${side.wrapped.join(', ')}`,
+      )
+      check(
+        side.current === 'Settings' && side.marked,
+        `${String(width)}: Settings is marked, with the tint`,
+      )
+      check(
+        side.purposeBeside,
+        `${String(width)}: the purpose line is beside it, level with its top`,
+      )
+      check(side.contentBelow, `${String(width)}: the section's content is under the purpose line`)
     }
-    console.log(
-      `      ${String(width)}px: the tabs need ${String(row.needed)}px, the row has ${String(row.room)}px, ${String(row.rows)} line(s), the content starts at ${String(row.top)}px`,
-    )
-    check(
-      row.count === ADMIN_TABS.length,
-      `${String(width)}: all ${String(ADMIN_TABS.length)} tabs (${String(row.count)})`,
-    )
-    check(!row.scrolls, `${String(width)}: the tab row doesn't scroll sideways`)
-    check(
-      row.outside.length === 0,
-      `${String(width)}: every tab is in view ${row.outside.join(', ')}`,
-    )
-    check(
-      row.current === 'Settings' && row.underline,
-      `${String(width)}: Settings is marked, with the underline`,
-    )
-    check(row.purposeAfter, `${String(width)}: the purpose line follows the tabs`)
     check(!(await sideways(page)), `${String(width)}: the page doesn't scroll sideways`)
     await shot(page, `admin-tabs-${String(width)}`)
     await page.close()
   }
 
-  // 2. Each tab opens its own address, and the underline follows.
+  // 2. Each section opens its own address, and the tint follows.
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     await page.route('**/api/v1/**', answer)
@@ -338,7 +386,7 @@ try {
             )
             return (
               (current?.textContent ?? '').trim() === label &&
-              current?.querySelector('[data-slot=tab-indicator]') !== null
+              current?.querySelector('[data-slot=admin-section-mark]') !== null
             )
           },
           tab.label,
@@ -350,7 +398,34 @@ try {
         )
       if (!marked) wrong.push(tab.label)
     }
-    check(wrong.length === 0, `1280: each tab opens its own address, marked ${wrong.join(', ')}`)
+    check(
+      wrong.length === 0,
+      `1280: each section opens its own address, marked ${wrong.join(', ')}`,
+    )
+    await page.close()
+  }
+
+  // 2b. The side list stays in view while a long section scrolls (Settings' Runs).
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    await page.route('**/api/v1/**', answer)
+    await page.goto(`${base}admin/settings?group=runs`)
+    await waitForAdmin(page)
+    await page.getByRole('navigation', { name: 'Settings groups' }).waitFor()
+    await page.mouse.wheel(0, 1500)
+    await page.waitForTimeout(400)
+    const after = await page.evaluate(() => ({
+      scrolled: window.scrollY,
+      box: document.querySelector('nav[aria-label="Admin sections"]')?.getBoundingClientRect(),
+    }))
+    check(
+      after.scrolled > 300 &&
+        after.box !== undefined &&
+        after.box.top >= 0 &&
+        after.box.bottom <= 800,
+      `1280: the side list stays in view after the page scrolls ${String(Math.round(after.scrolled))}px`,
+    )
+    await shot(page, 'admin-tabs-1280-scrolled')
     await page.close()
   }
 
@@ -361,11 +436,11 @@ try {
     await page.route('**/api/v1/**', answer)
     await page.goto(`${base}admin/health`)
     await waitForAdmin(page)
-    check((await tabRow(page)) === null, 'phone: no tab row')
+    check((await sideList(page)) === null, 'phone: no side list')
     const list = page
       .getByRole('navigation', { name: 'Admin sections' })
       .getByRole('combobox', { name: 'Admin section' })
-    check((await list.count()) === 1, 'phone: one "Admin section" list, in the tabs\' landmark')
+    check((await list.count()) === 1, 'phone: one "Admin section" list, in the landmark')
     if ((await list.count()) === 1) {
       check((await list.textContent())?.includes('Health') === true, 'phone: it shows Health')
       const box = await list.boundingBox()
@@ -379,8 +454,10 @@ try {
       await options.first().waitFor()
       check(
         (await options.count()) === ADMIN_TABS.length,
-        `phone: the list holds every tab (${String(await options.count())})`,
+        `phone: the list holds every section (${String(await options.count())})`,
       )
+      const groups = await page.getByRole('listbox').getByRole('group').count()
+      check(groups === ADMIN_GROUPS.length, `phone: in the three groups (${String(groups)})`)
       await shot(page, 'admin-tabs-phone-open')
       // Down to People, then Enter.
       await page.waitForTimeout(300)

@@ -336,8 +336,9 @@ export const ADMIN: NavItem = {
 }
 
 /**
- * The tabs of the Admin page, in tab order. Each has its own address under /admin, and its purpose
- * is one short line under the tabs (PLAN-V13 T1-6). Admin opens on Health.
+ * The sections of the Admin page, in order, group by group (`ADMIN_GROUPS`). Each has its own
+ * address under /admin, and its purpose is one short line above it (PLAN-V13 T1-6). Admin opens
+ * on Health.
  */
 export const ADMIN_TABS: readonly NavItem[] = [
   {
@@ -398,13 +399,6 @@ export const ADMIN_TABS: readonly NavItem[] = [
     purpose: 'The newsletters: on or off, last read, and what each found.',
   },
   {
-    to: '/admin/people',
-    label: 'People',
-    icon: Users,
-    keywords: ['accounts', 'access', 'users', 'staff'],
-    purpose: 'Who can sign in, and which projects each may use.',
-  },
-  {
     // PLAN-V26 T4-1 and T4-3: a look at each table, a few edits, for the Platform admin.
     to: '/admin/data',
     label: 'Data',
@@ -413,12 +407,42 @@ export const ADMIN_TABS: readonly NavItem[] = [
     purpose: 'Every table, to look at. Emails and phones are hidden.',
   },
   {
+    to: '/admin/people',
+    label: 'People',
+    icon: Users,
+    keywords: ['accounts', 'access', 'users', 'staff'],
+    purpose: 'Who can sign in, and which projects each may use.',
+  },
+  {
     to: '/admin/settings',
     label: 'Settings',
     icon: SlidersHorizontal,
     keywords: ['caps', 'models'],
     purpose: 'Spending limits, models, and how much runs at once.',
   },
+]
+
+/**
+ * Admin's sections in three groups, each under a short heading (Al-khair's ask of 10 Dec 2026: 11
+ * tabs in a row wrapped onto a second line). The side list on a laptop and the "Admin section"
+ * list show them so, in `ADMIN_TABS`' order.
+ */
+export const ADMIN_GROUPS: readonly { label: string; tabs: readonly string[] }[] = [
+  {
+    label: 'Health and runs',
+    tabs: ['/admin/health', '/admin/runs', '/admin/schedules', '/admin/searches'],
+  },
+  {
+    label: 'Data and connections',
+    tabs: [
+      '/admin/memory',
+      '/admin/hubspot',
+      '/admin/sources',
+      '/admin/newsletters',
+      '/admin/data',
+    ],
+  },
+  { label: 'People and settings', tabs: ['/admin/people', '/admin/settings'] },
 ]
 
 /** The name of an Admin tab from the last part of its address ("searches" gives "Search log"). */
