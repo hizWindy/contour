@@ -1,23 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { REDUCED_MOTION } from '@/lib/use-media-query'
+import type * as Splash from '.'
 import {
   HAND_OVER_MS,
   LONGEST_WAIT_MS,
   SPLASH_ID,
   TABLET,
   WIDE,
-  takeSplash,
-  whenStarted,
-  type StartingRouter,
+  whenSettled,
+  type PageRouter,
 } from '.'
 import { LAPTOP } from './laptop'
 import { PHONE } from './phone'
 import { TABLET as TABLET_MAP } from './tablet'
 
 /*
-  The installed app's splash (option C, "Site model"): when it plays, how long the Navy waits, and
-  how it lifts away. The look itself is checked in play.test.ts.
+  The splash (option C, "Site model"): it plays each time the website opens, at every screen size,
+  and again after a sign-in and a sign-out; how long the Navy waits, and how it lifts away. The
+  look itself is checked in play.test.ts.
 */
+
+/** The splash's code, fresh for each test: it keeps the first frame and the router. */
+let splash: typeof Splash
 
 /** The first frame, as index.html has it. */
 function firstFrame(): HTMLElement {
@@ -29,15 +33,9 @@ function firstFrame(): HTMLElement {
   return box
 }
 
-/** Where this visit is: a browser tab unless told otherwise, on a phone, with motion allowed. */
-function viewAs(options: {
-  installed?: boolean
-  wide?: boolean
-  tablet?: boolean
-  still?: boolean
-}) {
+/** The screen: a phone with motion allowed, unless told otherwise. */
+function viewAs(options: { wide?: boolean; tablet?: boolean; still?: boolean }) {
   const matching = new Set<string>()
-  if (options.installed === true) matching.add('(display-mode: standalone)')
   if (options.wide === true) matching.add(WIDE)
   if (options.tablet === true) matching.add(TABLET)
   if (options.still === true) matching.add(REDUCED_MOTION)
@@ -64,6 +62,36 @@ function watchLift(
   return animate
 }
 
+/** A router whose page has arrived, unless told otherwise. */
+function aRouter(options: { started?: boolean } = {}) {
+  const listeners = new Set<(state: PageRouter['state']) => void>()
+  const router: PageRouter = {
+    state: { initialized: options.started ?? true, navigation: { state: 'idle' } },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+  const move = (state: PageRouter['state']): void => {
+    router.state = state
+    for (const listener of [...listeners]) listener(state)
+  }
+  return {
+    router,
+    listeners,
+    /** A page is on its way (its code and data loading). */
+    goes: () => {
+      move({ initialized: true, navigation: { state: 'loading' } })
+    },
+    /** The page is there. */
+    arrives: () => {
+      move({ initialized: true, navigation: { state: 'idle' } })
+    },
+  }
+}
+
 /** A promise the test settles. */
 function later() {
   let settle = (): void => undefined
@@ -87,85 +115,34 @@ async function built(box: HTMLElement): Promise<number> {
   return performance.now()
 }
 
+function boxes(): NodeListOf<Element> {
+  return document.querySelectorAll(`#${SPLASH_ID}`)
+}
+
 beforeEach(async () => {
+  vi.resetModules()
+  splash = await import('.')
   // The hill's code loads on demand. Loaded once here, it comes at once in the tests below.
   await Promise.all([import('./play'), import('./phone'), import('./tablet'), import('./laptop')])
-  window.sessionStorage.clear()
-  window.history.replaceState(null, '', '/')
   viewAs({})
 })
 
 afterEach(() => {
-  document.getElementById(SPLASH_ID)?.remove()
-  window.sessionStorage.clear()
-  window.history.replaceState(null, '', '/')
+  for (const box of boxes()) box.remove()
 })
 
-describe('when it plays', () => {
-  it('never in a browser tab: the box goes, and nothing more loads', () => {
-    firstFrame()
-    expect(takeSplash()).toBeNull()
-    expect(document.getElementById(SPLASH_ID)).toBeNull()
-  })
-
-  it('in the installed app, shown from the first frame', () => {
-    viewAs({ installed: true })
-    const box = firstFrame()
-    expect(takeSplash()).not.toBeNull()
-    expect(box).toHaveClass('is-shown')
-  })
-
-  it('in the home-screen app of an older iPhone, which only the code knows as the app', () => {
-    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
-    try {
-      const box = firstFrame()
-      expect(takeSplash()).not.toBeNull()
-      expect(box).toHaveClass('is-shown')
-    } finally {
-      Reflect.deleteProperty(navigator, 'standalone')
-    }
-  })
-
-  it('in a browser tab whose address asks for it, and the address then drops it, keeping the rest', () => {
-    window.history.replaceState(null, '', '/companies?q=acme&splash#top')
-    const box = firstFrame()
-    expect(takeSplash()).not.toBeNull()
-    expect(box).toHaveClass('is-shown')
-    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe(
-      '/companies?q=acme#top',
-    )
-  })
-
-  it('takes nothing out of an address that does not ask for it', () => {
-    window.history.replaceState(null, '', '/companies?q=acme#top')
-    firstFrame()
-    takeSplash()
-    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe(
-      '/companies?q=acme#top',
-    )
-  })
-
-  it('without a box (an old index.html kept by the browser), does nothing', () => {
-    viewAs({ installed: true })
-    expect(takeSplash()).toBeNull()
-  })
-})
-
-describe('the hand-over', () => {
-  it('builds the hill, and the Navy lifts at the hand-over even when the page was ready long before', async () => {
+describe('as the website opens', () => {
+  it('builds the hill in the first frame, and lifts at the hand-over even when the page was ready long before', async () => {
     vi.useFakeTimers()
-    viewAs({ installed: true })
     const box = firstFrame()
     const lift = watchLift(box)
-    const ready = later()
-    takeSplash()?.play(ready.promise)
+    splash.startSplash(aRouter().router, Promise.resolve())
     const start = await built(box)
     expect(box.querySelectorAll('.splash-layer')).toHaveLength(PHONE.layers.length)
     expect(box.querySelector('.splash-name')).not.toBeNull()
     // The code has come, so the first frame's own way out (index.css, after 8s) is off.
     expect(box.style.animation).toContain('none')
 
-    ready.settle()
     await after(start + HAND_OVER_MS - 100 - performance.now())
     expect(lift).not.toHaveBeenCalled()
     expect(box.style.pointerEvents).toBe('')
@@ -175,103 +152,156 @@ describe('the hand-over', () => {
     expect(box).toHaveClass('is-leaving')
     expect(box.style.pointerEvents).toBe('none')
     await after(0)
-    expect(document.getElementById(SPLASH_ID)).toBeNull()
+    expect(boxes()).toHaveLength(0)
   })
 
-  it('waits for a slow page, then gives it two frames to draw before it lifts', async () => {
+  it('waits for a slow sign-in check, then gives the page two frames to draw before it lifts', async () => {
     vi.useFakeTimers()
-    viewAs({ installed: true })
     const box = firstFrame()
     const lift = watchLift(box)
-    const ready = later()
-    takeSplash()?.play(ready.promise)
+    const check = later()
+    splash.startSplash(aRouter().router, check.promise)
     await built(box)
 
     await after(4000)
     expect(lift).not.toHaveBeenCalled()
-    ready.settle()
+    check.settle()
     await after(5)
     expect(lift).not.toHaveBeenCalled()
     await after(60)
     expect(lift).toHaveBeenCalledTimes(1)
   })
 
-  it('lifts on a page that failed to load too: it has a page to show', async () => {
+  it('waits for the first page’s own code', async () => {
     vi.useFakeTimers()
-    viewAs({ installed: true })
     const box = firstFrame()
     const lift = watchLift(box)
-    takeSplash()?.play(Promise.reject(new Error('offline')))
+    const page = aRouter({ started: false })
+    splash.startSplash(page.router, Promise.resolve())
+    await built(box)
+    await after(3000)
+    expect(lift).not.toHaveBeenCalled()
+    page.arrives()
+    await after(60)
+    expect(lift).toHaveBeenCalledTimes(1)
+  })
+
+  it('lifts on a failed sign-in check too: there is a page to show', async () => {
+    vi.useFakeTimers()
+    const box = firstFrame()
+    const lift = watchLift(box)
+    splash.startSplash(aRouter().router, Promise.reject(new Error('offline')))
     await after(HAND_OVER_MS + 200)
     expect(lift).toHaveBeenCalledTimes(1)
   })
 
   it('never waits longer than 8s for the page', async () => {
     vi.useFakeTimers()
-    viewAs({ installed: true })
     const box = firstFrame()
     const lift = watchLift(box)
-    takeSplash()?.play(later().promise)
+    splash.startSplash(aRouter().router, later().promise)
     await after(LONGEST_WAIT_MS - 100)
     expect(lift).not.toHaveBeenCalled()
     await after(200)
     expect(lift).toHaveBeenCalledTimes(1)
     await after(0)
-    expect(document.getElementById(SPLASH_ID)).toBeNull()
-  })
-
-  it('on a reload in the same window, shows no hill and lifts as soon as the page is ready', async () => {
-    vi.useFakeTimers()
-    viewAs({ installed: true })
-    window.sessionStorage.setItem('contour.splash-played', '1')
-    const box = firstFrame()
-    const lift = watchLift(box)
-    takeSplash()?.play(Promise.resolve())
-    await after(100)
-    expect(lift).toHaveBeenCalledTimes(1)
-    expect(box.querySelector('.splash-layer')).toBeNull()
-  })
-
-  it('plays whole once a window: the next open in it is a reload', () => {
-    viewAs({ installed: true })
-    firstFrame()
-    takeSplash()
-    expect(window.sessionStorage.getItem('contour.splash-played')).toBe('1')
-  })
-
-  it('always plays whole when the address asks for it', async () => {
-    vi.useFakeTimers()
-    window.sessionStorage.setItem('contour.splash-played', '1')
-    window.history.replaceState(null, '', '/?splash')
-    const box = firstFrame()
-    watchLift(box)
-    takeSplash()?.play(Promise.resolve())
-    await built(box)
-    expect(box.querySelectorAll('.splash-layer')).toHaveLength(PHONE.layers.length)
+    expect(boxes()).toHaveLength(0)
   })
 
   it('without animations in the browser, the Navy simply goes', async () => {
     vi.useFakeTimers()
-    viewAs({ installed: true })
-    window.sessionStorage.setItem('contour.splash-played', '1')
     const box = firstFrame()
     Object.defineProperty(box, 'animate', { value: undefined })
-    takeSplash()?.play(Promise.resolve())
-    await after(100)
-    expect(document.getElementById(SPLASH_ID)).toBeNull()
+    splash.startSplash(aRouter().router, Promise.resolve())
+    await after(HAND_OVER_MS + 100)
+    expect(boxes()).toHaveLength(0)
+  })
+
+  it('without a first frame (an old page kept by the browser), plays nothing, then or later', () => {
+    splash.startSplash(aRouter().router, Promise.resolve())
+    splash.playSplash()
+    expect(boxes()).toHaveLength(0)
+  })
+})
+
+describe('after a sign-in or a sign-out', () => {
+  it('plays again from the first frame, over the page, and lifts once the next page is there', async () => {
+    vi.useFakeTimers()
+    const page = aRouter()
+    firstFrame()
+    splash.startSplash(page.router, Promise.resolve())
+    await after(HAND_OVER_MS + 200)
+    expect(boxes()).toHaveLength(0)
+
+    splash.playSplash()
+    page.goes()
+    const again = document.getElementById(SPLASH_ID)
+    expect(again).not.toBeNull()
+    if (!again) return
+    const lift = watchLift(again)
+    expect(again.querySelector('.splash-mark')).not.toBeNull()
+    const start = await built(again)
+    // A fresh first frame: the opening's hill isn't in it twice.
+    expect(again.querySelectorAll('.splash-layer')).toHaveLength(PHONE.layers.length)
+
+    await after(start + HAND_OVER_MS + 500 - performance.now())
+    expect(lift).not.toHaveBeenCalled()
+    page.arrives()
+    await after(60)
+    expect(lift).toHaveBeenCalledTimes(1)
+    await after(0)
+    expect(boxes()).toHaveLength(0)
+  })
+
+  it('lifts at the hand-over when the next page came quickly', async () => {
+    vi.useFakeTimers()
+    firstFrame()
+    splash.startSplash(aRouter().router, Promise.resolve())
+    await after(HAND_OVER_MS + 200)
+    splash.playSplash()
+    const again = document.getElementById(SPLASH_ID)
+    if (!again) throw new Error('no splash')
+    const lift = watchLift(again)
+    const start = await built(again)
+    await after(start + HAND_OVER_MS - 100 - performance.now())
+    expect(lift).not.toHaveBeenCalled()
+    await after(200)
+    expect(lift).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds nothing while the Navy is already up', () => {
+    firstFrame()
+    splash.startSplash(aRouter().router, later().promise)
+    splash.playSplash()
+    expect(boxes()).toHaveLength(1)
+  })
+
+  it('takes the place of a Navy that is lifting', async () => {
+    vi.useFakeTimers()
+    const box = firstFrame()
+    box.animate = vi.fn(() => ({ finished: new Promise(() => undefined) }) as unknown as Animation)
+    splash.startSplash(aRouter().router, Promise.resolve())
+    await after(HAND_OVER_MS + 200)
+    expect(box).toHaveClass('is-leaving')
+    splash.playSplash()
+    expect(box.isConnected).toBe(false)
+    expect(boxes()).toHaveLength(1)
   })
 })
 
 describe('how the Navy lifts away', () => {
-  it('fades and grows a little, on the one curve', async () => {
+  async function liftOf(view: { still?: boolean }) {
     vi.useFakeTimers()
-    viewAs({ installed: true })
-    window.sessionStorage.setItem('contour.splash-played', '1')
+    viewAs(view)
     const box = firstFrame()
     const lift = watchLift(box)
-    takeSplash()?.play(Promise.resolve())
-    await after(100)
-    const [frames, options] = lift.mock.calls[0] ?? []
+    splash.startSplash(aRouter().router, Promise.resolve())
+    await after(HAND_OVER_MS + 200)
+    return lift.mock.calls[0]
+  }
+
+  it('fades and grows a little, on the one curve', async () => {
+    const [frames, options] = (await liftOf({})) ?? []
     expect(frames).toEqual([
       { opacity: 1, transform: 'none' },
       { opacity: 0, transform: 'scale(1.08)' },
@@ -284,37 +314,45 @@ describe('how the Navy lifts away', () => {
   })
 
   it('only fades with reduced motion', async () => {
-    vi.useFakeTimers()
-    viewAs({ installed: true, still: true })
-    window.sessionStorage.setItem('contour.splash-played', '1')
-    const box = firstFrame()
-    const lift = watchLift(box)
-    takeSplash()?.play(Promise.resolve())
-    await after(100)
-    expect(lift.mock.calls[0]?.[0]).toEqual([{ opacity: 1 }, { opacity: 0 }])
+    const [frames] = (await liftOf({ still: true })) ?? []
+    expect(frames).toEqual([{ opacity: 1 }, { opacity: 0 }])
   })
 
   it('is gone a little later even when the browser never finishes the fade', async () => {
     vi.useFakeTimers()
-    viewAs({ installed: true })
-    window.sessionStorage.setItem('contour.splash-played', '1')
     const box = firstFrame()
     box.animate = vi.fn(() => ({ finished: new Promise(() => undefined) }) as unknown as Animation)
-    takeSplash()?.play(Promise.resolve())
-    await after(100)
-    expect(document.getElementById(SPLASH_ID)).not.toBeNull()
+    splash.startSplash(aRouter().router, Promise.resolve())
+    await after(HAND_OVER_MS + 100)
+    expect(boxes()).toHaveLength(1)
     await after(1200)
-    expect(document.getElementById(SPLASH_ID)).toBeNull()
+    expect(boxes()).toHaveLength(0)
+  })
+
+  it('says when it is up, and when it starts to lift, for the sign-in page’s own motion', async () => {
+    vi.useFakeTimers()
+    const box = firstFrame()
+    watchLift(box)
+    const seen: boolean[] = []
+    splash.watchSplash(() => {
+      seen.push(splash.isSplashShowing())
+    })
+    expect(splash.isSplashShowing()).toBe(false)
+    splash.startSplash(aRouter().router, Promise.resolve())
+    expect(splash.isSplashShowing()).toBe(true)
+    await after(HAND_OVER_MS + 200)
+    expect(splash.isSplashShowing()).toBe(false)
+    expect(seen).toEqual([true, false])
   })
 })
 
 describe('the drawing for the screen', () => {
   async function layersOn(view: { wide?: boolean; tablet?: boolean }): Promise<number> {
     vi.useFakeTimers()
-    viewAs({ installed: true, ...view })
+    viewAs(view)
     const box = firstFrame()
     watchLift(box)
-    takeSplash()?.play(later().promise)
+    splash.startSplash(aRouter().router, later().promise)
     await built(box)
     return box.querySelectorAll('.splash-layer').length
   }
@@ -332,43 +370,26 @@ describe('the drawing for the screen', () => {
   })
 })
 
-describe('the page has its code', () => {
-  /** A router that starts its first page, and says so to whoever listens. */
-  function aRouter(initialized: boolean) {
-    const listeners = new Set<(state: { initialized: boolean }) => void>()
-    const router: StartingRouter = {
-      state: { initialized },
-      subscribe(listener) {
-        listeners.add(listener)
-        return () => {
-          listeners.delete(listener)
-        }
-      },
-    }
-    const start = (): void => {
-      router.state = { initialized: true }
-      for (const listener of [...listeners]) listener(router.state)
-    }
-    return { router, listeners, start }
-  }
-
-  it('at once when the first page has already started', async () => {
-    const { router } = aRouter(true)
-    await expect(whenStarted(router)).resolves.toBeUndefined()
+describe('the page under the Navy is ready', () => {
+  it('at once when its page is there', async () => {
+    await expect(whenSettled(aRouter().router)).resolves.toBeUndefined()
   })
 
-  it('once the first page starts, and then stops listening', async () => {
-    const { router, listeners, start } = aRouter(false)
-    let started = false
-    const waiting = whenStarted(router).then(() => {
-      started = true
+  it('once the first page starts, and a page on its way arrives, and then stops listening', async () => {
+    const page = aRouter({ started: false })
+    let ready = false
+    const waiting = whenSettled(page.router).then(() => {
+      ready = true
     })
     await Promise.resolve()
-    expect(started).toBe(false)
-    expect(listeners.size).toBe(1)
-    start()
+    expect(ready).toBe(false)
+    page.goes()
+    await Promise.resolve()
+    expect(ready).toBe(false)
+    expect(page.listeners.size).toBe(1)
+    page.arrives()
     await waiting
-    expect(started).toBe(true)
-    expect(listeners.size).toBe(0)
+    expect(ready).toBe(true)
+    expect(page.listeners.size).toBe(0)
   })
 })

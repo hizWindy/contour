@@ -377,17 +377,21 @@
   animation: contour-draw 1600ms var(--ease) 1 both;
 }
 
+/* While the splash is up (pwa/splash/), the lines wait, and draw as the Navy lifts. */
+body:has(#splash:not(.is-leaving)) .contour-line {
+  animation-play-state: paused;
+}
+
 /*
   The splash's first frame (pwa/splash/, option C "Site model"): Navy and Contour's mark, centred,
   like the phone's own launch screen (the manifest's background_color). The box is in index.html,
-  so it shows from the first paint, before any code has loaded. It shows only in the installed
-  app, or in a tab whose address asks for it (`is-shown`). The code then plays the rest
-  (pwa/splash/play.css) and takes it away. If the code never comes, or stops before it starts the
+  so it shows from the first paint each time the website opens, at every screen size, before any
+  code has loaded. The code then plays the rest (pwa/splash/play.css) and takes it away, and plays
+  it again after a sign-in and a sign-out. If the code never comes, or stops before it starts the
   splash, the Navy steps aside by itself 8s after it shows (the code turns that off as it starts),
-  so a file that fails to load never leaves the app behind it.
+  so a file that fails to load never leaves the website behind it.
 */
 #splash {
-  display: none;
   position: fixed;
   inset: 0;
   z-index: 2147483647;
@@ -395,16 +399,6 @@
   background-color: var(--splash-sea);
   color: var(--splash-ink);
   animation: splash-aside 400ms var(--ease) 8s 1 both;
-}
-
-#splash.is-shown {
-  display: block;
-}
-
-@media (display-mode: standalone) {
-  #splash {
-    display: block;
-  }
 }
 
 @keyframes splash-aside {
@@ -416,8 +410,7 @@
 
 /* A page printed as it opens never prints the Navy. */
 @media print {
-  #splash,
-  #splash.is-shown {
+  #splash {
     display: none;
   }
 }

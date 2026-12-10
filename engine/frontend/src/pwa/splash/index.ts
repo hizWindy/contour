@@ -1,30 +1,31 @@
 /**
- * The splash: what the installed app shows as it opens. It is option C, "Site model", of the
- * design canvas "Contour splash screen" (Al-khair's pick, 10 Dec 2026).
+ * The splash: option C, "Site model", of the design canvas "Contour splash screen" (Al-khair's
+ * pick, 10 Dec 2026). It plays at every screen size, in a browser tab and in the installed app:
  *
- * From the tap:
- *   1. Navy and Contour's mark, as the phone shows them. index.html and styles/index.css draw this
+ *   - each time the website opens: a new tab, a reload, or the installed app;
+ *   - after a sign-in and after a sign-out (`playSplash`, from api/hooks/auth.ts).
+ *
+ * What it shows:
+ *   1. Navy and Contour's mark. As the website opens, index.html and styles/index.css draw this
  *      from the first paint, before any code has loaded.
  *   2. A hill builds up in solid layers under the mark, like an architect's cut-paper model, the
  *      lowest layer first (play.ts and play.css, 0.15 to 1.37s).
  *   3. The mark lifts and "Contour | HQ" comes in under it (1.2 to 1.65s).
  *   4. The Navy lifts away on the one curve (1.95 to 2.35s), and the page is there under it.
  *
- * - **Only in the installed app,** once each time it opens. A reload in the same window shows the
- *   first frame only, until the page is ready. A browser tab never shows it, so a visit to the
- *   website loads nothing more. `?splash` in the address shows it in a tab too, to look at it;
- *   the address then drops it.
- * - **Never in the way.** The page loads under it from the start, and the Navy waits for it (who
- *   is signed in, and the page's own code), but never longer than 8s. Clicks never reach the page
- *   under it, and reach it again as soon as the Navy starts to lift.
+ * - **Never in the way.** The page loads under it from the start. The Navy waits for it (who is
+ *   signed in, and the page's code), but never longer than 8s. Clicks never reach the page under
+ *   it, and reach it again as soon as the Navy starts to lift.
  * - **Light.** The hill and its code load only when it plays, and only the drawing for this
- *   screen's shape: a phone, a tablet or a laptop.
+ *   screen's shape: a phone, a tablet or a laptop. After the first time they come from the device
+ *   (pwa/sw.js keeps them).
  * - **Reduced motion:** the finished model shows still, then fades to the page.
  * - **The page doesn't zoom in under it** (the design's 98% to 100%): a transform on the page
  *   would move every fixed bar inside it, like a phone's Menu (see shell/app-frame.tsx).
+ * - **The sign-in page waits for it:** its lines draw, and its avatar waves after a sign-out, once
+ *   the Navy starts to lift (index.css, auth/login-view.tsx).
  */
 import { REDUCED_MOTION } from '@/lib/use-media-query'
-import { isInstalledApp } from '../install'
 
 /** One drawing of the hill (phone.ts, tablet.ts, laptop.ts). */
 export interface SplashMap {
@@ -37,16 +38,13 @@ export interface SplashMap {
   layers: readonly string[]
 }
 
-/** The box index.html draws the first frame in. */
+/** The box the splash plays in. index.html has the first one. */
 export const SPLASH_ID = 'splash'
 
 /** A laptop's screen, or a tablet on its side. The same words are in index.css and play.css. */
 export const WIDE = '(orientation: landscape) and (min-width: 1024px)'
 /** A tablet, or a phone on its side: 600px wide and up, when it isn't WIDE. */
 export const TABLET = '(min-width: 600px)'
-
-/** The part of the address that shows the splash in a browser tab: `/?splash`. */
-export const PREVIEW = 'splash'
 
 /** When the Navy starts to lift away, counted from the moment the hill starts to build. */
 export const HAND_OVER_MS = 1950
@@ -55,52 +53,76 @@ export const LEAVE_MS = 400
 /** The longest the Navy waits for the page. */
 export const LONGEST_WAIT_MS = 8000
 
-/** This window has seen it whole (`sessionStorage`: one window, until it closes). */
-const PLAYED = 'contour.splash-played'
 /** The one curve (tokens.css `--ease`). */
 const EASE = 'cubic-bezier(0.4, 0, 0.2, 1)'
 
-export interface Splash {
-  /** Plays it (on a reload, only waits), then lifts the Navy once `ready` has settled. */
-  play(ready: Promise<unknown>): void
+/** Just enough of the router to know when the page under the Navy has its code. */
+export interface PageRouter {
+  state: { initialized: boolean; navigation: { state: string } }
+  subscribe(listener: (state: PageRouter['state']) => void): () => void
 }
 
-/** Just enough of the router to know when its first page has its code. */
-export interface StartingRouter {
-  state: { initialized: boolean }
-  subscribe(listener: (state: { initialized: boolean }) => void): () => void
+/** The first frame as index.html has it, kept to play the splash again. */
+let firstFrame: HTMLElement | null = null
+/** The app's router, to know when the page under the Navy is ready. */
+let pageRouter: PageRouter | null = null
+/** True while the Navy is up and not yet lifting. */
+let showing = false
+const watchers = new Set<() => void>()
+
+/**
+ * Plays the splash as the website opens (main.tsx, once, with the first frame already up). The
+ * Navy lifts once the page knows who is signed in (`signedIn`) and has its own code.
+ */
+export function startSplash(router: PageRouter, signedIn: Promise<unknown>): void {
+  pageRouter = router
+  const box = document.getElementById(SPLASH_ID)
+  if (!box) return
+  firstFrame = box.cloneNode(true) as HTMLElement
+  // Whether the check works or fails, the page has something to show.
+  const known = signedIn.then(nothing, nothing)
+  void run(box, () => Promise.all([known, whenSettled(router)]))
 }
 
 /**
- * Takes the splash in hand, early in main.tsx: before the router reads the address, as `?splash`
- * leaves it here. Null when it doesn't play; then its box is gone.
+ * Plays it again, over the page: after a sign-in and after a sign-out. Call it just before the
+ * page changes, so the Navy covers the change. Nothing happens while it is already up.
  */
-export function takeSplash(): Splash | null {
-  const box = document.getElementById(SPLASH_ID)
-  if (!box) return null
-  const preview = takePreview()
-  if (!preview && !isInstalledApp()) {
-    box.remove()
-    return null
-  }
-  // Shown whenever it plays: an iPhone's older home-screen app is the installed app to the code
-  // (pwa/install.ts) but not always to index.css.
-  box.classList.add('is-shown')
-  const whole = preview || !playedBefore()
-  rememberPlayed()
-  return {
-    play(ready) {
-      void run(box, ready, whole)
-    },
+export function playSplash(): void {
+  const up = document.getElementById(SPLASH_ID)
+  if (up && !up.classList.contains('is-leaving')) return
+  up?.remove()
+  if (!firstFrame) return
+  const box = firstFrame.cloneNode(true) as HTMLElement
+  document.body.append(box)
+  const router = pageRouter
+  void run(box, () => (router ? whenSettled(router) : Promise.resolve()))
+}
+
+/** True while the Navy is up and not yet lifting. */
+export function isSplashShowing(): boolean {
+  return showing
+}
+
+/** Calls `listener` when the Navy goes up, and when it starts to lift. Returns the way to stop. */
+export function watchSplash(listener: () => void): () => void {
+  watchers.add(listener)
+  return () => {
+    watchers.delete(listener)
   }
 }
 
-/** Settles once the router's first page has its code (and its data, where it loads any). */
-export function whenStarted(router: StartingRouter): Promise<void> {
-  if (router.state.initialized) return Promise.resolve()
+/**
+ * Settles once the router has its page: the first page has started, and no other page is on its
+ * way (its code and data loaded).
+ */
+export function whenSettled(router: PageRouter): Promise<void> {
+  const settled = (state: PageRouter['state']): boolean =>
+    state.initialized && state.navigation.state === 'idle'
+  if (settled(router.state)) return Promise.resolve()
   return new Promise((resolve) => {
     const stop = router.subscribe((state) => {
-      if (state.initialized) {
+      if (settled(state)) {
         stop()
         resolve()
       }
@@ -108,25 +130,26 @@ export function whenStarted(router: StartingRouter): Promise<void> {
   })
 }
 
-async function run(box: HTMLElement, ready: Promise<unknown>, whole: boolean): Promise<void> {
+async function run(box: HTMLElement, ready: () => Promise<unknown>): Promise<void> {
   // The code is here, so the first frame's own way out (index.css, after 8s) is no longer needed.
   box.style.animation = 'none'
-  await Promise.race([sequence(box, ready, whole), wait(LONGEST_WAIT_MS)]).catch(nothing)
+  setShowing(true)
+  await Promise.race([sequence(box, ready), wait(LONGEST_WAIT_MS)]).catch(nothing)
   leave(box)
 }
 
-async function sequence(box: HTMLElement, ready: Promise<unknown>, whole: boolean): Promise<void> {
-  const handOver = whole ? await build(box) : 0
-  await ready.then(nothing, nothing)
+async function sequence(box: HTMLElement, ready: () => Promise<unknown>): Promise<void> {
+  const handOver = await build(box)
+  await wait(handOver - performance.now())
+  await ready().then(nothing, nothing)
   // The page has what it needs: give it a frame to draw it.
   await nextFrame()
   await nextFrame()
-  await wait(handOver - performance.now())
 }
 
 /**
  * Builds the hill and starts it; says when the Navy may lift. With its code missing (a deploy, no
- * network), the first frame simply waits for the page.
+ * network), the Navy and the mark simply wait for the page.
  */
 async function build(box: HTMLElement): Promise<number> {
   try {
@@ -151,6 +174,7 @@ function leave(box: HTMLElement): void {
   if (box.classList.contains('is-leaving')) return
   box.classList.add('is-leaving')
   box.style.pointerEvents = 'none'
+  setShowing(false)
   const gone = (): void => {
     box.remove()
   }
@@ -171,29 +195,10 @@ function leave(box: HTMLElement): void {
   window.setTimeout(gone, LEAVE_MS * 3)
 }
 
-/** Reads `?splash` and takes it out of the address, keeping the rest. */
-function takePreview(): boolean {
-  const url = new URL(window.location.href)
-  if (!url.searchParams.has(PREVIEW)) return false
-  url.searchParams.delete(PREVIEW)
-  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
-  return true
-}
-
-function playedBefore(): boolean {
-  try {
-    return window.sessionStorage.getItem(PLAYED) !== null
-  } catch {
-    return false // storage blocked: it plays whole each time
-  }
-}
-
-function rememberPlayed(): void {
-  try {
-    window.sessionStorage.setItem(PLAYED, '1')
-  } catch {
-    // Storage blocked: it plays whole on a reload too.
-  }
+function setShowing(value: boolean): void {
+  if (showing === value) return
+  showing = value
+  for (const watcher of [...watchers]) watcher()
 }
 
 function wait(ms: number): Promise<void> {

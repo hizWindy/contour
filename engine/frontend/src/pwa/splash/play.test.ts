@@ -122,12 +122,19 @@ describe('the first frame', () => {
     expect(html.indexOf(`id="${SPLASH_ID}"`)).toBeGreaterThan(html.indexOf('id="root"'))
   })
 
-  it('shows only in the installed app, or when the code asks, and steps aside by itself if no code comes', () => {
+  it('shows each time the website opens, at every screen size, and steps aside by itself if no code comes', () => {
+    const box = css.match(/#splash \{[^}]*\}/)?.[0] ?? ''
+    expect(box).toContain('position: fixed;')
+    expect(box).toContain('background-color: var(--splash-sea);')
+    expect(box).toContain('animation: splash-aside 400ms var(--ease) 8s 1 both;')
+    expect(box).not.toContain('display: none;')
+    expect(css).not.toContain('display-mode')
+  })
+
+  it('holds the sign-in page lines until the Navy lifts', () => {
     expect(css).toMatch(
-      /#splash \{\s*display: none;[^}]*animation: splash-aside 400ms var\(--ease\) 8s 1 both;/,
+      /body:has\(#splash:not\(\.is-leaving\)\) \.contour-line \{\s*animation-play-state: paused;/,
     )
-    expect(css).toContain('@media (display-mode: standalone)')
-    expect(css).toContain('#splash.is-shown {')
   })
 
   it('uses the same words for a wide screen as the code', () => {

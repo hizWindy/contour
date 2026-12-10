@@ -21,6 +21,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { playSplash } from '@/pwa/splash'
 import { api, isApiProblem, isSignInNeeded, unwrap, type ApiProblem } from '../client'
 import { queryKeys, retryDelay, shouldRetry } from '../query'
 import type { Schemas } from '../types'
@@ -163,6 +164,8 @@ export function useLogin() {
   return useMutation<SignedInUser, ApiProblem, LoginBody>({
     mutationFn: async (body) => {
       const answer = unwrap(await api.POST('/auth/login', { body }))
+      // The splash covers the move from the sign-in page to the first page (pwa/splash/).
+      playSplash()
       startOver(queryClient, {
         state: 'signed_in',
         user: answer.user,
@@ -225,6 +228,8 @@ export function useLogout() {
     },
     onSettled: (_data, _error, _variables, started) => {
       if (started?.userId) runSignOutSteps(started.userId)
+      // The splash covers the move to the sign-in page (pwa/splash/).
+      playSplash()
       startOver(queryClient, { state: 'signed_out', reason: 'signed_out', detail: null })
     },
   })
@@ -262,6 +267,7 @@ export function useWelcome() {
   return useMutation<SignedInUser, ApiProblem, WelcomeBody>({
     mutationFn: async (body) => {
       const answer = unwrap(await api.POST('/auth/welcome', { body }))
+      playSplash()
       startOver(queryClient, {
         state: 'signed_in',
         user: answer.user,

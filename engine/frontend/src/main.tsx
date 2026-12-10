@@ -16,7 +16,7 @@ import { App } from './App'
 import { MotionRoot } from './components/motion/motion-root'
 import { watchInstall } from './pwa/install'
 import { registerServiceWorker } from './pwa/register'
-import { takeSplash, whenStarted } from './pwa/splash'
+import { startSplash } from './pwa/splash'
 import { MODULES } from './modules'
 import { createAppRouter, routes } from './router'
 import { preloadOnIntent } from './shell/intent'
@@ -31,9 +31,6 @@ applyTheme(readThemeChoice())
 watchBrowserBar()
 // The browser says once, soon after the page loads, that the site can be installed as an app.
 watchInstall()
-// The installed app's splash (pwa/splash/): its first frame is already up. Taken in hand before
-// the router reads the address, which can ask for it in a browser tab (?splash).
-const splash = takeSplash()
 
 const root = document.getElementById('root')
 if (!root) {
@@ -64,8 +61,9 @@ createRoot(root).render(
   </StrictMode>,
 )
 
-// The splash lifts away once the page knows who is signed in and has its own code.
-splash?.play(Promise.allSettled([signedIn, whenStarted(router)]))
+// The splash (pwa/splash/): its first frame is already up. It plays, then lifts away once the page
+// knows who is signed in and has its own code. Signing in and out plays it again.
+startSplash(router, signedIn)
 
 // The website as an app (Improvements 1, #9): the service worker, once the page has loaded.
 registerServiceWorker()

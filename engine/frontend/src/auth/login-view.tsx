@@ -27,7 +27,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { domAnimation, LazyMotion, m } from 'motion/react'
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useForm } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -40,6 +47,7 @@ import {
 } from '@/components/ui/input-group'
 import { REDUCED_MOTION, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { isSplashShowing, watchSplash } from '@/pwa/splash'
 import { BrandPanel } from './brand-panel'
 import { LoginAvatar } from './login-avatar'
 import { loginSchema } from './login-schema'
@@ -177,6 +185,8 @@ function LoginLayout({
   const [typedSinceStatus, setTypedSinceStatus] = useState(false)
   const [shakes, setShakes] = useState(0)
   const [wave] = useState(notice !== null)
+  // After a sign-out the splash plays over this page (pwa/splash/): the wave waits for it to lift.
+  const splashUp = useSyncExternalStore(watchSplash, isSplashShowing)
   useEffect(() => {
     setTypedSinceStatus(false)
     if (status.kind === 'wrong' || status.kind === 'locked' || status.kind === 'failed') {
@@ -246,7 +256,7 @@ function LoginLayout({
             className="flex flex-col gap-6 rounded-lg border bg-card p-6 sm:p-8"
           >
             <div className="flex items-center gap-4">
-              <LoginAvatar mood={mood} look={look} shakes={shakes} wave={wave} />
+              <LoginAvatar mood={mood} look={look} shakes={shakes} wave={wave && !splashUp} />
               <div className="flex min-w-0 flex-col gap-1">
                 <h1 id={`${ids}-title`} className="font-serif text-title">
                   Welcome back
