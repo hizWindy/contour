@@ -1,8 +1,12 @@
 /**
- * The run's events, as one plain line each, newest first (PLAN-V36 T3-4). "What happened" shows the
- * last 5, and "Show the full log" opens all of them in a panel, with "Leads only" (each company
- * researched) and "Problems only" (each warning and error). On one laptop screen the last 5 scroll
- * inside their box when the screen is too short for them (Al-khair's look, 9 Dec 2026).
+ * The run's events, as one plain line each, newest first (PLAN-V36 T3-4). "Show the full log"
+ * opens all of them in a panel, with "Leads only" (each company researched) and "Problems only"
+ * (each warning and error).
+ *
+ * "What happened" sits beside the good leads and ends level with them (Al-khair's ask of 10 Dec
+ * 2026: it was long and out of proportion). On a laptop it holds the last 30 events in short lines
+ * (2 lines at most, and 1 for what found a company), shows as many as its room allows and scrolls
+ * inside for the rest. In one column (a phone) it shows the last 5.
  */
 import { CircleCheck, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react'
@@ -14,8 +18,14 @@ import { formatNumber, formatTime, pluralise } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { foundByLine } from './found-by'
 
-/** How many events "What happened" shows before "Show the full log". */
+/**
+ * How many events "What happened" shows in one column (a phone), the skeleton's lines, and past how
+ * many events "Show the full log" shows.
+ */
 export const LATEST_EVENTS = 5
+
+/** The most events "What happened" holds beside the good leads; its room decides how many show. */
+export const BOX_EVENTS = 30
 
 const TONE_ICON: Record<FeedTone, LucideIcon> = {
   info: Info,
@@ -47,12 +57,15 @@ export function FeedList({
   label,
   className,
   tabIndex,
+  compact = false,
   ref,
 }: {
   items: readonly FeedItem[]
   label: string
   className?: string
   tabIndex?: number
+  /** Short lines: an event takes 2 lines at most, and what found a company 1 (the full log has all). */
+  compact?: boolean
   ref?: Ref<HTMLOListElement>
 }) {
   return (
@@ -80,11 +93,17 @@ export function FeedList({
             />
             {foundBy ? (
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="break-words">{item.message}</span>
-                <span className="text-caption text-muted-foreground">{foundBy}</span>
+                <span className={cn('break-words', compact && 'line-clamp-2')}>{item.message}</span>
+                <span
+                  className={cn('text-caption text-muted-foreground', compact && 'line-clamp-1')}
+                >
+                  {foundBy}
+                </span>
               </span>
             ) : (
-              <span className="min-w-0 flex-1 break-words">{item.message}</span>
+              <span className={cn('min-w-0 flex-1 break-words', compact && 'line-clamp-2')}>
+                {item.message}
+              </span>
             )}
             <time className="shrink-0 text-caption text-muted-foreground" dateTime={item.at}>
               {formatTime(item.at)}
@@ -120,20 +139,27 @@ function useScrollsInside(list: RefObject<HTMLElement | null>, newest: number): 
 }
 
 /**
- * "What happened"'s last events. They fill the box's room: on one laptop screen a list too tall
- * for it scrolls inside the box, never the page, and then it takes the focus too, so a keyboard
- * can scroll it (as Reporting's lists do).
+ * "What happened"'s last events, in short lines. They fill the box's room: a list too tall for it
+ * scrolls inside the box, never the page, and then it takes the focus too, so a keyboard can
+ * scroll it (as Reporting's lists do). `className` places it (the run page fills the box with it).
  */
-export function LatestEvents({ feed }: { feed: readonly FeedItem[] }) {
+export function LatestEvents({
+  feed,
+  className,
+}: {
+  feed: readonly FeedItem[]
+  className?: string
+}) {
   const list = useRef<HTMLOListElement>(null)
   const scrolls = useScrollsInside(list, feed.at(-1)?.seq ?? 0)
   return (
     <FeedList
       ref={list}
-      items={feed.slice(-LATEST_EVENTS)}
+      items={feed.slice(-BOX_EVENTS)}
       label="Run events"
+      compact
       tabIndex={scrolls ? 0 : undefined}
-      className="min-h-0 overflow-y-auto focus-visible:outline-offset-[-2px]"
+      className={cn('min-h-0 overflow-y-auto focus-visible:outline-offset-[-2px]', className)}
     />
   )
 }

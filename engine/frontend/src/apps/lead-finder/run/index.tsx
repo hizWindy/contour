@@ -267,15 +267,24 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
         ) : null
       }
     >
-      {events.reading ? (
-        <FeedPending />
-      ) : state.feed.length === 0 ? (
-        <p className="text-ui text-muted-foreground">
-          {ended ? 'This run has no events to show.' : 'Waiting for the first event.'}
-        </p>
-      ) : (
-        <LatestEvents feed={state.feed} />
-      )}
+      {/* Beside the good leads, its list takes the room the column has left and adds none of
+          its own, so the box ends level with the good leads; in one column, the last 5 show. */}
+      <div className="flex min-h-0 flex-1 flex-col @min-[54rem]:relative @min-[54rem]:min-h-28">
+        {events.reading ? (
+          <div className="@min-[54rem]:absolute @min-[54rem]:inset-0 @min-[54rem]:overflow-hidden">
+            <FeedPending />
+          </div>
+        ) : state.feed.length === 0 ? (
+          <p className="text-ui text-muted-foreground">
+            {ended ? 'This run has no events to show.' : 'Waiting for the first event.'}
+          </p>
+        ) : (
+          <LatestEvents
+            feed={state.feed}
+            className="@max-[54rem]:[&>li:nth-child(n+6)]:hidden @min-[54rem]:absolute @min-[54rem]:inset-0"
+          />
+        )}
+      </div>
     </Box>
   )
 
@@ -544,65 +553,68 @@ function RunCompanies({
           ? 'No good leads in this run.'
           : 'No good leads yet.'
   return (
-    <div data-slot="run-companies" className="flex flex-wrap items-start gap-4">
-      <Box
-        id="good"
-        title={goodCount === 1 ? '1 good lead' : `${formatNumber(goodCount)} good leads`}
-        className="flex-[999_1_35rem]"
-        flush
-        ghostAction={false}
-        action={
-          <Button asChild>
-            <Link to={`/results?run_id=${encodeURIComponent(runId)}`}>
-              <Table2 aria-hidden="true" />
-              Review this run's leads
-            </Link>
-          </Button>
-        }
-        sub={
-          goodCount > 0
-            ? `${formatNumber(pass)} Pass and ${formatNumber(review)} Director review, best first.`
-            : undefined
-        }
-      >
-        {leads.isPending ? (
-          <div className="px-4">
-            <SkeletonLines count={3} />
-          </div>
-        ) : good.length > 0 ? (
-          <GoodLeadsList leads={good} />
-        ) : (
-          <p className="px-4 text-ui text-muted-foreground">{empty}</p>
-        )}
-      </Box>
-      <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-4">
+    // Two columns from 54rem, 3 to 2, both ending on one line (Al-khair's ask of 10 Dec 2026):
+    // the good leads, and beside them The other N, then What happened in the room left.
+    <div data-slot="run-companies" className="@container">
+      <div className="grid gap-4 @min-[54rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Box
-          id="companies"
-          title={`The other ${formatNumber(others)}`}
+          id="good"
+          title={goodCount === 1 ? '1 good lead' : `${formatNumber(goodCount)} good leads`}
+          flush
+          ghostAction={false}
           action={
-            <ShowAll
-              title="Companies from this run"
-              description="Every company it researched, the good leads first."
-              slot="run-panel-companies"
-              wide
-            >
-              <RunLeadsBody
-                runId={runId}
-                markTopUp={final.mode === 'discovery'}
-                hasTestLeads={run.test_spend === true}
-                deleted={Boolean(run.deleted_at)}
-              />
-            </ShowAll>
+            <Button asChild>
+              <Link to={`/results?run_id=${encodeURIComponent(runId)}`}>
+                <Table2 aria-hidden="true" />
+                Review this run's leads
+              </Link>
+            </Button>
+          }
+          sub={
+            goodCount > 0
+              ? `${formatNumber(pass)} Pass and ${formatNumber(review)} Director review, best first.`
+              : undefined
           }
         >
-          <OtherGroups
-            leads={items}
-            counts={counts}
-            leftOut={leftOut}
-            leftOutReasons={leftOutReasons}
-          />
+          {leads.isPending ? (
+            <div className="px-4">
+              <SkeletonLines count={3} />
+            </div>
+          ) : good.length > 0 ? (
+            <GoodLeadsList leads={good} />
+          ) : (
+            <p className="px-4 text-ui text-muted-foreground">{empty}</p>
+          )}
         </Box>
-        {happened}
+        <div className="flex min-w-0 flex-col gap-4">
+          <Box
+            id="companies"
+            title={`The other ${formatNumber(others)}`}
+            action={
+              <ShowAll
+                title="Companies from this run"
+                description="Every company it researched, the good leads first."
+                slot="run-panel-companies"
+                wide
+              >
+                <RunLeadsBody
+                  runId={runId}
+                  markTopUp={final.mode === 'discovery'}
+                  hasTestLeads={run.test_spend === true}
+                  deleted={Boolean(run.deleted_at)}
+                />
+              </ShowAll>
+            }
+          >
+            <OtherGroups
+              leads={items}
+              counts={counts}
+              leftOut={leftOut}
+              leftOutReasons={leftOutReasons}
+            />
+          </Box>
+          {happened}
+        </div>
       </div>
     </div>
   )
@@ -611,7 +623,8 @@ function RunCompanies({
 /**
  * One card of the run page: a region named by its title, with its action at the top right (a
  * "Show all", or the run's one Navy button). `sub`: a line under the title. `flush`: its body
- * runs to the card's edges (the ranked list). `fill`: what doesn't fit scrolls inside it.
+ * runs to the card's edges (the ranked list). `fill`: beside the good leads, it takes the room its
+ * column has left, and what doesn't fit scrolls inside it.
  */
 function Box({
   id,
@@ -644,7 +657,7 @@ function Box({
       role="region"
       aria-labelledby={titleId}
       data-box={id}
-      className={cn('min-w-0', fill && 'max-h-96 min-h-0', className)}
+      className={cn('min-w-0', fill && 'min-h-0 @min-[54rem]:flex-1', className)}
     >
       <CardHeader className="items-center">
         <CardTitle className="min-w-0">

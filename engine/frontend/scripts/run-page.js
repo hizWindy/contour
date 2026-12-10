@@ -13,7 +13,8 @@
  *    then the good leads with The other and What happened beside them, and the good leads start
  *    on the first screen; on a phone, one column. A short scroll is fine;
  * 2. the funnel adds up, the story gives the cost, the good leads and "Perth · 4 signs · 3
- *    industries", the good leads are ranked, and What happened shows the last 5 events;
+ *    industries", the good leads are ranked, and What happened holds the run's latest events on a
+ *    laptop (the last 5 on a phone);
  * 3. by keyboard alone (at 1440 by 900 and on the phone): Tab to each "Show all", Enter opens
  *    its panel (576px from the right on a laptop, 768px for the companies, a sheet from the bottom
  *    on a phone), Esc closes it and the focus is back on the button;
@@ -21,7 +22,10 @@
  * 5. nothing scrolls sideways and nothing is cut off, on the page and in the companies' panel,
  *    where a long name wraps and every column shows, City too (Al-khair's look of 9 Dec 2026);
  * 6. at 1280 by 720 with long names and "Found by" lines, the last events scroll inside their
- *    box, and then a keyboard can reach that list to scroll it.
+ *    box, and then a keyboard can reach that list to scroll it;
+ * 7. on a laptop, What happened ends level with the good leads (Al-khair's ask of 10 Dec 2026:
+ *    it was long and out of proportion), with 3 good leads and with 8, each with its why-now
+ *    line, where it shows at least 4 events in its room.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width and state, and the laptop's ended run in dark. Nothing is sent anywhere:
@@ -213,17 +217,49 @@ const LEADS = [
   },
 ]
 
+/** Eight good leads, each with its why-now line, as Al-khair's run of 10 Dec 2026 had. */
+const EIGHT = [
+  'Northwind Logistics',
+  'Sample Energy',
+  'Bluegum Sample Engineering',
+  'Kent Town Legal',
+  'Harbour Foods',
+  'Sample Minerals',
+  'Sample Defence Systems',
+  'ABC Logistics',
+].map((name, index) => ({
+  ...lead(index, name),
+  result: index === 4 ? 'director_review' : 'pass',
+  tier: index < 3 ? 'A' : 'B',
+  score: 90 - index * 3,
+  trigger_label: 'Lease ending',
+  trigger_date: '2026-11-20',
+  reason: `${name} is hiring 40 people in Perth and its lease ends next year, its annual report says.`,
+}))
+const EIGHT_COUNTS = {
+  ...COUNTS,
+  researched: 51,
+  chosen: 51,
+  left_out: 21,
+  by_result: { pass: 7, director_review: 1, watch: 17, drop: 26 },
+  good: 8,
+}
+
 /**
  * Answers the website's API calls for a run in this state, and counts the live streams asked.
- * `long`: an ended run whose last events have long names and "Found by" lines.
+ * `long`: an ended run whose last events have long names and "Found by" lines. `eight`: an ended
+ * run with 8 good leads.
  */
-function answerFor(state, seen, long = false) {
+function answerFor(state, seen, long = false, eight = false) {
   return async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, '')
     const json = (body, status = 200) => route.fulfill({ status, json: body })
     if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
-    if (path === `/runs/${RUN_ID}`) return json(run(state))
+    if (path === `/runs/${RUN_ID}`) {
+      if (eight) return json({ ...run(state), counts: EIGHT_COUNTS, good_leads: 8 })
+      return json(run(state))
+    }
     if (path === `/runs/${RUN_ID}/log`) {
       if (long) return json({ items: [...LONG_LOG, LONG_FINISHED], last_seq: LONG_FINISHED.seq })
       return json({ items: [...LOG, FINISHED], last_seq: FINISHED.seq })
@@ -250,7 +286,8 @@ function answerFor(state, seen, long = false) {
       })
     }
     if (path === '/lead-finder/leads') {
-      return json({ total: LEADS.length, items: LEADS })
+      const items = eight ? [...EIGHT, ...LEADS.slice(2, 7)] : LEADS
+      return json({ total: items.length, items })
     }
     if (path === '/lead-finder/leads/marks') {
       return json({
@@ -348,6 +385,12 @@ function measure(page) {
         ? {
             inside: events.scrollHeight > events.clientHeight + 1,
             focusable: events.tabIndex === 0,
+            // The events whose whole line is inside the box's room.
+            inView: [...events.querySelectorAll('li')].filter((item) => {
+              const box = events.getBoundingClientRect()
+              const rect = item.getBoundingClientRect()
+              return rect.height > 0 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+            }).length,
           }
         : null,
       cut,
@@ -493,6 +536,10 @@ try {
             good.top < size.height,
             `${at}: the good leads start on the first screen (at ${String(good.top)}px of ${String(size.height)})`,
           )
+          check(
+            Math.abs(good.bottom - happened.bottom) <= 1,
+            `${at}: What happened ends level with the good leads (${String(happened.bottom)}px and ${String(good.bottom)}px)`,
+          )
         }
         const tally =
           state === 'running'
@@ -513,7 +560,13 @@ try {
           .getByRole('list', { name: 'Run events' })
           .getByRole('listitem')
           .count()
-        check(shown === 5, `${at}: What happened shows the last 5 events (${String(shown)})`)
+        // A phone shows the last 5; a laptop holds every event of this run (up to 30), newest
+        // first, and its room decides how many show.
+        const all = state === 'ended' ? LOG.length + 1 : LOG.length
+        check(
+          shown === (phone ? 5 : all),
+          `${at}: What happened ${phone ? 'shows the last 5 events' : `holds the run's ${String(all)} events`} (${String(shown)})`,
+        )
       }
       if (state === 'ended') {
         check(seen.streams === 0, `${at}: an ended run opens no live stream`)
@@ -539,6 +592,36 @@ try {
     check(fit.events?.inside === true, `${at}: the last events scroll inside their box`)
     check(fit.events?.focusable === true, `${at}: a keyboard can reach the events to scroll them`)
     check(!fit.sideways, `${at}: nothing scrolls sideways`)
+    await shot(page, `run-${at}`)
+    await page.close()
+  }
+
+  // Eight good leads with their why-now lines: What happened ends level with them, and shows
+  // at least 4 events in its room (Al-khair's ask of 10 Dec 2026).
+  for (const size of [SMALL_LAPTOP, LAPTOP]) {
+    const at = `${String(size.width)}-eight`
+    const page = await browser.newPage({ viewport: size })
+    await page.route('**/api/v1/**', answerFor('ended', { streams: 0 }, false, true))
+    await open(page, 'ended')
+    await page.getByRole('heading', { name: '8 good leads' }).waitFor()
+    await page.getByText('ABC Logistics').first().waitFor()
+    await page.waitForTimeout(300)
+    const fit = await measure(page)
+    const [, good, other, happened] = fit.boxes
+    if (good && other && happened) {
+      check(
+        other.top === good.top && Math.abs(good.bottom - happened.bottom) <= 1,
+        `${at}: What happened ends level with the 8 good leads (${String(happened.bottom)}px and ${String(good.bottom)}px)`,
+      )
+    } else {
+      check(false, `${at}: the cards show`)
+    }
+    check(
+      (fit.events?.inView ?? 0) >= 4,
+      `${at}: What happened shows at least 4 events in its room (${String(fit.events?.inView ?? 0)})`,
+    )
+    check(!fit.sideways, `${at}: nothing scrolls sideways`)
+    check(fit.cut.length === 0, `${at}: nothing is cut off ${fit.cut.slice(0, 3).join('; ')}`)
     await shot(page, `run-${at}`)
     await page.close()
   }

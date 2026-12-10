@@ -13,7 +13,7 @@ import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import RunPage from './index'
-import { LATEST_EVENTS } from './feed'
+import { BOX_EVENTS, LATEST_EVENTS } from './feed'
 
 const RUN_ID = '0f3c9a2e-1111-2222-3333-444444444444'
 const CAPS = {
@@ -271,8 +271,13 @@ describe.each(WIDTHS)('the run page at %s px (PLAN-V36 T3-4)', (_width, screenSi
         'Left out1818 already in HubSpot.',
       )
 
+      // The box holds the run's latest events (30 at most): beside the good leads its room
+      // decides how many show, and in one column only the last 5 show (a style a browser
+      // applies; scripts/run-page.js measures both).
       const latest = within(happened).getByRole('list', { name: 'Run events' })
-      expect(within(latest).getAllByRole('listitem')).toHaveLength(LATEST_EVENTS)
+      const all = state === 'ended' ? LOG.length + 1 : LOG.length
+      expect(within(latest).getAllByRole('listitem')).toHaveLength(Math.min(all, BOX_EVENTS))
+      expect(latest.className).toContain('nth-child(n+6)')
       // Newest first
       expect(within(latest).getAllByRole('listitem')[0]).toHaveTextContent(
         state === 'ended' ? 'The run finished.' : 'Sample Energy',
