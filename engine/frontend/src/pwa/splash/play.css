@@ -1,0 +1,143 @@
+/*
+  The splash's moving parts (play.ts builds them; index.ts says when). Its first frame, Navy and
+  the mark, is in styles/index.css, so it shows before any code loads. This file comes only with
+  the code that plays the rest, so a browser tab never loads it.
+
+  Option C, "Site model", as the design canvas has it, counted from the moment the hill starts:
+  each layer fades in and settles from 104% on the spring (450ms each, the foot at 150ms, the top
+  at 920ms); the mark lifts 30px (38px on a laptop) from 1.2s; "Contour | HQ" fades in and rises
+  8px from 1.25s. Only opacity and transform move. With reduced motion, the finished model shows
+  still: the hill whole, the mark lifted and the name in.
+*/
+.splash-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.splash-drop {
+  flood-color: var(--splash-shade);
+}
+
+.splash-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  overflow: visible;
+  pointer-events: none;
+  animation: splash-layer 450ms var(--spring-smooth) var(--splash-delay) 1 both;
+}
+
+/* The foot is the darkest step and the top the lightest, in even steps between. */
+.splash-layer path {
+  fill: color-mix(in srgb, var(--splash-land-high) var(--splash-rise), var(--splash-land-low));
+  stroke: var(--splash-ink);
+  stroke-opacity: 0.07;
+}
+
+@keyframes splash-layer {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+#splash.is-playing .splash-mark {
+  animation: splash-lift 400ms var(--spring-smooth) 1200ms 1 both;
+}
+
+@keyframes splash-lift {
+  to {
+    transform: translateY(-30px);
+  }
+}
+
+.splash-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 35px);
+  height: 33px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-size: var(--size-section);
+  line-height: var(--leading-section);
+  font-weight: 600;
+  animation: splash-name 400ms var(--spring-smooth) 1250ms 1 both;
+}
+
+.splash-name img {
+  display: block;
+  width: 144px;
+  height: auto;
+}
+
+.splash-rule {
+  width: 1px;
+  height: 28px;
+  background-color: color-mix(in srgb, var(--splash-ink) 40%, transparent);
+}
+
+@keyframes splash-name {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A laptop's screen, or a tablet on its side: the larger lockup of the design's laptop board. */
+@media (orientation: landscape) and (min-width: 1024px) {
+  #splash.is-playing .splash-mark {
+    animation-name: splash-lift-wide;
+  }
+
+  .splash-name {
+    top: calc(50% + 36.5px);
+    height: 51px;
+    font-size: var(--size-title);
+    line-height: var(--leading-title);
+  }
+
+  .splash-name img {
+    width: 224px;
+  }
+
+  .splash-rule {
+    height: 40px;
+  }
+}
+
+@keyframes splash-lift-wide {
+  to {
+    transform: translateY(-38px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-layer,
+  .splash-name,
+  #splash.is-playing .splash-mark {
+    animation: none;
+  }
+
+  #splash.is-playing .splash-mark {
+    transform: translateY(-30px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (orientation: landscape) and (min-width: 1024px) {
+  #splash.is-playing .splash-mark {
+    transform: translateY(-38px);
+  }
+}

@@ -16,6 +16,7 @@ import { App } from './App'
 import { MotionRoot } from './components/motion/motion-root'
 import { watchInstall } from './pwa/install'
 import { registerServiceWorker } from './pwa/register'
+import { takeSplash, whenStarted } from './pwa/splash'
 import { MODULES } from './modules'
 import { createAppRouter, routes } from './router'
 import { preloadOnIntent } from './shell/intent'
@@ -30,6 +31,9 @@ applyTheme(readThemeChoice())
 watchBrowserBar()
 // The browser says once, soon after the page loads, that the site can be installed as an app.
 watchInstall()
+// The installed app's splash (pwa/splash/): its first frame is already up. Taken in hand before
+// the router reads the address, which can ask for it in a browser tab (?splash).
+const splash = takeSplash()
 
 const root = document.getElementById('root')
 if (!root) {
@@ -43,7 +47,8 @@ const router = createAppRouter()
 prefetchOnNavigation(router, queryClient)
 // Every page waits for "who is signed in", so that goes out first too, then any initial route
 // prefetch runs with the person's ticks known (never firing 403s on blocked URLs).
-void queryClient.ensureQueryData(meQueryOptions()).then(
+const signedIn = queryClient.ensureQueryData(meQueryOptions())
+void signedIn.then(
   () => {
     prefetchPage(router.routes, router.state.location, queryClient)
   },
@@ -58,6 +63,9 @@ createRoot(root).render(
     </MotionRoot>
   </StrictMode>,
 )
+
+// The splash lifts away once the page knows who is signed in and has its own code.
+splash?.play(Promise.allSettled([signedIn, whenStarted(router)]))
 
 // The website as an app (Improvements 1, #9): the service worker, once the page has loaded.
 registerServiceWorker()

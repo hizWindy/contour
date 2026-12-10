@@ -47,6 +47,23 @@
          look of every button on the page as each one opened (PLAN-V23 T4-4: about 2 ms at 4x CPU
          slowdown on Today, more on a longer page). -->
     <div hidden></div>
+    <!-- The splash's first frame (src/pwa/splash/): Navy and Contour's mark, from the first paint
+         when the installed app opens, before any code has loaded. It stays hidden in a browser tab,
+         and the code takes it away. Its look is in src/styles/index.css. -->
+    <div id="splash" aria-hidden="true">
+      <svg
+        class="splash-mark"
+        viewBox="4 8 24 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        focusable="false"
+      >
+        <path d="M6 21c4-8 8-8 10-3s6 5 10-5" />
+        <path d="M6 15c4-6 8-6 10-2s6 4 10-4" />
+      </svg>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

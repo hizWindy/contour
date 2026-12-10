@@ -378,6 +378,69 @@
 }
 
 /*
+  The splash's first frame (pwa/splash/, option C "Site model"): Navy and Contour's mark, centred,
+  like the phone's own launch screen (the manifest's background_color). The box is in index.html,
+  so it shows from the first paint, before any code has loaded. It shows only in the installed
+  app, or in a tab whose address asks for it (`is-shown`). The code then plays the rest
+  (pwa/splash/play.css) and takes it away. If the code never comes, or stops before it starts the
+  splash, the Navy steps aside by itself 8s after it shows (the code turns that off as it starts),
+  so a file that fails to load never leaves the app behind it.
+*/
+#splash {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  overflow: hidden;
+  background-color: var(--splash-sea);
+  color: var(--splash-ink);
+  animation: splash-aside 400ms var(--ease) 8s 1 both;
+}
+
+#splash.is-shown {
+  display: block;
+}
+
+@media (display-mode: standalone) {
+  #splash {
+    display: block;
+  }
+}
+
+@keyframes splash-aside {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* A page printed as it opens never prints the Navy. */
+@media print {
+  #splash,
+  #splash.is-shown {
+    display: none;
+  }
+}
+
+.splash-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 80px;
+  margin: -40px 0 0 -60px;
+}
+
+/* A laptop's screen, or a tablet on its side: the larger lockup of the design's laptop board. */
+@media (orientation: landscape) and (min-width: 1024px) {
+  .splash-mark {
+    width: 150px;
+    height: 100px;
+    margin: -50px 0 0 -75px;
+  }
+}
+
+/*
   The map (components/city-map.tsx). Leaflet draws its own controls and tooltips, so they are
   moved onto the tokens here. Leaflet gives each circle a class when it is made, and these rules
   colour it (a rule beats the colour attributes Leaflet writes on the path).

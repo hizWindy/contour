@@ -31,8 +31,10 @@ describe('the manifest', () => {
     expect(manifest.scope).toBe('/')
     expect(manifest.id).toBe('/')
     expect(manifest.display).toBe('standalone')
-    // The page's own colour (--background in light mode), for the splash and the title bar.
-    expect(manifest.background_color).toBe('#F4F5EF')
+    // The phone's own launch screen is Navy, like the icon and the splash's first frame
+    // (pwa/splash/, --splash-sea), so the hand-over from the phone to the page shows no seam.
+    expect(manifest.background_color).toBe('#233A56')
+    // The title bar is the page's own colour (--background in light mode).
     expect(manifest.theme_color).toBe('#F4F5EF')
   })
 

@@ -44,8 +44,11 @@ export function watchInstall(): void {
   })
 }
 
-/** True when this window is the installed app (or Safari's home-screen app). */
-function isInstalledApp(): boolean {
+/**
+ * True when this window is the installed app (or Safari's home-screen app). The splash plays only
+ * there (pwa/splash/).
+ */
+export function isInstalledApp(): boolean {
   const safari = (navigator as Navigator & { standalone?: boolean }).standalone === true
   return safari || window.matchMedia('(display-mode: standalone)').matches
 }

@@ -124,6 +124,16 @@
   --brand-foreground: light-dark(#e5e8db, #e5e8db);
   --brand-muted: light-dark(#b4c0cf, #b4c0cf);
 
+  /* ---- Splash: the installed app's opening, option C "Site model" (pwa/splash/) ------------
+     The same in both modes, like the app's icon and the phone's own launch screen (the
+     manifest's background_color), so the hand-over from the phone to the page shows no seam.
+     The sea is Navy; the hill's layers step from land-low (its foot) to land-high (its top). */
+  --splash-sea: light-dark(#233a56, #233a56);
+  --splash-land-low: light-dark(#283f5b, #283f5b);
+  --splash-land-high: light-dark(#4a617d, #4a617d);
+  --splash-ink: light-dark(#e5e8db, #e5e8db);
+  --splash-shade: light-dark(#0a1423, #0a1423);
+
   /* ---- Sidebar ----------------------------------------------------------------------------- */
   --sidebar: light-dark(#e5e8db, #1e1b15);
   --sidebar-foreground: var(--foreground);

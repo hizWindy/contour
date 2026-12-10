@@ -245,7 +245,11 @@ frontend/
                        phoneToday, phoneActions and mainPage; PHONE_ORDER in modules.ts orders them
   src/pwa/             the website as an installable app (Improvements 1, #9): sw.js is the service
                        worker (vite-pwa.ts writes it into dist/ with the list of files), register.ts
-                       registers it and shows "A new version is ready", install.ts is Ctrl+K's Install
+                       registers it and shows "A new version is ready", install.ts is Ctrl+K's Install,
+                       and splash/ is the installed app's splash (option C, "Site model": index.ts says
+                       when it plays, play.ts and play.css build the hill, phone.ts, tablet.ts and
+                       laptop.ts are its drawings, copied from the design; its first frame is in
+                       index.html and styles/index.css)
   src/components/      shared parts: table, map, badges, money; ui/ is shadcn, restyled; motion/ is the
                        motion kit (springs, Segmented, ChipGroup, the glass on the menu); growth/ is
                        the Growth part (PLAN-V30 T1-1): Core Signal's numbers and 36-month line, for
