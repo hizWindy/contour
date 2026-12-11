@@ -326,6 +326,54 @@
   --duration-smooth: 400ms; /* a panel or sheet arriving, content revealing */
   --duration-soft: 350ms; /* a toggle or a chip's tick */
   --duration-exit: 150ms; /* anything leaving */
+  /* The splash's own two (pwa/splash/play.css), slower than any page's, because the splash is
+     the brand's moment, not a control: a fade that starts and ends slowly, and a gentler spring
+     than the kit's (the same maths, with less pull), so the hill's rings glide in over a second
+     instead of popping in (11 Dec 2026). */
+  --splash-ease: cubic-bezier(0.37, 0, 0.63, 1);
+  --splash-glide: linear(
+    0,
+    0.01,
+    0.038,
+    0.077,
+    0.124,
+    0.176,
+    0.232,
+    0.288,
+    0.343,
+    0.398,
+    0.45,
+    0.5,
+    0.547,
+    0.591,
+    0.631,
+    0.669,
+    0.704,
+    0.736,
+    0.765,
+    0.791,
+    0.815,
+    0.837,
+    0.856,
+    0.874,
+    0.89,
+    0.904,
+    0.917,
+    0.928,
+    0.938,
+    0.947,
+    0.955,
+    0.963,
+    0.969,
+    0.975,
+    0.98,
+    0.984,
+    0.988,
+    0.992,
+    0.995,
+    0.998,
+    1
+  );
 }
 
 :root[data-theme='light'] {

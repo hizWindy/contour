@@ -4,10 +4,12 @@
   the code that plays the rest, so a browser tab never loads it.
 
   Option C, "Site model", as the design canvas has it, counted from the moment the hill starts:
-  each layer fades in and settles from 104% on the spring (450ms each, the foot at 150ms, the top
-  at 920ms); the mark lifts 30px (38px on a laptop) from 1.2s; "Contour | HQ" fades in and rises
-  8px from 1.25s. Only opacity and transform move. With reduced motion, the finished model shows
-  still: the hill whole, the mark lifted and the name in.
+  each layer fades in over 700ms and glides in from 104% over 1s on the splash's gentle spring,
+  the foot at 100ms and the top at 700ms, so several rings move at once and the hill sweeps in as
+  one; the mark lifts 30px (38px on a laptop) from 0.9s, and "Contour | HQ" fades in and rises
+  8px from 1s. Everything is still by 1.7s, a quiet beat before the Navy lifts at 1.95s (index.ts),
+  so nothing redraws as it starts. Only opacity and transform move. With reduced motion, the
+  finished model shows still: the hill whole, the mark lifted and the name in.
 */
 .splash-defs {
   position: absolute;
@@ -25,7 +27,9 @@
   top: 50%;
   overflow: visible;
   pointer-events: none;
-  animation: splash-layer 450ms var(--spring-smooth) var(--splash-delay) 1 both;
+  animation:
+    splash-in 700ms var(--splash-ease) var(--splash-delay) 1 both,
+    splash-settle 1000ms var(--splash-glide) var(--splash-delay) 1 both;
 }
 
 /* The foot is the darkest step and the top the lightest, in even steps between. */
@@ -35,19 +39,26 @@
   stroke-opacity: 0.07;
 }
 
-@keyframes splash-layer {
+@keyframes splash-in {
   from {
     opacity: 0;
-    transform: scale(1.04);
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes splash-settle {
+  from {
+    transform: scale(1.04);
+  }
+  to {
     transform: none;
   }
 }
 
 #splash.is-playing .splash-mark {
-  animation: splash-lift 400ms var(--spring-smooth) 1200ms 1 both;
+  animation: splash-lift 800ms var(--splash-glide) 900ms 1 both;
 }
 
 @keyframes splash-lift {
@@ -70,7 +81,9 @@
   font-size: var(--size-section);
   line-height: var(--leading-section);
   font-weight: 600;
-  animation: splash-name 400ms var(--spring-smooth) 1250ms 1 both;
+  animation:
+    splash-in 600ms var(--splash-ease) 1000ms 1 both,
+    splash-rise 700ms var(--splash-glide) 1000ms 1 both;
 }
 
 .splash-name img {
@@ -85,13 +98,11 @@
   background-color: color-mix(in srgb, var(--splash-ink) 40%, transparent);
 }
 
-@keyframes splash-name {
+@keyframes splash-rise {
   from {
-    opacity: 0;
     transform: translateY(8px);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }

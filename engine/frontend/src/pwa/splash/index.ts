@@ -9,8 +9,8 @@
  *   1. Navy and Contour's mark. As the website opens, index.html and styles/index.css draw this
  *      from the first paint, before any code has loaded.
  *   2. A hill builds up in solid layers under the mark, like an architect's cut-paper model, the
- *      lowest layer first (play.ts and play.css, 0.15 to 1.37s).
- *   3. The mark lifts and "Contour | HQ" comes in under it (1.2 to 1.65s).
+ *      lowest layer first, its rings gliding in together (play.ts and play.css, 0.1 to 1.7s).
+ *   3. The mark lifts and "Contour | HQ" comes in under it (0.9 to 1.7s), then a quiet beat.
  *   4. The Navy lifts away on the one curve (1.95 to 2.35s), and the page is there under it.
  *
  * - **Never in the way.** The page loads under it from the start. The Navy waits for it (who is

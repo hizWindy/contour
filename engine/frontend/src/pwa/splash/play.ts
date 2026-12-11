@@ -20,9 +20,12 @@ import './play.css'
 const SVG = 'http://www.w3.org/2000/svg'
 export const SHADE_ID = 'splash-shade'
 
-/** The first layer starts 150ms after the hill, and the last at 920ms, each taking 450ms. */
-export const FIRST_LAYER_MS = 150
-export const LAST_LAYER_MS = 920
+/**
+ * The first layer starts 100ms after the hill, and the last at 700ms. Each fades in over 700ms
+ * and glides in over 1s (play.css), so several move at once and the last is still by 1.7s.
+ */
+export const FIRST_LAYER_MS = 100
+export const LAST_LAYER_MS = 700
 
 /** The shadows' canvas pixels a point: a blur this soft loses nothing at half size. */
 export const SHADOW_PIXELS_A_POINT = 0.5

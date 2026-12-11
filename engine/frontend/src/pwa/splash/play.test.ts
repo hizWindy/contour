@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SPLASH_ID, WIDE, type SplashMap } from '.'
+import { HAND_OVER_MS, SPLASH_ID, WIDE, type SplashMap } from '.'
 import { LAPTOP } from './laptop'
 import { PHONE } from './phone'
 import {
@@ -57,7 +57,7 @@ describe('the hill', () => {
     }
   })
 
-  it('builds up from the foot, from 150ms to 920ms, and goes from dark to light on the way', () => {
+  it('builds up from the foot, from 100ms to 700ms, and goes from dark to light on the way', () => {
     const layers = [...playedOn(PHONE).querySelectorAll<SVGSVGElement>('.splash-layer')]
     const delays = layers.map((layer) => layer.style.getPropertyValue('--splash-delay'))
     const rises = layers.map((layer) => layer.style.getPropertyValue('--splash-rise'))
@@ -67,8 +67,8 @@ describe('the hill', () => {
     expect(rises.at(-1)).toBe('100%')
     const ms = delays.map((delay) => Number.parseInt(delay, 10))
     expect(ms).toEqual([...ms].sort((a, b) => a - b))
-    // Even steps: 77ms apart on a phone's 11 layers.
-    expect(ms[1]).toBe(227)
+    // Even steps: 60ms apart on a phone's 11 layers.
+    expect(ms[1]).toBe(160)
   })
 
   it('draws each layer 1px a unit, its middle in the screen’s middle', () => {
@@ -266,6 +266,31 @@ describe('the name', () => {
     expect(mark?.getAttribute('src')).toMatch(/wordmark/)
     expect(name?.querySelector('.splash-rule')).not.toBeNull()
     expect(name?.textContent).toBe('HQ')
+  })
+})
+
+describe('the motion', () => {
+  const play = read('src/pwa/splash/play.css')
+  // Each animation in play.css: its curve, and when it ends. A layer starts at its own delay, and
+  // the top layer's is the latest.
+  const parts = [...play.matchAll(/(\d+)ms (var\(--[\w-]+\)) (\d+ms|var\(--splash-delay\))/g)].map(
+    ([, length, curve, start]) => ({
+      curve,
+      end:
+        Number(length) +
+        (start === 'var(--splash-delay)' ? LAST_LAYER_MS : Number.parseInt(start, 10)),
+    }),
+  )
+
+  it('glides on the splash’s own soft curves, not the quick springs of the pages', () => {
+    expect(parts.length).toBeGreaterThanOrEqual(5)
+    for (const { curve } of parts) {
+      expect(['var(--splash-ease)', 'var(--splash-glide)']).toContain(curve)
+    }
+  })
+
+  it('is still a beat before the Navy lifts, so nothing redraws as it starts', () => {
+    expect(Math.max(...parts.map(({ end }) => end))).toBeLessThanOrEqual(HAND_OVER_MS - 200)
   })
 })
 
