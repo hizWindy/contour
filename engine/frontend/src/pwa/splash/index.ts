@@ -155,7 +155,7 @@ async function build(box: HTMLElement): Promise<number> {
   try {
     const [play, map] = await Promise.all([import('./play'), loadMap()])
     if (!box.isConnected || box.classList.contains('is-leaving')) return 0
-    play.build(box, map)
+    await play.build(box, map)
     return performance.now() + HAND_OVER_MS
   } catch {
     return 0

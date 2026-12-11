@@ -1,10 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SPLASH_ID, WIDE, type SplashMap } from '.'
 import { LAPTOP } from './laptop'
 import { PHONE } from './phone'
-import { FIRST_LAYER_MS, LAST_LAYER_MS, SHADE_ID, build } from './play'
+import {
+  FIRST_LAYER_MS,
+  LAST_LAYER_MS,
+  SHADE_ID,
+  SHADOW_PIXELS_A_POINT,
+  build,
+  frameOf,
+} from './play'
 import { TABLET } from './tablet'
 
 /*
@@ -15,12 +22,21 @@ import { TABLET } from './tablet'
 const root = join(import.meta.dirname, '..', '..', '..')
 const read = (path: string): string => readFileSync(join(root, path), 'utf8')
 
-/** The first frame, as index.html has it, with the hill built in it. */
-function playedOn(map: SplashMap): HTMLElement {
+/** The first frame, as index.html has it. */
+function firstFrame(): HTMLElement {
   const box = document.createElement('div')
   box.id = SPLASH_ID
   box.innerHTML = '<svg class="splash-mark"></svg>'
-  build(box, map)
+  return box
+}
+
+/**
+ * The first frame with the hill built in it, where there is no canvas to draw on (jsdom has none):
+ * the shadow is then the SVG filter, and the hill is built at once.
+ */
+function playedOn(map: SplashMap): HTMLElement {
+  const box = firstFrame()
+  void build(box, map)
   return box
 }
 
@@ -78,6 +94,165 @@ describe('the hill', () => {
 
   it('says it is playing, for play.css to lift the mark', () => {
     expect(playedOn(PHONE)).toHaveClass('is-playing')
+  })
+})
+
+describe('the shadows, where the browser can draw on a canvas', () => {
+  /** What the hill's code drew on each canvas. */
+  interface Drawn {
+    width: number
+    height: number
+    shadowBlur: number
+    shadowColor: string
+    globalAlpha: number
+    shadowOffsetX: number
+    shadowOffsetY: number
+    filled: number
+  }
+
+  /** A browser with a canvas: each shadow's picture is a made-up PNG, decoded at once or never. */
+  function withCanvas(decodes = true): Drawn[] {
+    const drawn: Drawn[] = []
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        outline: string
+        constructor(outline: string) {
+          this.outline = outline
+        }
+      },
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      const record: Drawn = {
+        width: this.width,
+        height: this.height,
+        shadowBlur: 0,
+        shadowColor: '',
+        globalAlpha: 1,
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+        filled: 0,
+      }
+      drawn.push(record)
+      return Object.assign(record, {
+        canvas: this,
+        setTransform: () => undefined,
+        fill: () => {
+          record.filled += 1
+        },
+      }) as unknown as RenderingContext
+    } as HTMLCanvasElement['getContext'])
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA')
+    // jsdom's pictures have no decode().
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+      configurable: true,
+      value: () => (decodes ? Promise.resolve() : new Promise<void>(() => undefined)),
+    })
+    return drawn
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLImageElement.prototype, 'decode')
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('blurs each layer once, on a small canvas, and no layer has an SVG filter', async () => {
+    const drawn = withCanvas()
+    const box = firstFrame()
+    await build(box, LAPTOP)
+    expect(drawn).toHaveLength(LAPTOP.layers.length)
+    for (const one of drawn) {
+      // The design's blur (5px) at 50%, at half a pixel a point; drawn off the canvas, so
+      // only the shadow falls on it.
+      expect(one.shadowBlur).toBe(5 * 2 * SHADOW_PIXELS_A_POINT)
+      expect(one.shadowColor).not.toBe('')
+      expect(one.globalAlpha).toBe(0.5)
+      expect(one.shadowOffsetX).toBeGreaterThan(one.width)
+      expect(one.shadowOffsetY).toBe(0)
+      expect(one.filled).toBe(1)
+    }
+    expect(box.querySelector('filter')).toBeNull()
+    for (const path of box.querySelectorAll('.splash-layer > path')) {
+      expect(path.hasAttribute('filter')).toBe(false)
+    }
+    expect(box).toHaveClass('is-playing')
+  })
+
+  it('puts the blur under each outline twice, cut by the outline moved down, as Chrome draws the design', async () => {
+    withCanvas()
+    const box = firstFrame()
+    await build(box, LAPTOP)
+    const layers = [...box.querySelectorAll<SVGSVGElement>('.splash-layer')]
+    const ids = new Set<string>()
+    layers.forEach((layer, index) => {
+      const outline = LAPTOP.layers[index] ?? ''
+      const [below, inside] = [...layer.querySelectorAll('image.splash-shadow')]
+      // Under the outline, so the outline stays on top.
+      expect(layer.lastElementChild?.getAttribute('d')).toBe(outline)
+      const frame = frameOf(LAPTOP, outline, { width: 1024, height: 768 })
+      // Moved down by the drop (4px) outside the moved outline; where it was, inside it.
+      expect(below?.getAttribute('y')).toBe(String(frame.top + 4))
+      expect(inside?.getAttribute('y')).toBe(String(frame.top))
+      for (const image of [below, inside]) {
+        expect(image?.getAttribute('href')).toBe('data:image/png;base64,AA')
+        expect(image?.getAttribute('width')).toBe(String(frame.width))
+        expect(image?.getAttribute('preserveAspectRatio')).toBe('none')
+        const cut = /^url\(#(.+)\)$/.exec(image?.getAttribute('clip-path') ?? '')?.[1] ?? ''
+        ids.add(cut)
+        const edge = layer.querySelector(`clipPath[id="${cut}"] path`)
+        expect(edge?.getAttribute('transform')).toBe('translate(0 4)')
+        expect(edge?.getAttribute('d')).toContain(outline)
+      }
+    })
+    // Each layer cuts with its own outline.
+    expect(ids.size).toBe(LAPTOP.layers.length * 2)
+  })
+
+  it('starts the hill without a shadow that is slow to decode, after 300ms at most', async () => {
+    vi.useFakeTimers()
+    withCanvas(false)
+    const box = firstFrame()
+    const building = build(box, PHONE)
+    await vi.advanceTimersByTimeAsync(299)
+    expect(box).not.toHaveClass('is-playing')
+    await vi.advanceTimersByTimeAsync(1)
+    await building
+    expect(box).toHaveClass('is-playing')
+  })
+})
+
+describe('where a shadow is drawn', () => {
+  const square = 'M100 100C100 100 300 100 300 100C300 100 300 300 300 300C300 300 100 300 100 300Z'
+  const map: SplashMap = { width: 400, height: 400, shadow: { dy: 4, deviation: 5 }, layers: [] }
+
+  it('covers the outline and the blur round it (3 deviations), and the part moved down shows', () => {
+    const frame = frameOf(map, square, { width: 400, height: 400 })
+    expect(frame.left).toBe(100 - 15)
+    expect(frame.top).toBe(100 - 15)
+    expect(frame.left + frame.width).toBeGreaterThanOrEqual(300 + 15)
+    expect(frame.top + frame.height).toBeGreaterThanOrEqual(300 + 15)
+  })
+
+  it('is cut to the screen, with the drawing’s middle in the screen’s middle', () => {
+    // A phone-sized screen on a 400 by 400 drawing: 100 to 300 across, 50 to 350 down.
+    const frame = frameOf(map, square, { width: 200, height: 300 })
+    expect(frame.left).toBe(100)
+    // A little above the screen too, for the blur moved down onto it.
+    expect(frame.top).toBe(85)
+    expect(frame.left + frame.width).toBeLessThanOrEqual(300 + 1 / SHADOW_PIXELS_A_POINT)
+  })
+
+  it('is a whole number of canvas pixels each way, so the picture stretches back exactly', () => {
+    const frame = frameOf(map, 'M100.5 100.25C150 100 201 100 251 103Z', {
+      width: 400,
+      height: 400,
+    })
+    expect((frame.width * SHADOW_PIXELS_A_POINT) % 1).toBe(0)
+    expect((frame.height * SHADOW_PIXELS_A_POINT) % 1).toBe(0)
   })
 })
 
