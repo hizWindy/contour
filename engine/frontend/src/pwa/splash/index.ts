@@ -29,7 +29,10 @@ import { REDUCED_MOTION } from '@/lib/use-media-query'
 
 /** One drawing of the hill (phone.ts, tablet.ts, laptop.ts). */
 export interface SplashMap {
-  /** The screen it was drawn for, in px. It shows 1px a unit, its middle in the screen's middle. */
+  /**
+   * The screen it was drawn for, in px (its design board). It shows with its middle in the
+   * screen's middle, 1px a unit on a screen that size, and larger or smaller to cover any other.
+   */
   width: number
   height: number
   /** Each layer's drop shadow: how far down, and how soft (the blur's standard deviation), in px. */
@@ -43,7 +46,9 @@ export const SPLASH_ID = 'splash'
 
 /** A laptop's screen, or a tablet on its side. The same words are in index.css and play.css. */
 export const WIDE = '(orientation: landscape) and (min-width: 1024px)'
-/** A tablet, or a phone on its side: 600px wide and up, when it isn't WIDE. */
+/** Any screen wider than it is tall: it gets the laptop's drawing, sized to cover it. */
+export const LANDSCAPE = '(orientation: landscape)'
+/** A tablet held upright: 600px wide and up, when it isn't LANDSCAPE. */
 export const TABLET = '(min-width: 600px)'
 
 /** When the Navy starts to lift away, counted from the moment the hill starts to build. */
@@ -162,9 +167,13 @@ async function build(box: HTMLElement): Promise<number> {
   }
 }
 
-/** The drawing for this screen's shape. Only that one loads. */
+/**
+ * The drawing for this screen's shape, and only that one loads: the laptop's for any screen on
+ * its side (a phone or a tablet too), the tablet's or the phone's for one held upright. play.ts
+ * then sizes it to cover the screen.
+ */
 function loadMap(): Promise<SplashMap> {
-  if (window.matchMedia(WIDE).matches) return import('./laptop').then((file) => file.LAPTOP)
+  if (window.matchMedia(LANDSCAPE).matches) return import('./laptop').then((file) => file.LAPTOP)
   if (window.matchMedia(TABLET).matches) return import('./tablet').then((file) => file.TABLET)
   return import('./phone').then((file) => file.PHONE)
 }

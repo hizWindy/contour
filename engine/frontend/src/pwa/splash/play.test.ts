@@ -11,6 +11,7 @@ import {
   SHADOW_PIXELS_A_POINT,
   build,
   frameOf,
+  scaleOf,
 } from './play'
 import { TABLET } from './tablet'
 
@@ -30,15 +31,30 @@ function firstFrame(): HTMLElement {
   return box
 }
 
+/** The screen's size in px (the splash fills it). The drawing's own size, unless told otherwise. */
+function screenIs(width: number, height: number): void {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+}
+
 /**
  * The first frame with the hill built in it, where there is no canvas to draw on (jsdom has none):
- * the shadow is then the SVG filter, and the hill is built at once.
+ * the shadow is then the SVG filter, and the hill is built at once. On a screen the drawing's
+ * size, unless `screen` says another.
  */
-function playedOn(map: SplashMap): HTMLElement {
+function playedOn(map: SplashMap, screen?: { width: number; height: number }): HTMLElement {
+  screenIs(screen?.width ?? map.width, screen?.height ?? map.height)
   const box = firstFrame()
   void build(box, map)
   return box
 }
+
+/** A number of px, as a layer's style has it. */
+const px = (value: string | undefined): number => Number.parseFloat(value ?? '')
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('the hill', () => {
   it('has a layer for each outline, the foot first, all under the mark', () => {
@@ -71,13 +87,61 @@ describe('the hill', () => {
     expect(ms[1]).toBe(160)
   })
 
-  it('draws each layer 1px a unit, its middle in the screen’s middle', () => {
-    const layer = playedOn(LAPTOP).querySelector<SVGSVGElement>('.splash-layer')
-    expect(layer?.getAttribute('viewBox')).toBe('0 0 1440 900')
-    expect(layer?.getAttribute('width')).toBe('1440')
-    expect(layer?.getAttribute('height')).toBe('900')
-    expect(layer?.style.marginLeft).toBe('-720px')
-    expect(layer?.style.marginTop).toBe('-450px')
+  it('draws each layer 1px a unit on a screen the drawing’s size, its middle in the screen’s middle', () => {
+    const layers = [...playedOn(LAPTOP).querySelectorAll<SVGSVGElement>('.splash-layer')]
+    layers.forEach((layer, index) => {
+      const frame = frameOf(LAPTOP, LAPTOP.layers[index] ?? '', LAPTOP)
+      // Only as large as the part of the layer on the screen, and drawn where the drawing has it.
+      expect(layer.getAttribute('viewBox')).toBe(
+        [frame.left, frame.top, frame.width, frame.height].join(' '),
+      )
+      expect(layer.getAttribute('width')).toBe(`${String(frame.width)}px`)
+      expect(layer.getAttribute('height')).toBe(`${String(frame.height)}px`)
+      expect(px(layer.style.marginLeft)).toBe(frame.left - 720)
+      expect(px(layer.style.marginTop)).toBe(frame.top - 450)
+      // It settles from the screen's middle, not its own.
+      const [x, y] = layer.style.transformOrigin.split(' ')
+      expect(px(x)).toBe(720 - frame.left)
+      expect(px(y)).toBe(450 - frame.top)
+    })
+    // The foot covers the whole screen, and the top layer is a small part of it.
+    expect(layers[0]?.getAttribute('viewBox')).toBe('0 -4 1440 904')
+    expect(px(layers.at(-1)?.getAttribute('width') ?? '')).toBeLessThan(1440 / 3)
+  })
+
+  it('draws the same hill larger on a larger screen, and smaller on a smaller one', () => {
+    // A large tablet held upright: the tablet's drawing, 834 by 1194, covers 1024 by 1366.
+    const scale = 1024 / 834
+    const layers = [
+      ...playedOn(TABLET, { width: 1024, height: 1366 }).querySelectorAll<SVGSVGElement>(
+        '.splash-layer',
+      ),
+    ]
+    layers.forEach((layer, index) => {
+      const frame = frameOf(TABLET, TABLET.layers[index] ?? '', {
+        width: 1024 / scale,
+        height: 1366 / scale,
+      })
+      expect(layer.getAttribute('viewBox')).toBe(
+        [frame.left, frame.top, frame.width, frame.height].join(' '),
+      )
+      expect(px(layer.getAttribute('width') ?? '')).toBeCloseTo(frame.width * scale, 1)
+      expect(px(layer.style.marginLeft)).toBeCloseTo((frame.left - 417) * scale, 1)
+      expect(px(layer.style.marginTop)).toBeCloseTo((frame.top - 597) * scale, 1)
+      const [x, y] = layer.style.transformOrigin.split(' ')
+      expect(px(x)).toBeCloseTo((417 - frame.left) * scale, 1)
+      expect(px(y)).toBeCloseTo((597 - frame.top) * scale, 1)
+    })
+    // The foot reaches every edge of the screen.
+    const foot = layers[0]
+    expect(px(foot?.style.marginLeft)).toBeLessThanOrEqual(-512)
+    expect(
+      px(foot?.style.marginLeft) + px(foot?.getAttribute('width') ?? ''),
+    ).toBeGreaterThanOrEqual(512)
+    expect(px(foot?.style.marginTop)).toBeLessThanOrEqual(-683)
+    expect(
+      px(foot?.style.marginTop) + px(foot?.getAttribute('height') ?? ''),
+    ).toBeGreaterThanOrEqual(683)
   })
 
   it('shares one shadow, as the drawing has it', () => {
@@ -162,6 +226,7 @@ describe('the shadows, where the browser can draw on a canvas', () => {
 
   it('blurs each layer once, on a small canvas, and no layer has an SVG filter', async () => {
     const drawn = withCanvas()
+    screenIs(LAPTOP.width, LAPTOP.height)
     const box = firstFrame()
     await build(box, LAPTOP)
     expect(drawn).toHaveLength(LAPTOP.layers.length)
@@ -184,6 +249,7 @@ describe('the shadows, where the browser can draw on a canvas', () => {
 
   it('puts the blur under each outline twice, cut by the outline moved down, as Chrome draws the design', async () => {
     withCanvas()
+    screenIs(LAPTOP.width, LAPTOP.height)
     const box = firstFrame()
     await build(box, LAPTOP)
     const layers = [...box.querySelectorAll<SVGSVGElement>('.splash-layer')]
@@ -193,7 +259,7 @@ describe('the shadows, where the browser can draw on a canvas', () => {
       const [below, inside] = [...layer.querySelectorAll('image.splash-shadow')]
       // Under the outline, so the outline stays on top.
       expect(layer.lastElementChild?.getAttribute('d')).toBe(outline)
-      const frame = frameOf(LAPTOP, outline, { width: 1024, height: 768 })
+      const frame = frameOf(LAPTOP, outline, LAPTOP)
       // Moved down by the drop (4px) outside the moved outline; where it was, inside it.
       expect(below?.getAttribute('y')).toBe(String(frame.top + 4))
       expect(inside?.getAttribute('y')).toBe(String(frame.top))
@@ -253,6 +319,51 @@ describe('where a shadow is drawn', () => {
     })
     expect((frame.width * SHADOW_PIXELS_A_POINT) % 1).toBe(0)
     expect((frame.height * SHADOW_PIXELS_A_POINT) % 1).toBe(0)
+  })
+})
+
+describe('how large the drawing shows', () => {
+  it('is 1px a unit on a screen the drawing’s size', () => {
+    expect(scaleOf(PHONE, { width: 390, height: 844 }, false)).toBe(1)
+    expect(scaleOf(TABLET, { width: 834, height: 1194 }, false)).toBe(1)
+    expect(scaleOf(LAPTOP, { width: 1440, height: 900 }, true)).toBe(1)
+  })
+
+  it.each([
+    ['a tall phone', PHONE, 430, 932],
+    ['a short phone', PHONE, 360, 640],
+    ['a small tablet', TABLET, 768, 1024],
+    ['a large tablet', TABLET, 1024, 1366],
+    ['a tablet on its side', LAPTOP, 1366, 1024],
+    ['a large phone on its side', LAPTOP, 932, 430],
+    ['a large desktop', LAPTOP, 2560, 1440],
+  ] as const)('covers %s, and no more than that', (_name, map, width, height) => {
+    const scale = scaleOf(map, { width, height }, width >= 1024 && width > height)
+    expect(map.width * scale).toBeGreaterThan(width - 0.001)
+    expect(map.height * scale).toBeGreaterThan(height - 0.001)
+    // One way it only just fits.
+    expect(Math.min((map.width * scale) / width, (map.height * scale) / height)).toBeCloseTo(1, 6)
+  })
+
+  it('is never so small that the name is wider than the hill’s top layer', () => {
+    const top = (map: SplashMap): number => {
+      const frame = frameOf(map, map.layers.at(-1) ?? '', { width: 99999, height: 99999 })
+      // The outline's own width: the frame, less the blur each side of it.
+      return frame.width - 2 * Math.ceil(map.shadow.deviation * 3)
+    }
+    // Small phones, upright and on their side: the name is 204px wide, and keeps 8px each side.
+    for (const [map, width, height] of [
+      [PHONE, 320, 480],
+      [LAPTOP, 480, 320],
+      [LAPTOP, 844, 390],
+    ] as const) {
+      const scale = scaleOf(map, { width, height }, false)
+      expect(top(map) * scale).toBeGreaterThanOrEqual(204 + 16 - 2)
+    }
+    // The larger name (292px) on a short, wide screen.
+    expect(
+      top(LAPTOP) * scaleOf(LAPTOP, { width: 1024, height: 500 }, true),
+    ).toBeGreaterThanOrEqual(292 + 16 - 2)
   })
 })
 

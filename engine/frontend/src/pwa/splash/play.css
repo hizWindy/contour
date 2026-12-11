@@ -25,7 +25,8 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  overflow: visible;
+  /* Only as large as the part of the layer on the screen (play.ts), and nothing drawn past it. */
+  overflow: hidden;
   pointer-events: none;
   animation:
     splash-in 700ms var(--splash-ease) var(--splash-delay) 1 both,

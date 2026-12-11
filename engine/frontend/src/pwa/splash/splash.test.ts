@@ -3,6 +3,7 @@ import { REDUCED_MOTION } from '@/lib/use-media-query'
 import type * as Splash from '.'
 import {
   HAND_OVER_MS,
+  LANDSCAPE,
   LONGEST_WAIT_MS,
   SPLASH_ID,
   TABLET,
@@ -34,9 +35,11 @@ function firstFrame(): HTMLElement {
 }
 
 /** The screen: a phone with motion allowed, unless told otherwise. */
-function viewAs(options: { wide?: boolean; tablet?: boolean; still?: boolean }) {
+function viewAs(options: { wide?: boolean; side?: boolean; tablet?: boolean; still?: boolean }) {
   const matching = new Set<string>()
-  if (options.wide === true) matching.add(WIDE)
+  // A wide screen is always on its side.
+  if (options.wide === true) matching.add(WIDE).add(LANDSCAPE)
+  if (options.side === true) matching.add(LANDSCAPE)
   if (options.tablet === true) matching.add(TABLET)
   if (options.still === true) matching.add(REDUCED_MOTION)
   vi.spyOn(window, 'matchMedia').mockImplementation(
@@ -347,7 +350,11 @@ describe('how the Navy lifts away', () => {
 })
 
 describe('the drawing for the screen', () => {
-  async function layersOn(view: { wide?: boolean; tablet?: boolean }): Promise<number> {
+  async function layersOn(view: {
+    wide?: boolean
+    side?: boolean
+    tablet?: boolean
+  }): Promise<number> {
     vi.useFakeTimers()
     viewAs(view)
     const box = firstFrame()
@@ -361,8 +368,16 @@ describe('the drawing for the screen', () => {
     expect(await layersOn({})).toBe(PHONE.layers.length)
   })
 
-  it('is the tablet’s on a tablet, or a phone on its side', async () => {
+  it('is the tablet’s on a tablet held upright', async () => {
     expect(await layersOn({ tablet: true })).toBe(TABLET_MAP.layers.length)
+  })
+
+  it('is the laptop’s on a small phone on its side, as it is wider than it is tall', async () => {
+    expect(await layersOn({ side: true })).toBe(LAPTOP.layers.length)
+  })
+
+  it('is the laptop’s on a large phone on its side too', async () => {
+    expect(await layersOn({ side: true, tablet: true })).toBe(LAPTOP.layers.length)
   })
 
   it('is the laptop’s on a laptop, or a tablet on its side', async () => {

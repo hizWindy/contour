@@ -12,9 +12,14 @@
  * stretched to fit: a blur this soft looks the same. Its one sharp line is cut by the outline, so
  * it stays sharp (shadowParts). Where the browser can't draw on a canvas, the shadow is the SVG
  * filter, as it was until 11 Dec 2026.
+ *
+ * Made for every screen (11 Dec 2026): the drawing shows just large enough to cover the screen,
+ * as on its design board, so a small phone, a big tablet and a phone on its side all get the whole
+ * hill (scaleOf). And each layer's `<svg>` is only as large as the part of it on the screen, so a
+ * phone keeps about half as many pixels for the hill as with one full screen a layer.
  */
 import wordmark from '@/auth/wordmark.png'
-import type { SplashMap } from '.'
+import { WIDE, type SplashMap } from '.'
 import './play.css'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -32,7 +37,12 @@ export const SHADOW_PIXELS_A_POINT = 0.5
 /** How dark the shadow is, as the design's drop shadow has it. */
 const SHADOW_OPACITY = 0.5
 
-/** Where a shadow sits, in the drawing's own units (1px a unit). */
+/** The name's width under the mark, in px, as play.css sizes it: the wordmark, the rule and HQ. */
+const NAME_WIDTH = { narrow: 204, wide: 292 }
+/** The room the name keeps each side of it on the hill's top layer, in px. */
+const NAME_ROOM = 8
+
+/** The part of the screen a layer and its shadow are on, in the drawing's own units. */
 export interface Frame {
   left: number
   top: number
@@ -48,16 +58,21 @@ export async function build(box: HTMLElement, map: SplashMap): Promise<void> {
   const doc = box.ownerDocument
   const canvases = canDrawShadows(doc)
   const shade = shadeOf(box)
-  const shadows = canvases
-    ? map.layers.map((outline) => shadowOf(doc, map, outline, shade))
-    : map.layers.map(() => null)
-  const pictures = shadows.flatMap((one) => (one ? [decoded(doc, one.picture)] : []))
+  const view = sizeOf(box, map)
+  const scale = scaleOf(map, view, isWide(doc))
+  // The screen, in the drawing's own units.
+  const screen = { width: view.width / scale, height: view.height / scale }
+  const parts = map.layers.map((outline) => {
+    const frame = frameOf(map, outline, screen)
+    return { outline, frame, shadow: canvases ? shadowOf(doc, map, outline, frame, shade) : null }
+  })
+  const pictures = parts.flatMap(({ shadow }) => (shadow ? [decoded(doc, shadow.picture)] : []))
   if (pictures.length > 0) await Promise.race([Promise.all(pictures), wait(SHADOW_WAIT_MS)])
   const hill = doc.createDocumentFragment()
-  if (shadows.some((one) => !one)) hill.append(sharedShadow(doc, map))
-  const last = Math.max(1, map.layers.length - 1)
-  map.layers.forEach((outline, index) => {
-    hill.append(layer(doc, map, outline, index / last, index, shadows[index] ?? null))
+  if (parts.some(({ shadow }) => !shadow)) hill.append(sharedShadow(doc, map))
+  const last = Math.max(1, parts.length - 1)
+  parts.forEach(({ outline, frame, shadow }, index) => {
+    hill.append(layer(doc, map, outline, frame, scale, index / last, index, shadow))
   })
   box.prepend(hill)
   box.append(name(doc))
@@ -68,27 +83,50 @@ export async function build(box: HTMLElement, map: SplashMap): Promise<void> {
 const SHADOW_WAIT_MS = 300
 
 /**
- * One layer, drawn 1px a unit with its middle in the screen's middle. `rise` is how far up the
- * hill it is, from 0 (its foot) to 1 (its top): it sets when it comes in and how light it is.
- * Its shadow is a picture under the outline, or else the shared SVG filter.
+ * How large the drawing shows, in px a unit: just large enough to cover the screen, so every
+ * screen gets the hill as its design board has it (1 on a screen the board's size). It is never
+ * so small that the name is wider than the hill's top layer: a very small screen shows the
+ * middle of the drawing instead.
+ */
+export function scaleOf(
+  map: SplashMap,
+  screen: { width: number; height: number },
+  wide: boolean,
+): number {
+  const top = boundsOf(map.layers.at(-1) ?? '')
+  const name = (wide ? NAME_WIDTH.wide : NAME_WIDTH.narrow) + 2 * NAME_ROOM
+  const least = top.maxX > top.minX ? name / (top.maxX - top.minX) : 0
+  return Math.max(screen.width / map.width, screen.height / map.height, least)
+}
+
+/**
+ * One layer, its middle in the screen's middle, `scale` px a unit. Its `<svg>` is only as large
+ * as `frame`, the part of it on the screen, so the browser keeps and blends no more of it than
+ * shows; it still settles from the screen's middle. `rise` is how far up the hill it is, from 0
+ * (its foot) to 1 (its top): it sets when it comes in and how light it is. Its shadow is a
+ * picture under the outline, or else the shared SVG filter.
  */
 function layer(
   doc: Document,
   map: SplashMap,
   outline: string,
+  frame: Frame,
+  scale: number,
   rise: number,
   index: number,
   shadow: Shadow | null,
 ): SVGSVGElement {
+  const px = (units: number): string => `${String(Math.round(units * scale * 100) / 100)}px`
   const box = svg(doc, 'svg', {
     class: 'splash-layer',
-    viewBox: `0 0 ${String(map.width)} ${String(map.height)}`,
-    width: String(map.width),
-    height: String(map.height),
+    viewBox: [frame.left, frame.top, frame.width, frame.height].map(String).join(' '),
+    width: px(frame.width),
+    height: px(frame.height),
     focusable: 'false',
   })
-  box.style.marginLeft = `${String(-map.width / 2)}px`
-  box.style.marginTop = `${String(-map.height / 2)}px`
+  box.style.marginLeft = px(frame.left - map.width / 2)
+  box.style.marginTop = px(frame.top - map.height / 2)
+  box.style.transformOrigin = `${px(map.width / 2 - frame.left)} ${px(map.height / 2 - frame.top)}`
   const delay = Math.round(FIRST_LAYER_MS + rise * (LAST_LAYER_MS - FIRST_LAYER_MS))
   box.style.setProperty('--splash-delay', `${String(delay)}ms`)
   box.style.setProperty('--splash-rise', `${String(Math.round(rise * 1000) / 10)}%`)
@@ -156,8 +194,13 @@ interface Shadow {
  * A layer's shadow, blurred once on a small canvas, to be stretched over the part of the screen
  * it falls on. Null where the canvas can't be drawn on.
  */
-function shadowOf(doc: Document, map: SplashMap, outline: string, shade: string): Shadow | null {
-  const frame = frameOf(map, outline, screenOf(doc, map))
+function shadowOf(
+  doc: Document,
+  map: SplashMap,
+  outline: string,
+  frame: Frame,
+  shade: string,
+): Shadow | null {
   const canvas = doc.createElement('canvas')
   canvas.width = Math.max(1, Math.round(frame.width * SHADOW_PIXELS_A_POINT))
   canvas.height = Math.max(1, Math.round(frame.height * SHADOW_PIXELS_A_POINT))
@@ -206,9 +249,10 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * The part of the screen a layer's shadow can fall on: its outline, the blur's reach around it
- * and its drop, cut to the screen (the drawing's middle is the screen's middle). Settling and
- * lifting only grow the hill from the middle, so nothing outside the screen ever comes in.
+ * The part of the screen a layer and its shadow are on: its outline, the blur's reach around it
+ * and its drop, cut to the screen (the drawing's middle is the screen's middle, and `screen` is
+ * in the drawing's units). Settling and lifting only grow the hill from the middle, so nothing
+ * outside the screen ever comes in.
  */
 export function frameOf(
   map: SplashMap,
@@ -251,9 +295,19 @@ function canDrawShadows(doc: Document): boolean {
   return Boolean(view && typeof view.Path2D === 'function')
 }
 
-function screenOf(doc: Document, map: SplashMap): { width: number; height: number } {
+/** The splash's own size in px: the screen. Where it has none yet, the window's, or the board's. */
+function sizeOf(box: HTMLElement, map: SplashMap): { width: number; height: number } {
+  const view = box.ownerDocument.defaultView
+  return {
+    width: box.clientWidth || view?.innerWidth || map.width,
+    height: box.clientHeight || view?.innerHeight || map.height,
+  }
+}
+
+/** True on a laptop's screen or a tablet on its side, where play.css shows the larger name. */
+function isWide(doc: Document): boolean {
   const view = doc.defaultView
-  return { width: view?.innerWidth ?? map.width, height: view?.innerHeight ?? map.height }
+  return Boolean(view && typeof view.matchMedia === 'function' && view.matchMedia(WIDE).matches)
 }
 
 /** The shadow's colour, --splash-shade (tokens.css), as the browser works it out. */
