@@ -715,6 +715,7 @@ async def _send_invite(
         code,
         added_by=admin.user.name if admin else None,
         reply_to=platform_admin.email if platform_admin else None,
+        ends_at=ends_at,
         settings=settings,
     )
     await invites.record_sent(

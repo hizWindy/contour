@@ -98,16 +98,37 @@ def test_a_sealed_password_never_reads_as_a_code_or_the_other_way() -> None:
     assert shown.unseal_code(sealed_code, settings()) == "a-made-up-code"
 
 
-def test_the_email_says_who_the_link_how_long_and_the_login_and_no_password() -> None:
-    text = invites.email_text(
-        added_by="Al-khair Pama", link_text="https://hq.example.com/welcome#abc", login="jo.sample"
+def test_the_email_says_who_the_link_when_it_ends_and_the_login_and_no_password() -> None:
+    made = invites.email(
+        person(),
+        "abc",
+        added_by="Al-khair Pama",
+        reply_to="al.khair@example.test",
+        ends_at=NOW + invites.LIFETIME,
+        settings=settings(app_url="https://hq.example.com"),
     )
-    assert text.startswith("Al-khair Pama added you to Contour.\n\nSet your password here:\n")
-    assert "\nhttps://hq.example.com/welcome#abc\n" in text  # on a line of its own
-    assert "The link works once, for 7 days. You'll sign in with jo.sample." in text
-    assert "password:" not in text.lower().replace("set your password here:", "")
-    nobody = invites.email_text(added_by=None, link_text="x", login="jo.sample")
-    assert nobody.startswith("You were added to Contour.")
+    assert made.subject == "Al-khair Pama added you to Contour HQ"
+    assert made.text.startswith(
+        "Welcome to Contour HQ, Jo.\n\nAl-khair Pama added you. Set your password here:\n"
+    )
+    assert "\nhttps://hq.example.com/welcome#abc\n" in made.text  # on a line of its own
+    assert "You'll sign in with jo.sample.\nThe link works once, until Wednesday 16 December." in (
+        made.text
+    )
+    assert "Reply to this email." in made.text  # a reply reaches the Platform admin
+    assert 'href="https://hq.example.com/welcome#abc"' in made.html
+    for words in (made.text, made.html):
+        assert "password:" not in words.lower().replace("set your password here:", "")
+    nobody = invites.email(
+        person(),
+        "abc",
+        added_by=None,
+        reply_to=None,
+        ends_at=NOW + invites.LIFETIME,
+        settings=settings(),
+    )
+    assert "You were added to Contour HQ." in nobody.text
+    assert "Reply to this email" not in nobody.text
 
 
 def test_a_non_contour_address_is_outside() -> None:
@@ -152,13 +173,13 @@ async def test_on_a_server_the_log_sender_counts_as_email_that_isnt_set_up() -> 
         email_provider="log",
     )
     emailed = await invites.send_email(
-        person(), "abc", added_by=None, reply_to=None, settings=server
+        person(), "abc", added_by=None, reply_to=None, ends_at=NOW, settings=server
     )
     assert emailed == invites.Emailed(False, "Email isn't set up on this server")
     assert outbox == []
     # On the laptop the log sender is how an invite is read: it "goes".
     laptop = await invites.send_email(
-        person(), "abc", added_by=None, reply_to=None, settings=settings()
+        person(), "abc", added_by=None, reply_to=None, ends_at=NOW, settings=settings()
     )
     assert laptop == invites.Emailed(True)
     assert len(outbox) == 1
@@ -183,15 +204,21 @@ async def test_the_log_sender_writes_the_email_without_the_code_and_keeps_it_who
 ) -> None:
     outbox = sender.log_sender().sent
     outbox.clear()
-    text = invites.email_text(
+    made = invites.email(
+        person(),
+        CODE,
         added_by="Pat Sample",
-        link_text=f"https://hq.example.com/welcome#{CODE}",
-        login="jo.sample",
+        reply_to=None,
+        ends_at=NOW + invites.LIFETIME,
+        settings=settings(app_url="https://hq.example.com"),
     )
     with caplog.at_level(logging.INFO, logger=sender.__name__):
-        await sender.send(["jo@example.com"], invites.SUBJECT, text, settings=settings())
+        await sender.send(
+            ["jo@example.com"], made.subject, made.text, made.html, settings=settings()
+        )
     (logged,) = [r for r in caplog.records if r.getMessage() == "email_logged"]
-    assert CODE not in str(logged.__dict__)
+    assert CODE not in str(logged.__dict__)  # nor the HTML: the log never writes it
     assert "/welcome#…" in logged.text  # type: ignore[attr-defined]
     assert CODE in outbox[0].text  # the tests and the fake backend read it whole
+    assert outbox[0].html is not None and CODE in outbox[0].html
     outbox.clear()

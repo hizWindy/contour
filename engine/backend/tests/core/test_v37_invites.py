@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 import pytest
 
-from core.auth import invites
+from core.auth import invite_email, invites
 from core.auth.models import AuditEntry, User
 from core.email import sender
 from tests.core.auth_world import (
@@ -137,15 +137,22 @@ async def test_add_person_with_an_invite_emails_the_link_and_never_a_password(
 
     (email,) = outbox
     assert email.to == [JO]
-    assert email.subject == "Your Contour account"
+    assert email.subject == "Al-khair Pama added you to Contour HQ"
     assert email.reply_to == "al.khair@example.test"  # the Platform admin
+    ends = invite_email.until(moment(sent["ends_at"]))
     assert email.text == (
-        "Al-khair Pama added you to Contour.\n\n"
-        "Set your password here:\n"
+        "Welcome to Contour HQ, Jo.\n\n"
+        "Al-khair Pama added you. Set your password here:\n"
         f"{sent['link']}\n\n"
-        "The link works once, for 7 days. You'll sign in with jo.sample.\n"
+        "You'll sign in with jo.sample.\n"
+        f"The link works once, until {ends}.\n\n"
+        "Questions, or not expecting this? Reply to this email.\n"
     )
-    assert email.html is None
+    # The same words in Contour HQ's own look: the link on its one button and to copy.
+    assert email.html is not None
+    assert email.html.count(f'href="{sent["link"]}"') == 2
+    assert ">jo.sample</td>" in email.html
+    assert "password:" not in email.html.lower()
 
     checked = await welcome_check(team.world, code_of(sent["link"]))
     assert checked.json() == {"first_name": "Jo", "login": "jo.sample"}
@@ -255,7 +262,12 @@ async def test_send_again_gives_the_same_link_while_it_works_for_7_days_more(
     assert body["link"] == made["invite_sent"]["link"]
     assert body["new_link"] is False
     assert moment(body["ends_at"]) == team.world.clock.now + timedelta(days=7)
-    assert len(outbox) == 2 and outbox[1].text == outbox[0].text
+    # The same link, and the day it ends now: 7 days from the Send again.
+    first_day = invite_email.until(moment(made["invite_sent"]["ends_at"]))
+    new_day = invite_email.until(moment(body["ends_at"]))
+    assert len(outbox) == 2
+    assert f"until {new_day}." in outbox[1].text
+    assert outbox[1].text == outbox[0].text.replace(first_day, new_day)
     logged = await team.log("invite_sent")
     assert [(row.details or {})["again"] for row in logged] == [False, True]
     assert [(row.details or {})["new_link"] for row in logged] == [True, False]

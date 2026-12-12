@@ -22,7 +22,8 @@ nothing counts as a wrong sign-in from that internet address (`sign_in_failed`, 
 A used, ended or unknown code gets the same words, so the answer never says which.
 
 **The email** (choice 3) goes to the account's own address, with the Platform admin as the reply
-address. It says who added the person, the link, how long it works and what they sign in with.
+address. It says who added the person, the link, the day it ends and what they sign in with, in
+Contour HQ's own look since 12 Dec 2026 (`core.auth.invite_email`, with its plain text beside it).
 Never a password. A failed email never stops the account: the caller keeps the link to copy. On
 a server with the log sender (`SERVER_MODE` with `EMAIL_PROVIDER=log`) nothing would leave, so the
 email counts as not set up and isn't written, and the answer says so. It goes after the code is
@@ -46,7 +47,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.auth import audit, sessions, shown, throttle, users
+from core.auth import audit, invite_email, sessions, shown, throttle, users
 from core.auth.models import User
 from core.auth.passwords import Hasher, get_hasher, require_good_password
 from core.auth.service import LoginResult, TooManyTries
@@ -61,7 +62,6 @@ log = logging.getLogger(__name__)
 LIFETIME = timedelta(days=7)  # how long a link works (A1, TBC)
 CODE_BYTES = 32  # 256 bits
 MAX_CODE_CHARS = 256  # a code is 43 characters; anything much longer isn't one, and isn't hashed
-SUBJECT = "Your Contour account"
 UNKNOWN = "unknown_invite"  # the reason a wrong code is logged with, as a failed sign-in
 NO_SEND = "The email service had a problem"  # an email that failed in a way we didn't foresee
 # A server whose email is the log sender: nothing would leave (the review of T1-4). The page says
@@ -188,15 +188,25 @@ async def find(db: AsyncSession, code: str, *, lock: bool = False) -> User | Non
     return await db.scalar(query.with_for_update() if lock else query)
 
 
-def email_text(*, added_by: str | None, link_text: str, login: str) -> str:
-    """The email's words (PLAN-V37 "Words on screen"). The link has a line of its own, so no mail
-    program takes the full stop after it as part of the address."""
-    who = f"{added_by} added you to Contour." if added_by else "You were added to Contour."
-    return (
-        f"{who}\n\n"
-        "Set your password here:\n"
-        f"{link_text}\n\n"
-        f"The link works once, for 7 days. You'll sign in with {login}.\n"
+def email(
+    user: User,
+    code: str,
+    *,
+    added_by: str | None,
+    reply_to: str | None,
+    ends_at: datetime,
+    settings: Settings,
+) -> invite_email.InviteEmail:
+    """The invite email for this person and code: its subject, its text and its HTML."""
+    return invite_email.build(
+        name=user.name,
+        added_by=added_by,
+        link=link(settings, code),
+        login=login_of(user),
+        to=user.email,
+        ends_at=ends_at,
+        site=app_url(settings),
+        can_reply=reply_to is not None,
     )
 
 
@@ -206,6 +216,7 @@ async def send_email(
     *,
     added_by: str | None,
     reply_to: str | None,
+    ends_at: datetime,
     settings: Settings,
 ) -> Emailed:
     """Emails the link to the person's own address. Never raises: a failure comes back with the
@@ -213,9 +224,13 @@ async def send_email(
     email that isn't set up: it would only write the email to the server's log."""
     if settings.server_mode and settings.email_provider == "log":
         return Emailed(False, NOT_SET_UP)
-    text = email_text(added_by=added_by, link_text=link(settings, code), login=login_of(user))
+    made = email(
+        user, code, added_by=added_by, reply_to=reply_to, ends_at=ends_at, settings=settings
+    )
     try:
-        await sender.send([user.email], SUBJECT, text, settings=settings, reply_to=reply_to)
+        await sender.send(
+            [user.email], made.subject, made.text, made.html, settings=settings, reply_to=reply_to
+        )
     except sender.EmailError as error:
         log.warning("invite_send_failed", extra={"title": error.title})
         return Emailed(False, error.title)
