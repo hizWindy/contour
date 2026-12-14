@@ -29,6 +29,11 @@ gives the link to copy. Each person says where their invite stands (`invite`). A
 address is allowed, and flagged (`outside`, and `GET /people/email-domains` for the warning under
 the email box).
 
+14 Dec 2026 (Al-khair's ask): the Platform admin can send an invite any number of times, to anyone
+who can sign in, even once they have joined (no more 409 `already_joined`). Their link then sets a
+new password. An invite counts only if it went after the person's last sign-in
+(`invites.sent_since_sign_in`), so the row, Copy invite link and the Welcome page agree.
+
 PLAN-V37 T2-1 (choices 9 to 14 and 16): `DELETE /people/{id}` deletes a person and keeps the
 record (`core.auth.deletion`): they're signed out and can't sign in, their HubSpot user is free,
 their invite stops and their Outlook keys go. `POST /people/{id}/restore` brings them back. The
@@ -228,8 +233,9 @@ class PersonOut(OutModel):
     invite: InviteStateOut | None = Field(
         None,
         description=(
-            "Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it "
-            "ends, and whether its email failed. null: no invite waiting, or they have signed in"
+            "Where their invite stands (PLAN-V37 choice 6): when it went, when it ends, and "
+            "whether its email failed. null: no invite waiting (it was used, or they have signed "
+            "in since it went)"
         ),
         json_schema_extra=no_default_in_types,
     )
@@ -477,9 +483,10 @@ def _lock(user: User, now: datetime, settings: Settings) -> LockOut | None:
 
 
 def _invite(user: User, now: datetime, settings: Settings) -> InviteStateOut | None:
-    """Where the person's invite stands, until they join (PLAN-V37 choice 6)."""
+    """Where the person's invite stands (PLAN-V37 choice 6): one sent since their last sign-in,
+    or before they have joined."""
     ends_at = user.invite_ends_at
-    if user.invite_hash is None or ends_at is None or user.last_signed_in_at is not None:
+    if not invites.waiting(user) or ends_at is None:
         return None
     return InviteStateOut(
         sent_at=user.invite_sent_at or ends_at - invites.LIFETIME,
@@ -623,12 +630,6 @@ def owner_not_active() -> Problem:
 
 
 INVITE_WITH_PASSWORD = "Leave the password out when you send an invite."
-ALREADY_JOINED = Problem(
-    409,
-    "They've signed in already",
-    "This person set up their account, so an invite isn't needed. Reset their password instead.",
-    code="already_joined",
-)
 CANNOT_SIGN_IN = Problem(
     409,
     "This account can't sign in",
@@ -699,7 +700,7 @@ async def _send_invite(
     The link is committed before the email goes, so it works whatever the email does, and no row
     is locked while the email waits. A failed email is said in the answer, and the link is there.
     """
-    again = invites.has_one(user)
+    again = invites.waiting(user)
     code = invites.kept_code(user, settings, now)
     new_link = code is None
     if code is None:
@@ -871,11 +872,12 @@ async def add_person(
     description=(
         "Emails the person a link to set their own password (PLAN-V37 T1-2): the same link while "
         "it works and a copy is kept (it then works 7 days from now), else a new one, and the old "
-        "one stops. For a person who has never signed in, like one added with a password. The "
-        "answer has the link, so a failed email (`emailed` false, with its words) can be sent by "
-        "hand. 409 `already_joined` for a person who has signed in, and `cannot_sign_in` for an "
-        "account that is switched off or whose days are up. Each send is in the sign-in log. "
-        "Platform admin only."
+        "one stops. Any number of times, for anyone who can sign in, even once they have joined "
+        "(14 Dec 2026): their link then sets a new password, and a sign-in with their own "
+        "password stops it. The answer has the link, so a failed email (`emailed` false, with its "
+        "words) can be sent by hand. 409 `cannot_sign_in` for an account that is switched off or "
+        "whose days are up, and `person_deleted` for a deleted one. Each send is in the sign-in "
+        "log. Platform admin only."
     ),
 )
 async def send_invite(
@@ -891,8 +893,6 @@ async def send_invite(
     if user is None:
         raise Problem(404, "No such person", NO_PERSON)
     _not_deleted(user)
-    if user.last_signed_in_at is not None:
-        raise ALREADY_JOINED
     if not invites.can_sign_in(user, now):
         raise CANNOT_SIGN_IN
     response.headers["Cache-Control"] = "no-store"
@@ -908,8 +908,8 @@ async def send_invite(
     description=(
         "The person's invite link, from its encrypted copy, while it works (PLAN-V37 choice 6). "
         "Each look is in the sign-in log. 404 `no_invite_link` when there is none to give: it was "
-        "used or has ended, the person has signed in or can't, or no copy was kept (no key on "
-        "the server). Send again then makes a new one. Platform admin only."
+        "used or has ended, the person has signed in since it went or can't sign in, or no copy "
+        "was kept (no key on the server). Send again then makes a new one. Platform admin only."
     ),
 )
 async def invite_link(
@@ -924,8 +924,7 @@ async def invite_link(
     user = await session.get(User, user_id)
     if user is None:
         raise Problem(404, "No such person", NO_PERSON)
-    usable = user.last_signed_in_at is None and invites.can_sign_in(user, now)
-    code = invites.kept_code(user, settings, now) if usable else None
+    code = invites.kept_code(user, settings, now) if invites.can_sign_in(user, now) else None
     if code is None or user.invite_ends_at is None:
         raise NO_INVITE_LINK
     # A look is an `account_changed` that changed no field, as Show password's is. Never the link.

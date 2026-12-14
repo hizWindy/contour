@@ -4736,13 +4736,13 @@ export interface paths {
         };
         /**
          * The invite link to copy
-         * @description The person's invite link, from its encrypted copy, while it works (PLAN-V37 choice 6). Each look is in the sign-in log. 404 `no_invite_link` when there is none to give: it was used or has ended, the person has signed in or can't, or no copy was kept (no key on the server). Send again then makes a new one. Platform admin only.
+         * @description The person's invite link, from its encrypted copy, while it works (PLAN-V37 choice 6). Each look is in the sign-in log. 404 `no_invite_link` when there is none to give: it was used or has ended, the person has signed in since it went or can't sign in, or no copy was kept (no key on the server). Send again then makes a new one. Platform admin only.
          */
         get: operations["invite_link"];
         put?: never;
         /**
          * Send an invite, or send it again
-         * @description Emails the person a link to set their own password (PLAN-V37 T1-2): the same link while it works and a copy is kept (it then works 7 days from now), else a new one, and the old one stops. For a person who has never signed in, like one added with a password. The answer has the link, so a failed email (`emailed` false, with its words) can be sent by hand. 409 `already_joined` for a person who has signed in, and `cannot_sign_in` for an account that is switched off or whose days are up. Each send is in the sign-in log. Platform admin only.
+         * @description Emails the person a link to set their own password (PLAN-V37 T1-2): the same link while it works and a copy is kept (it then works 7 days from now), else a new one, and the old one stops. Any number of times, for anyone who can sign in, even once they have joined (14 Dec 2026): their link then sets a new password, and a sign-in with their own password stops it. The answer has the link, so a failed email (`emailed` false, with its words) can be sent by hand. 409 `cannot_sign_in` for an account that is switched off or whose days are up, and `person_deleted` for a deleted one. Each send is in the sign-in log. Platform admin only.
          */
         post: operations["send_invite"];
         delete?: never;
@@ -18142,7 +18142,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** @description Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it ends, and whether its email failed. null: no invite waiting, or they have signed in */
+            /** @description Where their invite stands (PLAN-V37 choice 6): when it went, when it ends, and whether its email failed. null: no invite waiting (it was used, or they have signed in since it went) */
             invite?: components["schemas"]["InviteStateOut"] | null;
             /** @description With `invite: true` (PLAN-V37): the link, when it ends, and whether the email went. null: no invite */
             invite_sent?: components["schemas"]["InviteSentOut"] | null;
@@ -18305,7 +18305,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** @description Where their invite stands (PLAN-V37 choice 6) until they join: when it went, when it ends, and whether its email failed. null: no invite waiting, or they have signed in */
+            /** @description Where their invite stands (PLAN-V37 choice 6): when it went, when it ends, and whether its email failed. null: no invite waiting (it was used, or they have signed in since it went) */
             invite?: components["schemas"]["InviteStateOut"] | null;
             /** Last Signed In At */
             last_signed_in_at: string | null;

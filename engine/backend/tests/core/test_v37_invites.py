@@ -3,8 +3,9 @@
 The invite email goes through the log sender: it holds the link, says who added the person and what
 they sign in with, has the Platform admin as its reply address, and never a password. A failed
 email still makes the account and gives the link. Send again gives the same link while it works,
-else a new one, and the old one stops. A person who has never signed in can get an invite; one who
-has signed in can't. Every name and address is made up.
+else a new one, and the old one stops. Anyone who can sign in can get an invite, any number of
+times, even once they have joined (14 Dec 2026): their link then sets a new password, and a
+sign-in with their own password stops it. Every name and address is made up.
 """
 
 import uuid
@@ -178,9 +179,6 @@ async def test_the_link_signs_the_new_person_in_and_the_row_then_says_last_signe
     row = await team.person(made["id"])
     assert row["invite"] is None
     assert row["last_signed_in_at"] is not None
-    again = await team.admin.post(f"{PEOPLE}/{made['id']}/invite")
-    assert again.status_code == 409
-    assert again.json()["code"] == "already_joined"
 
 
 async def test_a_typed_password_with_an_invite_is_refused(
@@ -346,18 +344,9 @@ async def test_a_person_added_with_a_password_who_never_signed_in_can_get_an_inv
     assert shown.json()["password"] == made["starting_password"]
 
 
-async def test_a_person_who_has_signed_in_or_cant_sign_in_gets_no_invite(
+async def test_a_person_who_cant_sign_in_gets_no_invite(
     team: Team, outbox: list[sender.Email]
 ) -> None:
-    pat = await make_account(
-        team.world, email="pat@example.test", username="pat", name="Pat Sample", role="staff"
-    )
-    async with team.world.browser(FIREFOX) as browser:
-        assert (await sign_in(browser, login="pat", password=GOOD)).status_code == 200
-    joined = await team.admin.post(f"{PEOPLE}/{pat.id}/invite")
-    assert joined.status_code == 409
-    assert joined.json()["code"] == "already_joined"
-
     made = (await team.add()).json()
     off = await team.admin.patch(f"{PEOPLE}/{made['id']}", json={"active": False})
     assert off.status_code == 200
@@ -365,6 +354,84 @@ async def test_a_person_who_has_signed_in_or_cant_sign_in_gets_no_invite(
     assert refused.status_code == 409
     assert refused.json()["code"] == "cannot_sign_in"
     assert outbox == []
+
+
+async def pat_joined(team: Team) -> uuid.UUID:
+    """Pat has an account and has signed in with it. A minute passes, so what comes next is after
+    that sign-in."""
+    pat = await make_account(
+        team.world, email="pat@example.test", username="pat", name="Pat Sample", role="staff"
+    )
+    async with team.world.browser(FIREFOX) as browser:
+        assert (await sign_in(browser, login="pat", password=GOOD)).status_code == 200
+    team.world.clock.advance(minutes=1)
+    return pat.id
+
+
+async def test_a_person_who_has_joined_gets_an_invite_any_number_of_times(
+    team: Team, outbox: list[sender.Email]
+) -> None:
+    # Al-khair's ask of 14 Dec 2026: send it again and again, even once they have joined.
+    pat = await pat_joined(team)
+    first = await team.admin.post(f"{PEOPLE}/{pat}/invite")
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert (body["to"], body["emailed"], body["new_link"]) == ("pat@example.test", True, True)
+    row = await team.person(str(pat))
+    assert row["last_signed_in_at"] is not None  # they joined, and still show it
+    assert row["invite"]["can_copy"] is True and row["invite"]["ended"] is False
+    copied = await team.admin.get(f"{PEOPLE}/{pat}/invite")
+    assert copied.json()["link"] == body["link"]
+
+    for _ in range(3):
+        again = await team.admin.post(f"{PEOPLE}/{pat}/invite")
+        assert again.status_code == 200, again.text
+        assert (again.json()["link"], again.json()["new_link"]) == (body["link"], False)
+    assert len(outbox) == 4
+    assert all(email.to == ["pat@example.test"] for email in outbox)
+    logged = await team.log("invite_sent")
+    assert [(row.details or {})["again"] for row in logged] == [False, True, True, True]
+
+    # The link sets a new password in place of the old one, and signs Pat in.
+    code = code_of(body["link"])
+    checked = await welcome_check(team.world, code)
+    assert checked.json() == {"first_name": "Pat", "login": "pat"}
+    async with team.world.browser(FIREFOX, ip="10.0.0.9") as browser:
+        used = await browser.post(WELCOME, json={"code": code, "password": NEW})
+        assert used.status_code == 200, used.text
+    async with team.world.browser(FIREFOX, ip="10.0.0.7") as laptop:
+        assert (await sign_in(laptop, login="pat", password=GOOD)).status_code == 401
+        assert (await sign_in(laptop, login="pat", password=NEW)).status_code == 200
+    assert (await team.person(str(pat)))["invite"] is None
+
+    # Used, it can go again: a new link.
+    team.world.clock.advance(minutes=1)
+    after = await team.admin.post(f"{PEOPLE}/{pat}/invite")
+    assert after.status_code == 200, after.text
+    assert after.json()["new_link"] is True and after.json()["link"] != body["link"]
+    assert (await welcome_check(team.world, code)).status_code == 410
+    assert (await welcome_check(team.world, code_of(after.json()["link"]))).status_code == 200
+
+
+async def test_a_joined_person_s_sign_in_still_stops_their_invite(
+    team: Team, outbox: list[sender.Email]
+) -> None:
+    pat = await pat_joined(team)
+    sent = (await team.admin.post(f"{PEOPLE}/{pat}/invite")).json()
+    code = code_of(sent["link"])
+    team.world.clock.advance(minutes=1)
+    async with team.world.browser(FIREFOX, ip="10.0.0.7") as browser:
+        assert (await sign_in(browser, login="pat", password=GOOD)).status_code == 200
+
+    # They have a password that works: the link is done, and the row and Copy agree.
+    checked = await welcome_check(team.world, code)
+    assert (checked.status_code, checked.json()["code"]) == (410, "invite_ended")
+    assert (await team.person(str(pat)))["invite"] is None
+    assert (await team.admin.get(f"{PEOPLE}/{pat}/invite")).status_code == 404
+    team.world.clock.advance(minutes=1)
+    again = (await team.admin.post(f"{PEOPLE}/{pat}/invite")).json()
+    assert again["new_link"] is True
+    assert (await welcome_check(team.world, code_of(again["link"]))).status_code == 200
 
 
 async def test_an_unknown_person_has_no_invite(team: Team, outbox: list[sender.Email]) -> None:
@@ -450,6 +517,16 @@ async def test_a_link_left_from_before_a_sign_in_is_refused(
         await db.commit()
     checked = await welcome_check(team.world, code)
     assert (checked.status_code, checked.json()["code"]) == (410, "invite_ended")
+    # The row and Copy agree, and Send again makes a new link: the old one never comes back.
+    assert (await team.person(made["id"]))["invite"] is None
+    assert (await team.admin.get(f"{PEOPLE}/{made['id']}/invite")).status_code == 404
+    team.world.clock.advance(minutes=1)
+    again = (await team.admin.post(f"{PEOPLE}/{made['id']}/invite")).json()
+    assert again["new_link"] is True and code_of(again["link"]) != code
+    assert (await welcome_check(team.world, code)).status_code == 410
+    assert (await welcome_check(team.world, code_of(again["link"]))).status_code == 200
+    (logged,) = await team.log("invite_sent")
+    assert (logged.details or {})["again"] is False  # the link left from before didn't count
 
 
 async def test_a_new_password_from_the_platform_admin_stops_an_open_invite(

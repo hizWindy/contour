@@ -138,6 +138,24 @@ def test_a_non_contour_address_is_outside() -> None:
     assert invites.is_outside("jo@contourinteriors.com.au.example.com", settings())
 
 
+def test_a_link_counts_only_if_it_went_after_the_last_sign_in() -> None:
+    # 14 Dec 2026: an invite can go to a person who has joined. Only one sent since their last
+    # sign-in counts: a sign-in stops a link, and one left from before that never works.
+    user = person()
+    first = invites.give(user, settings(), NOW)
+    assert invites.sent_since_sign_in(user) and invites.waiting(user)  # never signed in
+    user.last_signed_in_at = NOW + timedelta(minutes=1)
+    assert invites.has_one(user) and not invites.waiting(user)
+    assert invites.kept_code(user, settings(), NOW + timedelta(minutes=2)) is None
+    again = invites.give(user, settings(), NOW + timedelta(minutes=2))
+    assert again != first and invites.waiting(user)
+    assert invites.kept_code(user, settings(), NOW + timedelta(minutes=3)) == again
+    user.last_signed_in_at = user.invite_sent_at  # the same moment isn't after it
+    assert not invites.waiting(user)
+    user.invite_sent_at = None  # no time kept: it can't be after a sign-in
+    assert not invites.sent_since_sign_in(user)
+
+
 def test_what_they_sign_in_with() -> None:
     assert invites.login_of(person()) == "jo.sample"
     assert invites.login_of(person(username=None)) == "jo.sample@contourinteriors.com.au"

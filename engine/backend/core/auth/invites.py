@@ -10,9 +10,9 @@ until it is used or ends. With no key on the server nothing is kept: the link sh
 
 **Once, for 7 days.** Using it clears the hash, the copy and both times, so the same code never
 works twice. Making a new one replaces the hash, so the old one stops at once. A switched-off,
-expired or deleted account's code doesn't work either, and nor does the code of a person who has
-signed in: a sign-in with a password, or a new password from the Platform admin, clears the link
-(`users.end_invite`; the review of T1-4).
+expired or deleted account's code doesn't work either. A sign-in with a password, or a new
+password from the Platform admin, clears the link (`users.end_invite`; the review of T1-4), and a
+link that went before the person's last sign-in never works (`sent_since_sign_in`).
 
 **The Welcome page's two routes** (`check` and `accept` here, `POST /auth/welcome/check` and
 `POST /auth/welcome`) need no session, like the sign-in. Opening the page only checks the code;
@@ -32,6 +32,11 @@ committed, so no row is locked while it waits, and `record_sent` then logs
 
 **Send again** gives the same link while it works and a copy is kept, for 7 more days from then
 (`renew`), else a new one (`give`), and the old one stops.
+
+**Any number of times, joined or not** (Al-khair's ask of 14 Dec 2026): the Platform admin can
+send an invite to anyone who can sign in, even once they have joined. For a person who has joined,
+the link sets a new password in place of their old one. A sign-in with their own password still
+stops it, so a link they don't need never stays a key.
 
 These functions add to the caller's transaction, except `check` and `accept`, which commit (they
 are called with a database session of their own, one request).
@@ -136,6 +141,22 @@ def can_sign_in(user: User, now: datetime) -> bool:
     return user.active and not users.expired(user, now) and user.deleted_at is None
 
 
+def sent_since_sign_in(user: User) -> bool:
+    """The link went after the person last signed in, or they never have. A sign-in stops a link
+    (`users.end_invite`), so one that went before it was left by older code: it never works, and
+    Send again makes a new one in its place."""
+    signed_in = user.last_signed_in_at
+    if signed_in is None:
+        return True
+    return user.invite_sent_at is not None and user.invite_sent_at > signed_in
+
+
+def waiting(user: User) -> bool:
+    """The person has an invite that counts: not used, and sent since their last sign-in (it may
+    have ended)."""
+    return has_one(user) and sent_since_sign_in(user)
+
+
 def give(user: User, settings: Settings, now: datetime) -> str:
     """A new code for this person, from now for 7 days. Any old one stops. Returns the code, the
     only time it is in the clear: for the link and the email."""
@@ -164,8 +185,8 @@ def unused_password() -> str:
 
 def kept_code(user: User, settings: Settings, now: datetime) -> str | None:
     """The code of a link that still works, from its encrypted copy, or None: no invite, used,
-    ended, no copy kept, or a key that changed since."""
-    if not has_one(user) or has_ended(user, now):
+    ended, sent before their last sign-in, no copy kept, or a key that changed since."""
+    if not waiting(user) or has_ended(user, now):
         return None
     code = shown.unseal_code(user.invite_sealed, settings)
     if code is None or hash_code(code) != user.invite_hash:
@@ -301,9 +322,10 @@ async def _usable(
         )
         await db.commit()
         raise InviteNotValid
-    # A person who has signed in has a password: the link is done (the review of T1-4). A
-    # sign-in clears it too; this is for a row from before that.
-    if has_ended(user, now) or not can_sign_in(user, now) or user.last_signed_in_at is not None:
+    # A sign-in since the link went means they have a password: the link is done (the review of
+    # T1-4). A sign-in clears it too; this is for a row from before that. A link the Platform
+    # admin sent after their last sign-in works (14 Dec 2026).
+    if has_ended(user, now) or not can_sign_in(user, now) or not sent_since_sign_in(user):
         await db.rollback()  # let the row go
         raise InviteNotValid
     return user
