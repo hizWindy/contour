@@ -24,7 +24,8 @@
  * PLAN-V37 Part 1 (`people-invite.tsx`): Add person's last part has two ways, "Send an invite"
  * (picked to start) and "Set a password now" (the way above, kept). A non-Contour address gets a
  * warning under the email box. A row says where the person's invite stands until they join, with
- * "Copy invite link" and "Send again", and a person who has never signed in gets "Send an invite".
+ * "Copy invite link" and "Send again", and anyone else who can sign in gets "Send an invite", even
+ * once they have joined (14 Dec 2026).
  *
  * PLAN-V37 Part 2 (`people-delete.tsx`, `people-deletes.ts`): Delete on each row and at the
  * bottom of Edit person (not your own row, not the Platform admin's), a folded "Deleted (2)" list

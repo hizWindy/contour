@@ -57,13 +57,17 @@ export function copiedWords(endsAt: string): string {
   return `Link copied. It works once, until ${formatShortDate(endsAt)}.`
 }
 
-/** Where a person's invite stands, in their row (choice 6). Null: no invite waiting. */
-export function inviteStatus(person: Pick<Person, 'invite'>): string | null {
+/**
+ * Where a person's invite stands, in their row (choice 6). Null: no invite waiting. A person who
+ * has joined and got another invite (14 Dec 2026) has no "hasn't joined yet".
+ */
+export function inviteStatus(person: Pick<Person, 'invite' | 'last_signed_in_at'>): string | null {
   const { invite } = person
   if (!invite) return null
-  if (invite.ended) return `Invite ended ${formatShortDate(invite.ends_at)} · hasn't joined yet`
+  const notJoined = person.last_signed_in_at ? '' : " · hasn't joined yet"
+  if (invite.ended) return `Invite ended ${formatShortDate(invite.ends_at)}${notJoined}`
   if (invite.email_failed) return `Invited ${formatShortDate(invite.sent_at)} · the email didn't go`
-  return `Invited ${formatShortDate(invite.sent_at)} · hasn't joined yet`
+  return `Invited ${formatShortDate(invite.sent_at)}${notJoined}`
 }
 
 /**
@@ -84,7 +88,10 @@ export function isOutside(email: string, domains: readonly string[] | undefined)
   return !domains.some((item) => item.toLowerCase() === domain)
 }
 
-/** Whether a row offers an invite: a person who can sign in and has never signed in (choice 6). */
+/**
+ * Whether a row offers an invite: anyone who can sign in (choice 6). Since 14 Dec 2026 that takes
+ * in a person who has joined (Al-khair's ask), as often as needed: their link sets a new password.
+ */
 export function canInvite(person: Person, now: number = Date.now()): boolean {
-  return person.active && !hasEnded(person, now) && !person.last_signed_in_at
+  return person.active && !hasEnded(person, now) && !person.deleted_at
 }

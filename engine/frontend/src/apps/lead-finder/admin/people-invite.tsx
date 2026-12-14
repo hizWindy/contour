@@ -9,8 +9,9 @@
  * - **The result:** "Invite sent to …", or why the email didn't go, with "Copy invite link". A
  *   failed email never stops the account: the link is there to copy and send by hand.
  * - **A row** says where the invite stands ("Invited 9 Dec · hasn't joined yet") until the person
- *   sets their password, with "Copy invite link" and "Send again". A person who has never signed
- *   in, like one added with a password, gets "Send an invite".
+ *   sets their password, with "Copy invite link" and "Send again". Anyone else who can sign in
+ *   gets "Send an invite", even once they have joined, as often as needed (14 Dec 2026, Al-khair's
+ *   ask): their link sets a new password, and a sign-in with their own password stops it.
  *
  * The link is a key to the account, so it is asked for on a click (`GET /people/{id}/invite`, each
  * look is logged) and never kept in the page's saved answers.

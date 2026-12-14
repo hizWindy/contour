@@ -2,7 +2,8 @@
  * Admin, People: invites (PLAN-V37 T1-3, choices 1, 4, 6 and 8), against the generated contract
  * and a fake server. Add person's two ways, the warning for a non-Contour address, the result
  * with "Copy invite link", a failed email, a row's invite and "Send again", and "Send an invite"
- * for a person who has never signed in. At 1440 and 390 px, and by keyboard. Made-up names only.
+ * for anyone who can sign in, even once they have joined, as often as needed (14 Dec 2026). At
+ * 1440 and 390 px, and by keyboard. Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
@@ -145,11 +146,12 @@ function serve(people: Person[] = [], invite: Partial<InviteSent> = {}): Call[] 
         }
         return Response.json(made, { status: 201 })
       }
-      if (path === `/people/${JO_ID}/invite` && gate) await gate
-      if (path === `/people/${JO_ID}/invite` && request.method === 'GET') {
+      const isInvite = /^\/people\/[^/]+\/invite$/.test(path)
+      if (isInvite && gate) await gate
+      if (isInvite && request.method === 'GET') {
         return Response.json({ link: LINK, ends_at: '2026-12-16T01:00:00Z' })
       }
-      if (path === `/people/${JO_ID}/invite` && request.method === 'POST') {
+      if (isInvite && request.method === 'POST') {
         return Response.json(sentAnswer(invite))
       }
       return Response.json({ title: 'Not faked', status: 404 }, { status: 404 })
@@ -320,8 +322,49 @@ describe("a row's invite", () => {
       await screen.findByText('Invite sent to jo.sample@contourinteriors.com.au.'),
     ).toBeInTheDocument()
 
-    // Pat has signed in: no invite to send.
-    expect(within(patRow).queryByRole('button', { name: /invite|Send again/ })).toBeNull()
+    // Pat has signed in, and can still get an invite (Al-khair's ask of 14 Dec 2026). No link is
+    // waiting for Pat, so there is nothing to copy.
+    expect(
+      within(patRow).getByRole('button', { name: `${SEND_AN_INVITE} to Pat` }),
+    ).toBeInTheDocument()
+    expect(within(patRow).queryByRole('button', { name: /Copy .* invite link/ })).toBeNull()
+  })
+
+  it('sends an invite to a person who has joined, as often as needed (14 Dec 2026)', async () => {
+    asLaptop()
+    const calls = serve([PAT], { to: PAT.email })
+    const { user } = renderWithProviders(<AdminPeopleTab />, { userEventOptions: { delay: null } })
+
+    const sentToPat = () =>
+      calls.filter((call) => call.method === 'POST' && call.path === `/people/${PAT_ID}/invite`)
+    for (const times of [1, 2, 3]) {
+      const send = await screen.findByRole('button', { name: `${SEND_AN_INVITE} to Pat` })
+      await waitFor(() => {
+        expect(send).not.toHaveAttribute('aria-disabled')
+      })
+      await user.click(send)
+      await waitFor(() => {
+        expect(sentToPat()).toHaveLength(times)
+      })
+    }
+    expect((await screen.findAllByText('Invite sent to pat@example.test.')).length).toBeGreaterThan(
+      0,
+    )
+  })
+
+  it('says a joined person\'s waiting invite without "hasn\'t joined yet", with Copy and Send again', async () => {
+    asPhone()
+    const pat: Person = { ...PAT, invite: invited(0).invite }
+    serve([pat])
+    renderWithProviders(<AdminPeopleTab />)
+
+    const status = `Invited ${formatShortDate(pat.invite?.sent_at)}`
+    expect(inviteStatus(pat)).toBe(status)
+    expect(await screen.findByText(status)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "Copy Pat's invite link" })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `${SEND_AGAIN} to Pat` })).toBeInTheDocument()
+    const ended = { ...pat, invite: invited(8, { ended: true, can_copy: false }).invite }
+    expect(inviteStatus(ended)).toBe(`Invite ended ${formatShortDate(ended.invite?.ends_at)}`)
   })
 
   it('offers "Send an invite" to a person who has never signed in, and says a failed email', async () => {
