@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 5 of 38 (T1-1 to T1-5; Parts 2 to 5 are being built in four lanes at once). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 9 of 38 (T1-1 to T1-5 and T3-1 to T3-4; their checks run, and Parts 2, 4 and 5 are being built in lanes at once). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -531,17 +531,17 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 
 ## Part 3: Status updates
 
-- [ ] **T3-1. AI task 1: the drafts.** (New `apps/strategy_meeting/drafts.py` and `status_update.md`, `jobs.py`, `update_store.py`.) Choices 19 and 43.
+- [x] **T3-1. AI task 1: the drafts.** (New `apps/strategy_meeting/drafts.py` and `status_update.md`, `jobs.py`, `update_store.py`.) Choices 19 and 43.
   - The job, the day before at 7:00 am. The facts, the prompt, the number check, and code's own draft.
   - **Done when:** tests with the fake AI show one draft for each project on the list; code's draft with the switch off or when AI fails; a made-up number or date thrown out; words in a call note that try to steer the AI left as data; and the job in the Running sign while it works.
-- [ ] **T3-2. Saving to HubSpot.** (`update_store.py`, new `api_updates.py`.) Choices 3, 12 and 20.
+- [x] **T3-2. Saving to HubSpot.** (`update_store.py`, new `api_updates.py`.) Choices 3, 12 and 20.
   - Save one, save every ready one, "Don't fill" and "Keep the old one". The Edit pop-up's deal fields, with "Take it off the list". Through the replace writer, with its preview and log.
   - **Done when:** tests with the fake HubSpot show the status field replaced and the old value logged; a suggested value written only when it's accepted; a rep can save, move or take off only their own projects, and the Run tick anyone's; a Viewer gets 403; and a HubSpot failure leaves the update "not saved", with Try again.
-- [ ] **T3-3. The screens.** (F `apps/strategy-meeting/updates/`.) Choices 20 and 21.
+- [x] **T3-3. The screens.** (F `apps/strategy-meeting/updates/`.) Choices 20 and 21.
   - "Your updates": the save bar, the tiles, each draft and the edit pop-up. "The team": a row per person, their projects and Remind.
   - On a phone: one draft at a time, each with its own "Save to HubSpot", and the way in from Today's "Next up" tile. Status updates' count in the side menu.
   - **Done when:** the website tests cover saving one and all, an edit, "Don't fill", "Keep the old one", Undo inside 5 seconds, an empty state for a person with no projects, the team tab and the menu's count, at 390 and 1440px, by keyboard alone. Built, waiting for a look.
-- [ ] **T3-4. Remind.** (New `apps/strategy_meeting/remind.py`, the email in the shared frame.) Choices 21 and 22.
+- [x] **T3-4. Remind.** (New `apps/strategy_meeting/remind.py`, the email in the shared frame.) Choices 21 and 22.
   - **Done when:** tests with the log sender show one email with a link and no client name in its subject; a second Remind the same day refused in plain words; and only Contour addresses used.
 - [ ] **T3-5. The check of Part 3.** The `review-agent` runs `flow-trace` from the job to HubSpot, `security-check` on the prompt and on who saves what, and `user-sim` on Status updates and Today.
   - **Done when:** the findings are fixed or in the Log.
