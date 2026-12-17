@@ -2696,9 +2696,18 @@ STRATEGY_QUESTIONS = {
     "quiet": "Who has spoken to them since the last meeting?",
     "no_next_action": "What is the next step, and who owns it?",
 }
-STRATEGY_NEWS = {  # made up, with a reserved domain, so no link leads to a real site
-    "airline": ("Sample Airline plans a second campus.", "https://example.com/news/sample-airline"),
-    "legal": ("Sample Legal Partners joins with another firm.", "https://example.com/news/sample-legal"),
+# The news on two projects, in the news writer's own shape (kind, day, what, why, link, site), so
+# the panel and the meeting screen show it. Made up, with a reserved domain, so no link leads to a
+# real site. Each day is this many days before today.
+STRATEGY_NEWS = {
+    "airline": (
+        ("move", 6, "Sample Airline plans a second campus.", "Two sites can mean a new fit-out."),
+        ("hiring", 12, "Sample Airline is hiring 40 engineers.", "More staff need more desks."),
+    ),
+    "legal": (
+        ("new_leader", 9, "Sample Legal Partners names a new managing partner.",
+         "A new leader often reviews the office."),
+    ),
 }  # fmt: skip
 _CARD_TEXTS = frozenset({"company", "project", "status_update", "next_action"})
 
@@ -3064,14 +3073,25 @@ async def add_sample_strategy(session: Any, now: datetime) -> str:
 
     # The texts written ahead: news on two projects, and the question on each card the list
     # picks now (by Key projects' own code, so each question is for the card's facts today).
-    for key, (line, url) in STRATEGY_NEWS.items():
+    for key, found in STRATEGY_NEWS.items():
+        url = f"https://example.com/news/sample-{key}"
         session.add(
             WrittenAhead(
                 kind="news",
                 subject=str(projects[key].id),
                 project_id=projects[key].id,
                 status="ready",
-                lines=[line],
+                lines=[
+                    {
+                        "kind": kind,
+                        "on": (today - timedelta(days=days)).isoformat(),
+                        "what": what,
+                        "why": why,
+                        "url": url,
+                        "site": "example.com",
+                    }
+                    for kind, days, what, why in found
+                ],
                 sources=[{"label": "Made-up news", "url": url}],
                 ai_written=True,
                 made_at=now - timedelta(hours=5),

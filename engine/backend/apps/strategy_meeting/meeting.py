@@ -505,7 +505,12 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
     then_by_deal = {row.hubspot_deal_id: row for row in then_rows}
     project_ids = [copy.project_id for copy in copies if copy.project_id is not None]
     located = await project_store.listed_by_ids(session, project_ids)
-    news = await written_store.ready_projects(session, project_list.NEWS, project_ids)
+    # News that matters shows only while AI's news is on, as on Key projects (Part 6).
+    news = (
+        await written_store.ready_projects(session, project_list.NEWS, project_ids)
+        if ask.settings.ai_strategy_news_enabled
+        else frozenset()
+    )
     field_map = load_field_map()
     open_before = await agreed_store.open_on(session, project_ids, before=meeting.id)
     plans = await win_plan.for_meeting(session, ask.settings, project_ids)
