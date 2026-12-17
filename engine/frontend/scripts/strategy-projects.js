@@ -3,6 +3,7 @@
  *
  *   node scripts/strategy-projects.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/strategy-projects.js   # and a screenshot of each size and theme
+ *   ONLY="Part 6" node scripts/strategy-projects.js        # only the parts whose name has these words
  *
  * It builds the website as people get it (into the system's temporary folder, so `dist` is left
  * alone), serves it on a free port and opens `/strategy-meeting` in Chromium: speed is measured on
@@ -26,6 +27,14 @@
  *    Each click is timed three times and the middle one counts, as other jobs share this laptop.
  * 4. **A Join tick alone** gets no Meeting settings, no Start meeting, no Add and no Edit on
  *    someone else's project; **Export to Excel** downloads the server's file.
+ * 5. **Part 6 (T6-3 and T6-6), at 390, 1280 and 1440px, light and dark:** the monthly check is a
+ *    fourth tile (four in one row from a 768px box, else under the others, the whole width); the
+ *    likely range sits inside This quarter, and its "Why?" note opens on the screen and gives the
+ *    focus back with Esc; "Keep the list right" comes up from the bottom on a phone and is a 672px
+ *    dialog on a laptop, with nothing cut off before or after an add, every control 44px on a
+ *    phone, and the focus back on Review. **By keyboard:** "Why?", a project at risk's panel and
+ *    back; Review, the first suggestion's button, Enter to add, Enter on Undo, Esc to Review. **A
+ *    Viewer** with the Run tick reads the check, with no button that changes the list.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere.
@@ -42,6 +51,7 @@ const { chromium } = require('playwright')
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
+const ONLY = process.env.ONLY ?? null
 const SIZES = [
   { width: 390, height: 844 },
   { width: 768, height: 1024 },
@@ -79,6 +89,7 @@ const source = await createServer({
 })
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
 const fixtures = await source.ssrLoadModule('/src/apps/strategy-meeting/projects/fixtures.ts')
+const checks = await source.ssrLoadModule('/src/apps/strategy-meeting/projects/check-fixtures.ts')
 
 // The website as people get it: built, then served.
 const OUT = join(tmpdir(), 'contour-strategy-projects-check')
@@ -123,6 +134,62 @@ const JOINS = {
   },
 }
 
+/** A Viewer with the Run tick: reads the monthly check, and changes nothing. */
+const VIEWS = {
+  ...RUNS,
+  user: {
+    ...RUNS.user,
+    role: 'viewer',
+    apps: ['strategy_meeting'],
+    features: ['strategy_meeting.join', 'strategy_meeting.run'],
+  },
+}
+
+/** Part 6's sizes: a phone, and the two laptops DESIGN.md names. */
+const PART_SIX_SIZES = SIZES.filter((size) => [390, 1280, 1440].includes(size.width))
+
+/** Part 6's list: the monthly check's tile, and the likely range under this quarter's total. */
+const partSix = () =>
+  fixtures.keyProjects({
+    change: { list_check: checks.listCheckTile(), realistic_total: checks.realisticTotal() },
+  })
+
+/**
+ * The monthly check as the server keeps it: a take or an undo is done at once, one version up,
+ * and the next read shows it.
+ */
+function checkAnswers(start) {
+  let now = start
+  return {
+    read: () => now,
+    move(dealId, move) {
+      const item = now.suggestions.find((one) => one.hubspot_deal_id === dealId)
+      if (!item) return null
+      const done = move === 'take'
+      const version = (item.version ?? 0) + 1
+      const id = item.project_id ?? fixtures.projectId(700)
+      now = {
+        ...now,
+        suggestions: now.suggestions.map((one) =>
+          one.hubspot_deal_id === dealId ? { ...one, done, version, project_id: id } : one,
+        ),
+      }
+      return {
+        id,
+        hubspot_deal_id: dealId,
+        deal_name: item.deal_name,
+        company_name: item.company_name,
+        group: item.group,
+        focus: false,
+        rating: null,
+        strategy_on: null,
+        on_list: item.kind === 'add' ? done : !done,
+        version,
+      }
+    },
+  }
+}
+
 /** Where the meeting's week is: the day before it, as the tests have it. */
 const NOW = {
   phase: 'day_before',
@@ -145,8 +212,11 @@ const NOW = {
 const allOf = (list) =>
   list.groups.flatMap((group) => group.sections.flatMap((section) => section.projects))
 
-/** A page's own fake server for this list and this person: what was sent, and the answers. */
-function fakeServer(list, me = RUNS) {
+/**
+ * A page's own fake server for this list and this person: what was sent, and the answers. `check`
+ * answers the monthly check and its takes and undos (Part 6); without it they are 404.
+ */
+function fakeServer(list, me = RUNS, check = null) {
   const sent = []
   const answer = async (route) => {
     const request = route.request()
@@ -196,6 +266,12 @@ function fakeServer(list, me = RUNS) {
       return json({ deals: fixtures.suggestedDeals().deals.slice(0, 3) })
     }
     if (path === '/strategy-meeting/settings') return json(fixtures.meetingSettings())
+    if (path === '/strategy-meeting/list-check' && method === 'GET' && check) {
+      return json(check.read())
+    }
+    const move = /^\/strategy-meeting\/list-check\/([^/]+)\/(take|undo)$/.exec(path)
+    const moved = move && method === 'POST' && check ? check.move(move[1], move[2]) : null
+    if (moved) return json(moved)
     const one = /^\/strategy-meeting\/projects\/([^/]+)$/.exec(path)
     const project = one ? allOf(list).find((item) => item.id === one[1]) : undefined
     if (project && method === 'GET') {
@@ -216,7 +292,7 @@ function fakeServer(list, me = RUNS) {
   return { sent, answer }
 }
 
-async function newPage(browser, size, theme, list, me = RUNS) {
+async function newPage(browser, size, theme, list, me = RUNS, check = null) {
   const touch = size.width < 1024
   const context = await browser.newContext({
     viewport: size,
@@ -239,7 +315,7 @@ async function newPage(browser, size, theme, list, me = RUNS) {
   }, theme === 'dark')
   await nameFocus(context)
   const page = await context.newPage()
-  const server = fakeServer(list, me)
+  const server = fakeServer(list, me, check)
   await page.route('**/api/v1/**', server.answer)
   return { context, page, server }
 }
@@ -260,10 +336,11 @@ async function open(page, search = '') {
   await page.waitForTimeout(500)
 }
 
-async function shot(page, name) {
+/** A picture of the whole page, or (`whole` false) of the screen, for a layer over the page. */
+async function shot(page, name, whole = true) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true })
+  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
 }
 
 /**
@@ -336,6 +413,38 @@ function checkTiles(row, at) {
     check(
       near(quarter.top, changed.top) && near(quarter.width, changed.width),
       `${at}: This quarter and Changed are side by side`,
+    )
+  }
+}
+
+/** Part 6's row: Now, This quarter, Changed and the monthly check. */
+function checkFourTiles(row, at) {
+  const names = row.tiles.map((tile) => tile.name)
+  check(
+    JSON.stringify(names) === JSON.stringify(['now', 'this-quarter', 'changed', 'list-check']),
+    `${at}: the tiles are Now, This quarter, Changed and the monthly check (${names.join(', ')})`,
+  )
+  const [now, quarter, changed, monthly] = row.tiles
+  if (!now || !quarter || !changed || !monthly) return
+  const others = [quarter, changed, monthly]
+  if (row.width >= 768) {
+    check(
+      others.every((tile) => near(tile.top, now.top)),
+      `${at}: the four tiles are in one row`,
+    )
+    check(
+      others.every((tile) => near(tile.width, now.width)),
+      `${at}: the four tiles are one width`,
+    )
+  } else {
+    check(near(now.width, row.width), `${at}: Now is the whole width`)
+    check(
+      near(quarter.top, changed.top) && near(quarter.width, changed.width),
+      `${at}: This quarter and Changed are side by side`,
+    )
+    check(
+      near(monthly.width, row.width) && monthly.top > quarter.top,
+      `${at}: the monthly check is the whole width, under them`,
     )
   }
 }
@@ -877,8 +986,248 @@ async function checkJoinAndExport(browser) {
   await context.close()
 }
 
+const WHY = '[data-tile="this-quarter"] [data-slot="likely-range"] button'
+const REVIEW = '[data-slot="list-check-button"]'
+
+/** Whether `inner` sits inside `outer`, both on the page. */
+function inside(page, inner, outer) {
+  return page.evaluate(
+    ({ a, b }) => {
+      const one = document.querySelector(a)?.getBoundingClientRect()
+      const two = document.querySelector(b)?.getBoundingClientRect()
+      if (!one || !two) return false
+      return (
+        one.left >= two.left - 1 &&
+        one.right <= two.right + 1 &&
+        one.top >= two.top - 1 &&
+        one.bottom <= two.bottom + 1
+      )
+    },
+    { a: inner, b: outer },
+  )
+}
+
+/** Whether a box is whole on the screen. */
+function onScreen(box, size) {
+  return (
+    Boolean(box) &&
+    box.x >= -1 &&
+    box.y >= -1 &&
+    box.x + box.width <= size.width + 1 &&
+    box.y + box.height <= size.height + 1
+  )
+}
+
+/** Part 6 at one size and theme: the fourth tile, the likely range, and Keep the list right. */
+async function checkPartSix(browser, size, theme) {
+  const at = `${String(size.width)}px ${theme}, Part 6`
+  const touch = size.width < 1024
+  const { context, page, server } = await newPage(
+    browser,
+    size,
+    theme,
+    partSix(),
+    RUNS,
+    checkAnswers(checks.listCheck()),
+  )
+  await open(page)
+  fits(await measure(page, MAIN), at)
+  checkFourTiles(await tileRow(page), at)
+  if (touch) checkTaps(await smallControls(page, '[data-slot="tile-row"]'), `${at}, tiles`)
+  const monthly = page.locator('[data-tile="list-check"]')
+  check(
+    ((await monthly.textContent()) ?? '').includes('2 to add, 1 to drop'),
+    `${at}: the monthly check's tile says "2 to add, 1 to drop"`,
+  )
+
+  // The likely range, inside This quarter, and its "Why?" note.
+  const range = page.locator('[data-tile="this-quarter"] [data-slot="likely-range"]')
+  check(
+    ((await range.textContent()) ?? '').includes('Likely A$13.2M to A$14.9M'),
+    `${at}: This quarter says "Likely A$13.2M to A$14.9M"`,
+  )
+  check(
+    await inside(page, '[data-slot="likely-range"]', '[data-tile="this-quarter"]'),
+    `${at}: the likely range sits inside its tile`,
+  )
+  await page.locator(WHY).click()
+  const note = page.locator('[data-slot="likely-why"]')
+  await note.waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+  check(onScreen(await note.boundingBox(), size), `${at}: "Why?" opens its note on the screen`)
+  fits(await measure(page, '[data-slot="likely-why"]'), `${at}, Why?`)
+  if (touch) checkTaps(await smallControls(page, '[data-slot="likely-why"]'), `${at}, Why?`)
+  await shot(page, `key-projects-why-${String(size.width)}-${theme}`, false)
+  await page.keyboard.press('Escape')
+  await note.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, WHY, 'Why?'),
+    `${at}: Esc closes the note, and the focus is back on "Why?" (${await focusedWords(page)})`,
+  )
+
+  // Keep the list right: from the bottom on a phone, a dialog on a laptop.
+  await page.locator(REVIEW).click()
+  const box = page.getByRole('dialog', { name: 'Keep the list right' })
+  await box.getByText(/^Checked on/).waitFor({ timeout: 15_000 })
+  await page.waitForTimeout(600)
+  const rect = await box.boundingBox()
+  if (size.width < 640) {
+    check(
+      (await box.getAttribute('data-slot')) === 'bottom-sheet' &&
+        near(rect?.width ?? 0, size.width) &&
+        near((rect?.y ?? 0) + (rect?.height ?? 0), size.height),
+      `${at}: Keep the list right comes up from the bottom, the whole width`,
+    )
+  } else {
+    check(
+      near(rect?.width ?? 0, 672) && onScreen(rect, size),
+      `${at}: Keep the list right is a dialog on the screen, 672px wide (${String(rect?.width)}px)`,
+    )
+  }
+  fits(await measure(page, '[role="dialog"]'), `${at}, Keep the list right`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, Keep the list right`)
+
+  // An add, done in place: the row says so, and Undo takes the button's place.
+  await box.getByRole('button', { name: 'Add to this quarter, Fabrikam Freight' }).click()
+  await box.getByRole('button', { name: 'Undo, Fabrikam Freight' }).waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+  check(
+    await box.locator('li[data-deal-id="9501"]').getByText('Added to the list').isVisible(),
+    `${at}: "Add to this quarter" says "Added to the list", with Undo`,
+  )
+  check(
+    server.sent.some(
+      (one) => one.method === 'POST' && one.path === '/strategy-meeting/list-check/9501/take',
+    ),
+    `${at}: the add was sent`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, after an add`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, after an add`)
+  await shot(page, `keep-the-list-right-${String(size.width)}-${theme}`, false)
+  await page.keyboard.press('Escape')
+  await box.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, REVIEW, 'Review'),
+    `${at}: Esc closes Keep the list right, and the focus is back on Review (${await focusedWords(page)})`,
+  )
+  await context.close()
+}
+
+/** Part 6 by keyboard alone, on a laptop. */
+async function checkPartSixKeys(browser) {
+  const at = 'keyboard, 1440px, Part 6'
+  const { context, page } = await newPage(
+    browser,
+    LAPTOP,
+    'light',
+    partSix(),
+    RUNS,
+    checkAnswers(checks.listCheck()),
+  )
+  await open(page)
+
+  // "Why?", then a project at risk's panel, and back.
+  check(await tabTo(page, WHY, 'Why?'), `${at}: Tab reaches "Why?"`)
+  await page.keyboard.press('Enter')
+  const note = page.locator('[data-slot="likely-why"]')
+  await note.waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    await page.evaluate(() => Boolean(document.activeElement?.closest('[data-slot="likely-why"]'))),
+    `${at}: Enter opens the note, with the focus in it (${await focusedWords(page)})`,
+  )
+  check(
+    await tabTo(page, '[data-slot="likely-why"] button', 'Open Sample Legal', 4),
+    `${at}: Tab reaches "Open Sample Legal" in the note`,
+  )
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Sample Legal' })
+  await panel.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  check(
+    new URL(page.url()).searchParams.get('project') === SAMPLE_LEGAL,
+    `${at}: Enter on a project at risk opens its panel`,
+  )
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, WHY, 'Why?'),
+    `${at}: Esc closes the panel, and the focus is back on "Why?" (${await focusedWords(page)})`,
+  )
+
+  // Keep the list right: Review, the first button, an add and its Undo, and back to Review.
+  check(await tabTo(page, REVIEW, 'Review'), `${at}: Tab reaches Review`)
+  await page.keyboard.press('Enter')
+  const box = page.getByRole('dialog', { name: 'Keep the list right' })
+  await box.getByText(/^Checked on/).waitFor({ timeout: 15_000 })
+  await pause(page)
+  check(
+    await focusIs(page, '[data-slot="list-check-body"]'),
+    `${at}: Keep the list right opens on its first lines (${await focusedWords(page)})`,
+  )
+  const add = 'Add to this quarter, Fabrikam Freight'
+  await page.keyboard.press('Tab')
+  check(
+    await focusIs(page, '[role="dialog"] button', add),
+    `${at}: Tab goes on to the first suggestion's button (${await focusedWords(page)})`,
+  )
+  await page.keyboard.press('Enter')
+  await box.getByRole('button', { name: 'Undo, Fabrikam Freight' }).waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, '[role="dialog"] button', 'Undo, Fabrikam Freight'),
+    `${at}: Enter adds it, and the focus stays on its button, now Undo (${await focusedWords(page)})`,
+  )
+  await page.keyboard.press('Enter')
+  await box.getByRole('button', { name: add }).waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, '[role="dialog"] button', add),
+    `${at}: Enter on Undo takes it back, and the focus stays (${await focusedWords(page)})`,
+  )
+  await page.keyboard.press('Escape')
+  await box.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, REVIEW, 'Review'),
+    `${at}: Esc gives the focus back to Review (${await focusedWords(page)})`,
+  )
+  await context.close()
+}
+
+/** A Viewer with the Run tick: reads Keep the list right, and has no button that changes it. */
+async function checkViewer(browser) {
+  const at = 'Viewer, 1440px, Part 6'
+  const { context, page, server } = await newPage(
+    browser,
+    LAPTOP,
+    'light',
+    partSix(),
+    VIEWS,
+    checkAnswers(checks.listCheck()),
+  )
+  await open(page)
+  await page.locator(REVIEW).click()
+  const box = page.getByRole('dialog', { name: 'Keep the list right' })
+  await box.getByText(/^Checked on/).waitFor({ timeout: 15_000 })
+  const buttons = (await box.getByRole('button').allTextContents()).map((words) => words.trim())
+  check(
+    JSON.stringify([...buttons].sort()) === JSON.stringify(['Close', 'Done']),
+    `${at}: the check reads whole, with no button that changes the list (${buttons.join(', ')})`,
+  )
+  check(
+    (await box.locator('li').count()) === 3,
+    `${at}: every suggestion shows (${String(await box.locator('li').count())})`,
+  )
+  check(server.sent.length === 0, `${at}: nothing was changed (${String(server.sent.length)})`)
+  await context.close()
+}
+
 /** Runs one part, so a part that stops early fails on its own and the others still run. */
 async function part(name, run) {
+  if (ONLY && !name.includes(ONLY)) return
   try {
     await run()
   } catch (error) {
@@ -893,10 +1242,17 @@ try {
     for (const size of SIZES) {
       await part(`${String(size.width)}px ${theme}`, () => checkSize(browser, size, theme))
     }
+    for (const size of PART_SIX_SIZES) {
+      await part(`${String(size.width)}px ${theme}, Part 6`, () =>
+        checkPartSix(browser, size, theme),
+      )
+    }
   }
   await part('keyboard', () => checkKeyboard(browser))
+  await part('keyboard, Part 6', () => checkPartSixKeys(browser))
   await part('60 projects', () => checkSixty(browser))
   await part('Join tick', () => checkJoinAndExport(browser))
+  await part('Viewer, Part 6', () => checkViewer(browser))
 } finally {
   await browser.close()
   await server.close()
