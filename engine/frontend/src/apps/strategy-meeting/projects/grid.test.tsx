@@ -416,6 +416,33 @@ describe('the list', () => {
     expect(within(changed).getByRole('button', { name: 'Show only these' })).toBeInTheDocument()
   })
 
+  it('opens with "Show only these" on from the Strategy meeting report (`?changed=1`)', async () => {
+    const { user } = show({ route: `${STRATEGY_MEETING_PATH}?changed=1` })
+    const list = await theList()
+    expect(filterLine()).toHaveTextContent('Showing 6 of 18 projects.')
+    expect(companies(NOW_SECTION)).toEqual(['Northwind Traders', 'Sample Legal', 'Contoso Freight'])
+    expect(companies(NEXT_SECTION)).toEqual(['Acme Foods'])
+    expect(within(list).getAllByRole('tab')[1]).toHaveTextContent('2 of 4 shown')
+    // Show all projects brings back the rest, as after a click.
+    const changed = tile('Changed since 15 Dec')
+    await user.click(within(changed).getByRole('button', { name: 'Show all projects' }))
+    expect(filterLine()).toBeNull()
+  })
+
+  it('opens the whole list from `?changed=1` when nothing changed since the last meeting', async () => {
+    const list = keyProjects()
+    show({
+      route: `${STRATEGY_MEETING_PATH}?changed=1`,
+      list: {
+        ...list,
+        changes: list.changes ? { ...list.changes, projects: 0, words: 'Nothing changed.' } : null,
+      },
+    })
+    await theList()
+    expect(filterLine()).toBeNull()
+    expect(within(tile('Changed since 15 Dec')).getByText('No changes')).toBeInTheDocument()
+  })
+
   it('says why Mine is empty for someone with no HubSpot user', async () => {
     const base = person('staff', [JOIN])
     const signIn: SignIn =

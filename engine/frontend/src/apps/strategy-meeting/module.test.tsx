@@ -1,24 +1,38 @@
 /**
  * The Strategy meeting as a module (PLAN-V38 T1-1, choices 1, 2 and 15): its place in the menu, on
  * Home and on the phone, who sees it, its four pages and the meeting screen outside the app frame,
- * each page's title and question, and the Now tile. Home's card is `home-card.test.tsx`'s, and
- * Status updates' count in the menu `updates/menu-count.test.tsx`'s. Made-up names only (Jo Sample).
+ * each page's title and question, and the Now tile. And Part 7 (T7-2, choice 41): the phone Home's
+ * "Your updates", and Ctrl+K's "Open Key projects" and "Start meeting". Home's card is
+ * `home-card.test.tsx`'s, and Status updates' count in the menu `updates/menu-count.test.tsx`'s.
+ * Made-up names only (Jo Sample).
  */
-import { screen, within } from '@testing-library/react'
-import { matchRoutes } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import { Suspense } from 'react'
+import { matchRoutes, Route, Routes, useLocation } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import type { Feature } from '@/auth/can'
+import { Command, CommandList } from '@/components/ui/command'
 import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import { routes } from '@/router'
+import { phoneActionsFor } from '@/shell/home-data'
 import { menuList } from '@/shell/menu-list'
+import type { CommandsProps } from '@/shell/nav'
 import { visibleModules } from '@/shell/visible-modules'
 import { renderWithProviders } from '@/test/render'
 import ActionsPage from './actions/index'
+import { noMeeting } from './meeting/fixtures'
 import MeetingPage from './meeting/index'
+import { serveMeeting } from './meeting/serve'
 import MinutesPage from './minutes/index'
 import { STRATEGY_MEETING_MODULE } from './module'
-import { askedPaths as asked, serveNow as serve, strategyPerson as person } from './now-fixtures'
+import {
+  askedPaths as asked,
+  NOW_PATH,
+  serveNow as serve,
+  strategyNow,
+  strategyPerson as person,
+} from './now-fixtures'
 import KeyProjectsPage from './projects/index'
 import UpdatesPage from './updates/index'
 
@@ -95,9 +109,10 @@ describe('the pages', () => {
   it.each([
     { Page: KeyProjectsPage, title: 'Key projects', question: "What's on the list" },
     { Page: UpdatesPage, title: 'Status updates', question: 'What must I do before' },
-    // Actions says the prototype's line under its title, from the first moment (PLAN-V38 T5-3).
+    // Actions and Minutes say the prototype's line under their titles, from the first moment
+    // (PLAN-V38 T5-3 and T4-5).
     { Page: ActionsPage, title: 'Actions', question: 'Each one is a HubSpot task' },
-    { Page: MinutesPage, title: 'Minutes', question: 'What happened, and is it sent?' },
+    { Page: MinutesPage, title: 'Minutes', question: 'The record of every strategy meeting' },
   ])('shows $title with its question to the Run tick alone', async ({ Page, title, question }) => {
     const { queryClient } = serve(person('staff', [RUN]))
     renderWithProviders(<Page />, { queryClient })
@@ -151,13 +166,115 @@ describe('the meeting screen', () => {
     expect(asked(calls)).toEqual([])
   })
 
-  it('says no meeting is open yet, with the way back to Key projects', async () => {
-    const { queryClient } = serve(person('staff', [RUN]))
+  it('says no meeting is running, with the way back to Key projects', async () => {
+    const { queryClient } = serveMeeting(person('staff', [RUN]), noMeeting())
     renderWithProviders(<MeetingPage />, { queryClient })
-    expect(await screen.findByText('No meeting is open.')).toBeInTheDocument()
+    expect(await screen.findByText('No meeting is running.')).toBeInTheDocument()
     expect(await screen.findByText('Strategy meeting · Tue 22 Dec')).toBeInTheDocument()
     for (const link of screen.getAllByRole('link', { name: /Key projects/ })) {
       expect(link).toHaveAttribute('href', '/strategy-meeting')
     }
+  })
+})
+
+describe('"Your updates" on the phone Home (choice 41)', () => {
+  it('opens Status updates on its first tab, after the Assistant’s Speak', () => {
+    expect(STRATEGY_MEETING_MODULE.phoneActions).toEqual([
+      expect.objectContaining({
+        id: 'your-updates',
+        label: 'Your updates',
+        to: '/strategy-meeting/updates',
+      }),
+    ])
+    const ids = phoneActionsFor(person('staff', [JOIN, 'companies.call_logs']), PHONE_ORDER).map(
+      (action) => action.id,
+    )
+    expect(ids.indexOf('your-updates')).toBe(ids.indexOf('speak') + 1)
+  })
+
+  it('is there with either tick, a Viewer’s too, and not without one', () => {
+    const ids = (signIn: SignIn) => phoneActionsFor(signIn, PHONE_ORDER).map((action) => action.id)
+    expect(ids(person('staff', [JOIN]))).toEqual(['your-updates'])
+    expect(ids(person('staff', [RUN]))).toEqual(['your-updates'])
+    expect(ids(person('viewer', [JOIN]))).toEqual(['your-updates'])
+    expect(ids(person('staff', ['dashboards.strategy']))).toEqual([])
+  })
+})
+
+describe('Ctrl+K: "Open Key projects" and "Start meeting" (choice 41)', () => {
+  /** The meeting screen, as far as these tests go: the state it was opened with. */
+  function MeetingProbe() {
+    const state: unknown = useLocation().state
+    return <p data-testid="meeting-probe">{JSON.stringify(state)}</p>
+  }
+
+  /** The tab's entries as Ctrl+K draws them: late, inside a Suspense. */
+  function renderCommands(signIn: SignIn, now = strategyNow()) {
+    const { calls, queryClient } = serve(signIn, now)
+    const Commands = STRATEGY_MEETING_MODULE.commands
+    if (!Commands) throw new Error('no commands')
+    const go = vi.fn<CommandsProps['go']>()
+    const run = vi.fn<CommandsProps['run']>((action) => {
+      action()
+    })
+    const view = renderWithProviders(
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <Command>
+              <CommandList>
+                <Suspense fallback={null}>
+                  <Commands go={go} run={run} />
+                </Suspense>
+              </CommandList>
+            </Command>
+          }
+        />
+        <Route path="/strategy-meeting/meeting" element={<MeetingProbe />} />
+      </Routes>,
+      { queryClient },
+    )
+    return { ...view, calls, go, run }
+  }
+
+  it('opens Key projects for either tick, a Viewer too, with no read for it', async () => {
+    for (const signIn of [person('staff', [JOIN]), person('viewer', [RUN])]) {
+      const { user, go, calls, unmount } = renderCommands(signIn)
+      await user.click(await screen.findByRole('option', { name: 'Open Key projects' }))
+      expect(go).toHaveBeenCalledWith('/strategy-meeting')
+      // Only the Run tick asks where the week is, for Start meeting.
+      expect(asked(calls)).toEqual([])
+      expect(screen.queryByRole('option', { name: 'Start meeting' })).toBeNull()
+      unmount()
+    }
+  })
+
+  it('starts the meeting for the Run tick: the meeting screen, with the state that starts one', async () => {
+    const { user, run, calls } = renderCommands(person('staff', [RUN]))
+    await user.click(await screen.findByRole('option', { name: 'Start meeting' }))
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(await screen.findByTestId('meeting-probe')).toHaveTextContent('{"start":true}')
+    expect(asked(calls)).toEqual([NOW_PATH])
+  })
+
+  it('has Start meeting only while the list has a project or a meeting is on', async () => {
+    const empty = renderCommands(person('staff', [RUN]), strategyNow({ projects: 0, ready: 0 }))
+    await screen.findByRole('option', { name: 'Open Key projects' })
+    await waitFor(() => {
+      expect(asked(empty.calls)).toEqual([NOW_PATH])
+    })
+    expect(screen.queryByRole('option', { name: 'Start meeting' })).toBeNull()
+    empty.unmount()
+
+    renderCommands(person('staff', [RUN]), strategyNow({ projects: 0, meeting_open: true }))
+    expect(await screen.findByRole('option', { name: 'Start meeting' })).toBeInTheDocument()
+  })
+
+  it('never offers Start meeting to a Viewer, even with the Run tick', async () => {
+    const { calls } = renderCommands(person('viewer', [RUN]))
+    await screen.findByRole('option', { name: 'Open Key projects' })
+    expect(screen.queryByRole('option', { name: 'Start meeting' })).toBeNull()
+    expect(asked(calls)).toEqual([])
   })
 })

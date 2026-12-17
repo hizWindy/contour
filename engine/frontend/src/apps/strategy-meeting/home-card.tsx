@@ -1,7 +1,8 @@
 /**
- * The Strategy meeting's card on Home (PLAN-V38 T1-5, choice 41): when the next meeting is, and
- * the Now line, which opens where its work is ("Your updates for tomorrow · 2 to check" opens
- * Status updates). For a person with either tick. Part 7 adds this quarter's total.
+ * The Strategy meeting's card on Home (PLAN-V38 T1-5 and T7-2, choice 41): when the next meeting
+ * is, how many key projects are ready ("12 of 18 ready") and this quarter's total ("A$3.3M", as
+ * Key projects' tile adds it up), then the Now line, which opens where its work is ("Your updates
+ * for tomorrow · 2 to check" opens Status updates). For a person with either tick.
  *
  * - **One free read,** where the meeting's week is (`GET /strategy-meeting/now`): counts from
  *   Contour HQ's own tables and its copy of HubSpot. No AI and no HubSpot request when Home opens
@@ -25,17 +26,27 @@ import { useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
 import {
   ACTIONS_PATH,
+  KEY_PROJECTS,
   MINUTES_PATH,
+  OPEN_KEY_PROJECTS,
   STRATEGY_MEETING,
   STRATEGY_MEETING_PATH,
   STRATEGY_TICKS,
   TAB_ICONS,
   UPDATES_PATH,
 } from './names'
-import { LOADING_NOW, meetingWhen, NEXT_MEETING, NOW_FAILED, nowWords } from './now-words'
+import { QUARTER_TITLE } from './kit/words'
+import {
+  keyProjectsReady,
+  LOADING_NOW,
+  meetingWhen,
+  NEXT_MEETING,
+  NOW_FAILED,
+  nowWords,
+  quarterMoney,
+} from './now-words'
 
 const TITLE_ID = 'home-strategy-meeting'
-export const OPEN_KEY_PROJECTS = 'Open Key projects'
 
 /** The Card part's own classes (`components/ui/card.tsx`): see "The first visit" above. */
 const CARD =
@@ -64,17 +75,31 @@ const PAGE_ICONS: Readonly<Record<string, LucideIcon>> = {
   [MINUTES_PATH]: TAB_ICONS.minutes,
 }
 
-/** When the next meeting is, then the Now line as a row that opens where its work is. */
+/** One fact of the card: its name, quiet, then its words, bold. */
+function Fact({ slot, name, value }: { slot: string; name: string; value: string }) {
+  return (
+    <div data-slot={slot} className="flex flex-wrap gap-x-2">
+      <dt className="text-muted-foreground">{name}</dt>
+      <dd className="font-semibold text-foreground tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+/**
+ * When the next meeting is, how many key projects are ready and this quarter's total, then the Now
+ * line as a row that opens where its work is.
+ */
 function NowLines({ now }: { now: StrategyNow }) {
   const canWrite = useCanWrite(...STRATEGY_TICKS)
   const words = nowWords(now, { canWrite })
   const Icon = PAGE_ICONS[words.to] ?? TAB_ICONS.tab
   return (
     <>
-      <p data-slot="next-meeting" className="flex flex-wrap gap-x-2 px-6 text-ui">
-        <span className="text-muted-foreground">{NEXT_MEETING}</span>
-        <span className="font-semibold text-foreground tabular-nums">{meetingWhen(now)}</span>
-      </p>
+      <dl className="flex flex-col gap-1 px-6 text-ui">
+        <Fact slot="next-meeting" name={NEXT_MEETING} value={meetingWhen(now)} />
+        <Fact slot="key-projects-ready" name={KEY_PROJECTS} value={keyProjectsReady(now)} />
+        <Fact slot="this-quarter" name={QUARTER_TITLE} value={quarterMoney(now.quarter_cents)} />
+      </dl>
       <ul className="flex flex-col divide-y border-y">
         <li>
           <Link
@@ -106,8 +131,13 @@ function NowPending() {
   return (
     <div role="status" className="flex flex-col gap-4">
       <span className="sr-only">{LOADING_NOW}</span>
-      <span aria-hidden="true" className="flex h-5 items-center px-6">
-        <span className={cn('block h-4 w-1/2 rounded-sm', shown ? 'bg-muted' : 'invisible')} />
+      {/* As tall as the three facts that come: three lines, 4px apart. */}
+      <span aria-hidden="true" className="flex flex-col gap-1 px-6">
+        {['w-1/2', 'w-2/5', 'w-3/5'].map((width) => (
+          <span key={width} className="flex h-5 items-center">
+            <span className={cn('block h-4 rounded-sm', width, shown ? 'bg-muted' : 'invisible')} />
+          </span>
+        ))}
       </span>
       {/* As tall as the row that comes, whichever phase it is: its room (`NOW_ROW`) inside the
           list's two borders, as the row has them. */}

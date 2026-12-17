@@ -19,14 +19,17 @@
  *   projects again: `projects/` (Part 2), `updates/` (Part 3), `meeting/` and `minutes/` (Part 4)
  *   and `actions/` (Part 5).
  * - **No colour of its own:** its icon tiles are Stone, like Reporting's (choice 35).
+ * - **Home, the phone and Ctrl+K** (Part 7, choice 41): Home's card (the next meeting, the ready
+ *   count and this quarter's total), the phone Home's "Your updates", and Ctrl+K's "Open Key
+ *   projects" and, for the Run tick, "Start meeting".
  * - **The first visit** gets this file and its names only (`test/first-visit.test.ts`). The pages,
- *   the kit, the menu's count, Home's card and their reads all load late.
+ *   the kit, the menu's count, Home's card, Ctrl+K's entries and their reads all load late.
  * - **Its pages' first reads are free** (Contour HQ's own tables, choice 21), so while someone is on
  *   one page, the others are fetched quietly (`warm`).
  */
 import { lazy, type ComponentType } from 'react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
-import type { AppModule } from '@/shell/nav'
+import type { AppModule, CommandsProps } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import {
   ACTIONS,
@@ -49,6 +52,7 @@ import {
   STRATEGY_TICKS,
   TAB_ICONS,
   UPDATES_PATH,
+  YOUR_UPDATES,
 } from './names'
 
 type Prefetch = (args: PrefetchArgs) => void
@@ -71,8 +75,8 @@ export function latePrefetch(load: () => Promise<{ prefetch: Prefetch }>): Prefe
 const nothing = (): null => null
 
 /** A part that loads late, from a file of its own: downloaded only when it is drawn. */
-function late(load: () => Promise<ComponentType>): ComponentType {
-  return lazy(async (): Promise<{ default: ComponentType }> => {
+function late<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  return lazy(async (): Promise<{ default: ComponentType<P> }> => {
     try {
       return { default: await load() }
     } catch {
@@ -97,6 +101,19 @@ export const STRATEGY_MEETING_MODULE: AppModule = {
       late: true,
     },
   ],
+  // "Your updates" on the phone Home, after the Assistant's Speak (choice 41): Status updates, on
+  // its first tab. A Viewer reads it too.
+  phoneActions: [
+    {
+      id: 'your-updates',
+      label: YOUR_UPDATES,
+      icon: TAB_ICONS.statusUpdates,
+      features: STRATEGY_TICKS,
+      to: UPDATES_PATH,
+    },
+  ],
+  // "Open Key projects" and "Start meeting" in Ctrl+K (choice 41), drawn only while it is open.
+  commands: late<CommandsProps>(async () => (await import('./commands')).default),
   // Home's card asks where the meeting's week is: it starts while Home's code downloads.
   prefetchSummary: (client) => {
     void import('./now-prefetch')

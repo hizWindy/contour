@@ -1,8 +1,9 @@
 /**
- * The Strategy meeting's card on Home (PLAN-V38 T1-5, choices 21 and 41): the next meeting and
- * the Now line for a person with either tick, from one free read (no AI and no HubSpot request
- * when Home opens), nothing without a tick, its words when the read fails, and the read started
- * while Home downloads. Made-up names only (Jo Sample).
+ * The Strategy meeting's card on Home (PLAN-V38 T1-5 and T7-2, choices 21 and 41): the next
+ * meeting, the ready count, this quarter's total and the Now line for a person with either tick,
+ * from one free read (no AI and no HubSpot request when Home opens), nothing without a tick, its
+ * words when the read fails, and the read started while Home downloads. Made-up names only (Jo
+ * Sample).
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -82,6 +83,34 @@ describe("the Strategy meeting's card on Home", () => {
     expect(row).toHaveClass('min-h-14.5')
     expect(row.className).not.toMatch(/(^|\s)(touch:)?min-h-(?!14\.5)/)
     expect(row.closest('ul')).toHaveClass('border-y')
+  })
+
+  it('says how many key projects are ready and this quarter’s total, after the next meeting (Part 7)', async () => {
+    const { queryClient } = serve(person('viewer', [JOIN]))
+    renderWithProviders(<StrategyHomeCard />, { queryClient })
+    const card = await screen.findByRole('region', { name: 'Strategy meeting' })
+    await within(card).findByText('Next meeting')
+    const facts = [...card.querySelectorAll('dl > div')].map((fact) => [
+      fact.querySelector('dt')?.textContent,
+      fact.querySelector('dd')?.textContent,
+    ])
+    expect(facts.slice(1)).toEqual([
+      ['Key projects', '12 of 18 ready'],
+      ['This quarter, BD and CR', 'A$3.3M'],
+    ])
+    expect(facts[0]?.[0]).toBe('Next meeting')
+  })
+
+  it('says "None yet" before the list has a key project, and A$0', async () => {
+    const { queryClient } = serve(
+      person('staff', [RUN]),
+      strategyNow({ projects: 0, ready: 0, quarter_cents: 0 }),
+    )
+    renderWithProviders(<StrategyHomeCard />, { queryClient })
+    const card = await screen.findByRole('region', { name: 'Strategy meeting' })
+    const ready = await within(card).findByText('Key projects')
+    expect(ready.parentElement).toHaveTextContent('Key projectsNone yet')
+    expect(within(card).getByText('This quarter, BD and CR').parentElement).toHaveTextContent('A$0')
   })
 
   it('is not there without a tick, and asks nothing', async () => {

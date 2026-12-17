@@ -176,7 +176,8 @@ async def test_two_ticks_show_two_modules_overview_first_and_one_not_built_is_a_
 async def test_an_admin_sees_every_built_module(world: World, boss: User) -> None:
     async with as_person(world, "alkhair") as browser:
         body = (await browser.get(API)).json()
-        # Six since PLAN-V35: Claims (T2-5), Card coding (T3-5) and Ops (T4-4) joined.
+        # Six since PLAN-V35: Claims (T2-5), Card coding (T3-5) and Ops (T4-4) joined. Seven
+        # since PLAN-V38 T7-1: the Strategy meeting.
         assert [module["key"] for module in body["modules"]] == [
             "overview",
             "bd",
@@ -184,6 +185,7 @@ async def test_an_admin_sees_every_built_module(world: World, boss: User) -> Non
             "claims",
             "card_coding",
             "ops",
+            "strategy",
         ]
         assert body["opens"] == "overview"
 
@@ -240,6 +242,7 @@ async def test_with_sign_in_off_every_module_shows_and_no_star_is_kept(world: Wo
             "claims",
             "card_coding",
             "ops",
+            "strategy",
         ]
         assert (body["can_star"], body["just_me"]) == (False, False)
         assert body["just_me_note"] == (
@@ -716,6 +719,7 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("claims", None),  # PLAN-V35 T2-5: no claim paid yet, so no status
         ("card_coding", None),  # no card statement loaded yet (PLAN-V35 T3-5)
         ("ops", None),  # no jobs yet: nothing to judge (PLAN-V35 T4-4)
+        ("strategy", None),  # no meeting yet: nothing to judge (PLAN-V38 T7-1)
     ]
     # PLAN-V31 T3-2: each module's headline for Home; the Overview's is BD's, looked at first.
     assert [
@@ -727,15 +731,17 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("Days to repay", "None yet"),
         ("Lines left to code", "No statement"),
         ("Jobs on time", "No open jobs"),
+        ("This quarter, BD and CR", "A$0"),
     ]
-    # Both are Behind with 3 KPIs amber: the menu's order breaks the tie. Ops, with no status,
-    # comes last.
+    # Both are Behind with 3 KPIs amber: the menu's order breaks the tie. Those with no status
+    # come last, in the menu's order.
     assert [(card["module"], card["key"]) for card in body["kpis"]] == [
         ("bd", "first_meetings"),
         ("sales", "won_quarter"),
         ("claims", "days_to_repay"),  # no status: it comes last
         ("card_coding", "lines_to_code"),
         ("ops", "jobs_on_time"),
+        ("strategy", "quarter_total"),
     ]
     assert body["kpis"][2]["why"] == "No claim was paid in the last 30 days. No claim is waiting."
     assert body["kpis"][1]["why"] == (

@@ -6,7 +6,8 @@
 - someone with neither tick is refused by the tab's own name;
 - only the Platform admin changes the field map, and the pop-up says where the status update is
   saved;
-- the minutes go only to accounts with a Contour address, picked by name.
+- the minutes go only to accounts with a Contour address, picked by name, from a list for the
+  Run tick of every active account with one: its name and that address, nothing else.
 
 Made-up people and addresses only.
 """
@@ -17,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from core.auth.models import User
 from core.prefs.service import effective_settings
 from tests.core.auth_world import World, make_platform_admin
 from tests.strategy_meeting.helpers import API, JOIN, RUN, as_person, person
@@ -215,3 +217,40 @@ async def test_the_minutes_go_only_to_contour_addresses_picked_by_name(world: Wo
     assert wrong_day.json()["detail"] == "Pick a Thursday for the first meeting."
     assert past.json()["detail"] == "Pick today or a later day for the first meeting."
     assert await saved(world) == before
+
+
+async def test_the_run_tick_picks_from_active_accounts_with_a_contour_address(
+    world: World,
+) -> None:
+    world.clock.now = MONDAY_NOON
+    await make_platform_admin(world)  # at example.test: not a Contour address
+    chair = await person(world, "chair", [RUN])
+    jo = await person(world, "jo.sample", [JOIN], owner="301")
+    await person(world, "pat", [JOIN], domain="example.test")
+    vera = await person(world, "vera", [RUN], role="viewer")
+    left = await person(world, "kim.sample", [JOIN])
+    async with world.factory() as db:  # Kim left: her account is turned off
+        found = await db.get(User, left.id)
+        assert found is not None
+        found.active = False
+        await db.commit()
+    people = f"{SETTINGS}/people"
+    async with as_person(world, "chair") as browser:
+        listed = await browser.get(people)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == {
+        "people": [
+            {"id": str(chair.id), "name": "Chair Sample", "email": "chair@contourinteriors.com.au"},
+            {
+                "id": str(jo.id),
+                "name": "Jo Sample",
+                "email": "jo.sample@contourinteriors.com.au",
+            },
+            {"id": str(vera.id), "name": "Vera Sample", "email": "vera@contourinteriors.com.au"},
+        ]
+    }
+    async with as_person(world, "vera") as browser:  # a Viewer with the tick reads it
+        assert (await browser.get(people)).json() == listed.json()
+    async with as_person(world, "jo.sample") as browser:  # the Join tick alone doesn't
+        refused = await browser.get(people)
+    assert (refused.status_code, refused.json()["code"]) == (403, "feature_not_allowed")

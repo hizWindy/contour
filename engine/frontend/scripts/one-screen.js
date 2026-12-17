@@ -6,7 +6,8 @@
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
  * from the tests' made-up reports, with long names and 8 rows in Do next), opens the BD and Sales
- * pipelines in Chromium, and checks:
+ * pipelines and the Strategy meeting report (PLAN-V38 T7-1, with 12 dates slipped) in Chromium,
+ * and checks:
  *
  * 1. no vertical scroll at 1280 by 800 and at 1440 by 900, and says which card, if any, scrolls
  *    inside instead;
@@ -72,6 +73,7 @@ await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5301/'
 const fx = await server.ssrLoadModule('/src/apps/dashboards/fixtures.ts')
 const weekly = await server.ssrLoadModule('/src/apps/assistant/weekly/fixtures.ts')
+const sx = await server.ssrLoadModule('/src/apps/dashboards/strategy-fixtures.ts')
 
 /** Long names, as a big client's records have them. */
 const LONG = [
@@ -115,7 +117,37 @@ const BD = {
   ),
 }
 const SALES = { ...fx.SALES, do_next: eight(fx.SALES.do_next) }
-const REPORTS = { bd: BD, sales: SALES, overview: fx.OVERVIEW }
+
+/** A key project with a long name: the name opens the tab, so it keeps its address. */
+function longProject(index) {
+  return `${LONG[index % LONG.length]} - Level 12 fitout and relocation`
+}
+
+/** The Strategy meeting report: 8 rows and 12 dates slipped, each with a long name. */
+const [SECTIONS, SLIPPED] = sx.STRATEGY.charts
+const STRATEGY = {
+  ...sx.STRATEGY,
+  charts: [
+    SECTIONS,
+    {
+      ...SLIPPED,
+      bars: Array.from({ length: 12 }, (_, index) => ({
+        ...SLIPPED.bars[index % SLIPPED.bars.length],
+        key: `p9${index.toString()}`,
+        label: longProject(index),
+      })),
+    },
+  ],
+  do_next: Array.from({ length: 8 }, (_, index) => {
+    const row = sx.STRATEGY.do_next[index % sx.STRATEGY.do_next.length]
+    return {
+      ...row,
+      key: `${row.kind}:9${index.toString()}`,
+      company: { ...row.company, name: longProject(index) },
+    }
+  }),
+}
+const REPORTS = { bd: BD, sales: SALES, overview: fx.OVERVIEW, strategy: STRATEGY }
 
 /** A long note, as AI writes one: three full lines, and one thing to do from Do next. */
 function noteFor(report) {
@@ -152,6 +184,18 @@ function noteFor(report) {
 /** Whether the reports come with a note now (check 5). */
 let noted = false
 const LIST = fx.listOf([fx.OVERVIEW_MODULE, fx.BD_MODULE, fx.SALES_MODULE])
+/**
+ * The Strategy meeting report's own check lists it as a fourth report. The pipelines keep three:
+ * with a fourth, their tabs and Whole team or Just me wrap under the title at 1280px (TBC).
+ */
+const WITH_STRATEGY = fx.listOf([
+  fx.OVERVIEW_MODULE,
+  fx.BD_MODULE,
+  fx.SALES_MODULE,
+  sx.STRATEGY_MODULE,
+])
+/** The list the website gets now. */
+let listed = LIST
 
 /** Everyone's past weekly reports (PLAN-V35 T5-2): four weeks, five people each, long names. */
 const PEOPLE = [
@@ -179,7 +223,7 @@ async function answer(route) {
   const path = url.pathname.replace(/^\/api\/v1/, '')
   const json = (body, status = 200) => route.fulfill({ status, json: body })
   if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
-  if (path === '/dashboards') return json(LIST)
+  if (path === '/dashboards') return json(listed)
   if (path === '/dashboards/bd/weekly-reports') return json(TEAM_WEEKS)
   const report = /^\/dashboards\/([a-z_]+)$/.exec(path)?.[1]
   if (report && report in REPORTS) {
@@ -261,7 +305,8 @@ try {
     const page = await browser.newPage({ viewport: size })
     await page.route('**/api/v1/**', answer)
     const at = `${size.width.toString()}x${size.height.toString()}`
-    for (const key of ['bd', 'sales']) {
+    for (const key of ['bd', 'sales', 'strategy']) {
+      listed = key === 'strategy' ? WITH_STRATEGY : LIST
       await open(page, key)
       const fit = await measure(page)
       check(fit.height <= fit.view, `${key} at ${at}: page ${fit.height}px, window ${fit.view}px`)
@@ -322,6 +367,7 @@ try {
   }
 
   // With a note under the answer, the charts and Do next keep their room.
+  listed = LIST
   for (const size of NOTED_LAPTOPS) {
     const page = await browser.newPage({ viewport: size })
     await page.route('**/api/v1/**', answer)

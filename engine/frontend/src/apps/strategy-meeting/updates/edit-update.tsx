@@ -4,7 +4,8 @@
  *
  * - **The update's words,** with what is there now and "Use this instead", and "Back to the AI's
  *   draft" once they differ from it.
- * - **The next action:** what, by when and who.
+ * - **The next action:** what, by when and who, or "No next action" (then the three are off, and
+ *   a save keeps none, never the draft's).
  * - **The deal:** its place on the list (with "Take it off the list"), Strategy by (BD only),
  *   Contract by and Rating, with one line saying which of them go to HubSpot.
  *
@@ -20,6 +21,7 @@ import {
 } from '@/api/hooks/strategy-updates'
 import { BottomSheet } from '@/components/bottom-sheet/bottom-sheet'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -62,6 +64,7 @@ import {
   FOCUS_FOLLOW_UP,
   LIST_IN_HUBSPOT,
   NEXT_ACTION,
+  NO_NEXT_ACTION,
   NOBODY_PICKED,
   NOT_SET,
   nowHead,
@@ -164,7 +167,9 @@ function EditFormBody({
   const oldText = card.now.text
   const bd = form.place !== 'cr'
   // The action's own owner is always a choice, even if they own no key project.
-  const owner = (card.next_action ?? card.draft.next_action)?.owner ?? null
+  const shown =
+    card.choice === 'keep_old' ? card.now.action : (card.next_action ?? card.draft.next_action)
+  const owner = shown?.owner ?? null
   const team =
     owner && !people.some((person) => person.id === owner.id) ? [...people, owner] : people
   const dealLine = dealPlacesLine(places)
@@ -263,9 +268,10 @@ function EditFormBody({
             <Box id={`${id}-what`} label={WHAT}>
               <Input
                 id={`${id}-what`}
-                value={form.what}
+                value={form.none ? '' : form.what}
+                disabled={form.none}
                 autoComplete="off"
-                placeholder={card.now.next_action ?? undefined}
+                placeholder={form.none ? undefined : (card.now.next_action ?? undefined)}
                 className={TOUCH_TEXT}
                 onChange={(event) => {
                   set({ what: event.target.value })
@@ -276,7 +282,8 @@ function EditFormBody({
               <Input
                 id={`${id}-due`}
                 type="date"
-                value={form.dueOn}
+                value={form.none ? '' : form.dueOn}
+                disabled={form.none}
                 className={cn(TOUCH_TEXT, 'w-44 tabular-nums max-sm:w-full')}
                 onChange={(event) => {
                   set({ dueOn: event.target.value })
@@ -285,7 +292,8 @@ function EditFormBody({
             </Box>
             <Box id={`${id}-who`} label={WHO}>
               <Select
-                value={form.ownerId || NOBODY}
+                value={form.none ? NOBODY : form.ownerId || NOBODY}
+                disabled={form.none}
                 onValueChange={(value) => {
                   set({ ownerId: value === NOBODY ? '' : value })
                 }}
@@ -303,6 +311,19 @@ function EditFormBody({
                 </SelectContent>
               </Select>
             </Box>
+            {/* Picked, it turns the three above off: a save keeps none, never the draft's. */}
+            <Field orientation="horizontal">
+              <Checkbox
+                id={`${id}-none`}
+                checked={form.none}
+                onCheckedChange={(checked) => {
+                  set({ none: checked === true })
+                }}
+              />
+              <FieldLabel htmlFor={`${id}-none`} className="font-normal">
+                {NO_NEXT_ACTION}
+              </FieldLabel>
+            </Field>
           </FieldGroup>
         </FieldSet>
 

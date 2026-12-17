@@ -80,7 +80,24 @@ export interface UpdatesServer {
   save?: OwnAnswer
   /** Answers a change its own way, like someone else's change first. */
   patch?: OwnAnswer
+  /** Each change waits for this before it is kept and answered, as on a slow connection. */
+  slow?: () => Promise<void>
   remind?: OwnAnswer
+}
+
+/** Changes that wait until the test lets each one go, in order: `slow` for `serveUpdates`. */
+export function slowChanges() {
+  const waiting: (() => void)[] = []
+  return {
+    slow: () =>
+      new Promise<void>((go) => {
+        waiting.push(go)
+      }),
+    /** Lets the oldest change still waiting go on. */
+    release: () => {
+      waiting.shift()?.()
+    },
+  }
 }
 
 function picks(call: Call): SavePick[] {
@@ -138,12 +155,15 @@ export function serveUpdates(options: UpdatesServer = {}) {
     },
   }
   for (const item of state.page.items) {
-    answers[`${BASE}/${item.project_id}`] = (call: Call) => {
-      const own = options.patch?.(call, state)
-      if (own) return own
+    const keep = (call: Call): Response | undefined => {
       const before = card(item.project_id)
       if (!before) return undefined
-      const after = applyEdit(before, call.body as StrategyUpdateEdit)
+      const body = call.body as StrategyUpdateEdit
+      // As the server: a next action and "No next action" in one change is refused.
+      if (body.no_next_action === true && body.next_action !== undefined) {
+        return problem(422, 'invalid', 'Choose a next action or no next action, not both.')
+      }
+      const after = applyEdit(before, body)
       state.page = {
         ...state.page,
         items: state.page.items.map((each) =>
@@ -151,6 +171,17 @@ export function serveUpdates(options: UpdatesServer = {}) {
         ),
       }
       return Response.json(after)
+    }
+    answers[`${BASE}/${item.project_id}`] = (call: Call) => {
+      const own = options.patch?.(call, state)
+      if (own) return own
+      const slow = options.slow
+      if (slow) {
+        return slow().then(
+          () => keep(call) ?? Response.json({ title: 'Not found', status: 404 }, { status: 404 }),
+        )
+      }
+      return keep(call)
     }
   }
   const calls = mockApi(answers)

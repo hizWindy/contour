@@ -4,13 +4,18 @@
  *
  * - **The header:** how fresh the list is, Sync with HubSpot, Meeting settings and Start meeting
  *   (`header.tsx`), and the meeting the list is for.
- * - **The tiles** on faint glass: Now, This quarter and Changed since the last meeting (`tiles.tsx`).
+ * - **The tiles** on faint glass: Now, This quarter (with Part 6's likely range, `likely.tsx`) and
+ *   Changed since the last meeting, then the monthly check for the Run tick once there is one
+ *   (`tiles.tsx`).
  * - **Talk about these first** (`talk-first.tsx`).
  * - **The list:** its two tabs, Everyone or Mine, the search, the sections and the rows, then Add
  *   and Export at its foot (`list.tsx`), and the page's last lines: the deals not shown, and where
  *   a row is changed.
- * - **A project's panel** at `?project=<id>` (`panel.tsx`), and the Run tick's pop-ups: Set up, Add
- *   and Meeting settings, whose code loads only when one is near.
+ * - **A project's panel** at `?project=<id>` (`panel.tsx`), and the Run tick's pop-ups: Set up, Add,
+ *   Meeting settings and Keep the list right (a Viewer reads the last), whose code loads only when
+ *   one is near.
+ * - **`?changed=1`** (the Strategy meeting report's Dates slipped, PLAN-V38 T7-1) opens it with
+ *   "Show only these" on, when something changed since the last meeting.
  *
  * Every state (choice 37): loading (the app's skeletons, after 200ms), a failed read with Try
  * again, the first visit ("No key projects yet." with "Set up Key projects" for the Run tick), no
@@ -20,16 +25,18 @@
  * Either tick opens it (choice 2), a Viewer's too; without one it says "You don't have access to
  * Strategy meeting.".
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { prefetchListCheck } from '@/api/hooks/strategy-check'
 import {
   useKeyProjects,
   type StrategyGroupKey,
   type StrategyProjects,
   type StrategySectionKey,
 } from '@/api/hooks/strategy-projects'
-import { useCanWrite } from '@/auth/can'
+import { useCan, useCanWrite } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { EmptyState } from '@/components/empty-state'
@@ -55,7 +62,7 @@ import { copyIsStale, findProject, NO_FILTERS, STARTS_FOLDED, type Filters } fro
 import { NowTile } from './now-tile'
 import { ProjectPanel } from './panel'
 import { TalkFirst } from './talk-first'
-import { ChangedTile, QuarterTile } from './tiles'
+import { ChangedTile, CheckTile, QuarterTile } from './tiles'
 import {
   EMPTY_JOIN_LINE,
   EMPTY_RUN_LINE,
@@ -74,6 +81,7 @@ import {
 
 const loadSetUp = () => import('./set-up')
 const loadSettings = () => import('./settings')
+const loadCheck = () => import('./list-check')
 const SetUpKeyProjects = lazy(() =>
   loadSetUp().then((module) => ({ default: module.SetUpKeyProjects })),
 )
@@ -83,8 +91,11 @@ const AddToKeyProjects = lazy(() =>
 const MeetingSettings = lazy(() =>
   loadSettings().then((module) => ({ default: module.MeetingSettings })),
 )
+const KeepTheListRight = lazy(() =>
+  loadCheck().then((module) => ({ default: module.KeepTheListRight })),
+)
 
-type PopUpName = 'set-up' | 'add' | 'settings'
+type PopUpName = 'set-up' | 'add' | 'settings' | 'check'
 
 /** The page's shape under the tiles while the list loads: the cards, the tabs, then a section. */
 function Loading() {
@@ -145,6 +156,9 @@ function KeyProjects() {
   const projects = useKeyProjects()
   const list = projects.data
   const canRun = useCanWrite(RUN_TICK)
+  // The Run tick, a Viewer's too: the server sends the monthly check's tile only to them.
+  const runReads = useCan(RUN_TICK)
+  const client = useQueryClient()
   const noHubSpotUser = useNoHubSpotUser()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -152,6 +166,16 @@ function KeyProjects() {
   const tab: StrategyGroupKey = params.get('tab') === 'cr' ? 'cr' : 'bd'
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [folded, setFolded] = useState<ReadonlySet<StrategySectionKey>>(STARTS_FOLDED)
+  // `?changed=1` (the Strategy meeting report's Dates slipped, PLAN-V38 T7-1) opens the list with
+  // "Show only these" on, once it is read, when something changed since the last meeting.
+  const [askedChanged, setAskedChanged] = useState(params.get('changed') === '1')
+  if (askedChanged && list) {
+    setAskedChanged(false)
+    if ((list.changes?.projects ?? 0) > 0) {
+      setFilters({ ...filters, changed: true })
+      setFolded(new Set())
+    }
+  }
   const [popUp, setPopUp] = useState<PopUpName | null>(null)
   // A pop-up stays drawn once opened, so it closes with its own motion.
   const [seen, setSeen] = useState<ReadonlySet<PopUpName>>(new Set())
@@ -272,18 +296,33 @@ function KeyProjects() {
       {list && stale ? <HubSpotDown list={list} /> : null}
 
       {/* The Now tile stays where it is whatever the list does: alone, a tile wide, while the
-          list fails or is empty; with two tiles' room while it loads; then with its two tiles. */}
+          list fails or is empty; with two tiles' room while it loads (three for the Run tick,
+          whose row usually has the monthly check too); then with its tiles. */}
       <TileRow className={full || loading ? undefined : 'max-w-sm'}>
         <NowTile />
         {loading ? <TileRoom /> : null}
         {loading ? <TileRoom /> : null}
-        {full ? <QuarterTile list={list} /> : null}
+        {loading && runReads ? <TileRoom /> : null}
+        {full ? <QuarterTile list={list} onOpenProject={openProject} /> : null}
         {full ? (
           <ChangedTile
             list={list}
             on={filters.changed}
             onToggle={() => {
               changeFilters({ ...filters, changed: !filters.changed })
+            }}
+          />
+        ) : null}
+        {full && list.list_check ? (
+          <CheckTile
+            check={list.list_check}
+            today={list.today}
+            onReview={() => {
+              openPopUp('check')
+            }}
+            onReviewNear={() => {
+              void loadCheck()
+              prefetchListCheck(client)
             }}
           />
         ) : null}
@@ -404,6 +443,20 @@ function KeyProjects() {
               today={list.today}
             />
           ) : null}
+        </Suspense>
+      ) : null}
+
+      {/* Keep the list right: the Run tick's, and a Viewer with it reads. */}
+      {list && seen.has('check') ? (
+        <Suspense fallback={null}>
+          <KeepTheListRight
+            open={popUp === 'check'}
+            onOpenChange={(open) => {
+              setPopUp(open ? 'check' : null)
+            }}
+            today={list.today}
+            canChange={canRun}
+          />
         </Suspense>
       ) : null}
     </>

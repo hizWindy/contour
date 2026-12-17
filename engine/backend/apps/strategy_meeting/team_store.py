@@ -68,6 +68,17 @@ async def by_ids(session: AsyncSession, ids: Iterable[uuid.UUID]) -> list[Accoun
     return [Account(user_id, name, email.lower()) for user_id, name, email in rows.all()]
 
 
+async def active(session: AsyncSession, *, most: int) -> list[Account]:
+    """Every active account, by name (`most` at most)."""
+    rows = await session.execute(
+        select(User.id, User.name, User.email)
+        .where(*_active())
+        .order_by(func.lower(User.name), User.id)
+        .limit(most)
+    )
+    return [Account(user_id, name, email.lower()) for user_id, name, email in rows.all()]
+
+
 async def by_emails(session: AsyncSession, emails: Iterable[str]) -> list[Account]:
     """The active accounts with these addresses, by name. An address with no account is left
     out."""

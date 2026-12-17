@@ -8,6 +8,7 @@
  * - **"AI", never the model's name,** and AI's draft carries the AI-made mark on the card.
  */
 import type {
+  StrategyNextAction,
   StrategyTeamProject,
   StrategyTeamRow,
   StrategyUpdate,
@@ -24,7 +25,7 @@ export { NO_STATUS, NOT_SET }
 
 // --- The page --------------------------------------------------------------------------------
 
-export const YOUR_UPDATES = 'Your updates'
+export { YOUR_UPDATES } from '../names'
 export const THE_TEAM = 'The team'
 export const UPDATES_TABS_LABEL = 'Your updates or the team'
 export const DRAFTS_TO_CHECK = 'Drafts to check'
@@ -185,10 +186,16 @@ export const CONTRACT_BY = 'Contract by'
 export const PREVIOUS_DRAFT = 'Previous draft'
 export const NEXT_DRAFT = 'Next draft'
 
-/** The card's group: "Business development · Focus follow-up". */
-export function groupWords(group: 'bd' | 'cr', focus: boolean): string {
-  if (group === 'cr') return CLIENT_RELATIONS
-  return focus ? `${BUSINESS_DEVELOPMENT} · ${FOCUS_FOLLOW_UP}` : BUSINESS_DEVELOPMENT
+/**
+ * Each section's title, as Key projects names it (choice 16): the line its colour mark starts, on
+ * a card and on the team's rows (choice 33, as the prototype's card shows it).
+ */
+export const SECTION_NAMES: Record<StrategyUpdate['section'], string> = {
+  bd_now: 'To handover/strategy this quarter',
+  bd_next: 'To handover/strategy next quarter',
+  bd_focus: 'Focus follow-up projects',
+  cr_now: 'To contract this quarter',
+  cr_next: 'To contract next quarter',
 }
 
 /** A key date of the card: BD's strategy date, or CR's contract date ("Contract by"). */
@@ -288,18 +295,36 @@ export function changesWords(
   return `Also changes: ${parts.join(', ')}.`
 }
 
-/** The next action in words: "Send the revised plan · Fri 18 Dec · Jo". */
-export function nextActionWords(card: StrategyUpdate, today: string = melbourneDate()): string {
-  const action = card.next_action ?? card.draft.next_action
-  if (action) {
-    const parts = [
-      action.what,
-      action.due_on ? dayWords(action.due_on, today) : null,
-      action.owner ? firstName(action.owner.name) : null,
-    ].filter((part): part is string => Boolean(part))
-    return parts.join(' · ')
-  }
+/** One next action: "Send the revised plan · Fri 18 Dec · Jo". */
+function actionWords(action: StrategyNextAction, today: string): string {
+  return [
+    action.what,
+    action.due_on ? dayWords(action.due_on, today) : null,
+    action.owner ? firstName(action.owner.name) : null,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ')
+}
+
+/** The next action there now: its parts, or its words when it has none (one too long to keep). */
+function nowWords(card: StrategyUpdate, today: string): string {
+  if (card.now.action) return actionWords(card.now.action, today)
   return card.now.next_action ?? NO_NEXT_ACTION
+}
+
+/**
+ * The next action a save keeps, in words: "Send the revised plan · Fri 18 Dec · Jo".
+ *
+ * - **Kept:** keeping the old update keeps its next action too, so a kept card names the one there
+ *   now.
+ * - **"No next action"** in Edit keeps none, so the card says so, never the draft's.
+ * - **Otherwise** the person's own, the draft's, or with neither, the one there now.
+ */
+export function nextActionWords(card: StrategyUpdate, today: string = melbourneDate()): string {
+  if (card.choice === 'keep_old') return nowWords(card, today)
+  if (card.no_next_action) return NO_NEXT_ACTION
+  const action = card.next_action ?? card.draft.next_action
+  return action ? actionWords(action, today) : nowWords(card, today)
 }
 
 // --- Saving -------------------------------------------------------------------------------------
@@ -320,7 +345,10 @@ export interface SaveSum {
   kept: number
   /** Every changing update goes to HubSpot. */
   toHubSpot: boolean
-  /** No changing update goes to HubSpot: each is kept in Contour HQ. */
+  /**
+   * Nothing goes to HubSpot: every update is kept in Contour HQ. A kept update counts too, as its
+   * fills and other changes still save, in HubSpot when their fields are there (T3-5).
+   */
   inContour: boolean
 }
 
@@ -330,7 +358,7 @@ export function sumOf(cards: readonly StrategyUpdate[]): SaveSum {
     changing: changing.length,
     kept: cards.length - changing.length,
     toHubSpot: changing.length > 0 && changing.every((card) => card.goes_to_hubspot),
-    inContour: changing.every((card) => !card.goes_to_hubspot),
+    inContour: cards.every((card) => !card.goes_to_hubspot),
   }
 }
 
@@ -348,7 +376,11 @@ export function saveOneLabel(card: StrategyUpdate): string {
   return card.goes_to_hubspot ? SAVE_TO_HUBSPOT : SAVE
 }
 
-/** Under the drafts: what the save will do, in one or two sentences. */
+/**
+ * Under the drafts: what the save will do, in one to three sentences. A kept update keeps its
+ * words and its next action, but its fills and the person's other changes are still saved, so
+ * they count too.
+ */
 export function saveLine(
   cards: readonly StrategyUpdate[],
   places: readonly StrategyUpdatePlace[],
@@ -356,21 +388,10 @@ export function saveLine(
   if (cards.length === 0) return null
   const sum = sumOf(cards)
   const kept = sum.kept === 1 ? 'the old update' : `${String(sum.kept)} old updates`
-  if (sum.changing === 0) {
-    return `You're keeping ${sum.kept === 2 ? 'both old updates' : kept}. Saving confirms ${sum.kept === 1 ? 'it is' : 'they are'} still right.`
-  }
-  const statusInHubSpot = places.some(
-    (place) => place.field === 'status' && place.where === 'hubspot',
-  )
-  const count = sum.changing === 1 ? '1 update' : `${String(sum.changing)} updates`
-  const first = statusInHubSpot
-    ? `${count} will go to HubSpot.`
-    : `${count} will be saved in Contour HQ.`
-  const changing = cards.filter((card) => card.choice !== 'keep_old')
-  const fills = changing.flatMap((card) =>
+  const fills = cards.flatMap((card) =>
     card.fields.filter((field) => field.source === 'ai' && field.fill),
   ).length
-  const changes = changing.flatMap((card) =>
+  const changes = cards.flatMap((card) =>
     card.fields.filter((field) => field.source === 'rep'),
   ).length
   const also = [
@@ -379,9 +400,19 @@ export function saveLine(
       ? `changes ${changes === 1 ? '1 other field' : `${String(changes)} other fields`}`
       : null,
   ].filter((part): part is string => Boolean(part))
-  const second = also.length > 0 ? ` It also ${also.join(' and ')}.` : ''
-  const third = sum.kept > 0 ? ` You're keeping ${kept}.` : ''
-  return `${first}${second}${third}`
+  const alsoLine = also.length > 0 ? ` It also ${also.join(' and ')}.` : ''
+  if (sum.changing === 0) {
+    return `You're keeping ${sum.kept === 2 ? 'both old updates' : kept}. Saving confirms ${sum.kept === 1 ? 'it is' : 'they are'} still right.${alsoLine}`
+  }
+  const statusInHubSpot = places.some(
+    (place) => place.field === 'status' && place.where === 'hubspot',
+  )
+  const count = sum.changing === 1 ? '1 update' : `${String(sum.changing)} updates`
+  const first = statusInHubSpot
+    ? `${count} will go to HubSpot.`
+    : `${count} will be saved in Contour HQ.`
+  const keeping = sum.kept > 0 ? ` You're keeping ${kept}.` : ''
+  return `${first}${alsoLine}${keeping}`
 }
 
 /** While the 5 seconds run: "Saving to HubSpot in 5 s. Nothing has been sent yet." */

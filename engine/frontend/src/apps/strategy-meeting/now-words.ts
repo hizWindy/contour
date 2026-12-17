@@ -19,12 +19,14 @@
  */
 import type { StrategyNow } from '@/api/hooks/strategy-meeting'
 import { formatTime, melbourneDate, pluralise } from '@/lib/format'
+import { formatMoney, moneyToString } from '@/lib/money'
 import { dayWords, readyWords } from './kit/words'
 import { ACTIONS_PATH, MINUTES_PATH, STRATEGY_MEETING_PATH, UPDATES_PATH } from './names'
 
 export const NEXT_MEETING = 'Next meeting'
 export const ON_NOW = 'On now'
 export const NO_KEY_PROJECTS = 'No key projects yet'
+export const NONE_YET = 'None yet'
 export const UPDATE_NOW = 'Update now'
 export const OPEN_STATUS_UPDATES = 'Open Status updates'
 export const OPEN_MINUTES = 'Open Minutes'
@@ -93,6 +95,23 @@ function teamWords(now: StrategyNow): string | null {
 /** "12 of 18 ready", or "No key projects yet" before the list has any. */
 export function listReady(now: StrategyNow): string {
   return now.projects > 0 ? readyWords(now.ready, now.projects) : NO_KEY_PROJECTS
+}
+
+/** Home's card: "12 of 18 ready", or "None yet" before the list has a key project. */
+export function keyProjectsReady(now: StrategyNow): string {
+  return now.projects > 0 ? readyWords(now.ready, now.projects) : NONE_YET
+}
+
+/**
+ * "A$3.3M": this quarter's key projects, BD and CR, from whole cents, as Key projects' tile adds
+ * them up (Part 7). Exact: never through a floating point number.
+ */
+export function quarterMoney(cents: number): string {
+  return formatMoney(moneyToString(BigInt(Math.round(cents)) * 10_000n), {
+    currency: 'AUD',
+    compact: true,
+    decimals: 0,
+  })
 }
 
 /** "3 actions are yours this week", "1 action is yours this week", "No actions are yours this week". */

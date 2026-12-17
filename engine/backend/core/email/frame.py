@@ -4,12 +4,12 @@ The invite email had it first (12 Dec 2026, `core.auth.invite_email`). PLAN-V38 
 here, so the Strategy meeting's Remind and minutes emails look the same.
 
 An email is a list of pieces (`Piece`), each made by one of the functions below: `title`,
-`paragraph`, `heading`, `person`, `button`, `facts` and `note`. `page()` draws the pieces in the
-frame as HTML, and `plain()` says the same pieces as plain text: the two copies an email sends
-together (`core.email.sender`), so they can't drift apart. A piece says its own words in the text
-unless it is given others (`text=`), or "" to leave it out. Example: a button's text is its label
-and its link, so when the line before it already gives the link, the button gets `text=""`. An
-email that needs a piece of its own makes a `Piece`, with `escape()` on every value.
+`paragraph`, `heading`, `person`, `button`, `facts`, `bullets` and `note`. `page()` draws the
+pieces in the frame as HTML, and `plain()` says the same pieces as plain text: the two copies an
+email sends together (`core.email.sender`), so they can't drift apart. A piece says its own words
+in the text unless it is given others (`text=`), or "" to leave it out. Example: a button's text
+is its label and its link, so when the line before it already gives the link, the button gets
+`text=""`. An email that needs a piece of its own makes a `Piece`, with `escape()` on every value.
 
 The frame:
 - **The header:** the sign-in page's Navy band with the contour lines and the cream
@@ -295,6 +295,25 @@ def facts(rows: Sequence[tuple[str, str]], *, top: int = 32, text: str | None = 
     )
     said = "\n".join(f"{label}: {value}" for label, value in rows)
     return Piece(drawn, _said(said, text), top)
+
+
+def bullets(items: Sequence[str], *, top: int = 16, text: str | None = None) -> Piece:
+    """Points, one a row, each after a bullet, like a meeting's actions or its summary. A table, so
+    Outlook on Windows lines them up too. Its text: each point after "- ", one a line."""
+    cell = f"font-family:{SANS};font-size:16px;line-height:24px;color:{INK};"
+    rows = "".join(
+        "<tr>"
+        f'<td class="ink" width="20" valign="top" style="{cell}width:20px;padding:0 0 8px;">'
+        "&bull;</td>"
+        f'<td class="ink" valign="top" style="{cell}padding:0 0 8px;">{escape(item)}</td>'
+        "</tr>"
+        for item in items
+    )
+    drawn = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
+        f"{rows}</table>"
+    )
+    return Piece(drawn, _said("\n".join(f"- {item}" for item in items), text), top)
 
 
 def note(words: str, *, top: int = 24, text: str | None = None) -> Piece:

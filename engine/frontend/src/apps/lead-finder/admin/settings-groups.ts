@@ -153,7 +153,8 @@ export const STRATEGY_AI_TASKS: readonly string[] = [
 /**
  * The field map (PLAN-V38 choice 5): each of the tab's fields and its setting, which names a
  * HubSpot deal field, or is blank to keep the field in Contour HQ (`STRATEGY_FIELDS` in
- * `core/config.py`). Description and location are read from HubSpot only.
+ * `core/config.py`). Description and location are read from HubSpot only. The deal's "Strategy
+ * meeting" field (choice 8) isn't here: nothing reads it until S2, so Admin doesn't offer it.
  */
 const STRATEGY_FIELDS = [
   'status',
@@ -163,7 +164,6 @@ const STRATEGY_FIELDS = [
   'focus',
   'rating',
   'strategy_date',
-  'list',
   'description',
   'location',
 ].map((field) => `strategy_meeting_field_${field}`)

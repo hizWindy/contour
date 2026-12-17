@@ -19,9 +19,19 @@
  *    the 5 seconds sends nothing, then each draft's own "Save to HubSpot" ("Draft 2 of 2" next),
  *    to "You're ready for tomorrow." and "Back to Today";
  * 4. at each size, nothing scrolls the page sideways and nothing is cut off;
- * 5. at 1440, by keyboard alone: Tab to Edit, a change, Tab to "Save changes", the focus back on
- *    Edit; then the save bar's button, Esc to undo, the save, and "Saved to HubSpot at 4:12 pm"
- *    with the focus on "See key projects".
+ * 5. at 1440 and 390, by keyboard alone: Enter on each of a card's quick changes, "Don't fill",
+ *    "Fill it", "Keep the old one" and "Use the draft". While the change is on its way (each one
+ *    takes 0.8 seconds here), the focus stays on its button in the card, marked as off, and a
+ *    second Enter sends nothing more. Then the same button says the other word, with the focus
+ *    still on it. On a phone, "Keep the old one" confirms at once: Undo takes the focus, and Esc
+ *    saves nothing (PLAN-V38 T3-5);
+ * 6. at 1440, by keyboard alone: Tab to Edit, a change, Space on "No next action" turning the
+ *    next action's three boxes off and on again, Tab to "Save changes", the focus back on Edit;
+ *    then the save bar's button, Esc to undo, the save, and "Saved to HubSpot at 4:12 pm" with the
+ *    focus on "See key projects";
+ * 7. at each size, in light and dark: each draft card's section colour mark, a 4 by 16px bar
+ *    beside its section's title, at least 3:1 against the card, and the one on the team's rows
+ *    (PLAN-V38 choice 33).
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, the dev server's own `/api` proxy points
@@ -54,6 +64,13 @@ const EDIT_WIDTH = 768
 const HOLD = 5600
 /** Undo takes no press for its first 400ms (`HoldUndo`). */
 const UNDO_GUARD = 500
+/**
+ * A change to a card comes back this long after it is sent, as on a slow connection: long enough
+ * for Chrome to drop the focus of a button that is `disabled` while it waits.
+ */
+const CHANGE_WAIT = 800
+/** How soon after a press the focus is looked at, while its change is still on its way. */
+const WHILE_IT_WAITS = 200
 /** The day before the meeting, 4:00 pm in Melbourne. */
 const TODAY = new Date('2026-12-21T05:00:00Z')
 const PAGE_LINE = 'Your key projects, ready for the strategy meeting tomorrow'
@@ -122,10 +139,11 @@ const waits = (card) => !card.ready || card.state === 'not_saved' || card.state 
 
 /**
  * A made-up server for one page: the reads, a change to a card, the check, the save and Remind.
- * `saves` counts what reached the save, so Undo can be shown to send nothing.
+ * `saves` counts what reached the save, so Undo can be shown to send nothing, and `changes` the
+ * changes to a card, so a second Enter can be shown to send nothing more.
  */
 function serverFor() {
-  const state = { page: startingPage(), team: fx.teamPage(), saves: 0 }
+  const state = { page: startingPage(), team: fx.teamPage(), saves: 0, changes: 0 }
   const byIds = (body) =>
     body.items
       .map((pick) => state.page.items.find((item) => item.project_id === pick.project_id))
@@ -166,6 +184,10 @@ function serverFor() {
     }
     const one = /^\/strategy-meeting\/updates\/([^/]+)$/.exec(path)
     if (one && method === 'PATCH') {
+      state.changes += 1
+      await new Promise((done) => {
+        setTimeout(done, CHANGE_WAIT)
+      })
       const card = state.page.items.find((item) => item.project_id === one[1])
       if (card) {
         const after = fx.applyEdit(card, body)
@@ -262,11 +284,20 @@ function measure(page, root, taps) {
           const scrolls = own === 'auto' || own === 'scroll'
           cut.push(`${named(element)} ${scrolls ? 'scrolls sideways' : 'is cut off'}`)
         }
-        const control = element.matches(
-          'button, input, select, textarea, [role=tab], [role=combobox], a[data-slot=button]',
-        )
-        if (taps && control && (rect.height < tap - 0.5 || rect.width < tap - 0.5)) {
-          small.push(`${named(element)} is ${Math.round(rect.width)}x${Math.round(rect.height)}`)
+        // A tap can't reach a part with no pointer events, like the hidden copy of a tick box a
+        // form keeps for itself.
+        const control =
+          element.matches(
+            'button, input, select, textarea, [role=tab], [role=combobox], a[data-slot=button]',
+          ) && getComputedStyle(element).pointerEvents !== 'none'
+        // A tick box is small to look at, with a 44px place to tap around it (its ::after).
+        const tick = element.matches('[role=checkbox]')
+          ? getComputedStyle(element, '::after')
+          : null
+        const tall = (tick && parseFloat(tick.height)) || rect.height
+        const wide = (tick && parseFloat(tick.width)) || rect.width
+        if (taps && control && (tall < tap - 0.5 || wide < tap - 0.5)) {
+          small.push(`${named(element)} is ${Math.round(wide)}x${Math.round(tall)}`)
         }
       }
       return {
@@ -303,6 +334,80 @@ async function shot(page, name, whole = true) {
     await page.waitForTimeout(100)
   }
   await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+}
+
+/**
+ * Each section colour mark inside these parts (a draft card, or a person's row on the team): its
+ * tone, its size, and its contrast with what is behind it. A colour is read through a canvas, so
+ * any way the browser writes it counts, and the see-through layers behind the mark (like the
+ * team's tinted list over its card) are painted on in order, as the screen shows them.
+ */
+function sectionMarks(page, parts) {
+  return page.evaluate((parts) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const paint = canvas.getContext('2d', { willReadFrequently: true })
+    const pixel = () => [...paint.getImageData(0, 0, 1, 1).data]
+    const layer = (color) => {
+      paint.fillStyle = color
+      paint.fillRect(0, 0, 1, 1)
+    }
+    // The layers behind an element, from its own up to the first that hides what is under it.
+    const behind = (element) => {
+      const layers = []
+      for (let at = element; at; at = at.parentElement) {
+        const color = getComputedStyle(at).backgroundColor
+        layers.push(color)
+        paint.clearRect(0, 0, 1, 1)
+        layer(color)
+        if (pixel()[3] === 255) break
+      }
+      paint.clearRect(0, 0, 1, 1)
+      for (const color of layers.reverse()) layer(color)
+      return pixel().slice(0, 3)
+    }
+    const own = (element) => {
+      paint.clearRect(0, 0, 1, 1)
+      layer(getComputedStyle(element).backgroundColor)
+      return pixel().slice(0, 3)
+    }
+    const light = (rgb) =>
+      rgb
+        .map((value) => {
+          const part = value / 255
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+        })
+        .reduce((sum, part, at) => sum + part * [0.2126, 0.7152, 0.0722][at], 0)
+    return [...document.querySelectorAll(parts)].map((part) => {
+      const mark = part.querySelector('[data-slot=section-mark]')
+      if (!mark?.parentElement) return null
+      const box = mark.getBoundingClientRect()
+      const a = light(own(mark))
+      const b = light(behind(mark.parentElement))
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      return {
+        tone: mark.getAttribute('data-tone'),
+        title: mark.parentElement.textContent?.trim() ?? '',
+        size: `${String(Math.round(box.width))}x${String(Math.round(box.height))}`,
+        ratio: Math.round(ratio * 100) / 100,
+      }
+    })
+  }, parts)
+}
+
+function checkMarks(at, marks, tones) {
+  check(
+    marks.length === tones.length && marks.every((mark, index) => mark?.tone === tones[index]),
+    `${at}: each one has its section's colour mark (${JSON.stringify(marks.map((mark) => mark?.tone))})`,
+  )
+  for (const mark of marks) {
+    if (!mark) continue
+    check(
+      mark.size === '4x16' && mark.ratio >= 3 && mark.title.length > 0,
+      `${at}: the ${String(mark.tone)} mark is a 4 by 16px bar beside "${mark.title.slice(0, 40)}", ${String(mark.ratio)}:1 against it`,
+    )
+  }
 }
 
 /** Where each draft card is, and each tile. */
@@ -374,6 +479,10 @@ async function checkLaptop(browser, size, theme) {
     )
   }
   report(`${at}, your updates`, await measure(page, '#page', false), false)
+  checkMarks(`${at}, the drafts`, await sectionMarks(page, '[data-slot=draft-card]'), [
+    'now',
+    'next',
+  ])
   await shot(page, `updates-${String(size.width)}-${theme}`)
 
   // The save bar stays under the top bar while the page scrolls under it.
@@ -416,6 +525,9 @@ async function checkLaptop(browser, size, theme) {
   await page.getByRole('button', { name: "Show Jo's projects" }).click()
   await page.getByText('Wide World Importers').waitFor()
   report(`${at}, the team`, await measure(page, '#page', false), false)
+  checkMarks(`${at}, Jo's projects`, await sectionMarks(page, `[data-person="${fx.JO.id}"]`), [
+    'focus',
+  ])
   await shot(page, `updates-${String(size.width)}-${theme}-team`)
   await page.close()
 }
@@ -432,6 +544,7 @@ async function checkPhone(browser, theme) {
     `${at}: the save bar is pinned at the bottom (${JSON.stringify(bar)})`,
   )
   report(`${at}, the first draft`, await measure(page, '#page', true), true)
+  checkMarks(`${at}, the draft`, await sectionMarks(page, '[data-slot=draft-card]'), ['now'])
   report(`${at}, the save bar`, await measure(page, '[data-slot=save-bar]', true), true)
   // The card ends with its next action right over its buttons, with no blank room between.
   const room = await page.evaluate(() => {
@@ -519,6 +632,9 @@ async function checkPhone(browser, theme) {
   await page.getByRole('button', { name: "Show Jo's projects" }).tap()
   await page.getByText('Wide World Importers').waitFor()
   report(`${at}, the team`, await measure(page, '#page', true), true)
+  checkMarks(`${at}, Jo's projects`, await sectionMarks(page, `[data-person="${fx.JO.id}"]`), [
+    'focus',
+  ])
   await shot(page, `updates-390-${theme}-team`)
   await page.close()
 }
@@ -537,14 +653,102 @@ async function tabTo(page, words, back = false, most = 60) {
   return false
 }
 
+/** The focus on the page itself, as after the skip link. */
+function fromThePage(page) {
+  return page.evaluate(() => {
+    document.getElementById('page')?.focus()
+  })
+}
+
+/**
+ * Where the focus is: its words, the draft card it is in (its project), and whether it is marked
+ * as off.
+ */
+function focusOf(page) {
+  return page.evaluate(() => {
+    const element = document.activeElement
+    const card = element?.closest('[data-slot=draft-card]')
+    return {
+      tag: element?.tagName ?? '',
+      words: element?.textContent?.trim() ?? '',
+      inCard: Boolean(card),
+      project: card?.getAttribute('data-project') ?? null,
+      off: element?.getAttribute('aria-disabled') === 'true',
+      disabled: Boolean(element?.matches(':disabled')),
+    }
+  })
+}
+
+function where(focus) {
+  const marks = [focus.inCard ? 'in its card' : null, focus.off ? 'off' : null]
+  if (focus.disabled) marks.push('disabled')
+  return `${focus.tag} "${focus.words.slice(0, 40)}" ${marks.filter(Boolean).join(', ')}`.trim()
+}
+
+/**
+ * Enter on a card's quick change, the focused button with these words. While its change is on
+ * its way, the focus stays on that button in the card, marked as off and never `disabled`; then
+ * a second Enter, which must send nothing more. Gives back the changes counted before the press,
+ * and the card's project.
+ */
+async function pressQuickChange(page, made, at, words) {
+  const start = await focusOf(page)
+  check(
+    start.words === words && start.inCard,
+    `${at}: the focus is on "${words}" (${where(start)})`,
+  )
+  const before = made.changes
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(WHILE_IT_WAITS)
+  const waiting = await focusOf(page)
+  check(
+    waiting.tag === 'BUTTON' &&
+      waiting.project === start.project &&
+      waiting.off &&
+      !waiting.disabled,
+    `${at}: while "${words}" is on its way, its button keeps the focus, marked as off (${where(waiting)})`,
+  )
+  await page.keyboard.press('Enter')
+  return { before, project: start.project }
+}
+
+/** A quick change by Enter: the same button then says `then`, with the focus still on it. */
+async function quickChange(page, made, at, words, then) {
+  const { before, project } = await pressQuickChange(page, made, at, words)
+  // In the pressed button's own card: the other card has its own "Keep the old one". If it never
+  // comes, the check under it says where the focus is.
+  await page
+    .locator(`[data-slot=draft-card][data-project="${String(project)}"]`)
+    .locator('button:not([aria-disabled=true])', { hasText: then })
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => undefined)
+  await page.waitForTimeout(200)
+  const after = await focusOf(page)
+  check(
+    after.words === then && after.project === project && !after.off,
+    `${at}: "${words}" becomes "${then}", with the focus still on it (${where(after)})`,
+  )
+  check(
+    made.changes === before + 1,
+    `${at}: "${words}" sent one change, and the second Enter nothing more (${String(made.changes - before)})`,
+  )
+}
+
+/** A card's four quick changes by keyboard at 1440, then Edit and the save. */
 async function checkKeyboard(browser) {
   const at = '1440 keyboard'
   const { page, server: made } = await newPage(browser, LAPTOP, 'light')
   await open(page)
-  // From the page itself, as after the skip link.
-  await page.evaluate(() => {
-    document.getElementById('page')?.focus()
-  })
+  await fromThePage(page)
+  check(await tabTo(page, "Don't fill"), `${at}: Tab reaches "Don't fill"`)
+  await quickChange(page, made, at, "Don't fill", 'Fill it')
+  await quickChange(page, made, at, 'Fill it', "Don't fill")
+  check(await tabTo(page, 'Keep the old one'), `${at}: Tab reaches "Keep the old one"`)
+  await quickChange(page, made, at, 'Keep the old one', 'Use the draft')
+  await quickChange(page, made, at, 'Use the draft', 'Keep the old one')
+
+  await fromThePage(page)
   check(await tabTo(page, 'Edit'), `${at}: Tab reaches the first draft's Edit`)
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Edit the update' })
@@ -555,6 +759,25 @@ async function checkKeyboard(browser) {
   )
   await page.keyboard.press('End')
   await page.keyboard.type(' Their board meets on 4 Feb.')
+  // "No next action" by keyboard: Space turns the next action's three boxes off, and on again.
+  const tick = dialog.getByRole('checkbox', { name: 'No next action' })
+  const what = dialog.getByRole('textbox', { name: 'What' })
+  let reached = false
+  for (let step = 0; step < 30 && !reached; step += 1) {
+    await page.keyboard.press('Tab')
+    reached = await tick.evaluate((box) => box === document.activeElement)
+  }
+  check(reached, `${at}: Tab reaches "No next action"`)
+  await page.keyboard.press('Space')
+  check(
+    (await tick.getAttribute('aria-checked')) === 'true' && (await what.isDisabled()),
+    `${at}: Space picks "No next action", and turns the next action's boxes off`,
+  )
+  await page.keyboard.press('Space')
+  check(
+    (await tick.getAttribute('aria-checked')) === 'false' && !(await what.isDisabled()),
+    `${at}: Space again unpicks it, and the boxes are on again`,
+  )
   check(await tabTo(page, 'Save changes'), `${at}: Tab reaches "Save changes" through the fields`)
   await page.keyboard.press('Enter')
   await dialog.waitFor({ state: 'hidden' })
@@ -598,6 +821,45 @@ async function checkKeyboard(browser) {
   await page.close()
 }
 
+/**
+ * A card's four quick changes by keyboard at 390. "Keep the old one" confirms the old update at
+ * once on a phone, so Undo takes the focus once its change is back, and Esc saves nothing.
+ */
+async function checkPhoneKeyboard(browser) {
+  const at = '390 keyboard'
+  const { page, server: made } = await newPage(browser, PHONE, 'light')
+  await open(page)
+  await fromThePage(page)
+  check(await tabTo(page, "Don't fill"), `${at}: Tab reaches "Don't fill"`)
+  await quickChange(page, made, at, "Don't fill", 'Fill it')
+  await quickChange(page, made, at, 'Fill it', "Don't fill")
+
+  check(await tabTo(page, 'Keep the old one'), `${at}: Tab reaches "Keep the old one"`)
+  const { before } = await pressQuickChange(page, made, at, 'Keep the old one')
+  await page.getByRole('button', { name: 'Undo' }).waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(200)
+  const undo = await focused(page)
+  check(
+    undo === 'Undo' && made.changes === before + 1,
+    `${at}: then Undo takes the focus for the 5 seconds, after one change (${undo}, ${String(made.changes - before)})`,
+  )
+  await page.waitForTimeout(UNDO_GUARD)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Confirm the old update' }).waitFor()
+  await page.waitForTimeout(200)
+  const back = await focused(page)
+  check(
+    back === 'Confirm the old update' && made.saves === 0,
+    `${at}: Esc saves nothing, and the focus is on "Confirm the old update" (${back}, ${String(made.saves)} saves)`,
+  )
+
+  await fromThePage(page)
+  check(await tabTo(page, 'Use the draft'), `${at}: Tab reaches "Use the draft"`)
+  await quickChange(page, made, at, 'Use the draft', 'Keep the old one')
+  check(made.saves === 0, `${at}: nothing was saved (${String(made.saves)} saves)`)
+  await page.close()
+}
+
 const browser = await chromium.launch()
 try {
   for (const theme of THEMES) {
@@ -607,6 +869,7 @@ try {
     }
   }
   await checkKeyboard(browser)
+  await checkPhoneKeyboard(browser)
 } finally {
   await browser.close()
   await server.close()

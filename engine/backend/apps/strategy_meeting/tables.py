@@ -277,11 +277,14 @@ class Update(Base):
     ai_next_action_on: Mapped[date | None] = mapped_column(Date)
     ai_sources: Mapped[list[Any]] = _json_list()  # [{kind, id, on, label}], ids and days only
     ai_note: Mapped[str | None] = mapped_column(Text)  # why AI's draft isn't there, in words
+    # When AI's draft was written. While `ai_text` is empty: when a start claimed it, to ask AI
+    # once (`drafts.py`).
     ai_made_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Code's own draft: last update and what changed since. Shown when AI's isn't there.
     code_text: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     own_text: Mapped[str | None] = mapped_column(Text)  # the rep's own words, from Edit
-    # The rep's next action. None: the draft's.
+    # The rep's next action. None: the draft's. Empty: none, never the draft's (T3-5,
+    # `updates.no_action`).
     next_action: Mapped[str | None] = mapped_column(Text)
     next_action_on: Mapped[date | None] = mapped_column(Date)
     next_action_owner_id: Mapped[uuid.UUID | None] = _person()
