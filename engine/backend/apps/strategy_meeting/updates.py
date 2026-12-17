@@ -15,6 +15,12 @@
   are HubSpot's own, so they always go to HubSpot. The list's place (group, Focus follow-up, Take
   it off the list) is kept in Contour HQ; while the field map names a HubSpot field for the list,
   a move is refused in plain words, as its values wait for S2.
+- **"Keep the old one"** (choice 20, PLAN-V38 T3-5) keeps the status words and the next action
+  as they stand. The rep's own Edit changes to the deal (strategy by, contract by, the amount,
+  the rating, the place on the list and Take it off the list) still save, and so do AI's fills
+  they didn't skip ("Don't fill"). With nothing else to save, nothing is written: the save only
+  confirms the update. Example: Rating 4 in Edit, then "Keep the old one", saves the rating and
+  leaves the status as it is.
 
 Reads only: no AI and no HubSpot request.
 """
@@ -329,38 +335,39 @@ def pending(
     last = board.latest.get(project_id)
     current = deal_values.status_now(settings, deal, last)
     choice = row.choice if row is not None else "draft"
-    if choice == "keep_old":  # HubSpot stays as it is, and so does the rest
-        return Pending(current or "", last_action(last), (), None)
-
-    text = (
-        row.own_text
-        if row is not None and choice == "own" and row.own_text
-        else (draft_text(row, live))
-    )
     changes: list[Change] = []
-    status_field = _mapped(settings, "status")
-    changes.append(
-        Change(
-            "status",
-            "hubspot" if status_field else "contour",
-            current,
-            text,
-            hubspot=status_field,
+    if choice == "keep_old":  # the status and the next action stay; the deal's fields still save
+        text = current or ""
+        action = last_action(last)
+    else:
+        text = (
+            row.own_text
+            if row is not None and choice == "own" and row.own_text
+            else (draft_text(row, live))
         )
-    )
-    action = own_action(row) or draft_action(row)
-    if action is not None:
-        words = action_words(action, board.names)
-        action_field = _mapped(settings, "next_action")
+        status_field = _mapped(settings, "status")
         changes.append(
             Change(
-                "next_action",
-                "hubspot" if action_field else "contour",
-                deal_values.next_action_now(settings, deal, last),
-                words,
-                hubspot=action_field,
+                "status",
+                "hubspot" if status_field else "contour",
+                current,
+                text,
+                hubspot=status_field,
             )
         )
+        new_action = own_action(row) or draft_action(row)
+        if new_action is not None:
+            action_field = _mapped(settings, "next_action")
+            changes.append(
+                Change(
+                    "next_action",
+                    "hubspot" if action_field else "contour",
+                    deal_values.next_action_now(settings, deal, last),
+                    action_words(new_action, board.names),
+                    hubspot=action_field,
+                )
+            )
+        action = new_action or last_action(last)
     refused: str | None = None
     map_of = load_field_map().deals
     for kept in board.field_rows(project_id):
@@ -444,7 +451,7 @@ def pending(
             if after_list == before_list:
                 continue
             changes.append(Change(name, "contour", before_list, after_list, value=value))
-    return Pending(text, action or last_action(last), tuple(changes), refused)
+    return Pending(text, action, tuple(changes), refused)
 
 
 # --- The cards -----------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ test database with the fake HubSpot:
 - a rep changes, saves, moves and takes off only their own projects, and the Run tick anyone's;
   a Viewer gets 403;
 - a HubSpot failure leaves the update "not saved", with Try again, and nothing written twice;
+- "Keep the old one" keeps the status, and the rep's other changes still save (T3-5);
 - a save that stays in Contour HQ never says HubSpot;
 - the team tab, the tiles and the side menu's count.
 
@@ -234,6 +235,48 @@ async def test_a_second_save_of_the_same_update_writes_the_new_text(world: World
     assert [write.status for write in writes] == ["done", "done"]
     assert len({write.subject for write in writes}) == 2
     assert hubspot_writes(fake) == 2
+
+
+async def test_keeping_the_old_one_still_saves_the_reps_other_changes(world: World) -> None:
+    """Rating 4 and a new contract date in Edit, then "Keep the old one" (T3-5): the status stays
+    as HubSpot has it, and the rating and the date are saved."""
+    team = await a_team(world)
+    fake = a_hubspot(world)
+    use_settings(world)
+    async with as_person(world, "jo.sample") as jo:
+        changed = await edit(jo, team, "10", 0, fields={"rating": 4, "close_on": "2027-06-30"})
+        assert changed.status_code == 200, changed.text
+        kept = await edit(jo, team, "10", changed.json()["version"], choice="keep_old")
+        assert kept.status_code == 200, kept.text
+        shown = kept.json()
+        assert (shown["choice"], shown["will_save"], shown["goes_to_hubspot"]) == (
+            "keep_old",
+            "Pricing sent.",
+            True,  # the contract date
+        )
+        checked = await preview(jo, team, ("10", shown["version"]))
+        assert checked.status_code == 200, checked.text
+        (item,) = checked.json()["items"]
+        assert (item["problem"], item["write_id"] is not None) == (None, True)
+        assert changes(item) == [
+            ("close_date", "hubspot", "2027-03-31", "2027-06-30", True, False),
+            ("rating", "contour", None, "4", True, False),
+        ]  # never the status or the next action: they are kept
+        saved = await save(jo, checked.json())
+        (result,) = saved.json()["items"]
+        assert (result["saved"], result["problem"]) == (True, None)
+        assert (result["card"]["state"], result["card"]["now"]["text"]) == (
+            "saved",
+            "Pricing sent.",
+        )
+
+    deal = fake.deals["10"].properties
+    assert (deal[NOTES], deal[CLOSE]) == ("Pricing sent.", "2027-06-30")
+    (write,) = await all_rows(world, HubSpotWrite)
+    assert [field["property"] for field in write.plan["fields"]] == [CLOSE]
+    async with world.factory() as db:
+        southwind = await db.get(Project, team.projects["10"].id)
+    assert southwind is not None and southwind.rating == 4
 
 
 # --- Who may change what -------------------------------------------------------------------------
