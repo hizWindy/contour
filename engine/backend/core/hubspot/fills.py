@@ -33,22 +33,35 @@ asks with a `FillRequest` and never calls HubSpot itself.
    own field in `custom_fields`, as the sync saves them), so the Deals tab and the next review see
    them before the next sync. A failure there is logged and never fails the write.
 
+**Replace** (PLAN-V38 choice 12): a second, named request (`ReplaceRequest`) that may change a
+field HubSpot has a value in, for a named list only (`replaceable`): the deal's close date and
+amount, and each Strategy meeting field the Platform admin mapped to a HubSpot field (the status
+update, the next action and the rest; never description or location, which are read only). A
+deal's stage and pipeline are never changed here, whatever the field map says. Its plan's kind is
+`deal_replace` and its one step `fields`, on the same parts: preview (`preview_replace`), a
+person confirms, then write (`apply_replace`). The plan keeps each field's old value (`current`,
+with emails and phone numbers left out of a text). At the write, the list is read again, and a
+field HubSpot changed since the preview is held, as above. The fill above still writes only
+empty fields.
+
 Log lines hold ids, step names, states and counts only: never a field's value.
 """
 
 import asyncio
 import contextlib
 import copy
+import hashlib
 import logging
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import NEVER_MAPPED, STRATEGY_FIELDS, STRATEGY_READ_ONLY, Settings
 from core.hubspot.activities import (
     ALREADY_DETAIL,
     NO_FIELD_DETAIL,
@@ -62,6 +75,7 @@ from core.hubspot.activities import (
     same_value,
     value_problem,
 )
+from core.hubspot.activities import HELD_DETAIL as CHANGED_DETAIL
 from core.hubspot.client import (
     MISSING_SCOPE_TITLE,
     Choice,
@@ -73,7 +87,14 @@ from core.hubspot.client import (
     HubSpotWriteUncertain,
     PropertyInfo,
 )
-from core.hubspot.mapping import YES_NO, Converter, Lookups, Problems, load_field_map
+from core.hubspot.mapping import (
+    YES_NO,
+    Converter,
+    DealColumn,
+    Lookups,
+    Problems,
+    load_field_map,
+)
 from core.hubspot.models import HubSpotDeal, HubSpotWrite
 from core.hubspot.writer import (
     OPEN,
@@ -97,17 +118,24 @@ from core.hubspot.writer import (
     take_over_write,
     write_out,
 )
+from core.scrub import scrub
 
 log = logging.getLogger(__name__)
 
 KIND: Final = "deal"  # the plan's kind: this writer's rows
+REPLACE_KIND: Final = "deal_replace"  # PLAN-V38 choice 12: the replace request's rows
 STEP: Final = "fields"  # its one step
+# A deal's stage is never changed here (PLAN-V38 choice 12), whatever a request or a setting says.
+NEVER_REPLACED: Final = frozenset({"dealstage", "pipeline"}) | NEVER_MAPPED
 DEAL_NAME: Final = "dealname"
 DATE_AND_TIME: Final = "datetime"  # HubSpot's type for a date and time field
 # The plan's keys beside WritePlan's own: how each field's values compare, and each value as our
 # copy shows it (a pick list's label, a date and time field's day).
 KINDS: Final = "kinds"
 SHOWN: Final = "shown"
+# A replace's key beside them: each field's value as the preview read it, as a digest only (so the
+# write can tell it changed since without keeping the value itself).
+SEEN: Final = "seen_digests"
 
 # What a person reads (PLAN-V15 "Words for errors"): the plan, the step and the errors.
 DEAL_GONE_TITLE: Final = "Not in HubSpot"
@@ -117,6 +145,9 @@ HELD_DETAIL: Final = (
     "Someone filled it in HubSpot since the preview, so it wasn't written. Check it in HubSpot."
 )
 NOTHING_DETAIL: Final = "Nothing to fill in HubSpot."
+NOTHING_TO_CHANGE_DETAIL: Final = "Nothing to change in HubSpot."
+STAGE_DETAIL: Final = "Contour HQ never changes a deal's stage or pipeline. Change it in HubSpot."
+NOT_NAMED_DETAIL: Final = "Contour HQ doesn't change this field in HubSpot."
 STOPPED_DETAIL: Final = (
     "Contour stopped while sending this. Send it again: HubSpot is read first, so nothing is "
     "written twice."
@@ -153,6 +184,72 @@ class FillRequest(BaseModel):
 def is_fill(row: HubSpotWrite) -> bool:
     """Whether this writer made the row. Only `apply_fill` writes it."""
     return (row.plan or {}).get("kind") == KIND
+
+
+class ReplaceField(BaseModel):
+    """One deal field to change (PLAN-V38 choice 12). Written only when it is on the named list
+    (`replaceable`), and only while HubSpot still has the value the preview read."""
+
+    model_config = ConfigDict(frozen=True)
+
+    property: str = Field(min_length=1, max_length=200, description="HubSpot's field name")
+    label: str = Field(min_length=1, max_length=200)
+    value: str = Field(
+        min_length=1,
+        max_length=4_000,
+        description="Never empty (that clears). A pick list's label or HubSpot's code",
+    )
+
+
+class ReplaceRequest(BaseModel):
+    """What one project asks to change on one deal: the second, named request (PLAN-V38)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    app: str = Field(min_length=1, max_length=64)
+    subject: str = Field(
+        min_length=1, max_length=120, description="Like strategy_update:<update id>"
+    )
+    deal_id: str = Field(min_length=1, max_length=32, description="The deal in HubSpot")
+    company_id: str | None = Field(None, max_length=32, description="Its company, for the log")
+    company_name: str = Field(min_length=1, max_length=300, description="For the log")
+    fields: list[ReplaceField] = Field(min_length=1, max_length=20)
+
+
+def is_replace(row: HubSpotWrite) -> bool:
+    """Whether the replace request made the row. Only `apply_replace` writes it."""
+    return (row.plan or {}).get("kind") == REPLACE_KIND
+
+
+# The deal's own fields a replace may always change, by our column for each (fields.yaml).
+REPLACE_ALWAYS: Final[tuple[DealColumn, ...]] = ("close_date", "amount_aud")
+
+
+def replaceable(settings: Settings) -> frozenset[str]:
+    """The named list a replace may change, by HubSpot's field names: the deal's close date and
+    amount, as fields.yaml reads them, and each Strategy meeting field the Platform admin mapped
+    to HubSpot (the status update, the next action and the rest), except the read-only
+    description and location. Never a deal's stage or pipeline."""
+    fields = load_field_map()
+    names = {fields.deals[column] for column in REPLACE_ALWAYS if column in fields.deals}
+    for field, key in STRATEGY_FIELDS.items():
+        name = getattr(settings, key)
+        if name and field not in STRATEGY_READ_ONLY:
+            names.add(name)
+    return frozenset(names - NEVER_REPLACED)
+
+
+def _digest(value: str | None) -> str:
+    """A value as the plan keeps it to tell it changed: a digest, never the value."""
+    return hashlib.sha256((value or "").encode()).hexdigest()
+
+
+def _old(kind: str, value: str | None) -> str | None:
+    """A value HubSpot had, as the plan keeps it: a text with its emails and phone numbers left
+    out. A pick list's code, a date and a number stay as they are."""
+    if value is None or kind != "text":
+        return value
+    return scrub(value)
 
 
 def missing_scope(write: WriteOut) -> bool:
@@ -247,6 +344,101 @@ async def preview_fill(session: AsyncSession, hubspot: HubSpot, request: FillReq
     return write_out(row)
 
 
+async def preview_replace(
+    session: AsyncSession, hubspot: HubSpot, settings: Settings, request: ReplaceRequest
+) -> WriteOut:
+    """What a replace would change (PLAN-V38 choice 12), with HubSpot's value now for each field:
+    the old value the plan keeps. A field off the named list (`replaceable`), a deal's stage or
+    pipeline, one HubSpot doesn't have, a value it can't take, and one it has already, aren't
+    written, each with its reason. Saved as "previewed": nothing is written, and it works while
+    writing is off. A subject done, being written or part written gets that write back
+    unchanged. No database connection waits on HubSpot: the caller must have nothing waiting to
+    be saved.
+
+    Raises `HubSpotNotFound` (plain words) when the deal isn't in HubSpot, any other
+    `HubSpotError` from reading it, and `WriteNotFound` when another writer uses the subject."""
+    deal_id = request.deal_id.strip()
+    if not _digits(deal_id):  # HubSpot's ids are digits: the client would refuse it unsent
+        raise HubSpotNotFound(DEAL_GONE_TITLE, DEAL_GONE_DETAIL)
+    existing = await latest_write(session, request.app, request.subject)
+    if existing is not None and not is_replace(existing):
+        raise WriteNotFound(str(existing.id))
+    if existing is not None and existing.status not in OPEN:
+        return write_out(existing)
+    existing_id = existing.id if existing is not None else None
+    await session.commit()  # it only read: no connection waits on HubSpot
+
+    allowed = replaceable(settings)
+    definitions = {item.name: item for item in await hubspot.properties("deals")}
+    named = [f.property for f in request.fields if f.property in allowed]
+    asked = [DEAL_NAME, *(name for name in named if name in definitions)]
+    found = await hubspot.get_object("deals", deal_id, properties=list(dict.fromkeys(asked)))
+    if found is None:
+        raise HubSpotNotFound(DEAL_GONE_TITLE, DEAL_GONE_DETAIL)
+
+    changes: list[FieldChange] = []
+    kinds: dict[str, FieldKind] = {}
+    shown: dict[str, str] = {}
+    seen: dict[str, str] = {}
+    for item in request.fields:
+        refused: str | None = None
+        if any(earlier.property == item.property for earlier in changes):
+            refused = TWICE_DETAIL
+        elif item.property in NEVER_REPLACED:
+            refused = STAGE_DETAIL
+        elif item.property not in allowed:
+            refused = NOT_NAMED_DETAIL
+        if refused is not None:
+            changes.append(
+                FieldChange(
+                    property=item.property,
+                    label=item.label,
+                    value=item.value.strip(),
+                    write=False,
+                    reason=refused,
+                )
+            )
+            continue
+        info = definitions.get(item.property)
+        change, words = _fill_change(item, info, found, replace=True)
+        changes.append(change)
+        if info is not None:
+            kinds[item.property] = _kind(info)
+        if words is not None:
+            shown[item.property] = words
+        if change.write:
+            seen[item.property] = _digest(found.text(item.property))
+
+    plan = WritePlan(
+        kind=REPLACE_KIND,
+        action="update",
+        company_id=request.company_id,
+        company_name=request.company_name,
+        company_url=None,
+        domain=None,
+        fields=changes,
+        list_name=None,
+        list_id=None,
+        deal_id=deal_id,
+    )
+    saved = plan.model_dump(mode="json") | {
+        DEAL_NAME: found.text(DEAL_NAME),
+        KINDS: kinds,
+        SHOWN: shown,
+        SEEN: seen,
+    }
+    row = await save_preview(
+        session,
+        existing_id,
+        app=request.app,
+        subject=request.subject,
+        plan=saved,
+        company_id=request.company_id,
+        url=found.url,
+    )
+    return write_out(row)
+
+
 def _with_choices(info: PropertyInfo) -> PropertyInfo:
     """A yes/no field HubSpot lists no choices for takes its own two: true (Yes) and false (No)."""
     if info.type == "bool" and not info.choices:
@@ -272,10 +464,15 @@ def _midnight_ms(day: str) -> str:
 
 
 def _fill_change(
-    item: FillField, info: PropertyInfo | None, found: HubSpotObject
+    item: FillField | ReplaceField,
+    info: PropertyInfo | None,
+    found: HubSpotObject,
+    *,
+    replace: bool = False,
 ) -> tuple[FieldChange, str | None]:
     """What filling one field would do, and the value as our copy shows it (None when it isn't
-    written)."""
+    written). `replace`: a field HubSpot has a value in is changed too, and its old value is kept
+    as `_old` gives it."""
     value = item.value.strip()
     if info is None:
         change = FieldChange(
@@ -302,14 +499,16 @@ def _fill_change(
         problem = value_problem(kind, value)
         if problem is None and kind == "date" and info.type == DATE_AND_TIME:
             value = _midnight_ms(value)
-    if current is not None:  # only an empty field is written: HubSpot's value is kept
-        same = problem is None and same_value(kind, value, current)
-        problem = ALREADY_DETAIL if same else KEPT_DETAIL
+    if current is not None:  # a fill writes only an empty field: HubSpot's value is kept
+        if problem is None and same_value(kind, value, current):
+            problem = ALREADY_DETAIL
+        elif not replace:
+            problem = KEPT_DETAIL
     change = FieldChange(
         property=item.property,
         label=item.label,
         value=value,
-        current=current,
+        current=_old(kind, current) if replace else current,
         write=problem is None,
         reason=problem,
     )
@@ -317,6 +516,38 @@ def _fill_change(
 
 
 # --- Write -----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Mode:
+    """How a write treats a field: a fill writes it only while HubSpot has it empty; a replace
+    (`allowed`, the named list as it is now) changes it while HubSpot has the value the preview
+    read."""
+
+    kind: str
+    name: str  # in the log's event names
+    done: str  # the step's words: "Filled 2 fields."
+    since: str  # a held field's words: "Filled in HubSpot since the preview"
+    nothing: str
+    allowed: frozenset[str] | None = None
+
+    @property
+    def replace(self) -> bool:
+        return self.allowed is not None
+
+
+_FILL: Final = _Mode(KIND, "fill", "Filled", "Filled in HubSpot", NOTHING_DETAIL)
+
+
+def _replacing(settings: Settings) -> _Mode:
+    return _Mode(
+        REPLACE_KIND,
+        "replace",
+        "Changed",
+        "Changed in HubSpot",
+        NOTHING_TO_CHANGE_DETAIL,
+        allowed=replaceable(settings),
+    )
 
 
 async def apply_fill(
@@ -330,8 +561,32 @@ async def apply_fill(
     `WriteNotFound` for a row another writer made, `WriteInProgress` while it is being written
     (unless that stopped 5 minutes ago: then it is taken over), and `HubSpotWritesOff` while
     writing is off, before anything is claimed. `on_written` runs when the write is done."""
+    return await _apply(session, hubspot, write_id, _FILL, on_written)
+
+
+async def apply_replace(
+    session: AsyncSession,
+    hubspot: HubSpot,
+    settings: Settings,
+    write_id: uuid.UUID,
+    *,
+    on_written: OnWritten | None = None,
+) -> WriteOut:
+    """Changes a previewed deal's fields, once, after a person confirms (PLAN-V38 choice 12). The
+    named list is read again first: a field no longer on it isn't written. A field HubSpot
+    changed since the preview is held. Raises as `apply_fill` does."""
+    return await _apply(session, hubspot, write_id, _replacing(settings), on_written)
+
+
+async def _apply(
+    session: AsyncSession,
+    hubspot: HubSpot,
+    write_id: uuid.UUID,
+    mode: _Mode,
+    on_written: OnWritten | None,
+) -> WriteOut:
     row = await get_write(session, write_id)
-    if not is_fill(row):
+    if (row.plan or {}).get("kind") != mode.kind:
         raise WriteNotFound(str(write_id))
     if row.status == "done":
         return write_out(row)
@@ -344,14 +599,16 @@ async def apply_fill(
         raise HubSpotWritesOff
     if taken_over:
         claimed = await take_over_write(session, row, stalled_before=stalled_before)
-        log.warning("hubspot_deal_fill_taken_over", extra={"write_id": str(write_id)})
+        log.warning(f"hubspot_deal_{mode.name}_taken_over", extra={"write_id": str(write_id)})
     else:
         claimed = await claim_write(session, row)
     claim = Claim.of(claimed)
     plan: dict[str, Any] = copy.deepcopy(claimed.plan or {})
     deal_id = str(plan.get("deal_id") or "")
     try:
-        step, written = await _fields_step(session, hubspot, claim, plan, deal_id)
+        if mode.allowed is not None:
+            _refuse_unnamed(plan, mode.allowed)
+        step, written = await _fields_step(session, hubspot, claim, plan, deal_id, mode)
         status: WriteStatus = "failed" if step.status == "failed" else "done"
         await claim.save(
             session,
@@ -367,7 +624,7 @@ async def apply_fill(
         await _settle(session, claim, plan)
         raise
     log.info(
-        "hubspot_deal_filled",
+        "hubspot_deal_filled" if not mode.replace else "hubspot_deal_replaced",
         extra={
             "write_id": str(write_id),
             "deal_id": deal_id,
@@ -384,20 +641,39 @@ async def apply_fill(
     return out
 
 
+def _refuse_unnamed(plan: dict[str, Any], allowed: frozenset[str]) -> None:
+    """A replace's fields off the named list now (the field map changed since the preview), or a
+    deal's stage, aren't written: each keeps its reason in the plan."""
+    changes = [FieldChange.model_validate(item) for item in plan.get("fields") or []]
+    refused = False
+    for index, change in enumerate(changes):
+        if not change.write:
+            continue
+        if change.property in NEVER_REPLACED or change.property not in allowed:
+            reason = STAGE_DETAIL if change.property in NEVER_REPLACED else NOT_NAMED_DETAIL
+            changes[index] = change.model_copy(update={"write": False, "reason": reason})
+            refused = True
+    if refused:
+        plan["fields"] = [change.model_dump(mode="json") for change in changes]
+
+
 async def _fields_step(
     session: AsyncSession,
     hubspot: HubSpot,
     claim: Claim,
     plan: dict[str, Any],
     deal_id: str,
+    mode: _Mode = _FILL,
 ) -> tuple[StepResult, dict[str, str]]:
-    """The fill, in one change to the deal, and the values HubSpot has from it now. Each field is
-    checked against HubSpot right before: one filled since the preview is held."""
+    """The fill or the replace, in one change to the deal, and the values HubSpot has from it
+    now. Each field is checked against HubSpot right before: one filled (a fill) or changed (a
+    replace) since the preview is held."""
     changes = [FieldChange.model_validate(item) for item in plan.get("fields") or []]
     wanted = [change for change in changes if change.write and change.value.strip()]
     if not wanted:
-        return StepResult(step=STEP, status="skipped", detail=NOTHING_DETAIL), {}
+        return StepResult(step=STEP, status="skipped", detail=mode.nothing), {}
     kinds: Mapping[str, Any] = plan.get(KINDS) or {}
+    seen: Mapping[str, Any] = plan.get(SEEN) or {}
     try:
         found = await hubspot.get_object(
             "deals", deal_id, properties=[change.property for change in wanted]
@@ -415,22 +691,22 @@ async def _fields_step(
             continue
         kind = str(kinds.get(change.property, "text"))
         now = found.text(change.property)
-        if now is None:
-            send[change.property] = change.value
-        elif same_value(kind, now, change.value):
+        if now is not None and same_value(kind, now, change.value):
             there[change.property] = change.value  # an earlier try landed
+        elif (now is None) if not mode.replace else _digest(now) == seen.get(change.property):
+            send[change.property] = change.value  # still as the preview read it
         else:
             held.append(change)
             changes[index] = change.model_copy(
                 update={
                     "write": False,
-                    "current": now,
+                    "current": _old(kind, now) if mode.replace else now,
                     "changed_since": True,
-                    "reason": HELD_DETAIL,
+                    "reason": CHANGED_DETAIL if mode.replace else HELD_DETAIL,
                 }
             )
     held_names = [change.property for change in held]
-    held_words = _held_words(held)
+    held_words = _held_words(held, mode)
     if held:
         plan["fields"] = [change.model_dump(mode="json") for change in changes]
     if not send:
@@ -439,7 +715,7 @@ async def _fields_step(
             done = StepResult(step=STEP, status="done", detail=detail, held=held_names)
             return done, there
         skipped = StepResult(
-            step=STEP, status="skipped", detail=held_words or NOTHING_DETAIL, held=held_names
+            step=STEP, status="skipped", detail=held_words or mode.nothing, held=held_names
         )
         return skipped, {}
 
@@ -454,7 +730,7 @@ async def _fields_step(
         failed = failed_step(STEP, error)
         detail = _join(failed.detail or "", held_words)
         return failed.model_copy(update={"detail": detail, "held": held_names}), {}
-    detail = _join(f"Filled {_count(len(send) + len(there))}.", held_words)
+    detail = _join(f"{mode.done} {_count(len(send) + len(there))}.", held_words)
     return (
         StepResult(step=STEP, status="done", detail=detail, held=held_names),
         {**there, **send},
@@ -481,11 +757,11 @@ def _count(fields: int) -> str:
     return f"{fields} field" if fields == 1 else f"{fields} fields"
 
 
-def _held_words(held: Sequence[FieldChange]) -> str:
+def _held_words(held: Sequence[FieldChange], mode: _Mode = _FILL) -> str:
     if not held:
         return ""
     labels = ", ".join(change.label for change in held)
-    return f"Filled in HubSpot since the preview, so not written: {labels}."
+    return f"{mode.since} since the preview, so not written: {labels}."
 
 
 def _join(*parts: str) -> str:

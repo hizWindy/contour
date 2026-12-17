@@ -27227,7 +27227,7 @@ export interface components {
             contact_id?: string | null;
             /**
              * Deal Id
-             * @description An activity's deal in HubSpot, or the deal whose fields are filled
+             * @description An activity's deal in HubSpot, or the deal whose fields are filled or changed
              */
             deal_id?: string | null;
             /** Domain */
@@ -27236,11 +27236,11 @@ export interface components {
             fields: components["schemas"]["FieldChange"][];
             /**
              * Kind
-             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34)
+             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34). deal_replace: a deal's fields changed from the Strategy meeting, for a named list only, never its stage (PLAN-V38)
              * @default company
              * @enum {string}
              */
-            kind: "company" | "activity" | "task" | "deal" | "contact";
+            kind: "company" | "activity" | "task" | "deal" | "contact" | "deal_replace";
             /** List Id */
             list_id: string | null;
             /** List Name */

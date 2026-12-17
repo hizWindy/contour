@@ -76,7 +76,7 @@ STEP_NAME = (
 )
 StepStatus = Literal["done", "failed", "uncertain", "skipped"]
 WriteStatus = Literal["previewed", "writing", "done", "partial", "failed", "uncertain"]
-PlanKind = Literal["company", "activity", "task", "deal", "contact"]
+PlanKind = Literal["company", "activity", "task", "deal", "contact", "deal_replace"]
 OPEN = ("previewed", "failed")  # a new preview may plan these again
 CONTINUE = ("partial", "uncertain")  # applying again finishes these
 NOTE_MAX_CHARS = 60_000  # HubSpot's note body limit is 65,536
@@ -170,7 +170,9 @@ class WritePlan(BaseModel):
             "field changes, follow-up tasks and a note on one company (PLAN-V17). task: one "
             "task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). "
             "deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to "
-            "HubSpot from a lead card and linked to its company (PLAN-V34)"
+            "HubSpot from a lead card and linked to its company (PLAN-V34). deal_replace: a "
+            "deal's fields changed from the Strategy meeting, for a named list only, never its "
+            "stage (PLAN-V38)"
         ),
     )
     contact_id: str | None = Field(
@@ -179,7 +181,8 @@ class WritePlan(BaseModel):
         "person saved",
     )
     deal_id: str | None = Field(
-        None, description="An activity's deal in HubSpot, or the deal whose fields are filled"
+        None,
+        description="An activity's deal in HubSpot, or the deal whose fields are filled or changed",
     )
     owner_id: str | None = Field(
         None, description="The rep's HubSpot owner id. null: HubSpot shows it as unassigned"
