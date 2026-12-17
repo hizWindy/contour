@@ -1,0 +1,159 @@
+/**
+ * Edit person while a change saves (PLAN-V38's review of PLAN-V35's ticks), at a laptop's width
+ * (1440 px) and a phone's (390 px). The tick or switch that was pressed keeps the keyboard's focus
+ * (a disabled one dropped it to the top of the page), waits dimmed and marked as off, and a second
+ * press meanwhile sends nothing. Made-up names only.
+ */
+import { screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Person } from '@/api/hooks'
+import { mockApi, type Call } from '@/test/mock-api'
+import { renderWithProviders } from '@/test/render'
+import { asLaptop, asPhone } from '@/test/screen'
+import AdminPeopleTab from './people'
+
+const ID = 'aaaaaaaa-2222-3333-4444-555555555555'
+
+const JO: Person = {
+  id: ID,
+  name: 'Jo Sample',
+  email: 'jo@example.test',
+  username: null,
+  position: null,
+  role: 'staff',
+  apps: [],
+  features: ['companies.call_logs'],
+  active: true,
+  created_at: '2026-12-01T00:00:00Z',
+  last_signed_in_at: null,
+  hubspot_owner: null,
+  hubspot: 'none',
+  live_voice: false,
+}
+
+/**
+ * A fake server whose PATCH answers only when the test lets it go: `release()` answers the one
+ * waiting, so the test can look at the page while a change saves.
+ */
+function serveSlowly(): { calls: Call[]; release: () => void } {
+  let now = JO
+  let waiting: (() => void) | null = null
+  const calls = mockApi({
+    '/api/v1/auth/me': { auth_required: false, user: null, session: null },
+    '/api/v1/hubspot/owners': { owners: [] },
+    '/api/v1/people': () => Response.json([now]),
+    [`/api/v1/people/${ID}`]: (call: Call) => {
+      if (call.method !== 'PATCH') return undefined
+      return new Promise<Response>((resolve) => {
+        waiting = () => {
+          now = { ...now, ...(call.body as Partial<Person>) }
+          resolve(Response.json(now))
+        }
+      }) as unknown as Response
+    },
+  })
+  return {
+    calls,
+    release: () => {
+      const answer = waiting
+      waiting = null
+      answer?.()
+    },
+  }
+}
+
+function patches(calls: readonly Call[]): unknown[] {
+  return calls.filter((call) => call.method === 'PATCH').map((call) => call.body)
+}
+
+afterEach(() => {
+  toast.dismiss()
+})
+
+describe.each([
+  ['1440 px (a laptop)', asLaptop],
+  ['390 px (a phone)', asPhone],
+])('at %s', (_, width) => {
+  it('a tick keeps the focus while it saves, and a second press waits for it', async () => {
+    width()
+    const { calls, release } = serveSlowly()
+    const { user } = renderWithProviders(<AdminPeopleTab />)
+    await user.click(await screen.findByRole('button', { name: 'Edit Jo Sample' }))
+    const sheet = await screen.findByRole('dialog')
+    const approve = (): HTMLElement =>
+      within(within(sheet).getByRole('group', { name: 'Finance' })).getByRole('checkbox', {
+        name: 'Approve claims and mark them paid',
+      })
+
+    approve().focus()
+    await user.keyboard(' ')
+    await waitFor(() => {
+      expect(patches(calls)).toEqual([{ features: ['companies.call_logs', 'finance.approve'] }])
+    })
+    // Saving: dimmed and marked as off, but never disabled, so the focus stays on it.
+    expect(approve()).toHaveAttribute('aria-disabled', 'true')
+    expect(approve()).toBeEnabled()
+    expect(approve()).toHaveFocus()
+    // Every other tick waits too, and a second press sends nothing.
+    expect(
+      within(within(sheet).getByRole('group', { name: 'Finance' })).getByRole('checkbox', {
+        name: 'Code the card statement',
+      }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard(' ')
+    expect(patches(calls)).toHaveLength(1)
+
+    release()
+    expect(await screen.findByText('Jo Sample can use this now.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(approve()).not.toHaveAttribute('aria-disabled')
+    })
+    expect(approve()).toBeChecked()
+    expect(approve()).toHaveFocus()
+
+    // Once it's in, the same key turns it off again.
+    await user.keyboard(' ')
+    await waitFor(() => {
+      expect(patches(calls)).toHaveLength(2)
+    })
+    expect(patches(calls)[1]).toEqual({ features: ['companies.call_logs'] })
+    release()
+    expect(await screen.findByText('Turned off for Jo Sample.')).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'Live voice',
+      /Live voice \(paid by the minute\)/,
+      { live_voice: true },
+      'Live voice is on for Jo Sample.',
+    ],
+    ['Can sign in', /Can sign in/, { active: false }, "Jo Sample can't sign in now."],
+  ])('the %s switch keeps the focus while it saves', async (_label, name, body, done) => {
+    width()
+    const { calls, release } = serveSlowly()
+    const { user } = renderWithProviders(<AdminPeopleTab />)
+    await user.click(await screen.findByRole('button', { name: 'Edit Jo Sample' }))
+    const sheet = await screen.findByRole('dialog')
+    const toggle = (): HTMLElement => within(sheet).getByRole('switch', { name })
+
+    toggle().focus()
+    await user.keyboard(' ')
+    await waitFor(() => {
+      expect(patches(calls)).toEqual([body])
+    })
+    expect(toggle()).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle()).toBeEnabled()
+    expect(toggle()).toHaveFocus()
+    await user.keyboard(' ')
+    expect(patches(calls)).toHaveLength(1)
+
+    release()
+    expect(await screen.findByText(done)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(toggle()).not.toHaveAttribute('aria-disabled')
+    })
+    expect(toggle()).toHaveFocus()
+  })
+})

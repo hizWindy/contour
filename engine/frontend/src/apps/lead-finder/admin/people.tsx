@@ -202,18 +202,25 @@ function adminTicksNote(role: string, self: boolean): string | null {
   return null
 }
 
+/**
+ * A toggle while its change saves: dimmed and marked as off, but still able to hold the keyboard's
+ * focus (a `disabled` one drops it to the top of the page). A press meanwhile is ignored.
+ */
+const WAITS = 'aria-disabled:opacity-50'
+
 function FeatureGroups({
   idPrefix,
   role,
   selected,
-  disabled = false,
+  busy = false,
   self = false,
   onToggle,
 }: {
   idPrefix: string
   role: string
   selected: readonly Feature[]
-  disabled?: boolean
+  /** A change is saving: each box waits (`WAITS`), and a press is ignored until it's in. */
+  busy?: boolean
   self?: boolean
   onToggle: (feature: Feature, checked: boolean) => void
 }) {
@@ -257,10 +264,12 @@ function FeatureGroups({
                         and mark them paid" in two columns. */}
                     <Checkbox
                       id={boxId}
-                      className="mt-0.5 touch:mt-0"
+                      className={cn('mt-0.5 touch:mt-0', WAITS)}
                       checked={checked}
-                      disabled={allOn || disabled}
+                      disabled={allOn}
+                      aria-disabled={busy || undefined}
                       onCheckedChange={(next) => {
+                        if (busy) return
                         onToggle(item.key, next === true)
                       }}
                     />
@@ -667,7 +676,7 @@ function EditPerson({
               idPrefix={id}
               role={person.role}
               selected={currentFeatures}
-              disabled={change.isPending}
+              busy={change.isPending}
               self={self}
               onToggle={(feature, checked) => {
                 const next = checked
@@ -695,9 +704,11 @@ function EditPerson({
             </span>
             <Switch
               id={`${id}-live-voice`}
+              className={WAITS}
               checked={person.live_voice === true}
-              disabled={change.isPending}
+              aria-disabled={change.isPending || undefined}
               onCheckedChange={(on) => {
+                if (change.isPending) return
                 patch({ live_voice: on }, liveVoiceDone(person.name, on))
               }}
             />
@@ -737,9 +748,12 @@ function EditPerson({
             </span>
             <Switch
               id={`${id}-active`}
+              className={WAITS}
               checked={person.active}
-              disabled={self || isPlatformAdminPerson || change.isPending}
+              disabled={self || isPlatformAdminPerson}
+              aria-disabled={change.isPending || undefined}
               onCheckedChange={(on) => {
+                if (change.isPending) return
                 patch(
                   { active: on },
                   on ? `${person.name} can sign in again.` : `${person.name} can't sign in now.`,
