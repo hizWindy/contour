@@ -61,6 +61,24 @@
 }
 
 /*
+  The Strategy meeting's key projects (`src/apps/strategy-meeting/kit/project-row.tsx`), the same
+  way: the list's box decides (`@container/projects`), not the screen. Under 36rem (576px) each
+  project is a card; from 36rem, rows of two lines (`projects-lines`); from 60rem (960px), the
+  prototype's seven columns (`projects-table`). The two never apply at once, so each sets its own.
+*/
+@custom-variant projects-lines {
+  @container projects (36rem <= width < 60rem) {
+    @slot;
+  }
+}
+
+@custom-variant projects-table {
+  @container projects (min-width: 60rem) {
+    @slot;
+  }
+}
+
+/*
   A press feels physical (Improvements 1, #8): the button shrinks to 0.98 while it is held and
   springs back, on the same `soft` curve as a chip's press (tokens.css). It is CSS and not Motion's
   `whileTap` (the chips' `usePress`) on purpose: Motion's keyboard press fires a made-up
