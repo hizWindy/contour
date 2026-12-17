@@ -41,6 +41,14 @@ export const OPEN_KEY_PROJECTS = 'Open Key projects'
 const CARD =
   'flex h-full flex-col gap-4 overflow-hidden rounded-lg border bg-card py-6 text-ui text-card-foreground'
 
+/**
+ * The Now row's room: two lines (58px), in every phase. The day before and on the day the row has
+ * the team's line under its sentence, and the rest of the week one line; the room stays the same,
+ * so the card is one size from its first frame, its skeleton too (T1-6's review). On a touch
+ * screen it is taller than a tap needs (48px).
+ */
+const NOW_ROW = 'min-h-14.5'
+
 /** A link to another page, which ends in an arrow (DESIGN.md "Home"). */
 const LINK =
   'inline-flex shrink-0 items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline'
@@ -72,13 +80,16 @@ function NowLines({ now }: { now: StrategyNow }) {
           <Link
             to={words.to}
             data-slot="now-line"
-            className="flex min-h-11 items-center gap-3 px-6 py-2.5 transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2 touch:min-h-12"
+            className={cn(
+              'flex items-center gap-3 px-6 py-2.5 transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2',
+              NOW_ROW,
+            )}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-semibold text-foreground">{words.sentence}</span>
-              {words.line ? (
-                <span className="text-caption text-muted-foreground">{words.line}</span>
+              {words.homeLine ? (
+                <span className="text-caption text-muted-foreground">{words.homeLine}</span>
               ) : null}
             </span>
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -98,9 +109,12 @@ function NowPending() {
       <span aria-hidden="true" className="flex h-5 items-center px-6">
         <span className={cn('block h-4 w-1/2 rounded-sm', shown ? 'bg-muted' : 'invisible')} />
       </span>
-      {/* As tall as the row that comes: 44px, 48px on a touch screen. */}
-      <span aria-hidden="true" className="flex min-h-11 items-center border-y px-6 touch:min-h-12">
-        <span className={cn('block h-5 w-2/3 rounded-sm', shown ? 'bg-muted' : 'invisible')} />
+      {/* As tall as the row that comes, whichever phase it is: its room (`NOW_ROW`) inside the
+          list's two borders, as the row has them. */}
+      <span aria-hidden="true" className="block border-y">
+        <span data-slot="now-line-pending" className={cn('flex items-center px-6', NOW_ROW)}>
+          <span className={cn('block h-5 w-2/3 rounded-sm', shown ? 'bg-muted' : 'invisible')} />
+        </span>
       </span>
     </div>
   )

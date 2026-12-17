@@ -28,6 +28,7 @@ describe('the day before the meeting', () => {
       to: '/strategy-meeting/updates',
       go: 'Update now',
       sentence: 'Your updates for tomorrow · 2 to check',
+      homeLine: 'Team: 4 of 6 ready.',
     })
   })
 
@@ -55,7 +56,9 @@ describe('the day before the meeting', () => {
       line: 'Team: 4 of 6 ready.',
       to: '/strategy-meeting/updates',
       go: 'Open Status updates',
-      sentence: 'Strategy meeting tomorrow, 9:00 am · 12 of 18 ready',
+      // Home's card says when the meeting is just above it: its line only adds what's new.
+      sentence: '12 of 18 ready',
+      homeLine: 'Team: 4 of 6 ready.',
     })
   })
 })
@@ -69,17 +72,19 @@ describe('on the day', () => {
         line: 'Team: 4 of 6 ready.',
         to: '/strategy-meeting',
         go: null,
-        sentence: 'Strategy meeting today, 9:00 am · 12 of 18 ready',
+        sentence: '12 of 18 ready',
+        homeLine: 'Team: 4 of 6 ready.',
       },
     )
   })
 
-  it('says now once the meeting is open', () => {
+  it('says now once the meeting is open, on the tile and not again on Home', () => {
     const words = nowWords(strategyNow({ phase: 'day', meeting_open: true }), {
       canWrite: true,
       today: MEETING_DAY,
     })
-    expect(words.sentence).toBe('Strategy meeting now · 12 of 18 ready')
+    expect(words.title).toBe('Strategy meeting now')
+    expect(words.sentence).toBe('12 of 18 ready')
   })
 
   it('says so before the list has a project, and leaves out the team with nobody on it', () => {
@@ -88,7 +93,9 @@ describe('on the day', () => {
       today: MEETING_DAY,
     })
     expect(words.figure).toBe('No key projects yet')
+    expect(words.sentence).toBe('No key projects yet')
     expect(words.line).toBeNull()
+    expect(words.homeLine).toBeNull()
   })
 })
 
@@ -106,12 +113,13 @@ describe('after the meeting, until the minutes are sent', () => {
       to: '/strategy-meeting/minutes',
       go: 'Open Minutes',
       sentence: 'Minutes ready to send',
+      homeLine: null,
     })
   })
 })
 
 describe('the rest of the week', () => {
-  it('counts my actions this week, then when the next meeting is', () => {
+  it('counts my actions this week, then when the next meeting is, on the tile only', () => {
     expect(
       nowWords(strategyNow({ phase: 'otherwise' }), { canWrite: true, today: EARLIER }),
     ).toEqual({
@@ -121,6 +129,8 @@ describe('the rest of the week', () => {
       to: '/strategy-meeting/actions',
       go: 'Open Actions',
       sentence: '3 actions are yours this week',
+      // Home's card says when the next meeting is above its line.
+      homeLine: null,
     })
   })
 
