@@ -13,6 +13,7 @@ from core.hubspot.mapping import (
     Lookups,
     Problems,
     company_rows,
+    counted,
     deal_row,
     load_field_map,
 )
@@ -222,3 +223,18 @@ def test_a_checkbox_list_keeps_every_label() -> None:
         time_zone=None,
     )
     assert Converter(lookups, Problems()).label("x", "a;b;c") == "A, B, c"
+
+
+def test_a_problems_count_reads_back_from_the_syncs_warnings() -> None:
+    """The Strategy meeting's "2 deals aren't shown" (PLAN-V38 choice 10) reads the sync's own
+    line back, so the words live in one place."""
+    lines = Problems(no_company=2, bad_value=1).lines()
+    assert lines == [
+        "2 deals have no company, so they were left out",
+        "1 values couldn't be read (an odd number or date) and were left empty",
+    ]
+    assert counted(lines, "no_company") == 2
+    assert counted(lines, "bad_value") == 1
+    assert counted(lines, "unknown_stage") == 0
+    assert counted(["Too much had changed for a changes sync, so all was read."], "no_company") == 0
+    assert counted(["x deals have no company, so they were left out"], "no_company") == 0

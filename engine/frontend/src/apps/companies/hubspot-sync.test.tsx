@@ -8,9 +8,13 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '@/api/query'
 import type { HubSpotSync } from '@/api/types'
-import { renderWithProviders } from '@/test/render'
+import type { SignIn } from '@/api/hooks/auth'
+import type { Feature } from '@/auth/can'
+import { SAMPLE_USER } from '@/test/fake-auth'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { HubSpotSync as HubSpotSyncButton } from './hubspot-sync'
 
+const RUN: Feature = 'strategy_meeting.run'
 const KEPT_NOTHING = "Stopped. Our copy didn't change."
 const KEPT_COMPANIES =
   'Stopped after saving companies. People and profiles update with the next sync.'
@@ -238,5 +242,48 @@ describe('the HubSpot sync button', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     })
+  })
+})
+
+describe('the same button on Key projects (PLAN-V38 T2-2)', () => {
+  it('says nothing while idle (`quiet`), and reads the page’s own list again after a sync', async () => {
+    const backend = mockSyncApi({ afterStart: [running(), sync()] })
+    const keyProjects = ['strategy-meeting'] as const
+    const { user, queryClient } = renderWithProviders(
+      <HubSpotSyncButton quiet refresh={[keyProjects]} />,
+    )
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const button = await screen.findByRole('button', { name: 'Sync with HubSpot' })
+    await waitFor(() => {
+      expect(backend.calls.some((call) => call.path === '/api/v1/hubspot/syncs')).toBe(true)
+    })
+    expect(screen.queryByText(/HubSpot copy updated/)).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    await user.click(button)
+    // While it runs, the progress shows as on Companies.
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Reading HubSpot/)
+    backend.syncs = [sync({ id: 5, trigger: 'website' }), sync()]
+    await waitFor(
+      () => {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: keyProjects })
+      },
+      { timeout: 5000 },
+    )
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.companies.all })
+  })
+
+  it('shows nothing, and asks nothing, without the Companies tick', async () => {
+    const backend = mockSyncApi()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), {
+      state: 'signed_in',
+      user: { ...SAMPLE_USER, role: 'staff', apps: ['strategy_meeting'], features: [RUN] },
+    } satisfies SignIn)
+    renderWithProviders(<HubSpotSyncButton quiet />, { queryClient })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(backend.calls.filter((call) => call.path.startsWith('/api/v1/hubspot'))).toEqual([])
   })
 })

@@ -47,7 +47,6 @@ from apps.strategy_meeting.schemas import (
     ReadyReason,
     SavedWhere,
     SaveFieldName,
-    StrategyNextActionOut,
     StrategyNotStartedOut,
     StrategyPersonOut,
     StrategyTeamOut,
@@ -56,6 +55,7 @@ from apps.strategy_meeting.schemas import (
     StrategyUpdateCountOut,
     StrategyUpdateDraftOut,
     StrategyUpdateFieldOut,
+    StrategyUpdateNextActionOut,
     StrategyUpdateNowOut,
     StrategyUpdateOut,
     StrategyUpdatePlaceOut,
@@ -450,10 +450,10 @@ def pending(
 # --- The cards -----------------------------------------------------------------------------------
 
 
-def _action_out(board: Board, action: NextAction | None) -> StrategyNextActionOut | None:
+def _action_out(board: Board, action: NextAction | None) -> StrategyUpdateNextActionOut | None:
     if action is None:
         return None
-    return StrategyNextActionOut(
+    return StrategyUpdateNextActionOut(
         what=action.what, due_on=action.due_on, owner=board.person(action.owner_id)
     )
 

@@ -10,12 +10,17 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Final
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.strategy_meeting.tables import ProjectChange, Update, UpdateField
+
+# An update a rep still has to check: a draft, or one HubSpot didn't take (Try again). Key
+# projects' rows read it ("Your update: draft ready"); the Now tile counts with `now.to_check_of`.
+TO_CHECK: Final = ("draft", "not_saved")
 
 
 @dataclass(frozen=True)
@@ -278,3 +283,28 @@ def log_project_change(
             update_id=update_id,
         )
     )
+
+
+# --- Part 2: the key projects grid (lane K; it also reads `latest_saved` above) ------------------
+
+
+async def waiting_owners(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID], meeting_on: date
+) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """Whose updates for the meeting on `meeting_on` wait for their check, by project."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(Update.project_id, Update.owner_id).where(
+            Update.project_id.in_(wanted),
+            Update.meeting_on == meeting_on,
+            Update.state.in_(TO_CHECK),
+            Update.owner_id.is_not(None),
+        )
+    )
+    found: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for project_id, owner_id in rows.all():
+        if owner_id is not None:
+            found.setdefault(project_id, set()).add(owner_id)
+    return {project_id: frozenset(owners) for project_id, owners in found.items()}

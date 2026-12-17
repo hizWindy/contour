@@ -1,0 +1,729 @@
+/**
+ * Key projects, made up for the tests and the browser check (`scripts/strategy-projects.js`): the
+ * day before the meeting on Tue 22 Dec 2026, with 18 projects, 14 in Business development and 4 in
+ * Client relations, 4 to talk about first and 6 changed since the last meeting on 15 Dec. Every
+ * total is the sum of its rows, as the server's are. Made-up companies and people only. Only tests
+ * and the browser check load it.
+ */
+import type {
+  StrategyCard,
+  StrategyDeal,
+  StrategyGroupKey,
+  StrategyMeetingSettings,
+  StrategyProject,
+  StrategyProjectPanel,
+  StrategyProjects,
+  StrategyRep,
+  StrategySectionKey,
+} from '@/api/hooks/strategy-projects'
+
+/** Monday 21 Dec 2026, the day before the meeting, in Melbourne. */
+export const LIST_TODAY = '2026-12-21'
+/** The last meeting. */
+export const LAST_MEETING_ON = '2026-12-15'
+
+export const JO: StrategyRep = {
+  account_id: 'a0000000-0000-4000-8000-000000000001',
+  name: 'Jo Sample',
+}
+export const SAM: StrategyRep = {
+  account_id: 'a0000000-0000-4000-8000-000000000002',
+  name: 'Sam Sample',
+}
+export const ALEX: StrategyRep = {
+  account_id: 'a0000000-0000-4000-8000-000000000003',
+  name: 'Alex Sample',
+}
+export const KIM: StrategyRep = {
+  account_id: 'a0000000-0000-4000-8000-000000000004',
+  name: 'Kim Sample',
+}
+
+export const SECTION_NAMES: Record<StrategySectionKey, string> = {
+  bd_now: 'To handover/strategy this quarter',
+  bd_next: 'To handover/strategy next quarter',
+  bd_focus: 'Focus follow-up projects',
+  cr_now: 'To contract this quarter',
+  cr_next: 'To contract next quarter',
+}
+
+const GROUP_NAMES: Record<StrategyGroupKey, string> = {
+  bd: 'Business development',
+  cr: 'Client relations',
+}
+
+const GROUP_SECTIONS: Record<StrategyGroupKey, StrategySectionKey[]> = {
+  bd: ['bd_now', 'bd_next', 'bd_focus'],
+  cr: ['cr_now', 'cr_next'],
+}
+
+/** A project's id from its number: "p0000000-…-000000000007". */
+export function projectId(number: number): string {
+  return `b0000000-0000-4000-8000-${String(number).padStart(12, '0')}`
+}
+
+/** One project: Northwind's new head office, Jo's, this quarter. Each test changes what it needs. */
+export function strategyProject(change: Partial<StrategyProject> = {}): StrategyProject {
+  return {
+    id: projectId(1),
+    hubspot_deal_id: '9001',
+    deal_name: 'Head office over two levels',
+    company_name: 'Northwind Traders',
+    location: 'Melbourne',
+    stage: 'Proposal',
+    group: 'bd',
+    section: 'bd_now',
+    focus: false,
+    amount_cents: 420_000_000,
+    strategy_on: '2026-12-29',
+    close_on: '2027-03-12',
+    date_kind: 'strategy',
+    date_on: '2026-12-29',
+    date_passed: false,
+    date_moves: 0,
+    date_moved: false,
+    after_next_quarter: false,
+    rating: 4,
+    status: 'The board meets on 18 Dec to pick between two buildings.',
+    status_on: '2026-12-10',
+    my_draft: false,
+    ready: true,
+    bd_rep: JO,
+    cr_rep: null,
+    mine: true,
+    can_change: true,
+    next_action: {
+      what: 'Call the CFO after the board meets',
+      due_on: '2026-12-23',
+      owner: JO,
+      late: false,
+      source: 'action',
+    },
+    new: false,
+    talk_first: false,
+    value_change_cents: null,
+    changes: [],
+    in_the_news: false,
+    in_copy: true,
+    hubspot_url: 'https://app.hubspot.com/contacts/1/deal/9001',
+    version: 1,
+    ...change,
+  }
+}
+
+interface Seed {
+  company: string
+  project: string
+  place: string
+  section: StrategySectionKey
+  dollars: number | null
+  rep: StrategyRep
+  cr?: StrategyRep
+  extra?: Partial<StrategyProject>
+}
+
+/** The list's 18, in the server's order: section by section, the biggest first. */
+const SEEDS: Seed[] = [
+  {
+    company: 'Northwind Traders',
+    project: 'Head office over two levels',
+    place: 'Melbourne',
+    section: 'bd_now',
+    dollars: 4_200_000,
+    rep: JO,
+    extra: {
+      talk_first: true,
+      date_moves: 2,
+      date_moved: true,
+      my_draft: true,
+      changes: [
+        {
+          kind: 'strategy_on',
+          from_on: '2026-12-12',
+          to_on: '2026-12-29',
+          from_cents: null,
+          to_cents: null,
+          from_section: null,
+          to_section: null,
+        },
+      ],
+    },
+  },
+  {
+    company: 'Sample Legal',
+    project: 'Move to 120 Collins St',
+    place: 'Melbourne',
+    section: 'bd_now',
+    dollars: 2_100_000,
+    rep: SAM,
+    extra: {
+      new: true,
+      changes: [
+        {
+          kind: 'new',
+          from_on: null,
+          to_on: null,
+          from_cents: null,
+          to_cents: null,
+          from_section: null,
+          to_section: null,
+        },
+      ],
+    },
+  },
+  {
+    company: 'Acme Software',
+    project: 'Refit of level 9',
+    place: 'Sydney',
+    section: 'bd_now',
+    dollars: 1_900_000,
+    rep: ALEX,
+    extra: {
+      talk_first: true,
+      date_passed: true,
+      strategy_on: '2026-12-09',
+      date_on: '2026-12-09',
+      next_action: {
+        what: 'Send the revised plans',
+        due_on: '2026-12-11',
+        owner: ALEX,
+        late: true,
+        source: 'action',
+      },
+    },
+  },
+  {
+    company: 'Contoso Freight',
+    project: 'Warehouse offices',
+    place: 'Brisbane',
+    section: 'bd_now',
+    dollars: 1_500_000,
+    rep: JO,
+    extra: {
+      value_change_cents: 40_000_000,
+      changes: [
+        {
+          kind: 'value',
+          from_cents: 110_000_000,
+          to_cents: 150_000_000,
+          from_on: null,
+          to_on: null,
+          from_section: null,
+          to_section: null,
+        },
+      ],
+    },
+  },
+  {
+    company: 'Fabrikam Health',
+    project: 'Clinic fit-out',
+    place: 'Perth',
+    section: 'bd_now',
+    dollars: 1_200_000,
+    rep: SAM,
+  },
+  {
+    company: 'Sample Energy',
+    project: 'Project office',
+    place: 'Adelaide',
+    section: 'bd_now',
+    dollars: 800_000,
+    rep: KIM,
+  },
+  {
+    company: 'Northwind Partners',
+    project: 'Boardroom and reception',
+    place: 'Melbourne',
+    section: 'bd_now',
+    dollars: null,
+    rep: ALEX,
+    extra: { rating: null },
+  },
+  {
+    company: 'Acme Foods',
+    project: 'Head office for 300',
+    place: 'Sydney',
+    section: 'bd_next',
+    dollars: 3_100_000,
+    rep: JO,
+    extra: {
+      new: true,
+      in_the_news: true,
+      changes: [
+        {
+          kind: 'new',
+          from_on: null,
+          to_on: null,
+          from_cents: null,
+          to_cents: null,
+          from_section: null,
+          to_section: null,
+        },
+      ],
+    },
+  },
+  {
+    company: 'Sample Insurance',
+    project: 'Two floors at Southbank',
+    place: 'Melbourne',
+    section: 'bd_next',
+    dollars: 2_400_000,
+    rep: SAM,
+  },
+  {
+    company: 'Contoso Data',
+    project: 'Data hall offices',
+    place: 'Melbourne',
+    section: 'bd_next',
+    dollars: 900_000,
+    rep: KIM,
+    extra: { after_next_quarter: true, strategy_on: '2027-05-04', date_on: '2027-05-04' },
+  },
+  {
+    company: 'Fabrikam Legal',
+    project: 'Library and meeting rooms',
+    place: 'Perth',
+    section: 'bd_next',
+    dollars: 600_000,
+    rep: ALEX,
+  },
+  {
+    company: 'Northwind Group',
+    project: 'Workplace strategy',
+    place: 'Sydney',
+    section: 'bd_focus',
+    dollars: 5_000_000,
+    rep: JO,
+    extra: { focus: true },
+  },
+  {
+    company: 'Sample Retail',
+    project: 'Store support office',
+    place: 'Brisbane',
+    section: 'bd_focus',
+    dollars: 1_100_000,
+    rep: SAM,
+    extra: { focus: true },
+  },
+  {
+    company: 'Acme Health',
+    project: 'Research floor',
+    place: 'Melbourne',
+    section: 'bd_focus',
+    dollars: 700_000,
+    rep: KIM,
+    extra: { focus: true },
+  },
+  {
+    company: 'Contoso Media',
+    project: 'Studio and offices',
+    place: 'Sydney',
+    section: 'cr_now',
+    dollars: 2_600_000,
+    rep: JO,
+    cr: SAM,
+    extra: {
+      talk_first: true,
+      value_change_cents: -30_000_000,
+      changes: [
+        {
+          kind: 'value',
+          from_cents: 290_000_000,
+          to_cents: 260_000_000,
+          from_on: null,
+          to_on: null,
+          from_section: null,
+          to_section: null,
+        },
+      ],
+    },
+  },
+  {
+    company: 'Sample Studio',
+    project: 'Ground floor refit',
+    place: 'Melbourne',
+    section: 'cr_now',
+    dollars: 1_300_000,
+    rep: KIM,
+    cr: JO,
+  },
+  {
+    company: 'Northwind Freight',
+    project: 'Depot offices',
+    place: 'Adelaide',
+    section: 'cr_next',
+    dollars: 2_000_000,
+    rep: ALEX,
+    cr: KIM,
+    extra: {
+      talk_first: true,
+      changes: [
+        {
+          kind: 'section',
+          from_section: 'cr_now',
+          to_section: 'cr_next',
+          from_cents: null,
+          to_cents: null,
+          from_on: null,
+          to_on: null,
+        },
+      ],
+    },
+  },
+  {
+    company: 'Fabrikam Systems',
+    project: 'Level 3 and 4',
+    place: 'Sydney',
+    section: 'cr_next',
+    dollars: 1_400_000,
+    rep: SAM,
+    cr: ALEX,
+  },
+]
+
+/** The seeds as projects, numbered from 1, with `me` as the signed-in person. */
+function seeded(seeds: readonly Seed[], me: StrategyRep, start = 1): StrategyProject[] {
+  return seeds.map((seed, index) => {
+    const group: StrategyGroupKey = seed.section.startsWith('cr') ? 'cr' : 'bd'
+    const owner = group === 'cr' ? (seed.cr ?? null) : seed.rep
+    const mine = owner?.account_id === me.account_id
+    const number = start + index
+    const close =
+      group === 'cr' ? (seed.section === 'cr_now' ? '2026-12-30' : '2027-02-26') : '2027-03-12'
+    return strategyProject({
+      id: projectId(number),
+      hubspot_deal_id: String(9000 + number),
+      hubspot_url: `https://app.hubspot.com/contacts/1/deal/${String(9000 + number)}`,
+      company_name: seed.company,
+      deal_name: seed.project,
+      location: seed.place,
+      group,
+      section: seed.section,
+      amount_cents: seed.dollars === null ? null : seed.dollars * 100,
+      bd_rep: seed.rep,
+      cr_rep: group === 'cr' ? (seed.cr ?? null) : null,
+      date_kind: group === 'cr' ? 'close' : 'strategy',
+      strategy_on: group === 'cr' ? null : seed.section === 'bd_now' ? '2026-12-29' : '2027-02-17',
+      close_on: close,
+      date_on: group === 'cr' ? close : seed.section === 'bd_now' ? '2026-12-29' : '2027-02-17',
+      status:
+        number % 5 === 0
+          ? null
+          : 'Waiting on their board to approve the budget, then the brief goes to three builders.',
+      status_on: number % 5 === 0 ? null : '2026-12-10',
+      mine,
+      can_change: mine,
+      next_action: {
+        what: 'Walk through the test fit with their COO',
+        due_on: '2026-12-23',
+        owner: owner ?? seed.rep,
+        late: false,
+        source: 'update',
+      },
+      ...seed.extra,
+    })
+  })
+}
+
+/** The four cards, in order. Jo's first. AI's questions are on for two of them. */
+function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
+  const card = (
+    company: string,
+    reasons: StrategyCard['reasons'],
+    ask: StrategyRep | null,
+    question: string | null,
+  ) => {
+    const project = projects.find((one) => one.company_name === company)
+    if (!project) return null
+    return {
+      project_id: project.id,
+      company_name: project.company_name,
+      deal_name: project.deal_name,
+      group: project.group,
+      section: project.section,
+      reasons,
+      ask,
+      question,
+    } satisfies StrategyCard
+  }
+  return [
+    card(
+      'Northwind Traders',
+      [
+        {
+          kind: 'moved',
+          words: 'Strategy date moved 2 times.',
+          source: 'Contour HQ: strategy date was 5 Dec, then 12 Dec, now 29 Dec',
+        },
+      ],
+      JO,
+      'Has the board signed off the budget?',
+    ),
+    card(
+      'Acme Software',
+      [
+        {
+          kind: 'date_passed',
+          words: 'Strategy date passed 12 days ago.',
+          source: 'Contour HQ: strategy date 9 Dec',
+        },
+        {
+          kind: 'late_action',
+          words: 'Its next action is 10 days late.',
+          source: 'Meeting of 1 Dec: action due 11 Dec, still open',
+        },
+      ],
+      ALEX,
+      'Is the strategy still going ahead this year?',
+    ),
+    card(
+      'Contoso Media',
+      [
+        {
+          kind: 'quiet',
+          words: 'No calls, emails or meetings for 24 days.',
+          source: 'HubSpot: last activity on 27 Nov',
+        },
+      ],
+      null,
+      null,
+    ),
+    card(
+      'Northwind Freight',
+      [
+        {
+          kind: 'no_next_action',
+          words: 'No next action.',
+          source: 'Contour HQ and HubSpot: no next action or next step',
+        },
+      ],
+      null,
+      null,
+    ),
+  ].filter((one): one is StrategyCard => one !== null)
+}
+
+export interface ListOptions {
+  /** The projects, else the 18. */
+  projects?: StrategyProject[]
+  /** Who is looking: Jo, unless another. */
+  me?: StrategyRep
+  change?: Partial<StrategyProjects>
+}
+
+/** The list as `GET /strategy-meeting/projects` gives it. */
+export function keyProjects({
+  projects,
+  me = JO,
+  change = {},
+}: ListOptions = {}): StrategyProjects {
+  const all = projects ?? seeded(SEEDS, me)
+  const sum = (rows: readonly StrategyProject[]) =>
+    rows.reduce((total, row) => total + (row.amount_cents ?? 0), 0)
+  const noValue = (rows: readonly StrategyProject[]) =>
+    rows.filter((row) => row.amount_cents === null).length
+  const groups = (['bd', 'cr'] as const).map((key) => {
+    const sections = GROUP_SECTIONS[key].map((sectionKey) => {
+      const rows = all.filter((project) => project.section === sectionKey)
+      return {
+        key: sectionKey,
+        name: SECTION_NAMES[sectionKey],
+        quarter: sectionKey.endsWith('now')
+          ? ('this' as const)
+          : sectionKey.endsWith('next')
+            ? ('next' as const)
+            : null,
+        count: rows.length,
+        total_cents: sum(rows),
+        no_value: noValue(rows),
+        projects: rows,
+      }
+    })
+    const rows = all.filter((project) => project.group === key)
+    return {
+      key,
+      name: GROUP_NAMES[key],
+      count: rows.length,
+      total_cents: sum(rows),
+      no_value: noValue(rows),
+      sections,
+    }
+  })
+  const now = all.filter((project) => project.section === 'bd_now' || project.section === 'cr_now')
+  const next = all.filter(
+    (project) => project.section === 'bd_next' || project.section === 'cr_next',
+  )
+  const changed = all.filter((project) => project.changes.length > 0)
+  return {
+    today: LIST_TODAY,
+    meeting_on: '2026-12-22',
+    // 9:00 am in Melbourne (AEDT, UTC+11).
+    meeting_at: '2026-12-21T22:00:00Z',
+    this_quarter: {
+      first_day: '2026-10-01',
+      last_day: '2026-12-31',
+      words: 'Oct to Dec 2026',
+      count: now.length,
+      total_cents: sum(now),
+      no_value: noValue(now),
+      change_cents: 262_000_000,
+    },
+    next_quarter: {
+      first_day: '2027-01-01',
+      last_day: '2027-03-31',
+      words: 'Jan to Mar 2027',
+      count: next.length,
+      total_cents: sum(next),
+      no_value: noValue(next),
+      change_cents: null,
+    },
+    groups,
+    cards: projects ? [] : cardsOf(all),
+    changes: {
+      since_on: LAST_MEETING_ON,
+      projects: changed.length,
+      new: 2,
+      taken_off: 0,
+      values_up: 1,
+      values_down: 1,
+      dates_moved: 1,
+      sections_moved: 1,
+      words: '2 new, 1 value up, 1 value down, 1 date moved and 1 moved section.',
+      dropped: [],
+    },
+    count: all.length,
+    // A fresh copy: three hours ago.
+    copied_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    not_shown: { count: 2, as_of: new Date(Date.now() - 3 * 3_600_000).toISOString() },
+    can_run: true,
+    moved_times: 2,
+    ...change,
+  }
+}
+
+/** A long list for the speed check: `count` projects across the five sections (choice 39). */
+export function longList(count: number, me: StrategyRep = JO): StrategyProjects {
+  const seeds: Seed[] = Array.from({ length: count }, (_, index) => {
+    const seed = SEEDS[index % SEEDS.length] ?? SEEDS[0]
+    if (!seed) throw new Error('no seed')
+    const round = Math.floor(index / SEEDS.length)
+    return {
+      ...seed,
+      company: round === 0 ? seed.company : `${seed.company} ${String(round + 1)}`,
+      dollars: seed.dollars === null ? null : seed.dollars + round * 10_000,
+    }
+  })
+  return keyProjects({ projects: seeded(seeds, me), me })
+}
+
+/** The list with nothing on it: the first visit. */
+export function emptyList(change: Partial<StrategyProjects> = {}): StrategyProjects {
+  return keyProjects({ projects: [], change: { changes: null, ...change } })
+}
+
+/** A project's panel. */
+export function projectPanel(
+  project: StrategyProject,
+  change: Partial<StrategyProjectPanel> = {},
+): StrategyProjectPanel {
+  return {
+    project,
+    group_name: GROUP_NAMES[project.group],
+    section_name: SECTION_NAMES[project.section],
+    card: null,
+    since_on: LAST_MEETING_ON,
+    description: 'Taking an extra floor and refurbishing the one they have.',
+    sources: [
+      { fact: 'value', where: 'hubspot', words: "From HubSpot's Amount." },
+      { fact: 'close_on', where: 'hubspot', words: "From HubSpot's Close Date." },
+      { fact: 'strategy_on', where: 'contour', words: 'Kept in Contour HQ.' },
+      { fact: 'rating', where: 'contour', words: 'Kept in Contour HQ.' },
+      { fact: 'group', where: 'contour', words: 'Kept in Contour HQ.' },
+      { fact: 'focus', where: 'contour', words: 'Kept in Contour HQ.' },
+      { fact: 'status', where: 'hubspot', words: "From HubSpot's Sales Meeting Notes." },
+      {
+        fact: 'next_action',
+        where: 'contour',
+        words:
+          "From an open action from a meeting, else the last status update, else HubSpot's next step.",
+      },
+      { fact: 'bd_rep', where: 'hubspot', words: "From HubSpot's Deal Owner." },
+      { fact: 'location', where: 'hubspot', words: "From the company's city in HubSpot." },
+    ],
+    history: [
+      {
+        at: '2026-12-15T23:10:00Z',
+        field: 'rating',
+        from_value: '3',
+        to_value: '4',
+        via: 'hand',
+        by: { id: SAM.account_id ?? '', name: SAM.name },
+      },
+      {
+        at: '2026-11-24T22:00:00Z',
+        field: 'added',
+        from_value: null,
+        to_value: null,
+        via: 'set_up',
+        by: { id: SAM.account_id ?? '', name: SAM.name },
+      },
+    ],
+    ...change,
+  }
+}
+
+/** Set up Key projects' suggested list: open deals of A$2M or more. */
+export function suggestedDeals(): {
+  min_value_cents: number
+  more: boolean
+  deals: StrategyDeal[]
+} {
+  const deal = (
+    id: string,
+    company: string,
+    name: string,
+    dollars: number,
+    group: StrategyGroupKey,
+    takenOff: string | null = null,
+  ): StrategyDeal => ({
+    hubspot_deal_id: id,
+    deal_name: name,
+    company_name: company,
+    amount_cents: dollars * 100,
+    close_on: '2027-03-31',
+    pipeline: group === 'bd' ? 'Whales Pipeline' : 'Sales Pipeline',
+    stage: 'Proposal',
+    owner: 'Jo Sample',
+    group,
+    taken_off_on: takenOff,
+  })
+  return {
+    min_value_cents: 200_000_000,
+    more: true,
+    deals: [
+      deal('9101', 'Northwind Traders', 'Head office over two levels', 4_200_000, 'bd'),
+      deal('9102', 'Sample Insurance', 'Two floors at Southbank', 2_400_000, 'bd'),
+      deal('9103', 'Contoso Media', 'Studio and offices', 2_600_000, 'cr'),
+      deal('9104', 'Acme Foods', 'Head office for 300', 2_200_000, 'bd', '2026-11-03'),
+    ],
+  }
+}
+
+/** The meeting's settings, as `GET /strategy-meeting/settings` gives them. */
+export function meetingSettings(
+  change: Partial<StrategyMeetingSettings> = {},
+): StrategyMeetingSettings {
+  return {
+    day: 'tuesday',
+    time: '09:00',
+    every: 'weekly',
+    time_zone: 'Australia/Melbourne',
+    next_meeting_on: '2026-12-22',
+    next_meeting_at: '2026-12-21T22:00:00Z',
+    remind: true,
+    minutes_to: [{ id: KIM.account_id ?? '', name: KIM.name }],
+    saved_to: "The status update is saved to HubSpot's Sales Meeting Notes.",
+    can_change: true,
+    ...change,
+  }
+}

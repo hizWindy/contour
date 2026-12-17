@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Final, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -262,6 +262,16 @@ class Lookups:
         return labels.pop() if len(labels) == 1 else None
 
 
+# What each of `Problems`' counts means, in the sync's warnings ("2 deals have no company, ...").
+PROBLEM_WORDS: Final[Mapping[str, str]] = {
+    "unknown_owner": "records have an owner id HubSpot's owner list doesn't have",
+    "unknown_stage": "deals have a stage their pipeline doesn't list (saved as no stage)",
+    "no_company": "deals have no company, so they were left out",
+    "cut_to_fit": "texts were longer than our column and were cut",
+    "bad_value": "values couldn't be read (an odd number or date) and were left empty",
+}
+
+
 @dataclass
 class Problems:
     """What didn't convert cleanly, counted, for the sync's warnings. Never a record's values."""
@@ -273,14 +283,18 @@ class Problems:
     bad_value: int = 0
 
     def lines(self) -> list[str]:
-        words = {
-            "unknown_owner": "records have an owner id HubSpot's owner list doesn't have",
-            "unknown_stage": "deals have a stage their pipeline doesn't list (saved as no stage)",
-            "no_company": "deals have no company, so they were left out",
-            "cut_to_fit": "texts were longer than our column and were cut",
-            "bad_value": "values couldn't be read (an odd number or date) and were left empty",
-        }
-        return [f"{count} {words[name]}" for name, count in vars(self).items() if count]
+        return [f"{count} {PROBLEM_WORDS[name]}" for name, count in vars(self).items() if count]
+
+
+def counted(warnings: Iterable[str], problem: str) -> int:
+    """How many of one problem a sync's warnings name, read back from `Problems.lines`: the
+    Strategy meeting's "2 deals aren't shown" (PLAN-V38 choice 10). 0 when none is named."""
+    ending = f" {PROBLEM_WORDS[problem]}"
+    for line in warnings:
+        number = line.removesuffix(ending)
+        if number != line and number.isascii() and number.isdigit():
+            return int(number)
+    return 0
 
 
 # --- Values ----------------------------------------------------------------------------------

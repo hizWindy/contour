@@ -5468,6 +5468,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/strategy-meeting/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Key projects
+         * @description The list as it stands: this quarter's and next quarter's totals (with the change since the last meeting), Talk about these first (code's reasons, and AI's question when it is on and written), the two tabs with their sections and totals, what changed since the last meeting, how fresh the HubSpot copy is, and how many deals aren't shown because they have no company in HubSpot. Every total is the sum of its rows. Search, Everyone or Mine and Show only these are the website's: each row carries what they need. No AI request and no HubSpot request. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_projects"];
+        put?: never;
+        /**
+         * Add to Key projects
+         * @description Adds an open deal to the list, in the group picked, else the guess from its pipeline (Whales Pipeline: BD, Sales Pipeline: CR, TBC). A deal taken off before comes back with its history. 404 `deal_not_found` when it isn't open in the copy. 409 `already_on_list`, 409 `list_full`, 422 `focus_bd_only`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.
+         */
+        post: operations["strategy_projects_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open deals to add
+         * @description For Add to Key projects: open deals that aren't on the list, whose deal or company name has the words, the biggest first, 20 at most. No words: the biggest. 403 `feature_not_allowed` without the Run tick.
+         */
+        get: operations["strategy_projects_deals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export to Excel
+         * @description The whole list as a CSV file in the sheet's 14 columns, section by section, each section closed by its total. Money in dollars, like 2100000.00. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_projects_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/set-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set up Key projects
+         * @description Puts the picked deals on the list, all or none. A deal on the list already is counted; one that isn't open in the copy is named back. 409 `list_full` past 200 projects. 422 `focus_bd_only` for a CR deal marked Focus follow-up. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.
+         */
+        post: operations["strategy_projects_set_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The suggested first list
+         * @description For Set up Key projects: open deals of the rule's value or more that aren't on the list, the biggest first. A deal taken off before says when, to leave it unticked. Rules only, no AI. 403 `feature_not_allowed` without the Run tick.
+         */
+        get: operations["strategy_projects_suggested"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project's panel
+         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_project"];
+        put?: never;
+        post?: never;
+        /**
+         * Take a project off the list
+         * @description Takes it off, with the version last read. Its history, updates and the meetings' copies stay, and adding the deal again brings it back. The Run tick may take off any project; a rep only their own (403 `not_your_project`). 409 `project_changed`. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        delete: operations["strategy_project_take_off"];
+        options?: never;
+        head?: never;
+        /**
+         * Move a project
+         * @description Changes what is sent of the group, Focus follow-up, the rating and the strategy date, with the version last read. A move to CR ends Focus follow-up. The Run tick may move any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when someone changed it since. 409 `field_in_hubspot` for a field kept in HubSpot. 422 `focus_bd_only`. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        patch: operations["strategy_project_move"];
+        trace?: never;
+    };
     "/strategy-meeting/settings": {
         parameters: {
             query?: never;
@@ -24363,6 +24495,104 @@ export interface components {
             words: string;
         };
         /**
+         * StrategyCardOut
+         * @description A "Talk about these first" card: code's reasons, and AI's question when it is written.
+         */
+        StrategyCardOut: {
+            /** @description Who to ask: the BD rep, or the Client relations rep for CR */
+            ask: components["schemas"]["StrategyRepOut"] | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Deal Name */
+            deal_name: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "bd" | "cr";
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Question
+             * @description AI's question, written ahead after a HubSpot copy and checked. null: off, not written, or not for these facts
+             * @example What is the new strategy date?
+             */
+            question: string | null;
+            /**
+             * Reasons
+             * @description The strongest first
+             */
+            reasons: components["schemas"]["StrategyReasonOut"][];
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+        };
+        /**
+         * StrategyChangeOut
+         * @description One change since the last meeting's copy of the list. Money in whole cents.
+         */
+        StrategyChangeOut: {
+            /** From Cents */
+            from_cents: number | null;
+            /** From On */
+            from_on: string | null;
+            /** From Section */
+            from_section: ("bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next") | null;
+            /**
+             * Kind
+             * @description new: not on the last meeting's list. value, strategy_on, close_on, section: that changed, from and to
+             * @enum {string}
+             */
+            kind: "new" | "value" | "strategy_on" | "close_on" | "section";
+            /** To Cents */
+            to_cents: number | null;
+            /** To On */
+            to_on: string | null;
+            /** To Section */
+            to_section: ("bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next") | null;
+        };
+        /**
+         * StrategyChangesOut
+         * @description What changed since the last meeting's copy (choice 13).
+         */
+        StrategyChangesOut: {
+            /** Dates Moved */
+            dates_moved: number;
+            /** Dropped */
+            dropped: components["schemas"]["StrategyDroppedOut"][];
+            /** New */
+            new: number;
+            /**
+             * Projects
+             * @description Rows on the list now with a change
+             */
+            projects: number;
+            /** Sections Moved */
+            sections_moved: number;
+            /**
+             * Since On
+             * Format: date
+             * @description The last meeting's day
+             */
+            since_on: string;
+            /** Taken Off */
+            taken_off: number;
+            /** Values Down */
+            values_down: number;
+            /** Values Up */
+            values_up: number;
+            /**
+             * Words
+             * @example 2 new, 2 values up and 2 dates moved.
+             */
+            words: string;
+        };
+        /**
          * StrategyDealFieldsIn
          * @description Edit's deal fields. Only the fields sent change. null clears the strategy date or the
          *     rating; the others need a value.
@@ -24390,6 +24620,66 @@ export interface components {
             take_off?: boolean | null;
         };
         /**
+         * StrategyDealOut
+         * @description An open deal that isn't on the list, for "Set up Key projects" and "Add to Key projects".
+         */
+        StrategyDealOut: {
+            /** Amount Cents */
+            amount_cents: number | null;
+            /** Close On */
+            close_on: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Deal Name */
+            deal_name: string;
+            /**
+             * Group
+             * @description Its starting group: a guess from its pipeline (TBC)
+             * @enum {string}
+             */
+            group: "bd" | "cr";
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /**
+             * Owner
+             * @description The deal's owner in HubSpot, by name
+             */
+            owner: string | null;
+            /** Pipeline */
+            pipeline: string | null;
+            /** Stage */
+            stage: string | null;
+            /**
+             * Taken Off On
+             * @description When it was taken off the list. Set up leaves these unticked
+             */
+            taken_off_on: string | null;
+        };
+        /** StrategyDealsOut */
+        StrategyDealsOut: {
+            /** Deals */
+            deals: components["schemas"]["StrategyDealOut"][];
+        };
+        /**
+         * StrategyDroppedOut
+         * @description A project on the last meeting's list that isn't on it now.
+         */
+        StrategyDroppedOut: {
+            /** Amount Cents */
+            amount_cents: number | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Deal Name */
+            deal_name: string;
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+        };
+        /**
          * StrategyFillIn
          * @description "Don't fill" (false) or "Fill it" (true) on AI's suggestion.
          */
@@ -24401,6 +24691,57 @@ export interface components {
             field: "close_date" | "strategy_on" | "amount";
             /** Fill */
             fill: boolean;
+        };
+        /**
+         * StrategyGroupOut
+         * @description A tab: Business development or Client relations. Its total is the sum of its sections.
+         */
+        StrategyGroupOut: {
+            /** Count */
+            count: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "bd" | "cr";
+            /**
+             * Name
+             * @example Business development
+             */
+            name: string;
+            /** No Value */
+            no_value: number;
+            /** Sections */
+            sections: components["schemas"]["StrategySectionOut"][];
+            /** Total Cents */
+            total_cents: number;
+        };
+        /**
+         * StrategyHistoryOut
+         * @description One line of a project's history (choice 8).
+         */
+        StrategyHistoryOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** @description null: HubSpot, a job, or sign-in is off */
+            by: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Field
+             * @description added, taken_off, group, focus, rating, strategy_on, cr_rep or talk_first
+             */
+            field: string;
+            /** From Value */
+            from_value: string | null;
+            /** To Value */
+            to_value: string | null;
+            /**
+             * Via
+             * @description hand, set_up, update, hubspot, list_check or meeting
+             */
+            via: string;
         };
         /**
          * StrategyLateTileOut
@@ -24599,21 +24940,39 @@ export interface components {
         };
         /**
          * StrategyNextActionOut
-         * @description A next action: what, by when and who.
+         * @description A project's next action: an open action from a meeting (the one due first), else the next
+         *     action of the last status update, else the deal's next step in HubSpot.
          */
         StrategyNextActionOut: {
-            /**
-             * Due On
-             * @description By when, a Melbourne day. null: no day
-             */
+            /** Due On */
             due_on: string | null;
-            /** @description Who does it. null: nobody named */
-            owner: components["schemas"]["StrategyPersonOut"] | null;
             /**
-             * What
-             * @example Send the revised test fit
+             * Late
+             * @description Its due day is before today
              */
+            late: boolean;
+            owner: components["schemas"]["StrategyRepOut"] | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "action" | "update" | "hubspot";
+            /** What */
             what: string;
+        };
+        /**
+         * StrategyNotShownOut
+         * @description Deals the list can't show: they have no company in HubSpot (choice 10).
+         */
+        StrategyNotShownOut: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description The full HubSpot copy that counted them
+             */
+            as_of: string;
+            /** Count */
+            count: number;
         };
         /**
          * StrategyNotStartedOut
@@ -24769,6 +25128,386 @@ export interface components {
              */
             name: string;
         };
+        /**
+         * StrategyProjectAddIn
+         * @description A deal to add to the list.
+         */
+        StrategyProjectAddIn: {
+            /**
+             * Focus
+             * @description Focus follow-up (BD only)
+             * @default false
+             */
+            focus: boolean;
+            /**
+             * Group
+             * @description null: the guess from its pipeline
+             */
+            group?: ("bd" | "cr") | null;
+            /**
+             * Hubspot Deal Id
+             * @example 9
+             */
+            hubspot_deal_id: string;
+        };
+        /**
+         * StrategyProjectMoveIn
+         * @description A move: send only what changes, with the version you saw. `rating` or `strategy_on` sent
+         *     as null clears it.
+         */
+        StrategyProjectMoveIn: {
+            /** Focus */
+            focus?: boolean | null;
+            /** Group */
+            group?: ("bd" | "cr") | null;
+            /** Rating */
+            rating?: number | null;
+            /** Strategy On */
+            strategy_on?: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * StrategyProjectOut
+         * @description One row of the grid: the prototype's seven columns, its marks and what changed. Money is
+         *     whole cents. Every name is from Contour HQ's copy of HubSpot or its own tables.
+         */
+        StrategyProjectOut: {
+            /**
+             * After Next Quarter
+             * @description Its date is after next quarter: it shows in next quarter with its date
+             */
+            after_next_quarter: boolean;
+            /**
+             * Amount Cents
+             * @description The deal's value. null: none, or one that can't be read: it adds nothing to a total
+             */
+            amount_cents: number | null;
+            /** @description The deal's owner in HubSpot */
+            bd_rep: components["schemas"]["StrategyRepOut"] | null;
+            /**
+             * Can Change
+             * @description I may move it or take it off: the Run tick, or it is mine (never a Viewer)
+             */
+            can_change: boolean;
+            /**
+             * Changes
+             * @description Since the last meeting. Empty: none
+             */
+            changes: components["schemas"]["StrategyChangeOut"][];
+            /**
+             * Close On
+             * @description Contract by: the deal's close date
+             */
+            close_on: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /** @description The Client relations rep */
+            cr_rep: components["schemas"]["StrategyRepOut"] | null;
+            /**
+             * Date Kind
+             * @description Which date places it: strategy (BD with a strategy date) or close
+             * @enum {string}
+             */
+            date_kind: "strategy" | "close";
+            /**
+             * Date Moved
+             * @description It moved as often as the rule's number or more
+             */
+            date_moved: boolean;
+            /**
+             * Date Moves
+             * @description How often that date moved over recent meetings
+             */
+            date_moves: number;
+            /**
+             * Date On
+             * @description That date
+             */
+            date_on: string | null;
+            /**
+             * Date Passed
+             * @description That date is before today: it stays this quarter
+             */
+            date_passed: boolean;
+            /**
+             * Deal Name
+             * @description The project
+             */
+            deal_name: string;
+            /**
+             * Focus
+             * @description Focus follow-up (BD only)
+             */
+            focus: boolean;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "bd" | "cr";
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /** Hubspot Url */
+            hubspot_url: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * In Copy
+             * @description Its deal is in Contour HQ's copy of HubSpot now
+             */
+            in_copy: boolean;
+            /**
+             * In The News
+             * @description News that matters is written for it (Part 6)
+             */
+            in_the_news: boolean;
+            /**
+             * Location
+             * @description The mapped location field, else the company's city (TBC)
+             */
+            location: string | null;
+            /**
+             * Mine
+             * @description I own its update: its BD rep or its Client relations rep
+             */
+            mine: boolean;
+            /**
+             * My Draft
+             * @description My update for the next meeting waits for my check
+             */
+            my_draft: boolean;
+            /**
+             * New
+             * @description Not on the last meeting's list
+             */
+            new: boolean;
+            next_action: components["schemas"]["StrategyNextActionOut"] | null;
+            /** Rating */
+            rating: number | null;
+            /**
+             * Ready
+             * @description Updated, or nothing new since the last update (choice 19)
+             */
+            ready: boolean;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+            /**
+             * Stage
+             * @description The deal's stage in HubSpot
+             */
+            stage: string | null;
+            /**
+             * Status
+             * @description The status update
+             */
+            status: string | null;
+            /**
+             * Status On
+             * @description When the last status update was saved
+             */
+            status_on: string | null;
+            /**
+             * Strategy On
+             * @description Strategy by
+             */
+            strategy_on: string | null;
+            /**
+             * Talk First
+             * @description It has a Talk about these first card
+             */
+            talk_first: boolean;
+            /**
+             * Value Change Cents
+             * @description The value's change since the last meeting, when known then and now
+             */
+            value_change_cents: number | null;
+            /**
+             * Version
+             * @description Send it back with a change
+             */
+            version: number;
+        };
+        /**
+         * StrategyProjectPanelOut
+         * @description A project's panel: its row, the section's name, its card, where each fact is from, the
+         *     description and its history.
+         */
+        StrategyProjectPanelOut: {
+            card: components["schemas"]["StrategyCardOut"] | null;
+            /**
+             * Description
+             * @description The mapped description field
+             */
+            description: string | null;
+            /** Group Name */
+            group_name: string;
+            /**
+             * History
+             * @description The newest 20, newest first
+             */
+            history: components["schemas"]["StrategyHistoryOut"][];
+            project: components["schemas"]["StrategyProjectOut"];
+            /** Section Name */
+            section_name: string;
+            /**
+             * Since On
+             * @description The last meeting's day. null: none yet
+             */
+            since_on: string | null;
+            /** Sources */
+            sources: components["schemas"]["StrategySourceOut"][];
+        };
+        /**
+         * StrategyProjectStateOut
+         * @description A project after a change: its list fields and its new version.
+         */
+        StrategyProjectStateOut: {
+            /** Company Name */
+            company_name: string | null;
+            /** Deal Name */
+            deal_name: string;
+            /** Focus */
+            focus: boolean;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "bd" | "cr";
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** On List */
+            on_list: boolean;
+            /** Rating */
+            rating: number | null;
+            /** Strategy On */
+            strategy_on: string | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * StrategyProjectsOut
+         * @description Key projects' page: the tiles' numbers, the cards, the two tabs and their sections. From
+         *     Contour HQ's own tables and its copy of HubSpot: no AI request and no HubSpot request.
+         *     Search, Everyone or Mine and "Show only these" are the website's: each row carries what they
+         *     need (names, place, reps, `mine` and `changes`).
+         */
+        StrategyProjectsOut: {
+            /**
+             * Can Run
+             * @description The Run tick, and not a Viewer: Add, Set up, Edit
+             */
+            can_run: boolean;
+            /**
+             * Cards
+             * @description Talk about these first, in order
+             */
+            cards: components["schemas"]["StrategyCardOut"][];
+            /** @description null: no meeting yet */
+            changes: components["schemas"]["StrategyChangesOut"] | null;
+            /**
+             * Copied At
+             * @description The last good HubSpot copy. null: none yet
+             */
+            copied_at: string | null;
+            /**
+             * Count
+             * @description Projects on the list
+             */
+            count: number;
+            /**
+             * Groups
+             * @description BD, then CR
+             */
+            groups: components["schemas"]["StrategyGroupOut"][];
+            /**
+             * Meeting At
+             * Format: date-time
+             */
+            meeting_at: string;
+            /**
+             * Meeting On
+             * Format: date
+             * @description The meeting the week is heading to
+             */
+            meeting_on: string;
+            /**
+             * Moved Times
+             * @description The rule's number for Moved
+             */
+            moved_times: number;
+            next_quarter: components["schemas"]["StrategyQuarterOut"];
+            /** @description null: no full copy yet */
+            not_shown: components["schemas"]["StrategyNotShownOut"] | null;
+            this_quarter: components["schemas"]["StrategyQuarterOut"];
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+        };
+        /**
+         * StrategyQuarterOut
+         * @description A quarter, BD and CR together: its sections' rows.
+         */
+        StrategyQuarterOut: {
+            /**
+             * Change Cents
+             * @description This quarter only: the change since the last meeting's copy. null: no meeting yet, or it was in another quarter
+             */
+            change_cents: number | null;
+            /** Count */
+            count: number;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /** No Value */
+            no_value: number;
+            /** Total Cents */
+            total_cents: number;
+            /**
+             * Words
+             * @description By its months
+             * @example Oct to Dec 2026
+             */
+            words: string;
+        };
+        /** StrategyReasonOut */
+        StrategyReasonOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "put_first" | "date_passed" | "late_action" | "moved" | "quiet" | "no_next_action";
+            /**
+             * Source
+             * @description Where its fact is from
+             * @example HubSpot: contract by 3 Dec
+             */
+            source: string;
+            /**
+             * Words
+             * @example Contract by passed 12 days ago.
+             */
+            words: string;
+        };
         /** StrategyRemindIn */
         StrategyRemindIn: {
             /**
@@ -24786,6 +25525,22 @@ export interface components {
              * @description Today, in Melbourne: the next Remind is tomorrow
              */
             reminded_on: string;
+        };
+        /**
+         * StrategyRepOut
+         * @description A rep or an action's owner, by name: the account when the person has one here.
+         */
+        StrategyRepOut: {
+            /**
+             * Account Id
+             * @description Their Contour HQ account. null: none
+             */
+            account_id: string | null;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
         };
         /**
          * StrategyReplacedByOut
@@ -24944,6 +25699,106 @@ export interface components {
             project_id: string;
             /** Saved */
             saved: boolean;
+        };
+        /**
+         * StrategySectionOut
+         * @description One section of a group, with its count and total: the sum of its rows.
+         */
+        StrategySectionOut: {
+            /** Count */
+            count: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+            /**
+             * Name
+             * @example To contract this quarter
+             */
+            name: string;
+            /**
+             * No Value
+             * @description Rows with no value, left out of the total
+             */
+            no_value: number;
+            /**
+             * Projects
+             * @description By date, the soonest first, then the biggest value
+             */
+            projects: components["schemas"]["StrategyProjectOut"][];
+            /**
+             * Quarter
+             * @description null: Focus follow-up
+             */
+            quarter: ("this" | "next") | null;
+            /** Total Cents */
+            total_cents: number;
+        };
+        /**
+         * StrategySetUpIn
+         * @description The deals to put on the list, from "Set up Key projects".
+         */
+        StrategySetUpIn: {
+            /** Deals */
+            deals: components["schemas"]["StrategyProjectAddIn"][];
+        };
+        /** StrategySetUpOut */
+        StrategySetUpOut: {
+            /** Added */
+            added: number;
+            /**
+             * Already
+             * @description On the list already
+             */
+            already: number;
+            /**
+             * Not Found
+             * @description Deal ids that aren't open in the copy
+             */
+            not_found: string[];
+        };
+        /**
+         * StrategySourceOut
+         * @description Where one of the panel's facts is from.
+         */
+        StrategySourceOut: {
+            /**
+             * Fact
+             * @enum {string}
+             */
+            fact: "value" | "close_on" | "strategy_on" | "rating" | "group" | "focus" | "status" | "next_action" | "bd_rep" | "cr_rep" | "location" | "description";
+            /**
+             * Where
+             * @enum {string}
+             */
+            where: "hubspot" | "contour" | "nowhere";
+            /**
+             * Words
+             * @example From HubSpot's Amount.
+             */
+            words: string;
+        };
+        /**
+         * StrategySuggestedOut
+         * @description The suggested first list (choice 9): open deals of the rule's value or more, by rules.
+         */
+        StrategySuggestedOut: {
+            /**
+             * Deals
+             * @description The biggest first
+             */
+            deals: components["schemas"]["StrategyDealOut"][];
+            /**
+             * Min Value Cents
+             * @example 200000000
+             */
+            min_value_cents: number;
+            /**
+             * More
+             * @description More deals qualify than the list shows
+             */
+            more: boolean;
         };
         /**
          * StrategyTeamOut
@@ -25105,7 +25960,7 @@ export interface components {
              */
             made_at: string | null;
             /** @description AI's next action. null: none, so the current one stays */
-            next_action: components["schemas"]["StrategyNextActionOut"] | null;
+            next_action: components["schemas"]["StrategyUpdateNextActionOut"] | null;
             /**
              * Note
              * @description Why AI's draft isn't there, in plain words (switched off, its limit, nothing new, or AI failed). null when it is, or no draft was written yet
@@ -25218,6 +26073,24 @@ export interface components {
             why: string | null;
         };
         /**
+         * StrategyUpdateNextActionOut
+         * @description A next action: what, by when and who.
+         */
+        StrategyUpdateNextActionOut: {
+            /**
+             * Due On
+             * @description By when, a Melbourne day. null: no day
+             */
+            due_on: string | null;
+            /** @description Who does it. null: nobody named */
+            owner: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * What
+             * @example Send the revised test fit
+             */
+            what: string;
+        };
+        /**
          * StrategyUpdateNowOut
          * @description The status update as it stands, under the draft ("In HubSpot now, updated 10 Dec").
          */
@@ -25308,7 +26181,7 @@ export interface components {
             /** Hubspot Url */
             hubspot_url: string | null;
             /** @description The rep's own next action. null: the draft's */
-            next_action: components["schemas"]["StrategyNextActionOut"] | null;
+            next_action: components["schemas"]["StrategyUpdateNextActionOut"] | null;
             now: components["schemas"]["StrategyUpdateNowOut"];
             /**
              * Own Text
@@ -66650,6 +67523,1104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyNowOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_projects_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyProjectAddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectStateOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_projects_deals: {
+        parameters: {
+            query?: {
+                /** @description Words to look for */
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyDealsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_projects_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_projects_set_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategySetUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategySetUpOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_projects_suggested: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategySuggestedOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectPanelOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project_take_off: {
+        parameters: {
+            query: {
+                /** @description The version last read */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectStateOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyProjectMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectStateOut"];
                 };
             };
             /** @description The request can't be understood */

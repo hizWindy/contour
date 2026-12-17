@@ -18,6 +18,7 @@ from apps.strategy_meeting import api, api_actions, api_meetings, api_projects, 
 from apps.strategy_meeting.ai_tasks import SPEND_KINDS, TASKS
 from apps.strategy_meeting.data_tables import DATA_TABLES
 from apps.strategy_meeting.jobs import JOBS
+from apps.strategy_meeting.synced import after_copy
 from apps.strategy_meeting.today import today_items
 from core.apps import AppSpec
 from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
@@ -67,4 +68,5 @@ APP = AppSpec(
     # each morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on).
     jobs=(*JOBS, *honest.JOBS),
     on_shutdown=honest.stop_honest,  # the morning job stops with the backend
+    hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
 )

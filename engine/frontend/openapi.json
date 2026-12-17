@@ -40591,6 +40591,281 @@
         "title": "StrategyActionsOut",
         "type": "object"
       },
+      "StrategyCardOut": {
+        "description": "A \"Talk about these first\" card: code's reasons, and AI's question when it is written.",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyRepOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who to ask: the BD rep, or the Client relations rep for CR"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI's question, written ahead after a HubSpot copy and checked. null: off, not written, or not for these facts",
+            "examples": [
+              "What is the new strategy date?"
+            ],
+            "title": "Question"
+          },
+          "reasons": {
+            "description": "The strongest first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyReasonOut"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "section": {
+            "enum": [
+              "bd_now",
+              "bd_next",
+              "bd_focus",
+              "cr_now",
+              "cr_next"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "company_name",
+          "deal_name",
+          "group",
+          "section",
+          "reasons",
+          "ask",
+          "question"
+        ],
+        "title": "StrategyCardOut",
+        "type": "object"
+      },
+      "StrategyChangeOut": {
+        "description": "One change since the last meeting's copy of the list. Money in whole cents.",
+        "properties": {
+          "from_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Cents"
+          },
+          "from_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From On"
+          },
+          "from_section": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bd_now",
+                  "bd_next",
+                  "bd_focus",
+                  "cr_now",
+                  "cr_next"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Section"
+          },
+          "kind": {
+            "description": "new: not on the last meeting's list. value, strategy_on, close_on, section: that changed, from and to",
+            "enum": [
+              "new",
+              "value",
+              "strategy_on",
+              "close_on",
+              "section"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "to_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Cents"
+          },
+          "to_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To On"
+          },
+          "to_section": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bd_now",
+                  "bd_next",
+                  "bd_focus",
+                  "cr_now",
+                  "cr_next"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Section"
+          }
+        },
+        "required": [
+          "kind",
+          "from_cents",
+          "to_cents",
+          "from_on",
+          "to_on",
+          "from_section",
+          "to_section"
+        ],
+        "title": "StrategyChangeOut",
+        "type": "object"
+      },
+      "StrategyChangesOut": {
+        "description": "What changed since the last meeting's copy (choice 13).",
+        "properties": {
+          "dates_moved": {
+            "minimum": 0.0,
+            "title": "Dates Moved",
+            "type": "integer"
+          },
+          "dropped": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyDroppedOut"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "new": {
+            "minimum": 0.0,
+            "title": "New",
+            "type": "integer"
+          },
+          "projects": {
+            "description": "Rows on the list now with a change",
+            "minimum": 0.0,
+            "title": "Projects",
+            "type": "integer"
+          },
+          "sections_moved": {
+            "minimum": 0.0,
+            "title": "Sections Moved",
+            "type": "integer"
+          },
+          "since_on": {
+            "description": "The last meeting's day",
+            "format": "date",
+            "title": "Since On",
+            "type": "string"
+          },
+          "taken_off": {
+            "minimum": 0.0,
+            "title": "Taken Off",
+            "type": "integer"
+          },
+          "values_down": {
+            "minimum": 0.0,
+            "title": "Values Down",
+            "type": "integer"
+          },
+          "values_up": {
+            "minimum": 0.0,
+            "title": "Values Up",
+            "type": "integer"
+          },
+          "words": {
+            "examples": [
+              "2 new, 2 values up and 2 dates moved."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since_on",
+          "projects",
+          "new",
+          "taken_off",
+          "values_up",
+          "values_down",
+          "dates_moved",
+          "sections_moved",
+          "words",
+          "dropped"
+        ],
+        "title": "StrategyChangesOut",
+        "type": "object"
+      },
       "StrategyDealFieldsIn": {
         "additionalProperties": false,
         "description": "Edit's deal fields. Only the fields sent change. null clears the strategy date or the\nrating; the others need a value.",
@@ -40688,6 +40963,194 @@
         "title": "StrategyDealFieldsIn",
         "type": "object"
       },
+      "StrategyDealOut": {
+        "description": "An open deal that isn't on the list, for \"Set up Key projects\" and \"Add to Key projects\".",
+        "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close On"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "group": {
+            "description": "Its starting group: a guess from its pipeline (TBC)",
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's owner in HubSpot, by name",
+            "title": "Owner"
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "taken_off_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was taken off the list. Set up leaves these unticked",
+            "title": "Taken Off On"
+          }
+        },
+        "required": [
+          "hubspot_deal_id",
+          "deal_name",
+          "company_name",
+          "amount_cents",
+          "close_on",
+          "pipeline",
+          "stage",
+          "owner",
+          "group",
+          "taken_off_on"
+        ],
+        "title": "StrategyDealOut",
+        "type": "object"
+      },
+      "StrategyDealsOut": {
+        "properties": {
+          "deals": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyDealOut"
+            },
+            "title": "Deals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deals"
+        ],
+        "title": "StrategyDealsOut",
+        "type": "object"
+      },
+      "StrategyDroppedOut": {
+        "description": "A project on the last meeting's list that isn't on it now.",
+        "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "bd_now",
+              "bd_next",
+              "bd_focus",
+              "cr_now",
+              "cr_next"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hubspot_deal_id",
+          "deal_name",
+          "company_name",
+          "section",
+          "amount_cents"
+        ],
+        "title": "StrategyDroppedOut",
+        "type": "object"
+      },
       "StrategyFillIn": {
         "additionalProperties": false,
         "description": "\"Don't fill\" (false) or \"Fill it\" (true) on AI's suggestion.",
@@ -40711,6 +41174,121 @@
           "fill"
         ],
         "title": "StrategyFillIn",
+        "type": "object"
+      },
+      "StrategyGroupOut": {
+        "description": "A tab: Business development or Client relations. Its total is the sum of its sections.",
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Business development"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "no_value": {
+            "minimum": 0.0,
+            "title": "No Value",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySectionOut"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "total_cents": {
+            "minimum": 0.0,
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "count",
+          "total_cents",
+          "no_value",
+          "sections"
+        ],
+        "title": "StrategyGroupOut",
+        "type": "object"
+      },
+      "StrategyHistoryOut": {
+        "description": "One line of a project's history (choice 8).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: HubSpot, a job, or sign-in is off"
+          },
+          "field": {
+            "description": "added, taken_off, group, focus, rating, strategy_on, cr_rep or talk_first",
+            "title": "Field",
+            "type": "string"
+          },
+          "from_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Value"
+          },
+          "to_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Value"
+          },
+          "via": {
+            "description": "hand, set_up, update, hubspot, list_check or meeting",
+            "title": "Via",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "field",
+          "from_value",
+          "to_value",
+          "via",
+          "by"
+        ],
+        "title": "StrategyHistoryOut",
         "type": "object"
       },
       "StrategyLateTileOut": {
@@ -41065,7 +41643,7 @@
         "type": "object"
       },
       "StrategyNextActionOut": {
-        "description": "A next action: what, by when and who.",
+        "description": "A project's next action: an open action from a meeting (the one due first), else the next\naction of the last status update, else the deal's next step in HubSpot.",
         "properties": {
           "due_on": {
             "anyOf": [
@@ -41077,24 +41655,33 @@
                 "type": "null"
               }
             ],
-            "description": "By when, a Melbourne day. null: no day",
             "title": "Due On"
+          },
+          "late": {
+            "description": "Its due day is before today",
+            "title": "Late",
+            "type": "boolean"
           },
           "owner": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/StrategyPersonOut"
+                "$ref": "#/components/schemas/StrategyRepOut"
               },
               {
                 "type": "null"
               }
+            ]
+          },
+          "source": {
+            "enum": [
+              "action",
+              "update",
+              "hubspot"
             ],
-            "description": "Who does it. null: nobody named"
+            "title": "Source",
+            "type": "string"
           },
           "what": {
-            "examples": [
-              "Send the revised test fit"
-            ],
             "title": "What",
             "type": "string"
           }
@@ -41102,9 +41689,33 @@
         "required": [
           "what",
           "due_on",
-          "owner"
+          "owner",
+          "late",
+          "source"
         ],
         "title": "StrategyNextActionOut",
+        "type": "object"
+      },
+      "StrategyNotShownOut": {
+        "description": "Deals the list can't show: they have no company in HubSpot (choice 10).",
+        "properties": {
+          "as_of": {
+            "description": "The full HubSpot copy that counted them",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "as_of"
+        ],
+        "title": "StrategyNotShownOut",
         "type": "object"
       },
       "StrategyNotStartedOut": {
@@ -41354,6 +41965,837 @@
         "title": "StrategyPersonOut",
         "type": "object"
       },
+      "StrategyProjectAddIn": {
+        "additionalProperties": false,
+        "description": "A deal to add to the list.",
+        "properties": {
+          "focus": {
+            "default": false,
+            "description": "Focus follow-up (BD only)",
+            "title": "Focus",
+            "type": "boolean"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bd",
+                  "cr"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the guess from its pipeline",
+            "title": "Group"
+          },
+          "hubspot_deal_id": {
+            "examples": [
+              "9"
+            ],
+            "maxLength": 32,
+            "pattern": "^[0-9A-Za-z_-]{1,32}$",
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hubspot_deal_id"
+        ],
+        "title": "StrategyProjectAddIn",
+        "type": "object"
+      },
+      "StrategyProjectMoveIn": {
+        "additionalProperties": false,
+        "description": "A move: send only what changes, with the version you saw. `rating` or `strategy_on` sent\nas null clears it.",
+        "properties": {
+          "focus": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bd",
+                  "cr"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy On"
+          },
+          "version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "StrategyProjectMoveIn",
+        "type": "object"
+      },
+      "StrategyProjectOut": {
+        "description": "One row of the grid: the prototype's seven columns, its marks and what changed. Money is\nwhole cents. Every name is from Contour HQ's copy of HubSpot or its own tables.",
+        "properties": {
+          "after_next_quarter": {
+            "description": "Its date is after next quarter: it shows in next quarter with its date",
+            "title": "After Next Quarter",
+            "type": "boolean"
+          },
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's value. null: none, or one that can't be read: it adds nothing to a total",
+            "title": "Amount Cents"
+          },
+          "bd_rep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyRepOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's owner in HubSpot"
+          },
+          "can_change": {
+            "description": "I may move it or take it off: the Run tick, or it is mine (never a Viewer)",
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "changes": {
+            "description": "Since the last meeting. Empty: none",
+            "items": {
+              "$ref": "#/components/schemas/StrategyChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Contract by: the deal's close date",
+            "title": "Close On"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "cr_rep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyRepOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Client relations rep"
+          },
+          "date_kind": {
+            "description": "Which date places it: strategy (BD with a strategy date) or close",
+            "enum": [
+              "strategy",
+              "close"
+            ],
+            "title": "Date Kind",
+            "type": "string"
+          },
+          "date_moved": {
+            "description": "It moved as often as the rule's number or more",
+            "title": "Date Moved",
+            "type": "boolean"
+          },
+          "date_moves": {
+            "description": "How often that date moved over recent meetings",
+            "minimum": 0.0,
+            "title": "Date Moves",
+            "type": "integer"
+          },
+          "date_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That date",
+            "title": "Date On"
+          },
+          "date_passed": {
+            "description": "That date is before today: it stays this quarter",
+            "title": "Date Passed",
+            "type": "boolean"
+          },
+          "deal_name": {
+            "description": "The project",
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "focus": {
+            "description": "Focus follow-up (BD only)",
+            "title": "Focus",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hubspot Url"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "in_copy": {
+            "description": "Its deal is in Contour HQ's copy of HubSpot now",
+            "title": "In Copy",
+            "type": "boolean"
+          },
+          "in_the_news": {
+            "description": "News that matters is written for it (Part 6)",
+            "title": "In The News",
+            "type": "boolean"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mapped location field, else the company's city (TBC)",
+            "title": "Location"
+          },
+          "mine": {
+            "description": "I own its update: its BD rep or its Client relations rep",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "my_draft": {
+            "description": "My update for the next meeting waits for my check",
+            "title": "My Draft",
+            "type": "boolean"
+          },
+          "new": {
+            "description": "Not on the last meeting's list",
+            "title": "New",
+            "type": "boolean"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNextActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "ready": {
+            "description": "Updated, or nothing new since the last update (choice 19)",
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "section": {
+            "enum": [
+              "bd_now",
+              "bd_next",
+              "bd_focus",
+              "cr_now",
+              "cr_next"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's stage in HubSpot",
+            "title": "Stage"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status update",
+            "title": "Status"
+          },
+          "status_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the last status update was saved",
+            "title": "Status On"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strategy by",
+            "title": "Strategy On"
+          },
+          "talk_first": {
+            "description": "It has a Talk about these first card",
+            "title": "Talk First",
+            "type": "boolean"
+          },
+          "value_change_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value's change since the last meeting, when known then and now",
+            "title": "Value Change Cents"
+          },
+          "version": {
+            "description": "Send it back with a change",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "hubspot_deal_id",
+          "deal_name",
+          "company_name",
+          "location",
+          "stage",
+          "group",
+          "section",
+          "focus",
+          "amount_cents",
+          "strategy_on",
+          "close_on",
+          "date_kind",
+          "date_on",
+          "date_passed",
+          "date_moves",
+          "date_moved",
+          "after_next_quarter",
+          "rating",
+          "status",
+          "status_on",
+          "my_draft",
+          "ready",
+          "bd_rep",
+          "cr_rep",
+          "mine",
+          "can_change",
+          "next_action",
+          "new",
+          "talk_first",
+          "value_change_cents",
+          "changes",
+          "in_the_news",
+          "in_copy",
+          "hubspot_url",
+          "version"
+        ],
+        "title": "StrategyProjectOut",
+        "type": "object"
+      },
+      "StrategyProjectPanelOut": {
+        "description": "A project's panel: its row, the section's name, its card, where each fact is from, the\ndescription and its history.",
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mapped description field",
+            "title": "Description"
+          },
+          "group_name": {
+            "title": "Group Name",
+            "type": "string"
+          },
+          "history": {
+            "description": "The newest 20, newest first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyHistoryOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "project": {
+            "$ref": "#/components/schemas/StrategyProjectOut"
+          },
+          "section_name": {
+            "title": "Section Name",
+            "type": "string"
+          },
+          "since_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last meeting's day. null: none yet",
+            "title": "Since On"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project",
+          "group_name",
+          "section_name",
+          "card",
+          "since_on",
+          "description",
+          "sources",
+          "history"
+        ],
+        "title": "StrategyProjectPanelOut",
+        "type": "object"
+      },
+      "StrategyProjectStateOut": {
+        "description": "A project after a change: its list fields and its new version.",
+        "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "focus": {
+            "title": "Focus",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "on_list": {
+            "title": "On List",
+            "type": "boolean"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy On"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "hubspot_deal_id",
+          "deal_name",
+          "company_name",
+          "group",
+          "focus",
+          "rating",
+          "strategy_on",
+          "on_list",
+          "version"
+        ],
+        "title": "StrategyProjectStateOut",
+        "type": "object"
+      },
+      "StrategyProjectsOut": {
+        "description": "Key projects' page: the tiles' numbers, the cards, the two tabs and their sections. From\nContour HQ's own tables and its copy of HubSpot: no AI request and no HubSpot request.\nSearch, Everyone or Mine and \"Show only these\" are the website's: each row carries what they\nneed (names, place, reps, `mine` and `changes`).",
+        "properties": {
+          "can_run": {
+            "description": "The Run tick, and not a Viewer: Add, Set up, Edit",
+            "title": "Can Run",
+            "type": "boolean"
+          },
+          "cards": {
+            "description": "Talk about these first, in order",
+            "items": {
+              "$ref": "#/components/schemas/StrategyCardOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyChangesOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no meeting yet"
+          },
+          "copied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last good HubSpot copy. null: none yet",
+            "title": "Copied At"
+          },
+          "count": {
+            "description": "Projects on the list",
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "groups": {
+            "description": "BD, then CR",
+            "items": {
+              "$ref": "#/components/schemas/StrategyGroupOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "meeting_at": {
+            "format": "date-time",
+            "title": "Meeting At",
+            "type": "string"
+          },
+          "meeting_on": {
+            "description": "The meeting the week is heading to",
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "moved_times": {
+            "description": "The rule's number for Moved",
+            "minimum": 2.0,
+            "title": "Moved Times",
+            "type": "integer"
+          },
+          "next_quarter": {
+            "$ref": "#/components/schemas/StrategyQuarterOut"
+          },
+          "not_shown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNotShownOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no full copy yet"
+          },
+          "this_quarter": {
+            "$ref": "#/components/schemas/StrategyQuarterOut"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "meeting_on",
+          "meeting_at",
+          "this_quarter",
+          "next_quarter",
+          "groups",
+          "cards",
+          "changes",
+          "count",
+          "copied_at",
+          "not_shown",
+          "can_run",
+          "moved_times"
+        ],
+        "title": "StrategyProjectsOut",
+        "type": "object"
+      },
+      "StrategyQuarterOut": {
+        "description": "A quarter, BD and CR together: its sections' rows.",
+        "properties": {
+          "change_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This quarter only: the change since the last meeting's copy. null: no meeting yet, or it was in another quarter",
+            "title": "Change Cents"
+          },
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          },
+          "no_value": {
+            "minimum": 0.0,
+            "title": "No Value",
+            "type": "integer"
+          },
+          "total_cents": {
+            "minimum": 0.0,
+            "title": "Total Cents",
+            "type": "integer"
+          },
+          "words": {
+            "description": "By its months",
+            "examples": [
+              "Oct to Dec 2026"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "words",
+          "count",
+          "total_cents",
+          "no_value",
+          "change_cents"
+        ],
+        "title": "StrategyQuarterOut",
+        "type": "object"
+      },
+      "StrategyReasonOut": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "put_first",
+              "date_passed",
+              "late_action",
+              "moved",
+              "quiet",
+              "no_next_action"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where its fact is from",
+            "examples": [
+              "HubSpot: contract by 3 Dec"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "words": {
+            "examples": [
+              "Contract by passed 12 days ago."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "words",
+          "source"
+        ],
+        "title": "StrategyReasonOut",
+        "type": "object"
+      },
       "StrategyRemindIn": {
         "additionalProperties": false,
         "properties": {
@@ -41386,6 +42828,37 @@
           "reminded_on"
         ],
         "title": "StrategyRemindOut",
+        "type": "object"
+      },
+      "StrategyRepOut": {
+        "description": "A rep or an action's owner, by name: the account when the person has one here.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their Contour HQ account. null: none",
+            "title": "Account Id"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "name"
+        ],
+        "title": "StrategyRepOut",
         "type": "object"
       },
       "StrategyReplacedByOut": {
@@ -41701,6 +43174,209 @@
           "card"
         ],
         "title": "StrategySaveResultOut",
+        "type": "object"
+      },
+      "StrategySectionOut": {
+        "description": "One section of a group, with its count and total: the sum of its rows.",
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "bd_now",
+              "bd_next",
+              "bd_focus",
+              "cr_now",
+              "cr_next"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "To contract this quarter"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "no_value": {
+            "description": "Rows with no value, left out of the total",
+            "minimum": 0.0,
+            "title": "No Value",
+            "type": "integer"
+          },
+          "projects": {
+            "description": "By date, the soonest first, then the biggest value",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectOut"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "enum": [
+                  "this",
+                  "next"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: Focus follow-up",
+            "title": "Quarter"
+          },
+          "total_cents": {
+            "minimum": 0.0,
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "quarter",
+          "count",
+          "total_cents",
+          "no_value",
+          "projects"
+        ],
+        "title": "StrategySectionOut",
+        "type": "object"
+      },
+      "StrategySetUpIn": {
+        "additionalProperties": false,
+        "description": "The deals to put on the list, from \"Set up Key projects\".",
+        "properties": {
+          "deals": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectAddIn"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Deals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deals"
+        ],
+        "title": "StrategySetUpIn",
+        "type": "object"
+      },
+      "StrategySetUpOut": {
+        "properties": {
+          "added": {
+            "minimum": 0.0,
+            "title": "Added",
+            "type": "integer"
+          },
+          "already": {
+            "description": "On the list already",
+            "minimum": 0.0,
+            "title": "Already",
+            "type": "integer"
+          },
+          "not_found": {
+            "description": "Deal ids that aren't open in the copy",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Found",
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "already",
+          "not_found"
+        ],
+        "title": "StrategySetUpOut",
+        "type": "object"
+      },
+      "StrategySourceOut": {
+        "description": "Where one of the panel's facts is from.",
+        "properties": {
+          "fact": {
+            "enum": [
+              "value",
+              "close_on",
+              "strategy_on",
+              "rating",
+              "group",
+              "focus",
+              "status",
+              "next_action",
+              "bd_rep",
+              "cr_rep",
+              "location",
+              "description"
+            ],
+            "title": "Fact",
+            "type": "string"
+          },
+          "where": {
+            "enum": [
+              "hubspot",
+              "contour",
+              "nowhere"
+            ],
+            "title": "Where",
+            "type": "string"
+          },
+          "words": {
+            "examples": [
+              "From HubSpot's Amount."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "where",
+          "words"
+        ],
+        "title": "StrategySourceOut",
+        "type": "object"
+      },
+      "StrategySuggestedOut": {
+        "description": "The suggested first list (choice 9): open deals of the rule's value or more, by rules.",
+        "properties": {
+          "deals": {
+            "description": "The biggest first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyDealOut"
+            },
+            "title": "Deals",
+            "type": "array"
+          },
+          "min_value_cents": {
+            "examples": [
+              200000000
+            ],
+            "minimum": 0.0,
+            "title": "Min Value Cents",
+            "type": "integer"
+          },
+          "more": {
+            "description": "More deals qualify than the list shows",
+            "title": "More",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "min_value_cents",
+          "deals",
+          "more"
+        ],
+        "title": "StrategySuggestedOut",
         "type": "object"
       },
       "StrategyTeamOut": {
@@ -42021,7 +43697,7 @@
           "next_action": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/StrategyNextActionOut"
+                "$ref": "#/components/schemas/StrategyUpdateNextActionOut"
               },
               {
                 "type": "null"
@@ -42310,6 +43986,49 @@
         "title": "StrategyUpdateFieldOut",
         "type": "object"
       },
+      "StrategyUpdateNextActionOut": {
+        "description": "A next action: what, by when and who.",
+        "properties": {
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By when, a Melbourne day. null: no day",
+            "title": "Due On"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who does it. null: nobody named"
+          },
+          "what": {
+            "examples": [
+              "Send the revised test fit"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "due_on",
+          "owner"
+        ],
+        "title": "StrategyUpdateNextActionOut",
+        "type": "object"
+      },
       "StrategyUpdateNowOut": {
         "description": "The status update as it stands, under the draft (\"In HubSpot now, updated 10 Dec\").",
         "properties": {
@@ -42487,7 +44206,7 @@
           "next_action": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/StrategyNextActionOut"
+                "$ref": "#/components/schemas/StrategyUpdateNextActionOut"
               },
               {
                 "type": "null"
@@ -100684,6 +102403,1340 @@
           }
         ],
         "summary": "Where the meeting's week is for me",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects": {
+      "get": {
+        "description": "The list as it stands: this quarter's and next quarter's totals (with the change since the last meeting), Talk about these first (code's reasons, and AI's question when it is on and written), the two tabs with their sections and totals, what changed since the last meeting, how fresh the HubSpot copy is, and how many deals aren't shown because they have no company in HubSpot. Every total is the sum of its rows. Search, Everyone or Mine and Show only these are the website's: each row carries what they need. No AI request and no HubSpot request. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_projects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Key projects",
+        "tags": [
+          "Strategy meeting"
+        ]
+      },
+      "post": {
+        "description": "Adds an open deal to the list, in the group picked, else the guess from its pipeline (Whales Pipeline: BD, Sales Pipeline: CR, TBC). A deal taken off before comes back with its history. 404 `deal_not_found` when it isn't open in the copy. 409 `already_on_list`, 409 `list_full`, 422 `focus_bd_only`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_projects_add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyProjectAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add to Key projects",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/deals": {
+      "get": {
+        "description": "For Add to Key projects: open deals that aren't on the list, whose deal or company name has the words, the biggest first, 20 at most. No words: the biggest. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_projects_deals",
+        "parameters": [
+          {
+            "description": "Words to look for",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words to look for",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyDealsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Open deals to add",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/export": {
+      "get": {
+        "description": "The whole list as a CSV file in the sheet's 14 columns, section by section, each section closed by its total. Money in dollars, like 2100000.00. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_projects_export",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The CSV file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Export to Excel",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/set-up": {
+      "post": {
+        "description": "Puts the picked deals on the list, all or none. A deal on the list already is counted; one that isn't open in the copy is named back. 409 `list_full` past 200 projects. 422 `focus_bd_only` for a CR deal marked Focus follow-up. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_projects_set_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategySetUpIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategySetUpOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Set up Key projects",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/suggested": {
+      "get": {
+        "description": "For Set up Key projects: open deals of the rule's value or more that aren't on the list, the biggest first. A deal taken off before says when, to leave it unticked. Rules only, no AI. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_projects_suggested",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategySuggestedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The suggested first list",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/{project_id}": {
+      "delete": {
+        "description": "Takes it off, with the version last read. Its history, updates and the meetings' copies stay, and adding the deal again brings it back. The Run tick may take off any project; a rep only their own (403 `not_your_project`). 409 `project_changed`. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_take_off",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version last read",
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "The version last read",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Take a project off the list",
+        "tags": [
+          "Strategy meeting"
+        ]
+      },
+      "get": {
+        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectPanelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A project's panel",
+        "tags": [
+          "Strategy meeting"
+        ]
+      },
+      "patch": {
+        "description": "Changes what is sent of the group, Focus follow-up, the rating and the strategy date, with the version last read. A move to CR ends Focus follow-up. The Run tick may move any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when someone changed it since. 409 `field_in_hubspot` for a field kept in HubSpot. 422 `focus_bd_only`. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_move",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyProjectMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move a project",
         "tags": [
           "Strategy meeting"
         ]

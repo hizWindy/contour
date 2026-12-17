@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Any, Final, cast
 
 from sqlalchemy import ColumnElement, and_, func, or_, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -346,3 +347,22 @@ async def save_proof(
         .returning(Action.id)
     )
     return changed.first() is not None
+
+
+# --- Part 2: the key projects grid (lane K) ------------------------------------------------------
+
+
+async def first_open(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Action]:
+    """Each project's open action that is due first. A project with none is left out."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    rows = await session.scalars(
+        select(Action)
+        .where(Action.project_id.in_(wanted), Action.status == "open")
+        .order_by(Action.project_id, Action.due_on, Action.created_at, Action.id)
+        .ext(distinct_on(Action.project_id))
+    )
+    return {row.project_id: row for row in rows if row.project_id is not None}

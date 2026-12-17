@@ -44,6 +44,11 @@ export function projectsWords(count: number): string {
   return pluralise(count, 'project')
 }
 
+/** "2 of 7 shown", while a filter hides some of a section's projects. */
+export function shownOfWords(shown: number, of: number): string {
+  return `${String(shown)} of ${String(of)} shown`
+}
+
 /** "2 of 4 ready". */
 export function readyWords(ready: number, total: number): string {
   return `${String(ready)} of ${String(total)} ready`

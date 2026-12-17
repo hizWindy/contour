@@ -1,0 +1,255 @@
+/**
+ * Key projects (PLAN-V38 Part 2): the list, a project's panel, the list's pop-ups (Set up, Add and
+ * Meeting settings) and the export, under `/strategy-meeting`. A file of its own, so the lanes that
+ * build the tab's other pages never edit the same file (`strategy-meeting.ts`).
+ *
+ * - **Reads are free:** Contour HQ's own tables and its copy of HubSpot. No AI and no HubSpot
+ *   request. AI's questions on Talk about these first were written ahead.
+ * - **Either tick reads** the list, a panel, the settings and the export. Set up, Add, the deals to
+ *   add and saving the settings are the Run tick's. A rep moves or takes off only their own project.
+ * - **A change sends the version last read.** Someone else's change meanwhile is 409
+ *   `project_changed`: the list and the panel are read again, and the page says so.
+ * - Every key starts with `strategy-meeting`, so a change reads the tab's counts (the Now tile, the
+ *   menu and Home's card) again with it.
+ */
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
+import { api, unwrap, type ApiProblem } from '../client'
+import type { Schemas } from '../types'
+import { strategyKeys } from './strategy-meeting'
+
+export type StrategyProjects = Schemas['StrategyProjectsOut']
+export type StrategyProject = Schemas['StrategyProjectOut']
+export type StrategyGroup = Schemas['StrategyGroupOut']
+export type StrategySection = Schemas['StrategySectionOut']
+export type StrategySectionKey = StrategySection['key']
+export type StrategyQuarter = Schemas['StrategyQuarterOut']
+export type StrategyCard = Schemas['StrategyCardOut']
+export type StrategyReason = Schemas['StrategyReasonOut']
+export type StrategyChanges = Schemas['StrategyChangesOut']
+export type StrategyChange = Schemas['StrategyChangeOut']
+export type StrategyRep = Schemas['StrategyRepOut']
+export type StrategyProjectPanel = Schemas['StrategyProjectPanelOut']
+export type StrategySource = Schemas['StrategySourceOut']
+export type StrategyHistory = Schemas['StrategyHistoryOut']
+export type StrategyProjectState = Schemas['StrategyProjectStateOut']
+export type StrategyDeal = Schemas['StrategyDealOut']
+export type StrategySuggested = Schemas['StrategySuggestedOut']
+export type StrategyDeals = Schemas['StrategyDealsOut']
+export type StrategySetUp = Schemas['StrategySetUpOut']
+export type StrategyProjectAdd = Schemas['StrategyProjectAddIn']
+export type StrategyProjectMove = Schemas['StrategyProjectMoveIn']
+export type StrategyMeetingSettings = Schemas['StrategyMeetingSettingsOut']
+export type StrategyMeetingSettingsSave = Schemas['StrategyMeetingSettingsIn']
+export type StrategyGroupKey = StrategyProject['group']
+
+export const projectsKeys = {
+  all: [...strategyKeys.all, 'projects'] as const,
+  list: () => [...strategyKeys.all, 'projects', 'list'] as const,
+  panel: (id: string) => [...strategyKeys.all, 'projects', 'panel', id] as const,
+  suggested: () => [...strategyKeys.all, 'projects', 'suggested'] as const,
+  deals: (words: string) => [...strategyKeys.all, 'projects', 'deals', words] as const,
+  settings: () => [...strategyKeys.all, 'settings'] as const,
+}
+
+export function projectsQueryOptions() {
+  return queryOptions({
+    queryKey: projectsKeys.list(),
+    queryFn: async ({ signal }): Promise<StrategyProjects> =>
+      unwrap(await api.GET('/strategy-meeting/projects', { signal })),
+  })
+}
+
+export function projectPanelQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: projectsKeys.panel(id),
+    queryFn: async ({ signal }): Promise<StrategyProjectPanel> =>
+      unwrap(
+        await api.GET('/strategy-meeting/projects/{project_id}', {
+          params: { path: { project_id: id } },
+          signal,
+        }),
+      ),
+  })
+}
+
+/** The list, its tiles and its cards. */
+export function useKeyProjects() {
+  return useQuery(projectsQueryOptions())
+}
+
+/** One project's panel. `id` null: none is open. */
+export function useProjectPanel(id: string | null) {
+  return useQuery({
+    ...projectPanelQueryOptions(id ?? ''),
+    enabled: id !== null,
+  })
+}
+
+/** Set up Key projects' suggested first list. `enabled`: once the pop-up is open. */
+export function useSuggestedDeals(enabled: boolean) {
+  return useQuery({
+    queryKey: projectsKeys.suggested(),
+    queryFn: async ({ signal }): Promise<StrategySuggested> =>
+      unwrap(await api.GET('/strategy-meeting/projects/suggested', { signal })),
+    enabled,
+  })
+}
+
+/**
+ * Open deals to add, by the words typed (already waited on). No words: the biggest. The last
+ * answer stays while the next one comes, so the list never blinks empty.
+ */
+export function useDealsToAdd(words: string, enabled: boolean) {
+  return useQuery({
+    queryKey: projectsKeys.deals(words),
+    queryFn: async ({ signal }): Promise<StrategyDeals> =>
+      unwrap(
+        await api.GET('/strategy-meeting/projects/deals', {
+          params: { query: words ? { q: words } : {} },
+          signal,
+        }),
+      ),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** The meeting's settings. `enabled`: once the pop-up is open. */
+export function useMeetingSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: projectsKeys.settings(),
+    queryFn: async ({ signal }): Promise<StrategyMeetingSettings> =>
+      unwrap(await api.GET('/strategy-meeting/settings', { signal })),
+    enabled,
+  })
+}
+
+/**
+ * After a change: the list, the panels, the Now tile, the menu's count and Home's card. Add's own
+ * search keeps its rows (`keepSearch`), so a deal just added still says "Added" in place; the next
+ * search reads afresh.
+ */
+export function projectsChanged(client: QueryClient, { keepSearch = false } = {}): void {
+  const search = projectsKeys.deals('').slice(0, -1)
+  void client.invalidateQueries({
+    queryKey: strategyKeys.all,
+    predicate: (query) =>
+      !keepSearch || !search.every((part, index) => query.queryKey[index] === part),
+  })
+}
+
+/** Puts the picked deals on the list, all or none. */
+export function useSetUpProjects() {
+  const client = useQueryClient()
+  return useMutation<StrategySetUp, ApiProblem, StrategyProjectAdd[]>({
+    mutationFn: async (deals) =>
+      unwrap(await api.POST('/strategy-meeting/projects/set-up', { body: { deals } })),
+    onSuccess: () => {
+      projectsChanged(client)
+    },
+  })
+}
+
+/** Adds one open deal, or brings back one taken off (its history comes with it). */
+export function useAddProject() {
+  const client = useQueryClient()
+  return useMutation<StrategyProjectState, ApiProblem, StrategyProjectAdd>({
+    mutationFn: async (deal) =>
+      unwrap(await api.POST('/strategy-meeting/projects', { body: deal })),
+    onSuccess: () => {
+      projectsChanged(client, { keepSearch: true })
+    },
+  })
+}
+
+/**
+ * The same add, from outside a screen: a toast's Undo, pressed after the panel that took the
+ * project off has gone (a mutation's own callbacks never run once its screen has gone).
+ */
+export async function addProjectAgain(
+  client: QueryClient,
+  deal: StrategyProjectAdd,
+): Promise<StrategyProjectState> {
+  const state = unwrap(await api.POST('/strategy-meeting/projects', { body: deal }))
+  projectsChanged(client)
+  return state
+}
+
+export interface MoveProjectInput {
+  id: string
+  body: StrategyProjectMove
+}
+
+/** Changes a project's group, Focus follow-up or rating, with the version last read. */
+export function useMoveProject() {
+  const client = useQueryClient()
+  return useMutation<StrategyProjectState, ApiProblem, MoveProjectInput>({
+    mutationFn: async ({ id, body }) =>
+      unwrap(
+        await api.PATCH('/strategy-meeting/projects/{project_id}', {
+          params: { path: { project_id: id } },
+          body,
+        }),
+      ),
+    // A 409 too: someone changed it meanwhile, so the page reads it again.
+    onSettled: () => {
+      projectsChanged(client)
+    },
+  })
+}
+
+export interface TakeOffInput {
+  id: string
+  version: number
+}
+
+/** Takes a project off the list. Its history stays, and adding the deal again brings it back. */
+export function useTakeOffProject() {
+  const client = useQueryClient()
+  return useMutation<StrategyProjectState, ApiProblem, TakeOffInput>({
+    mutationFn: async ({ id, version }) =>
+      unwrap(
+        await api.DELETE('/strategy-meeting/projects/{project_id}', {
+          params: { path: { project_id: id }, query: { version } },
+        }),
+      ),
+    onSettled: () => {
+      projectsChanged(client)
+    },
+  })
+}
+
+/** Saves the meeting's own settings, all or none: every field each time. */
+export function useSaveMeetingSettings() {
+  const client = useQueryClient()
+  return useMutation<StrategyMeetingSettings, ApiProblem, StrategyMeetingSettingsSave>({
+    mutationFn: async (body) => unwrap(await api.PUT('/strategy-meeting/settings', { body })),
+    onSuccess: (saved) => {
+      client.setQueryData(projectsKeys.settings(), saved)
+      // The next meeting may have moved: the list's line, the Now tile and Today follow it.
+      projectsChanged(client)
+    },
+  })
+}
+
+/** The export's file, and its name from the answer ("key-projects-2026-12-21.csv"). */
+export interface ProjectsFile {
+  blob: Blob
+  filename: string
+}
+
+const FILE_NAME = /filename="([\w.-]+)"/
+
+/** The whole list as a CSV file, never cached. Throws the `ApiProblem`. */
+export async function fetchProjectsFile(fallbackName: string): Promise<ProjectsFile> {
+  const result = await api.GET('/strategy-meeting/projects/export', { parseAs: 'blob' })
+  const named = FILE_NAME.exec(result.response.headers.get('content-disposition') ?? '')?.[1]
+  return { blob: unwrap(result), filename: named ?? fallbackName }
+}

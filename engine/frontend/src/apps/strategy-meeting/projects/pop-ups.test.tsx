@@ -1,0 +1,360 @@
+/**
+ * The Run tick's pop-ups on Key projects (PLAN-V38 T2-3, choices 6, 8 and 9): Set up Key projects
+ * on the first visit (the suggested list, ticked, with each deal's group), Add to Key projects
+ * (a search, then Add, several in a row), and Meeting settings (saved all at once). Each opens and
+ * closes by keyboard, and gives the focus back. Made-up names only.
+ */
+import { screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
+import { toast } from 'sonner'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import type { Feature } from '@/auth/can'
+import type { Call } from '@/test/mock-api'
+import { renderWithProviders } from '@/test/render'
+import { asWidth } from '@/test/screen'
+import { strategyPerson as person } from '../now-fixtures'
+import { ALEX, emptyList, KIM, keyProjects, meetingSettings } from './fixtures'
+import KeyProjectsPage from './index'
+import { API, changes, LIST_PATH, problem, serveProjects, type ServeOptions } from './test-server'
+
+const RUN: Feature = 'strategy_meeting.run'
+const SET_UP = `${LIST_PATH}/set-up`
+const DEALS = `${LIST_PATH}/deals`
+const SETTINGS = `${API}/settings`
+
+interface ShowOptions extends ServeOptions {
+  signIn?: SignIn
+  width?: number
+}
+
+function show({ signIn = person('staff', [RUN]), width = 1440, ...options }: ShowOptions = {}) {
+  asWidth(width)
+  const server = serveProjects(signIn, options)
+  const view = renderWithProviders(<KeyProjectsPage />, {
+    queryClient: server.queryClient,
+    route: '/strategy-meeting',
+  })
+  return { ...view, calls: server.calls }
+}
+
+/** Tab, and only Tab, until `target` has the focus. */
+async function tabTo(user: UserEvent, target: HTMLElement, most = 120): Promise<void> {
+  for (let step = 0; step < most && document.activeElement !== target; step += 1) {
+    await user.tab()
+  }
+  expect(document.activeElement).toBe(target)
+}
+
+/** A deal's tick box in Set up, by its company. */
+function tickOf(dialog: HTMLElement, company: string): HTMLElement {
+  return within(dialog).getByRole('checkbox', { name: new RegExp(`^${company}`) })
+}
+
+afterEach(() => {
+  toast.dismiss()
+})
+
+describe('Set up Key projects', () => {
+  it("offers the first visit's suggested list, ticked, with each deal's group, and adds the ticked ones", async () => {
+    const { user, calls } = show({ list: emptyList() })
+    await user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    expect(dialog).toHaveAccessibleDescription(
+      /^Open deals of A\$2M or more, the biggest first\. Untick any/,
+    )
+
+    expect(tickOf(dialog, 'Northwind Traders')).toBeChecked()
+    expect(tickOf(dialog, 'Sample Insurance')).toBeChecked()
+    expect(tickOf(dialog, 'Contoso Media')).toBeChecked()
+    // Taken off before: it starts unticked, and says when.
+    expect(tickOf(dialog, 'Acme Foods')).not.toBeChecked()
+    expect(tickOf(dialog, 'Acme Foods')).toHaveAccessibleDescription('Taken off 3 Nov')
+    expect(tickOf(dialog, 'Northwind Traders')).toHaveAccessibleDescription(
+      /^Proposal · Jo Sample · Contract by 31 Mar/,
+    )
+    // Each deal's group, by its pipeline.
+    const contoso = within(dialog).getByRole('radiogroup', { name: 'Group: Contoso Media' })
+    expect(within(contoso).getByRole('radio', { name: 'CR' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(
+      within(dialog).getByText(
+        'More deals qualify than this list shows. Add the rest one by one with Add to Key projects.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(within(contoso).getByRole('radio', { name: 'BD' }))
+    await user.click(tickOf(dialog, 'Sample Insurance'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add 2 to Key projects' }))
+
+    await waitFor(() => {
+      expect(changes(calls)).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          path: SET_UP,
+          body: {
+            deals: [
+              { hubspot_deal_id: '9101', group: 'bd', focus: false },
+              { hubspot_deal_id: '9103', group: 'bd', focus: false },
+            ],
+          },
+        }),
+      ])
+    })
+    expect(await screen.findByText('Added 3 to Key projects.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Set up Key projects' })).toBeNull()
+    })
+  })
+
+  it('asks for at least one deal, and sends nothing', async () => {
+    const { user, calls } = show({ list: emptyList() })
+    await user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    for (const company of ['Northwind Traders', 'Sample Insurance', 'Contoso Media']) {
+      await user.click(tickOf(dialog, company))
+    }
+    await user.click(within(dialog).getByRole('button', { name: 'Add 0 to Key projects' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Pick at least one deal.')
+    expect(changes(calls)).toEqual([])
+  })
+
+  it("says why the deals weren't added, in the server's words", async () => {
+    const { user } = show({
+      list: emptyList(),
+      more: {
+        [SET_UP]: () =>
+          problem(
+            409,
+            'list_full',
+            'Key projects is full',
+            'Take a project off the list before you add more.',
+          ),
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    await user.click(within(dialog).getByRole('button', { name: 'Add 3 to Key projects' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Key projects is full. Take a project off the list before you add more.',
+    )
+  })
+
+  it('says when no open deal is big enough, and offers Add instead', async () => {
+    const { user } = show({
+      list: emptyList(),
+      more: {
+        [`${LIST_PATH}/suggested`]: { min_value_cents: 200_000_000, more: false, deals: [] },
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    expect(
+      await within(dialog).findByText('No open deal of A$2M or more is waiting to go on the list.'),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Add to Key projects' }))
+    expect(await screen.findByRole('dialog', { name: 'Add to Key projects' })).toBeInTheDocument()
+  })
+})
+
+describe('Add to Key projects', () => {
+  it('searches the open deals, adds one with its group, and says when one is on the list already', async () => {
+    const list = keyProjects()
+    const { user, calls } = show({
+      list,
+      more: {
+        [LIST_PATH]: (call: Call) => {
+          if (call.method === 'GET') return Response.json(list)
+          const body = call.body as { hubspot_deal_id: string }
+          return body.hubspot_deal_id === '9102'
+            ? problem(409, 'already_on_list', 'That deal is on the list already', '')
+            : Response.json(
+                {
+                  id: 'b0000000-0000-4000-8000-000000000999',
+                  hubspot_deal_id: body.hubspot_deal_id,
+                  deal_name: 'Head office over two levels',
+                  company_name: 'Northwind Traders',
+                  group: 'cr',
+                  focus: false,
+                  rating: null,
+                  strategy_on: null,
+                  on_list: true,
+                  version: 1,
+                },
+                { status: 201 },
+              )
+        },
+      },
+    })
+    const foot = await screen.findByRole('region', { name: 'Key projects by group' })
+    await user.click(within(foot).getByRole('button', { name: 'Add to Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add to Key projects' })
+    const search = within(dialog).getByRole('searchbox', { name: 'Search open deals' })
+    await waitFor(() => {
+      expect(search).toHaveFocus()
+    })
+
+    await user.type(search, 'north')
+    await waitFor(() => {
+      expect(calls.some((call) => call.path === DEALS && call.search === '?q=north')).toBe(true)
+    })
+    const results = await within(dialog).findByRole('list', { name: 'Search open deals' })
+    const northwind = within(results).getAllByRole('listitem')[0]
+    await user.click(
+      within(
+        within(northwind).getByRole('radiogroup', { name: 'Group: Northwind Traders' }),
+      ).getByRole('radio', { name: 'CR' }),
+    )
+    await user.click(within(northwind).getByRole('button', { name: 'Add' }))
+    await waitFor(() => {
+      expect(within(northwind).getByRole('status')).toHaveTextContent('Added')
+    })
+    expect(changes(calls)).toEqual([
+      expect.objectContaining({
+        method: 'POST',
+        path: LIST_PATH,
+        body: { hubspot_deal_id: '9101', group: 'cr', focus: false },
+      }),
+    ])
+    expect(await screen.findByText('Northwind Traders is on Key projects.')).toBeInTheDocument()
+
+    // It stays open: the next one.
+    const insurance = within(results).getAllByRole('listitem')[1]
+    await user.click(within(insurance).getByRole('button', { name: 'Add' }))
+    await waitFor(() => {
+      expect(within(insurance).getByRole('status')).toHaveTextContent('On the list already')
+    })
+    expect(screen.getByRole('dialog', { name: 'Add to Key projects' })).toBeInTheDocument()
+  })
+})
+
+describe('Meeting settings', () => {
+  it('saves the day, the time, how often, the reminder and who gets the minutes, all at once', async () => {
+    const { user, calls } = show()
+    await user.click(await screen.findByRole('button', { name: 'Meeting settings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Meeting settings' })
+    expect(dialog).toHaveAccessibleDescription('Only the person who runs the meeting sees these.')
+    const form = await within(dialog).findByRole('form', { name: 'Meeting settings' })
+    expect(within(form).getByRole('combobox', { name: 'Day' })).toHaveTextContent('Tuesday')
+    expect(within(form).getByRole('combobox', { name: 'Time' })).toHaveTextContent('9:00 am')
+    expect(
+      within(form).getByRole('switch', { name: 'Remind everyone the day before' }),
+    ).toBeChecked()
+    expect(form).toHaveTextContent("The status update is saved to HubSpot's Sales Meeting Notes.")
+
+    await user.click(within(form).getByRole('combobox', { name: 'Day' }))
+    await user.click(await screen.findByRole('option', { name: 'Thursday' }))
+    await user.click(within(form).getByRole('combobox', { name: 'Time' }))
+    await user.click(await screen.findByRole('option', { name: '10:30 am' }))
+    await user.click(within(form).getByRole('radio', { name: 'Every two weeks' }))
+    const next = within(form).getByRole('radiogroup', { name: 'Next meeting' })
+    expect(
+      within(next)
+        .getAllByRole('radio')
+        .map((one) => one.textContent),
+    ).toEqual(['Thu 24 Dec', 'Thu 31 Dec'])
+    await user.click(within(next).getByRole('radio', { name: 'Thu 31 Dec' }))
+    await user.click(within(form).getByRole('switch', { name: 'Remind everyone the day before' }))
+    await user.click(within(form).getByRole('button', { name: `Take ${KIM.name} off the minutes` }))
+    expect(within(form).getByText('Nobody else yet.')).toBeInTheDocument()
+    await user.click(within(form).getByRole('combobox', { name: 'Add a person' }))
+    await user.click(await screen.findByRole('option', { name: ALEX.name }))
+    await user.click(within(form).getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(changes(calls)).toEqual([
+        expect.objectContaining({
+          method: 'PUT',
+          path: SETTINGS,
+          body: {
+            day: 'thursday',
+            time: '10:30',
+            every: 'every_two_weeks',
+            first_meeting_on: '2026-12-31',
+            remind: false,
+            minutes_to: [ALEX.account_id],
+          },
+        }),
+      ])
+    })
+    expect(await screen.findByText('Meeting settings saved')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Meeting settings' })).toBeNull()
+    })
+  })
+
+  it("says why the settings weren't saved, and keeps what was picked", async () => {
+    const { user } = show({
+      more: {
+        [SETTINGS]: (call: Call) =>
+          call.method === 'GET'
+            ? Response.json(meetingSettings())
+            : problem(
+                422,
+                'meeting_settings_invalid',
+                "Those settings can't be saved",
+                'Pick a time between 7:00 am and 6:00 pm.',
+              ),
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Meeting settings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Meeting settings' })
+    const form = await within(dialog).findByRole('form', { name: 'Meeting settings' })
+    await user.click(within(form).getByRole('switch', { name: 'Remind everyone the day before' }))
+    await user.click(within(form).getByRole('button', { name: 'Save settings' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      "Those settings can't be saved. Pick a time between 7:00 am and 6:00 pm.",
+    )
+    expect(
+      within(form).getByRole('switch', { name: 'Remind everyone the day before' }),
+    ).not.toBeChecked()
+  })
+})
+
+describe('by keyboard alone', () => {
+  it.each([390, 1440])(
+    'opens Meeting settings and Set up, and gives the focus back as each closes, at %ipx',
+    async (width) => {
+      const { user, unmount } = show({ width })
+      const settings = await screen.findByRole('button', { name: 'Meeting settings' })
+      await tabTo(user, settings)
+      await user.keyboard('{Enter}')
+      const dialog = await screen.findByRole('dialog', { name: 'Meeting settings' })
+      await within(dialog).findByRole('form', { name: 'Meeting settings' })
+      await user.keyboard('{Escape}')
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Meeting settings' })).toBeNull()
+      })
+      await waitFor(() => {
+        expect(settings).toHaveFocus()
+      })
+      unmount()
+
+      const first = show({ width, list: emptyList() })
+      const setUp = await screen.findByRole('button', { name: 'Set up Key projects' })
+      await tabTo(first.user, setUp)
+      await first.user.keyboard('{Enter}')
+      const setUpDialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+      await within(setUpDialog).findByRole('list', { name: 'Suggested deals' })
+      // Space ticks and unticks a deal.
+      const northwind = tickOf(setUpDialog, 'Northwind Traders')
+      await tabTo(first.user, northwind)
+      await first.user.keyboard(' ')
+      expect(northwind).not.toBeChecked()
+      await first.user.keyboard('{Escape}')
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Set up Key projects' })).toBeNull()
+      })
+      await waitFor(() => {
+        expect(setUp).toHaveFocus()
+      })
+    },
+    // Many key presses: slow on a busy computer.
+    30_000,
+  )
+})

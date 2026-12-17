@@ -1,6 +1,7 @@
 """Quarters for the Sales pipeline (PLAN-V30 T4-2, choice 25). Pure code over Melbourne days.
 
-- **A quarter** starts on the first day of January, April, July or October.
+- **A quarter** starts on the first day of January, April, July or October (`core/quarters.py`,
+  which the Strategy meeting's key projects share since PLAN-V38).
 - **Days gone** are the whole days before today: on 2 Dec, 62 of the quarter's 92 days are gone,
   so the pace for a $1.5M target is $1.01M (the plan's example). On the quarter's first day
   nothing is gone and the pace is $0, so won this quarter has no status that day (`metrics.py`).
@@ -12,21 +13,9 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from apps.dashboards.words import MELBOURNE, melbourne_day
-
-FIRST_MONTHS = (1, 4, 7, 10)
-
-
-def quarter_start(day: date) -> date:
-    """The quarter's first day: 1 Jan, 1 Apr, 1 Jul or 1 Oct."""
-    return date(day.year, 3 * ((day.month - 1) // 3) + 1, 1)
-
-
-def quarter_end(day: date) -> date:
-    """The quarter's last day: 31 Mar, 30 Jun, 30 Sep or 31 Dec."""
-    start = quarter_start(day)
-    if start.month == 10:
-        return date(start.year, 12, 31)
-    return date(start.year, start.month + 3, 1) - timedelta(days=1)
+from core.quarters import FIRST_MONTHS as FIRST_MONTHS
+from core.quarters import quarter_end as quarter_end
+from core.quarters import quarter_start as quarter_start
 
 
 def quarter_days(day: date) -> int:
