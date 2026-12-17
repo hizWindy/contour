@@ -372,6 +372,7 @@ async def test_free_times_for_a_connected_calendar_and_send_the_invite_books_onc
         "The invite goes to their Office Manager, Kai Sample: a 1-hour workshop at their "
         "office. Sending it marks the action done."
     )
+    assert times["then_words"] == "The meeting is logged in HubSpot too."  # pre-reads are off
     chairs = await page(world, "chair", view="everyone")
     theirs = row_of(chairs, "Book the Contoso workshop")["head_start"]["times"]
     assert (theirs["legend"], theirs["can_send"], theirs["why_not"]) == (

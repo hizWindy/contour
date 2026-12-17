@@ -40,9 +40,10 @@ const SITE_WALK = 'Book the site walk for January'
 const LAYOUT = 'Send the second layout option'
 const CFO_CALL = 'Call the CFO about the lease options'
 const [FRI, MON] = FREE_TIMES as [(typeof FREE_TIMES)[0], (typeof FREE_TIMES)[0]]
-/** What Send the invite does, said to the person who may press it: Calendar's own first line. */
+/** What Send the invite does, said to the person who may press it: Calendar's own first line,
+ * then the server's words for today's settings. */
 const SENDING_DOES =
-  'Your Outlook sends the invite, so the client sees your name and replies reach you. The meeting is logged in HubSpot too. If pre-reads are on, AI drafts its pre-read.'
+  'Your Outlook sends the invite, so the client sees your name and replies reach you. The meeting is logged in HubSpot too.'
 
 // The toaster replays what is still on screen: each test starts with none.
 afterEach(() => {

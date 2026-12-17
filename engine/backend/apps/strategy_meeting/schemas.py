@@ -1044,6 +1044,12 @@ class StrategyHeadStartTimesOut(OutModel):
             "office. Sending it marks the action done."
         ]
     )
+    then_words: str | None = Field(
+        description="What else sending it does, after Calendar's own words: the meeting is "
+        "logged in HubSpot (while Calendar logs meetings there), and AI drafts its pre-read "
+        "(while pre-reads are on and it has a HubSpot company). None: nothing else",
+        examples=["The meeting is logged in HubSpot too, and AI drafts its pre-read."],
+    )
     can_send: bool = Field(
         description="I may send the invite: it's my own action, from my own Outlook, with the "
         "Book meetings in Outlook tick, and I'm not a Viewer. False once booked"

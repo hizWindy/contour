@@ -23,6 +23,7 @@ from apps.strategy_meeting.head_start import (
 )
 from apps.strategy_meeting.head_start_store import Contact, Subject, address_of
 from core.claude.forms import form_size
+from core.config import Settings
 from core.own_bookings import OwnBooking
 from tests.core.test_safe_deploys import FORBIDDEN, SETTING_NAMES
 
@@ -473,6 +474,28 @@ def test_the_rows_words_for_free_times_and_the_invite() -> None:
     ):
         assert not FORBIDDEN.search(words) and not SETTING_NAMES.search(words)
         assert "Claude" not in words
+
+
+@pytest.mark.parametrize(
+    ("logged", "pre_reads", "company_id", "words"),
+    [
+        (True, True, "101", "The meeting is logged in HubSpot too, and AI drafts its pre-read."),
+        (True, False, "101", "The meeting is logged in HubSpot too."),
+        (True, True, None, "The meeting is logged in HubSpot too."),  # no company: no pre-read
+        (False, True, "101", "AI drafts its pre-read."),
+        (False, True, "", None),
+        (False, False, "101", None),
+    ],
+)
+def test_the_sender_reads_what_else_sending_the_invite_does(
+    logged: bool, pre_reads: bool, company_id: str | None, words: str | None
+) -> None:
+    settings = Settings(
+        _env_file=None, calendar_log_to_hubspot=logged, meeting_forms_enabled=pre_reads
+    )
+    assert head_start_view.then_words(settings, company_id) == words
+    if words is not None:
+        assert not FORBIDDEN.search(words) and not SETTING_NAMES.search(words)
 
 
 def test_the_due_this_week_tile_counts_the_head_starts() -> None:

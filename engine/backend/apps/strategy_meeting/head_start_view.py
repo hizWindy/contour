@@ -51,6 +51,8 @@ KIND_WORDS: Final = {
 }
 LENGTHS: Final = {30: "30-minute", 45: "45-minute", 60: "1-hour", 90: "90-minute", 120: "2-hour"}
 DONE_WHEN_SENT: Final = "Sending it marks the action done."
+LOGGED: Final = "The meeting is logged in HubSpot too"
+PRE_READ: Final = "AI drafts its pre-read"
 BOOK_TICK: Final = head_start_store.BOOK_TICK
 PREP_TICKS: Final = ("companies.companies", "companies.call_prep")  # the company's page, its prep
 SIGN_IN: Final = "Sign in to send the invite from your own Outlook."
@@ -111,6 +113,21 @@ def invite_words(times: Mapping[str, Any]) -> str:
         "online": " online",
     }.get(str(times.get("place_kind")), "")
     return f"The invite goes to {who}: a {length} {meeting}{where}. {DONE_WHEN_SENT}"
+
+
+def then_words(settings: Settings, company_id: Any) -> str | None:
+    """What else "Send the invite" does, as Calendar books it, in the sender's words (the page
+    shows them after Calendar's own: "Your Outlook sends the invite ..."). Calendar logs the
+    meeting in HubSpot while `calendar_log_to_hubspot` is on (`apps/calendar/booking.py`), and
+    Companies drafts its pre-read while pre-reads are on (`meeting_forms_enabled`) and the
+    meeting has a HubSpot company (`apps/companies/meeting_booked.py`). None: nothing else."""
+    logged = settings.calendar_log_to_hubspot
+    pre_read = settings.meeting_forms_enabled and isinstance(company_id, str) and bool(company_id)
+    if logged and pre_read:
+        return f"{LOGGED}, and {PRE_READ}."
+    if logged or pre_read:
+        return f"{LOGGED if logged else PRE_READ}."
+    return None
 
 
 def booked_words(when: str) -> str:
@@ -229,6 +246,7 @@ def _times(
         minutes=minutes if isinstance(minutes, int) and minutes > 0 else 60,
         title=booking_title(times),
         invite_words=invite_words(times),
+        then_words=then_words(look.settings, (one.row.extra or {}).get("company_id")),
         can_send=booked is None and why_not is None,
         why_not=why_not,
         booked=booked,

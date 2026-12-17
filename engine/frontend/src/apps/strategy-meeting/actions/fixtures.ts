@@ -133,6 +133,7 @@ const TIMES_HEAD: HeadStart = {
     minutes: 60,
     title: 'Contoso and Contour: Site walk',
     invite_words: `The invite goes to their COO, ${INVITE_TO}: a 1-hour site walk at their Melbourne office. Sending it marks the action done.`,
+    then_words: 'The meeting is logged in HubSpot too.',
     can_send: true,
     why_not: null,
     booked: null,

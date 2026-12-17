@@ -242,11 +242,13 @@ export const OPEN_CALL_PREP = 'Open the full call prep'
 export const SEND_THE_INVITE = 'Send the invite'
 /**
  * What "Send the invite" does, beside the server's words (who it goes to, and that the action is
- * then done). It books as Calendar's booking card does (`apps/calendar/booking.py`): your Outlook
- * sends the invite (the card's own words), the meeting goes in HubSpot, and while pre-reads are on
- * AI drafts the meeting's pre-read (`apps/companies/meeting_booked.py`).
+ * then done). It books as Calendar's booking card does: your Outlook sends the invite (the card's
+ * own words, `CARD_LEAD`), then the server's `then_words` say what else happens with today's
+ * settings ("The meeting is logged in HubSpot too, and AI drafts its pre-read."), or nothing.
  */
-export const INVITE_DOES = `${CARD_LEAD} The meeting is logged in HubSpot too. If pre-reads are on, AI drafts its pre-read.`
+export function inviteDoes(thenWords: string | null): string {
+  return thenWords ? `${CARD_LEAD} ${thenWords}` : CARD_LEAD
+}
 export const SENDING_THE_INVITE = 'Sending the invite.'
 /** While the 5 seconds run: "Sending the invite in 5 s. Nothing has been sent yet." */
 export function inviteIn(seconds: number): string {

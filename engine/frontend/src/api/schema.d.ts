@@ -25742,6 +25742,12 @@ export interface components {
              */
             slots: components["schemas"]["StrategyFreeTimeOut"][];
             /**
+             * Then Words
+             * @description What else sending it does, after Calendar's own words: the meeting is logged in HubSpot (while Calendar logs meetings there), and AI drafts its pre-read (while pre-reads are on and it has a HubSpot company). None: nothing else
+             * @example The meeting is logged in HubSpot too, and AI drafts its pre-read.
+             */
+            then_words: string | null;
+            /**
              * Title
              * @description The meeting's title, as the invite says it
              * @example Northwind and Contour: Site walk

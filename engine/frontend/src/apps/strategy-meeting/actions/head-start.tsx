@@ -59,7 +59,7 @@ import {
   emailToCopy,
   HAVE_READY,
   headStartSub,
-  INVITE_DOES,
+  inviteDoes,
   INVITE_MAY_HAVE_GONE,
   inviteIn,
   NOTHING_SENT,
@@ -401,7 +401,7 @@ function TimesPart({
       <div className="flex flex-col gap-2 text-caption text-pretty text-muted-foreground">
         <p>{times.invite_words}</p>
         {/* What the button really does, for the person who may press it. */}
-        {times.can_send ? <p data-slot="invite-does">{INVITE_DOES}</p> : null}
+        {times.can_send ? <p data-slot="invite-does">{inviteDoes(times.then_words)}</p> : null}
       </div>
       {times.why_not ? (
         <p data-slot="why-not" className="text-ui text-pretty text-foreground">

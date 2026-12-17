@@ -42326,6 +42326,21 @@
             "title": "Slots",
             "type": "array"
           },
+          "then_words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What else sending it does, after Calendar's own words: the meeting is logged in HubSpot (while Calendar logs meetings there), and AI drafts its pre-read (while pre-reads are on and it has a HubSpot company). None: nothing else",
+            "examples": [
+              "The meeting is logged in HubSpot too, and AI drafts its pre-read."
+            ],
+            "title": "Then Words"
+          },
           "title": {
             "description": "The meeting's title, as the invite says it",
             "examples": [
@@ -42356,6 +42371,7 @@
           "minutes",
           "title",
           "invite_words",
+          "then_words",
           "can_send",
           "why_not",
           "booked"
