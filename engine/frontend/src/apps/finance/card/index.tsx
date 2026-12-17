@@ -43,13 +43,13 @@ import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
 import { PageHeader } from '@/components/page-header'
 import { Pager } from '@/components/pager'
+import { PanelFrame } from '@/components/panel-frame'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatMonthYear, formatShortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { PanelShell } from '../claims/shell'
 import { CARD_PATH } from '../paths'
 import {
   cardQuery,
@@ -298,7 +298,7 @@ function CardCoding() {
   )
   const sheets = (
     <>
-      <PanelShell
+      <PanelFrame
         open={address.load === 'statement' && canCode}
         onClose={() => {
           // One change of the address: a second one in the same moment would undo the first.
@@ -321,8 +321,8 @@ function CardCoding() {
             }}
           />
         ) : null}
-      </PanelShell>
-      <PanelShell
+      </PanelFrame>
+      <PanelFrame
         open={address.load === 'accounts' && canCode}
         onClose={() => {
           change({ load: null }, true)
@@ -335,7 +335,7 @@ function CardCoding() {
         {address.load === 'accounts' && canCode ? (
           <LoadAccounts maxBytes={form.data?.accounts_max_bytes ?? 0} />
         ) : null}
-      </PanelShell>
+      </PanelFrame>
     </>
   )
 

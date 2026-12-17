@@ -34,6 +34,7 @@ import { ErrorState } from '@/components/error-state'
 import { Segmented } from '@/components/motion'
 import { PageHeader } from '@/components/page-header'
 import { Pager } from '@/components/pager'
+import { PanelFrame, useClosePanel } from '@/components/panel-frame'
 import { Pending, PendingForm } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -64,9 +65,7 @@ import {
 import { ClaimPanel } from './claim-panel'
 import { NewClaimForm } from './form'
 import { emptyForm, type FormValue } from './form-value'
-import { useClosePanel } from './panel-close'
 import { ClaimRow, ClaimRowSkeleton } from './row'
-import { PanelShell } from './shell'
 
 type Step = ClaimStatus | 'all'
 
@@ -208,7 +207,7 @@ export default function MyClaimsPage() {
         </section>
       )}
 
-      <PanelShell
+      <PanelFrame
         open={address.form && !noAccount}
         onClose={() => {
           const sent = justSent.current
@@ -241,7 +240,7 @@ export default function MyClaimsPage() {
         ) : (
           <PendingForm label={LOADING_CLAIMS} />
         )}
-      </PanelShell>
+      </PanelFrame>
 
       <ClaimPanel
         claimId={noAccount ? null : address.claim}

@@ -1,6 +1,6 @@
 /**
  * A project's panel (PLAN-V38 T2-3, choice 16), at `?project=<id>`: at the side on a laptop and a
- * tablet (576px), and from the bottom on a phone (`panel-frame.tsx`).
+ * tablet (576px), beside the list, and from the bottom on a phone (the shared `PanelFrame`).
  *
  * - **Its top:** the group and the section with its colour mark, the company, the project and its
  *   place, the "Talk about it first" reasons (with AI's question when there is one) and four facts:
@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { TabIndicator } from '@/components/motion/tab-indicator'
 import { Money } from '@/components/money'
+import { PanelFrame } from '@/components/panel-frame'
 import { dealPageHref } from '@/components/next-step/steps'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
@@ -48,7 +49,6 @@ import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
 import { SECTION_TONES } from './model'
-import { PanelFrame } from './panel-frame'
 import {
   ABOUT,
   CHANGED_LINE,
@@ -527,6 +527,11 @@ export function ProjectPanel({
       eyebrow={eyebrow}
       returnFocus={returnFocus}
       foot={panel ? <Foot project={panel.project} /> : null}
+      beside
+      slot="project-panel"
+      // A wider gap under its group, over the title; on a phone its parts stack 16px apart.
+      headClassName="gap-1.5"
+      sheetClassName="flex flex-col gap-4 pt-1"
     >
       {body}
     </PanelFrame>
