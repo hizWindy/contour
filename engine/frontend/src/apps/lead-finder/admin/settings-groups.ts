@@ -2,11 +2,11 @@
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, AI tasks
  * (PLAN-V31 T1-5), AI helpers (PLAN-V35 Part 5), Runs, Why now, Call prep, Research (PLAN-V29
  * T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics), Call notes, Deals (PLAN-V29
- * T5-5), Reporting targets (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1), Calendar
- * (PLAN-V35 T6-2) and Ops (PLAN-V35 T4-4: how far back a won deal makes a job, and how long a
- * variation waits before it needs someone). A setting the backend adds later and
- * nobody placed yet goes under Runs, so it is never hidden, but for an AI task's own settings
- * (below).
+ * T5-5), Strategy meeting (PLAN-V38 T1-3), Reporting targets (PLAN-V30; named Dashboards targets
+ * until PLAN-V31 T3-1), Calendar (PLAN-V35 T6-2) and Ops (PLAN-V35 T4-4: how far back a won deal
+ * makes a job, and how long a variation waits before it needs someone). A setting the backend
+ * adds later and nobody placed yet goes under Runs, so it is never hidden, but for an AI task's
+ * own settings (below).
  *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
@@ -37,6 +37,16 @@
  * whether "Also log in HubSpot" starts ticked. The last group, after Reporting targets (TBC at
  * Al-khair's look: its place).
  *
+ * Strategy meeting (PLAN-V38 T1-3, choices 5, 6, 14, 22 and 43), after Deals (TBC at Al-khair's
+ * look: its place), holds the Platform admin's part of the tab: the field map (where each of the
+ * tab's fields lives: a HubSpot deal field's internal name, or blank to keep it in Contour HQ), the
+ * rules' numbers, "Project names in emails", and the ten AI tasks' switches, each beside its cap
+ * for one day, all off to start. Choice 6 puts the switches here, with the rest of the tab's (TBC
+ * at the look: they could sit with AI helpers instead). The meeting's own settings (its day, time,
+ * how often, the week it counts from, the reminder and who also gets the minutes) are the Run
+ * tick's, in the tab's Meeting settings, so they never show here (`HIDDEN_SETTINGS`). Each AI
+ * task's model, effort, Think first and output limit are its row in AI tasks.
+ *
  * AI tasks (PLAN-V31 T1-5, choice 11) holds each AI task's own model, effort, Think first and
  * output limit. Only `ai-tasks.tsx` draws them, as one row a task, so none of them is ever a plain
  * row in another group or under Runs. The Lead Finder's rows own the models and efforts it had
@@ -60,6 +70,7 @@ export type GroupId =
   | 'sources'
   | 'notes'
   | 'deals'
+  | 'strategy_meeting'
   | 'dashboards'
   | 'calendar'
   | 'ops'
@@ -114,10 +125,64 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'sources', label: 'Sources' },
   { value: 'notes', label: 'Call notes' },
   { value: 'deals', label: 'Deals' },
+  { value: 'strategy_meeting', label: 'Strategy meeting' },
   { value: 'dashboards', label: 'Reporting targets' },
   { value: 'calendar', label: 'Calendar' },
   { value: 'ops', label: 'Ops' },
   { value: 'finance', label: 'Finance' },
+]
+
+/**
+ * The Strategy meeting's ten AI tasks (PLAN-V38 choice 43), as the backend names them
+ * (`STRATEGY_AI_TASKS` in `core/config.py`). Each has its switch and its cap for one day in the
+ * Strategy meeting group, and its row in AI tasks.
+ */
+export const STRATEGY_AI_TASKS: readonly string[] = [
+  'strategy_drafts',
+  'strategy_question',
+  'strategy_notes',
+  'strategy_win_plan',
+  'strategy_honest',
+  'strategy_news',
+  'strategy_list_check',
+  'strategy_handover',
+  'strategy_head_start',
+  'strategy_total',
+]
+
+/**
+ * The field map (PLAN-V38 choice 5): each of the tab's fields and its setting, which names a
+ * HubSpot deal field, or is blank to keep the field in Contour HQ (`STRATEGY_FIELDS` in
+ * `core/config.py`). Description and location are read from HubSpot only.
+ */
+const STRATEGY_FIELDS = [
+  'status',
+  'next_action',
+  'cr_rep',
+  'group',
+  'focus',
+  'rating',
+  'strategy_date',
+  'list',
+  'description',
+  'location',
+].map((field) => `strategy_meeting_field_${field}`)
+const STRATEGY_READ_ONLY_FIELDS: ReadonlySet<string> = new Set([
+  'strategy_meeting_field_description',
+  'strategy_meeting_field_location',
+])
+
+/**
+ * The meeting's own settings (PLAN-V38 choice 6, `MEETING_SETTINGS` in `core/config.py`): the
+ * Run tick's, in the tab's Meeting settings, never on this page.
+ */
+export const MEETING_OWN_SETTINGS: readonly string[] = [
+  'strategy_meeting_day',
+  'strategy_meeting_time',
+  'strategy_meeting_every',
+  'strategy_meeting_count_from',
+  'strategy_meeting_remind',
+  'strategy_meeting_minutes_to',
 ]
 
 /**
@@ -140,6 +205,8 @@ const AI_TASK_KEYS: readonly string[] = [
     'first_calls',
     // PLAN-V35 T3-3: Finance's code suggestions for a card statement.
     'card_coding',
+    // PLAN-V38 choice 43: the Strategy meeting's ten (`STRATEGY_AI_TASKS` in `core/config.py`).
+    ...STRATEGY_AI_TASKS,
   ].flatMap((task) => [
     `model_${task}`,
     `effort_${task}`,
@@ -292,6 +359,21 @@ const GROUP_OF: Record<string, GroupId> = {
   card_export_working_day: 'finance',
   ai_card_coding_enabled: 'finance',
   ai_card_coding_cap_usd: 'finance',
+  // The Strategy meeting (PLAN-V38 T1-3): the field map, the rules' numbers, "Project names in
+  // emails", then each AI task's switch beside its cap for one day. The meeting's own are placed
+  // here too, so they land in the group if they ever show (`HIDDEN_SETTINGS`).
+  ...Object.fromEntries(
+    [
+      ...STRATEGY_FIELDS,
+      'strategy_meeting_min_value_aud',
+      'strategy_meeting_first_cards',
+      'strategy_meeting_quiet_weeks',
+      'strategy_meeting_moved_times',
+      'strategy_meeting_project_names_in_emails',
+      ...STRATEGY_AI_TASKS.flatMap((task) => [`ai_${task}_enabled`, `ai_${task}_cap_usd`]),
+      ...MEETING_OWN_SETTINGS,
+    ].map((key) => [key, 'strategy_meeting'] as const),
+  ),
 }
 
 /**
@@ -315,6 +397,17 @@ const CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   card_export_format: { xero: 'Xero', myob: 'MYOB' },
 }
 
+/**
+ * What a blank value means, where "Not set" would say too little: a field of the Strategy
+ * meeting's field map left blank is kept in Contour HQ, and a read-only one shows nothing (PLAN-V38
+ * choice 5). Null for every other setting.
+ */
+export function blankWordsOf(key: string): string | null {
+  if (STRATEGY_READ_ONLY_FIELDS.has(key)) return 'Not shown'
+  if (STRATEGY_FIELDS.includes(key)) return 'Kept in Contour HQ'
+  return null
+}
+
 export function choiceWords(key: string, choice: string): string {
   const own = CHOICE_WORDS[key]?.[choice]
   if (own !== undefined) return own
@@ -324,10 +417,15 @@ export function choiceWords(key: string, choice: string): string {
 /**
  * A switch's words, where Yes and No would read oddly: most switches are named as a statement
  * ("HubSpot names may go to Claude": No), but one named as a thing reads On or Off (PLAN-V30 T2-5:
- * "Core Signal's change alerts": Off).
+ * "Core Signal's change alerts": Off). So do the Strategy meeting's, as their own words say
+ * (PLAN-V38: "AI: News that matters": Off, "Project names in emails": On).
  */
 const SWITCH_WORDS: Readonly<Record<string, readonly [on: string, off: string]>> = {
   coresignal_alerts_enabled: ['On', 'Off'],
+  strategy_meeting_project_names_in_emails: ['On', 'Off'],
+  ...Object.fromEntries(
+    STRATEGY_AI_TASKS.map((task) => [`ai_${task}_enabled`, ['On', 'Off'] as const] as const),
+  ),
 }
 
 export function switchWords(key: string, on: boolean): string {
@@ -340,11 +438,12 @@ export function groupOf(key: string): GroupId {
 }
 
 /**
- * Settings the page doesn't show yet, because they do nothing yet. Each is still placed in a group
- * above, so it lands there when it shows. None now: `meeting_forms_enabled` was here through
- * PLAN-V17 Stage A, and shows again with Meetings (T3-9).
+ * Settings the page doesn't show. Each is still placed in a group above, so it lands there if it
+ * ever shows. `meeting_forms_enabled` was here through PLAN-V17 Stage A, and shows again with
+ * Meetings (T3-9). The Strategy meeting's own six are here since PLAN-V38 T1-3: whoever runs the
+ * meeting changes them in the tab's Meeting settings (choice 6), not the Platform admin here.
  */
-export const HIDDEN_SETTINGS: ReadonlySet<string> = new Set<string>()
+export const HIDDEN_SETTINGS: ReadonlySet<string> = new Set<string>(MEETING_OWN_SETTINGS)
 
 export function isShown(key: string): boolean {
   return !HIDDEN_SETTINGS.has(key)

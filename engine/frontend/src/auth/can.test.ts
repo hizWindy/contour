@@ -41,6 +41,10 @@ const V35_PROJECTS: Feature[] = [
 ]
 const V35_DASHBOARDS: Feature[] = ['dashboards.claims', 'dashboards.card_coding', 'dashboards.ops']
 const V35: Feature[] = [...V35_PROJECTS, ...V35_DASHBOARDS]
+// PLAN-V38 T1-1 (choice 2): the Strategy meeting's two, then Reporting's "Strategy meeting". All
+// three are opt-in.
+const V38_PROJECT: Feature[] = ['strategy_meeting.join', 'strategy_meeting.run']
+const V38: Feature[] = [...V38_PROJECT, 'dashboards.strategy']
 
 function person(role: Role, features: Feature[], apps: string[] = []) {
   return { role, features, apps }
@@ -62,25 +66,29 @@ function signedIn(features: Feature[], role: Role = 'staff') {
   }
 }
 
-describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as core/auth/features.py)', () => {
-  it('are the eight old ones, then Research and Deals, the three dashboards, then the seven of PLAN-V35', () => {
+describe('the ticks (PLAN-V29, PLAN-V30, PLAN-V35 and PLAN-V38 choice 2, as core/auth/features.py)', () => {
+  it('are the eight old ones, then Research and Deals, the three dashboards, the seven of PLAN-V35 and the three of PLAN-V38', () => {
     expect(ALL_FEATURES).toEqual([
       ...OLD_EIGHT,
       'companies.research',
       'companies.deals',
       ...DASHBOARDS,
       ...V35,
+      ...V38,
     ])
-    expect(ALL_FEATURES).toHaveLength(20)
-    expect(new Set(ALL_FEATURES).size).toBe(20)
+    expect(ALL_FEATURES).toHaveLength(23)
+    expect(new Set(ALL_FEATURES).size).toBe(23)
+    // In the server's order (`OPT_IN_FEATURES` in features.py).
     expect(OPT_IN_FEATURES).toEqual([
       'companies.research',
       'companies.deals',
+      ...V38_PROJECT,
       ...DASHBOARDS,
       ...V35_DASHBOARDS,
+      'dashboards.strategy',
       ...V35_PROJECTS,
     ])
-    expect(DASHBOARD_FEATURES).toEqual([...DASHBOARDS, ...V35_DASHBOARDS])
+    expect(DASHBOARD_FEATURES).toEqual([...DASHBOARDS, ...V35_DASHBOARDS, 'dashboards.strategy'])
     expect(FEATURE_LABELS['companies.research']).toBe('Research')
     expect(FEATURE_LABELS['companies.deals']).toBe('Deals')
     // The server's words for the three (FEATURE_LABELS in features.py).
@@ -104,24 +112,23 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
     ])
   })
 
+  it("name PLAN-V38's three in the plan's words (choice 2)", () => {
+    expect(V38.map((feature) => FEATURE_LABELS[feature])).toEqual([
+      'See key projects and update your own',
+      'Run the meeting and send the minutes',
+      // Reporting's is named as its report, like Claims and Ops.
+      'Strategy meeting',
+    ])
+  })
+
   it('are the same list as the server sends (the API contract)', () => {
     // The ticks a person can be given, as the contract lists them (the People tab's add and edit):
-    // a tick the server adds or drops fails the type check.
+    // a tick the server adds or drops fails the type check. The contract lists all 23 since
+    // PLAN-V38's backend half, so the check is exact.
     type ServerFeature = NonNullable<Schemas['PersonIn']['features']>[number]
     type PatchFeature = NonNullable<Schemas['PersonPatch']['features']>[number]
-    // PLAN-V35 T1-1 added seven ticks on both sides at once, and the contract's types come with
-    // the backend's half. Named here, the check is exact before they arrive and after: once the
-    // contract lists them, `| V35Tick` adds nothing and can go.
-    type V35Tick =
-      | 'finance.approve'
-      | 'finance.card_coding'
-      | 'ops.jobs'
-      | 'calendar.book'
-      | 'dashboards.claims'
-      | 'dashboards.card_coding'
-      | 'dashboards.ops'
-    expectTypeOf<Feature>().toEqualTypeOf<PatchFeature | V35Tick>()
-    expectTypeOf<Feature>().toEqualTypeOf<ServerFeature | V35Tick>()
+    expectTypeOf<Feature>().toEqualTypeOf<PatchFeature>()
+    expectTypeOf<Feature>().toEqualTypeOf<ServerFeature>()
     // What the People tab sends is every tick it was given, in the same order.
     expect(contractFeatures(ALL_FEATURES)).toEqual([...ALL_FEATURES])
     expect(contractFeatures(['finance.approve', 'calendar.book'])).toEqual([
@@ -145,14 +152,14 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
     expect(hasFeature(person('admin', []), 'companies.research')).toBe(true)
   })
 
-  it("give an Admin all 20, and start Staff and a Viewer with none of PLAN-V35's seven", () => {
+  it("give an Admin all 23, and start Staff and a Viewer with none of PLAN-V35's seven or PLAN-V38's three", () => {
     for (const role of ['admin', 'platform_admin'] as const) {
       expect(DEFAULT_FEATURES_BY_ROLE[role]).toEqual([...ALL_FEATURES])
       expect(ALL_FEATURES.filter((feature) => hasFeature(person(role, []), feature))).toHaveLength(
-        20,
+        23,
       )
     }
-    for (const feature of V35) {
+    for (const feature of [...V35, ...V38]) {
       expect(OPT_IN_FEATURES, feature).toContain(feature)
       expect(DEFAULT_FEATURES_BY_ROLE.staff, feature).not.toContain(feature)
       expect(DEFAULT_FEATURES_BY_ROLE.viewer, feature).not.toContain(feature)
@@ -169,26 +176,33 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
     ])
   })
 
-  it("keep each of PLAN-V35's seven to the person it was ticked for, one at a time", () => {
-    for (const feature of V35) {
+  it("keep each of PLAN-V35's seven and PLAN-V38's three to the person it was ticked for, one at a time", () => {
+    const opted = [...V35, ...V38]
+    for (const feature of opted) {
       const ticked = person('staff', [feature])
       expect(hasFeature(ticked, feature), feature).toBe(true)
-      for (const other of V35.filter((item) => item !== feature)) {
+      for (const other of opted.filter((item) => item !== feature)) {
         expect(hasFeature(ticked, other), `${feature} gives ${other}`).toBe(false)
       }
     }
   })
 
   it('never come from an old apps list, for the new projects either', () => {
-    expect(appsToFeatures(['finance', 'ops', 'calendar', 'dashboards'])).toEqual([])
-    const legacy = person('staff', [], ['finance', 'ops', 'calendar', 'dashboards'])
-    for (const feature of V35) {
+    expect(
+      appsToFeatures(['finance', 'ops', 'calendar', 'dashboards', 'strategy_meeting']),
+    ).toEqual([])
+    const legacy = person(
+      'staff',
+      [],
+      ['finance', 'ops', 'calendar', 'dashboards', 'strategy_meeting'],
+    )
+    for (const feature of [...V35, ...V38]) {
       expect(hasFeature(legacy, feature), feature).toBe(false)
     }
   })
 
   it('let a Viewer with a new tick look, and never change', () => {
-    for (const feature of V35) {
+    for (const feature of [...V35, ...V38]) {
       const viewer = signedIn([feature], 'viewer')
       expect(canUse(viewer, feature), feature).toBe(true)
       expect(canWrite(viewer, feature), feature).toBe(false)
@@ -220,7 +234,32 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
       ['dashboards.claims', 'dashboards'],
       ['dashboards.card_coding', 'dashboards'],
       ['dashboards.ops', 'dashboards'],
+      ['strategy_meeting.join', 'strategy_meeting'],
+      ['strategy_meeting.run', 'strategy_meeting'],
+      ['dashboards.strategy', 'dashboards'],
     ])
+  })
+
+  it('show the Strategy meeting to someone with either of its ticks, and to no one else (PLAN-V38 T1-1)', () => {
+    for (const feature of V38_PROJECT) {
+      expect(canSeeModule(signedIn([feature]), 'strategy_meeting'), feature).toBe(true)
+      // A Viewer with the tick may look (choice 2).
+      expect(canSeeModule(signedIn([feature], 'viewer'), 'strategy_meeting'), feature).toBe(true)
+    }
+    // The report's tick is Reporting's, not the tab's, and the tab's opens no report.
+    expect(canSeeModule(signedIn(['dashboards.strategy']), 'strategy_meeting')).toBe(false)
+    expect(canSeeModule(signedIn(['dashboards.strategy']), 'dashboards')).toBe(true)
+    expect(canOpenDashboard(signedIn(['dashboards.strategy']), 'strategy')).toBe(true)
+    expect(canOpenDashboard(signedIn(['strategy_meeting.run']), 'strategy')).toBe(false)
+    // Staff with the starting ticks, an old apps list and a person with other ticks see none of it.
+    expect(canSeeModule(signedIn([...DEFAULT_FEATURES_BY_ROLE.staff]), 'strategy_meeting')).toBe(
+      false,
+    )
+    expect(canSeeModule(signedIn([], 'admin'), 'strategy_meeting')).toBe(true)
+    expect(canSeeModule({ state: 'off' }, 'strategy_meeting')).toBe(true)
+    // Run alone opens the pages, as Join does (choice 2): either tick is enough.
+    expect(canUse(signedIn(['strategy_meeting.run']), ...V38_PROJECT)).toBe(true)
+    expect(canWrite(signedIn(['strategy_meeting.run'], 'viewer'), ...V38_PROJECT)).toBe(false)
   })
 
   it('show Finance, Ops and Calendar to someone with one of their ticks, and to no one else', () => {
@@ -277,14 +316,15 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
   })
 
   it("group Reporting's ticks first on the People tab, as the menu shows them", () => {
-    // The menu's order (PLAN-V35 choice 5): Calendar after the Assistant, Ops and Finance after
-    // the Lead Finder.
+    // The menu's order (PLAN-V35 choice 5): the Strategy meeting (PLAN-V38 choice 1), then
+    // Calendar, after the Assistant, and Ops and Finance after the Lead Finder.
     expect(FEATURE_GROUPS.map((group) => group.label)).toEqual([
       'Reporting',
       'Companies',
       'Research',
       'Deals',
       'Assistant',
+      'Strategy meeting',
       'Calendar',
       'Lead Finder',
       'Ops',
@@ -296,6 +336,7 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
       ['research', 'companies'],
       ['deals', 'companies'],
       ['assistant', 'companies'],
+      ['strategy_meeting', 'strategy_meeting'],
       ['calendar', 'calendar'],
       ['lead_finder', 'lead_finder'],
       ['ops', 'ops'],
@@ -303,12 +344,17 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, PLAN-V35 choice 2, as
     ])
     const dashboards = FEATURE_GROUPS[0]
     expect(dashboards?.app).toBe('dashboards')
-    expect(dashboards?.features.map((item) => item.key)).toEqual([...DASHBOARDS, ...V35_DASHBOARDS])
+    expect(dashboards?.features.map((item) => item.key)).toEqual([
+      ...DASHBOARDS,
+      ...V35_DASHBOARDS,
+      'dashboards.strategy',
+    ])
     const ticksOf = (id: string) =>
       FEATURE_GROUPS.find((group) => group.id === id)?.features.map((item) => item.key)
     expect(ticksOf('finance')).toEqual(['finance.approve', 'finance.card_coding'])
     expect(ticksOf('ops')).toEqual(['ops.jobs'])
     expect(ticksOf('calendar')).toEqual(['calendar.book'])
+    expect(ticksOf('strategy_meeting')).toEqual(V38_PROJECT)
     // Every tick sits in a group of its own project (the Assistant's, Research's and Deals' are
     // Companies' on the server).
     for (const group of FEATURE_GROUPS) {

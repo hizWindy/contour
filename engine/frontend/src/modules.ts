@@ -4,13 +4,14 @@
  * project is its folder plus one line here.
  *
  * The list reads Home, Reporting, Companies, Research, Deals, the Assistant (Today, Meetings, Call
- * logs), Calendar, then the Lead Finder, and Admin at the bottom (PLAN-V31 choice 24: Home is "my
- * day" and comes first; Reporting, "how are we doing", is next; Calendar is right after the
- * Assistant since PLAN-V35 T6-9, choice 5). The shell draws Home itself; a project
- * could still go above it (`aboveHome`), but none does since PLAN-V31. The rest is PLAN-V22 choice
- * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research, Deals and
- * Calendar have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home has an
- * order of its own (`HOME_ORDER`).
+ * logs), the Strategy meeting, Calendar, then the Lead Finder, and Admin at the bottom (PLAN-V31
+ * choice 24: Home is "my day" and comes first; Reporting, "how are we doing", is next; Calendar
+ * came right after the Assistant in PLAN-V35 T6-9, choice 5, and the Strategy meeting sits between
+ * them since PLAN-V38 T1-1, choice 1, as the prototype's menu has it). The shell draws Home
+ * itself; a project could still go above it (`aboveHome`), but none does since PLAN-V31. The rest
+ * is PLAN-V22 choice 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies,
+ * Research, Deals and Calendar have one page each, so each is a plain link. Ctrl+K lists them in
+ * the same order. Home has an order of its own (`HOME_ORDER`).
  *
  * PLAN-V35 adds three projects. Each lane puts its own in its place in the three lists below, and
  * in the tests that pin the order (`shell/command-order.test.ts`, each `apps/<name>/module.test`,
@@ -27,6 +28,7 @@ import { FINANCE_MODULE } from '@/apps/finance/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
 import { OPS } from '@/apps/ops/module'
 import { RESEARCH } from '@/apps/research/module'
+import { STRATEGY_MEETING_MODULE } from '@/apps/strategy-meeting/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
 
 /*
@@ -42,6 +44,10 @@ import type { AppModule, PlannedModule } from '@/shell/nav'
   the two. So Calendar, with its one page, sits with the plain links, after Deals and above the
   Assistant's group, and an Ops with one page would too: choice 5's order shows in the side menu
   only for a project with more than one page.
+
+  PLAN-V38 T1-1 (choice 1) puts the Strategy meeting right after ASSISTANT in all three lists. It
+  has four pages, so in the side menu and the phone's Menu its group comes right after the
+  Assistant's, as the prototype's menu has it.
 */
 export const MODULES: readonly AppModule[] = [
   REPORTING,
@@ -49,6 +55,7 @@ export const MODULES: readonly AppModule[] = [
   RESEARCH,
   DEALS_MODULE,
   ASSISTANT,
+  STRATEGY_MEETING_MODULE,
   CALENDAR_MODULE,
   LEAD_FINDER,
   OPS,
@@ -66,7 +73,8 @@ export const MODULES: readonly AppModule[] = [
  * Companies, Reporting, Research, Deals, the Assistant, Calendar, Ops, Finance. So Calendar is
  * right after ASSISTANT (Part 6, T6-9: its card is the last of the cards here), then Ops (Part 4),
  * then Finance last (Part 2). The quick actions follow the same order: New claim and Book a
- * meeting (T6-4) come after the ones here.
+ * meeting (T6-4) come after the ones here. The Strategy meeting is right after ASSISTANT (PLAN-V38
+ * choice 1): its card comes late, as the Assistant's does, right after the Assistant's.
  */
 export const HOME_ORDER: readonly AppModule[] = [
   LEAD_FINDER,
@@ -75,6 +83,7 @@ export const HOME_ORDER: readonly AppModule[] = [
   RESEARCH,
   DEALS_MODULE,
   ASSISTANT,
+  STRATEGY_MEETING_MODULE,
   CALENDAR_MODULE,
   OPS,
   FINANCE_MODULE,
@@ -90,8 +99,17 @@ export const HOME_ORDER: readonly AppModule[] = [
  * joins this list after the three here, in Home's order (choice 5: Calendar, Ops, then Finance), so
  * Speak stays first. Calendar brings none yet (T6-9): its row in "Your work" opens the tab. The phone Home has room for three squares in a row (PLAN-V33 choice 34): how
  * a fourth sits is TBC at Al-khair's look.
+ *
+ * The Strategy meeting is right after ASSISTANT (PLAN-V38 choice 1), for its "Your updates" (Part
+ * 7, choice 41). It brings none yet.
  */
-export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FINDER, FINANCE_MODULE]
+export const PHONE_ORDER: readonly AppModule[] = [
+  ASSISTANT,
+  STRATEGY_MEETING_MODULE,
+  COMPANIES,
+  LEAD_FINDER,
+  FINANCE_MODULE,
+]
 
 /**
  * The projects still to be developed, in Levi's order: the 30 Oct meeting put calendar scheduling

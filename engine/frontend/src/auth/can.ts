@@ -10,9 +10,12 @@ import type { Schemas } from '@/api/types'
 export type Role = SignedInUser['role']
 
 /**
- * Every tick, as the server names them (`FEATURES` in `core/auth/features.py`): 20 since PLAN-V35
- * T1-1, which added Finance's two, Ops' one, Calendar's one and three more of Reporting's, in the
- * order choice 2 lists them. The seven are opt-in (`OPT_IN_FEATURES`).
+ * Every tick, as the server names them (`FEATURES` in `core/auth/features.py`): 23 since PLAN-V38
+ * T1-1. PLAN-V35 T1-1 added Finance's two, Ops' one, Calendar's one and three more of Reporting's,
+ * in the order its choice 2 lists them; PLAN-V38 T1-1 added the Strategy meeting's two and
+ * Reporting's "Strategy meeting", in the order its choice 2 lists them. All ten are opt-in
+ * (`OPT_IN_FEATURES`). The server lists them in another order; nothing here reads the order but
+ * the People tab, which sends the ticks in it.
  */
 export const ALL_FEATURES = [
   'lead_finder.start_run',
@@ -35,6 +38,9 @@ export const ALL_FEATURES = [
   'dashboards.claims',
   'dashboards.card_coding',
   'dashboards.ops',
+  'strategy_meeting.join',
+  'strategy_meeting.run',
+  'dashboards.strategy',
 ] as const
 
 export type Feature = (typeof ALL_FEATURES)[number]
@@ -64,7 +70,9 @@ export function contractFeatures(features: readonly Feature[]): ContractFeature[
  * them shows the Reporting tab; each opens its own module. Claims, Card coding and Ops have their
  * ticks since PLAN-V35 T1-1 (choice 2), before their modules: PLAN-V35 Parts 2, 3 and 4 build
  * those (`BUILT_MODULES` in `apps/dashboards/params.ts`), and until then such a tick opens no
- * report. The keys stay `dashboards.*` (PLAN-V31 choice 23): people never see them.
+ * report. The Strategy meeting's report has its tick since PLAN-V38 T1-1 (choice 2), and its
+ * module comes with PLAN-V38 Part 7. The keys stay `dashboards.*` (PLAN-V31 choice 23): people
+ * never see them.
  */
 export const DASHBOARD_FEATURES = [
   'dashboards.overview',
@@ -73,6 +81,7 @@ export const DASHBOARD_FEATURES = [
   'dashboards.claims',
   'dashboards.card_coding',
   'dashboards.ops',
+  'dashboards.strategy',
 ] as const satisfies readonly Feature[]
 
 /**
@@ -85,16 +94,18 @@ export function canOpenDashboard(signIn: SignIn | undefined, key: string): boole
 }
 
 /**
- * Research (with My accounts), Deals (PLAN-V29 choice 2), the dashboards (PLAN-V30 choice 2) and
+ * Research (with My accounts), Deals (PLAN-V29 choice 2), the dashboards (PLAN-V30 choice 2),
  * PLAN-V35's seven (choice 2: Finance's two, Ops' and Calendar's, and Reporting's Claims, Card
- * coding and Ops): a Platform admin ticks them one person at a time. No role starts with them and
- * an old `apps` list never brings them, as on the server (`OPT_IN_FEATURES` in
- * `core/auth/features.py`). An Admin has them, as every tick. Who gets which dashboard is TBC with
- * Levi (L3).
+ * coding and Ops) and PLAN-V38's three (choice 2: the Strategy meeting's two and its report's): a
+ * Platform admin ticks them one person at a time. No role starts with them and an old `apps` list
+ * never brings them, as on the server (`OPT_IN_FEATURES` in `core/auth/features.py`, in its
+ * order). An Admin has them, as every tick. Who gets which dashboard is TBC with Levi (L3).
  */
 export const OPT_IN_FEATURES: readonly Feature[] = [
   'companies.research',
   'companies.deals',
+  'strategy_meeting.join',
+  'strategy_meeting.run',
   ...DASHBOARD_FEATURES,
   'finance.approve',
   'finance.card_coding',
@@ -112,7 +123,8 @@ export interface FeatureItem {
 }
 
 /** The backend's projects that have ticks. */
-export type FeatureApp = 'lead_finder' | 'companies' | 'dashboards' | 'finance' | 'ops' | 'calendar'
+export type FeatureApp =
+  'lead_finder' | 'companies' | 'strategy_meeting' | 'dashboards' | 'finance' | 'ops' | 'calendar'
 
 export interface FeatureGroup {
   /** A short name for code and tests, like "assistant". */
@@ -122,6 +134,7 @@ export interface FeatureGroup {
     | 'research'
     | 'deals'
     | 'assistant'
+    | 'strategy_meeting'
     | 'calendar'
     | 'lead_finder'
     | 'ops'
@@ -140,11 +153,14 @@ export interface FeatureGroup {
 /**
  * The ticks on the People tab, grouped as the menu shows the projects (PLAN-V35 choice 5, TBC at
  * Al-khair's look, A1): Reporting (right after Home, PLAN-V31 choice 24; its ticks keep their
- * `dashboards.*` keys, choice 23), Companies, Research, Deals, the Assistant, Calendar, the Lead
- * Finder, Ops, then Finance. Call logs and Meetings are the Assistant's pages, so their ticks sit
- * under "Assistant", though they keep their names (`companies.*`) and need no change on the server
- * (PLAN-V22 choice 4). Research and Deals are Companies' ticks on the server too. The labels are
- * the server's words (`FEATURE_LABELS` in `core/auth/features.py`).
+ * `dashboards.*` keys, choice 23), Companies, Research, Deals, the Assistant, the Strategy meeting
+ * (right after the Assistant, PLAN-V38 choice 1), Calendar, the Lead Finder, Ops, then Finance.
+ * Call logs and Meetings are the Assistant's pages, so their ticks sit under "Assistant", though
+ * they keep their names (`companies.*`) and need no change on the server (PLAN-V22 choice 4).
+ * Research and Deals are Companies' ticks on the server too. The labels are the server's words
+ * (`FEATURE_LABELS` in `core/auth/features.py`). Reporting's "Strategy meeting" is the report
+ * (PLAN-V38 Part 7): the People list names it "Strategy meeting in Reporting" (`people-rules.ts`),
+ * so it is never taken for the tab.
  */
 export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   {
@@ -159,6 +175,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       { key: 'dashboards.claims', label: 'Claims' },
       { key: 'dashboards.card_coding', label: 'Card coding' },
       { key: 'dashboards.ops', label: 'Ops' },
+      { key: 'dashboards.strategy', label: 'Strategy meeting' },
     ],
   },
   {
@@ -190,6 +207,17 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     features: [
       { key: 'companies.call_logs', label: 'Call logs' },
       { key: 'companies.meetings', label: 'Meetings' },
+    ],
+  },
+  {
+    // PLAN-V38 choice 2: either tick opens the four pages. Join changes only your own updates and
+    // actions; Run also starts the meeting, sends the minutes, keeps the list and changes anyone's.
+    id: 'strategy_meeting',
+    app: 'strategy_meeting',
+    label: 'Strategy meeting',
+    features: [
+      { key: 'strategy_meeting.join', label: 'See key projects and update your own' },
+      { key: 'strategy_meeting.run', label: 'Run the meeting and send the minutes' },
     ],
   },
   {
@@ -308,6 +336,7 @@ export function canWrite(signIn: SignIn | undefined, ...features: Feature[]): bo
 const FEATURE_APPS: readonly FeatureApp[] = [
   'lead_finder',
   'companies',
+  'strategy_meeting',
   'dashboards',
   'finance',
   'ops',
