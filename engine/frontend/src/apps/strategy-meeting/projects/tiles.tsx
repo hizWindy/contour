@@ -41,7 +41,11 @@ export function QuarterTile({ list }: { list: StrategyProjects }) {
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{quarterLine(quarter.count, quarter.no_value)}</span>
           {change !== null && since ? (
-            <Badge variant="outline" className="tabular-nums">
+            // On a phone's half-width tile it takes two lines rather than run past the tile.
+            <Badge
+              variant="outline"
+              className="h-auto min-h-6 max-w-full py-0.5 text-left whitespace-normal tabular-nums"
+            >
               <ICONS.changed aria-hidden="true" />
               {quarterChangeWords(centsToDecimal(change), change === 0, since, list.today)}
             </Badge>
