@@ -39918,6 +39918,128 @@
         "title": "StepTotalOut",
         "type": "object"
       },
+      "StrategyDealFieldsIn": {
+        "additionalProperties": false,
+        "description": "Edit's deal fields. Only the fields sent change. null clears the strategy date or the\nrating; the others need a value.",
+        "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Contract by: HubSpot's close date",
+            "title": "Close On"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bd",
+                  "cr"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy On"
+          },
+          "take_off": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\"Take it off the list\"",
+            "title": "Take Off"
+          }
+        },
+        "title": "StrategyDealFieldsIn",
+        "type": "object"
+      },
+      "StrategyFillIn": {
+        "additionalProperties": false,
+        "description": "\"Don't fill\" (false) or \"Fill it\" (true) on AI's suggestion.",
+        "properties": {
+          "field": {
+            "enum": [
+              "close_date",
+              "strategy_on",
+              "amount"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "fill": {
+            "title": "Fill",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "fill"
+        ],
+        "title": "StrategyFillIn",
+        "type": "object"
+      },
       "StrategyMeetingSettingsIn": {
         "additionalProperties": false,
         "description": "The meeting's own settings, and nothing else (choice 6). Every field is sent each time.",
@@ -40082,6 +40204,123 @@
         "title": "StrategyMeetingSettingsOut",
         "type": "object"
       },
+      "StrategyNextActionIn": {
+        "additionalProperties": false,
+        "description": "The rep's own next action.",
+        "properties": {
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Someone on the team. null: nobody",
+            "title": "Owner Id"
+          },
+          "what": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "title": "StrategyNextActionIn",
+        "type": "object"
+      },
+      "StrategyNextActionOut": {
+        "description": "A next action: what, by when and who.",
+        "properties": {
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By when, a Melbourne day. null: no day",
+            "title": "Due On"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who does it. null: nobody named"
+          },
+          "what": {
+            "examples": [
+              "Send the revised test fit"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "due_on",
+          "owner"
+        ],
+        "title": "StrategyNextActionOut",
+        "type": "object"
+      },
+      "StrategyNotStartedOut": {
+        "description": "Someone who hasn't started their updates, for the tile with Remind.",
+        "properties": {
+          "drafted": {
+            "description": "Of those, the ones with AI's draft waiting",
+            "minimum": 0.0,
+            "title": "Drafted",
+            "type": "integer"
+          },
+          "person": {
+            "$ref": "#/components/schemas/StrategyPersonOut"
+          },
+          "reminded_today": {
+            "title": "Reminded Today",
+            "type": "boolean"
+          },
+          "total": {
+            "description": "Their projects on the list",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person",
+          "total",
+          "drafted",
+          "reminded_today"
+        ],
+        "title": "StrategyNotStartedOut",
+        "type": "object"
+      },
       "StrategyNowOut": {
         "description": "Where the meeting's week is for me, for the Now tile and Home's card. Counts only, from\nContour HQ's own tables and its copy of HubSpot: no AI, no HubSpot request.",
         "properties": {
@@ -40221,6 +40460,1502 @@
           "name"
         ],
         "title": "StrategyPersonOut",
+        "type": "object"
+      },
+      "StrategyRemindIn": {
+        "additionalProperties": false,
+        "properties": {
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "StrategyRemindIn",
+        "type": "object"
+      },
+      "StrategyRemindOut": {
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/StrategyPersonOut"
+          },
+          "reminded_on": {
+            "description": "Today, in Melbourne: the next Remind is tomorrow",
+            "format": "date",
+            "title": "Reminded On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "reminded_on"
+        ],
+        "title": "StrategyRemindOut",
+        "type": "object"
+      },
+      "StrategySaveChangeOut": {
+        "description": "One thing a save changes, and where.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it becomes, in the same form. null: emptied",
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it stands: HubSpot's value now for a HubSpot field. In HubSpot's own form: a day as YYYY-MM-DD, an amount in dollars, a rating as a digit, a group as bd or cr",
+            "title": "Before"
+          },
+          "field": {
+            "enum": [
+              "status",
+              "next_action",
+              "close_date",
+              "strategy_on",
+              "amount",
+              "rating",
+              "group",
+              "focus",
+              "take_off"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "fill": {
+            "description": "AI's fill of an empty field",
+            "title": "Fill",
+            "type": "boolean"
+          },
+          "label": {
+            "examples": [
+              "Contract by"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it isn't written, in plain words",
+            "title": "Reason"
+          },
+          "where": {
+            "enum": [
+              "hubspot",
+              "contour"
+            ],
+            "title": "Where",
+            "type": "string"
+          },
+          "written": {
+            "description": "false: it stays as it is, with the reason",
+            "title": "Written",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "where",
+          "before",
+          "after",
+          "written",
+          "reason",
+          "fill"
+        ],
+        "title": "StrategySaveChangeOut",
+        "type": "object"
+      },
+      "StrategySaveIn": {
+        "additionalProperties": false,
+        "description": "The previewed updates to save, after the website's 5-second hold.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySaveItemIn"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StrategySaveIn",
+        "type": "object"
+      },
+      "StrategySaveItemIn": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version the preview gave",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "write_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preview's, when it gave one",
+            "title": "Write Id"
+          }
+        },
+        "required": [
+          "project_id",
+          "version"
+        ],
+        "title": "StrategySaveItemIn",
+        "type": "object"
+      },
+      "StrategySaveOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySaveResultOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StrategySaveOut",
+        "type": "object"
+      },
+      "StrategySavePreviewItemOut": {
+        "description": "What saving one update would do. Nothing is saved yet.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySaveChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it can't be saved now, in plain words",
+            "title": "Problem"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "update_id": {
+            "format": "uuid",
+            "title": "Update Id",
+            "type": "string"
+          },
+          "version": {
+            "description": "Send it back with the save",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "write_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's preview, to send with the save. null: nothing goes to HubSpot",
+            "title": "Write Id"
+          }
+        },
+        "required": [
+          "project_id",
+          "update_id",
+          "version",
+          "write_id",
+          "changes",
+          "problem"
+        ],
+        "title": "StrategySavePreviewItemOut",
+        "type": "object"
+      },
+      "StrategySavePreviewOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySavePreviewItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StrategySavePreviewOut",
+        "type": "object"
+      },
+      "StrategySaveResultOut": {
+        "description": "One update after its save.",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/StrategyUpdateOut"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it wasn't saved, in plain words. The card's state says whether HubSpot didn't take it (not_saved: Try again) or nothing was tried (it changed since the check)",
+            "title": "Problem"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id",
+          "saved",
+          "problem",
+          "card"
+        ],
+        "title": "StrategySaveResultOut",
+        "type": "object"
+      },
+      "StrategyTeamOut": {
+        "description": "The team tab: a row for each person who owns a project on the list.",
+        "properties": {
+          "meeting_on": {
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "rows": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/StrategyTeamRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_on",
+          "rows"
+        ],
+        "title": "StrategyTeamOut",
+        "type": "object"
+      },
+      "StrategyTeamProjectOut": {
+        "description": "One project under a person's row in The team.",
+        "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "focus": {
+            "title": "Focus",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "ready_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "updated",
+                  "nothing_new"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready Reason"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its last update",
+            "title": "Saved At"
+          },
+          "state": {
+            "description": "up_to_date (ready), draft_waiting, or not_saved (HubSpot didn't take it)",
+            "enum": [
+              "up_to_date",
+              "draft_waiting",
+              "not_saved"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status as it stands",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "project_id",
+          "deal_name",
+          "company_name",
+          "group",
+          "focus",
+          "status",
+          "saved_at",
+          "ready",
+          "ready_reason",
+          "state"
+        ],
+        "title": "StrategyTeamProjectOut",
+        "type": "object"
+      },
+      "StrategyTeamRowOut": {
+        "description": "One person in The team (choice 21).",
+        "properties": {
+          "can_remind": {
+            "description": "I may press Remind: not me, not ready, not reminded today, not a Viewer",
+            "title": "Can Remind",
+            "type": "boolean"
+          },
+          "is_me": {
+            "description": "My own row: \"Check yours\"",
+            "title": "Is Me",
+            "type": "boolean"
+          },
+          "last_saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Saved At"
+          },
+          "mark": {
+            "enum": [
+              "ready",
+              "in_progress",
+              "not_started"
+            ],
+            "title": "Mark",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/StrategyPersonOut"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyTeamProjectOut"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "ready": {
+            "description": "\"2 of 4 ready\"",
+            "minimum": 0.0,
+            "title": "Ready",
+            "type": "integer"
+          },
+          "reminded_today": {
+            "description": "Remind was pressed for them today: \"Reminded\"",
+            "title": "Reminded Today",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "BD rep, CR rep, or BD and CR rep",
+            "examples": [
+              "BD rep"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person",
+          "role",
+          "total",
+          "ready",
+          "mark",
+          "last_saved_at",
+          "reminded_today",
+          "is_me",
+          "can_remind",
+          "projects"
+        ],
+        "title": "StrategyTeamRowOut",
+        "type": "object"
+      },
+      "StrategyUpToDateOut": {
+        "description": "One of my projects that is ready already.",
+        "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "updated",
+              "nothing_new"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its last update",
+            "title": "Saved At"
+          }
+        },
+        "required": [
+          "project_id",
+          "deal_name",
+          "company_name",
+          "reason",
+          "saved_at"
+        ],
+        "title": "StrategyUpToDateOut",
+        "type": "object"
+      },
+      "StrategyUpdateCountOut": {
+        "description": "The side menu's count on Status updates (choice 1).",
+        "properties": {
+          "meeting_on": {
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "to_check": {
+            "description": "My updates for the next meeting that wait for me",
+            "minimum": 0.0,
+            "title": "To Check",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meeting_on",
+          "to_check"
+        ],
+        "title": "StrategyUpdateCountOut",
+        "type": "object"
+      },
+      "StrategyUpdateDraftOut": {
+        "description": "The draft a card shows: AI's when it wrote one, else code's own (choice 19).",
+        "properties": {
+          "by": {
+            "description": "ai: AI's draft. code: code's own, the last update and what changed since",
+            "enum": [
+              "ai",
+              "code"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When AI wrote it. null: code's draft",
+            "title": "Made At"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNextActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI's next action. null: none, so the current one stays"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why AI's draft isn't there, in plain words (switched off, its limit, nothing new, or AI failed). null when it is, or no draft was written yet",
+            "title": "Note"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI's draft only: what it is mostly from, to follow \"AI's draft from\". null: AI named no one source",
+            "examples": [
+              "the call with their CFO on 12 Dec"
+            ],
+            "title": "Source"
+          },
+          "text": {
+            "description": "The draft's words. Never empty",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "by",
+          "source",
+          "next_action",
+          "note",
+          "made_at"
+        ],
+        "title": "StrategyUpdateDraftOut",
+        "type": "object"
+      },
+      "StrategyUpdateEditIn": {
+        "additionalProperties": false,
+        "description": "A change to one card. Only what is sent changes. Nothing goes to HubSpot until it is\nsaved.",
+        "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "own",
+                  "keep_old"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyDealFieldsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyFillIn"
+            },
+            "maxItems": 3,
+            "title": "Fills",
+            "type": "array"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNextActionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rep's own. Sent as null: back to the draft's"
+          },
+          "own_text": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Text"
+          },
+          "undo_fields": {
+            "description": "The rep's own changes to drop, so the fields stay as they are",
+            "items": {
+              "enum": [
+                "close_date",
+                "strategy_on",
+                "amount",
+                "rating",
+                "group",
+                "focus",
+                "take_off"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "title": "Undo Fields",
+            "type": "array"
+          },
+          "version": {
+            "description": "The card's version. 0: no draft saved yet",
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "StrategyUpdateEditIn",
+        "type": "object"
+      },
+      "StrategyUpdateFieldOut": {
+        "description": "A suggested fill (AI) or the rep's own change to one of the deal's fields (Edit).",
+        "properties": {
+          "clears": {
+            "description": "The rep's change empties the field",
+            "title": "Clears",
+            "type": "boolean"
+          },
+          "field": {
+            "enum": [
+              "close_date",
+              "strategy_on",
+              "amount",
+              "rating",
+              "group",
+              "focus",
+              "take_off"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "fill": {
+            "description": "A fill only: false after \"Don't fill\"",
+            "title": "Fill",
+            "type": "boolean"
+          },
+          "label": {
+            "examples": [
+              "Contract by"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "ai",
+              "rep"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "amount, in whole cents",
+            "title": "Value Cents"
+          },
+          "value_flag": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "focus and take_off",
+            "title": "Value Flag"
+          },
+          "value_int": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rating, 1 to 5",
+            "title": "Value Int"
+          },
+          "value_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "close_date and strategy_on",
+            "title": "Value On"
+          },
+          "value_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "group: bd or cr",
+            "title": "Value Text"
+          },
+          "where": {
+            "description": "Where saving it writes it",
+            "enum": [
+              "hubspot",
+              "contour"
+            ],
+            "title": "Where",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A fill's source",
+            "examples": [
+              "from the 9 Dec meeting notes"
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "source",
+          "value_on",
+          "value_cents",
+          "value_int",
+          "value_text",
+          "value_flag",
+          "clears",
+          "why",
+          "fill",
+          "where"
+        ],
+        "title": "StrategyUpdateFieldOut",
+        "type": "object"
+      },
+      "StrategyUpdateNowOut": {
+        "description": "The status update as it stands, under the draft (\"In HubSpot now, updated 10 Dec\").",
+        "properties": {
+          "next_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next action as it stands, in words",
+            "title": "Next Action"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last saved from Contour HQ",
+            "title": "Saved At"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status as it stands. null: never updated",
+            "title": "Text"
+          },
+          "where": {
+            "description": "hubspot: the status lives in a HubSpot field (the field map). contour: it is kept in Contour HQ, so the page never says \"In HubSpot\"",
+            "enum": [
+              "hubspot",
+              "contour"
+            ],
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "next_action",
+          "saved_at",
+          "where"
+        ],
+        "title": "StrategyUpdateNowOut",
+        "type": "object"
+      },
+      "StrategyUpdateOut": {
+        "description": "One card of Status updates: a key project's update for the next meeting.",
+        "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's amount in whole cents, from HubSpot",
+            "title": "Amount Cents"
+          },
+          "can_edit": {
+            "description": "I may change and save it: mine, or the Run tick, and not a Viewer",
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "choice": {
+            "description": "draft (\"Will be saved\"), own (the rep's words) or keep_old (\"Keep the old one\")",
+            "enum": [
+              "draft",
+              "own",
+              "keep_old"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Contract by: HubSpot's close date",
+            "title": "Close On"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_id": {
+            "description": "The deal in HubSpot",
+            "title": "Deal Id",
+            "type": "string"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/StrategyUpdateDraftOut"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it wasn't saved, in plain words",
+            "title": "Error"
+          },
+          "fields": {
+            "description": "AI's suggested fills and the rep's own changes (\"Also changes:\")",
+            "items": {
+              "$ref": "#/components/schemas/StrategyUpdateFieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "focus": {
+            "description": "Focus follow-up (BD only)",
+            "title": "Focus",
+            "type": "boolean"
+          },
+          "goes_to_hubspot": {
+            "description": "Saving it now writes to HubSpot. false: it is saved in Contour HQ only, so the page never says \"to HubSpot\" for it",
+            "title": "Goes To Hubspot",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hubspot Url"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNextActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rep's own next action. null: the draft's"
+          },
+          "now": {
+            "$ref": "#/components/schemas/StrategyUpdateNowOut"
+          },
+          "own_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rep's own words, from Edit",
+            "title": "Own Text"
+          },
+          "owners": {
+            "description": "Who owns its update (choice 3)",
+            "items": {
+              "$ref": "#/components/schemas/StrategyPersonOut"
+            },
+            "title": "Owners",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1 to 5",
+            "title": "Rating"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "ready_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "updated",
+                  "nothing_new"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "updated: saved since the last meeting. nothing_new: nothing new since its last update. null: not ready",
+            "title": "Ready Reason"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When this meeting's update was saved",
+            "title": "Saved At"
+          },
+          "saved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "description": "draft, saving, saved, or not_saved (HubSpot didn't take it: Try again)",
+            "enum": [
+              "draft",
+              "saving",
+              "saved",
+              "not_saved"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strategy by",
+            "title": "Strategy On"
+          },
+          "update_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no draft saved yet (code's, shown live)",
+            "title": "Update Id"
+          },
+          "version": {
+            "description": "Send it back with a change. 0: no draft saved yet",
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "will_save": {
+            "description": "The status words a save keeps now, by the choice",
+            "title": "Will Save",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "update_id",
+          "version",
+          "deal_id",
+          "deal_name",
+          "company_name",
+          "hubspot_url",
+          "group",
+          "focus",
+          "amount_cents",
+          "close_on",
+          "strategy_on",
+          "rating",
+          "owners",
+          "ready",
+          "ready_reason",
+          "state",
+          "error",
+          "choice",
+          "draft",
+          "own_text",
+          "next_action",
+          "now",
+          "fields",
+          "will_save",
+          "goes_to_hubspot",
+          "saved_at",
+          "saved_by",
+          "can_edit"
+        ],
+        "title": "StrategyUpdateOut",
+        "type": "object"
+      },
+      "StrategyUpdatePickIn": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "version": {
+            "description": "The card's version, as the page has it",
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "version"
+        ],
+        "title": "StrategyUpdatePickIn",
+        "type": "object"
+      },
+      "StrategyUpdatePlaceOut": {
+        "description": "Where saving writes one of a card's fields (choice 5), for the page's words.",
+        "properties": {
+          "field": {
+            "enum": [
+              "status",
+              "next_action",
+              "close_date",
+              "amount",
+              "strategy_on",
+              "rating",
+              "list"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "hubspot_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot field, in words. null: kept in Contour HQ",
+            "examples": [
+              "Sales Meeting Notes"
+            ],
+            "title": "Hubspot Field"
+          },
+          "label": {
+            "examples": [
+              "Status update"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "where": {
+            "enum": [
+              "hubspot",
+              "contour"
+            ],
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "where",
+          "hubspot_field"
+        ],
+        "title": "StrategyUpdatePlaceOut",
+        "type": "object"
+      },
+      "StrategyUpdateTilesOut": {
+        "description": "The page's three tiles (choice 21).",
+        "properties": {
+          "mine_up_to_date": {
+            "description": "Mine that are ready already",
+            "items": {
+              "$ref": "#/components/schemas/StrategyUpToDateOut"
+            },
+            "title": "Mine Up To Date",
+            "type": "array"
+          },
+          "not_started": {
+            "description": "Others who haven't started",
+            "items": {
+              "$ref": "#/components/schemas/StrategyNotStartedOut"
+            },
+            "title": "Not Started",
+            "type": "array"
+          },
+          "projects": {
+            "description": "Projects on the list",
+            "minimum": 0.0,
+            "title": "Projects",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Of those, the ready ones (\"16 of 18 projects ready\")",
+            "minimum": 0.0,
+            "title": "Ready",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projects",
+          "ready",
+          "not_started",
+          "mine_up_to_date"
+        ],
+        "title": "StrategyUpdateTilesOut",
+        "type": "object"
+      },
+      "StrategyUpdatesOut": {
+        "description": "Status updates: one person's cards for the next meeting, and the tiles.",
+        "properties": {
+          "ai_on": {
+            "description": "AI's drafts are switched on",
+            "title": "Ai On",
+            "type": "boolean"
+          },
+          "can_save": {
+            "description": "I may save these: mine, or the Run tick; not a Viewer",
+            "title": "Can Save",
+            "type": "boolean"
+          },
+          "hubspot_ready": {
+            "description": "HubSpot is set up and writing is on, so a save can write to HubSpot",
+            "title": "Hubspot Ready",
+            "type": "boolean"
+          },
+          "is_me": {
+            "title": "Is Me",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The cards, by deal name",
+            "items": {
+              "$ref": "#/components/schemas/StrategyUpdateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "meeting_at": {
+            "format": "date-time",
+            "title": "Meeting At",
+            "type": "string"
+          },
+          "meeting_on": {
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose updates these are. null with sign-in off: everyone's"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyUpdatePlaceOut"
+            },
+            "title": "Places",
+            "type": "array"
+          },
+          "ready_words": {
+            "examples": [
+              "Ready means updated, or nothing new since the last update."
+            ],
+            "title": "Ready Words",
+            "type": "string"
+          },
+          "tiles": {
+            "$ref": "#/components/schemas/StrategyUpdateTilesOut"
+          }
+        },
+        "required": [
+          "meeting_on",
+          "meeting_at",
+          "person",
+          "is_me",
+          "can_save",
+          "ai_on",
+          "hubspot_ready",
+          "ready_words",
+          "places",
+          "tiles",
+          "items"
+        ],
+        "title": "StrategyUpdatesOut",
+        "type": "object"
+      },
+      "StrategyUpdatesPreviewIn": {
+        "additionalProperties": false,
+        "description": "The updates to save: one, or every ready one.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyUpdatePickIn"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StrategyUpdatesPreviewIn",
         "type": "object"
       },
       "StyleMineIn": {
@@ -97186,6 +98921,1038 @@
           }
         ],
         "summary": "Save the meeting's settings",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates": {
+      "get": {
+        "description": "A card for each of my projects on the list: the draft (AI's, written ahead the day before, else code's own: the last update and what changed since), the status as it stands, AI's suggested fills, my changes, what a save keeps and whether it goes to HubSpot. Also the three tiles, where each field is saved, and whether AI's drafts are on. `person_id`: another person's cards, for the Run tick only (403 `updates_not_open`). With sign-in off, everyone's. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_updates",
+        "parameters": [
+          {
+            "description": "Another person's cards (Run tick only)",
+            "in": "query",
+            "name": "person_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Another person's cards (Run tick only)",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyUpdatesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My status updates for the next meeting",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates/count": {
+      "get": {
+        "description": "The side menu's count on Status updates: each of my projects that isn't ready, and each one HubSpot didn't take. The same count as the Now tile's `to_check`. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_updates_count",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyUpdateCountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "How many of my updates wait for me",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates/preview": {
+      "post": {
+        "description": "For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "preview_strategy_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyUpdatesPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategySavePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Check what saving these updates would change",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates/remind": {
+      "post": {
+        "description": "Sends one email to a teammate with a project on the list that isn't ready: who asked, how many aren't ready, when the meeting is, and a link to their drafts. No client or project name is in it. At most once a day for each person, whoever presses it (409 `already_reminded`), and only to a Contour address (409 `remind_not_internal`). 409 `remind_yourself` for my own row, 409 `nothing_to_remind` when all of theirs are ready, 404 `remind_not_on_team`, 409 `email_not_set_up` and 502 `email_failed`, in plain words. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "remind_strategy_teammate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyRemindIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyRemindOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remind a teammate to update their projects",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates/save": {
+      "post": {
+        "description": "Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left \"not saved\", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "save_strategy_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategySaveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategySaveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Save these status updates",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates/team": {
+      "get": {
+        "description": "A row for each person who owns a project on the list: their role, how many are ready, a mark (ready, in progress or not started), when they last saved, whether they were reminded today, whether I may remind them, and their projects. My own row is marked. No AI and no HubSpot request. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_updates_team",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyTeamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The team's status updates",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/updates/{project_id}": {
+      "patch": {
+        "description": "A card's choices and Edit: \"Keep the old one\" or \"Use the draft\", my own words, the next action (what, by when and who on the team), \"Don't fill\" or \"Fill it\" on AI's suggested values, the deal's own fields (its place on the list, take it off the list, strategy by, contract by, amount and rating) and taking a field change back. Send only what changed, with the card's `version`. Nothing goes to HubSpot: the changes wait for the save. Gives the card back. 409 `update_changed` when the card changed since; 409 `update_saving` while it is being saved; 422 `update_invalid` in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "change_strategy_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyUpdateEditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change one status update",
         "tags": [
           "Strategy meeting"
         ]

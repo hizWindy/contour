@@ -385,6 +385,12 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     expect(at('/people/p1', { method: 'DELETE' })).toBe(TIME_LIMITS.normal)
     expect(at('/people/p1/restore', { method: 'POST' })).toBe(TIME_LIMITS.normal)
     expect(at('/people/p1/password', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    // Status updates' check, save and Remind wait for HubSpot or the email (PLAN-V38 T3-3).
+    for (const write of ['preview', 'save', 'remind']) {
+      expect(at(`/strategy-meeting/updates/${write}`, { method: 'POST' })).toBe(TIME_LIMITS.long)
+    }
+    expect(at('/strategy-meeting/updates')).toBe(TIME_LIMITS.normal)
+    expect(at('/strategy-meeting/updates/p1', { method: 'PATCH' })).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {

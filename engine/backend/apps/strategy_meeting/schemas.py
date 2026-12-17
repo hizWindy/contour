@@ -8,7 +8,7 @@ settings and the Now tile. Each lane adds its own models under its own heading.
 
 import uuid
 from datetime import date, datetime
-from typing import Final
+from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -110,3 +110,403 @@ class StrategyNowOut(OutModel):
         description="What ready means, for the page",
         examples=["Ready means updated, or nothing new since the last update."],
     )
+
+
+# --- Part 3: Status updates (choices 19 to 22) ---------------------------------------------------
+
+UpdateState = Literal["draft", "saving", "saved", "not_saved"]
+UpdateChoice = Literal["draft", "own", "keep_old"]
+DealFieldName = Literal[
+    "close_date", "strategy_on", "amount", "rating", "group", "focus", "take_off"
+]
+FillName = Literal["close_date", "strategy_on", "amount"]
+SaveFieldName = Literal[
+    "status",
+    "next_action",
+    "close_date",
+    "strategy_on",
+    "amount",
+    "rating",
+    "group",
+    "focus",
+    "take_off",
+]
+SavedWhere = Literal["hubspot", "contour"]
+PlaceField = Literal[
+    "status", "next_action", "close_date", "amount", "strategy_on", "rating", "list"
+]
+ReadyReason = Literal["updated", "nothing_new"]
+TeamMark = Literal["ready", "in_progress", "not_started"]
+TeamProjectState = Literal["up_to_date", "draft_waiting", "not_saved"]
+STATUS_TEXT_MAX: Final = 4_000  # tables.TEXT_MAX
+NEXT_ACTION_MAX: Final = 500  # tables.ACTION_MAX
+AMOUNT_CENTS_MAX: Final = 100_000_000_000  # tables.CENTS_MAX: A$1 billion
+SAVE_MOST: Final = 50  # updates in one preview or save
+
+
+class StrategyNextActionOut(OutModel):
+    """A next action: what, by when and who."""
+
+    what: str = Field(examples=["Send the revised test fit"])
+    due_on: date | None = Field(description="By when, a Melbourne day. null: no day")
+    owner: StrategyPersonOut | None = Field(description="Who does it. null: nobody named")
+
+
+class StrategyUpdateDraftOut(OutModel):
+    """The draft a card shows: AI's when it wrote one, else code's own (choice 19)."""
+
+    text: str = Field(description="The draft's words. Never empty")
+    by: Literal["ai", "code"] = Field(
+        description="ai: AI's draft. code: code's own, the last update and what changed since"
+    )
+    source: str | None = Field(
+        description="AI's draft only: what it is mostly from, to follow \"AI's draft from\". "
+        "null: AI named no one source",
+        examples=["the call with their CFO on 12 Dec"],
+    )
+    next_action: StrategyNextActionOut | None = Field(
+        description="AI's next action. null: none, so the current one stays"
+    )
+    note: str | None = Field(
+        description="Why AI's draft isn't there, in plain words (switched off, its limit, "
+        "nothing new, or AI failed). null when it is, or no draft was written yet"
+    )
+    made_at: datetime | None = Field(description="When AI wrote it. null: code's draft")
+
+
+class StrategyUpdateNowOut(OutModel):
+    """The status update as it stands, under the draft ("In HubSpot now, updated 10 Dec")."""
+
+    text: str | None = Field(description="The status as it stands. null: never updated")
+    next_action: str | None = Field(description="The next action as it stands, in words")
+    saved_at: datetime | None = Field(description="When it was last saved from Contour HQ")
+    where: SavedWhere = Field(
+        description="hubspot: the status lives in a HubSpot field (the field map). contour: it "
+        'is kept in Contour HQ, so the page never says "In HubSpot"'
+    )
+
+
+class StrategyUpdateFieldOut(OutModel):
+    """A suggested fill (AI) or the rep's own change to one of the deal's fields (Edit)."""
+
+    field: DealFieldName
+    label: str = Field(examples=["Contract by"])
+    source: Literal["ai", "rep"]
+    value_on: date | None = Field(description="close_date and strategy_on")
+    value_cents: int | None = Field(description="amount, in whole cents")
+    value_int: int | None = Field(description="rating, 1 to 5")
+    value_text: str | None = Field(description="group: bd or cr")
+    value_flag: bool | None = Field(description="focus and take_off")
+    clears: bool = Field(description="The rep's change empties the field")
+    why: str | None = Field(
+        description="A fill's source", examples=["from the 9 Dec meeting notes"]
+    )
+    fill: bool = Field(description='A fill only: false after "Don\'t fill"')
+    where: SavedWhere = Field(description="Where saving it writes it")
+
+
+class StrategyUpdateOut(OutModel):
+    """One card of Status updates: a key project's update for the next meeting."""
+
+    project_id: uuid.UUID
+    update_id: uuid.UUID | None = Field(description="null: no draft saved yet (code's, shown live)")
+    version: int = Field(ge=0, description="Send it back with a change. 0: no draft saved yet")
+    deal_id: str = Field(description="The deal in HubSpot")
+    deal_name: str
+    company_name: str | None
+    hubspot_url: str | None
+    group: Literal["bd", "cr"]
+    focus: bool = Field(description="Focus follow-up (BD only)")
+    amount_cents: int | None = Field(description="The deal's amount in whole cents, from HubSpot")
+    close_on: date | None = Field(description="Contract by: HubSpot's close date")
+    strategy_on: date | None = Field(description="Strategy by")
+    rating: int | None = Field(description="1 to 5")
+    owners: list[StrategyPersonOut] = Field(description="Who owns its update (choice 3)")
+    ready: bool
+    ready_reason: ReadyReason | None = Field(
+        description="updated: saved since the last meeting. nothing_new: nothing new since its "
+        "last update. null: not ready"
+    )
+    state: UpdateState = Field(
+        description="draft, saving, saved, or not_saved (HubSpot didn't take it: Try again)"
+    )
+    error: str | None = Field(description="Why it wasn't saved, in plain words")
+    choice: UpdateChoice = Field(
+        description='draft ("Will be saved"), own (the rep\'s words) or keep_old ("Keep the old '
+        'one")'
+    )
+    draft: StrategyUpdateDraftOut
+    own_text: str | None = Field(description="The rep's own words, from Edit")
+    next_action: StrategyNextActionOut | None = Field(
+        description="The rep's own next action. null: the draft's"
+    )
+    now: StrategyUpdateNowOut
+    fields: list[StrategyUpdateFieldOut] = Field(
+        description="AI's suggested fills and the rep's own changes (\"Also changes:\")"
+    )
+    will_save: str = Field(description="The status words a save keeps now, by the choice")
+    goes_to_hubspot: bool = Field(
+        description="Saving it now writes to HubSpot. false: it is saved in Contour HQ only, so "
+        'the page never says "to HubSpot" for it'
+    )
+    saved_at: datetime | None = Field(description="When this meeting's update was saved")
+    saved_by: StrategyPersonOut | None
+    can_edit: bool = Field(
+        description="I may change and save it: mine, or the Run tick, and not a Viewer"
+    )
+
+
+class StrategyUpdatePlaceOut(OutModel):
+    """Where saving writes one of a card's fields (choice 5), for the page's words."""
+
+    field: PlaceField
+    label: str = Field(examples=["Status update"])
+    where: SavedWhere
+    hubspot_field: str | None = Field(
+        description="The HubSpot field, in words. null: kept in Contour HQ",
+        examples=["Sales Meeting Notes"],
+    )
+
+
+class StrategyNotStartedOut(OutModel):
+    """Someone who hasn't started their updates, for the tile with Remind."""
+
+    person: StrategyPersonOut
+    total: int = Field(ge=0, description="Their projects on the list")
+    drafted: int = Field(ge=0, description="Of those, the ones with AI's draft waiting")
+    reminded_today: bool
+
+
+class StrategyUpToDateOut(OutModel):
+    """One of my projects that is ready already."""
+
+    project_id: uuid.UUID
+    deal_name: str
+    company_name: str | None
+    reason: ReadyReason
+    saved_at: datetime | None = Field(description="Its last update")
+
+
+class StrategyUpdateTilesOut(OutModel):
+    """The page's three tiles (choice 21)."""
+
+    projects: int = Field(ge=0, description="Projects on the list")
+    ready: int = Field(ge=0, description='Of those, the ready ones ("16 of 18 projects ready")')
+    not_started: list[StrategyNotStartedOut] = Field(description="Others who haven't started")
+    mine_up_to_date: list[StrategyUpToDateOut] = Field(description="Mine that are ready already")
+
+
+class StrategyUpdatesOut(OutModel):
+    """Status updates: one person's cards for the next meeting, and the tiles."""
+
+    meeting_on: date
+    meeting_at: datetime
+    person: StrategyPersonOut | None = Field(
+        description="Whose updates these are. null with sign-in off: everyone's"
+    )
+    is_me: bool
+    can_save: bool = Field(description="I may save these: mine, or the Run tick; not a Viewer")
+    ai_on: bool = Field(description="AI's drafts are switched on")
+    hubspot_ready: bool = Field(
+        description="HubSpot is set up and writing is on, so a save can write to HubSpot"
+    )
+    ready_words: str = Field(
+        examples=["Ready means updated, or nothing new since the last update."]
+    )
+    places: list[StrategyUpdatePlaceOut]
+    tiles: StrategyUpdateTilesOut
+    items: list[StrategyUpdateOut] = Field(description="The cards, by deal name")
+
+
+class StrategyTeamProjectOut(OutModel):
+    """One project under a person's row in The team."""
+
+    project_id: uuid.UUID
+    deal_name: str
+    company_name: str | None
+    group: Literal["bd", "cr"]
+    focus: bool
+    status: str | None = Field(description="The status as it stands")
+    saved_at: datetime | None = Field(description="Its last update")
+    ready: bool
+    ready_reason: ReadyReason | None
+    state: TeamProjectState = Field(
+        description="up_to_date (ready), draft_waiting, or not_saved (HubSpot didn't take it)"
+    )
+
+
+class StrategyTeamRowOut(OutModel):
+    """One person in The team (choice 21)."""
+
+    person: StrategyPersonOut
+    role: str = Field(examples=["BD rep"], description="BD rep, CR rep, or BD and CR rep")
+    total: int = Field(ge=0)
+    ready: int = Field(ge=0, description='"2 of 4 ready"')
+    mark: TeamMark
+    last_saved_at: datetime | None
+    reminded_today: bool = Field(description='Remind was pressed for them today: "Reminded"')
+    is_me: bool = Field(description='My own row: "Check yours"')
+    can_remind: bool = Field(
+        description="I may press Remind: not me, not ready, not reminded today, not a Viewer"
+    )
+    projects: list[StrategyTeamProjectOut]
+
+
+class StrategyTeamOut(OutModel):
+    """The team tab: a row for each person who owns a project on the list."""
+
+    meeting_on: date
+    rows: list[StrategyTeamRowOut] = Field(description="By name")
+
+
+class StrategyUpdateCountOut(OutModel):
+    """The side menu's count on Status updates (choice 1)."""
+
+    meeting_on: date
+    to_check: int = Field(ge=0, description="My updates for the next meeting that wait for me")
+
+
+class StrategyNextActionIn(BaseModel):
+    """The rep's own next action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    what: str = Field(min_length=1, max_length=NEXT_ACTION_MAX)
+    due_on: date | None = None
+    owner_id: uuid.UUID | None = Field(None, description="Someone on the team. null: nobody")
+
+
+class StrategyFillIn(BaseModel):
+    """ "Don't fill" (false) or "Fill it" (true) on AI's suggestion."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field: FillName
+    fill: StrictBool
+
+
+class StrategyDealFieldsIn(BaseModel):
+    """Edit's deal fields. Only the fields sent change. null clears the strategy date or the
+    rating; the others need a value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    group: Literal["bd", "cr"] | None = None
+    focus: StrictBool | None = None
+    take_off: StrictBool | None = Field(None, description='"Take it off the list"')
+    strategy_on: date | None = None
+    close_on: date | None = Field(None, description="Contract by: HubSpot's close date")
+    amount_cents: int | None = Field(None, ge=1, le=AMOUNT_CENTS_MAX)
+    rating: int | None = Field(None, ge=1, le=5)
+
+
+class StrategyUpdateEditIn(BaseModel):
+    """A change to one card. Only what is sent changes. Nothing goes to HubSpot until it is
+    saved."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=0, description="The card's version. 0: no draft saved yet")
+    choice: UpdateChoice | None = None
+    own_text: str | None = Field(None, min_length=1, max_length=STATUS_TEXT_MAX)
+    next_action: StrategyNextActionIn | None = Field(
+        None, description="The rep's own. Sent as null: back to the draft's"
+    )
+    fills: list[StrategyFillIn] = Field(default_factory=list, max_length=3)
+    fields: StrategyDealFieldsIn | None = None
+    undo_fields: list[DealFieldName] = Field(
+        default_factory=list,
+        max_length=7,
+        description="The rep's own changes to drop, so the fields stay as they are",
+    )
+
+
+class StrategyUpdatePickIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: uuid.UUID
+    version: int = Field(ge=0, description="The card's version, as the page has it")
+
+
+class StrategyUpdatesPreviewIn(BaseModel):
+    """The updates to save: one, or every ready one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[StrategyUpdatePickIn] = Field(min_length=1, max_length=SAVE_MOST)
+
+
+class StrategySaveChangeOut(OutModel):
+    """One thing a save changes, and where."""
+
+    field: SaveFieldName
+    label: str = Field(examples=["Contract by"])
+    where: SavedWhere
+    before: str | None = Field(
+        description="As it stands: HubSpot's value now for a HubSpot field. In HubSpot's own "
+        "form: a day as YYYY-MM-DD, an amount in dollars, a rating as a digit, a group as bd or cr"
+    )
+    after: str | None = Field(description="What it becomes, in the same form. null: emptied")
+    written: bool = Field(description="false: it stays as it is, with the reason")
+    reason: str | None = Field(description="Why it isn't written, in plain words")
+    fill: bool = Field(description="AI's fill of an empty field")
+
+
+class StrategySavePreviewItemOut(OutModel):
+    """What saving one update would do. Nothing is saved yet."""
+
+    project_id: uuid.UUID
+    update_id: uuid.UUID
+    version: int = Field(ge=1, description="Send it back with the save")
+    write_id: uuid.UUID | None = Field(
+        description="HubSpot's preview, to send with the save. null: nothing goes to HubSpot"
+    )
+    changes: list[StrategySaveChangeOut]
+    problem: str | None = Field(description="Why it can't be saved now, in plain words")
+
+
+class StrategySavePreviewOut(OutModel):
+    items: list[StrategySavePreviewItemOut]
+
+
+class StrategySaveItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: uuid.UUID
+    version: int = Field(ge=1, description="The version the preview gave")
+    write_id: uuid.UUID | None = Field(None, description="The preview's, when it gave one")
+
+
+class StrategySaveIn(BaseModel):
+    """The previewed updates to save, after the website's 5-second hold."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[StrategySaveItemIn] = Field(min_length=1, max_length=SAVE_MOST)
+
+
+class StrategySaveResultOut(OutModel):
+    """One update after its save."""
+
+    project_id: uuid.UUID
+    saved: bool
+    problem: str | None = Field(
+        description="Why it wasn't saved, in plain words. The card's state says whether HubSpot "
+        "didn't take it (not_saved: Try again) or nothing was tried (it changed since the check)"
+    )
+    card: StrategyUpdateOut
+
+
+class StrategySaveOut(OutModel):
+    items: list[StrategySaveResultOut]
+
+
+class StrategyRemindIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    person_id: uuid.UUID
+
+
+class StrategyRemindOut(OutModel):
+    person: StrategyPersonOut
+    reminded_on: date = Field(description="Today, in Melbourne: the next Remind is tomorrow")

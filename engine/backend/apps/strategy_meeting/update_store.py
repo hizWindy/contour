@@ -1,19 +1,46 @@
-"""The status updates' table (`strategy_meeting.updates`). Part 1 reads it for the Now tile and
-Today; Part 3 adds the drafts and saving.
+"""The status updates' tables (`strategy_meeting.updates` and `update_fields`), and the list's
+history rows a saved update writes. Part 1 reads them for the Now tile and Today; Part 3 adds the
+drafts and saving (PLAN-V38 T3-1, T3-2).
+
+The caller commits. Nothing here asks Claude or HubSpot.
 """
 
 import uuid
+from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting.tables import Update
+from apps.strategy_meeting.tables import ProjectChange, Update, UpdateField
 
-# An update a rep still has to check: a draft, or one HubSpot didn't take (Try again).
-TO_CHECK: Final = ("draft", "not_saved")
+
+@dataclass(frozen=True)
+class Value:
+    """One deal field's value, in its own typed column (`update_fields`). At most one is set; none
+    is a rep's "clear it"."""
+
+    on: date | None = None  # close_date, strategy_on
+    cents: int | None = None  # amount
+    number: int | None = None  # rating
+    text: str | None = None  # group
+    flag: bool | None = None  # focus, take_off
+
+    @classmethod
+    def of(cls, row: UpdateField) -> "Value":
+        return cls(row.value_on, row.value_cents, row.value_int, row.value_text, row.value_flag)
+
+    @property
+    def empty(self) -> bool:
+        return all(
+            item is None for item in (self.on, self.cents, self.number, self.text, self.flag)
+        )
+
+
+# --- Reads ---------------------------------------------------------------------------------------
 
 
 async def last_saved(
@@ -31,20 +58,223 @@ async def last_saved(
     return {project_id: saved_at for project_id, saved_at in rows.all() if saved_at}
 
 
-async def to_check(
-    session: AsyncSession, project_ids: Iterable[uuid.UUID], meeting_on: date
-) -> int:
-    """How many of these projects' updates for the meeting on `meeting_on` wait for a check."""
+async def latest_saved(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Update]:
+    """Each project's last saved update, for any meeting: what the card shows as "now", and what
+    code's own draft starts from."""
     wanted = list(project_ids)
     if not wanted:
-        return 0
-    found = await session.scalar(
-        select(func.count())
-        .select_from(Update)
-        .where(
+        return {}
+    rows = await session.scalars(
+        select(Update)
+        .where(Update.project_id.in_(wanted), Update.saved_at.is_not(None))
+        .ext(distinct_on(Update.project_id))
+        .order_by(Update.project_id, Update.saved_at.desc(), Update.id)
+    )
+    return {row.project_id: row for row in rows}
+
+
+async def of_meeting(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID], meeting_on: date
+) -> dict[uuid.UUID, Update]:
+    """These projects' updates for the meeting on `meeting_on`, by project."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    rows = await session.scalars(
+        select(Update).where(Update.project_id.in_(wanted), Update.meeting_on == meeting_on)
+    )
+    return {row.project_id: row for row in rows}
+
+
+async def not_saved(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID], meeting_on: date
+) -> set[uuid.UUID]:
+    """The projects whose update for this meeting HubSpot didn't take (Try again)."""
+    wanted = list(project_ids)
+    if not wanted:
+        return set()
+    rows = await session.scalars(
+        select(Update.project_id).where(
             Update.project_id.in_(wanted),
             Update.meeting_on == meeting_on,
-            Update.state.in_(TO_CHECK),
+            Update.state == "not_saved",
         )
     )
-    return int(found or 0)
+    return set(rows)
+
+
+async def fields_of(
+    session: AsyncSession, update_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, list[UpdateField]]:
+    """Each update's suggested fills and the rep's own changes, in the table's field order."""
+    wanted = list(update_ids)
+    if not wanted:
+        return {}
+    rows = await session.scalars(
+        select(UpdateField).where(UpdateField.update_id.in_(wanted)).order_by(UpdateField.field)
+    )
+    found: defaultdict[uuid.UUID, list[UpdateField]] = defaultdict(list)
+    for row in rows:
+        found[row.update_id].append(row)
+    return dict(found)
+
+
+async def locked(session: AsyncSession, project_id: uuid.UUID, meeting_on: date) -> Update | None:
+    """The project's update for this meeting, held until the caller commits, so two saves or
+    edits of one update take turns."""
+    found: Update | None = await session.scalar(
+        select(Update)
+        .where(Update.project_id == project_id, Update.meeting_on == meeting_on)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return found
+
+
+async def by_id(session: AsyncSession, update_id: uuid.UUID) -> Update | None:
+    found: Update | None = await session.get(Update, update_id, populate_existing=True)
+    return found
+
+
+# --- Writes --------------------------------------------------------------------------------------
+
+
+async def add_draft(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    meeting_on: date,
+    owner_id: uuid.UUID | None,
+    code_text: str,
+) -> bool:
+    """A new update with code's own draft, unless the project has one for this meeting already
+    (two starts make one). True when this call made it."""
+    made = await session.scalar(
+        insert(Update)
+        .values(
+            id=uuid.uuid4(),
+            project_id=project_id,
+            meeting_on=meeting_on,
+            owner_id=owner_id,
+            code_text=code_text,
+        )
+        .on_conflict_do_nothing(index_elements=[Update.project_id, Update.meeting_on])
+        .returning(Update.id)
+    )
+    return made is not None
+
+
+async def put_field(
+    session: AsyncSession,
+    update_id: uuid.UUID,
+    field: str,
+    value: Value,
+    *,
+    old_text: str | None,
+    now: datetime,
+) -> None:
+    """The rep's own value for one of the deal's fields (Edit), in place of any suggestion."""
+    values = {
+        "value_on": value.on,
+        "value_cents": value.cents,
+        "value_int": value.number,
+        "value_text": value.text,
+        "value_flag": value.flag,
+        "source": "rep",
+        "old_text": old_text,
+        "why": None,
+        "fill": True,
+        "updated_at": now,
+    }
+    await session.execute(
+        insert(UpdateField)
+        .values(id=uuid.uuid4(), update_id=update_id, field=field, **values)
+        .on_conflict_do_update(
+            index_elements=[UpdateField.update_id, UpdateField.field], set_=values
+        )
+    )
+
+
+async def add_suggestion(
+    session: AsyncSession,
+    update_id: uuid.UUID,
+    field: str,
+    value: Value,
+    *,
+    old_text: str | None,
+    why: str,
+) -> None:
+    """AI's suggested fill for one empty field. A rep's own value for the field wins: it stays."""
+    await session.execute(
+        insert(UpdateField)
+        .values(
+            id=uuid.uuid4(),
+            update_id=update_id,
+            field=field,
+            source="ai",
+            value_on=value.on,
+            value_cents=value.cents,
+            value_int=value.number,
+            value_text=value.text,
+            value_flag=value.flag,
+            old_text=old_text,
+            why=why,
+        )
+        .on_conflict_do_nothing(index_elements=[UpdateField.update_id, UpdateField.field])
+    )
+
+
+async def set_fill(
+    session: AsyncSession, update_id: uuid.UUID, field: str, fill: bool, now: datetime
+) -> bool:
+    """ "Don't fill" (False) or "Fill it" (True) on AI's suggestion. False when there is none."""
+    row: UpdateField | None = await session.scalar(
+        select(UpdateField).where(
+            UpdateField.update_id == update_id,
+            UpdateField.field == field,
+            UpdateField.source == "ai",
+        )
+    )
+    if row is None:
+        return False
+    row.fill, row.updated_at = fill, now
+    return True
+
+
+async def drop_field(session: AsyncSession, update_id: uuid.UUID, field: str) -> None:
+    """The rep's own value for a field is gone: the draft's stands again."""
+    await session.execute(
+        delete(UpdateField).where(
+            UpdateField.update_id == update_id,
+            UpdateField.field == field,
+            UpdateField.source == "rep",
+        )
+    )
+
+
+def log_project_change(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    field: str,
+    from_value: str | None,
+    to_value: str | None,
+    by: uuid.UUID | None,
+    update_id: uuid.UUID,
+    at: datetime,
+) -> None:
+    """One line of the list's history, made by saving a status update (`via` update)."""
+    session.add(
+        ProjectChange(
+            project_id=project_id,
+            changed_by=by,
+            changed_at=at,
+            field=field,
+            from_value=from_value,
+            to_value=to_value,
+            via="update",
+            update_id=update_id,
+        )
+    )

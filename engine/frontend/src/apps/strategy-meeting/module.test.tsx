@@ -1,10 +1,10 @@
 /**
  * The Strategy meeting as a module (PLAN-V38 T1-1, choices 1, 2 and 15): its place in the menu, on
  * Home and on the phone, who sees it, its four pages and the meeting screen outside the app frame,
- * each page's title and question, the Now tile and the menu's count. Home's card is
- * `home-card.test.tsx`'s. Made-up names only (Jo Sample).
+ * each page's title and question, and the Now tile. Home's card is `home-card.test.tsx`'s, and
+ * Status updates' count in the menu `updates/menu-count.test.tsx`'s. Made-up names only (Jo Sample).
  */
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { matchRoutes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
@@ -16,16 +16,9 @@ import { visibleModules } from '@/shell/visible-modules'
 import { renderWithProviders } from '@/test/render'
 import ActionsPage from './actions/index'
 import MeetingPage from './meeting/index'
-import { UpdatesToCheck } from './menu-count'
 import MinutesPage from './minutes/index'
 import { STRATEGY_MEETING_MODULE } from './module'
-import {
-  askedPaths as asked,
-  NOW_PATH,
-  serveNow as serve,
-  strategyNow,
-  strategyPerson as person,
-} from './now-fixtures'
+import { askedPaths as asked, serveNow as serve, strategyPerson as person } from './now-fixtures'
 import KeyProjectsPage from './projects/index'
 import UpdatesPage from './updates/index'
 
@@ -165,28 +158,5 @@ describe('the meeting screen', () => {
     for (const link of screen.getAllByRole('link', { name: /Key projects/ })) {
       expect(link).toHaveAttribute('href', '/strategy-meeting')
     }
-  })
-})
-
-describe("Status updates' count in the menu", () => {
-  it('counts the updates I have to check', async () => {
-    const { queryClient } = serve(person('staff', [JOIN]))
-    renderWithProviders(<UpdatesToCheck />, { queryClient })
-    expect(await screen.findByText(', 2 updates to check')).toBeInTheDocument()
-  })
-
-  it('shows nothing with none to check, and asks nothing without a tick', async () => {
-    const none = serve(person('staff', [JOIN]), strategyNow({ to_check: 0 }))
-    const { unmount } = renderWithProviders(<UpdatesToCheck />, { queryClient: none.queryClient })
-    await waitFor(() => {
-      expect(asked(none.calls)).toEqual([NOW_PATH])
-    })
-    expect(document.querySelector('[data-slot="menu-count"]')).toBeNull()
-    unmount()
-
-    const other = serve(person('staff', ['companies.companies']))
-    renderWithProviders(<UpdatesToCheck />, { queryClient: other.queryClient })
-    expect(document.querySelector('[data-slot="menu-count"]')).toBeNull()
-    expect(asked(other.calls)).toEqual([])
   })
 })

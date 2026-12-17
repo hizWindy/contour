@@ -188,6 +188,14 @@ ROUTES = [
     ("GET", f"{API}/strategy-meeting/now"),
     ("GET", f"{API}/strategy-meeting/settings"),
     ("PUT", f"{API}/strategy-meeting/settings"),
+    # The Strategy meeting (PLAN-V38 Part 3): Status updates, saving them, and Remind
+    ("GET", f"{API}/strategy-meeting/updates"),
+    ("GET", f"{API}/strategy-meeting/updates/team"),
+    ("GET", f"{API}/strategy-meeting/updates/count"),
+    ("PATCH", f"{API}/strategy-meeting/updates/{{project_id}}"),
+    ("POST", f"{API}/strategy-meeting/updates/preview"),
+    ("POST", f"{API}/strategy-meeting/updates/save"),
+    ("POST", f"{API}/strategy-meeting/updates/remind"),
     # Ops (PLAN-V35 Part 4)
     ("GET", f"{API}/ops/stages"),
     ("GET", f"{API}/ops/managers"),
