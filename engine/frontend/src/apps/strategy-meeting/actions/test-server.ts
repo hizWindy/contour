@@ -14,9 +14,11 @@ import {
   changeManyOn,
   changeOn,
   checked,
+  inviteOn,
   pageOf,
   SAM,
   type ActionsState,
+  type Person,
   type Refusal,
 } from './fixtures'
 import type { TasksChecked } from './queries'
@@ -25,8 +27,9 @@ export const BASE = '/api/v1/strategy-meeting/actions'
 export const JOIN: Feature = 'strategy_meeting.join'
 export const RUN: Feature = 'strategy_meeting.run'
 
-/** Sam Sample, signed in with these ticks. */
-export function sam(
+/** Someone signed in with these ticks. */
+export function signedIn(
+  person: Person,
   role: 'staff' | 'viewer' | 'admin' = 'staff',
   features: Feature[] = [JOIN],
 ): SignIn {
@@ -34,13 +37,21 @@ export function sam(
     state: 'signed_in',
     user: {
       ...SAMPLE_USER,
-      id: SAM.id,
-      name: SAM.name,
+      id: person.id,
+      name: person.name,
       role,
       apps: ['strategy_meeting'],
       features,
     },
   }
+}
+
+/** Sam Sample, signed in with these ticks. */
+export function sam(
+  role: 'staff' | 'viewer' | 'admin' = 'staff',
+  features: Feature[] = [JOIN],
+): SignIn {
+  return signedIn(SAM, role, features)
 }
 
 export interface ActionsServer {
@@ -50,6 +61,10 @@ export interface ActionsServer {
   refuse?: (id: string, change: string) => Refusal | null
   /** The task check's answer. */
   check?: TasksChecked
+  /** Send the invite books, then the tick is refused (sending to HubSpot is off). */
+  inviteNotTicked?: boolean
+  /** Send the invite answers only once this settles, to see the pop-up while Calendar books. */
+  inviteWait?: Promise<unknown>
 }
 
 function problem(refusal: Refusal): Response {
@@ -90,6 +105,17 @@ export function serveActions(options: ActionsServer = {}) {
     },
   }
   for (const action of state.rows) {
+    // Send the invite (T6-5): a refusal (`refuse`, as "invite"), or booked and then ticked.
+    answers[`${BASE}/${action.id}/invite`] = (call: Call) => {
+      const answer = (): Response => {
+        const refused = options.refuse?.(action.id, 'invite')
+        if (refused) return problem(refused)
+        const body = call.body as { starts_at: string }
+        const sent = inviteOn(state, action.id, body.starts_at, !options.inviteNotTicked)
+        return 'status' in sent ? problem(sent) : Response.json(sent)
+      }
+      return options.inviteWait ? options.inviteWait.then(answer) : answer()
+    }
     for (const change of ['done', 'close', 'reopen', 'not-yet'] as const) {
       answers[`${BASE}/${action.id}/${change}`] = () => {
         const refused = options.refuse?.(action.id, change)

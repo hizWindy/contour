@@ -5317,7 +5317,7 @@ export interface paths {
         };
         /**
          * The Actions page
-         * @description Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_actions"];
         put?: never;
@@ -5402,6 +5402,26 @@ export interface paths {
          * @description Ticks the action done, and its HubSpot task too. Done already: nothing is sent (`where` nothing). 409 `action_closed` for a closed one (Undo the close first). With a HubSpot task, the task changes first, through HubSpot's write log: 409 `hubspot_writing_off` while sending to HubSpot is off, 503 `hubspot_unavailable` (with Retry-After), 502 `task_not_changed` when HubSpot didn't take it (trying again is safe), 409 `task_changed` when the task changed in HubSpot at the same time. With no task yet (the minutes aren't sent), or a task deleted in HubSpot, it changes in Contour HQ only, and `where` and `words` say so. 409 `action_changed` when someone changed it at the same time. Safe to repeat: each route names the status it wants, never a toggle, so one sent again changes nothing (`where` nothing), and two at once take turns. My own action, or anyone's with the Run tick (403 `not_your_action`), checked before HubSpot is asked anything. A Viewer gets 403 `viewer_read_only`. 404 `action_not_found`.
          */
         post: operations["tick_strategy_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/actions/{action_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the invite: book one of the head start's free times
+         * @description Books one of the free times an action's head start offers (AI task 9, Part 6) in my own Outlook calendar, through Calendar's one booking path (Outlook sends the invite to the person at the company, then HubSpot gets the meeting), and then ticks the action done, with its HubSpot task, as the tick does. The website asks me to confirm first. Only the action's owner sends it (403 `not_your_invite`), with the Book meetings in Outlook tick (403 `booking_not_allowed`); a Viewer gets 403 `viewer_read_only`. One meeting an action: sending again books nothing new, and finishes the tick (safe to repeat). 409 `no_free_times` when the action has no free times to book (AI task 9 is off, or none is left), 422 `time_not_offered` for a time it didn't offer, 409 `time_passed` for one that has passed or starts within the hour, 409 `time_taken` for one I booked another meeting at since, 409 `action_not_open` when it is done or closed. Calendar's own answers come back as they are, in plain words: like 409 `outlook_not_connected`, 409 `calendar_off`, or 503 `outlook_unsure` (with Retry-After: nothing is ticked, and sending again looks in the calendar first). Booked but not ticked (HubSpot didn't answer, or sending to it is off): 200 with `where` null, and `words` says so. 404 `action_not_found`.
+         */
+        post: operations["invite_strategy_action"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24827,6 +24847,8 @@ export interface components {
              * @enum {string}
              */
             group: "late" | "this_week" | "later" | "done";
+            /** @description AI task 9's head start (Part 6). None: AI task 9 is off, or the action has none to show now */
+            head_start: components["schemas"]["StrategyHeadStartOut"] | null;
             /** Hubspot Deal Id */
             hubspot_deal_id: string | null;
             /**
@@ -25534,6 +25556,28 @@ export interface components {
             why: string | null;
         };
         /**
+         * StrategyFreeTimeOut
+         * @description One free time in the owner's own Outlook calendar, found by code.
+         */
+        StrategyFreeTimeOut: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Label
+             * @example Thu 18 Dec, 10:00 am
+             */
+            label: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description In UTC: send it back as it is to book it
+             */
+            starts_at: string;
+        };
+        /**
          * StrategyGroupOut
          * @description A tab: Business development or Client relations. Its total is the sum of its sections.
          */
@@ -25556,6 +25600,159 @@ export interface components {
             sections: components["schemas"]["StrategySectionOut"][];
             /** Total Cents */
             total_cents: number;
+        };
+        /**
+         * StrategyHeadStartCallOut
+         * @description What to say on the call, and the full call prep.
+         */
+        StrategyHeadStartCallOut: {
+            /**
+             * Ask
+             * @example Who leads the strategy on their side, and when can we start?
+             */
+            ask: string;
+            /**
+             * Have Ready
+             * @example The workshop dates and the proposal.
+             */
+            have_ready: string;
+            /**
+             * Open With
+             * @example Ask how the board meeting went.
+             */
+            open_with: string;
+            /**
+             * Prep Link
+             * @description The full call prep, on the company's page. None: I don't have the Companies and Call prep ticks
+             * @example /companies/101?prep=1
+             */
+            prep_link: string | null;
+        };
+        /**
+         * StrategyHeadStartEmailOut
+         * @description An email AI drafted, for the owner to copy into their own email. Contour HQ never sends
+         *     it.
+         */
+        StrategyHeadStartEmailOut: {
+            /**
+             * Body
+             * @description The greeting, the paragraphs and the sign-off, a blank line between each
+             * @example Hi Lena,
+             *
+             *     Thank you for the good news from the board.
+             *
+             *     Kind regards,
+             *     Sam
+             */
+            body: string;
+            /**
+             * Subject
+             * @example Workshop dates for January
+             */
+            subject: string;
+            /**
+             * To
+             * @description Who it's to: their name, job title and company. Never an address
+             * @example Lena Sample, CFO, Northwind
+             */
+            to: string;
+        };
+        /**
+         * StrategyHeadStartOut
+         * @description AI task 9's head start on an open action, written ahead once the minutes were sent. The
+         *     page shows it as AI wrote it, with "Written by AI".
+         */
+        StrategyHeadStartOut: {
+            /** @description The call kind's. Else None */
+            call: components["schemas"]["StrategyHeadStartCallOut"] | null;
+            /** @description The email kind's. Else None */
+            email: components["schemas"]["StrategyHeadStartEmailOut"] | null;
+            /**
+             * Kind
+             * @description email, call or times
+             * @enum {string}
+             */
+            kind: "email" | "call" | "times";
+            /**
+             * Kind Words
+             * @description The pop-up's first line
+             * @example Email drafted by AI
+             * @example Call prep by AI
+             * @example Free times found by AI
+             */
+            kind_words: string;
+            /**
+             * Label
+             * @description The row's line
+             * @example Email drafted
+             * @example Call prep ready
+             * @example 3 free times to book
+             * @example Meeting booked
+             */
+            label: string;
+            /**
+             * Made At
+             * @description When AI wrote it, in UTC
+             */
+            made_at: string | null;
+            /**
+             * Note
+             * @description AI's one line for the owner. None: nothing to add
+             * @example Attach the second layout option before you send.
+             */
+            note: string | null;
+            /** @description The times kind's. Else None */
+            times: components["schemas"]["StrategyHeadStartTimesOut"] | null;
+        };
+        /**
+         * StrategyHeadStartTimesOut
+         * @description Free times to book a meeting with the client, from the owner's own Outlook calendar.
+         */
+        StrategyHeadStartTimesOut: {
+            /**
+             * Booked
+             * @description The invite went from here, but the action isn't ticked yet (sending to HubSpot was off, or it didn't answer): the row shows these words instead of free times, and the action's own tick finishes it. None: not booked from here
+             * @example Booked for Thu 18 Dec, 10:00 am. The action isn't ticked yet.
+             */
+            booked: string | null;
+            /**
+             * Can Send
+             * @description I may send the invite: it's my own action, from my own Outlook, with the Book meetings in Outlook tick, and I'm not a Viewer. False once booked
+             */
+            can_send: boolean;
+            /**
+             * Invite Words
+             * @example The invite goes to their CFO, Lena Sample: a 1-hour site walk at their Melbourne office. Sending it marks the action done.
+             */
+            invite_words: string;
+            /**
+             * Legend
+             * @example Free in your Outlook
+             * @example Free in Jo's Outlook
+             */
+            legend: string;
+            /**
+             * Minutes
+             * @description How long the meeting is
+             */
+            minutes: number;
+            /**
+             * Slots
+             * @description 1 to 3, the soonest first: still an hour away at least, and clear of the meetings the owner booked since. Empty once booked (see booked)
+             */
+            slots: components["schemas"]["StrategyFreeTimeOut"][];
+            /**
+             * Title
+             * @description The meeting's title, as the invite says it
+             * @example Northwind and Contour: Site walk
+             */
+            title: string;
+            /**
+             * Why Not
+             * @description Why I can't send it, in plain words. None: I can, or it's booked
+             * @example Only Jo can send it, from their own Outlook.
+             */
+            why_not: string | null;
         };
         /**
          * StrategyHistoryOut
@@ -25583,6 +25780,40 @@ export interface components {
              * @description hand, set_up, update, hubspot, list_check or meeting
              */
             via: string;
+        };
+        /**
+         * StrategyInviteIn
+         * @description Send the invite: one of the head start's free times, as the page offered it.
+         */
+        StrategyInviteIn: {
+            /**
+             * Starts At
+             * Format: date-time
+             * @description The free time's start, with its time zone
+             */
+            starts_at: string;
+        };
+        /**
+         * StrategyInviteOut
+         * @description The action after Send the invite.
+         */
+        StrategyInviteOut: {
+            action: components["schemas"]["StrategyActionOut"];
+            /**
+             * Booked
+             * @description The meeting is in the owner's Outlook, and the invite went
+             */
+            booked: boolean;
+            /**
+             * Where
+             * @description Where the action was ticked done: hubspot, here_only or nothing (done already). None: it wasn't ticked, and `words` says why
+             */
+            where: ("hubspot" | "here_only" | "nothing") | null;
+            /**
+             * Words
+             * @example Booked for Thu 18 Dec, 10:00 am, and the invite went to Lena Sample. Done, and its HubSpot task too.
+             */
+            words: string;
         };
         /**
          * StrategyKeysIn
@@ -28550,13 +28781,18 @@ export interface components {
             /** Due Tomorrow */
             due_tomorrow: number;
             /**
+             * Head Starts
+             * @description Of these, the ones with a head start to show (AI task 9, Part 6)
+             */
+            head_starts: number;
+            /**
              * Tomorrow On
              * Format: date
              */
             tomorrow_on: string;
             /**
              * Words
-             * @example 3 due tomorrow, Wed 17 Dec.
+             * @example 3 due tomorrow, Wed 17 Dec. AI has a head start on 4.
              */
             words: string;
         };
@@ -69335,6 +69571,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyActionChangeOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    invite_strategy_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The action's id */
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyInviteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyInviteOut"];
                 };
             };
             /** @description The request can't be understood */

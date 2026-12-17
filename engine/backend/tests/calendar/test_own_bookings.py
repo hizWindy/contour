@@ -2,6 +2,9 @@
 book now, and their own upcoming bookings. Both read Calendar's own tables: Outlook is never
 asked, and the guest's email is never told.
 
+The Strategy meeting's head start (PLAN-V38 T6-5) also reads free times and books one through
+the hook: only for a person Calendar lets book, and once a send key, through Calendar's own path.
+
 Every company, person and address here is made up.
 """
 
@@ -13,10 +16,10 @@ from sqlalchemy import update
 
 from apps.calendar.app import APP
 from apps.calendar.connect import CONNECT_FIRST, OFF_WORDS, RECONNECT_WORDS
-from apps.calendar.own_bookings import DESK
+from apps.calendar.own_bookings import DESK, NOT_ALLOWED_WORDS
 from apps.calendar.tables import Connection
 from core.hubspot.models import HubSpotCompany, HubSpotContact
-from core.own_bookings import CanBook, OwnBooking, can_book, upcoming
+from core.own_bookings import BookAsk, CanBook, OwnBooking, book, can_book, free_times, upcoming
 from tests.calendar.microsoft_fake import MS_SETTINGS
 from tests.calendar.test_bookings_api import (
     ADDRESS,
@@ -32,7 +35,7 @@ from tests.calendar.test_bookings_api import (
     seed,
 )
 from tests.calendar.world import Cal
-from tests.core.test_hubspot_activities import COMPANY, OTHER_COMPANY
+from tests.core.test_hubspot_activities import COMPANY, DEAL, OTHER_COMPANY
 
 pytestmark = pytest.mark.integration
 
@@ -160,3 +163,64 @@ async def test_upcoming_gives_only_my_own_live_bookings_that_have_not_ended(cal:
             thursday["id"],
         ]
     assert len(cal.fake.requests) == asked  # Outlook was never asked
+
+
+async def test_free_times_and_one_booking_for_another_projects_button(cal: Cal) -> None:
+    jo = await cal.person()
+    kim = await cal.person("kim", features=())  # no Book meetings in Outlook tick
+    await seed(cal)
+    app, specs, now = cal.world.app, [APP], cal.world.clock.now
+    async with cal.factory() as db:
+        # Not connected yet: no times, and Calendar's own words.
+        first = await free_times(
+            db, specs, app, cal.settings, jo.id, now, minutes=60, place_kind="their_office"
+        )
+        assert first is not None and (first.state, first.slots) == ("not_connected", ())
+        # Kim may not book at all: Calendar's rule comes first, and Outlook is never asked.
+        assert len(cal.fake.requests) == 0
+        refused = await free_times(
+            db, specs, app, cal.settings, kim.id, now, minutes=60, place_kind="online"
+        )
+        assert refused is not None and (refused.state, refused.words) == (
+            "failed",
+            NOT_ALLOWED_WORDS,
+        )
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    async with cal.factory() as db:
+        found = await free_times(
+            db, specs, app, cal.settings, jo.id, now, minutes=60, place_kind="their_office"
+        )
+    assert found is not None and found.state == "connected" and len(found.slots) == 3
+    slot = found.slots[0]
+    assert slot.starts_at >= now and slot.ends_at - slot.starts_at == timedelta(hours=1)
+    assert cal.fake.invites_sent == 0  # reading free times books nothing
+
+    ask = BookAsk(
+        send_key="strategy-action:0001",
+        source_ref="strategy-action:0001",
+        title="Sample Logistics Pty Ltd and Contour: Site walk",
+        starts_at=slot.starts_at,
+        ends_at=slot.ends_at,
+        place_kind="their_office",
+        place=ADDRESS,
+        company_id=COMPANY,
+        contact_id=PAT,
+        deal_id=DEAL,
+    )
+    async with cal.factory() as db:
+        no = await book(db, specs, app, cal.settings, kim.id, now, ask)
+        assert no is not None and (no.booked, no.status, no.code) == (
+            False,
+            403,
+            "booking_not_allowed",
+        )
+        made = await book(db, specs, app, cal.settings, jo.id, now, ask)
+        assert made is not None and made.booked and made.when_label == slot.label
+        again = await book(db, specs, app, cal.settings, jo.id, now, ask)  # a second click
+        assert again is not None and (again.booked, again.booking_id) == (True, made.booking_id)
+        mine = await upcoming(db, specs, jo.id, now, limit=10)
+    assert cal.fake.invites_sent == 1  # booked once
+    assert mine is not None and [row.id for row in mine] == [made.booking_id]
+    assert (mine[0].company_id, mine[0].contact_id) == (COMPANY, PAT)
+    assert GUEST not in repr((made, again, mine))

@@ -4,6 +4,7 @@
  * it is from, and every answer to a change, so the page and the morning job never disagree. Every
  * word is Al-khair's to change at the look (A2).
  */
+import { CARD_LEAD } from '@/apps/calendar/booking/words'
 import { formatShortDate, melbourneDate, pluralise } from '@/lib/format'
 import type { ActionTab, ActionView } from './queries'
 
@@ -210,4 +211,60 @@ export const OWN_ONLY = "You can tick your own actions. Whoever runs the meeting
 /** More rows than one read holds: "Showing the first 200 of 240.". */
 export function firstOf(shown: number, total: number): string {
   return `Showing the first ${String(shown)} of ${String(total)}.`
+}
+
+/**
+ * A head start (PLAN-V38 T6-5, AI task 9): what AI made ahead for an action once the minutes were
+ * sent. The server words the row's line ("Email drafted", "Call prep ready", "3 free times to
+ * book"), the pop-up's first line ("Email drafted by AI"), the free times' heading and what the
+ * invite says, and every answer to Send the invite.
+ */
+
+/** Under the pop-up's title: "Northwind · Jo Sample · due Sat 19 Dec". */
+export function headStartSub(company: string | null, owner: string | null, due: string): string {
+  return [company, owner ?? NO_OWNER, `due ${due}`].filter(Boolean).join(' · ')
+}
+export const CLOSE = 'Close'
+/** The email's parts, and the button that copies it. Contour HQ never sends it. */
+export const EMAIL_TO = 'To'
+export const EMAIL_SUBJECT = 'Subject'
+export const COPY_THE_EMAIL = 'Copy the email'
+/** What "Copy the email" copies: the subject, then the body, as a deal's email does. */
+export function emailToCopy(subject: string, body: string): string {
+  return `Subject: ${subject}\n\n${body}`
+}
+/** The call's three lines, and the way to the whole call prep on the company's page. */
+export const OPEN_WITH = 'Open with'
+export const ASK = 'Ask'
+export const HAVE_READY = 'Have ready'
+export const OPEN_CALL_PREP = 'Open the full call prep'
+/** The free times. */
+export const SEND_THE_INVITE = 'Send the invite'
+/**
+ * What "Send the invite" does, beside the server's words (who it goes to, and that the action is
+ * then done). It books as Calendar's booking card does (`apps/calendar/booking.py`): your Outlook
+ * sends the invite (the card's own words), the meeting goes in HubSpot, and while pre-reads are on
+ * AI drafts the meeting's pre-read (`apps/companies/meeting_booked.py`).
+ */
+export const INVITE_DOES = `${CARD_LEAD} The meeting is logged in HubSpot too. If pre-reads are on, AI drafts its pre-read.`
+export const SENDING_THE_INVITE = 'Sending the invite.'
+/** While the 5 seconds run: "Sending the invite in 5 s. Nothing has been sent yet." */
+export function inviteIn(seconds: number): string {
+  return `Sending the invite in ${String(seconds)} s. Nothing has been sent yet.`
+}
+/** After Undo, for a screen reader. */
+export const NOTHING_SENT = 'Nothing was sent.'
+export const TRY_AGAIN = 'Try again'
+/** Outlook isn't connected, or needs a new sign-in: Calendar is where it is connected. */
+export const OPEN_CALENDAR = 'Open Calendar'
+/**
+ * A send cut off before its answer: the server books one meeting an action, so sending it again
+ * books nothing new (`invite.py`).
+ */
+export const INVITE_MAY_HAVE_GONE =
+  "It may have been booked already. Send it again: it can't be booked twice."
+/** The toast once the invite went: "Invite sent: Book the site walk for January". The server's
+ * words go under it, saying when, to whom and whether the action is ticked. */
+export function inviteSent(what: string): string {
+  return `Invite sent: ${what}`
 }

@@ -11,11 +11,12 @@
  *
  * Under the action, its lines, each an icon and words: a newer action replaces it, with "Close
  * this one" (Everyone only, as the prototype has it); AI's proof that it looks done, with "Mark
- * done" and "Not yet" and AI's mark (only while AI task 5 is on); and its HubSpot task, when it
- * isn't made yet or was deleted in HubSpot, in the server's words (`task_words`: a done one's is
- * made and ticked done when the minutes are sent, and a closed one never gets one, so it has no
- * line). The lines are a column that takes one more (Part 6's head start: "Email drafted",
- * "Call prep ready"), so a later line needs no new layout.
+ * done" and "Not yet" and AI's mark (only while AI task 5 is on); its head start ("Email drafted",
+ * "Call prep ready", "3 free times to book"; only while AI task 9 is on, T6-5), which opens its
+ * pop-up (`head-start.tsx`); and its HubSpot task, when it isn't made yet or was deleted in
+ * HubSpot, in the server's words (`task_words`: a done one's is made and ticked done when the
+ * minutes are sent, and a closed one never gets one, so it has no line). With none of them, there
+ * is no line and no gap.
  *
  * The tick is only on a row I may change (`can_change`): my own, or anyone's with the Run tick,
  * and never a Viewer's. A done or closed row (the Done tab) has its mark instead, and Undo only
@@ -155,6 +156,49 @@ function taskWordsOf(action: Action): string | null {
   return action.task === 'sent' ? null : action.task_words
 }
 
+/**
+ * Its head start (AI task 9, T6-5), in the server's words: one press opens it. An invite booked
+ * from here while the action isn't ticked yet is a plain line that says so ("Booked for Thu 18
+ * Dec, 10:00 am. The action isn't ticked yet."): the action's own tick finishes it.
+ */
+function HeadStartLine({
+  action,
+  head,
+  onOpen,
+}: {
+  action: Action
+  head: NonNullable<Action['head_start']>
+  onOpen: (action: Action) => void
+}) {
+  const booked = head.times?.booked
+  if (booked) {
+    return (
+      <Line slot="head-start-booked" icon={ACTION_ICONS.booked} tone="plain">
+        {booked}
+      </Line>
+    )
+  }
+  const Icon = ACTION_ICONS[head.kind]
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-slot="head-start-line"
+      data-kind={head.kind}
+      className="-ml-2 self-start"
+      aria-haspopup="dialog"
+      aria-label={withWhat(head.label, action.what)}
+      onClick={() => {
+        onOpen(action)
+      }}
+    >
+      <Icon aria-hidden="true" />
+      {head.label}
+    </Button>
+  )
+}
+
 /** Its HubSpot task, when it isn't plainly there: not made yet, or deleted in HubSpot. */
 export function TaskLine({ action }: { action: Action }) {
   const words = taskWordsOf(action)
@@ -177,6 +221,8 @@ export interface RowHandlers {
   onNotYet: (action: Action) => void
   onClose: (action: Action) => void
   onUndo: (action: Action) => void
+  /** Opens the head start's pop-up. */
+  onHeadStart: (action: Action) => void
 }
 
 export interface ActionRowProps extends RowHandlers {
@@ -208,6 +254,7 @@ export function ActionRowParts({
   onNotYet,
   onClose,
   onUndo,
+  onHeadStart,
 }: ActionRowProps) {
   const { status } = action
   const open = status === 'open'
@@ -215,6 +262,8 @@ export function ActionRowParts({
   const when = status === 'open' ? null : doneWhen(status, action.done_at, today)
   const from = when ? `${action.from_words} · ${when}` : action.from_words
   const looks = open && aiOn ? action.looks_done : null
+  // The server sends it only while AI task 9 is on, and only on an open action.
+  const head = open ? action.head_start : null
   // The prototype keeps the replaced line to Everyone; a closed row keeps it as its history.
   const replaced = action.replaced_by && (open ? view === 'everyone' : true)
 
@@ -257,7 +306,7 @@ export function ActionRowParts({
         </div>
       </div>
 
-      {replaced || looks || taskWordsOf(action) || (recent && !open) ? (
+      {replaced || looks || head || taskWordsOf(action) || (recent && !open) ? (
         <div data-part="lines" className="mt-3 flex min-w-0 flex-col gap-3 [grid-area:lines]">
           {replaced && action.replaced_by ? (
             <Line
@@ -322,6 +371,7 @@ export function ActionRowParts({
               <span className="font-semibold">{LOOKS_DONE_LEAD}</span> {looks.proof}
             </Line>
           ) : null}
+          {head ? <HeadStartLine action={action} head={head} onOpen={onHeadStart} /> : null}
           <TaskLine action={action} />
           {recent && !open && change ? (
             <Button

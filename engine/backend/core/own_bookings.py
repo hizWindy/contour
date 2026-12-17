@@ -6,12 +6,18 @@ up, their Outlook calendar connected), and which meetings they have booked. The 
 in another project, and a project never imports another, so Calendar hands both over in
 `AppSpec.own_bookings`, and the Assistant asks through this module.
 
-- **Nothing here books, moves or cancels.** The review card does that, through Calendar's own
-  routes.
-- **A reader reads its own tables only:** no Outlook request, no HubSpot request, no AI.
-- **Never a guest's email:** a booking is told by its title, its time, its place and names.
-- **A reader that fails** is logged (the project's name and the error's type only), and the
-  answer says in plain words that it couldn't be read.
+- **The two readers never book, move or cancel.** The review card does that, through Calendar's
+  own routes. Each reads its own tables only: no Outlook request, no HubSpot request, no AI.
+- **Free times and a booking for another project's button** (PLAN-V38 T6-5, optional parts of
+  the hook): the Strategy meeting's head start offers 3 free times on an action and books one
+  after a person confirms. `free_times` reads the person's own Outlook calendar, and `book` books
+  through Calendar's one booking path (Outlook, then HubSpot, then the pre-read), under a send
+  key, so a second click books nothing new. Both commit the session as they go, so a caller
+  commits its own work first. Neither ever asks AI.
+- **Never a guest's email:** a booking is told by its title, its time, its place and names, and
+  asked for by HubSpot's ids. The project that books reads the address from our copy of HubSpot.
+- **A hook that fails** is logged (the project's name and the error's type only), and the answer
+  says in plain words that it couldn't be read, or didn't book.
 """
 
 import logging
@@ -19,7 +25,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +42,8 @@ log = logging.getLogger(__name__)
 BookState = Literal["connected", "not_connected", "reconnect", "off", "failed"]
 
 FAILED_WORDS: Final = "Calendar couldn't be read just now. Try again in a moment."
+BOOK_FAILED_WORDS: Final = "Calendar couldn't book it just now. Try again in a moment."
+DEFAULT_ZONE: Final = "Australia/Melbourne"
 
 
 @dataclass(frozen=True)
@@ -44,6 +52,69 @@ class CanBook:
 
     state: BookState
     words: str | None = None
+
+
+@dataclass(frozen=True)
+class FreeSlot:
+    """One free time in a person's own calendar, picked by code."""
+
+    starts_at: datetime  # UTC
+    ends_at: datetime  # UTC
+    label: str  # the start in the person's time zone, ready to show: "Thu 18 Dec, 10:00 am"
+
+
+@dataclass(frozen=True)
+class FreeTimes:
+    """The best free times in a person's own calendar (PLAN-V38 T6-5). With none, `state` and
+    `words` say why: Calendar is off, they aren't connected, they connect again, or it couldn't
+    be read."""
+
+    state: BookState
+    words: str | None
+    time_zone: str
+    minutes: int
+    slots: tuple[FreeSlot, ...] = ()
+
+
+@dataclass(frozen=True)
+class BookAsk:
+    """A meeting to book in a person's own calendar, with HubSpot's ids for the company, the
+    guest and the deal. Never an email: the project that books reads the guest's address from our
+    copy of HubSpot as it sends the invite."""
+
+    send_key: str  # the same key again books nothing new (8 to 80 letters, digits, ".", ":", "-")
+    source_ref: str | None  # what it was booked from, like "strategy-action:<id>"
+    title: str
+    starts_at: datetime
+    ends_at: datetime
+    place_kind: str  # their_office, our_office, online or other
+    place: str | None
+    company_id: str | None
+    contact_id: str | None
+    deal_id: str | None
+
+
+@dataclass(frozen=True)
+class Booked:
+    """What one booking did. `booked`: Outlook made the event and sent the invite. Otherwise
+    `status`, `code`, `title` and `words` say why not, in plain words: a caller answers with
+    them as they are."""
+
+    booked: bool
+    booking_id: uuid.UUID | None = None
+    when_label: str | None = None  # the start in the person's time zone, once booked
+    status: int = 200
+    code: str | None = None
+    title: str | None = None
+    words: str | None = None
+
+
+# The optional parts of the hook (PLAN-V38 T6-5). The app is the backend's own, for its Outlook
+# service and its HubSpot connection.
+FreeTimesReader = Callable[
+    [AsyncSession, Any, Settings, uuid.UUID, datetime, int, str], Awaitable[FreeTimes]
+]
+Booker = Callable[[AsyncSession, Any, Settings, uuid.UUID, datetime, BookAsk], Awaitable[Booked]]
 
 
 @dataclass(frozen=True)
@@ -72,12 +143,18 @@ class OwnBookings:
     - `upcoming(session, user_id, now, company_id, limit)`: their own meetings that hold time in
       the calendar and haven't ended, the soonest first, at most `limit`. With a `company_id`,
       only the ones with that HubSpot company.
+    - `free_times(session, app, settings, user_id, now, minutes, place_kind)`, optional: the best
+      free times in their own Outlook calendar for a meeting this long, there.
+    - `book(session, app, settings, user_id, now, ask)`, optional: books the meeting in their own
+      Outlook calendar, after a person confirmed it.
     """
 
     can_book: Callable[[AsyncSession, Settings, uuid.UUID], Awaitable[CanBook]]
     upcoming: Callable[
         [AsyncSession, uuid.UUID, datetime, str | None, int], Awaitable[Sequence[OwnBooking]]
     ]
+    free_times: FreeTimesReader | None = None
+    book: Booker | None = None
 
 
 def desk_of(specs: "Sequence[AppSpec]") -> tuple[str, OwnBookings] | None:
@@ -128,3 +205,66 @@ async def upcoming(
         log.warning("own_bookings_failed", extra={"app": name, "error": type(error).__name__})
         return None
     return list(found)[:limit]
+
+
+# --- Free times and a booking, for another project's button (PLAN-V38 T6-5) ----------------------
+
+
+async def free_times(
+    session: AsyncSession,
+    specs: "Sequence[AppSpec]",
+    app: Any,
+    settings: Settings,
+    user_id: uuid.UUID,
+    now: datetime,
+    *,
+    minutes: int,
+    place_kind: str,
+) -> FreeTimes | None:
+    """The best free times in this person's own calendar. None: no loaded project books meetings,
+    or it doesn't offer free times. It may ask Outlook, and commits the session as it goes, so the
+    caller commits its own work first. Never raises: a failure is logged by its kind only, and
+    the answer says it couldn't be read."""
+    desk = desk_of(specs)
+    reader = desk[1].free_times if desk is not None else None
+    if desk is None or reader is None:
+        return None
+    name = desk[0]
+    try:
+        return await reader(session, app, settings, user_id, now, minutes, place_kind)
+    except Exception as error:
+        await session.rollback()
+        log.warning("own_bookings_failed", extra={"app": name, "error": type(error).__name__})
+        return FreeTimes("failed", FAILED_WORDS, DEFAULT_ZONE, minutes)
+
+
+async def book(
+    session: AsyncSession,
+    specs: "Sequence[AppSpec]",
+    app: Any,
+    settings: Settings,
+    user_id: uuid.UUID,
+    now: datetime,
+    ask: BookAsk,
+) -> Booked | None:
+    """Books the meeting in this person's own calendar, once a person confirmed it. None: no
+    loaded project books meetings. It asks Outlook and HubSpot, and commits the session as it
+    goes, so the caller commits its own work first. The same send key again books nothing new.
+    Never raises: a failure is logged by its kind only, and the answer says it didn't book."""
+    desk = desk_of(specs)
+    booker = desk[1].book if desk is not None else None
+    if desk is None or booker is None:
+        return None
+    name = desk[0]
+    try:
+        return await booker(session, app, settings, user_id, now, ask)
+    except Exception as error:
+        await session.rollback()
+        log.warning("own_bookings_failed", extra={"app": name, "error": type(error).__name__})
+        return Booked(
+            False,
+            status=503,
+            code="calendar_failed",
+            title="Calendar didn't answer",
+            words=BOOK_FAILED_WORDS,
+        )

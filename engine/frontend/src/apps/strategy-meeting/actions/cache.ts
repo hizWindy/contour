@@ -7,6 +7,8 @@
  * - **A tick, a close or an Open again** takes the row off every list at once; the motion kit's
  *   `ListExit` lets it leave. The counts and the tiles follow the server's answer, read again.
  * - **Not yet** takes AI's proof off the row at once.
+ * - **An invite booked but not ticked** (T6-5) puts the server's own copy of the row in its place,
+ *   so its line says "Booked for ..." at once.
  *
  * A read on its way is stopped first, so it can't bring back what was just changed. Only a list
  * that has an answer: a first read stopped would leave its page waiting.
@@ -89,5 +91,17 @@ export function hideLooks(client: QueryClient, id: string): () => void {
         ),
       })
     }
+  }
+}
+
+/** Puts the server's copy of a row in its place on every list that holds it. */
+export function putRow(client: QueryClient, action: Action): void {
+  stopReads(client)
+  for (const [key, page] of pages(client)) {
+    if (!page.items.some((one) => one.id === action.id)) continue
+    client.setQueryData<ActionsPage>(key, {
+      ...page,
+      items: page.items.map((one) => (one.id === action.id ? action : one)),
+    })
   }
 }

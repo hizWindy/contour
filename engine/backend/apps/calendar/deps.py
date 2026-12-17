@@ -3,7 +3,7 @@ the plain answers for "not set up", "connect first" and "connect again"."""
 
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 
 from apps.calendar.connect import (
     CONNECT_FIRST,
@@ -57,14 +57,20 @@ def outlook_problem(error: Exception) -> Problem:
 def outlook_of(request: Request, settings: Settings) -> Outlook | None:
     """The backend's `Outlook`, made at first use, or None while Calendar isn't set up. A test
     puts its own in `app.state.outlook`."""
+    return outlook_of_app(request.app, settings)
+
+
+def outlook_of_app(app: FastAPI, settings: Settings) -> Outlook | None:
+    """`outlook_of` for work that has the app but no request, like another project's button
+    through core's hook (PLAN-V38 T6-5)."""
     if settings.calendar_missing:
         return None
-    found: Outlook | None = getattr(request.app.state, "outlook", None)
+    found: Outlook | None = getattr(app.state, "outlook", None)
     if found is None:
         client = get_microsoft(settings)
         if client is None:
             return None
-        found = request.app.state.outlook = Outlook(client)
+        found = app.state.outlook = Outlook(client)
     return found
 
 

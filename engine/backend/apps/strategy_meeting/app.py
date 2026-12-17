@@ -24,6 +24,7 @@ from apps.strategy_meeting import (
     api_projects,
     api_updates,
     check_job,
+    head_start,
     honest,
     total_after,
 )
@@ -66,10 +67,13 @@ def check_rules() -> None:
 
 
 async def stop_work(app: FastAPI) -> None:
-    """When the backend stops: its background work stops. Nothing half-done is left on the list."""
+    """When the backend stops: its background work stops (the morning job, the monthly check,
+    the realistic total's writing and the head starts). Nothing half-done is left on the list, and
+    what was saved stays."""
     await honest.stop_honest(app)
     await check_job.stop_check(app)
     await total_after.stop_after(app)
+    await head_start.stop(app)
 
 
 APP = AppSpec(
@@ -89,7 +93,7 @@ APP = AppSpec(
     # morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on), and keep the list
     # right, each month (Part 6: code's rules; AI's three only with AI task 7 on).
     jobs=(*JOBS, *honest.JOBS, *check_job.JOBS),
-    on_shutdown=stop_work,  # the jobs and the realistic total's writing stop with the backend
+    on_shutdown=stop_work,  # the jobs, the realistic total's writing and the head starts stop
     hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
     # Reporting's Strategy meeting report (Part 7), and a person's Activity page in Admin.
     dashboard_facts=DASHBOARD_FACTS,

@@ -215,6 +215,7 @@ ROUTES = [
     ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/reopen"),
     ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/close"),
     ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/not-yet"),
+    ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/invite"),
     # The Strategy meeting (PLAN-V38 Part 4): Start meeting and Minutes
     ("POST", f"{API}/strategy-meeting/meetings"),
     ("GET", f"{API}/strategy-meeting/meetings"),
