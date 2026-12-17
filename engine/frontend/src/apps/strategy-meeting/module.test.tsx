@@ -15,7 +15,9 @@ import { menuList } from '@/shell/menu-list'
 import { visibleModules } from '@/shell/visible-modules'
 import { renderWithProviders } from '@/test/render'
 import ActionsPage from './actions/index'
+import { noMeeting } from './meeting/fixtures'
 import MeetingPage from './meeting/index'
+import { serveMeeting } from './meeting/serve'
 import { UpdatesToCheck } from './menu-count'
 import MinutesPage from './minutes/index'
 import { STRATEGY_MEETING_MODULE } from './module'
@@ -157,10 +159,10 @@ describe('the meeting screen', () => {
     expect(asked(calls)).toEqual([])
   })
 
-  it('says no meeting is open yet, with the way back to Key projects', async () => {
-    const { queryClient } = serve(person('staff', [RUN]))
+  it('says no meeting is running, with the way back to Key projects', async () => {
+    const { queryClient } = serveMeeting(person('staff', [RUN]), noMeeting())
     renderWithProviders(<MeetingPage />, { queryClient })
-    expect(await screen.findByText('No meeting is open.')).toBeInTheDocument()
+    expect(await screen.findByText('No meeting is running.')).toBeInTheDocument()
     expect(await screen.findByText('Strategy meeting · Tue 22 Dec')).toBeInTheDocument()
     for (const link of screen.getAllByRole('link', { name: /Key projects/ })) {
       expect(link).toHaveAttribute('href', '/strategy-meeting')
