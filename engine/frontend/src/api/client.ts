@@ -318,6 +318,10 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // send the server still makes would look failed.
   ['POST', /\/strategy-meeting\/meetings\/[^/]+\/send$/, TIME_LIMITS.long],
   ['POST', /\/strategy-meeting\/meetings\/[^/]+\/transcript$/, TIME_LIMITS.read],
+  // The meeting screen (PLAN-V38 T4-2 and T4-4): AI reads a note inside the request (45 seconds at
+  // most), and End meeting waits for AI's summary of the minutes (60 seconds at most). Cut off
+  // sooner, a note the server still reads or a meeting it still ends would look failed.
+  ['POST', /\/strategy-meeting\/meetings\/[^/]+\/(notes|end)$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */
