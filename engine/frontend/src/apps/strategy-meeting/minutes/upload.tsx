@@ -271,11 +271,13 @@ function UploadSteps({
                   <span className="text-caption text-pretty text-muted-foreground">
                     {KINDS} {PDF_LINE}
                   </span>
+                  {/* The button below is the control: this input only opens the file chooser. */}
                   <input
                     ref={input}
                     type="file"
                     accept={KINDS_READ.join(',')}
                     tabIndex={-1}
+                    aria-hidden="true"
                     aria-label={CHOOSE_FILE}
                     className="sr-only"
                     onChange={(event) => {

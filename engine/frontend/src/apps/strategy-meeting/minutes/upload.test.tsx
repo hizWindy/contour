@@ -109,6 +109,8 @@ describe('Upload a transcript', () => {
     ).toBeInTheDocument()
     const read = steps.getByRole('button', { name: 'Read it with AI' })
     expect(read).toBeDisabled()
+    // One "Choose a file" for a screen reader: the hidden input behind the button isn't a second.
+    expect(steps.getByLabelText('Choose a file')).toHaveAttribute('aria-hidden', 'true')
 
     await user.upload(steps.getByLabelText('Choose a file'), file('meeting.vtt'))
     expect(steps.getByText('meeting.vtt')).toBeInTheDocument()
