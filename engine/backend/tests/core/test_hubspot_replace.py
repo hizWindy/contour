@@ -8,6 +8,8 @@ the fake HubSpot and the test database.
 - a field changed in HubSpot since the preview is held, and a field the field map dropped since
   the preview isn't written;
 - each writer refuses the other's rows, and the fill still writes only an empty field;
+- each save is its own subject: a corrected update writes its new words, and new words under a
+  subject written already are refused, never shown as saved (T1-6);
 - writing off writes nothing.
 
 Made-up deals only (Northwind).
@@ -18,6 +20,7 @@ from typing import Any
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.api.errors import Problem
 from core.config import Settings
 from core.hubspot import fills
 from core.hubspot.client import HubSpotWritesOff
@@ -90,6 +93,9 @@ def test_the_named_list_is_the_close_date_the_amount_and_the_mapped_fields() -> 
     assert fills.replaceable(Settings(_env_file=None)) == {CLOSE, AMOUNT}
     assert fills.replaceable(mapped()) == {CLOSE, AMOUNT, NOTES, ACTION}  # never description
     assert STAGE in fills.NEVER_REPLACED and PIPELINE in fills.NEVER_REPLACED
+    # The field map never names the deal's own fields; the list leaves one out even unchecked.
+    unchecked = Settings.model_construct(strategy_meeting_field_status="hubspot_owner_id")
+    assert fills.replaceable(unchecked) == {CLOSE, AMOUNT}
 
 
 @db
@@ -233,6 +239,46 @@ async def test_each_writer_refuses_the_others_rows_and_fill_still_keeps_a_value(
             session, fake, mapped(), ask((CLOSE, "2027-06-30"), subject="deal_fill:test")
         )
     assert updates(fake) == []
+
+
+@db
+async def test_each_save_is_its_own_subject_and_new_words_under_a_written_one_are_refused(
+    session: AsyncSession,
+) -> None:
+    """A rep corrects a saved update. The second save, under a new subject, writes the new
+    words. The first subject sent again with other words is refused, so it never shows "saved"
+    while HubSpot keeps the first words. With the same words, it gets its write back."""
+    fake = a_hubspot(**{NOTES: "Layout agreed."})
+    settings = mapped()
+    first = await fills.preview_replace(
+        session, fake, settings, ask((NOTES, "Pricing sent."), subject="strategy_update:7:1")
+    )
+    assert (await fills.apply_replace(session, fake, settings, first.id)).status == "done"
+    assert fake.deals[DEAL].properties[NOTES] == "Pricing sent."
+
+    second = await fills.preview_replace(
+        session,
+        fake,
+        settings,
+        ask((NOTES, "Pricing sent and agreed."), subject="strategy_update:7:2"),
+    )
+    assert second.id != first.id
+    assert change(second, NOTES).current == "Pricing sent."  # the old value: the first save's
+    assert (await fills.apply_replace(session, fake, settings, second.id)).status == "done"
+    assert fake.deals[DEAL].properties[NOTES] == "Pricing sent and agreed."
+
+    with pytest.raises(Problem) as refused:
+        await fills.preview_replace(
+            session, fake, settings, ask((NOTES, "Something else."), subject="strategy_update:7:1")
+        )
+    assert (refused.value.status, refused.value.code) == (409, "hubspot_write_sent")
+    assert refused.value.title == "This change was sent to HubSpot already"
+    same = await fills.preview_replace(
+        session, fake, settings, ask((NOTES, "Pricing sent."), subject="strategy_update:7:1")
+    )
+    assert (same.id, same.status) == (first.id, "done")  # its write back, as it was
+    assert updates(fake) == ["update_deals", "update_deals"]
+    assert fake.deals[DEAL].properties[NOTES] == "Pricing sent and agreed."
 
 
 @db

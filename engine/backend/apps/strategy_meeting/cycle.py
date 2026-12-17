@@ -10,12 +10,18 @@ it, and where today is for the Now tile. Pure: no database, and no clock of its 
   reminders, the drafts and Today. A meeting day nobody started (a public holiday) leaves
   nothing behind: the next day, the next meeting is simply the next one on the calendar. A
   moved or extra meeting needs no set-up: it starts when someone presses Start.
+- **A moved meeting** (`held_for`): a meeting held up to `MOVED_DAYS` (3) days before or after a
+  meeting day counts as that day's meeting. Held on Monday for Tuesday, the week moves on to
+  `after` and `otherwise` once it ends: nobody is asked to update for "tomorrow's" meeting, and
+  Tuesday offers no Start meeting. Held on Wednesday instead, it counts as Tuesday's, and next
+  Tuesday's meeting stays. Further from any meeting day (like the week between two-weekly
+  meetings), it is an extra meeting, and the calendar's meetings stay as they are.
 - **The day before** is the calendar day before the meeting (TBC: a Monday meeting's is
   Sunday).
 - **Where today is** (`where_today`), in this order:
   1. `day`: a meeting is open (started and not ended), whatever day it is; or today is a meeting
-     day and today's meeting hasn't ended.
-  2. `day_before`: tomorrow is a meeting day.
+     day, and its meeting hasn't been held.
+  2. `day_before`: tomorrow is a meeting day, and its meeting hasn't been held early.
   3. `after`: the last meeting ended and its minutes aren't sent yet, for a person with the Run
      tick. It lasts until they're sent, unless the day before or the day of the next meeting
      comes first.
@@ -34,6 +40,9 @@ WEEK_DAYS: Final[tuple[MeetingDay, ...]] = get_args(MeetingDay)  # Monday is 0, 
 # Two-weekly meetings with no day to count from count from this Monday's week.
 COUNT_FROM: Final = date(2026, 1, 5)
 LOOK_AHEAD: Final = 14  # days: a two-weekly meeting is always inside two weeks
+# A meeting held up to this many days before or after a meeting day counts as that day's (choice
+# 7). For a weekly meeting, every day is within 3 days of one meeting day.
+MOVED_DAYS: Final = 3
 
 Phase = Literal["day_before", "day", "after", "otherwise"]
 PHASES: Final[tuple[Phase, ...]] = get_args(Phase)
@@ -58,7 +67,7 @@ class MeetingFacts:
     """What the tables say about the meetings, as the Now tile and Today need it."""
 
     open_on: date | None = None  # the day of the meeting that is open now. None: none is
-    last_held_on: date | None = None  # the day of the last meeting that ended
+    last_held_on: date | None = None  # the day the last meeting that ended was held
     minutes_waiting: bool = False  # the last meeting ended and its minutes aren't sent
 
 
@@ -108,13 +117,23 @@ def first_on_or_after(schedule: Schedule, day: date) -> date:
     raise ValueError("no meeting day within two weeks")  # never: every schedule has one
 
 
+def held_for(meeting_on: date, facts: MeetingFacts) -> bool:
+    """Whether the meeting day `meeting_on` had its meeting: the last meeting that ended was held
+    on it, or up to `MOVED_DAYS` before or after it."""
+    held = facts.last_held_on
+    return held is not None and abs((held - meeting_on).days) <= MOVED_DAYS
+
+
 def next_meeting(schedule: Schedule, today: date, facts: MeetingFacts) -> date:
-    """The meeting the week is heading to: the open one, today's while it hasn't ended, else the
-    next one on the calendar."""
+    """The meeting the week is heading to: the open one; else the first meeting day from today on
+    whose meeting hasn't been held (today's until it ends, or the next one once it was held, even
+    a day early)."""
     if facts.open_on is not None:
         return facts.open_on
-    start = today + timedelta(days=1) if facts.last_held_on == today else today
-    return first_on_or_after(schedule, start)
+    found = first_on_or_after(schedule, today)
+    if held_for(found, facts):
+        found = first_on_or_after(schedule, found + timedelta(days=1))
+    return found
 
 
 def day_before(meeting_on: date) -> date:
@@ -132,9 +151,10 @@ def where_today(schedule: Schedule, today: date, facts: MeetingFacts, *, runs: b
     the module text."""
     if facts.open_on is not None:
         return "day"
-    if is_meeting_day(schedule, today) and facts.last_held_on != today:
+    if is_meeting_day(schedule, today) and not held_for(today, facts):
         return "day"
-    if is_meeting_day(schedule, today + timedelta(days=1)):
+    tomorrow = today + timedelta(days=1)
+    if is_meeting_day(schedule, tomorrow) and not held_for(tomorrow, facts):
         return "day_before"
     if facts.minutes_waiting and runs:
         return "after"

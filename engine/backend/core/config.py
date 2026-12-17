@@ -81,6 +81,28 @@ DAY_PATTERN: Final = r"^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$"
 HUBSPOT_FIELD_PATTERN: Final = r"^[a-z][a-z0-9_]{0,99}$"
 # The deal fields the field map never names: Contour HQ never moves a deal (PLAN-V38 choice 12).
 NEVER_MAPPED: Final = frozenset({"dealstage", "pipeline"})
+# HubSpot's own deal fields, which Contour HQ's copy reads already (`core/hubspot/fields.yaml`,
+# `deals:`): the name, the owner, the amount, the close date and the rest. The field map never
+# names one either, or saving one of the tab's fields would write over it. A test keeps this
+# list and fields.yaml the same.
+DEAL_OWN_FIELDS: Final = frozenset(
+    {
+        "dealname",
+        "dealstage",
+        "pipeline",
+        "amount",
+        "closedate",
+        "hubspot_owner_id",
+        "createdate",
+        "notes_last_contacted",
+        "hs_next_step",
+        "hs_lastmodifieddate",
+        "hs_v2_date_entered_current_stage",
+        "notes_last_updated",
+        "notes_next_activity_date",
+        "num_associated_contacts",
+    }
+)
 MODEL_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeModel)
 EFFORT_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeEffort)
 # An AI task's own output limit (PLAN-V31 choice 11): blank follows the effort, else 1,000 up to
@@ -1949,9 +1971,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _strategy_fields(self) -> "Settings":
         """The Strategy meeting's field map (PLAN-V38 choice 5): it never names a deal's stage or
-        pipeline (choice 12: Contour HQ never moves a deal), and two of the tab's fields never share
-        one HubSpot field, or saving one would write over the other. Each field in a problem is
-        named, so the Settings page shows the words beside it."""
+        pipeline (choice 12: Contour HQ never moves a deal), nor another of the deal's own fields
+        (`DEAL_OWN_FIELDS`), and two of the tab's fields never share one HubSpot field, or saving
+        one would write over the other. Each field in a problem is named, so the Settings page
+        shows the words beside it."""
         problems: list[tuple[str, str]] = []
         seen: dict[str, str] = {}
         for setting in STRATEGY_FIELDS.values():
@@ -1960,6 +1983,12 @@ class Settings(BaseSettings):
                 continue
             if name in NEVER_MAPPED:
                 problems.append((setting, f"{name} is the deal's stage or pipeline: never mapped."))
+            elif name in DEAL_OWN_FIELDS:
+                text = (
+                    f"{name} is one of the deal's own fields, like its name, owner, amount or "
+                    "close date: never mapped."
+                )
+                problems.append((setting, text))
             elif name in seen:
                 text = f"{name} is mapped twice. Each HubSpot field holds one of the tab's fields."
                 problems += [(seen[name], text), (setting, text)]
