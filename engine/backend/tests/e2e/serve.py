@@ -131,6 +131,10 @@ WIPED_TABLES = (
     "finance.card_exports",
     "finance.column_maps",
     "finance.accounts",
+    # PLAN-V38: the Strategy meeting (each table that points at these goes with them)
+    "strategy_meeting.projects",
+    "strategy_meeting.meetings",
+    "strategy_meeting.reminders",
 )
 
 

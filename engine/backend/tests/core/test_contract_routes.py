@@ -184,6 +184,10 @@ ROUTES = [
     ("GET", f"{API}/finance/card/exports"),
     ("GET", f"{API}/finance/card/exports/{{export_id}}/file"),
     ("POST", f"{API}/finance/card/exports/{{export_id}}/undo"),
+    # The Strategy meeting (PLAN-V38 Part 1): the Now tile, and the meeting's own settings
+    ("GET", f"{API}/strategy-meeting/now"),
+    ("GET", f"{API}/strategy-meeting/settings"),
+    ("PUT", f"{API}/strategy-meeting/settings"),
     # Ops (PLAN-V35 Part 4)
     ("GET", f"{API}/ops/stages"),
     ("GET", f"{API}/ops/managers"),

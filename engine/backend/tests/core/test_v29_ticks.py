@@ -62,6 +62,10 @@ V35_PROJECTS: tuple[Feature, ...] = (
     "ops.jobs",
     "calendar.book",
 )
+# PLAN-V38 T1-1: the Strategy meeting's two, right after Relationships' ticks, and its report's
+# tick after the other dashboards, opt-in too (tests/strategy_meeting/test_ticks.py).
+V38_MEETING: tuple[Feature, ...] = ("strategy_meeting.join", "strategy_meeting.run")
+V38_DASHBOARD: tuple[Feature, ...] = ("dashboards.strategy",)
 STAFF_BEFORE = [feature for feature in OLD_EIGHT if feature != "lead_finder.rules"]
 VIEWER_BEFORE = [
     "lead_finder.results",
@@ -102,9 +106,24 @@ async def refused(guard: Any, auth: AuthContext) -> Problem | None:
 
 
 def test_the_ten_ticks_are_the_eight_old_ones_then_research_and_deals() -> None:
-    # then PLAN-V30's dashboards, and PLAN-V35's seven
-    assert (*OLD_EIGHT, *NEW_TWO, *DASHBOARDS, *V35_DASHBOARDS, *V35_PROJECTS) == FEATURES
-    assert (*NEW_TWO, *DASHBOARDS, *V35_DASHBOARDS, *V35_PROJECTS) == OPT_IN_FEATURES
+    # then PLAN-V38's Strategy meeting, PLAN-V30's dashboards, and PLAN-V35's seven
+    assert (
+        *OLD_EIGHT,
+        *NEW_TWO,
+        *V38_MEETING,
+        *DASHBOARDS,
+        *V35_DASHBOARDS,
+        *V38_DASHBOARD,
+        *V35_PROJECTS,
+    ) == FEATURES
+    assert (
+        *NEW_TWO,
+        *V38_MEETING,
+        *DASHBOARDS,
+        *V35_DASHBOARDS,
+        *V38_DASHBOARD,
+        *V35_PROJECTS,
+    ) == OPT_IN_FEATURES
     assert APP_FEATURES["companies"][-2:] == NEW_TWO  # Companies' ticks, as the plan says
     assert (FEATURE_LABELS["companies.research"], FEATURE_LABELS["companies.deals"]) == (
         "Research",
@@ -119,8 +138,8 @@ def test_staff_and_viewers_start_without_them_and_admins_have_both() -> None:
     assert list(ROLE_DEFAULT_FEATURES["admin"]) == list(FEATURES)
     for role in ("admin", "platform_admin"):
         owned = effective_features(role, [])
-        # with PLAN-V30's three and PLAN-V35's seven
-        assert set(NEW_TWO) <= set(owned) and len(owned) == 20
+        # with PLAN-V30's three, PLAN-V35's seven and PLAN-V38's three
+        assert set(NEW_TWO) <= set(owned) and len(owned) == 23
     for role in ("staff", "viewer"):
         assert not set(NEW_TWO) & set(effective_features(role, default_features(role)))
 

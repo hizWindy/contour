@@ -55,6 +55,7 @@ from apps.finance.tables import (
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
 from apps.ops.tables import CsvLayout, JobChange, Variation
 from apps.ops.tables import Job as OpsJob
+from apps.strategy_meeting import tables as sm
 from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
 from core.config import get_settings
@@ -105,6 +106,84 @@ def test_tests_never_use_the_real_database() -> None:
 # --- Database ---------------------------------------------------------------------------------
 
 CHECKPOINT_TABLES = ("checkpoints", "checkpoint_blobs", "checkpoint_writes")
+
+
+async def fill_strategy_meeting(db_session: AsyncSession, person_id: uuid.UUID) -> None:
+    """PLAN-V38 T1-2: one made-up row in each of the Strategy meeting's tables."""
+    day = date(2026, 12, 15)  # a made-up Tuesday meeting
+    project = sm.Project(
+        hubspot_deal_id="9", deal_name="Northwind fit-out", group_key="bd", added_by=person_id
+    )
+    meeting = sm.Meeting(meeting_on=day, chair_id=person_id)
+    db_session.add_all([project, meeting])
+    await db_session.flush()
+    update = sm.Update(
+        project_id=project.id, meeting_on=day, owner_id=person_id, code_text="No change."
+    )
+    note = sm.Note(
+        meeting_id=meeting.id,
+        project_id=project.id,
+        author_id=person_id,
+        client_key="note-1",
+        body="Jo sends the layout by Friday.",
+    )
+    db_session.add_all([update, note])
+    await db_session.flush()
+    action = sm.Action(
+        meeting_id=meeting.id,
+        project_id=project.id,
+        note_id=note.id,
+        hubspot_deal_id="9",
+        what="Send the layout",
+        owner_id=person_id,
+        due_on=date(2026, 12, 19),
+    )
+    db_session.add(action)
+    await db_session.flush()
+    change = sm.AgreedChange(
+        meeting_id=meeting.id,
+        project_id=project.id,
+        hubspot_deal_id="9",
+        kind="deal",
+        field="close_date",
+        from_value="2027-03-31",
+        to_value="2027-06-30",
+    )
+    db_session.add(change)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            sm.ProjectChange(
+                project_id=project.id, changed_by=person_id, field="added", via="hand"
+            ),
+            sm.UpdateField(
+                update_id=update.id,
+                field="close_date",
+                source="ai",
+                value_on=date(2027, 6, 30),
+                why="from the 9 Dec meeting notes",
+            ),
+            sm.Reminder(person_id=person_id, sent_by=person_id, sent_on=day, meeting_on=day),
+            sm.MeetingProject(
+                meeting_id=meeting.id,
+                project_id=project.id,
+                hubspot_deal_id="9",
+                deal_name="Northwind fit-out",
+                section="bd_now",
+                position=0,
+            ),
+            sm.Send(meeting_id=meeting.id, kind="deal_change", key="change-1", change_id=change.id),
+            sm.Finding(
+                meeting_id=meeting.id,
+                project_id=project.id,
+                source="transcript",
+                kind="recommend",
+                recommend_kind="talk_first",
+                what="Put Northwind first next week.",
+            ),
+            sm.WrittenAhead(kind="question", subject=str(project.id), project_id=project.id),
+        ]
+    )
 
 
 async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
@@ -424,6 +503,7 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 sha256=hashlib.sha256(receipt).hexdigest(),
             )
         )
+        await fill_strategy_meeting(db_session, person.id)
         await db_session.commit()
 
 
@@ -460,7 +540,7 @@ async def test_every_test_table_is_listed_in_the_guard(engine: AsyncEngine) -> N
                 text(
                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
                     "WHERE table_schema IN ('core', 'lead_finder', 'companies', "
-                    "'dashboards', 'finance', 'ops', 'calendar') "
+                    "'dashboards', 'finance', 'ops', 'calendar', 'strategy_meeting') "
                     "AND table_type = 'BASE TABLE'"
                 )
             )

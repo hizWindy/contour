@@ -303,6 +303,12 @@ def conninfo(database_url: str) -> Iterator[str]:
     with psycopg.connect(info, autocommit=True) as connection:
         connection.execute(
             "TRUNCATE finance.receipts, finance.claims, "  # PLAN-V35: a claim points at a person
+            # PLAN-V38 T1-2: the Strategy meeting's tables point at a person, or at one that does
+            "strategy_meeting.sends, strategy_meeting.written_ahead, strategy_meeting.findings, "
+            "strategy_meeting.agreed_changes, strategy_meeting.update_fields, "
+            "strategy_meeting.project_changes, strategy_meeting.actions, strategy_meeting.updates, "
+            "strategy_meeting.notes, strategy_meeting.meeting_projects, "
+            "strategy_meeting.reminders, strategy_meeting.projects, strategy_meeting.meetings, "
             "finance.card_receipts, finance.card_lines, finance.card_exports, "  # PLAN-V35 T3-1
             "finance.statements, finance.column_maps, "
             "calendar.bookings, calendar.connections, "

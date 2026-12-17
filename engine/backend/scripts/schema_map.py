@@ -38,6 +38,11 @@ SCHEMA_NOTES = {
         "Finance only: claims, their receipts and their categories; and card coding: the account "
         "list, card statements, their lines, receipts and exports."
     ),
+    "strategy_meeting": (
+        "The Strategy meeting only (PLAN-V38): the key projects list and its history, status "
+        "updates, meetings with their copies of the list, notes, actions, agreed changes, what "
+        "was sent, Remind, what AI found, and the AI text written ahead."
+    ),
     "langgraph": (
         "LangGraph's own checkpoint tables. LangGraph creates and updates them, not our migrations."
     ),
@@ -317,6 +322,70 @@ PURPOSE = {
         "period, with the facts Claude saw (counts only), its checked lines, code's own lines "
         "for when AI is off or fails, and the cost. A report only reads it."
     ),
+    "strategy_meeting.projects": (
+        "The key projects list (PLAN-V38): one row for each HubSpot deal ever on it, with its "
+        "names as they were, its group (BD or CR), Focus follow-up, the rating, the strategy "
+        "date, the Client relations rep kept here, a day to talk about it first, who added it, "
+        "and a taking off that keeps the row and its history."
+    ),
+    "strategy_meeting.project_changes": (
+        "The list's history (PLAN-V38): added, taken off, moved, and the fields kept in Contour "
+        "HQ, with the value before and after, who, when and where the change was made."
+    ),
+    "strategy_meeting.updates": (
+        "One status update a project and meeting day (PLAN-V38): AI's draft and what it is from, "
+        "code's own draft, the rep's choice and next action, what was saved, by whom and when, "
+        "its state, the HubSpot write it made, and the cost."
+    ),
+    "strategy_meeting.update_fields": (
+        "A draft's suggested fills and the rep's own changes to a deal's fields (PLAN-V38): one "
+        "a field, its value in its own typed column (money in whole cents), its source, and "
+        "whether it is filled."
+    ),
+    "strategy_meeting.reminders": (
+        "Each Remind email (PLAN-V38): who was reminded, by whom, the Melbourne day and the "
+        "meeting. At most one a person and day."
+    ),
+    "strategy_meeting.meetings": (
+        "One strategy meeting (PLAN-V38), from Start meeting to the minutes: the chair, the "
+        "times, the step on screen, who came, AI's summary and the edited one, where a "
+        "transcript came from (never the transcript), and when the minutes and the summary were "
+        "sent. At most one is open."
+    ),
+    "strategy_meeting.meeting_projects": (
+        "Each meeting's copy of the list as it stood (PLAN-V38): the section, the order, the "
+        "value in whole cents, the dates, the rating, the status, the next action, the reps, the "
+        "flags, ready, and discussed or nothing to discuss."
+    ),
+    "strategy_meeting.notes": (
+        "What was said or typed in a meeting (PLAN-V38), saved as it was made, with what AI "
+        "made of it. The browser's own key saves a note sent twice once."
+    ),
+    "strategy_meeting.actions": (
+        "What a person agreed to do in a meeting (PLAN-V38): the owner, the due date, the deal "
+        "and its HubSpot task, done or closed, the newer action that replaces it, and Looks done "
+        "with its proof."
+    ),
+    "strategy_meeting.agreed_changes": (
+        "The HubSpot changes a meeting agreed (PLAN-V38): a deal's field from and to, a task's "
+        "new due date, or an old task closed."
+    ),
+    "strategy_meeting.sends": (
+        "Each part the minutes send (PLAN-V38): a task, a task's change, a deal's change, a "
+        "deal's note or an email, with its own key so a retry never sends it twice, its state "
+        "and the HubSpot write it made. An email names its person, never an address."
+    ),
+    "strategy_meeting.findings": (
+        "What AI found in a meeting's notes or transcript (PLAN-V38): what the live notes "
+        "missed and its recommendations, each with a short quote, who said it and when. The "
+        "transcript itself is never kept."
+    ),
+    "strategy_meeting.written_ahead": (
+        "The Strategy meeting's AI text written ahead by a job (PLAN-V38), one a kind and "
+        "subject: the question to ask, the win plan, the handover note, news, the monthly list "
+        "check, a head start and the realistic total's Why. Claude's checked lines, code's own, "
+        "the sources, the edited text and the cost. A page only reads it."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -393,6 +462,20 @@ COLUMN_NOTES = {
     "finance.card_lines.line_key": "Unique: the same line of a statement never loads twice.",
     "finance.card_lines.version": "Goes up with every change: an old copy can't overwrite.",
     "finance.statements.month": "The statement's month, as the month's first day.",
+    "strategy_meeting.projects.group_key": "bd (Business development) or cr (Client relations).",
+    "strategy_meeting.projects.removed_at": "Taken off the list. The row and its history stay.",
+    "strategy_meeting.updates.meeting_on": "The meeting day the update is for (Melbourne).",
+    "strategy_meeting.updates.choice": (
+        "draft (AI's, else code's), own (the rep's words) or keep_old (HubSpot left as it is)."
+    ),
+    "strategy_meeting.update_fields.fill": "False after Don't fill: the value isn't written.",
+    "strategy_meeting.meeting_projects.ready": "Ready when the meeting started (the Ready rule).",
+    "strategy_meeting.notes.client_key": "The browser's own key: a note sent twice saves once.",
+    "strategy_meeting.sends.key": "The part's own key in its meeting: never sent twice.",
+    "strategy_meeting.findings.quote": "The words AI heard, 300 characters at most.",
+    "strategy_meeting.written_ahead.subject": (
+        "What it is about: a project's or an action's id, or a period like 2027-Q1."
+    ),
 }
 
 # Columns that hold another table's key but have no foreign key, so nothing in the database
@@ -465,6 +548,31 @@ SOFT_LINKS = (
         "core.hubspot_companies.hubspot_id",
         "by design: the id of a HubSpot company or of an Ops job (job_kind says which), and a "
         "claim keeps its label when either is gone",
+    ),
+    (
+        "strategy_meeting.projects.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "a deal HubSpot removes leaves our copy, and the list keeps its history",
+    ),
+    (
+        "strategy_meeting.meeting_projects.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "a meeting's copy keeps the deal as it stood that day",
+    ),
+    (
+        "strategy_meeting.actions.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "the same reason",
+    ),
+    (
+        "strategy_meeting.agreed_changes.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "the same reason",
+    ),
+    (
+        "strategy_meeting.sends.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "the same reason",
     ),
 )
 

@@ -408,6 +408,17 @@ def test_every_helper_starts_off_with_a_cap_an_admin_can_change() -> None:
         "ask_numbers",
         "leads_worked",
         "card_coding",  # PLAN-V35 T3-3: Finance's card code suggestions use the same gate
+        # PLAN-V38 choice 43: the Strategy meeting's 10 AI tasks, each with its own switch and cap
+        "strategy_drafts",
+        "strategy_question",
+        "strategy_notes",
+        "strategy_win_plan",
+        "strategy_honest",
+        "strategy_news",
+        "strategy_list_check",
+        "strategy_handover",
+        "strategy_head_start",
+        "strategy_total",
     }
     for helper in HELPERS.values():
         assert getattr(settings, helper.switch) is False
