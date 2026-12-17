@@ -26,7 +26,7 @@ import { melbourneDate, pluralise } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ICONS, MARK_ICONS } from '../kit/icons'
 import { dayWords, initialsOf } from '../kit/words'
-import { canTick, GROUPS, tally, type GroupKey, type Part } from './parts'
+import { allSent, canTick, GROUPS, tally, type GroupKey, type Part } from './parts'
 import type { Minutes } from './queries'
 import { RetrySend } from './send'
 import type { MinutesSend } from './use-send'
@@ -82,6 +82,9 @@ export function GoesOut({
   const [open, setOpen] = useState(!folded)
   const turn = useTransition(springs.snappy)
   const hubspotDown = minutes.outgoing.hubspot_words !== null
+  // Once all that can go has gone, the lines about ticking and sending would read as if nothing
+  // went: the groups say what went, and the page's top says when.
+  const done = allSent(parts)
   const counts = tally(parts)
   const holds = joinAnd(
     GROUPS.filter((group) => counts[group] > 0).map((group) =>
@@ -91,9 +94,11 @@ export function GoesOut({
 
   const body = (
     <div id={bodyId} className="flex flex-col">
-      <p className="text-ui text-pretty text-muted-foreground">
-        {canSend ? UNTICK_LINE : READER_LINE}
-      </p>
+      {done ? null : (
+        <p className="text-ui text-pretty text-muted-foreground">
+          {canSend ? UNTICK_LINE : READER_LINE}
+        </p>
+      )}
       {minutes.outgoing.hubspot_words ? (
         <p
           data-slot="hubspot-down"
@@ -117,7 +122,7 @@ export function GoesOut({
           />
         ))}
       </div>
-      {canSend ? (
+      {canSend && !done ? (
         <p className="border-t pt-4 text-caption text-pretty text-muted-foreground">
           {sendsWords(tally(ticked))}
         </p>

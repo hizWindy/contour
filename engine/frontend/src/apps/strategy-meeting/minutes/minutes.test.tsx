@@ -194,6 +194,9 @@ describe('Minutes on a laptop', () => {
     // A group that all went has no tick box left: nothing in it can go again.
     expect(screen.queryByRole('checkbox', { name: 'Send all the tasks' })).toBeNull()
     expect(screen.queryAllByRole('checkbox')).toEqual([])
+    // Nor any line that reads as if nothing went.
+    expect(screen.queryByText(/Untick anything/)).toBeNull()
+    expect(screen.queryByText('Nothing is ticked to send.')).toBeNull()
   })
 
   it('shows a failed part with why, and its Try again sends it alone', async () => {
