@@ -186,10 +186,16 @@ export const CONTRACT_BY = 'Contract by'
 export const PREVIOUS_DRAFT = 'Previous draft'
 export const NEXT_DRAFT = 'Next draft'
 
-/** The card's group: "Business development · Focus follow-up". */
-export function groupWords(group: 'bd' | 'cr', focus: boolean): string {
-  if (group === 'cr') return CLIENT_RELATIONS
-  return focus ? `${BUSINESS_DEVELOPMENT} · ${FOCUS_FOLLOW_UP}` : BUSINESS_DEVELOPMENT
+/**
+ * Each section's title, as Key projects names it (choice 16): the line its colour mark starts, on
+ * a card and on the team's rows (choice 33, as the prototype's card shows it).
+ */
+export const SECTION_NAMES: Record<StrategyUpdate['section'], string> = {
+  bd_now: 'To handover/strategy this quarter',
+  bd_next: 'To handover/strategy next quarter',
+  bd_focus: 'Focus follow-up projects',
+  cr_now: 'To contract this quarter',
+  cr_next: 'To contract next quarter',
 }
 
 /** A key date of the card: BD's strategy date, or CR's contract date ("Contract by"). */

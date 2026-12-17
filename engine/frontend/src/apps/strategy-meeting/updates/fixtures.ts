@@ -143,7 +143,7 @@ export function northwind(change: Partial<StrategyUpdate> = {}): StrategyUpdate 
   }
 }
 
-/** Contoso: CR, AI's draft from a meeting, no fill. */
+/** Contoso: CR next quarter, AI's draft from a meeting, no fill. */
 export function contoso(change: Partial<StrategyUpdate> = {}): StrategyUpdate {
   return northwind({
     project_id: CONTOSO,
@@ -152,6 +152,7 @@ export function contoso(change: Partial<StrategyUpdate> = {}): StrategyUpdate {
     deal_name: 'Melbourne office move',
     company_name: 'Contoso Pharmaceuticals',
     group: 'cr',
+    section: 'cr_next',
     amount_cents: 48_000_000,
     close_on: '2027-03-31',
     strategy_on: null,

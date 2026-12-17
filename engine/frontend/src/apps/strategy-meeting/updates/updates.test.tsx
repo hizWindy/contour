@@ -406,6 +406,21 @@ describe('Status updates on a laptop', () => {
     })
   })
 
+  it('marks each draft with its section, as Key projects does', async () => {
+    onTheDayBefore()
+    open()
+    await screen.findByRole('heading', { level: 3, name: 'Northwind Traders' })
+    const section = (name: string) =>
+      draft(name).querySelector<HTMLElement>('[data-slot=update-section]')
+    expect(section('Northwind Traders')).toHaveTextContent('To handover/strategy this quarter')
+    expect(section('Contoso Pharmaceuticals')).toHaveTextContent('To contract next quarter')
+    const mark = (name: string) => section(name)?.querySelector('[data-slot=section-mark]')
+    expect(mark('Northwind Traders')).toHaveAttribute('data-tone', 'now')
+    expect(mark('Contoso Pharmaceuticals')).toHaveAttribute('data-tone', 'next')
+    // Decoration: the title beside it says which section it is.
+    expect(mark('Northwind Traders')).toHaveAttribute('aria-hidden', 'true')
+  })
+
   it('shows a save HubSpot did not take as "Not saved", with Try again', async () => {
     exactClock()
     const reason = "HubSpot didn't answer, so this update wasn't saved. Try again in a minute."

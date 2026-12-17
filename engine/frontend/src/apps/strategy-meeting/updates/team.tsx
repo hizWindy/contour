@@ -6,7 +6,8 @@
  * - **How ready:** "2 of 4 ready" with a quiet bar, a mark in words with its icon (Ready, In
  *   progress, Not started; mine says how many drafts wait), and when they last saved.
  * - **What to do:** Remind (then "Reminded"), or "Check yours" on my own row.
- * - **Their projects** fold under the row: each with its status and whether it is up to date.
+ * - **Their projects** fold under the row: each with its section and its colour mark (as Key
+ *   projects shows it), its status and whether it is up to date.
  */
 import { useId, useState } from 'react'
 import {
@@ -24,10 +25,10 @@ import { cn } from '@/lib/utils'
 import { initialsOf, readyWords } from '../kit/words'
 import { UPDATE_ICONS } from './icons'
 import { RemindButton } from './remind'
+import { SectionLine } from './section-line'
 import {
   CHECK_YOURS,
   foldWords,
-  groupWords,
   lastSaved,
   LOADING_TEAM,
   MARK_WORDS,
@@ -78,10 +79,10 @@ function Project({
         <p className="text-ui font-semibold break-words">
           {project.company_name ?? project.deal_name}
         </p>
-        <p className="text-caption break-words text-muted-foreground">
-          {project.company_name ? `${project.deal_name} · ` : null}
-          {groupWords(project.group, project.focus)}
-        </p>
+        <SectionLine
+          section={project.section}
+          after={project.company_name ? project.deal_name : null}
+        />
         <p className="text-ui text-pretty break-words">{project.status ?? NO_STATUS}</p>
       </div>
       <div className="flex flex-col items-start gap-1">
