@@ -122,7 +122,7 @@ export function SummaryCard({
             id={titleId}
             ref={title}
             tabIndex={-1}
-            className="text-section font-semibold text-foreground outline-none"
+            className="text-section font-semibold text-foreground"
           >
             {SUMMARY}
           </h2>
@@ -232,7 +232,8 @@ function SummaryEdit({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl" onCloseAutoFocus={giveBack}>
-        <DialogHeader>
+        {/* Room for the close button, so the line above the title never runs under it. */}
+        <DialogHeader className="pr-8">
           <DialogDescription>{EDIT_SUMMARY_LINE}</DialogDescription>
           <DialogTitle className="text-balance">{EDIT_SUMMARY}</DialogTitle>
         </DialogHeader>

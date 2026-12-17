@@ -14,7 +14,7 @@
  * - **The card on the page:** before a transcript, an invite to upload one; while AI reads it,
  *   the app's AI-working piece; after, what it found. With AI off, it says so instead.
  */
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, Info } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ApiProblem } from '@/api/client'
 import { AiMadeMark } from '@/components/ai-working/ai-made'
@@ -213,7 +213,10 @@ export function FindingItem({
 
       {/* Said once: a refusal that came first says it in the server's words, under the buttons. */}
       {canSend && tooLate && finding.state === 'new' && !problem ? (
-        <p className="pt-1 text-caption text-pretty text-muted-foreground">{POINT_TOO_LATE}</p>
+        <p className="flex items-start gap-1.5 pt-1 text-caption text-pretty text-muted-foreground">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0">{POINT_TOO_LATE}</span>
+        </p>
       ) : null}
       <div ref={buttons} className="flex flex-wrap items-center gap-2 pt-1">
         {finding.state === 'new' ? (
