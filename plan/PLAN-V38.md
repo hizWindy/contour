@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 0 of 38. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 5 of 38 (T1-1 to T1-5; Parts 2 to 5 are being built in four lanes at once). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -482,25 +482,25 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 
 ## Part 1: Groundwork
 
-- [ ] **T1-1. The ticks and the project.** (`core/auth/features.py`, `core/api/access.py`, `core/config.py`, a new `apps/strategy_meeting/app.py`; F `auth/can.ts`, F `modules.ts`, a new F `apps/strategy-meeting/module.tsx`, F `apps/lead-finder/admin/people.tsx`; the tests that pin ticks and menus.) Choices 1 to 3.
+- [x] **T1-1. The ticks and the project.** (`core/auth/features.py`, `core/api/access.py`, `core/config.py`, a new `apps/strategy_meeting/app.py`; F `auth/can.ts`, F `modules.ts`, a new F `apps/strategy-meeting/module.tsx`, F `apps/lead-finder/admin/people.tsx`; the tests that pin ticks and menus.) Choices 1 to 3.
   - The three ticks with their labels, on both sides. A new group in People, "Strategy meeting".
   - The project with four pages in the menu, each an empty page with its question, and the tab's place after Assistant in the three orders.
   - **Done when:** tests show an Admin has 23 ticks; Staff start with none of the new ones; the Run tick alone opens the pages; a Viewer with a tick gets 403 on a change; a person with no tick doesn't see the tab; and the side menu and the phone's Menu show the four pages.
-- [ ] **T1-2. The tables.** (A new `apps/strategy_meeting/tables.py`, the migration `0054_v38_strategy_meeting`, `engine/schema/SCHEMA-0054.md`, the tests' table lists.) Choice 4.
+- [x] **T1-2. The tables.** (A new `apps/strategy_meeting/tables.py`, the migration `0054_v38_strategy_meeting`, `engine/schema/SCHEMA-0054.md`, the tests' table lists.) Choice 4.
   - Use the `db-migration` skill. Every table of choice 4, in the schema `strategy_meeting`.
   - **Done when:** the migration goes up, down and up; there is one head; and the fixtures fill every new table.
-- [ ] **T1-3. The settings, the field map and the replace writer.** (`core/config.py`, `core/prefs/service.py`, `core/hubspot/fills.py`, `core/hubspot/fields.yaml`, a new `apps/strategy_meeting/fields.py`; F `settings-groups.ts`.) Choices 5 to 7 and 12.
+- [x] **T1-3. The settings, the field map and the replace writer.** (`core/config.py`, `core/prefs/service.py`, `core/hubspot/fills.py`, `core/hubspot/fields.yaml`, a new `apps/strategy_meeting/fields.py`; F `settings-groups.ts`.) Choices 5 to 7 and 12.
   - The Settings group "Strategy meeting", for the Platform admin: the field map, the rules' numbers and "Project names in emails".
   - The meeting's own settings (choice 6), saved in the same store by one route for the Run tick: the day, the time, how often, the reminder and who also gets the minutes.
   - The replace request in `fills.py`, for the named fields only, with the old value in the log. `AppSpec.hubspot_needs` names the permissions.
   - The six `deal_custom` lines, when S2 has their names.
   - **Done when:** tests show a mapped field reads from HubSpot's copy and an unmapped one from Contour HQ; replace changes a named field and refuses any other, and a deal's stage; the old way still writes only an empty field; only the Platform admin changes the field map and the rules; a person with the Run tick changes the meeting's own settings and nothing else, and a Viewer with the tick changes nothing; and the contract and the website's types are made again.
-- [ ] **T1-4. The design kit.** (F `components/tile/` moved from `apps/assistant/today/tile.tsx`, F `styles/tokens.css`, F `test/design-rules.ts`, F `test/faint-glass.test.ts`, `engine/DESIGN.md`, a new F `apps/strategy-meeting/kit/`, F `router.tsx`.) Choices 29 to 37.
+- [x] **T1-4. The design kit.** (F `components/tile/` moved from `apps/assistant/today/tile.tsx`, F `styles/tokens.css`, F `test/design-rules.ts`, F `test/faint-glass.test.ts`, `engine/DESIGN.md`, a new F `apps/strategy-meeting/kit/`, F `router.tsx`.) Choices 29 to 37.
   - The shared `Tile`, with Today unchanged. The tile row on faint glass. The three section colours. The glass lists in the lint and DESIGN.md's rule, changed together.
   - The tab's own parts: the section header with its total, the project row and its phone card, the floating save bar, and the meeting screen's frame outside the app.
   - The icon picks of choice 35, each in one place.
   - **Done when:** the design lint and the contrast tests pass in light and dark; `prefers-reduced-transparency` makes every glass solid; Today's tests still pass; a script, like `scripts/run-page.js`, shows the kit at 390, 768, 1280, 1440 and 1920px with no sideways scroll; and `design-review` passes. Built, waiting for a look.
-- [ ] **T1-5. The meeting's week, Today and Home.** (A new `apps/strategy_meeting/cycle.py`, `today.py` and `api.py`; F `apps/assistant/needs-you-lines.ts`, F `apps/strategy-meeting/home-card.tsx`.) Choices 7, 15, 21 and 41.
+- [x] **T1-5. The meeting's week, Today and Home.** (A new `apps/strategy_meeting/cycle.py`, `today.py` and `api.py`; F `apps/assistant/needs-you-lines.ts`, F `apps/strategy-meeting/home-card.tsx`.) Choices 7, 15, 21 and 41.
   - `cycle.py`: the next meeting, the day before, and where today is, from the settings. Pure, with a table of cases.
   - One route gives the Now tile's state for the person asking. Each later part fills in its own half.
   - Today's items, at most 5: the reminder the day before, the meeting on the day, the minutes to send, and late actions. No AI and no HubSpot when Today opens.
