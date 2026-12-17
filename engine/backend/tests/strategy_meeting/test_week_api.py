@@ -248,3 +248,18 @@ async def test_the_day_of_the_meeting_and_an_open_meeting(
     )
     assert no_outside.calls == []
     assert len(await all_rows(world, Meeting)) == 2  # it only read
+
+
+async def test_no_meeting_item_on_today_before_the_team_picks_its_key_projects(
+    world: World, no_outside: FakeHubSpot
+) -> None:
+    """A new tab with no key projects yet: the tile knows it is the day, and Today stays quiet,
+    for the Run tick and for an Admin, who has every tick."""
+    world.clock.now = TUESDAY_EIGHT
+    admin = await make_platform_admin(world)
+    chair = await person(world, "chair", [RUN])
+    tile = await now_of(world, "chair")
+    assert (tile["phase"], tile["projects"], tile["can_run"]) == ("day", 0, True)
+    assert await todays(world, chair) == []
+    assert await todays(world, admin) == []
+    assert no_outside.calls == []

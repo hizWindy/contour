@@ -6,6 +6,8 @@
   is off (choice 6). Due when the meeting starts.
 - **"Strategy meeting today, 9:00 am"** (Next up): on a meeting day until its meeting ends, and
   while a meeting is open, with how many projects are ready. "Start meeting" for the Run tick.
+  Not while the list has no key projects (a team that hasn't picked them yet), unless a meeting
+  is open.
 - **"Minutes ready to send"** (Next up, "Send"): for the Run tick, once the last meeting ended and
   until its minutes are sent.
 - **"2 late actions"** (Next up): the person's own open actions due before today. Due on the oldest
@@ -62,27 +64,26 @@ async def today_items(session: AsyncSession, ask: TodayAsk) -> Sequence[TodayIte
     week = await read_week(session, settings, ask.now)
     phase = week.phase(runs=runs)
     items: list[TodayItem] = []
-    if phase == "day_before" and settings.strategy_meeting_remind:
-        standing = await read_standing(session, settings, week)
-        waiting = [item for item in standing if user_id in item.owners and not item.ready]
-        if waiting:
-            items.append(
-                TodayItem(
-                    key=f"update_reminder:{week.meeting_on.isoformat()}",
-                    kind="strategy_updates",
-                    title="Update your key projects for tomorrow's strategy meeting",
-                    link=UPDATES_PAGE,
-                    place="next_up",
-                    line=f"{count_words(len(waiting), WAITING_ONE, WAITING_MANY)} ready yet.",
-                    due_at=week.meeting_at,
-                    weight=REMINDER_WEIGHT,
-                    count=len(waiting),
-                    button="Update now",
-                    needs=(JOIN, RUN),
-                )
+    remind = phase == "day_before" and settings.strategy_meeting_remind
+    standing = await read_standing(session, settings, week) if remind or phase == "day" else []
+    waiting = [item for item in standing if user_id in item.owners and not item.ready]
+    if remind and waiting:
+        items.append(
+            TodayItem(
+                key=f"update_reminder:{week.meeting_on.isoformat()}",
+                kind="strategy_updates",
+                title="Update your key projects for tomorrow's strategy meeting",
+                link=UPDATES_PAGE,
+                place="next_up",
+                line=f"{count_words(len(waiting), WAITING_ONE, WAITING_MANY)} ready yet.",
+                due_at=week.meeting_at,
+                weight=REMINDER_WEIGHT,
+                count=len(waiting),
+                button="Update now",
+                needs=(JOIN, RUN),
             )
-    if phase == "day":
-        standing = await read_standing(session, settings, week)
+        )
+    if phase == "day" and (standing or week.open is not None):  # no list yet: no meeting item
         ready = sum(1 for item in standing if item.ready)
         items.append(
             TodayItem(
