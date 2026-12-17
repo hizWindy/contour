@@ -147,6 +147,10 @@
   --color-companies: var(--companies);
   --color-companies-soft: var(--companies-soft);
   --color-companies-ink: var(--companies-ink);
+  /* The Strategy meeting's section marks (PLAN-V38 choice 33): a short bar beside a title only. */
+  --color-section-now: var(--section-now);
+  --color-section-next: var(--section-next);
+  --color-section-focus: var(--section-focus);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);

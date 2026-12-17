@@ -401,6 +401,18 @@ describe('form borders and other control parts are at least 3:1', () => {
       }
     })
 
+    it(`${mode}: the Strategy meeting's section marks on the page and on a card (PLAN-V38 choice 33)`, () => {
+      // A short bar beside a section's title: on the page in the list, and on a card in the panel,
+      // a phone's card and "Talk about these first". It has to be seen, like a control's part.
+      for (const token of ['section-now', 'section-next', 'section-focus']) {
+        for (const surface of ['background', 'card']) {
+          const value = ratio(resolveToken(token, mode), resolveToken(surface, mode))
+
+          expect(value, `${token} on ${surface} is ${value.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
+        }
+      }
+    })
+
     it(`${mode}: chart colours on the card`, () => {
       // chart-3 is Sand, a neutral in charts (DESIGN.md "Colour"), so it only has to be seen.
       for (const token of ['chart-1', 'chart-2', 'chart-4', 'chart-5']) {
