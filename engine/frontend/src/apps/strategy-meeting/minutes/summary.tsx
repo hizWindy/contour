@@ -104,7 +104,10 @@ export function SummaryCard({
             </Button>
           ) : null}
         </div>
-        {summary.by === 'code' ? null : <AiMadeMark edited={summary.by === 'you'} />}
+        {/* "Check it before you send it" only while this person can still send it. */}
+        {summary.by === 'code' ? null : (
+          <AiMadeMark edited={summary.by === 'you'} brief={sent || !canSend} />
+        )}
       </div>
 
       <div

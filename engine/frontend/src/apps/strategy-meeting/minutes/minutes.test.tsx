@@ -316,6 +316,9 @@ describe('Minutes on a laptop', () => {
     expect(await within(card).findByText('Sent to 3 people at 10:02 am')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: 'Send the summary' })).toBeNull()
     expect(within(card).queryByRole('button', { name: 'Edit' })).toBeNull()
+    // Sent, so nothing is left to check before sending.
+    expect(within(card).getByText('Written by AI')).toBeInTheDocument()
+    expect(within(card).queryByText(/Check it before you send it/)).toBeNull()
     expect(screen.getByText('Summary sent')).toBeInTheDocument()
     expect(mainButton()).toHaveTextContent('Send to HubSpot')
   })
@@ -503,6 +506,8 @@ describe('Minutes for each person and each state', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Send the summary' })).toBeNull()
     expect(screen.getByText('Goes to 3 people')).toBeInTheDocument()
+    // Who wrote it, without asking a reader to check it before sending.
+    expect(screen.getByText('Written by AI')).toBeInTheDocument()
     expect(
       screen.queryByRole('heading', { name: 'Recorded on Teams, Zoom or Google Meet?' }),
     ).toBeNull()
