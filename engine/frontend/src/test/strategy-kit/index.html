@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The Strategy meeting's design kit on one page, for scripts/strategy-kit.js (PLAN-V38
+         T1-4). Only the dev server opens it: the build makes index.html alone, so no user ever
+         gets it. Made-up names only. -->
+    <title>Strategy meeting kit</title>
+    <!-- A stand-in for the app's frame (src/shell/app-frame.tsx), so the kit gets the boxes it
+         gets in the app: the side menu, shut (3.25rem) from 768px and open (16rem) from 1024px,
+         as the app starts it; the 56px top bar, held at the top; and the page's box, up to 90rem,
+         with 16px round it (24px from 640px) and 24px between its parts. Tailwind doesn't read
+         this folder, so the stand-in's own look is here. -->
+    <style>
+      .kit-frame {
+        display: flex;
+        min-height: 100dvh;
+      }
+      .kit-menu {
+        display: none;
+      }
+      @media (min-width: 768px) {
+        .kit-menu {
+          display: block;
+          position: sticky;
+          top: 0;
+          flex: 0 0 3.25rem;
+          height: 100dvh;
+          border-right: 1px solid var(--border);
+          background: var(--sidebar);
+        }
+      }
+      @media (min-width: 1024px) {
+        .kit-menu {
+          flex-basis: 16rem;
+        }
+      }
+      .kit-column {
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .kit-top {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        height: 3.5rem;
+        padding: 0 1rem;
+        border-bottom: 1px solid var(--border);
+        background: var(--background);
+      }
+      .kit-page {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+        width: 100%;
+        max-width: var(--content-max);
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      @media (min-width: 640px) {
+        .kit-page {
+          padding: 1.5rem;
+        }
+      }
+      .kit-group {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      .kit-two {
+        display: grid;
+        gap: 1rem;
+      }
+      @media (min-width: 1024px) {
+        .kit-two {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .kit-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 1rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--card);
+      }
+      .kit-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

@@ -122,6 +122,13 @@ describe('the first visit', () => {
     }
   })
 
+  it("has none of the Strategy meeting's design kit or the shared tile (PLAN-V38 T1-4, choice 39)", () => {
+    // The kit, its icons (choice 35) and the tile load with the pages that use them.
+    const files = [...graph.keys()].map(slashes)
+    expect(files.filter((file) => file.startsWith('apps/strategy-meeting/kit/'))).toEqual([])
+    expect(files.filter((file) => file.startsWith('components/tile/'))).toEqual([])
+  })
+
   it.each(KEPT_OUT)('takes no part through %s', (index) => {
     const through = [...graph.entries()]
       .filter(([, found]) => found.some((path) => slashes(path) === index))

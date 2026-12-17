@@ -315,6 +315,8 @@ describe('text contrast is at least 4.5:1 in light and dark mode', () => {
     ['link', 'background'],
     ['link', 'card'],
     ['link', 'popover'],
+    // A key project's "Your update: draft ready" in its row while its panel is open (PLAN-V38)
+    ['link', 'selected'],
     ['accent-strong', 'background'],
     ['accent-strong', 'card'],
     ['accent-ink', 'accent-soft'],
@@ -398,6 +400,18 @@ describe('form borders and other control parts are at least 3:1', () => {
         const value = ratio(resolveToken(token, mode), resolveToken('card', mode))
 
         expect(value, `${token} on card is ${value.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
+      }
+    })
+
+    it(`${mode}: the Strategy meeting's section marks on the page and on a card (PLAN-V38 choice 33)`, () => {
+      // A short bar beside a section's title: on the page in the list, and on a card in the panel,
+      // a phone's card and "Talk about these first". It has to be seen, like a control's part.
+      for (const token of ['section-now', 'section-next', 'section-focus']) {
+        for (const surface of ['background', 'card']) {
+          const value = ratio(resolveToken(token, mode), resolveToken(surface, mode))
+
+          expect(value, `${token} on ${surface} is ${value.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
+        }
       }
     })
 

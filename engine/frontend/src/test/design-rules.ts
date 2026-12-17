@@ -47,13 +47,19 @@ const GLASS_HOSTS = new Set([
   'components/ui/alert-dialog.tsx',
   'apps/companies/call-logs/company-list.tsx',
   'apps/companies/call-notes/note-view.tsx',
+  // PLAN-V38 choice 31: the Strategy meeting's two floating bars, Status updates' save bar and the
+  // meeting screen's top bar, while content scrolls under them.
+  'apps/strategy-meeting/kit/save-bar.tsx',
+  'apps/strategy-meeting/kit/meeting-frame.tsx',
 ])
 
-// PLAN-V26 choice 21: the faint glass is for a page's header band and Home's cards only.
+// PLAN-V26 choice 21: the faint glass is for a page's header band and Home's cards. PLAN-V38
+// choice 30 adds the Strategy meeting's row of tiles, from its one file.
 const FAINT_GLASS_HOSTS = new Set([
   'styles/index.css',
   'components/page-header.tsx',
   'shell/home.tsx',
+  'apps/strategy-meeting/kit/tile-row.tsx',
 ])
 
 // PLAN-V30 T3-3 (Decided in chat 6): the frosted glass is for the Dashboards tab only: its shared
@@ -137,7 +143,8 @@ export const DESIGN_RULES: DesignRule[] = [
   },
   {
     id: 'glass-floating-only',
-    message: 'Glass classes belong only on approved floating layers, never cards, tables or forms.',
+    message:
+      "Glass classes belong only on approved floating layers (menus, panels, the top bar and the Strategy meeting's two bars), never cards, tables or forms.",
     pattern: /(?<![\w-])glass-(?:surface|bar|overlay)\b/,
     skip: (path) => GLASS_HOSTS.has(path),
     bad: ['glass-surface', 'glass-bar', 'glass-overlay'],
@@ -146,7 +153,7 @@ export const DESIGN_RULES: DesignRule[] = [
   {
     id: 'glass-faint-only',
     message:
-      "Faint glass is only for a page's header band and Home's cards, never lists or tables.",
+      "Faint glass is only for a page's header band, Home's cards and the Strategy meeting's tile row, never lists or tables.",
     pattern: /(?<![\w-])glass-(?:band|cards)\b/,
     skip: (path) => FAINT_GLASS_HOSTS.has(path),
     bad: ['glass-band', 'glass-cards'],

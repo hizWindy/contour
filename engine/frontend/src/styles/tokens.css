@@ -108,6 +108,16 @@
   --companies-soft: light-dark(#ece4ec, #3a2e3b);
   --companies-ink: light-dark(#4e3a50, #e2cfe3);
 
+  /* ---- The Strategy meeting's sections (PLAN-V38 choice 33; TBC at Al-khair's look, A3) -----
+     The sheet's red, orange and blue, so the team knows them: this quarter, next quarter and
+     Focus follow-up. Each is only a short bar beside a section's title, never a fill, a status,
+     a result or a button. Their own values, not Terracotta's and Ochre's names, so a quieter pair
+     can replace the first two here alone. Each is 3:1 on the page and on a card, in light and
+     dark (contrast.test.ts). */
+  --section-now: light-dark(#b4412d, #d98471);
+  --section-next: light-dark(#a8742a, #d9a25a);
+  --section-focus: light-dark(#4f7fae, #8fadcc);
+
   /* ---- The sign-in page's avatar: an illustration, never text --------------------------- */
   --avatar-skin: light-dark(#d8a986, #c99a77);
   --avatar-skin-shade: light-dark(#bd8b68, #ad7f5e);

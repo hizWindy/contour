@@ -61,6 +61,24 @@
 }
 
 /*
+  The Strategy meeting's key projects (`src/apps/strategy-meeting/kit/project-row.tsx`), the same
+  way: the list's box decides (`@container/projects`), not the screen. Under 36rem (576px) each
+  project is a card; from 36rem, rows of two lines (`projects-lines`); from 60rem (960px), the
+  prototype's seven columns (`projects-table`). The two never apply at once, so each sets its own.
+*/
+@custom-variant projects-lines {
+  @container projects (36rem <= width < 60rem) {
+    @slot;
+  }
+}
+
+@custom-variant projects-table {
+  @container projects (min-width: 60rem) {
+    @slot;
+  }
+}
+
+/*
   A press feels physical (Improvements 1, #8): the button shrinks to 0.98 while it is held and
   springs back, on the same `soft` curve as a chip's press (tokens.css). It is CSS and not Motion's
   `whileTap` (the chips' `usePress`) on purpose: Motion's keyboard press fires a made-up
@@ -147,6 +165,10 @@
   --color-companies: var(--companies);
   --color-companies-soft: var(--companies-soft);
   --color-companies-ink: var(--companies-ink);
+  /* The Strategy meeting's section marks (PLAN-V38 choice 33): a short bar beside a title only. */
+  --color-section-now: var(--section-now);
+  --color-section-next: var(--section-next);
+  --color-section-focus: var(--section-focus);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -534,7 +556,9 @@ body:has(#splash:not(.is-leaving)) .contour-line {
 /*
   Subtle glass on floating layers (PLAN-V19 T3-6, choice 17). Cards, tables, forms and pages stay
   solid. Static backdrop blur never animates and falls back cleanly when transparency is reduced or
-  when backdrop-filter is unsupported.
+  when backdrop-filter is unsupported. The bar's glass is on the top bar while the page scrolls,
+  and on the Strategy meeting's two floating bars: Status updates' save bar and the meeting
+  screen's top bar (PLAN-V38 choice 31).
 */
 .glass-surface {
   background-color: var(--popover);
@@ -571,12 +595,14 @@ body:has(#splash:not(.is-leaving)) .contour-line {
 }
 
 /*
-  Faint glass on each page's header band and on Home's cards (PLAN-V26 T5-1, choice 21): a tint
-  and a bright top edge. No blur: only the flat page is behind them, so a blur would show nothing
-  and cost every frame. Tables, rows, forms and lists get neither class.
+  Faint glass on each page's header band and on Home's cards (PLAN-V26 T5-1, choice 21), and on
+  the Strategy meeting's row of tiles (PLAN-V38 choice 30, the shared tile's `data-slot='tile'`):
+  a tint and a bright top edge. No blur: only the flat page is behind them, so a blur would show
+  nothing and cost every frame. Tables, rows, forms and lists get neither class.
 */
 .glass-band,
-.glass-cards [data-slot='card'] {
+.glass-cards [data-slot='card'],
+.glass-cards [data-slot='tile'] {
   box-shadow: inset 0 1px 0 var(--glass-edge);
 }
 
@@ -584,7 +610,8 @@ body:has(#splash:not(.is-leaving)) .contour-line {
   background-color: var(--glass-band);
 }
 
-.glass-cards [data-slot='card'] {
+.glass-cards [data-slot='card'],
+.glass-cards [data-slot='tile'] {
   background-color: var(--glass-card);
 }
 
@@ -622,7 +649,8 @@ body:has(#splash:not(.is-leaving)) .contour-line {
     box-shadow: none;
   }
 
-  .glass-cards [data-slot='card'] {
+  .glass-cards [data-slot='card'],
+  .glass-cards [data-slot='tile'] {
     background-color: var(--card);
     box-shadow: none;
   }
