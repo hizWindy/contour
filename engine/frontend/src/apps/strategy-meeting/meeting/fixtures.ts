@@ -51,6 +51,28 @@ interface ItemPlan {
   crRep?: string | null
   flags?: string[]
   ready?: boolean
+  /** Where it is, as Key projects has it. */
+  place?: string
+  news?: boolean
+  /** Since the meeting on 15 Dec. */
+  changes?: MeetingItem['changes']
+}
+
+/** A change since the last meeting, as the server sends it. */
+function change(
+  kind: MeetingItem['changes'][number]['kind'],
+  more: Partial<MeetingItem['changes'][number]> = {},
+) {
+  return {
+    kind,
+    from_cents: null,
+    to_cents: null,
+    from_on: null,
+    to_on: null,
+    from_section: null,
+    to_section: null,
+    ...more,
+  }
 }
 
 /** The list, in the meeting's order: talked about first, then each section. */
@@ -69,6 +91,11 @@ const PLAN: ItemPlan[] = [
     nextOn: '2026-12-18',
     rep: JO,
     flags: ['Strategy by passed 12 days ago.'],
+    place: 'Melbourne',
+    changes: [
+      change('value', { from_cents: 200_000_000, to_cents: 240_000_000 }),
+      change('strategy_on', { from_on: '2026-12-03', to_on: '2026-12-10' }),
+    ],
   },
   {
     company: 'Contoso Freight',
@@ -97,6 +124,8 @@ const PLAN: ItemPlan[] = [
     next: 'Send the test fit',
     nextOn: '2027-01-08',
     rep: CHRIS,
+    place: 'Sydney',
+    news: true,
   },
   {
     company: 'Example Health',
@@ -108,6 +137,7 @@ const PLAN: ItemPlan[] = [
     rating: 5,
     status: 'Board approved the budget. Tender opens in February.',
     rep: PRIYA,
+    changes: [change('new')],
   },
   {
     company: 'Sample Partners',
@@ -217,12 +247,21 @@ export function meetingItem(plan: ItemPlan, step: number): MeetingItem {
     discussed: false,
     nothing_to_discuss: false,
     open_actions: [],
-    location: null,
-    in_the_news: false,
-    new: false,
-    value_change_cents: null,
-    changes: [],
+    location: plan.place ?? null,
+    in_the_news: plan.news ?? false,
+    // As the server works them out from the changes.
+    new: (plan.changes ?? []).some((one) => one.kind === 'new'),
+    value_change_cents: valueChange(plan.changes ?? []),
+    changes: plan.changes ?? [],
   }
+}
+
+/** The value's change, when the changes have one with both values. */
+function valueChange(changes: MeetingItem['changes']): number | null {
+  const value = changes.find((one) => one.kind === 'value')
+  return value?.from_cents != null && value.to_cents != null
+    ? value.to_cents - value.from_cents
+    : null
 }
 
 export const ITEMS: MeetingItem[] = PLAN.map((plan, index) => meetingItem(plan, index + 1))

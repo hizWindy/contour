@@ -18,15 +18,9 @@ import type {
 } from '@/api/hooks/strategy-projects'
 import { centsOrNull, centsToDecimal } from '@/lib/money'
 import type { ProjectMark, ProjectRowData } from '../kit'
+import { IN_THE_NEWS } from '../kit/words'
 import { UPDATES_PATH } from '../names'
-import {
-  DATE_PASSED,
-  IN_THE_NEWS,
-  movedWords,
-  NEW,
-  TALK_FIRST_MARK,
-  valueChangeWords,
-} from './words'
+import { DATE_PASSED, movedWords, NEW, TALK_FIRST_MARK, valueChangeWords } from './words'
 
 /** "Focus follow-up projects" starts folded (choice 16). */
 export const STARTS_FOLDED: ReadonlySet<StrategySection['key']> = new Set(['bd_focus'])

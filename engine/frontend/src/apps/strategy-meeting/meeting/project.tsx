@@ -2,12 +2,15 @@
  * One project, as the room reads it (PLAN-V38 choices 24 and 34, the prototype's middle column):
  *
  * - **Where it is:** its section's mark and name, and its place ("BD this quarter · 2 of 19").
- * - **What it is:** the company at 36px, read across a meeting room, the deal's name under it,
- *   and why it's talked about first ("Talk first: Strategy by passed 12 days ago.").
+ * - **What it is:** the company at 36px, read across a meeting room, the deal's name and its
+ *   location under it ("Two floors · Melbourne"), and why it's talked about first ("Talk first:
+ *   Strategy by passed 12 days ago.").
  * - **Four large facts:** the value (36px too), the strategy date (BD) or the contract date (CR),
  *   the rating and the rep.
- * - **Under them:** on the left the status update, the next action and what earlier meetings left
- *   open; on the right the win plan. Part 6 writes the win plan, so until then its place says so.
+ * - **Under them:** on the left the status update, the next action, what changed since the last
+ *   meeting (as Key projects' panel says it, "Value went from A$3.8M to A$4.2M"), its news mark
+ *   ("In the news") and what earlier meetings left open; on the right the win plan. Part 6 writes
+ *   the win plan, so until then its place says so.
  *
  * Read-only: what the room agrees goes in "What did we agree?" under it.
  */
@@ -22,11 +25,15 @@ import {
   CONTRACT_BY,
   dayWords,
   dueWords,
+  IN_THE_NEWS,
+  listChangeWords,
   NO_NEXT,
   NO_REP,
   NO_STATUS,
   NO_VALUE,
+  noChangesSince,
   NOT_SET,
+  SINCE_LAST_MEETING,
 } from '../kit/words'
 import type { MeetingItem } from './api'
 import { nameOf } from './items'
@@ -68,15 +75,19 @@ export interface ProjectCardProps {
   step: number
   steps: number
   today: string
+  /** The day of the meeting before this one, which "Since the last meeting" counts from: none yet. */
+  sinceOn: string | null
 }
 
-export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
+export function ProjectCard({ item, step, steps, today, sinceOn }: ProjectCardProps) {
   const titleId = useId()
   const bd = item.section.startsWith('bd')
   const company = item.company_name?.trim()
   const date = bd ? item.strategy_on : item.close_on
   const rep = bd ? item.owner_name : (item.cr_rep_name ?? item.owner_name)
   const value = centsOrNull(item.amount_cents)
+  // The deal's name when the company has the title, then where it is.
+  const where = [company ? item.deal_name : null, item.location].filter(Boolean).join(' · ')
   return (
     <section
       aria-labelledby={titleId}
@@ -100,8 +111,13 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
           >
             {nameOf(item)}
           </h2>
-          {company ? (
-            <p className="text-body text-pretty text-muted-foreground">{item.deal_name}</p>
+          {where ? (
+            <p
+              data-slot="meeting-project-where"
+              className="text-body text-pretty text-muted-foreground"
+            >
+              {where}
+            </p>
           ) : null}
         </div>
         {item.flags.length > 0 ? (
@@ -155,6 +171,30 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
               )
             ) : null}
           </div>
+          {sinceOn ? (
+            <div data-slot="meeting-since" className="flex flex-col gap-2 border-t pt-3">
+              <h3 className="text-ui font-semibold">{SINCE_LAST_MEETING}</h3>
+              {item.changes.length === 0 ? (
+                <p className="text-ui text-muted-foreground">{noChangesSince(sinceOn, today)}</p>
+              ) : (
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-ui marker:text-muted-foreground">
+                  {item.changes.map((change) => (
+                    <li key={`${change.kind}-${String(change.to_cents)}-${String(change.to_on)}`}>
+                      {listChangeWords(change, sinceOn, SECTION_TITLES, today)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+          {item.in_the_news ? (
+            <p data-slot="meeting-news">
+              <Badge variant="outline">
+                <ICONS.inTheNews aria-hidden="true" />
+                {IN_THE_NEWS}
+              </Badge>
+            </p>
+          ) : null}
           {item.open_actions.length > 0 ? (
             <div className="flex flex-col gap-2 border-t pt-3">
               <h3 className="text-ui font-semibold">{STILL_OPEN}</h3>

@@ -428,7 +428,13 @@ export function MeetingScreen({ meeting, canRun }: MeetingScreenProps) {
             <StepView key={step} direction={direction}>
               {item ? (
                 <>
-                  <ProjectCard item={item} step={step} steps={meeting.steps} today={today} />
+                  <ProjectCard
+                    item={item}
+                    step={step}
+                    steps={meeting.steps}
+                    today={today}
+                    sinceOn={meeting.last.meeting_on}
+                  />
                   {canRun ? (
                     <AgreeCard
                       meeting={meeting}

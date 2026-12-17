@@ -733,6 +733,79 @@ describe('the keyboard', () => {
   })
 })
 
+describe('a project, as the room reads it', () => {
+  beforeEach(() => {
+    asWidth(1366)
+  })
+
+  /** The project's card on screen, by its name: the one that leaves stays a moment, hidden. */
+  async function cardOf(name: string): Promise<HTMLElement> {
+    const card = (await showing(name)).closest<HTMLElement>('[data-slot="meeting-project"]')
+    if (!card) throw new Error(`No card for ${name}`)
+    return card
+  }
+
+  it('says where it is, and what changed since the last meeting, as Key projects does', async () => {
+    const server = serve(meeting({ at_step: 1 }))
+    const { user } = open(server)
+    const northwind = await cardOf('Northwind Logistics')
+    expect(northwind.querySelector('[data-slot="meeting-project-where"]')).toHaveTextContent(
+      'New head office, 2 floors · Melbourne',
+    )
+    const since = northwind.querySelector<HTMLElement>('[data-slot="meeting-since"]')
+    if (!since) throw new Error('No "Since the last meeting"')
+    expect(within(since).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Since the last meeting',
+    )
+    expect(
+      within(since)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent),
+    ).toEqual(['Value went from A$2M to A$2.4M', 'Strategy date moved from 3 Dec to 10 Dec'])
+    expect(northwind.querySelector('[data-slot="meeting-news"]')).toBeNull()
+
+    // Nothing changed, and in the news: the mark Key projects' row has.
+    await user.click(screen.getByRole('button', { name: 'Next: Contoso Freight' }))
+    await showing('Contoso Freight')
+    await user.click(screen.getByRole('button', { name: 'Next: Harbourside Partners' }))
+    const harbourside = await cardOf('Harbourside Partners')
+    expect(harbourside).toHaveTextContent('Level 12 fit-out · Sydney')
+    expect(harbourside.querySelector('[data-slot="meeting-since"]')).toHaveTextContent(
+      'Since the last meetingNo changes since 15 Dec',
+    )
+    expect(harbourside.querySelector('[data-slot="meeting-news"]')).toHaveTextContent('In the news')
+
+    // New on the list, with no place known: the deal's name alone.
+    await user.click(screen.getByRole('button', { name: 'Next: Example Health' }))
+    const health = await cardOf('Example Health')
+    expect(health.querySelector('[data-slot="meeting-project-where"]')).toHaveTextContent(
+      /^Clinic and admin floors$/,
+    )
+    expect(health.querySelector('[data-slot="meeting-since"]')).toHaveTextContent(
+      'New on the list since 15 Dec',
+    )
+  })
+
+  it('has no "Since the last meeting" at the first meeting', async () => {
+    const server = serve(
+      meeting({
+        at_step: 1,
+        last: {
+          meeting_on: null,
+          words: 'No actions from the last meeting.',
+          done: 0,
+          total: 0,
+          actions: [],
+        },
+      }),
+    )
+    open(server)
+    const northwind = await cardOf('Northwind Logistics')
+    expect(northwind.querySelector('[data-slot="meeting-since"]')).toBeNull()
+    expect(northwind).toHaveTextContent('New head office, 2 floors · Melbourne')
+  })
+})
+
 describe('Talk’s voice tool, from the meeting’s own read', () => {
   it('is typing only when the Admin picked typing: no Talk, and V types a v', async () => {
     asWidth(1366)

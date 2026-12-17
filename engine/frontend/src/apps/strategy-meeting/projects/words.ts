@@ -124,7 +124,6 @@ export function filterLine(shown: number, total: number): string {
 /** A row's marks. */
 export const NEW = 'New'
 export const TALK_FIRST_MARK = 'Talk first'
-export const IN_THE_NEWS = 'In the news'
 export const DATE_PASSED = 'Date passed'
 
 /** "Value +A$400K". */

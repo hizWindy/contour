@@ -44,7 +44,13 @@ import { formatShortDate } from '@/lib/format'
 import { centsOrNull } from '@/lib/money'
 import { safeHref } from '@/lib/safe-href'
 import { ICONS, MARK_ICONS, SECTION_TONES, SectionMark } from '../kit'
-import { dueWords, firstName } from '../kit/words'
+import {
+  dueWords,
+  firstName,
+  listChangeWords,
+  noChangesSince,
+  SINCE_LAST_MEETING,
+} from '../kit/words'
 import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
@@ -52,7 +58,6 @@ import {
   ABOUT,
   CHANGED_LINE,
   CHANGED_TITLE,
-  changeWords,
   CHECK_DRAFT,
   CONTRACT_BY,
   EDIT,
@@ -70,7 +75,6 @@ import {
   NO_UPDATE_YET,
   NO_WIN_PLAN,
   NO_WIN_PLAN_LINE,
-  noChangesSince,
   NOT_IN_COPY,
   NOT_SET,
   OPEN_DEAL_PAGE,
@@ -82,7 +86,6 @@ import {
   RATING,
   ratingWords,
   repsWords,
-  SINCE_LAST_MEETING,
   STATUS,
   STATUS_UPDATE,
   STRATEGY_BY,
@@ -254,7 +257,7 @@ function StatusTab({
           <ul className="flex list-disc flex-col gap-1 pl-5 text-ui marker:text-muted-foreground">
             {project.changes.map((change) => (
               <li key={`${change.kind}-${String(change.to_cents)}-${String(change.to_on)}`}>
-                {changeWords(change, panel.since_on, sections, today)}
+                {listChangeWords(change, panel.since_on, sections, today)}
               </li>
             ))}
           </ul>
