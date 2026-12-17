@@ -102,7 +102,8 @@ describe('the pages', () => {
   it.each([
     { Page: KeyProjectsPage, title: 'Key projects', question: "What's on the list" },
     { Page: UpdatesPage, title: 'Status updates', question: 'What must I do before' },
-    { Page: ActionsPage, title: 'Actions', question: 'Who does what, and by when?' },
+    // Actions says the prototype's line under its title, from the first moment (PLAN-V38 T5-3).
+    { Page: ActionsPage, title: 'Actions', question: 'Each one is a HubSpot task' },
     { Page: MinutesPage, title: 'Minutes', question: 'What happened, and is it sent?' },
   ])('shows $title with its question to the Run tick alone', async ({ Page, title, question }) => {
     const { queryClient } = serve(person('staff', [RUN]))
