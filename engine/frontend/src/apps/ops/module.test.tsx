@@ -39,9 +39,10 @@ describe('Ops in the menu', () => {
     const menu = MODULES.map((module) => module.name)
     expect(menu.indexOf('Ops')).toBe(menu.indexOf('Lead Finder') + 1)
     const home = HOME_ORDER.map((module) => module.name)
-    // Home's order (choice 5): ..., the Assistant, Calendar, Ops, Finance.
+    // Home's order (choice 5): ..., the Assistant, the Strategy meeting (PLAN-V38 choice 1),
+    // Calendar, Ops, Finance.
     expect(home.indexOf('Ops')).toBe(home.indexOf('Calendar') + 1)
-    expect(home.indexOf('Calendar')).toBe(home.indexOf('Assistant') + 1)
+    expect(home.indexOf('Calendar')).toBe(home.indexOf('Strategy meeting') + 1)
     // The phone's bottom menu keeps its three.
     expect(PHONE_ORDER).not.toContain(OPS)
   })
