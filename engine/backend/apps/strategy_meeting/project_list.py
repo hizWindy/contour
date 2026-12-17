@@ -19,6 +19,12 @@ For each project on the list:
 Then the sections and their totals (each the sum of its rows), this quarter and next, the "Talk
 about these first" cards (choice 14), how fresh the copy is, and how many deals the copy left out
 because they have no company in HubSpot (choice 10).
+
+Part 6 adds two reads, each of saved rows and the list, never of AI: the monthly check's tile for
+the Run tick (what is still to do from the newest check, `check_rules.counts`), and, while AI task
+10 is switched on, this quarter's likely range with its "Why?" (`total_rules.py`: worked out from
+the last meetings' copies each time, so it sits beside its own total; AI's lines from `total.py`
+while they were written for these facts, else code's).
 """
 
 import uuid
@@ -31,11 +37,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.strategy_meeting import (
     action_store,
+    check_rules,
     fields,
     flags,
     meeting_store,
     project_store,
     team_store,
+    total,
+    total_rules,
     update_store,
     written_store,
 )
@@ -74,6 +83,7 @@ from apps.strategy_meeting.rules import (
     value_change,
 )
 from apps.strategy_meeting.schemas import (
+    StrategyAtRiskOut,
     StrategyCardOut,
     StrategyChangeOut,
     StrategyChangesOut,
@@ -81,6 +91,7 @@ from apps.strategy_meeting.schemas import (
     StrategyFact,
     StrategyGroupOut,
     StrategyHistoryOut,
+    StrategyListCheckTileOut,
     StrategyNextActionOut,
     StrategyNotShownOut,
     StrategyPersonOut,
@@ -88,6 +99,7 @@ from apps.strategy_meeting.schemas import (
     StrategyProjectPanelOut,
     StrategyProjectsOut,
     StrategyQuarterOut,
+    StrategyRealisticTotalOut,
     StrategyReasonOut,
     StrategyRepOut,
     StrategySectionOut,
@@ -138,6 +150,9 @@ class Listing:
     questions: tuple[flags.CardFacts, ...]
     descriptions: Mapping[uuid.UUID, str | None]  # the mapped description field
     week: Week
+    # Part 6: the realistic total's facts for its writer (`synced.py`). None: AI task 10 is off,
+    # or there is no range to explain.
+    total_facts: total.TotalFacts | None = None
 
 
 # --- The people on the list ----------------------------------------------------------------------
@@ -600,6 +615,113 @@ def _quarter(
     )
 
 
+# --- Part 6: the monthly check's tile and the realistic total ------------------------------------
+
+
+async def _check_tile(
+    session: AsyncSession, on_list: Iterable[str]
+) -> StrategyListCheckTileOut | None:
+    """What is still to do from the newest monthly check. None: no check yet."""
+    row = await written_store.newest_ready(session, check_rules.KIND)
+    saved = check_rules.saved_of(row.extra if row is not None else None)
+    if saved is None:
+        return None
+    found = check_rules.counts(saved, on_list)
+    return StrategyListCheckTileOut(
+        checked_on=saved.checked_on,
+        to_add=found.to_add,
+        to_drop=found.to_drop,
+        words=found.words,
+        ai=saved.ai,
+    )
+
+
+async def _realistic(
+    session: AsyncSession,
+    settings: Settings,
+    week: Week,
+    quarters: Quarters,
+    items: Sequence[_Item],
+    rows: Mapping[uuid.UUID, StrategyProjectOut],
+) -> tuple[StrategyRealisticTotalOut | None, total.TotalFacts | None]:
+    """This quarter's likely range and its Why?, while AI task 10 is on (see the module text)."""
+    if not settings.ai_strategy_total_enabled:
+        return None, None
+    copied = await meeting_store.recent_copies(session, total_rules.MEETINGS_READ)
+    slips = total_rules.slips_of(
+        [
+            total_rules.Held(
+                on,
+                tuple(
+                    total_rules.seen_of(line.deal_id, line.section, line.strategy_on, line.close_on)
+                    for line in lines
+                ),
+            )
+            for on, lines in copied
+        ]
+    )
+    in_quarter = [row for row in rows.values() if row.section in total_rules.NOW_SECTIONS]
+    left = total_rules.meetings_left(week.schedule, week.meeting_on, quarters.this_last)
+    found = total_rules.likely((row.amount_cents for row in in_quarter), slips, left)
+    if found is None:
+        return (
+            StrategyRealisticTotalOut(
+                meetings=slips.meetings,
+                meetings_needed=total_rules.MEETINGS_NEEDED,
+                low_cents=None,
+                high_cents=None,
+                why=[],
+                ai_written=False,
+                at_risk=[],
+            ),
+            None,
+        )
+    active = {item.project.id: item.last_activity for item in items}
+    today = quarters.today
+    views = [
+        total_rules.AtRiskView(
+            project_id=row.id,
+            company_name=row.company_name,
+            deal_name=row.deal_name,
+            cents=row.amount_cents,
+            date_kind=row.date_kind,
+            day=row.date_on,
+            passed=row.date_passed,
+            moves=row.date_moves,
+            quiet_days=(today - last).days if (last := active.get(row.id)) is not None else None,
+        )
+        for row in in_quarter
+    ]
+    risks = total_rules.at_risk(views, today, quiet_days=settings.strategy_meeting_quiet_weeks * 7)
+    view = total.TotalView(
+        first_day=quarters.this_first, today=today, likely=found, slips=slips, risks=tuple(risks)
+    )
+    facts = total.facts_for(view, names_ok=settings.hubspot_names_to_claude_ok)
+    lines, by_ai = total.shown(
+        await written_store.by_subject(session, total.KIND, facts.subject), facts
+    )
+    return (
+        StrategyRealisticTotalOut(
+            meetings=slips.meetings,
+            meetings_needed=total_rules.MEETINGS_NEEDED,
+            low_cents=found.low_cents,
+            high_cents=found.high_cents,
+            why=lines,
+            ai_written=by_ai,
+            at_risk=[
+                StrategyAtRiskOut(
+                    project_id=risk.view.project_id,
+                    company_name=risk.view.company_name,
+                    deal_name=risk.view.deal_name,
+                    words=risk.words,
+                )
+                for risk in risks
+            ],
+        ),
+        facts,
+    )
+
+
 async def read_list(
     session: AsyncSession, settings: Settings, now: datetime, person: Person
 ) -> Listing:
@@ -723,6 +845,9 @@ async def read_list(
             ],
         )
 
+    check_tile = await _check_tile(session, on_list) if person.runs else None
+    realistic, total_facts = await _realistic(session, settings, week, quarters, items, rows)
+
     copied = await last_good(session)
     full = await last_good(session, "full")
     page = StrategyProjectsOut(
@@ -749,6 +874,8 @@ async def read_list(
         ),
         can_run=person.runs,
         moved_times=settings.strategy_meeting_moved_times,
+        list_check=check_tile,
+        realistic_total=realistic,
     )
     return Listing(
         page=page,
@@ -757,6 +884,7 @@ async def read_list(
         questions=tuple(questions),
         descriptions={item.project.id: item.description for item in items},
         week=week,
+        total_facts=total_facts,
     )
 
 

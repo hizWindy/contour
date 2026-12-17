@@ -24,6 +24,7 @@ from apps.strategy_meeting.action_rules import (
     View,
     Where,
 )
+from apps.strategy_meeting.check_rules import RuleBy, RuleKey, SuggestKind, Verdict
 from apps.strategy_meeting.cycle import Phase
 from apps.strategy_meeting.rules import ChangeKind, DateKind, GroupKey, ReasonKind, SectionKey
 from core.api.models import INT32_MAX, OutModel, SafeText, optional_in_types
@@ -373,6 +374,15 @@ class StrategyProjectsOut(OutModel):
     not_shown: StrategyNotShownOut | None = Field(description="null: no full copy yet")
     can_run: bool = Field(description="The Run tick, and not a Viewer: Add, Set up, Edit")
     moved_times: int = Field(ge=2, description="The rule's number for Moved")
+    # Part 6 (lane L): the monthly check's tile and the realistic total, defined under its heading.
+    list_check: "StrategyListCheckTileOut | None" = Field(
+        description="The monthly check's tile (Keep the list right), for the Run tick. null: no "
+        "check yet, or not the Run tick: the row has three tiles"
+    )
+    realistic_total: "StrategyRealisticTotalOut | None" = Field(
+        description="This quarter's likely range and its Why?. null: AI's realistic total is "
+        "switched off: nothing shows, and no gap"
+    )
 
 
 class StrategySourceOut(OutModel):
@@ -1761,3 +1771,135 @@ class StrategyFindingAddIn(BaseModel):
     owner_id: uuid.UUID | None = None
     due_on: date | None = None
     to_value: SafeText | None = Field(None, min_length=1, max_length=100)
+
+
+# --- Part 6: keep the list right (T6-3) and the realistic total (T6-6), lane L -------------------
+
+
+class StrategyListRuleOut(OutModel):
+    """One of the five key project rules, and who checks it: code (the value and the timing) or
+    AI (the other three)."""
+
+    key: RuleKey
+    name: str = Field(examples=["A$2M or more", "a good connection"])
+    by: RuleBy
+
+
+class StrategyListVerdictOut(OutModel):
+    """One rule for one deal."""
+
+    rule: RuleKey
+    verdict: Verdict = Field(description="met, not_met, or unknown (not known, or not checked)")
+    words: str | None = Field(
+        description="Why it isn't met, or why it isn't known. null: met, or no words",
+        examples=["no warm connection yet", "under A$2M"],
+    )
+    by: RuleBy
+
+
+class StrategyListSuggestionOut(OutModel):
+    """One suggestion of the monthly check: a deal to add, or a project to take off. Its names,
+    value and place are read again as it opens; its reason is the check's."""
+
+    hubspot_deal_id: str
+    project_id: uuid.UUID | None = Field(description="Its project. null: never on the list")
+    version: int | None = Field(
+        description="Its project's version now: send it back to take a project off, and to undo "
+        "an add. null: never on the list"
+    )
+    kind: SuggestKind = Field(description="add: put it on the list. drop: take it off")
+    deal_name: str = Field(description="The project")
+    company_name: str | None
+    location: str | None = Field(description="The company's city in HubSpot")
+    amount_cents: int | None = Field(description="Its value now. null: none")
+    group: GroupKey = Field(description="Its group, or the one it would join (a guess, TBC)")
+    section: SectionKey = Field(description="Where it sits now, or would sit once added")
+    quarter: Literal["this", "next"] | None = Field(
+        description="Its section's quarter, for the button: Add to this quarter, or Add to next "
+        "quarter. null: Focus follow-up"
+    )
+    why: str = Field(
+        description="One sentence: AI's reason when it passed our checks, else code's",
+        examples=["Their lease ends in 2027, and they hired 80 people this year."],
+    )
+    ai_written: bool = Field(description="AI wrote `why`: show AiMadeMark")
+    rules: list[StrategyListVerdictOut] = Field(description="The five rules, in the sheet's order")
+    met: int = Field(ge=0, le=5)
+    rules_words: str = Field(examples=["Meets 4 of 5: no warm connection yet."])
+    done: bool = Field(
+        description="An add whose deal is on the list now, or a drop whose project is off it: "
+        "Undo puts it back"
+    )
+
+
+class StrategyListCheckOut(OutModel):
+    """The newest monthly check (Keep the list right), for the Run tick. Nothing joins or leaves
+    the list until a person clicks Take or Undo."""
+
+    checked_on: date = Field(description="The day it was checked, in Melbourne")
+    ai: bool = Field(description="AI judged its three rules. false: code's two only")
+    ai_note: str | None = Field(
+        description="Why AI's part isn't there, in plain words, when AI was switched on"
+    )
+    rules: list[StrategyListRuleOut] = Field(description="The five rules, in the sheet's order")
+    deals_checked: int = Field(ge=0, description="Open deals and projects code looked at")
+    to_add: int = Field(ge=0, description="Adds not done yet")
+    to_drop: int = Field(ge=0, description="Drops not done yet")
+    words: str = Field(examples=["2 to add, 1 to drop", "All done"])
+    suggestions: list[StrategyListSuggestionOut] = Field(
+        description="Adds, the biggest first, then drops, the surest first. 10 of each at most"
+    )
+
+
+class StrategyListCheckTileOut(OutModel):
+    """The fourth tile of Key projects: what is still to do from the newest monthly check."""
+
+    checked_on: date
+    to_add: int = Field(ge=0)
+    to_drop: int = Field(ge=0)
+    words: str = Field(examples=["2 to add, 1 to drop", "All done"])
+    ai: bool = Field(description="AI judged its three rules")
+
+
+class StrategyListCheckDoIn(BaseModel):
+    """Take a suggestion, or undo it, with the project's version last read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int | None = Field(
+        None,
+        ge=1,
+        le=INT32_MAX,
+        description="The project's version last read. Needed to take a project off, to undo an "
+        "add, and to put a project back",
+    )
+
+
+class StrategyAtRiskOut(OutModel):
+    """A project the realistic total counts as most at risk, with code's sign."""
+
+    project_id: uuid.UUID
+    company_name: str | None
+    deal_name: str
+    words: str = Field(examples=["date moved 2 times", "quiet for 20 days"])
+
+
+class StrategyRealisticTotalOut(OutModel):
+    """This quarter's likely range (AI task 10): code's maths, from how often dates slipped
+    between past meetings, and the lines under its Why?. Money in whole cents."""
+
+    meetings: int = Field(ge=0, description="Meetings that ended, that it learns from: 26 at most")
+    meetings_needed: int = Field(ge=1, examples=[12], description="It shows after this many")
+    low_cents: int | None = Field(
+        description="The likely range's low end. null: before 12 meetings, with too little to "
+        "learn from, or no value this quarter"
+    )
+    high_cents: int | None = Field(description="Its high end, never more than the total")
+    why: list[str] = Field(
+        description="The lines under Why?: AI's, checked, else code's own. Empty without a range"
+    )
+    ai_written: bool = Field(description="AI wrote `why`: show AiMadeMark")
+    at_risk: list[StrategyAtRiskOut] = Field(description="Code's 3 at most, the riskiest first")
+
+
+StrategyProjectsOut.model_rebuild()

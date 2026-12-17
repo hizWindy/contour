@@ -15,6 +15,9 @@ when and from where.
   update (`via` update, with the update's id).
 - **The suggested first list** (choice 9): open deals of the rule's value or more that aren't on
   the list, the biggest first. Rules only, no AI.
+- **The monthly check** (Part 6, `list_check.py`) adds and takes off through these same changes,
+  with its own name in the history ("the monthly check"), and its Undo puts a project it took off
+  back as it was (`put_back`).
 
 No change here writes to HubSpot.
 """
@@ -203,9 +206,14 @@ async def _put_on(
 
 
 async def add(
-    session: AsyncSession, body: StrategyProjectAddIn, *, by: uuid.UUID | None, now: datetime
+    session: AsyncSession,
+    body: StrategyProjectAddIn,
+    *,
+    by: uuid.UUID | None,
+    now: datetime,
+    via: str = "hand",
 ) -> StrategyProjectStateOut:
-    """Adds one deal to the list ("Add to Key projects")."""
+    """Adds one deal to the list ("Add to Key projects", or the monthly check's Add)."""
     found = await deal_store.open_deal(session, body.hubspot_deal_id)
     if found is None:
         raise deal_not_found()
@@ -214,7 +222,7 @@ async def add(
     if await project_store.count_on_list(session) >= LIST_MAX:
         raise list_full()
     try:
-        project = await _put_on(session, found, body.group, body.focus, by=by, via="hand", now=now)
+        project = await _put_on(session, found, body.group, body.focus, by=by, via=via, now=now)
         await session.commit()
     except IntegrityError as error:  # another click added it first
         await session.rollback()
@@ -347,11 +355,12 @@ def apply(
     *,
     by: uuid.UUID | None,
     now: datetime,
-    via: Literal["hand", "update"] = "hand",
+    via: str = "hand",
     update_id: uuid.UUID | None = None,
 ) -> bool:
-    """The one path for a move or a take off: Key projects' Move and Take off, and a status
-    update's save (`via` update, with its `update_id`). Changes the held project's row, with a
+    """The one path for a move or a take off: Key projects' Move and Take off, a status
+    update's save (`via` update, with its `update_id`) and the monthly check's drop (`via`
+    list_check, T6-3). Changes the held project's row, with a
     line in the list's history for each change. Raises 409 `field_in_hubspot` for a field the
     field map keeps in HubSpot, and 422 `focus_bd_only` for Focus follow-up on a CR project.
     Returns whether anything changed: then the version moves once. The caller holds the row and
@@ -427,17 +436,64 @@ async def take_off(
     project_id: uuid.UUID,
     version: int,
     person: Person,
+    *,
+    via: str = "hand",
 ) -> StrategyProjectStateOut:
     """Takes a project off the list. The row stays, with its updates, copies and history, and
     adding the deal again brings it back."""
     try:
         project = await _to_change(session, settings, now, project_id, version, person)
-        apply(session, settings, project, Move(take_off=True), by=person.user_id, now=now)
+        apply(session, settings, project, Move(take_off=True), by=person.user_id, now=now, via=via)
         await session.commit()
     except BaseException:
         await session.rollback()
         raise
     log.info("key_project_taken_off", extra={"project_id": str(project.id)})
+    return state_of(project)
+
+
+async def put_back(
+    session: AsyncSession,
+    now: datetime,
+    project_id: uuid.UUID,
+    version: int,
+    person: Person,
+    *,
+    via: str,
+) -> StrategyProjectStateOut:
+    """Puts a project that was taken off back on the list as it was: its group, Focus follow-up,
+    rating and strategy date (the monthly check's Undo). Its deal may have closed since, so it
+    needn't be open. The Run tick's only."""
+    try:
+        project = await project_store.by_id(session, project_id, lock=True)
+        if project is None:
+            raise project_not_found()
+        if not person.runs or person.read_only:
+            raise not_your_project()
+        if project.removed_at is None:
+            raise already_on_list()
+        if version != project.version:
+            raise project_changed()
+        if await project_store.count_on_list(session) >= LIST_MAX:
+            raise list_full()
+        project.removed_at, project.removed_by = None, None
+        project.version += 1
+        project.updated_at = now
+        project_store.note(
+            session,
+            project.id,
+            "added",
+            None,
+            project.group_key,
+            by=person.user_id,
+            via=via,
+            at=now,
+        )
+        await session.commit()
+    except BaseException:
+        await session.rollback()
+        raise
+    log.info("key_project_put_back", extra={"project_id": str(project.id)})
     return state_of(project)
 
 

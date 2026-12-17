@@ -597,6 +597,9 @@ export function keyProjects({
     not_shown: { count: 2, as_of: new Date(Date.now() - 3 * 3_600_000).toISOString() },
     can_run: true,
     moved_times: 2,
+    // Part 6 (lane L): no monthly check yet, and AI's realistic total switched off.
+    list_check: null,
+    realistic_total: null,
     ...change,
   }
 }
