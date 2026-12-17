@@ -552,7 +552,7 @@ async def read_list(
     saved = await update_store.latest_saved(session, ids)
     waiting = await update_store.waiting_owners(session, ids, week.meeting_on)
     actions = await action_store.first_open(session, ids)
-    then_rows = await meeting_store.copy_of(session, week.last.id) if week.last else []
+    then_rows = await meeting_store.items(session, week.last.id) if week.last else []
     since = week.today - timedelta(weeks=MOVES_WEEKS)
     copies = await meeting_store.copies_since(session, ids, since)
     news = await written_store.ready_projects(session, NEWS, ids)
