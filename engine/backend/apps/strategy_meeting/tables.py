@@ -283,7 +283,8 @@ class Update(Base):
     # Code's own draft: last update and what changed since. Shown when AI's isn't there.
     code_text: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     own_text: Mapped[str | None] = mapped_column(Text)  # the rep's own words, from Edit
-    # The rep's next action. None: the draft's.
+    # The rep's next action. None: the draft's. Empty: none, never the draft's (T3-5,
+    # `updates.no_action`).
     next_action: Mapped[str | None] = mapped_column(Text)
     next_action_on: Mapped[date | None] = mapped_column(Date)
     next_action_owner_id: Mapped[uuid.UUID | None] = _person()

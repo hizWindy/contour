@@ -9,18 +9,20 @@ test database with the fake HubSpot:
 - a HubSpot failure leaves the update "not saved", with Try again, and nothing written twice;
 - "Keep the old one" keeps the status, and the rep's other changes still save (T3-5);
 - an Edit frees a save a stopped backend left "saving" (T3-5);
+- the next action as it stands comes in parts, so a kept card that gets new words keeps its day
+  and owner, and "No next action" keeps AI's draft action off it (T3-5);
 - a save that stays in Contour HQ never says HubSpot;
 - the team tab, the tiles and the side menu's count.
 
 The team and its projects are in `status_world.py`. Made-up names only.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from apps.strategy_meeting import drafts, saving
 from apps.strategy_meeting.tables import Project, ProjectChange, Update
@@ -310,6 +312,129 @@ async def test_an_edit_frees_a_save_a_stopped_backend_left(world: World) -> None
         saved = await save(jo, checked.json())
     (result,) = saved.json()["items"]
     assert (result["saved"], result["problem"], result["card"]["state"]) == (True, None, "saved")
+
+
+async def test_now_gives_the_next_action_in_parts_so_keeping_it_keeps_its_day_and_owner(
+    world: World,
+) -> None:
+    """Southwind's last update had a next action, by 12 Jan for Jo: `now` gives it in parts
+    (T3-5). A kept card that gets new words sends them back as the rep's own (the website's
+    body), so the save keeps the day and the owner, and the next action is no change."""
+    team = await a_team(world)
+    use_settings(world, strategy_meeting_field_status=None)  # kept in Contour HQ: no HubSpot
+    jo_id = team.people["jo"].id
+    async with world.factory() as db:
+        await db.execute(
+            update(Update)
+            .where(Update.project_id == team.projects["10"].id)
+            .values(
+                saved_next_action="Send the test fit",
+                saved_next_action_on=date(2027, 1, 12),
+                saved_next_action_owner_id=jo_id,
+            )
+        )
+        await db.commit()
+    parts = {
+        "what": "Send the test fit",
+        "due_on": "2027-01-12",
+        "owner": {"id": str(jo_id), "name": "Jo Sample"},
+    }
+    async with as_person(world, "jo.sample") as jo:
+        shown = card(await page(jo), "10")
+        assert (shown["now"]["next_action"], shown["now"]["action"]) == ("Send the test fit", parts)
+        kept = await edit(jo, team, "10", shown["version"], choice="keep_old")
+        assert kept.status_code == 200, kept.text
+        action = kept.json()["now"]["action"]
+        own = await edit(
+            jo,
+            team,
+            "10",
+            kept.json()["version"],
+            choice="own",
+            own_text="Southwind signed the lease.",
+            next_action={
+                "what": action["what"],
+                "due_on": action["due_on"],
+                "owner_id": action["owner"]["id"],
+            },
+        )
+        assert own.status_code == 200, own.text
+        checked = await preview(jo, team, ("10", own.json()["version"]))
+        (item,) = checked.json()["items"]
+        assert changes(item) == [
+            ("status", "contour", "Pricing sent.", "Southwind signed the lease.", True, False)
+        ]  # the next action is the one there now: no change
+        saved = await save(jo, checked.json())
+    (result,) = saved.json()["items"]
+    assert (result["saved"], result["card"]["now"]["action"]) == (True, parts)
+
+
+async def test_no_next_action_keeps_ais_draft_action_off_a_kept_card(world: World) -> None:
+    """A kept card with no next action there now gets new words (T3-5). "No next action" in the
+    website's body keeps AI's draft action off it, and the save keeps none."""
+    team = await a_team(world)
+    use_settings(world, strategy_meeting_field_status=None)  # kept in Contour HQ: no HubSpot
+    southwind = team.projects["10"].id
+    await add(
+        world,
+        Update(
+            project_id=southwind,
+            meeting_on=TUESDAY,
+            owner_id=team.people["jo"].id,
+            state="draft",
+            choice="keep_old",
+            code_text="Pricing sent.",
+            ai_text="Lee Sample confirmed the budget.",
+            ai_next_action="Book the board's sign-off",
+            ai_next_action_on=date(2027, 1, 12),
+            ai_made_at=MONDAY_SEVEN,
+        ),
+    )
+    async with as_person(world, "jo.sample") as jo:
+        shown = card(await page(jo), "10")
+        assert (shown["choice"], shown["now"]["action"], shown["no_next_action"]) == (
+            "keep_old",
+            None,
+            False,
+        )
+        assert shown["draft"]["next_action"]["what"] == "Book the board's sign-off"
+        both = await edit(
+            jo,
+            team,
+            "10",
+            shown["version"],
+            next_action={"what": "Call the CFO"},
+            no_next_action=True,
+        )
+        assert both.status_code == 422, both.text
+        assert both.json()["detail"] == "Choose a next action or no next action, not both."
+        own = await edit(
+            jo,
+            team,
+            "10",
+            shown["version"],
+            choice="own",
+            own_text="Southwind signed the lease.",
+            no_next_action=True,
+        )
+        assert own.status_code == 200, own.text
+        assert (own.json()["no_next_action"], own.json()["next_action"]) == (True, None)
+        checked = await preview(jo, team, ("10", own.json()["version"]))
+        (item,) = checked.json()["items"]
+        assert changes(item) == [
+            ("status", "contour", "Pricing sent.", "Southwind signed the lease.", True, False)
+        ]  # never AI's next action
+        saved = await save(jo, checked.json())
+    (result,) = saved.json()["items"]
+    assert (result["saved"], result["card"]["now"]["action"]) == (True, None)
+    async with world.factory() as db:
+        row = await db.scalar(
+            select(Update).where(Update.project_id == southwind, Update.meeting_on == TUESDAY)
+        )
+    assert row is not None and (row.saved_text, row.saved_next_action) == (
+        "Southwind signed the lease.",
+        None,
+    )
 
 
 # --- Who may change what -------------------------------------------------------------------------

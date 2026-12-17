@@ -21,6 +21,12 @@
   they didn't skip ("Don't fill"). With nothing else to save, nothing is written: the save only
   confirms the update. Example: Rating 4 in Edit, then "Keep the old one", saves the rating and
   leaves the status as it is.
+- **The next action** a save keeps (T3-5): the rep's own, else the draft's, else the one there
+  now (`action_now`, in parts: its day and owner are the last save's). The card's `now.action`
+  gives those parts, so sending them back keeps the action as it is, and one the same as the one
+  there now isn't a change. "No next action" in Edit (`no_action`) keeps none and never takes
+  the draft's: one there now is emptied in Contour HQ, and refused in plain words for a HubSpot
+  field, which can't be emptied from here.
 
 Reads only: no AI and no HubSpot request.
 """
@@ -73,13 +79,14 @@ from apps.strategy_meeting.schemas import (
     UpdateChoice,
     UpdateState,
 )
-from apps.strategy_meeting.tables import Update, UpdateField
+from apps.strategy_meeting.tables import ACTION_MAX, Update, UpdateField
 from apps.strategy_meeting.update_store import Value
 from core.api.errors import Problem
 from core.config import Settings
 from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.hubspot.connection import hubspot_set_up, known_write_scope
 from core.hubspot.mapping import load_field_map
+from core.hubspot.models import HubSpotDeal
 
 # The tab's words for each field a save changes.
 LABELS: Final[dict[SaveFieldName, str]] = {
@@ -288,8 +295,16 @@ def draft_action(row: Update | None) -> NextAction | None:
     return NextAction(row.ai_next_action, row.ai_next_action_on, row.owner_id)
 
 
+NO_ACTION: Final = ""  # the rep's next action column when they chose none in Edit
+
+
+def no_action(row: Update | None) -> bool:
+    """Whether the rep chose no next action in Edit, so a save keeps none, never the draft's."""
+    return row is not None and row.next_action == NO_ACTION
+
+
 def own_action(row: Update | None) -> NextAction | None:
-    if row is None or row.next_action is None:
+    if row is None or not row.next_action:  # the draft's, or none (`no_action`)
         return None
     return NextAction(row.next_action, row.next_action_on, row.next_action_owner_id)
 
@@ -300,6 +315,24 @@ def last_action(last: Update | None) -> NextAction | None:
     return NextAction(
         last.saved_next_action, last.saved_next_action_on, last.saved_next_action_owner_id
     )
+
+
+def action_now(
+    settings: Settings,
+    deal: HubSpotDeal | None,
+    last: Update | None,
+    names: Mapping[uuid.UUID, str],
+) -> NextAction | None:
+    """The next action as it stands (`deal_values.next_action_now`), in parts. Its day and owner
+    are the last save's while its words are that save's. One changed in HubSpot since has its
+    words only, and one too long to keep here is None: HubSpot keeps it as it is."""
+    words = deal_values.next_action_now(settings, deal, last)
+    if not words:
+        return None
+    saved = last_action(last)
+    if saved is not None and words in (saved.what, action_words(saved, names)):
+        return saved
+    return NextAction(words, None, None) if len(words) <= ACTION_MAX else None
 
 
 def draft_text(row: Update | None, live: str) -> str:
@@ -334,11 +367,13 @@ def pending(
     row = board.rows.get(project_id)
     last = board.latest.get(project_id)
     current = deal_values.status_now(settings, deal, last)
+    there_now = action_now(settings, deal, last, board.names)
     choice = row.choice if row is not None else "draft"
     changes: list[Change] = []
+    refused: str | None = None
     if choice == "keep_old":  # the status and the next action stay; the deal's fields still save
         text = current or ""
-        action = last_action(last)
+        action = there_now
     else:
         text = (
             row.own_text
@@ -355,20 +390,25 @@ def pending(
                 hubspot=status_field,
             )
         )
-        new_action = own_action(row) or draft_action(row)
-        if new_action is not None:
-            action_field = _mapped(settings, "next_action")
+        action_field = _mapped(settings, "next_action")
+        words_now = deal_values.next_action_now(settings, deal, last)
+        new_action = None if no_action(row) else (own_action(row) or draft_action(row))
+        if new_action is not None and new_action != there_now:  # the same isn't a change
             changes.append(
                 Change(
                     "next_action",
                     "hubspot" if action_field else "contour",
-                    deal_values.next_action_now(settings, deal, last),
+                    words_now,
                     action_words(new_action, board.names),
                     hubspot=action_field,
                 )
             )
-        action = new_action or last_action(last)
-    refused: str | None = None
+        elif no_action(row) and words_now:  # "No next action": the one there now is emptied
+            if action_field:
+                refused = CANT_EMPTY.format(label=LABELS["next_action"])
+            else:
+                changes.append(Change("next_action", "contour", words_now, None))
+        action = None if no_action(row) else (new_action or there_now)
     map_of = load_field_map().deals
     for kept in board.field_rows(project_id):
         if kept.source == "ai" and not kept.fill:
@@ -561,9 +601,11 @@ async def card(
         ),
         own_text=row.own_text if row is not None else None,
         next_action=_action_out(board, own_action(row)),
+        no_next_action=no_action(row),
         now=StrategyUpdateNowOut(
             text=deal_values.status_now(settings, deal, last),
             next_action=deal_values.next_action_now(settings, deal, last),
+            action=_action_out(board, action_now(settings, deal, last, board.names)),
             saved_at=last.saved_at if last is not None else None,
             where="hubspot" if status_field else "contour",
         ),
