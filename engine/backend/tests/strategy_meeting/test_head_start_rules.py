@@ -169,7 +169,7 @@ def test_an_email_is_checked_and_code_writes_who_it_is_to_and_the_sign_off() -> 
             note="Attach the plan before you send.",
         ),
         found,
-        request.back,
+        request.names["a1"],
     )
     assert made is not None and made.kind == "email"
     email = made.extra["email"]
@@ -184,19 +184,167 @@ def test_an_email_is_checked_and_code_writes_who_it_is_to_and_the_sign_off() -> 
     assert made.extra["what"] == found.subject.what and made.extra["owner_id"] == str(JO)
 
 
+SAM = Contact("503", "102", "Sam Sample", "Sam", "COO", has_email=True)
+
+
+def contoso(*, names_ok: bool = False) -> Item:
+    """A second action in the same request, for another client."""
+    found = item_of(
+        subject(
+            id=uuid.UUID("00000000-0000-0000-0000-0000000000a2"),
+            project_id=uuid.UUID("00000000-0000-0000-0000-0000000000c2"),
+            what="Send Contoso the relocation plan",
+            deal_id="10",
+            deal_name="Contoso relocation",
+            company_id="102",
+            company_name="Contoso Pty Ltd",
+            status_text="The move is on track.",
+        ),
+        [],
+        [SAM],
+        may_book=True,
+        names_ok=names_ok,
+    )
+    assert found is not None
+    return found
+
+
+ONE_CLIENT_ONLY = [
+    "Hi {person1}, here is the revised plan for {project1}.",
+    "{person3} at {company2} liked a plan like it.",  # the other action's client
+    "Could we walk you through it this week?",
+]
+
+
+def test_a_head_start_names_its_own_client_only_with_the_names_hidden() -> None:
+    found, other = item(), contoso()
+    request = build_request([found, other], today=date(2026, 12, 15), names_ok=False)
+    assert request.names["a1"].back == {
+        "{company1}": "Northwind",
+        "{project1}": "Northwind fit-out",
+        "{person1}": "Lena Sample",
+        "{person2}": "Max Sample",
+    }
+    assert request.names["a2"].back == {
+        "{company2}": "Contoso Pty Ltd",
+        "{project2}": "Contoso relocation",
+        "{person3}": "Sam Sample",
+    }
+    made = check_answer(
+        answer(
+            person="p1",
+            subject="The plan for {company1}",
+            paragraphs=ONE_CLIENT_ONLY,
+            note="It is the plan {project2} chose.",
+        ),
+        found,
+        request.names["a1"],
+    )
+    assert made is not None and made.extra["email"]["paragraphs"] == [
+        "Hi Lena Sample, here is the revised plan for Northwind fit-out.",
+        "Could we walk you through it this week?",
+    ]
+    assert made.extra["note"] is None
+    for never in ("Contoso", "Sam Sample"):
+        assert never not in json.dumps(made.extra), never
+    assert not any("{" in line for line in made.lines)
+    # A subject with the other client's name throws the whole email out.
+    other_subject = answer(person="p1", subject="Like {company2}", paragraphs=["Fine by us."])
+    assert check_answer(other_subject, found, request.names["a1"]) is None
+
+
+def test_a_head_start_names_its_own_client_only_with_the_names_allowed() -> None:
+    found, other = item(names_ok=True), contoso(names_ok=True)
+    request = build_request([found, other], today=date(2026, 12, 15), names_ok=True)
+    names = request.names["a1"]
+    assert names.back == {} and {"Contoso", "Contoso Pty Ltd", "Sam Sample"} <= names.others
+    assert "Northwind" not in names.others and "Lena Sample" not in names.others
+    made = check_answer(
+        answer(
+            kind="call",
+            open_with="Ask Lena Sample how the board meeting on 17 December went.",
+            ask="Did Sam Sample at Contoso call them?",  # the other action's client
+            have_ready="The revised plan for Northwind.",
+        ),
+        found,
+        names,
+    )
+    assert made is None  # a call needs all three lines
+    made = check_answer(
+        answer(
+            person="p1",
+            subject="The revised plan for Northwind",
+            paragraphs=[
+                "Hi Lena, here is the revised plan.",
+                "Contoso Pty Ltd chose the same plan.",
+                "Could we walk you through it this week?",
+            ],
+            note="Sam Sample can tell you more.",
+        ),
+        found,
+        names,
+    )
+    assert made is not None and made.extra["email"]["paragraphs"] == [
+        "Hi Lena, here is the revised plan.",
+        "Could we walk you through it this week?",
+    ]
+    assert made.extra["note"] is None
+
+
+def test_two_actions_for_one_client_share_its_names() -> None:
+    found = item(names_ok=True)
+    second = item(
+        names_ok=True,
+        id=uuid.UUID("00000000-0000-0000-0000-0000000000a3"),
+        what="Book a site walk with Northwind",
+    )
+    request = build_request([found, second], today=date(2026, 12, 15), names_ok=True)
+    assert request.names["a1"].others == frozenset()
+    made = check_answer(
+        answer(person="p1", subject="Northwind's site walk", paragraphs=["Hi Lena Sample."]),
+        found,
+        request.names["a1"],
+    )
+    assert made is not None and made.extra["email"]["subject"] == "Northwind's site walk"
+
+
+def test_a_longer_own_name_holds_another_clients_shorter_one() -> None:
+    found = item(names_ok=True, company_name="Northwind Logistics", deal_name="Logistics hub")
+    other = item(
+        names_ok=True,
+        id=uuid.UUID("00000000-0000-0000-0000-0000000000a4"),
+        company_id="103",
+        company_name="Northwind",
+        deal_name="Northwind office",
+    )
+    names = build_request([found, other], today=date(2026, 12, 15), names_ok=True).names["a1"]
+    made = check_answer(
+        answer(
+            person="p1",
+            subject="The plan for Northwind Logistics",
+            paragraphs=["Northwind Logistics asked for it.", "Northwind asked for one too."],
+        ),
+        found,
+        names,
+    )
+    assert made is not None and made.extra["email"]["paragraphs"] == [
+        "Northwind Logistics asked for it."
+    ]
+
+
 def test_an_answer_that_doesnt_fit_is_thrown_out() -> None:
     found = item(may_book=False)  # no free times for this one
-    back = build_request([found], today=date(2026, 12, 15), names_ok=False).back
-    assert check_answer(answer(kind="times", person="p1", title="Site walk"), found, back) is None
-    assert check_answer(answer(kind="none"), found, back) is None
-    assert check_answer(answer(subject="", paragraphs=["Fine."]), found, back) is None
+    names = build_request([found], today=date(2026, 12, 15), names_ok=False).names["a1"]
+    assert check_answer(answer(kind="times", person="p1", title="Site walk"), found, names) is None
+    assert check_answer(answer(kind="none"), found, names) is None
+    assert check_answer(answer(subject="", paragraphs=["Fine."]), found, names) is None
     no_ready = answer(kind="call", open_with="Ask about the board.", ask="When can we start?")
-    assert check_answer(no_ready, found, back) is None
+    assert check_answer(no_ready, found, names) is None
 
 
 def test_a_call_keeps_its_three_lines() -> None:
     found = item()
-    back = build_request([found], today=date(2026, 12, 15), names_ok=False).back
+    names = build_request([found], today=date(2026, 12, 15), names_ok=False).names["a1"]
     made = check_answer(
         answer(
             kind="call",
@@ -205,7 +353,7 @@ def test_a_call_keeps_its_three_lines() -> None:
             have_ready="The revised plan and the A$2,400,000 budget.",
         ),
         found,
-        back,
+        names,
     )
     assert made is not None and made.lines == (
         "Ask how the board meeting on 17 December went.",
@@ -216,13 +364,13 @@ def test_a_call_keeps_its_three_lines() -> None:
 
 def test_free_times_need_a_guest_with_an_email() -> None:
     found = item()
-    back = build_request([found], today=date(2026, 12, 15), names_ok=False).back
+    names = build_request([found], today=date(2026, 12, 15), names_ok=False).names["a1"]
     nobody = answer(kind="times", person="p2", title="Site walk", minutes=60)
-    assert check_answer(nobody, found, back) is None  # Max has no email in our copy
+    assert check_answer(nobody, found, names) is None  # Max has no email in our copy
     made = check_answer(
         answer(kind="times", person="p1", title="site walk", minutes=50, place="their_office"),
         found,
-        back,
+        names,
     )
     assert made is not None and (made.minutes, made.place_kind) == (60, "their_office")
     times = made.extra["times"]

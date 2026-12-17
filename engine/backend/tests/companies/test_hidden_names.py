@@ -21,6 +21,7 @@ from apps.companies.first_calls import build_request as first_calls_request
 from apps.companies.first_calls import check_answer as check_first_calls
 from apps.companies.weekly_report import WeeklyAnswer, build_request, check_answer
 from apps.companies.weekly_week import Week, WeekNote, WeekNumbers
+from core.hidden_names import names_found
 
 MONDAY = date(2026, 11, 2)
 NOW = datetime(2026, 11, 6, 1, 0, tzinfo=UTC)  # Friday 12:00 in Melbourne
@@ -50,6 +51,23 @@ PAIRS = [("Will Grant", "{person1}"), ("Northwind Pty Ltd", "{company1}"), ("Nor
 )
 def test_only_a_whole_name_as_it_is_written_is_hidden(text: str, hidden: str) -> None:
     assert hide_whole(text, PAIRS) == hidden
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("Northwind Logistics wants the plan.", {"Northwind Logistics"}),  # the longer name only
+        ("Northwind wants it, and so does Contoso.", {"Northwind", "Contoso"}),
+        ("northwind wants it.", set()),  # another case, as `hide_whole`: not found
+        ("Northwinds wants it.", set()),  # not a whole name
+        ("Ask  Lena\nSample first.", {"Lena Sample"}),  # any space between its words
+        ("Nothing here.", set()),
+    ],
+)
+def test_names_found_finds_whole_names_the_longest_first(text: str, found: set[str]) -> None:
+    names = ["Northwind", "Northwind Logistics", "Contoso", "Lena  Sample", ""]
+    assert names_found(text, names) == found
+    assert names_found(text, []) == set()
 
 
 def test_a_name_is_never_hidden_inside_a_label_already_made() -> None:
