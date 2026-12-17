@@ -20,7 +20,7 @@
  *    same landmark, with the three groups, picked by keyboard alone, which opens that section's
  *    address; nothing scrolls sideways;
  * 4. Settings' side list (T3-2, choices 18 and 19, and T3-3's fixes) at 1440 by 900, 1280 by 800
- *    and 1366 by 768: the 15 groups, then "Names the mic learned" and "Set on the server (12)", all
+ *    and 1366 by 768: the 16 groups, then "Names the mic learned" and "Set on the server (12)", all
  *    in view on the first screen (the last entry's bottom is inside the window), on the left of
  *    the group, and still in view after the page scrolls down a long group (Runs, with the run
  *    email first); a pick puts the focus on the group's title; a change not saved gives Runs its
@@ -112,6 +112,7 @@ const GROUP_KEYS = {
   sources: 'source_pages_per_day',
   notes: 'today_quiet_days',
   deals: 'deal_review_reuse_days',
+  strategy_meeting: 'strategy_meeting_quiet_weeks',
   dashboards: 'bd_target_calls',
   calendar: 'calendar_travel_minutes',
   ops: 'ops_won_deal_days',
@@ -503,7 +504,7 @@ try {
       ]
       check(
         entries.join(' / ') === want.join(' / '),
-        `${String(width)}: the list holds the 15 groups, then the two entries (${String(entries.length)})`,
+        `${String(width)}: the list holds the ${String(GROUPS.length)} groups, then the two entries (${String(entries.length)})`,
       )
       const fit = await list.evaluate((nav) => {
         const pane = document.querySelector('ul[aria-label="Money"]')
