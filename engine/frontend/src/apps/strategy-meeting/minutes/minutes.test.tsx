@@ -73,7 +73,7 @@ describe('Minutes on a laptop', () => {
     }
     expect(screen.getByText('52 minutes · 3 came')).toBeInTheDocument()
     expect(screen.getByText('From the live notes')).toBeInTheDocument()
-    expect(screen.getByText('2 tasks · 1 change')).toBeInTheDocument()
+    expect(screen.getByText('2 tasks and 1 change')).toBeInTheDocument()
     expect(screen.getByText('2 deal notes and 3 emails. Not sent yet.')).toBeInTheDocument()
     expect(screen.getByText('14 of 18')).toBeInTheDocument()
     expect(
@@ -192,6 +192,9 @@ describe('Minutes on a laptop', () => {
     )
     expect(screen.getByText('All sent')).toBeInTheDocument()
     expect(screen.getByText('2 tasks sent')).toBeInTheDocument()
+    // A group that all went has no tick box left: nothing in it can go again.
+    expect(screen.queryByRole('checkbox', { name: 'Send all the tasks' })).toBeNull()
+    expect(screen.queryAllByRole('checkbox')).toEqual([])
   })
 
   it('shows a failed part with why, and its Try again sends it alone', async () => {
@@ -267,6 +270,10 @@ describe('Minutes on a laptop', () => {
     })
     expect(await screen.findByText('Edited by you')).toBeInTheDocument()
     expect(screen.getByText('Harbourline needs a second layout.')).toBeInTheDocument()
+    // The focus goes back to Edit, not to the top of the page.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus()
+    })
 
     await user.click(screen.getByRole('button', { name: 'Edit' }))
     const again = await screen.findByRole('dialog', { name: 'Edit the summary' })
@@ -332,6 +339,9 @@ describe('Minutes on a laptop', () => {
     expect(within(dialog).queryByText(/https:/)).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: "Preview Jo Sample's email" })).toHaveFocus()
+    })
   })
 
   it('shows the earlier meetings, folded, with the actions each agreed', async () => {

@@ -16,7 +16,8 @@
  * closing this box doesn't stop it: the page's card shows AI at work until it ends.
  */
 import { X } from 'lucide-react'
-import { useId, useRef, useState, type DragEvent } from 'react'
+import { useId, useRef, useState, type DragEvent, type RefObject } from 'react'
+import { AiMadeMark } from '@/components/ai-working/ai-made'
 import { AiWorking } from '@/components/ai-working/ai-working'
 import { ChipGroup } from '@/components/motion/chip-group'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,7 @@ import { cn } from '@/lib/utils'
 import { dayWords } from '../kit/words'
 import { FindingList } from './findings'
 import { KINDS_READ, refusalOf } from './transcript-file'
+import { useOpener } from './use-opener'
 import {
   useMinutes,
   type MeetingListItem,
@@ -96,6 +98,8 @@ export interface UploadDialogProps {
   /** The meeting the page shows, picked first. */
   meetingId: string
   upload: ReturnType<typeof useUploadTranscript>
+  /** Where the focus goes on close when the button that opened it is gone: the header's Upload. */
+  focusBack?: RefObject<HTMLElement | null>
 }
 
 export function UploadDialog({
@@ -104,10 +108,15 @@ export function UploadDialog({
   meetings,
   meetingId,
   upload,
+  focusBack,
 }: UploadDialogProps) {
+  const giveBack = useOpener(open, focusBack)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-xl">
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-xl"
+        onCloseAutoFocus={giveBack}
+      >
         {/* Drawn only while open, so each opening starts a fresh box. */}
         <UploadSteps
           meetings={meetings}
@@ -178,7 +187,7 @@ function UploadSteps({
       <DialogHeader>
         <DialogDescription>{stepWords(step)}</DialogDescription>
         {/* While AI reads, its piece's own line is the heading people see. */}
-        <DialogTitle className={cn(step === 2 && 'sr-only')}>
+        <DialogTitle className={cn('text-balance', step === 2 && 'sr-only')}>
           {step === 1 ? UPLOAD : step === 2 ? READING_TITLE : WHAT_AI_FOUND}
         </DialogTitle>
       </DialogHeader>
@@ -383,18 +392,22 @@ function Found({ meetingId }: { meetingId: string }) {
   const recommends = minutes.findings.filter((finding) => finding.kind === 'recommend')
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-ui text-pretty text-foreground">
-        {foundWords(missed.length, recommends.length)}
-      </p>
+      <div className="flex flex-col gap-1">
+        <p className="text-ui text-pretty text-foreground">
+          {foundWords(missed.length, recommends.length)}
+        </p>
+        {/* AI wrote each point: each one is checked as it is added. */}
+        {minutes.findings.length > 0 ? <AiMadeMark use /> : null}
+      </div>
       {missed.length > 0 ? (
         <section className="flex flex-col gap-1">
-          <h3 className="text-body font-semibold text-foreground">{MISSED}</h3>
+          <h3 className="text-body font-semibold text-balance text-foreground">{MISSED}</h3>
           <FindingList findings={missed} minutes={minutes} canSend={minutes.can_send} />
         </section>
       ) : null}
       {recommends.length > 0 ? (
         <section className={cn('flex flex-col gap-1', missed.length > 0 && 'border-t pt-3')}>
-          <h3 className="text-body font-semibold text-foreground">{AI_RECOMMENDS}</h3>
+          <h3 className="text-body font-semibold text-balance text-foreground">{AI_RECOMMENDS}</h3>
           <FindingList findings={recommends} minutes={minutes} canSend={minutes.can_send} />
         </section>
       ) : null}

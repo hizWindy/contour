@@ -159,6 +159,7 @@ function LatestMinutes({ minutes, list }: { minutes: Minutes; list: MeetingList 
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState('latest')
   const outcome = useRef<HTMLDivElement>(null)
+  const uploadButton = useRef<HTMLButtonElement>(null)
   const today = melbourneDate()
   // When the page opened, for "just ended": a page left open doesn't change its tab by itself.
   const [openedAt] = useState(() => Date.now())
@@ -189,7 +190,7 @@ function LatestMinutes({ minutes, list }: { minutes: Minutes; list: MeetingList 
   const actions = (
     <>
       {canSend ? (
-        <Button type="button" variant="outline" onClick={openUpload}>
+        <Button ref={uploadButton} type="button" variant="outline" onClick={openUpload}>
           <ICONS.uploadTranscript aria-hidden="true" />
           {UPLOAD}
         </Button>
@@ -314,6 +315,7 @@ function LatestMinutes({ minutes, list }: { minutes: Minutes; list: MeetingList 
             meetings={list.meetings}
             meetingId={minutes.id}
             upload={upload}
+            focusBack={uploadButton}
           />
         </>
       ) : null}
@@ -336,7 +338,9 @@ function MeetingTab({
   return (
     <TabsTrigger
       value={value}
-      className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left whitespace-normal touch:min-h-11 focus-visible:outline-offset-[-2px] sm:flex-none"
+      // Both tabs as tall as the taller one, their words at the top, so the line under the picked
+      // one sits on the list's own line when the other tab's words take more lines (a phone).
+      className="h-auto min-w-0 flex-1 flex-col items-start justify-start gap-0.5 self-stretch px-3 py-2 text-left whitespace-normal touch:min-h-11 focus-visible:outline-offset-[-2px] sm:flex-none"
     >
       <span className="text-ui font-semibold text-foreground">{name}</span>{' '}
       <span className="text-caption text-pretty text-muted-foreground">{line}</span>

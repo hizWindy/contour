@@ -6,7 +6,8 @@
  *   **An email to each person**, in that order, each with its line ("6 of 6 · one per action, on
  *   each owner's Tasks page").
  * - **A part says where it stands** with an icon and a word: sent, didn't go (with why, and Try
- *   again), or why it can't go (no HubSpot user, not a Contour address), unticked.
+ *   again), or why it can't go (no HubSpot user, not a Contour address), unticked. A group whose
+ *   parts all went shows the sent mark in place of its tick box, and its line says so.
  * - **HubSpot down:** its words at the top, and the parts that need HubSpot unticked. The emails
  *   can still go.
  * - **A reader** (the Join tick alone, or a Viewer) sees the same parts, with no ticks and no
@@ -157,7 +158,7 @@ export function GoesOut({
           </button>
         </h2>
       ) : (
-        <h2 id={titleId} className="text-section font-semibold text-foreground">
+        <h2 id={titleId} className="text-section font-semibold text-balance text-foreground">
           {WHAT_GOES_OUT}
         </h2>
       )}
@@ -191,6 +192,8 @@ function PartGroup({
   const sent = parts.filter((part) => part.state === 'sent').length
   const all = tickable.length > 0 && ticked.length === tickable.length
   const some = ticked.length > 0 && !all
+  /** Every part of it was sent: nothing is left to tick. */
+  const allGone = parts.length > 0 && sent === parts.length
   const names = [...new Set(ticked.map((part) => part.deal).filter((deal) => deal !== null))]
   const line =
     parts.length === 0
@@ -205,7 +208,10 @@ function PartGroup({
   return (
     <div data-group={group} className="flex flex-col gap-2 py-4 last:pb-2">
       <div className="flex items-start gap-3">
-        {canSend ? (
+        {canSend && allGone ? (
+          // Everything in it went: a sent mark, not an empty tick box that reads as "won't go".
+          <CircleCheck aria-hidden="true" className="mt-1 size-4 shrink-0 text-pass-ink" />
+        ) : canSend ? (
           <Checkbox
             checked={all ? true : some ? 'indeterminate' : false}
             disabled={tickable.length === 0 || ctl.busy}
@@ -220,7 +226,9 @@ function PartGroup({
           />
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="text-body font-semibold text-foreground">{GROUP_TITLES[group]}</h3>
+          <h3 className="text-body font-semibold text-balance text-foreground">
+            {GROUP_TITLES[group]}
+          </h3>
           <p className="text-caption text-pretty text-muted-foreground">{line}</p>
         </div>
         {parts.length > 0 ? (

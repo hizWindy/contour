@@ -123,11 +123,12 @@ function EarlierMeeting({ meeting }: { meeting: MeetingListItem }) {
 
 function stateOf(action: Meeting['actions'][number]): {
   words: string
-  variant: 'pass' | 'review' | 'drop' | 'outline'
+  variant: 'pass' | 'destructive' | 'drop' | 'outline'
 } {
   if (action.status === 'done') return { words: DONE_WORD, variant: 'pass' }
   if (action.status === 'closed') return { words: CLOSED_WORD, variant: 'drop' }
-  if (action.late) return { words: LATE_WORD, variant: 'review' }
+  // A late action in Terracotta, a problem, as the tab's project rows mark one (`kit/project-row`).
+  if (action.late) return { words: LATE_WORD, variant: 'destructive' }
   return { words: OPEN_WORD, variant: 'outline' }
 }
 
@@ -156,7 +157,7 @@ function AgreedActions({ meetingId }: { meetingId: string }) {
   const actions = meeting.data.actions
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-ui font-semibold text-foreground">{ACTIONS_AGREED}</h4>
+      <h4 className="text-ui font-semibold text-balance text-foreground">{ACTIONS_AGREED}</h4>
       {actions.length === 0 ? (
         <p className="text-ui text-muted-foreground">{NO_ACTIONS}</p>
       ) : (
@@ -166,7 +167,7 @@ function AgreedActions({ meetingId }: { meetingId: string }) {
             const Mark =
               state.variant === 'pass'
                 ? CircleCheck
-                : state.variant === 'review'
+                : state.variant === 'destructive'
                   ? MARK_ICONS.datePassed
                   : ICONS.actions
             return (

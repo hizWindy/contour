@@ -41,9 +41,14 @@ export function ofWords(part: number, whole: number): string {
   return `${formatNumber(part)} of ${formatNumber(whole)}`
 }
 
-/** "6 tasks · 3 changes". */
+/**
+ * "6 tasks and 3 changes" (the prototype's "6 tasks · 3 changes"). A tile is narrow on a laptop, so
+ * the figure often takes two lines: each count keeps its number with its word, and the line breaks
+ * at "and", never after a lone "·".
+ */
 export function readyFigure(tasks: number, changes: number): string {
-  return `${pluralise(tasks, 'task')} · ${pluralise(changes, 'change')}`
+  const keep = (words: string): string => words.replace(' ', '\u00a0')
+  return `${keep(pluralise(tasks, 'task'))} and ${keep(pluralise(changes, 'change'))}`
 }
 
 /** "14 deal notes and 7 emails. Not sent yet." */

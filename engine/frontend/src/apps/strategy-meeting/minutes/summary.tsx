@@ -28,6 +28,7 @@ import { ICONS } from '../kit/icons'
 import type { Part } from './parts'
 import { useEditSummary, type Minutes } from './queries'
 import { SummarySend } from './send'
+import { useOpener } from './use-opener'
 import type { MinutesSend } from './use-send'
 import {
   BACK_TO_AI,
@@ -81,26 +82,29 @@ export function SummaryCard({
       data-slot="minutes-summary"
       className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 id={titleId} className="text-section font-semibold text-foreground">
-          {SUMMARY}
-        </h2>
+      {/* The title and its Edit on one line, and who wrote it under them: the column is narrow. */}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-3">
+          <h2 id={titleId} className="text-section font-semibold text-foreground">
+            {SUMMARY}
+          </h2>
+          {canSend && !sent ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-my-1 ml-auto"
+              disabled={ctl.busy}
+              onClick={() => {
+                setEditing(true)
+              }}
+            >
+              <ICONS.edit aria-hidden="true" />
+              {EDIT}
+            </Button>
+          ) : null}
+        </div>
         {summary.by === 'code' ? null : <AiMadeMark edited={summary.by === 'you'} />}
-        {canSend && !sent ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            disabled={ctl.busy}
-            onClick={() => {
-              setEditing(true)
-            }}
-          >
-            <ICONS.edit aria-hidden="true" />
-            {EDIT}
-          </Button>
-        ) : null}
       </div>
 
       <div
@@ -170,12 +174,13 @@ function SummaryEdit({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const giveBack = useOpener(open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl" onCloseAutoFocus={giveBack}>
         <DialogHeader>
           <DialogDescription>{EDIT_SUMMARY_LINE}</DialogDescription>
-          <DialogTitle>{EDIT_SUMMARY}</DialogTitle>
+          <DialogTitle className="text-balance">{EDIT_SUMMARY}</DialogTitle>
         </DialogHeader>
         {/* Drawn only while open, so each opening starts from the summary as it is. */}
         <SummaryForm

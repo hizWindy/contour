@@ -56,7 +56,7 @@ describe('the Ready to send tile', () => {
 
   it('counts what is still to go, before anything went', () => {
     expect(readyTile(minutes, parts)).toEqual({
-      figure: '2 tasks · 1 change',
+      figure: '2\u00a0tasks and 1\u00a0change',
       line: '2 deal notes and 3 emails. Not sent yet.',
     })
   })

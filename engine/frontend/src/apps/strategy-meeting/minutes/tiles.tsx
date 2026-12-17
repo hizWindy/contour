@@ -7,9 +7,10 @@
  *   Projects discussed   "14 of 18", and the ones that weren't
  *   BD this quarter      the total, how the meeting moved it, and the last meeting's actions
  */
-import { formatMoney } from '@/lib/money'
-import { melbourneDate } from '@/lib/format'
 import { Money } from '@/components/money'
+import { TileLine } from '@/components/tile'
+import { melbourneDate } from '@/lib/format'
+import { formatMoney } from '@/lib/money'
 import { ICONS } from '../kit/icons'
 import { QuickTile, TileRow } from '../kit/tile-row'
 import { dayWords } from '../kit/words'
@@ -51,10 +52,11 @@ export function MinutesTiles({ minutes, parts }: { minutes: Minutes; parts: read
         icon={ICONS.minutes}
         line={lengthWords(minutes.minutes_long, minutes.came.length)}
       >
-        <p className="flex items-start gap-1.5 text-caption text-pretty text-muted-foreground">
+        {/* A second line, in line with the first: the tile's own padding, a little closer. */}
+        <TileLine className="-mt-2 flex items-start gap-1.5 text-caption text-pretty">
           <Source aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           {minutes.source_words}
-        </p>
+        </TileLine>
       </QuickTile>
       <QuickTile
         name="ready"
@@ -77,7 +79,7 @@ export function MinutesTiles({ minutes, parts }: { minutes: Minutes; parts: read
         icon={ICONS.realisticTotal}
         line={movedWords}
       >
-        <p className="text-caption text-pretty text-muted-foreground">{minutes.last_words}</p>
+        <TileLine className="-mt-2 text-caption text-pretty">{minutes.last_words}</TileLine>
       </QuickTile>
     </TileRow>
   )

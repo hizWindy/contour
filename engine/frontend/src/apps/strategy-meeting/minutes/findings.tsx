@@ -7,13 +7,17 @@
  *   Each has Undo while nothing of it was sent; **Not now** leaves it, and Undo shows it again.
  * - **AI never guesses** who or which project: when it couldn't tell, "Who owns this?" and "Which
  *   project?" ask first, from the meeting's own team and projects.
+ * - **The focus stays with the finding:** the button pressed goes, so the focus moves to the one
+ *   in its place (Undo after an Add, Add after an Undo), not to the top of the page.
  * - **The card on the page:** before a transcript, an invite to upload one; while AI reads it,
  *   the app's AI-working piece; after, what it found. With AI off, it says so instead.
  */
 import { CircleCheck } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ApiProblem } from '@/api/client'
+import { AiMadeMark } from '@/components/ai-working/ai-made'
 import { AiWorking } from '@/components/ai-working/ai-working'
+import { RESULT_META } from '@/components/badge-meta'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -33,6 +37,7 @@ import {
   useMeeting,
   type Finding,
   type FindingAdd,
+  type FindingMove,
   type Meeting,
   type Minutes,
 } from './queries'
@@ -54,6 +59,9 @@ import {
   WHICH_PROJECT,
   WHO_OWNS_IT,
 } from './words'
+
+/** "Not now" as the app shows it everywhere (`components/badge-meta.ts`). */
+const NOT_NOW_MARK = RESULT_META.drop
 
 /** The kinds that need a project: an action, a change, and Put it first next week. */
 function needsProject(finding: Finding): boolean {
@@ -93,12 +101,30 @@ export function FindingItem({
   const problem: ApiProblem | null = move.error
   const facts = factsOf(finding, melbourneDate())
   const said = saidWords(finding.said_by, finding.said_at_words)
+  const buttons = useRef<HTMLDivElement>(null)
+  /** A button of this finding was pressed: once its state changes, the focus goes to the new one. */
+  const pressed = useRef(false)
+
+  useEffect(() => {
+    if (!pressed.current) return
+    pressed.current = false
+    buttons.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+  }, [finding.state])
+
+  const press = (asked: FindingMove): void => {
+    pressed.current = true
+    move.mutate(asked, {
+      onError: () => {
+        pressed.current = false
+      },
+    })
+  }
 
   const add = (): void => {
     const body: FindingAdd = {}
     if (project) body.project_id = project
     if (owner) body.owner_id = owner
-    move.mutate({ finding: finding.id, move: 'add', body })
+    press({ finding: finding.id, move: 'add', body })
   }
 
   return (
@@ -121,7 +147,13 @@ export function FindingItem({
       ) : null}
       {finding.quote ? (
         <span className="text-caption text-pretty break-words text-muted-foreground">
-          “{finding.quote}”{said ? ` · ${said}` : ''}
+          “{finding.quote}”{/* Who said it and when stay on one line together. */}
+          {said ? (
+            <>
+              {' '}
+              <span className="whitespace-nowrap">· {said}</span>
+            </>
+          ) : null}
         </span>
       ) : null}
 
@@ -151,7 +183,7 @@ export function FindingItem({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div ref={buttons} className="flex flex-wrap items-center gap-2 pt-1">
         {finding.state === 'new' ? (
           canSend ? (
             <>
@@ -171,7 +203,7 @@ export function FindingItem({
                 size="sm"
                 disabled={move.isPending}
                 onClick={() => {
-                  move.mutate({ finding: finding.id, move: 'not-now' })
+                  press({ finding: finding.id, move: 'not-now' })
                 }}
               >
                 {NOT_NOW}
@@ -186,7 +218,11 @@ export function FindingItem({
                 {finding.done_words}
               </Badge>
             ) : (
-              <span className="text-caption font-semibold text-muted-foreground">{NOT_NOW}</span>
+              // The app's own "Not now": a grey outline with the circled minus.
+              <Badge variant={NOT_NOW_MARK.variant}>
+                <NOT_NOW_MARK.icon aria-hidden="true" />
+                {NOT_NOW}
+              </Badge>
             )}
             {canSend ? (
               <Button
@@ -196,7 +232,7 @@ export function FindingItem({
                 disabled={move.isPending}
                 aria-label={`${UNDO}: ${finding.what}`}
                 onClick={() => {
-                  move.mutate({ finding: finding.id, move: 'undo' })
+                  press({ finding: finding.id, move: 'undo' })
                 }}
               >
                 <ICONS.undo aria-hidden="true" />
@@ -326,7 +362,7 @@ export function FoundCard({
         data-slot="minutes-invite"
         className="flex flex-col items-start gap-2 rounded-lg border bg-card p-4 sm:p-6"
       >
-        <h2 id={titleId} className="text-section font-semibold text-foreground">
+        <h2 id={titleId} className="text-section font-semibold text-balance text-foreground">
           {INVITE_TITLE}
         </h2>
         <p className="text-ui text-pretty text-muted-foreground">
@@ -350,14 +386,18 @@ export function FoundCard({
       data-slot="minutes-found"
       className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 id={titleId} className="text-section font-semibold text-foreground">
-          {AI_RECOMMENDS}
-        </h2>
-        <Badge variant="outline">
-          <ICONS.uploadTranscript aria-hidden="true" />
-          {fromTranscript(minutes.transcript_source)}
-        </Badge>
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 id={titleId} className="text-section font-semibold text-balance text-foreground">
+            {AI_RECOMMENDS}
+          </h2>
+          <Badge variant="outline">
+            <ICONS.uploadTranscript aria-hidden="true" />
+            {fromTranscript(minutes.transcript_source)}
+          </Badge>
+        </div>
+        {/* AI wrote each point: each one is checked as it is added. */}
+        <AiMadeMark use />
       </div>
       {recommends.length === 0 && missed.length === 0 ? (
         <p className="text-ui text-pretty text-muted-foreground">{NOTHING_FOUND}</p>
@@ -371,7 +411,7 @@ export function FoundCard({
       ) : null}
       {missed.length > 0 ? (
         <div className="flex flex-col gap-1 border-t pt-3">
-          <h3 className="text-body font-semibold text-foreground">{MISSED}</h3>
+          <h3 className="text-body font-semibold text-balance text-foreground">{MISSED}</h3>
           <FindingList findings={missed} minutes={minutes} canSend={canSend} />
         </div>
       ) : null}

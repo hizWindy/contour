@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/select'
 import { emailBlocks } from './email-text'
 import { useEmailPreview, type Minutes } from './queries'
+import { useOpener } from './use-opener'
 import { CLOSE, EMAIL_FAILED, EMAIL_PREVIEW, LOADING_EMAIL, TO, UNTICKED_EMAIL } from './words'
 
 export interface EmailPreviewProps {
@@ -48,6 +49,7 @@ export function EmailPreview({ minutes, person, onPerson, unticked }: EmailPrevi
   const preview = useEmailPreview(minutes.id, person)
   const email = minutes.outgoing.emails.find((each) => each.person.id === person)
   const off = email ? unticked.has(email.key) : false
+  const giveBack = useOpener(person !== null)
 
   return (
     <Dialog
@@ -59,10 +61,11 @@ export function EmailPreview({ minutes, person, onPerson, unticked }: EmailPrevi
       <DialogContent
         showCloseButton={false}
         className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-xl"
+        onCloseAutoFocus={giveBack}
       >
         <DialogHeader>
           <DialogDescription>{EMAIL_PREVIEW}</DialogDescription>
-          <DialogTitle className="text-pretty break-words">
+          <DialogTitle className="text-balance break-words">
             {preview.data?.subject ?? email?.person.name ?? EMAIL_PREVIEW}
           </DialogTitle>
         </DialogHeader>

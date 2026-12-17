@@ -38,7 +38,11 @@ function useHoldFocus(holding: boolean, sending: boolean) {
   return { undoRef, triggerRef }
 }
 
-/** The hold's countdown and its Undo, in the place of the button that started it. */
+/**
+ * The hold's countdown and its Undo, in the place of the button that started it. In the header
+ * and in a card they sit side by side, no taller than that button, so nothing under them moves;
+ * in a narrow place Undo goes under the words. In the phone's bar (`wide`) Undo is the bar's width.
+ */
 function Holding({
   ctl,
   undoRef,
@@ -51,9 +55,13 @@ function Holding({
   return (
     <div
       data-slot="minutes-hold"
-      className={cn('flex flex-col gap-2', wide ? 'w-full [&>button]:w-full' : 'w-64 max-w-full')}
+      className={cn(
+        wide
+          ? 'flex w-full flex-col gap-2 [&>button]:w-full'
+          : 'flex max-w-full flex-wrap items-center gap-x-3 gap-y-2',
+      )}
     >
-      <span className="text-caption text-foreground">
+      <span className={cn('text-caption text-foreground', !wide && 'min-w-0 flex-[1_1_16rem]')}>
         <Countdown ms={HOLD_MS} words={sendingIn} slot="minutes-countdown" />
       </span>
       <HoldUndo ref={undoRef} onUndo={ctl.undo} />

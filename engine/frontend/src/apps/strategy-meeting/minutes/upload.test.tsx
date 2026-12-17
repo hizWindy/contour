@@ -38,9 +38,14 @@ function open(given: ServeMinutes = {}, width = 1440) {
   return { ...server, ...view }
 }
 
-async function startUpload(user: ReturnType<typeof open>['user']): Promise<HTMLElement> {
+/** Opens the upload: from the page's header, or (`card`) from the invite beside the summary. */
+async function startUpload(
+  user: ReturnType<typeof open>['user'],
+  from: 'header' | 'card' = 'header',
+): Promise<HTMLElement> {
   await screen.findByRole('heading', { name: /^What goes out/ })
-  const [button] = screen.getAllByRole('button', { name: 'Upload a transcript' })
+  const buttons = screen.getAllByRole('button', { name: 'Upload a transcript' })
+  const button = from === 'header' ? buttons[0] : buttons.at(-1)
   if (!button) throw new Error('No upload button')
   await user.click(button)
   return screen.findByRole('dialog', { name: 'Upload a transcript' })
@@ -81,7 +86,7 @@ describe('Upload a transcript', () => {
       finding: (id, move) =>
         moved(id, move === 'add' ? 'added' : move === 'undo' ? 'new' : 'not_now'),
     })
-    const dialog = await startUpload(user)
+    const dialog = await startUpload(user, 'card')
     const steps = within(dialog)
     expect(steps.getByText('Step 1 of 3')).toBeInTheDocument()
     expect(steps.getByRole('combobox', { name: 'Which meeting' })).toHaveTextContent(/Tue 15 Dec/)
@@ -127,19 +132,29 @@ describe('Upload a transcript', () => {
     expect(
       steps.getByText('1 action the live notes missed, and 2 recommendations.'),
     ).toBeInTheDocument()
+    // AI wrote it: the mark says so, and to check it before using it.
+    expect(steps.getByText('Written by AI. Check it before you use it.')).toBeInTheDocument()
     expect(
       steps.getByText('14 of 18 projects came up. Nothing goes to HubSpot until you send.'),
     ).toBeInTheDocument()
 
     // What the live notes missed: Add, then Undo.
     const missed = within(steps.getByText(finding[0]?.what ?? '').closest('li') as HTMLElement)
-    expect(
-      missed.getByText('“The second layout is what matters now.” · Sam Sample, 24:00'),
-    ).toBeInTheDocument()
+    expect(missed.getByText(/The second layout is what matters now/)).toHaveTextContent(
+      '“The second layout is what matters now.” · Sam Sample, 24:00',
+    )
     await user.click(missed.getByRole('button', { name: 'Add to the minutes' }))
     expect(await missed.findByText('Added to the minutes')).toBeInTheDocument()
-    await user.click(missed.getByRole('button', { name: `Undo: ${finding[0]?.what ?? ''}` }))
-    expect(await missed.findByRole('button', { name: 'Add to the minutes' })).toBeInTheDocument()
+    // The button pressed is gone: the focus moves to the one in its place.
+    const undo = missed.getByRole('button', { name: `Undo: ${finding[0]?.what ?? ''}` })
+    await waitFor(() => {
+      expect(undo).toHaveFocus()
+    })
+    await user.click(undo)
+    const again = await missed.findByRole('button', { name: 'Add to the minutes' })
+    await waitFor(() => {
+      expect(again).toHaveFocus()
+    })
 
     // Put it first next week: which project first, as AI couldn't tell.
     const first = within(steps.getByText(finding[1]?.what ?? '').closest('li') as HTMLElement)
@@ -155,6 +170,12 @@ describe('Upload a transcript', () => {
     await user.click(owned.getByRole('combobox', { name: 'Who owns this?' }))
     await user.click(await screen.findByRole('option', { name: JO.name }))
     await user.click(owned.getByRole('button', { name: 'Not now' }))
+    // Left for now: the app's own "Not now" mark, and Undo shows it again.
+    expect(
+      await owned.findByRole('button', { name: `Undo: ${finding[2]?.what ?? ''}` }),
+    ).toBeInTheDocument()
+    expect(owned.queryByRole('button', { name: 'Not now' })).toBeNull()
+    expect(owned.getByText('Not now').closest('[data-slot="badge"]')).not.toBeNull()
 
     await waitFor(() => {
       expect(
@@ -170,8 +191,13 @@ describe('Upload a transcript', () => {
     })
     await user.click(steps.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    // The page's card shows what AI found now.
-    expect(screen.getByRole('heading', { name: 'AI recommends' })).toBeInTheDocument()
+    // The invite that opened it is gone: the focus goes to the header's Upload.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Upload a transcript' })).toHaveFocus()
+    })
+    // The page's card shows what AI found now, marked as AI's.
+    const card = screen.getByRole('region', { name: 'AI recommends' })
+    expect(within(card).getByText('Written by AI. Check it before you use it.')).toBeInTheDocument()
     expect(screen.getByText('From the Microsoft Teams transcript')).toBeInTheDocument()
     expect(screen.getByText('Live notes and Microsoft Teams transcript')).toBeInTheDocument()
   })
