@@ -879,6 +879,7 @@ def handover_out(
         promised=shown.promised if state == "ready" else "",
         watch=shown.watch if state == "ready" else "",
         ai_written=row.ai_written,
+        ai_writing=state == "writing" and ai_on,
         edited=edited is not None,
         edited_by=editor if edited is not None else None,
         edited_at=row.edited_at if edited is not None else None,

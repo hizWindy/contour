@@ -40,13 +40,16 @@ from tests.strategy_meeting.texts_world import (
 
 PROJECTS = f"{API}/projects"
 NAMES = "HUBSPOT_NAMES_TO_CLAUDE_OK"  # env-only: the data approval for HubSpot names
-LEASE = Source("https://www.afr.com/companies/northwind-lease", "Northwind signs a Melbourne lease")
+LEASE = Source(
+    "https://www.afr.com/companies/northwind-lease", "Northwind takes 3 floors at 1 Collins St"
+)
 LEADER = Source("https://www.smh.com.au/business/northwind-ceo", "Northwind names a new CEO")
 PROFILE = Source("https://www.zoominfo.com/c/northwind/1", "Northwind's company profile")
 AWARD = Source("https://www.theage.com.au/business/northwind-award", "Northwind wins an award")
 RAISE = Source("https://www.afr.com/companies/northwind-raise", "Northwind raises A$20M")
 HIRING = Source("https://www.smh.com.au/business/northwind-hiring", "Northwind is hiring 40 staff")
-PAGES = (LEASE, LEADER, PROFILE, AWARD, RAISE, HIRING)
+OFFICE = Source("https://www.theage.com.au/business/northwind-office", "Northwind takes an office")
+PAGES = (LEASE, LEADER, PROFILE, AWARD, RAISE, HIRING, OFFICE)
 
 
 @pytest.fixture
@@ -71,7 +74,7 @@ def nothing() -> NewsAnswer:
 
 
 def northwinds() -> NewsAnswer:
-    """Two items to keep, and five that each break one rule."""
+    """Two items to keep, and six that each break one rule."""
     return NewsAnswer(
         items=[
             item(
@@ -111,6 +114,13 @@ def northwinds() -> NewsAnswer:
                 "More staff may need more space.",
                 "2026-12-12",
                 "https://www.example.com/never-searched",  # a page the search never returned
+            ),
+            item(
+                "move",
+                "Northwind took 5 floors in a new office.",  # 5 isn't in its page's title
+                "A move needs a fit-out.",
+                "2026-12-09",
+                OFFICE.url,
             ),
         ]
     )

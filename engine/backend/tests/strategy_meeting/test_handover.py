@@ -7,7 +7,7 @@ leaves the test. Made-up names only (Northwind, Jo Sample).
 
 import uuid
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -118,6 +118,7 @@ async def test_a_move_by_hand_writes_the_note_from_its_history_marked_as_ais(
         "promised": "We sent the test fit. The board's sign-off is due by 12 January 2027.",
         "watch": "The contract is due by 1 February 2027.",
         "ai_written": True,
+        "ai_writing": False,
         "edited": False,
         "edited_by": None,
         "edited_at": None,
@@ -386,6 +387,29 @@ def test_names_go_while_hubspot_names_may_and_change_the_facts_key() -> None:
     assert '"project": "Northwind fit-out"' in named.text and "Jo Sample" in named.text
     assert '"project"' not in hidden.text
     assert hidden.key != named.key
+
+
+@pytest.mark.parametrize(
+    ("ai_on", "line", "ai_writing"),
+    [(True, handover.WRITING, True), (False, handover.DRAFTING, False)],
+)
+def test_while_it_is_written_the_page_knows_whether_ai_writes_it(
+    ai_on: bool, line: str, ai_writing: bool
+) -> None:
+    row = WrittenAhead(
+        kind="handover",
+        subject="project",
+        status="drafting",
+        extra={"moved_at": "2026-12-17T01:00:00+00:00"},
+        code_lines=[],
+        ai_written=False,
+        created_at=datetime(2026, 12, 17, 1, 0, tzinfo=UTC),
+    )
+    shown = handover.handover_out(
+        row, can_edit=True, editor=None, today=date(2026, 12, 17), ai_on=ai_on
+    )
+    assert (shown.state, shown.line, shown.ai_writing) == ("writing", line, ai_writing)
+    assert (shown.who, shown.promised, shown.watch) == ("", "", "")
 
 
 def test_the_form_is_small() -> None:

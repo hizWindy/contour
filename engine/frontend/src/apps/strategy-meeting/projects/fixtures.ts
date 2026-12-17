@@ -772,6 +772,7 @@ export function handoverNote(change: Partial<StrategyHandover> = {}): StrategyHa
     watch: 'Their lease ends in June, so the dates are tight.',
     line: 'Written by AI when Jo handed it to Sam on 2 Dec.',
     ai_written: true,
+    ai_writing: false,
     edited: false,
     edited_by: null,
     edited_at: null,

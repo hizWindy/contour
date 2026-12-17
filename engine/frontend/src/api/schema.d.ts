@@ -25607,6 +25607,11 @@ export interface components {
          */
         StrategyHandoverOut: {
             /**
+             * Ai Writing
+             * @description It is being written, by AI (AI's handover note is on): the page shows AI at work. False: it is ready, or code is drafting it from its history
+             */
+            ai_writing: boolean;
+            /**
              * Ai Written
              * @description AI wrote it, or some of it. False: code's own draft from its history
              */

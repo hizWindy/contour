@@ -5,7 +5,8 @@ ask in the meeting. The panel's Win plan tab shows it, and the meeting screen it
 - **From three sources only:** the company's Research report (Companies' one saved report a
   company, through the core hook `core/research_reports.py`), its calls and meetings in Contour
   HQ's copy of HubSpot (a call note sent from Contour HQ is copied there at once, so it needs no
-  hook), and its news that matters (`news.py`, while AI's news is on). A company with no Research
+  hook), and its news that matters (`news.py`, while AI's news is on and HubSpot names may go to
+  Claude: a news item's site and words can name the company). A company with no Research
   report gets no win plan: the panel says "No Research report yet", and offers Research to a
   person with its tick.
 - **Written ahead each morning** by the morning job (`morning.py`, 6:30 am), after the 6:00 am
@@ -362,6 +363,8 @@ def build_request(
     today: date,
 ) -> Request:
     """The request for one project's win plan (see the module text). Pure."""
+    if not names_ok:
+        news_items = ()  # its site and words can name the company: news goes only with the names
     contacts = talks.contacts or {}
     people = [contact.name for contact in contacts.values()]
     people += [person.name for person in found.report.people if person.name]

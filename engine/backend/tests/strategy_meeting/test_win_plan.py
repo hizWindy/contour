@@ -6,7 +6,7 @@ No request leaves the test. Made-up names only (Northwind, Jo Sample).
 """
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -207,7 +207,16 @@ async def test_words_a_call_note_hides_stay_data(world: World, claude: FakeClaud
     assert {row.kind for row in await all_rows(world, WrittenAhead)} == {"win_plan"}
 
 
-def a_request(*, names_ok: bool) -> win_plan.Request:
+NEWS_ITEM: dict[str, Any] = {
+    "kind": "lease",
+    "what": "Northwind takes 3 floors at 1 Collins St.",
+    "on": "2026-12-08",
+    "site": "northwind.example",  # a company's own site names it
+    "url": "https://northwind.example/news/lease",
+}
+
+
+def a_request(*, names_ok: bool, news_items: Sequence[dict[str, Any]] = ()) -> win_plan.Request:
     subject = Subject(
         project_id=uuid.uuid4(),
         group="bd",
@@ -221,7 +230,13 @@ def a_request(*, names_ok: bool) -> win_plan.Request:
     )
     found = ReportFound(report_id=uuid.uuid4(), finished_at=REPORTED_AT, report=a_report())
     return win_plan.build_request(
-        subject, found, Talks(), [], names_ok=names_ok, hidden=frozenset(), today=date(2026, 12, 17)
+        subject,
+        found,
+        Talks(),
+        news_items,
+        names_ok=names_ok,
+        hidden=frozenset(),
+        today=date(2026, 12, 17),
     )
 
 
@@ -250,6 +265,14 @@ def test_names_go_while_hubspot_names_may_and_change_the_facts_key() -> None:
     assert '"project": "Northwind fit-out"' in named.body and "Grace Sample" in named.body
     assert '"project"' not in hidden.body
     assert hidden.key != named.key and len(named.key) == 64
+
+
+def test_news_goes_to_ai_only_while_hubspot_names_may() -> None:
+    hidden = a_request(names_ok=False, news_items=[NEWS_ITEM])
+    assert "northwind.example" not in hidden.body and "Collins" not in hidden.body
+    assert "<news>\n\n</news>" in hidden.body and hidden.counts["news"] == 0
+    named = a_request(names_ok=True, news_items=[NEWS_ITEM])
+    assert '"site": "northwind.example"' in named.body and named.counts["news"] == 1
 
 
 def test_the_form_is_small() -> None:

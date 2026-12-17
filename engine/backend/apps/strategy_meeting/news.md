@@ -24,7 +24,7 @@ Anything else that seems worth saying is `other`. Leave out older news, and news
 
 ## How to write each item
 
-- `what`: what happened, in one plain sentence that only says what the page says.
+- `what`: what happened, in one plain sentence that only says what the page says. Use no number or date that isn't in the page's title, other than the day it happened.
 - `why_it_matters`: one short line on why it could matter to the company's office plans, like "More staff may need more space than the floors we priced." Use no number or date that isn't in `what`.
 - `happened_on`: the day it happened, or else the page's date, as YYYY-MM-DD. Leave out an item with no date.
 - `url`: the exact address of the one page it rests on, a page you found in this search.

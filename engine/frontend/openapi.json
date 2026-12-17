@@ -42083,6 +42083,11 @@
       "StrategyHandoverOut": {
         "description": "A project's handover note (T6-2): written when it moved from BD to CR, from its history,\nin three parts. A draft a person edits.",
         "properties": {
+          "ai_writing": {
+            "description": "It is being written, by AI (AI's handover note is on): the page shows AI at work. False: it is ready, or code is drafting it from its history",
+            "title": "Ai Writing",
+            "type": "boolean"
+          },
           "ai_written": {
             "description": "AI wrote it, or some of it. False: code's own draft from its history",
             "title": "Ai Written",
@@ -42171,6 +42176,7 @@
           "promised",
           "watch",
           "ai_written",
+          "ai_writing",
           "edited",
           "edited_by",
           "edited_at",

@@ -488,6 +488,10 @@ class StrategyHandoverOut(OutModel):
     ai_written: bool = Field(
         description="AI wrote it, or some of it. False: code's own draft from its history"
     )
+    ai_writing: bool = Field(
+        description="It is being written, by AI (AI's handover note is on): the page shows AI at "
+        "work. False: it is ready, or code is drafting it from its history"
+    )
     edited: bool = Field(description="A person edited it since: Edited by you")
     edited_by: StrategyPersonOut | None
     edited_at: datetime | None

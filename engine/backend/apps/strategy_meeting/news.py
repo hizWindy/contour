@@ -15,8 +15,10 @@ matters. The grid's "In the news" mark and the panel's In the news read it.
   to Claude (`hubspot_names_to_claude_ok`). No person's name, no deal and no call note goes.
 - **Never trusted as it is** (`checked_items`): an item counts only when its kind is one of the
   five, its link is a page the web search really returned and isn't a blocked site, its day is in
-  the last 30 days, and its words are cut and hold no email address or phone number. Its line on
-  why it matters passes the number check against what happened. At most 3, each page once.
+  the last 30 days, and its words are cut and hold no email address or phone number. Its words
+  pass the number check: what happened against its page's title and its day (code never sees the
+  page itself, only its title), and why it matters against what happened. At most 3, each page
+  once.
 - **A page's hidden instructions stay data:** the prompt says so, the company's own words go as
   a JSON line with its angle brackets escaped, and the form has no room for an action. The words
   are shown as words, next to their link. Nothing but the news rows is ever written.
@@ -179,6 +181,11 @@ def checked_items(
         what = _words(item.what, WHAT_CHARS)
         if site is None or not what or "{" in what or "}" in what:
             continue
+        page = Facts.of(titles[key], days=[day], names=names)
+        said = check_lines([what], page, most=1, line_max=WHAT_CHARS)
+        if said.empty:
+            continue  # a number or a date its page's title doesn't give
+        what = said.lines[0]
         facts = Facts.of(what, titles[key], days=[day], names=names)
         why = check_lines([item.why_it_matters], facts, most=1, line_max=WHY_CHARS)
         if why.empty or "{" in why.lines[0] or "}" in why.lines[0]:
