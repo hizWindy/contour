@@ -103,7 +103,8 @@ describe('the pages', () => {
     { Page: KeyProjectsPage, title: 'Key projects', question: "What's on the list" },
     { Page: UpdatesPage, title: 'Status updates', question: 'What must I do before' },
     { Page: ActionsPage, title: 'Actions', question: 'Who does what, and by when?' },
-    { Page: MinutesPage, title: 'Minutes', question: 'What happened, and is it sent?' },
+    // Minutes says the prototype's line under its title, from the first moment (PLAN-V38 T4-5).
+    { Page: MinutesPage, title: 'Minutes', question: 'The record of every strategy meeting' },
   ])('shows $title with its question to the Run tick alone', async ({ Page, title, question }) => {
     const { queryClient } = serve(person('staff', [RUN]))
     renderWithProviders(<Page />, { queryClient })
