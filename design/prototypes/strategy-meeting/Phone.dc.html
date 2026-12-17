@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strategy meeting: status updates on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif&amp;family=Titillium+Web:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5EF}*{box-sizing:border-box}
+button,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #8F937F;background:#FBFBF8;color:#26231B;font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.primary{background:#233A56;border-color:#233A56;color:#F4F5EF}.btn.ghost{border-color:transparent;background:transparent}
+.btn:focus-visible,.tb:focus-visible,textarea:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+.tb{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border:0;background:transparent;font-size:12px;color:#5C584E;text-decoration:none;cursor:pointer}
+.badge{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap;line-height:1.2}
+.b-ok{background:#ECEFE0;color:#4B532D}.b-new{background:#E1E8FA;color:#1E3F9E}.b-out{border:1px solid #B9BCAE;color:#5C584E;background:#FBFBF8}
+.cap{font-size:13px;color:#5C584E}
+.card{background:#FBFBF8;border:1px solid #D6D9CB;border-radius:10px}
+.mark{width:10px;height:10px;border-radius:3px;flex:none}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; display: flex; flex-direction: column; overflow: hidden; background: #F4F5EF; font-family: 'Titillium Web', system-ui, sans-serif; color: #26231B">
+
+<sc-if value="{{ onToday }}" hint-placeholder-val="{{ true }}">
+<header style="flex: none; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px; background: #FBFBF8; border-bottom: 1px solid #D6D9CB">
+<div style="flex: 1 1 auto; display: flex; flex-direction: column">
+<span style="font-size: 17px; font-weight: 600">Today</span>
+<span class="cap">Mon 15 Dec</span>
+</div>
+<span style="width: 32px; height: 32px; border-radius: 8px; background: #E5E8DB; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">SP</span>
+</header>
+<div style="flex: 1 1 auto; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 20px; font-weight: 600">Good afternoon, Sam</span>
+
+<sc-if value="{{ notReady }}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="nu-h" style="background: #FBFBF8; border: 2px solid #233A56; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<span class="cap" style="font-weight: 600; color: #233A56">Next up · before tomorrow, 9:00 am</span>
+<h1 id="nu-h" style="margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3">Update 2 key projects for the strategy meeting</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #5C584E">Claude has drafted both from your calls and meetings. It takes about a minute.</p>
+<button class="btn primary" type="button" onClick="{{ start }}" style="width: 100%; min-height: 48px">Update now</button>
+</section>
+</sc-if>
+
+<sc-if value="{{ isReady }}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="nu2-h" style="background: #FBFBF8; border: 2px solid #233A56; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<span class="cap" style="font-weight: 600; color: #233A56">Next up · 3:30 pm</span>
+<h1 id="nu2-h" style="margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3">Call with Orbit Telco</h1>
+<p style="margin: 0; font-size: 15px; color: #5C584E">About their lease options in Brisbane.</p>
+</section>
+<div class="card" style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 14px; color: #4B532D"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>You're ready for tomorrow's strategy meeting.</div>
+</sc-if>
+
+<span class="cap" style="padding-top: 8px; font-weight: 600">Later today</span>
+<div class="card" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid #E3E5DA"><span style="flex: 1 1 auto; font-size: 14px">Call with Orbit Telco</span><span class="cap">3:30 pm</span></div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px"><span style="flex: 1 1 auto; font-size: 14px">2 tasks due today</span><span class="cap">Tasks</span></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ onCards }}" hint-placeholder-val="{{ false }}">
+<header style="flex: none; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px 0 8px; background: #FBFBF8; border-bottom: 1px solid #D6D9CB">
+<button class="btn ghost" type="button" aria-label="Back to Today" onClick="{{ back }}" style="min-width: 44px; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg></button>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 16px; font-weight: 600">Status updates</span>
+<span class="cap">Strategy meeting · Tue 16 Dec, 9:00 am</span>
+</div>
+</header>
+<div style="flex: 1 1 auto; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span style="font-weight: 600">Your projects</span><span>{{ ready }} of 4 ready</span></div>
+<div aria-hidden="true" style="height: 8px; border-radius: 4px; background: #E3E5DA; overflow: hidden"><div style="height: 8px; background: #2F5BD8; width: {{ pct }}; transition: width 240ms"></div></div>
+</div>
+
+<sc-if value="{{ hasCard }}" hint-placeholder-val="{{ true }}">
+<article aria-labelledby="pc-h" class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="cap">Draft {{ n }} of 2</span><span class="cap" style="display: flex; align-items: center; gap: 6px"><span class="mark" aria-hidden="true" style="background: {{ card.mark }}"></span>{{ card.sec }}</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 id="pc-h" style="margin: 0; font-size: 20px; font-weight: 600">{{ card.co }}</h2>
+<span style="font-size: 14px; color: #5C584E">{{ card.val }} · {{ card.date }}</span>
+</div>
+<div style="padding: 10px 12px; border-radius: 8px; background: #F4F5EF; display: flex; flex-direction: column; gap: 4px">
+<span class="cap">In HubSpot now · {{ card.when }}</span>
+<span style="font-size: 14px; color: #5C584E; line-height: 1.5">{{ card.now }}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px" class="cap"><span class="badge b-new">Claude's draft</span>from {{ card.src }}</span>
+<sc-if value="{{ notEditing }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 16px; line-height: 1.5">{{ text }}</p></sc-if>
+<sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}"><label style="display: flex"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Status update</span><textarea value="{{ text }}" onChange="{{ setText }}" style="width: 100%; height: 140px; padding: 10px 12px; border: 1px solid #8F937F; border-radius: 10px; background: #FBFBF8; font-size: 16px; line-height: 1.5; resize: none"></textarea></label></sc-if>
+<span style="font-size: 14px"><span style="font-weight: 600">Next action:</span> {{ card.next }}</span>
+<sc-if value="{{ hasFill }}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; background: #F3F6FD; font-size: 14px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ card.fill }}</span></sc-if>
+</div>
+<button class="btn primary" type="button" onClick="{{ save }}" style="width: 100%; min-height: 48px">Save to HubSpot</button>
+<div style="display: flex; gap: 8px">
+<button class="btn" type="button" onClick="{{ toggleEdit }}" style="flex: 1 1 0">{{ editLabel }}</button>
+<button class="btn ghost" type="button" onClick="{{ keep }}" style="flex: 1 1 0">Keep the old one</button>
+</div>
+</article>
+</sc-if>
+
+<sc-if value="{{ allDone }}" hint-placeholder-val="{{ false }}">
+<section role="status" class="card" style="padding: 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center">
+<svg style="color: #4B532D" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>
+<span style="font-family: 'IBM Plex Serif', Georgia, serif; font-size: 20px">You're ready for tomorrow.</span>
+<span class="cap">All 4 of your key projects are up to date in HubSpot.</span>
+<button class="btn primary" type="button" onClick="{{ back }}" style="margin-top: 8px; width: 100%">Back to Today</button>
+<button class="btn ghost" type="button" onClick="{{ reset }}">Start the demo again</button>
+</section>
+</sc-if>
+
+<section aria-labelledby="ud-h" style="display: flex; flex-direction: column; gap: 8px">
+<h2 id="ud-h" style="margin: 0; font-size: 14px; font-weight: 600">Up to date</h2>
+<sc-for list="{{ doneList }}" as="d" hint-placeholder-count="2">
+<div class="card" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px">
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">{{ d.co }}</span><span class="cap">{{ d.why }}</span></div>
+<span class="{{ d.cls }}">{{ d.tag }}</span>
+</div>
+</sc-for>
+</section>
+</div>
+</sc-if>
+
+<nav aria-label="Main menu" style="flex: none; display: flex; background: #FBFBF8; border-top: 1px solid #D6D9CB; padding: 0 8px 8px">
+<a class="tb" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg>Home</a>
+<a class="tb" href="#" aria-current="page" style="color: #1E3F9E; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Today</a>
+<a class="tb" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Search</a>
+<a class="tb" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>Menu</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.C = [
+      { id: 'nw', co: 'Northwind Logistics', mark: '#B4412D', sec: 'This quarter', val: 'A$4.2M', date: 'strategy by 19 Dec', when: 'updated 10 Dec', now: 'Strategy proposal sent on 10 Dec.', src: 'the call with their CFO on 12 Dec', next: 'Call the CFO after the board meets, Thu 18 Dec', draft: 'Strategy proposal of A$4.2M sent on 10 Dec. On the 12 Dec call, their CFO said the board decides on 17 Dec and the fee is inside their budget.' },
+      { id: 'fb', co: 'Fernbrook Energy', mark: '#A8742A', sec: 'Next quarter', val: 'A$6.8M', date: 'strategy by Feb 2027', when: 'updated 27 Nov', now: 'Test fit in progress.', src: 'the meeting on 9 Dec', next: 'Book the pricing review, Tue 13 Jan', fill: 'Also fills an empty field: Contract by → Jun 2027', draft: 'Test fit approved on 9 Dec. Pricing starts in January, and their board approves the spend on 20 Feb.' }
+    ];
+    this.state = { view: 'today', i: 0, res: {}, editing: false, text: { nw: this.C[0].draft, fb: this.C[1].draft } };
+  }
+  done(how) { const c = this.C[this.state.i]; this.setState({ res: Object.assign({}, this.state.res, { [c.id]: how }), i: this.state.i + 1, editing: false }); }
+  renderVals() {
+    const s = this.state;
+    const c = this.C[s.i] || null;
+    const fixed = [{ co: 'Quillstone Insurance', why: 'Nothing new since 11 Dec', tag: 'Up to date', cls: 'badge b-ok' }, { co: 'Orbit Telco', why: 'Saved today, 8:40 am', tag: 'Saved', cls: 'badge b-ok' }];
+    const mine = this.C.filter((x) => s.res[x.id]).map((x) => ({ co: x.co, why: s.res[x.id] === 'saved' ? 'Saved to HubSpot just now' : 'Kept the old update', tag: s.res[x.id] === 'saved' ? 'Saved' : 'Kept', cls: 'badge ' + (s.res[x.id] === 'saved' ? 'b-ok' : 'b-out') }));
+    const ready = 2 + Object.keys(s.res).length;
+    const isReady = ready === 4;
+    return {
+      onToday: s.view === 'today', onCards: s.view === 'cards',
+      notReady: !isReady, isReady: isReady,
+      start: () => this.setState({ view: 'cards' }), back: () => this.setState({ view: 'today' }),
+      ready: ready, pct: (ready / 4 * 100) + '%', hasCard: !!c, allDone: !c, n: s.i + 1,
+      card: c || { co: '', mark: '#B9BCAE', sec: '', val: '', date: '', when: '', now: '', src: '', next: '', fill: '' },
+      hasFill: !!(c && c.fill),
+      text: c ? s.text[c.id] : '', editing: s.editing, notEditing: !s.editing, editLabel: s.editing ? 'Done editing' : 'Edit',
+      setText: (e) => { const cc = this.C[this.state.i]; if (!cc) return; this.setState({ text: Object.assign({}, this.state.text, { [cc.id]: e.target.value }) }); },
+      toggleEdit: () => this.setState({ editing: !this.state.editing }),
+      save: () => this.done('saved'), keep: () => this.done('kept'),
+      reset: () => this.setState({ view: 'today', i: 0, res: {}, editing: false }),
+      doneList: mine.concat(fixed)
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strategy meeting: in the meeting</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif&amp;family=Titillium+Web:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5EF}*{box-sizing:border-box}
+a{color:#2F5BD8}a:hover{color:#1E3F9E}button,input,select,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;border:1px solid #8F937F;background:#FBFBF8;color:#26231B;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#E5E8DB;color:#26231B}.btn.primary{background:#233A56;border-color:#233A56;color:#F4F5EF}.btn.primary:hover{background:#1A2C42;color:#F4F5EF}.btn.sm{height:32px;padding:0 12px;font-size:13px}.btn.ghost{border-color:transparent;background:transparent}.btn.ghost:hover{background:#E5E8DB}.btn[disabled]{opacity:.5;cursor:default}
+.btn:focus-visible,.ag:focus-visible,.field:focus-visible,.talk:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+.ag{width:100%;display:flex;align-items:center;gap:8px;min-height:30px;padding:3px 10px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:14px;cursor:pointer;color:#26231B}.ag:hover{background:#E5E8DB}.ag[aria-current="step"]{background:#DEE5EE;font-weight:600;box-shadow:inset 2px 0 0 #233A56}
+.field{min-height:40px;border:1px solid #8F937F;border-radius:10px;background:#FBFBF8;padding:0 12px;font-size:14px;color:#26231B}
+.card{background:#FBFBF8;border:1px solid #D6D9CB;border-radius:10px}
+.talk{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 20px;border-radius:24px;border:1px solid #233A56;background:#FBFBF8;color:#233A56;font-weight:600;font-size:15px;cursor:pointer}.talk:hover{background:#E5E8DB}.talk[aria-pressed="true"]{background:#233A56;color:#F4F5EF}
+.dot{width:10px;height:10px;border-radius:5px;background:#B4412D;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+@media (prefers-reduced-motion: reduce){.dot{animation:none}}
+.badge{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap;line-height:1.2}
+.b-bad{background:#F6E3DF;color:#93321F}.b-warn{background:#F4EAD9;color:#7A531B}.b-ok{background:#ECEFE0;color:#4B532D}.b-new{background:#E1E8FA;color:#1E3F9E}.b-out{border:1px solid #B9BCAE;color:#5C584E;background:#FBFBF8}
+.mark{width:12px;height:12px;border-radius:3px;flex:none}
+.cap{font-size:13px;color:#5C584E}.h3{margin:0;font-size:14px;font-weight:600}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F4F5EF; font-family: 'Titillium Web', system-ui, sans-serif; color: #26231B">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; min-height: 64px; padding: 10px 32px; background: #FBFBF8; border-bottom: 1px solid #D6D9CB">
+<a href="Main.dc.html" class="btn sm ghost"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg>Key projects</a>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">Strategy meeting · Tue 16 Dec</h1>
+<span class="cap">The menu is hidden so the list fills a shared screen.</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #2F5BD8"></span>Started 9:00 am · <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{ clock }}</span></span>
+<span style="flex: 1 1 auto"></span>
+<span class="cap">{{ doneLine }}</span>
+<a class="btn" href="Minutes.dc.html">End meeting</a>
+</header>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; padding: 20px 32px 32px; width: 100%; max-width: 1600px">
+
+<nav aria-label="Agenda" class="card" style="flex: 1 1 250px; max-width: 100%; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 4px 10px 8px; font-size: 16px; font-weight: 600">Agenda</h2>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="7">
+<div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px">
+<span class="cap" style="display: flex; align-items: center; gap: 6px; padding: 6px 10px 2px"><sc-if value="{{ g.hasMark }}" hint-placeholder-val="{{ false }}"><span class="mark" aria-hidden="true" style="width: 8px; height: 8px; background: {{ g.mark }}"></span></sc-if>{{ g.name }}</span>
+<sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+<button type="button" class="ag" aria-current="{{ it.cur }}" onClick="{{ it.go }}">
+<sc-if value="{{ it.done }}" hint-placeholder-val="{{ false }}"><svg style="flex: none; color: #4B532D" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg><span class="sr">Discussed: </span></sc-if>
+<sc-if value="{{ it.todo }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width: 16px; height: 16px; flex: none; border: 1.5px solid #8F937F; border-radius: 5px"></span></sc-if>
+<span style="flex: 1 1 auto; min-width: 0">{{ it.name }}</span>
+<span class="cap">{{ it.val }}</span>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+
+<sc-if value="{{ isLast }}" hint-placeholder-val="{{ false }}">
+<section class="card" aria-labelledby="last-h" style="padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px">
+<h2 id="last-h" style="margin: 0; font-size: 26px; font-weight: 600">Last meeting's actions</h2>
+<span class="cap">Agreed on Tue 9 Dec · {{ lastDone }} of 7 done</span>
+</div>
+<p style="margin: 0; font-size: 16px; color: #5C584E">Start with what was promised. The ticks come from HubSpot: a task closed there shows as done here.</p>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+<sc-for list="{{ lastActs }}" as="a" hint-placeholder-count="7">
+<li style="border-top: 1px solid #E3E5DA; padding: 10px 0"><label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 16px; cursor: pointer"><input type="checkbox" checked="{{ a.done }}" onChange="{{ a.toggle }}" style="width: 18px; height: 18px; accent-color: #233A56"><span style="flex: 1 1 280px">{{ a.t }}</span><span class="cap">{{ a.who }} · due {{ a.due }}</span><span class="{{ a.cls }}">{{ a.state }}</span></label></li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+
+<sc-if value="{{ isDeal }}" hint-placeholder-val="{{ true }}">
+<section class="card" aria-labelledby="deal-h" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px">
+<div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span class="cap" style="display: flex; align-items: center; gap: 8px"><span class="mark" aria-hidden="true" style="background: {{ c.mark }}"></span>{{ c.sec }} · {{ pos }}</span>
+<h2 id="deal-h" style="margin: 0; font-size: 26px; font-weight: 600; text-wrap: balance">{{ c.co }}</h2>
+<span style="font-size: 15px; color: #5C584E">{{ c.proj }} · {{ c.loc }}</span>
+</div>
+<sc-if value="{{ c.hasTalk }}" hint-placeholder-val="{{ false }}"><span class="badge b-warn" style="font-size: 14px; min-height: 28px; white-space: normal; max-width: 420px">Talk first: {{ c.talk }}</span></sc-if>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 12px 0; border-top: 1px solid #E3E5DA; border-bottom: 1px solid #E3E5DA">
+<div><dt class="cap">Value</dt><dd style="margin: 0; font-size: 28px; font-weight: 600; line-height: 1.2">{{ c.val }}</dd></div>
+<div><dt class="cap">{{ c.d1Label }}</dt><dd style="margin: 0; font-size: 28px; font-weight: 600; line-height: 1.2">{{ c.d1 }}</dd></div>
+<div><dt class="cap">Rating</dt><dd style="margin: 0; font-size: 28px; font-weight: 600; line-height: 1.2">{{ c.rating }}</dd></div>
+<div><dt class="cap">Rep</dt><dd style="margin: 0; font-size: 18px; font-weight: 600; padding-top: 6px">{{ c.rep }}</dd></div>
+</dl>
+<div style="display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start">
+<div style="min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h3 class="h3">Status update</h3>
+<p style="margin: 0; font-size: 16px; line-height: 1.5">{{ c.status }}</p>
+<span class="cap">{{ c.upd }}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 15px"><span class="h3">Next action:</span><span>{{ c.next }}</span><sc-if value="{{ c.onTime }}" hint-placeholder-val="{{ true }}"><span class="cap">{{ c.nextMeta }}</span></sc-if><sc-if value="{{ c.late }}" hint-placeholder-val="{{ false }}"><span class="badge b-bad">{{ c.nextMeta }}</span></sc-if></div>
+<div style="display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid #E3E5DA">
+<h3 class="h3">Since the last meeting</h3>
+<ul style="margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.45"><sc-for list="{{ c.since }}" as="x" hint-placeholder-count="1"><li>{{ x }}</li></sc-for></ul>
+</div>
+<sc-if value="{{ c.hasNews }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 8px 10px; border-radius: 8px; background: #F3F6FD; font-size: 14px; line-height: 1.45"><span style="font-weight: 600; color: #1E3F9E">In the news:</span> {{ c.news }} <span class="cap">{{ c.newsSrc }}</span></p></sc-if>
+</div>
+<div style="min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 8px; background: #F3F6FD; border: 1px solid #B9CCFA">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><span style="display: inline-flex; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg></span><h3 class="h3">Win plan</h3><span class="cap">From Claude</span></div>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45">
+<div><dt class="cap">Who decides</dt><dd style="margin: 0">{{ c.wWho }}</dd></div>
+<div><dt class="cap">What to pitch</dt><dd style="margin: 0">{{ c.wPitch }}</dd></div>
+<div><dt class="cap">Main risk</dt><dd style="margin: 0">{{ c.wRisk }}</dd></div>
+</dl>
+<div style="display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid #B9CCFA">
+<h3 class="h3">Ask in the meeting</h3>
+<ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.45"><sc-for list="{{ c.ask }}" as="x" hint-placeholder-count="2"><li>{{ x }}</li></sc-for></ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="card" aria-labelledby="agree-h" style="padding: 16px 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h3 id="agree-h" style="margin: 0; font-size: 17px; font-weight: 600">What did we agree?</h3>
+<span class="cap">Say it or type it the way you would in the room. Claude turns it into actions and HubSpot changes for you to check.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<button class="talk" type="button" aria-pressed="{{ listening }}" onClick="{{ listen }}"><sc-if value="{{ listening }}" hint-placeholder-val="{{ false }}"><span class="dot" aria-hidden="true"></span></sc-if><sc-if value="{{ notListening }}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></sc-if>{{ micLabel }}</button>
+<span class="cap">or</span>
+<label style="flex: 1 1 320px; display: flex"><span class="sr">Type what was agreed</span><input class="field" type="text" placeholder="For example: Jo sends the layout by Friday" value="{{ typed }}" onChange="{{ setTyped }}" style="width: 100%"></label>
+<button class="btn" type="button" onClick="{{ submitTyped }}">Add</button>
+</div>
+<sc-if value="{{ hasSug }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="padding: 14px 16px; border: 1px solid #B9CCFA; background: #F3F6FD; border-radius: 10px; display: flex; flex-direction: column; gap: 10px">
+<span class="cap">Claude heard: "{{ heard }}"</span>
+<sc-if value="{{ sugHasAct }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px">
+<span class="badge b-new">Action</span>
+<span style="font-weight: 600; flex: 1 1 220px">{{ sug.t }}</span>
+<select class="field" aria-label="Who does it" value="{{ sugWho }}" onChange="{{ setSugWho }}" style="min-height: 32px; flex: 0 1 150px"><option>Sam Sample</option><option>Jo Sample</option><option>Chris Sample</option><option>Priya Sample</option><option>Mia Sample</option><option>Tom Sample</option></select>
+<select class="field" aria-label="By when" value="{{ sugDue }}" onChange="{{ setSugDue }}" style="min-height: 32px; flex: 0 1 130px"><option>Wed 17 Dec</option><option>Fri 19 Dec</option><option>Mon 22 Dec</option><option>Fri 9 Jan</option><option>Mon 12 Jan</option></select>
+</div>
+</sc-if>
+<sc-if value="{{ sugHasChg }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px"><span class="badge b-out">HubSpot change</span><span style="font-weight: 600">{{ sug.field }}</span><span>{{ sug.from }} → {{ sug.to }}</span></div>
+</sc-if>
+<sc-if value="{{ sugHasNote }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; color: #5C584E">{{ sug.note }}</span></sc-if>
+<div style="display: flex; gap: 8px">
+<sc-if value="{{ sugAddable }}" hint-placeholder-val="{{ true }}"><button class="btn sm" type="button" onClick="{{ takeSug }}" style="border-color: #233A56">{{ addLabel }}</button><button class="btn sm ghost" type="button" onClick="{{ dropSug }}">Not now</button></sc-if>
+<sc-if value="{{ sugOnlyNote }}" hint-placeholder-val="{{ false }}"><button class="btn sm" type="button" onClick="{{ dropSug }}">OK</button></sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ hasHere }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid #E3E5DA">
+<span class="h3">Agreed for {{ c.co }}</span>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{ here }}" as="h" hint-placeholder-count="2"><li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px"><span class="{{ h.cls }}">{{ h.kind }}</span><span>{{ h.t }}</span><span class="cap">{{ h.meta }}</span></li></sc-for>
+</ul>
+</div>
+</sc-if>
+</section>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<button class="btn" type="button" onClick="{{ prev }}" disabled="{{ atStart }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg>Previous</button>
+<span class="cap">{{ pos }}</span>
+<span style="flex: 1 1 auto"></span>
+<sc-if value="{{ notEnd }}" hint-placeholder-val="{{ true }}"><button class="btn primary" type="button" onClick="{{ next }}">{{ nextLabel }}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></button></sc-if>
+<sc-if value="{{ atEnd }}" hint-placeholder-val="{{ false }}"><a class="btn primary" href="Minutes.dc.html">End meeting and check the minutes</a></sc-if>
+</div>
+</main>
+
+<aside class="card" aria-labelledby="sofar-h" style="flex: 1 1 250px; max-width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="sofar-h" style="margin: 0; font-size: 16px; font-weight: 600">So far</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span>Projects discussed</span><span style="font-weight: 600">{{ doneCount }} of 18</span></div>
+<div aria-hidden="true" style="height: 8px; border-radius: 4px; background: #E3E5DA; overflow: hidden"><div style="height: 8px; background: #2F5BD8; width: {{ donePct }}"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="h3">Actions · {{ actCount }}</span>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ recent }}" as="r" hint-placeholder-count="2"><li style="display: flex; flex-direction: column; gap: 2px; font-size: 14px"><span>{{ r.t }}</span><span class="cap">{{ r.meta }}</span></li></sc-for>
+</ul>
+<sc-if value="{{ noActs }}" hint-placeholder-val="{{ false }}"><span class="cap">None yet.</span></sc-if>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span class="h3">HubSpot changes</span><span style="font-weight: 600">{{ chgCount }}</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid #E3E5DA">
+<span class="h3">This quarter</span>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 14px"><span>BD</span><span style="font-weight: 600; text-align: right">{{ bdQ }}</span></div>
+<sc-if value="{{ bdMoved }}" hint-placeholder-val="{{ false }}"><span class="cap" style="text-align: right">was A$20.7M at the start</span></sc-if>
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span>CR</span><span style="font-weight: 600">A$5.7M</span></div>
+</div>
+<p class="cap" style="margin: 0">Nothing goes to HubSpot until you check the minutes and send.</p>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.P = { SP: 'Sam Sample', JN: 'Jo Sample', CW: 'Chris Sample', PS: 'Priya Sample', MR: 'Mia Sample', TB: 'Tom Sample' };
+    const S1 = 'BD · to handover/strategy this quarter', S2 = 'BD · to handover/strategy next quarter', S3 = 'BD · focus follow-up', S4 = 'CR · to contract this quarter', S5 = 'CR · to contract next quarter';
+    const R = '#B4412D', O = '#A8742A', B = '#4F7FAE';
+    this.D = {
+      hl: { co: 'Harbourline Health', proj: 'Clinic and offices, level 3', loc: 'Sydney', sec: S1, mark: R, val: 'A$2.6M', strat: '30 Nov', close: 'Mar 2027', rating: 4, rep: 'JN', status: 'Client asked for a second layout option.', upd: 'Updated 24 Nov', next: 'Ask for feedback on the layout', due: 'Fri 12 Dec', who: 'JN', late: true, talk: 'strategy date passed, and its action is late', since: ['No changes since 9 Dec'], ask: ['What is the new strategy date?', 'Who draws the second layout, and by when?'], say: 'Jo will send the second layout option by Friday, and the strategy date moves to 23 December.', sug: { t: 'Send the second layout option', who: 'JN', due: 'Fri 19 Dec', field: 'Strategy date', from: '30 Nov', to: '23 Dec' } },
+      ks: { co: 'Kestrel Resources', proj: 'Perth office consolidation', loc: 'Perth', sec: S1, mark: R, val: 'A$5.5M', strat: '22 Dec', close: 'Apr 2027', rating: 5, rep: 'CW', status: 'Shortlisted with 2 others. Presented on 8 Dec.', upd: 'Updated 8 Dec', next: 'Send 2 reference projects', due: 'Wed 17 Dec', who: 'CW', talk: 'strategy date moved twice', since: ['Strategy date moved from 12 Dec to 22 Dec'], ask: ['What would make them decide by 22 Dec?', 'Who else is on the shortlist?'], say: 'Chris will book a site walk with their COO for Monday. Their scope grew, so the value goes up to 5.9 million.', sug: { t: 'Book a site walk with their COO', who: 'CW', due: 'Mon 22 Dec', field: 'Amount', from: 'A$5.5M', to: 'A$5.9M', dBd: 400000 } },
+      rg: { co: 'Wattlebrook Civil', proj: 'Site office and depot', loc: 'Geelong', sec: S1, mark: R, val: 'A$1.6M', strat: '29 Dec', close: 'Feb 2027', rating: 3, rep: 'JN', status: 'No reply since 25 Nov.', upd: 'Updated 25 Nov', next: 'Introduce them to our Geelong team', due: 'Thu 11 Dec', who: 'JN', late: true, talk: 'quiet for 20 days', since: ['No changes since 9 Dec'], ask: ['Is it still live, or should it come off the list?'], say: "Jo will call the MD by Friday. If there's no reply, it comes off the list.", sug: { t: 'Call the MD; off the list if no reply', who: 'JN', due: 'Fri 19 Dec' } },
+      cb: { co: 'Coral Bay Tourism', proj: 'Brisbane sales office', loc: 'Brisbane', sec: S1, mark: R, val: 'A$1.9M', strat: '20 Jan', close: 'Apr 2027', rating: 3, rep: 'CW', status: 'Waiting on their CEO, back on 12 Jan.', upd: 'Updated 10 Dec', next: 'Follow up with the CEO', due: 'Mon 12 Jan', who: 'CW', talk: 'strategy date is next quarter', since: ['Strategy date moved from 15 Dec to 20 Jan'], ask: ['Should it move to next quarter?'], say: 'Move it to next quarter. Chris already follows up with their CEO on 12 January.', sug: { field: 'Strategy meeting', from: 'BD this quarter', to: 'BD next quarter', dBd: -1900000, note: 'Already open: Follow up with the CEO, Mon 12 Jan. So no new action.' } },
+      nw: { co: 'Northwind Logistics', proj: 'New head office, 2 floors', loc: 'Melbourne', sec: S1, mark: R, val: 'A$4.2M', strat: '19 Dec', close: 'Mar 2027', rating: 5, rep: 'SP', status: 'Strategy proposal of A$4.2M sent on 10 Dec. On the 12 Dec call, their CFO said the board decides on 17 Dec and the fee is inside their budget.', upd: 'Updated Mon 15 Dec', next: 'Call the CFO after the board meets', due: 'Thu 18 Dec', who: 'SP', since: ['Value rose from A$3.8M to A$4.2M'], ask: ['Is the 17 Dec board date firm?', 'Who signs if the CFO is away?'], say: 'If the board says yes, Sam sends the workshop dates by Friday.', sug: { t: 'Send the workshop dates if the board says yes', who: 'SP', due: 'Fri 19 Dec' } },
+      bg: { co: 'Bluegum Legal', proj: 'Move to 120 Grenfell St', loc: 'Adelaide', sec: S1, mark: R, val: 'A$2.1M', strat: '31 Dec', close: 'Mar 2027', rating: 4, rep: 'PS', status: 'Lease signed. Waiting on their fit-out budget.', upd: 'Updated 11 Dec', next: 'Budget meeting with their COO', due: 'Fri 19 Dec', who: 'PS', since: ['New on the list since 9 Dec'], ask: ['Is A$2.1M inside their budget?'] },
+      qs: { co: 'Quillstone Insurance', proj: 'Workplace strategy, Docklands', loc: 'Melbourne', sec: S1, mark: R, val: 'A$2.8M', strat: '23 Dec', close: 'May 2027', rating: 5, rep: 'SP', status: 'Proposal accepted in principle on 11 Dec.', upd: 'Updated 11 Dec', next: 'Send the engagement letter', due: 'Wed 17 Dec', who: 'SP', since: ['No changes since 9 Dec'], ask: ['Who signs the engagement letter?'] },
+      fb: { co: 'Fernbrook Energy', proj: 'Floors 12–14, Southbank tower', loc: 'Melbourne', sec: S2, mark: O, val: 'A$6.8M', strat: 'Feb 2027', close: 'Jun 2027', rating: 5, rep: 'SP', status: 'Test fit approved on 9 Dec. Pricing starts in January, and their board approves the spend on 20 Feb.', upd: 'Updated Mon 15 Dec', next: 'Book the pricing review', due: 'Tue 13 Jan', who: 'SP', since: ['No changes since 9 Dec'], ask: ['When does their board approve the spend?'] },
+      af: { co: 'Atlas Freight', proj: 'Sydney office, 2 floors', loc: 'Sydney', sec: S2, mark: O, val: 'A$3.4M', strat: 'Mar 2027', close: 'May 2027', rating: 4, rep: 'PS', status: 'Competing with 3 builders.', upd: 'Updated 5 Dec', next: 'Site visit', due: 'Tue 20 Jan', who: 'PS', since: ['No changes since 9 Dec'], ask: ['Can we win it as design and build?'], say: "Priya will ask if they'd take design and build, by Friday.", sug: { t: "Ask if they'd take design and build", who: 'PS', due: 'Fri 19 Dec' } },
+      vd: { co: 'Vantage Data', proj: 'Office, Port Melbourne', loc: 'Melbourne', sec: S2, mark: O, val: 'A$2.4M', strat: 'Mar 2027', close: 'Jun 2027', rating: 4, rep: 'JN', status: 'Brief received on 2 Dec.', upd: 'Updated 2 Dec', next: 'Concept plans', due: 'Fri 30 Jan', who: 'JN', since: ['New on the list since 9 Dec'], ask: ['Who else did they brief?'] },
+      ot: { co: 'Orbit Telco', proj: 'Brisbane hub', loc: 'Brisbane', sec: S2, mark: O, val: 'A$3.1M', strat: 'Mar 2027', close: 'Jul 2027', rating: 4, rep: 'SP', status: 'Lease ends June 2027. Options study under way.', upd: 'Updated Mon 15 Dec', next: 'Send the market scan', due: 'Fri 23 Jan', who: 'SP', since: ['No changes since 9 Dec'], ask: ['Do they want to stay or move?'] },
+      sa: { co: 'Saltbush Agri', proj: 'Regional head office', loc: 'Adelaide', sec: S3, mark: B, val: 'A$3.2M', strat: 'Mid 2027', close: 'Late 2027', rating: 4, rep: 'PS', status: 'Land purchase settles in mid-2027.', upd: 'Updated 20 Nov', next: 'Quarterly check-in', due: 'February', who: 'PS', since: ['No changes since 9 Dec'], ask: ['Any change to the settlement date?'] },
+      mi: { co: 'Meridian Institute', proj: 'Admin floors, Parkville', loc: 'Melbourne', sec: S3, mark: B, val: 'A$2.05M', strat: 'Q3 2027', close: '2028', rating: 4, rep: 'CW', status: 'Waiting on board approval of the 2027 budget.', upd: 'Updated 1 Dec', next: 'Check the budget outcome', due: 'March', who: 'CW', since: ['No changes since 9 Dec'], ask: ['Who sponsors it on their board?'] },
+      tw: { co: 'Tidewater Ports', proj: 'Fremantle office', loc: 'Perth', sec: S3, mark: B, val: 'A$2.2M', strat: 'Q2 2027', close: 'Late 2027', rating: 4, rep: 'JN', status: 'Met their new CFO. Revisit after their restructure.', upd: 'Updated 3 Dec', next: 'Coffee with the CFO', due: 'February', who: 'JN', since: ['No changes since 9 Dec'], ask: ['Will the restructure merge their two offices?'] },
+      cu: { co: 'Coastline Credit Union', proj: 'Branch hub', loc: 'Geelong', sec: S4, mark: R, val: 'A$1.8M', strat: '', close: '18 Dec', rating: 5, rep: 'MR', status: 'Contract is with their lawyers.', upd: 'Updated 12 Dec', next: 'Chase the signed contract', due: 'Wed 17 Dec', who: 'MR', since: ['No changes since 9 Dec'], ask: ['Any changes from their lawyers?'] },
+      pp: { co: 'Pinnacle Pharma', proj: 'Lab offices, Clayton', loc: 'Melbourne', sec: S4, mark: R, val: 'A$3.9M', strat: '', close: '23 Dec', rating: 5, rep: 'TB', status: 'Final design signed off on 15 Dec.', upd: 'Updated Mon 15 Dec', next: 'Issue the contract', due: 'Wed 17 Dec', who: 'TB', since: ['Value rose from A$3.78M to A$3.9M'], ask: ['Is the extra A$120k signed off?'] },
+      gp: { co: 'Granite Partners', proj: 'Level 20, Collins St', loc: 'Melbourne', sec: S5, mark: O, val: 'A$2.9M', strat: '', close: 'Feb 2027', rating: 4, rep: 'MR', status: 'Design development is 60% done.', upd: 'Updated 9 Dec', next: 'Cost plan review', due: 'Wed 14 Jan', who: 'MR', since: ['No changes since 9 Dec'], ask: ['Is the cost plan on budget?'], say: 'Mia sends the cost plan before the review.', sug: { t: 'Send the cost plan before the review', who: 'MR', due: 'Fri 9 Jan' } },
+      lm: { co: 'Lumen Media', proj: 'Studio office', loc: 'Perth', sec: S5, mark: O, val: 'A$1.4M', strat: '', close: 'Mar 2027', rating: 3, rep: 'TB', status: "Waiting on the landlord's works.", upd: 'Updated 4 Dec', next: 'Landlord meeting', due: 'Wed 21 Jan', who: 'TB', since: ['No changes since 9 Dec'], ask: ['Does the later start change the price?'] }
+    };
+    this.W = {
+      nw: ["The CFO, then their board on 17 Dec.", "A workshop-led strategy first, then the refit or the move they choose.", "The board may split the strategy from the fit-out and tender the build."],
+      hl: ["The owners sign; the practice manager leads.", "Both clinics on one floor, shown in the second layout.", "Quiet since 24 Nov, so another firm may be drawing layouts too."],
+      ks: ["Their COO; the CEO signs off.", "One team from strategy to handover for all 3 sites.", "Shortlisted with 2 others, and the date has moved twice."],
+      bg: ["The managing partner and the COO.", "Both floors done in one move, so the firm only moves once.", "Their fit-out budget is not set yet."],
+      rg: ["The MD.", "Our Geelong team, close to the new depot.", "No reply since 25 Nov, so it may be on hold."],
+      cb: ["The CEO, back on 12 Jan.", "A sales office ready for their 40 staff by mid-year.", "The strategy date is in January, so it may slip a quarter."],
+      qs: ["The head of property; their board approves the fit-out.", "Strategy now, with the 3-floor fit-out priced as the next stage.", "Their landlord may offer its own fit-out deal."],
+      fb: ["The CFO; their board approves the spend on 20 Feb.", "The test fit they approved, priced in stages.", "The price may land above their board's budget."],
+      af: ["The CEO.", "One design-and-build contract, so the office is ready for the 150 new staff.", "Competing with 3 builders on price."],
+      vd: ["The CTO and the head of people.", "Their first office of their own, with room to double.", "They briefed others too, and we have no history with them."],
+      ot: ["The head of property in Brisbane.", "A stay-or-go study that compares both options before the building sells.", "A new owner may offer them a cheap renewal."],
+      sa: ["The CEO.", "A head office planned now, ready when the land settles.", "Settlement could move past mid-2027."],
+      mi: ["The new CEO, who started on 8 Dec.", "A plan for the two floors that the new CEO can shape.", "A new CEO may pause the 2027 budget."],
+      tw: ["The new CFO.", "One Fremantle office, if the restructure merges their two.", "The restructure may delay the decision."],
+      cu: ["The CEO signs; their board has approved.", "Sign before Christmas to keep the February start.", "Their lawyers may push signing into January."],
+      pp: ["The CFO.", "The extra A$120k for the lab offices, with no change to the date.", "The extra scope needs its own sign-off."],
+      gp: ["The managing partner.", "A cost plan on budget before the partners' review.", "Another fit-out firm pitched to them in October."],
+      lm: ["The CEO.", "A start that follows the landlord's works, at a fixed price.", "Heritage rules may limit the design."]
+    };
+    this.N = {
+      af: { t: 'Headcount is up 22% in 6 months, with 150 roles open in Sydney.', src: 'Core Signal, 10 Dec', so: 'Why it matters: 150 more staff may need more than the 2 floors we priced.' },
+      ot: { t: 'Their landlord has put the Brisbane building up for sale.', src: 'Property Daily, 12 Dec', so: 'Why it matters: a new owner may change the lease terms, so a move gets more likely.' },
+      mi: { t: 'A new CEO started on 8 Dec.', src: 'News search, 8 Dec', so: 'Why it matters: a new CEO often reviews big spending, so the 2027 budget may change.' }
+    };
+    this.G = [
+      { name: 'Start', items: ['last'] },
+      { name: 'Talk about these first', items: ['hl', 'ks', 'rg', 'cb'] },
+      { name: 'BD · this quarter', mark: R, items: ['nw', 'bg', 'qs'] },
+      { name: 'BD · next quarter', mark: O, items: ['fb', 'af', 'vd', 'ot'] },
+      { name: 'BD · focus follow-up', mark: B, items: ['sa', 'mi', 'tw'] },
+      { name: 'CR · contract this quarter', mark: R, items: ['cu', 'pp'] },
+      { name: 'CR · contract next quarter', mark: O, items: ['gp', 'lm'] }
+    ];
+    this.order = [].concat.apply([], this.G.map((g) => g.items));
+    this.state = {
+      i: 1, sec: 1145, done: {}, listening: false, heard: '', sug: null, sugWho: '', sugDue: '', typed: '',
+      acts: [], chg: [],
+      last: [
+        { t: 'Send Northwind the strategy proposal', who: 'Sam', due: '10 Dec', done: true },
+        { t: 'Send Kestrel the presentation notes', who: 'Chris', due: '10 Dec', done: true },
+        { t: 'Book the Bluegum budget meeting', who: 'Priya', due: '11 Dec', done: true },
+        { t: 'Chase the Coastline contract draft', who: 'Mia', due: '12 Dec', done: true },
+        { t: 'Confirm the Pinnacle budget', who: 'Tom', due: '12 Dec', done: true },
+        { t: 'Ask Harbourline for feedback on the layout', who: 'Jo', due: '12 Dec', done: false },
+        { t: 'Introduce Wattlebrook to our Geelong team', who: 'Jo', due: '11 Dec', done: false }
+      ]
+    };
+  }
+  componentDidMount() { this.timer = setInterval(() => this.setState({ sec: this.state.sec + 1 }), 1000); }
+  componentWillUnmount() { clearInterval(this.timer); this.timer = null; clearTimeout(this.micT); }
+  go(i) {
+    const id = this.order[this.state.i];
+    const done = Object.assign({}, this.state.done);
+    if (id !== 'last') done[id] = true;
+    clearTimeout(this.micT);
+    this.setState({ i: i, done: done, sug: null, heard: '', listening: false, typed: '' });
+  }
+  suggestFor(d, heardText) {
+    const first = this.P[d.who].split(' ')[0];
+    const g = d.sug || { note: 'Nothing new to add. The open action stays: ' + d.next + ', ' + d.due + ', ' + first + '.' };
+    const heard = heardText || d.say || ('No change on ' + d.co + '. The open action stays: ' + d.next + ', ' + d.due + '.');
+    this.setState({ listening: false, heard: heard, sug: g, sugWho: g.who ? this.P[g.who] : '', sugDue: g.due || '' });
+  }
+  renderVals() {
+    const s = this.state;
+    const id = this.order[s.i];
+    const isLast = id === 'last';
+    const d = isLast ? null : this.D[id];
+    const w = d ? (this.W[id] || ['', '', '']) : ['', '', '']; const nn = d ? this.N[id] : null;
+    const groups = this.G.map((g) => ({
+      name: g.name, hasMark: !!g.mark, mark: g.mark || '#B9BCAE',
+      items: g.items.map((k) => {
+        const n = this.order.indexOf(k);
+        const isDone = k === 'last' ? s.i > 0 : !!s.done[k];
+        return { name: k === 'last' ? "Last meeting's actions" : this.D[k].co, val: k === 'last' ? (s.last.filter((a) => !a.done).length + ' open') : this.D[k].val, cur: n === s.i ? 'step' : 'false', done: isDone && n !== s.i, todo: !isDone || n === s.i, go: () => this.go(n) };
+      })
+    }));
+    const doneCount = Object.keys(s.done).filter((k) => s.done[k]).length;
+    const mm = Math.floor(s.sec / 60); const ss = s.sec % 60;
+    const nextId = this.order[s.i + 1];
+    const here = d ? s.acts.filter((a) => a.deal === d.co).map((a) => ({ kind: 'Action', cls: 'badge b-new', t: a.t, meta: a.who + ' · ' + a.due })).concat(s.chg.filter((c) => c.deal === d.co).map((c) => ({ kind: 'HubSpot change', cls: 'badge b-out', t: c.field, meta: c.from + ' → ' + c.to }))) : [];
+    const g = s.sug || {};
+    const bdDelta = s.chg.reduce((sum, c) => sum + (c.dBd || 0), 0);
+    const bdQ = 20700000 + bdDelta;
+    const nAct = g.t ? 1 : 0; const nChg = g.field ? 1 : 0;
+    return {
+      clock: (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss,
+      doneLine: doneCount + ' of 18 discussed · ' + s.acts.length + (s.acts.length === 1 ? ' action' : ' actions'),
+      groups: groups, isLast: isLast, isDeal: !isLast,
+      lastDone: s.last.filter((a) => a.done).length,
+      lastActs: s.last.map((a, n) => ({ t: a.t, who: a.who, due: a.due, done: a.done, state: a.done ? 'Done' : 'Open', cls: 'badge ' + (a.done ? 'b-ok' : 'b-warn'), toggle: () => { const l = this.state.last.slice(); l[n] = Object.assign({}, l[n], { done: !l[n].done }); this.setState({ last: l }); } })),
+      c: d ? {
+        co: d.co, proj: d.proj, loc: d.loc, sec: d.sec, mark: d.mark, val: d.val,
+        d1Label: d.strat ? 'Strategy by' : 'Contract by', d1: d.strat || d.close, rating: d.rating + ' of 5', rep: this.P[d.rep],
+        status: d.status, upd: d.upd, next: d.next, late: !!d.late, onTime: !d.late,
+        nextMeta: (d.late ? 'Late · was due ' : '') + d.due + ' · ' + this.P[d.who].split(' ')[0],
+        since: d.since, ask: d.ask, hasTalk: !!d.talk, talk: d.talk || '',
+        wWho: w[0], wPitch: w[1], wRisk: w[2], hasNews: !!nn, news: nn ? nn.t : '', newsSrc: nn ? '(' + nn.src + ')' : ''
+      } : { co: '', proj: '', loc: '', sec: '', mark: '#B9BCAE', val: '', d1Label: '', d1: '', rating: '', rep: '', status: '', upd: '', next: '', late: false, onTime: true, nextMeta: '', since: [], ask: [], hasTalk: false, talk: '', wWho: '', wPitch: '', wRisk: '', hasNews: false, news: '', newsSrc: '' },
+      pos: (s.i + 1) + ' of ' + this.order.length,
+      listening: s.listening, notListening: !s.listening, micLabel: s.listening ? 'Listening… tap to stop' : 'Talk',
+      listen: () => {
+        if (!d) return;
+        if (this.state.listening) { clearTimeout(this.micT); this.suggestFor(d, ''); return; }
+        this.setState({ listening: true, heard: '', sug: null });
+        this.micT = setTimeout(() => this.suggestFor(d, ''), 2200);
+      },
+      typed: s.typed, setTyped: (e) => this.setState({ typed: e.target.value }),
+      submitTyped: () => { const t = this.state.typed.trim(); if (!t || !d) return; this.suggestFor(d, t); this.setState({ typed: '' }); },
+      hasSug: !!s.sug, heard: s.heard,
+      sug: { t: g.t || '', field: g.field || '', from: g.from || '', to: g.to || '', note: g.note || '' },
+      sugHasAct: !!g.t, sugHasChg: !!g.field, sugHasNote: !!g.note,
+      sugAddable: !!(g.t || g.field), sugOnlyNote: !!s.sug && !(g.t || g.field),
+      addLabel: nAct && nChg ? 'Add both' : 'Add',
+      sugWho: s.sugWho, sugDue: s.sugDue,
+      setSugWho: (e) => this.setState({ sugWho: e.target.value }), setSugDue: (e) => this.setState({ sugDue: e.target.value }),
+      takeSug: () => {
+        const q = this.state.sug; if (!q || !d) return;
+        const acts = q.t ? this.state.acts.concat([{ deal: d.co, t: q.t, who: this.state.sugWho, due: this.state.sugDue }]) : this.state.acts;
+        const chg = q.field ? this.state.chg.concat([{ deal: d.co, field: q.field, from: q.from, to: q.to, dBd: q.dBd || 0 }]) : this.state.chg;
+        this.setState({ acts: acts, chg: chg, sug: null, heard: '' });
+      },
+      dropSug: () => this.setState({ sug: null, heard: '' }),
+      hasHere: here.length > 0, here: here,
+      atStart: s.i === 0, notEnd: s.i < this.order.length - 1, atEnd: s.i === this.order.length - 1,
+      prev: () => { if (this.state.i > 0) this.go(this.state.i - 1); },
+      next: () => { if (this.state.i < this.order.length - 1) this.go(this.state.i + 1); },
+      nextLabel: nextId ? 'Next: ' + (nextId === 'last' ? "Last meeting's actions" : this.D[nextId].co) : 'Next',
+      doneCount: doneCount, donePct: Math.round(doneCount / 18 * 100) + '%',
+      actCount: s.acts.length, noActs: s.acts.length === 0, chgCount: s.chg.length,
+      recent: s.acts.slice(-4).reverse().map((a) => ({ t: a.t, meta: a.deal + ' · ' + a.who.split(' ')[0] + ' · ' + a.due })),
+      bdQ: 'A$' + (Math.round(bdQ / 1e4) / 100) + 'M', bdMoved: bdDelta !== 0
+    };
+  }
+}
+</script>
+</body>
+</html>

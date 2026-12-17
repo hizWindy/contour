@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strategy meeting: actions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif&amp;family=Titillium+Web:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5EF}*{box-sizing:border-box}
+a{color:#2F5BD8}a:hover{color:#1E3F9E}button,input,select,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;border:1px solid #8F937F;background:#FBFBF8;color:#26231B;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#E5E8DB;color:#26231B}.btn.sm{height:32px;padding:0 12px;font-size:13px}.btn.primary{background:#233A56;border-color:#233A56;color:#F4F5EF}.btn.primary:hover{background:#1B2E45;color:#F4F5EF}
+.btn:focus-visible,.nav:focus-visible,.seg:focus-visible,.lnk:focus-visible,summary:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+.lnk{background:none;border:0;padding:0;font-weight:600;font-size:13px;cursor:pointer;color:#2F5BD8}.lnk:hover{text-decoration:underline}
+.nav{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 12px;border-radius:8px;color:#26231B;text-decoration:none;font-size:14px}.nav:hover{background:#D9DDCB;color:#26231B}
+.navb{width:100%;border:0;background:transparent;cursor:pointer;text-align:left}
+.sub{min-height:32px;padding:0 10px}
+.seg{height:34px;padding:0 14px;border:0;border-radius:8px;background:transparent;font-size:14px;font-weight:600;cursor:pointer;color:#5C584E}.seg[aria-pressed="true"]{background:#E1E8FA;color:#1E3F9E}
+.card{background:#FBFBF8;border:1px solid #D6D9CB;border-radius:10px}
+.badge{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap;line-height:1.2}
+.b-bad{background:#F6E3DF;color:#93321F}.b-warn{background:#F4EAD9;color:#7A531B}.b-ok{background:#ECEFE0;color:#4B532D}.b-new{background:#E1E8FA;color:#1E3F9E}.b-out{border:1px solid #B9BCAE;color:#5C584E;background:#FBFBF8}
+.av{width:28px;height:28px;flex:none;border-radius:6px;background:#E5E8DB;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.cap{font-size:13px;color:#5C584E}.h3{margin:0;font-size:14px;font-weight:600}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:10px 16px;border-top:1px solid #E3E5DA}.row:first-child{border-top:0}
+input[type="checkbox"]{width:20px;height:20px;accent-color:#233A56;margin:0;flex:none;cursor:pointer}
+summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}details:not([open]) .chev{transform:rotate(-90deg)}
+.qt{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid #D6D9CB;border-radius:10px;background:#FBFBF8}.qn{font-size:22px;font-weight:600;line-height:1.2}
+.tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 18px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:transparent;cursor:pointer;text-align:left;color:#5C584E;border-radius:8px 8px 0 0}.tab:hover{background:#ECEEE4}.tab[aria-selected="true"]{border-bottom-color:#233A56;color:#26231B}.tab .tn{font-size:16px;font-weight:600}.tab .tv{font-size:13px}
+.tab:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #F4F5EF; font-family: 'Titillium Web', system-ui, sans-serif; color: #26231B">
+
+<nav aria-label="Main menu" style="flex: 1 1 232px; background: #E5E8DB; border-right: 1px solid #D6D9CB; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: baseline; gap: 6px; padding: 4px 12px 16px"><span style="font-weight: 600; font-size: 20px">Contour</span><span style="font-size: 20px; color: #5C584E">| HQ</span></div>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg>Home</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"></path></svg>Reporting</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"></path></svg>Companies</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6"></path></svg>Research</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11"></path></svg>Deals</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>Ops</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Assistant<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<button class="nav navb" type="button" aria-expanded="{{ menuAria }}" onClick="{{ toggleMenu }}" style="font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"></path></svg>Strategy meeting<svg style="margin-left: auto; transform: {{ menuRot }}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 21px; padding-left: 10px; border-left: 1px solid #C9CDBA">
+<a class="nav sub" href="Main.dc.html">Key projects</a>
+<a class="nav sub" href="StatusUpdates.dc.html">Status updates</a>
+<a class="nav sub" href="Actions.dc.html" aria-current="page" style="background: #E1E8FA; color: #1E3F9E; font-weight: 600">Actions</a>
+<a class="nav sub" href="Minutes.dc.html">Minutes</a>
+</div>
+</sc-if>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle></svg>Lead Finder<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12v4"></path><rect x="4" y="9" width="17" height="11" rx="2"></rect><path d="M16 14.5h.01"></path></svg>Finance<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<div style="height: 24px"></div>
+<a class="nav" href="#" style="color: #5C584E">To be developed<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Admin</a>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px; margin-top: 8px; border-top: 1px solid #D6D9CB"><span class="av" style="width: 32px; height: 32px; background: #FBFBF8; border: 1px solid #D6D9CB">SP</span><span style="font-size: 14px">Sam Sample</span></div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-height: 56px; padding: 8px 32px; border-bottom: 1px solid #D6D9CB; flex-wrap: wrap">
+<button class="btn" type="button" style="width: 300px; max-width: 100%; justify-content: space-between; color: #5C584E; font-weight: 400"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Search or jump to…</span><span class="badge b-out">Ctrl K</span></button>
+</div>
+
+<main style="width: 100%; max-width: 1120px; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 600">Actions</h1>
+<p style="margin: 0; font-size: 14px; color: #5C584E">Everything agreed in strategy meetings. Each one is a HubSpot task, so ticking it here also ticks it on Tasks.</p>
+</div>
+<div role="group" aria-label="Whose actions" style="display: inline-flex; gap: 2px; padding: 2px; border: 1px solid #8F937F; border-radius: 10px; background: #FBFBF8">
+<button class="seg" type="button" aria-pressed="{{ isMine }}" onClick="{{ setMine }}">Mine · {{ mineOpen }}</button>
+<button class="seg" type="button" aria-pressed="{{ isAll }}" onClick="{{ setAll }}">Everyone · {{ allOpen }}</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div class="qt" style="border-color: {{ lateBorder }}">
+<span class="cap">Late</span>
+<span class="qn" style="color: {{ lateColor }}">{{ lateQn }}</span>
+<span class="cap">{{ lateCap }}</span>
+<sc-if value="{{ canClose }}" hint-placeholder-val="{{ false }}"><button class="btn sm" type="button" onClick="{{ closeLate }}" style="align-self: flex-start; margin-top: auto">{{ closeLabel }}</button></sc-if>
+</div>
+<div class="qt">
+<span class="cap">Due this week</span>
+<span class="qn">{{ weekQn }}</span>
+<span class="cap">{{ weekCap }}</span>
+</div>
+<div class="qt" style="background: #F3F6FD; border-color: #B9CCFA">
+<span class="cap" style="display: flex; align-items: center; gap: 6px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>Looks done</span>
+<span class="qn">{{ lookQn }}</span>
+<span class="cap">{{ lookCap }}</span>
+<sc-if value="{{ hasLooks }}" hint-placeholder-val="{{ true }}"><button class="btn sm" type="button" onClick="{{ markLooks }}" style="align-self: flex-start; margin-top: auto">{{ lookBtn }}</button></sc-if>
+</div>
+<div class="qt">
+<span class="cap">Done on time</span>
+<span class="qn">26 of 32</span>
+<span class="cap">Since 11 Nov. From the last meeting: 5 of 7.</span>
+</div>
+</div>
+
+<div role="tablist" aria-label="Which actions" style="display: flex; gap: 4px; border-bottom: 1px solid #D6D9CB">
+<button type="button" role="tab" id="at-now" class="tab" aria-selected="{{ tNowSel }}" aria-controls="at-panel" onClick="{{ showNow }}"><span class="tn">To do now</span><span class="tv">{{ nowLine }}</span></button>
+<button type="button" role="tab" id="at-later" class="tab" aria-selected="{{ tLaterSel }}" aria-controls="at-panel" onClick="{{ showLater }}"><span class="tn">Later</span><span class="tv">{{ laterLine }}</span></button>
+<button type="button" role="tab" id="at-done" class="tab" aria-selected="{{ tDoneSel }}" aria-controls="at-panel" onClick="{{ showDone }}"><span class="tn">Done</span><span class="tv">{{ doneLine }}</span></button>
+</div>
+
+<div role="tabpanel" id="at-panel" aria-labelledby="{{ tabId }}" style="display: flex; flex-direction: column; gap: 16px">
+<sc-if value="{{ tNow }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ hasLate }}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="late-h" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 id="late-h" style="margin: 0; font-size: 16px; font-weight: 600; color: #93321F">Late</h2><span class="cap">{{ lateCount }}</span></div>
+<ul class="card" style="list-style: none; margin: 0; padding: 0; border-color: #E2B8AE">
+<sc-for list="{{ late }}" as="a" hint-placeholder-count="2">
+<li class="row">
+<input type="checkbox" checked="{{ a.done }}" onChange="{{ a.toggle }}" aria-label="Done: {{ a.t }}">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; text-decoration: {{ a.strike }}">{{ a.t }}</span>
+<span class="cap">{{ a.co }} · from the {{ a.from }} meeting</span>
+<sc-if value="{{ a.hasHint }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; font-size: 13px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ a.hint }}<button class="lnk" type="button" onClick="{{ a.toggle }}">Close this one</button></span></sc-if>
+<sc-if value="{{ a.hasLook }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 6px; font-size: 13px; color: #1E3F9E"><span style="display: inline-flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg></span><span>Looks done: {{ a.look }}</span><button class="btn sm" type="button" onClick="{{ a.toggle }}">Mark done</button><button class="lnk" type="button" onClick="{{ a.dismiss }}">Not yet</button></span></sc-if>
+<sc-if value="{{ a.hasHs }}" hint-placeholder-val="{{ false }}"><span style="padding-top: 4px"><button class="lnk" type="button" onClick="{{ a.openHs }}" style="display: inline-flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ a.hsLabel }}</button></span></sc-if>
+</div>
+<sc-if value="{{ a.showWho }}" hint-placeholder-val="{{ true }}"><span style="display: flex; align-items: center; gap: 8px; min-width: 120px; font-size: 14px"><span class="av">{{ a.ini }}</span>{{ a.who }}</span></sc-if>
+<span class="{{ a.cls }}" style="min-width: 120px; justify-content: center">{{ a.dueText }}</span>
+</li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+<section aria-labelledby="week-h" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 id="week-h" style="margin: 0; font-size: 16px; font-weight: 600">Due this week</h2><span class="cap">{{ weekCount }}</span></div>
+<ul class="card" style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{ week }}" as="a" hint-placeholder-count="3">
+<li class="row">
+<input type="checkbox" checked="{{ a.done }}" onChange="{{ a.toggle }}" aria-label="Done: {{ a.t }}">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; text-decoration: {{ a.strike }}">{{ a.t }}</span>
+<span class="cap">{{ a.co }} · from the {{ a.from }} meeting</span>
+<sc-if value="{{ a.hasHint }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; font-size: 13px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ a.hint }}<button class="lnk" type="button" onClick="{{ a.toggle }}">Close this one</button></span></sc-if>
+<sc-if value="{{ a.hasLook }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 6px; font-size: 13px; color: #1E3F9E"><span style="display: inline-flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg></span><span>Looks done: {{ a.look }}</span><button class="btn sm" type="button" onClick="{{ a.toggle }}">Mark done</button><button class="lnk" type="button" onClick="{{ a.dismiss }}">Not yet</button></span></sc-if>
+<sc-if value="{{ a.hasHs }}" hint-placeholder-val="{{ false }}"><span style="padding-top: 4px"><button class="lnk" type="button" onClick="{{ a.openHs }}" style="display: inline-flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ a.hsLabel }}</button></span></sc-if>
+</div>
+<sc-if value="{{ a.showWho }}" hint-placeholder-val="{{ true }}"><span style="display: flex; align-items: center; gap: 8px; min-width: 120px; font-size: 14px"><span class="av">{{ a.ini }}</span>{{ a.who }}</span></sc-if>
+<span class="{{ a.cls }}" style="min-width: 120px; justify-content: center">{{ a.dueText }}</span>
+</li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+<sc-if value="{{ tLater }}" hint-placeholder-val="{{ false }}">
+<ul class="card" aria-label="Later" style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{ later }}" as="a" hint-placeholder-count="2">
+<li class="row">
+<input type="checkbox" checked="{{ a.done }}" onChange="{{ a.toggle }}" aria-label="Done: {{ a.t }}">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; text-decoration: {{ a.strike }}">{{ a.t }}</span>
+<span class="cap">{{ a.co }} · from the {{ a.from }} meeting</span>
+<sc-if value="{{ a.hasHint }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; font-size: 13px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ a.hint }}<button class="lnk" type="button" onClick="{{ a.toggle }}">Close this one</button></span></sc-if>
+<sc-if value="{{ a.hasLook }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 6px; font-size: 13px; color: #1E3F9E"><span style="display: inline-flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg></span><span>Looks done: {{ a.look }}</span><button class="btn sm" type="button" onClick="{{ a.toggle }}">Mark done</button><button class="lnk" type="button" onClick="{{ a.dismiss }}">Not yet</button></span></sc-if>
+<sc-if value="{{ a.hasHs }}" hint-placeholder-val="{{ false }}"><span style="padding-top: 4px"><button class="lnk" type="button" onClick="{{ a.openHs }}" style="display: inline-flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ a.hsLabel }}</button></span></sc-if>
+</div>
+<sc-if value="{{ a.showWho }}" hint-placeholder-val="{{ true }}"><span style="display: flex; align-items: center; gap: 8px; min-width: 120px; font-size: 14px"><span class="av">{{ a.ini }}</span>{{ a.who }}</span></sc-if>
+<span class="{{ a.cls }}" style="min-width: 120px; justify-content: center">{{ a.dueText }}</span>
+</li>
+</sc-for>
+</ul>
+</sc-if>
+<sc-if value="{{ tDone }}" hint-placeholder-val="{{ false }}">
+<ul class="card" aria-label="Done" style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{ doneList }}" as="a" hint-placeholder-count="3">
+<li class="row">
+<span class="badge b-ok">Done</span>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px">{{ a.t }}</span>
+<span class="cap">{{ a.co }} · {{ a.who }} · {{ a.when }}</span>
+</div>
+<sc-if value="{{ a.canUndo }}" hint-placeholder-val="{{ false }}"><button class="lnk" type="button" onClick="{{ a.undo }}" style="font-size: 13px">Undo</button></sc-if>
+</li>
+</sc-for>
+</ul>
+</sc-if>
+</div>
+</main>
+</div>
+<sc-if value="{{ hsOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 24px">
+<button type="button" aria-label="Close" onClick="{{ closeHs }}" style="position: absolute; inset: 0; border: 0; padding: 0; background: rgba(38, 35, 27, 0.3); cursor: pointer"></button>
+<dialog open="{{ true }}" aria-labelledby="hs-h" style="position: relative; inset: auto; margin: 0; width: 560px; max-width: 100%; max-height: 100%; overflow-y: auto; color: #26231B; background: #FBFBF8; border: 1px solid #D6D9CB; border-radius: 12px; box-shadow: 0 16px 40px rgba(38, 35, 27, 0.18); padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-start; gap: 12px">
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<span class="cap" style="display: flex; align-items: center; gap: 6px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>{{ hs.kindLine }}</span>
+<h2 id="hs-h" style="margin: 0; font-size: 20px; font-weight: 600">{{ hs.title }}</h2>
+<span class="cap">{{ hs.sub }}</span>
+</div>
+<button class="btn sm" type="button" aria-label="Close" onClick="{{ closeHs }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+</div>
+<sc-if value="{{ hs.isEmail }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 8px; background: #F4F5EF; font-size: 14px">
+<span><span class="cap">To</span> {{ hs.to }}</span>
+<span><span class="cap">Subject</span> {{ hs.subject }}</span>
+<p style="margin: 0; padding-top: 10px; border-top: 1px solid #E3E5DA; line-height: 1.55; white-space: pre-line">{{ hs.body }}</p>
+</div>
+<span class="cap">{{ hs.note }}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end"><button class="btn" type="button" onClick="{{ closeHs }}">Close</button><button class="btn primary" type="button" onClick="{{ copy }}">{{ copyLabel }}</button></div>
+</sc-if>
+<sc-if value="{{ hs.isCall }}" hint-placeholder-val="{{ false }}">
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 12px; font-size: 15px; line-height: 1.45">
+<div><dt class="cap">Open with</dt><dd style="margin: 0">{{ hs.open }}</dd></div>
+<div><dt class="cap">Ask</dt><dd style="margin: 0">{{ hs.ask }}</dd></div>
+<div><dt class="cap">Have ready</dt><dd style="margin: 0">{{ hs.ready }}</dd></div>
+</dl>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end"><button class="btn" type="button" onClick="{{ closeHs }}">Close</button><a class="btn primary" href="#">Open the full call prep</a></div>
+</sc-if>
+<sc-if value="{{ hs.isTimes }}" hint-placeholder-val="{{ false }}">
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend class="cap" style="padding: 0 0 6px">{{ hs.legend }}</legend>
+<sc-for list="{{ hs.slots }}" as="o" hint-placeholder-count="3">
+<label style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid {{ o.border }}; border-radius: 8px; cursor: pointer; font-size: 15px"><input type="radio" name="slot" checked="{{ o.on }}" onChange="{{ o.pick }}" style="width: 18px; height: 18px; margin: 0; accent-color: #233A56">{{ o.label }}</label>
+</sc-for>
+</fieldset>
+<span class="cap">{{ hs.note }}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end"><button class="btn" type="button" onClick="{{ closeHs }}">Close</button><button class="btn primary" type="button" onClick="{{ sendInvite }}">Send the invite</button></div>
+</sc-if>
+</dialog>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.P = { SP: 'Sam Sample', JN: 'Jo Sample', CW: 'Chris Sample', PS: 'Priya Sample', MR: 'Mia Sample', TB: 'Tom Sample' };
+    this.A = [
+      { id: 1, g: 'late', t: 'Ask Harbourline for feedback on the layout', co: 'Harbourline Health', who: 'JN', due: 'Fri 12 Dec', from: '9 Dec', hint: 'A newer action from 16 Dec replaces this: Send the second layout option.' },
+      { id: 2, g: 'late', t: 'Introduce Wattlebrook to our Geelong team', co: 'Wattlebrook Civil', who: 'JN', due: 'Thu 11 Dec', from: '9 Dec', hint: 'A newer action from 16 Dec replaces this: Call the MD.' },
+      { id: 3, g: 'week', t: 'Send the engagement letter', co: 'Quillstone Insurance', who: 'SP', due: 'Wed 17 Dec', soon: 'Tomorrow', from: '9 Dec', look: 'your call note from today, 11:40 am, says the letter was sent.' },
+      { id: 4, g: 'week', t: 'Send 2 reference projects', co: 'Kestrel Resources', who: 'CW', due: 'Wed 17 Dec', soon: 'Tomorrow', from: '9 Dec' },
+      { id: 5, g: 'week', t: 'Chase the signed contract', co: 'Coastline Credit Union', who: 'MR', due: 'Wed 17 Dec', soon: 'Tomorrow', from: '9 Dec', look: 'HubSpot shows the contract was signed today, 2:05 pm.' },
+      { id: 6, g: 'week', t: 'Issue the contract', co: 'Pinnacle Pharma', who: 'TB', due: 'Wed 17 Dec', soon: 'Tomorrow', from: '9 Dec' },
+      { id: 7, g: 'week', t: 'Call the CFO after the board meets', co: 'Northwind Logistics', who: 'SP', due: 'Thu 18 Dec', from: '9 Dec' },
+      { id: 8, g: 'week', t: 'Budget meeting with their COO', co: 'Bluegum Legal', who: 'PS', due: 'Fri 19 Dec', from: '9 Dec' },
+      { id: 9, g: 'week', t: 'Send the second layout option', co: 'Harbourline Health', who: 'JN', due: 'Fri 19 Dec', from: '16 Dec' },
+      { id: 10, g: 'week', t: 'Call the MD; off the list if no reply', co: 'Wattlebrook Civil', who: 'JN', due: 'Fri 19 Dec', from: '16 Dec' },
+      { id: 11, g: 'week', t: 'Send the workshop dates if the board says yes', co: 'Northwind Logistics', who: 'SP', due: 'Fri 19 Dec', from: '16 Dec' },
+      { id: 12, g: 'week', t: "Ask if they'd take design and build", co: 'Atlas Freight', who: 'PS', due: 'Fri 19 Dec', from: '16 Dec' },
+      { id: 13, g: 'later', t: 'Book a site walk with their COO', co: 'Kestrel Resources', who: 'CW', due: 'Mon 22 Dec', from: '16 Dec' },
+      { id: 14, g: 'later', t: 'Send the cost plan before the review', co: 'Granite Partners', who: 'MR', due: 'Fri 9 Jan', from: '16 Dec' },
+      { id: 15, g: 'later', t: 'Follow up with the CEO', co: 'Coral Bay Tourism', who: 'CW', due: 'Mon 12 Jan', from: '2 Dec' },
+      { id: 16, g: 'later', t: 'Book the pricing review', co: 'Fernbrook Energy', who: 'SP', due: 'Tue 13 Jan', from: '2 Dec' },
+      { id: 17, g: 'later', t: 'Cost plan review', co: 'Granite Partners', who: 'MR', due: 'Wed 14 Jan', from: '2 Dec' },
+      { id: 18, g: 'later', t: 'Site visit', co: 'Atlas Freight', who: 'PS', due: 'Tue 20 Jan', from: '9 Dec' },
+      { id: 19, g: 'later', t: 'Landlord meeting', co: 'Lumen Media', who: 'TB', due: 'Wed 21 Jan', from: '2 Dec' },
+      { id: 20, g: 'later', t: 'Send the market scan', co: 'Orbit Telco', who: 'SP', due: 'Fri 23 Jan', from: '25 Nov' },
+      { id: 21, g: 'later', t: 'Concept plans', co: 'Vantage Data', who: 'JN', due: 'Fri 30 Jan', from: '9 Dec' },
+      { id: 22, g: 'later', t: 'Quarterly check-in', co: 'Saltbush Agri', who: 'PS', due: 'February', from: '18 Nov' },
+      { id: 23, g: 'later', t: 'Coffee with the CFO', co: 'Tidewater Ports', who: 'JN', due: 'February', from: '2 Dec' },
+      { id: 24, g: 'later', t: 'Check the budget outcome', co: 'Meridian Institute', who: 'CW', due: 'March', from: '25 Nov' }
+    ];
+    this.DONE = [
+      { t: 'Send Northwind the strategy proposal', co: 'Northwind Logistics', who: 'SP', when: 'done 10 Dec' },
+      { t: 'Send Kestrel the presentation notes', co: 'Kestrel Resources', who: 'CW', when: 'done 10 Dec' },
+      { t: 'Book the Bluegum budget meeting', co: 'Bluegum Legal', who: 'PS', when: 'done 11 Dec' },
+      { t: 'Chase the Coastline contract draft', co: 'Coastline Credit Union', who: 'MR', when: 'done 12 Dec' },
+      { t: 'Confirm the Pinnacle budget', co: 'Pinnacle Pharma', who: 'TB', when: 'done 12 Dec' }
+    ];
+    this.HL = { email: 'Email drafted', call: 'Call prep ready', times: '3 free times to book' };
+    this.KL = { email: 'Email drafted by Claude', call: 'Call prep by Claude', times: 'Free times found by Claude' };
+    this.HS = {
+      7: { kind: 'call', open: 'Ask how the board meeting on 17 Dec went.', ask: 'Who leads the strategy on their side, and when can we start?', ready: 'The workshop dates and the A$4.2M proposal.' },
+      9: { kind: 'email', to: 'Kate Sample, practice manager, Harbourline Health', subject: 'Second layout option for level 3', body: 'Hi Kate,\n\nAs promised, here is the second layout option for level 3. It puts both clinics on one side with a shared reception, and keeps the consult rooms you asked for.\n\nCould we walk you through it next week? Tuesday or Wednesday afternoon suits us.\n\nKind regards,\nJo', note: 'Attach option B before you send. Claude wrote this from the 16 Dec meeting and the last call.' },
+      11: { kind: 'email', to: 'Lena Sample, CFO, Northwind Logistics', subject: 'Workshop dates for January', body: 'Hi Lena,\n\nThank you for the good news from the board. Here are three dates for the first strategy workshop: Tue 13, Wed 14 or Thu 15 January, 9:30 am to 12:30 pm at your office.\n\nWhich suits you, and who from your team should join?\n\nKind regards,\nSam', note: 'Send it only if the board says yes on 17 Dec.' },
+      12: { kind: 'call', open: 'Congratulate them on the 150 new roles in Sydney.', ask: 'Would one design-and-build contract get them in faster?', ready: 'Two design-and-build projects of a similar size.' },
+      13: { kind: 'times', legend: "Free in Chris's Outlook", slots: ['Thu 18 Dec, 10:00 am', 'Fri 19 Dec, 2:00 pm', 'Mon 22 Dec, 9:30 am'], note: 'The invite goes to their COO, Peter Sample: a 1-hour site walk at their Perth office. Sending it marks the action done.' },
+      16: { kind: 'times', legend: 'Free in your Outlook', slots: ['Tue 13 Jan, 10:00 am', 'Wed 14 Jan, 2:00 pm', 'Thu 15 Jan, 11:00 am'], note: 'The invite goes to their CFO, Rachel Sample: a 1-hour pricing review. Sending it marks the action done.' },
+      20: { kind: 'email', to: 'Daniel Sample, head of property, Orbit Telco', subject: 'Brisbane market scan: stay or move', body: 'Hi Daniel,\n\nAttached is the market scan for your Brisbane hub. It compares staying where you are with 3 buildings that fit your 220 staff, which matters now that your building is up for sale.\n\nWould early February suit to walk you through it?\n\nKind regards,\nSam', note: 'Attach the market scan before you send.' }
+    };
+    this.state = { view: 'mine', done: {}, menu: true, nolook: {}, hs: null, slot: 0, copied: false, tab: 'now' };
+  }
+  item(a) {
+    const s = this.state;
+    const done = !!s.done[a.id];
+    const late = a.g === 'late';
+    return {
+      t: a.t, co: a.co, from: a.from, who: this.P[a.who].split(' ')[0], ini: a.who, showWho: s.view === 'all',
+      done: done, strike: done ? 'line-through' : 'none',
+      dueText: done ? 'Done · in HubSpot' : (late ? 'Late · due ' + a.due : (a.soon || a.due)),
+      cls: 'badge ' + (done ? 'b-ok' : (late ? 'b-bad' : (a.soon ? 'b-warn' : 'b-out'))),
+      hasHint: !!a.hint && !done && s.view === 'all', hint: a.hint || '',
+      hasLook: !!a.look && !done && !s.nolook[a.id], look: a.look || '',
+      dismiss: () => { const n = Object.assign({}, this.state.nolook); n[a.id] = true; this.setState({ nolook: n }); },
+      hasHs: !!this.HS[a.id] && !done, hsLabel: this.HS[a.id] ? this.HL[this.HS[a.id].kind] : '',
+      openHs: () => this.setState({ hs: a.id, slot: 0, copied: false }),
+      toggle: () => { const d = Object.assign({}, this.state.done); d[a.id] = !d[a.id]; this.setState({ done: d }); }
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const vis = (a) => s.view === 'all' || a.who === 'SP';
+    const list = (g) => this.A.filter((a) => a.g === g && vis(a)).map((a) => this.item(a));
+    const open = (who) => this.A.filter((a) => (who ? a.who === who : true) && !s.done[a.id]).length;
+    const openIn = (g) => this.A.filter((a) => a.g === g && vis(a) && !s.done[a.id]);
+    const late = list('late'); const week = list('week'); const later = list('later');
+    const lateOpen = openIn('late'); const weekOpen = openIn('week'); const laterOpen = openIn('later');
+    const first = (k) => this.P[k].split(' ')[0];
+    const joinAnd = (l) => l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+    const markDone = (ids) => { const d = Object.assign({}, this.state.done); ids.forEach((id) => { d[id] = true; }); this.setState({ done: d }); };
+    const closable = lateOpen.filter((a) => a.hint);
+    const owners = lateOpen.map((a) => first(a.who)).filter((x, i, l) => l.indexOf(x) === i);
+    const looks = this.A.filter((a) => vis(a) && a.look && !s.done[a.id] && !s.nolook[a.id]);
+    const tomorrow = weekOpen.filter((a) => a.soon === 'Tomorrow').length;
+    const heads = weekOpen.filter((a) => this.HS[a.id]).length;
+    const ticked = this.A.filter((a) => vis(a) && s.done[a.id]).map((a) => ({ t: a.t, co: a.co, who: first(a.who), when: 'done just now', canUndo: true, undo: () => { const d = Object.assign({}, this.state.done); d[a.id] = false; this.setState({ done: d }); } }));
+    const doneAll = ticked.concat(this.DONE.filter((d) => vis(d)).map((d) => ({ t: d.t, co: d.co, who: first(d.who), when: d.when, canUndo: false, undo: () => {} })));
+    const num = (l) => l.filter((x) => !x.done).length;
+    const h = s.hs ? this.HS[s.hs] : null; const ha = s.hs ? this.A.find((x) => x.id === s.hs) : null;
+    return {
+      menuOpen: s.menu, menuAria: s.menu ? 'true' : 'false', menuRot: s.menu ? 'rotate(0deg)' : 'rotate(-90deg)',
+      toggleMenu: () => this.setState({ menu: !this.state.menu }),
+      isMine: s.view === 'mine' ? 'true' : 'false', isAll: s.view === 'all' ? 'true' : 'false',
+      setMine: () => this.setState({ view: 'mine' }), setAll: () => this.setState({ view: 'all' }),
+      mineOpen: open('SP'), allOpen: open(''),
+      lateQn: lateOpen.length ? String(lateOpen.length) : 'Nothing late',
+      lateColor: lateOpen.length ? '#93321F' : '#4B532D', lateBorder: lateOpen.length ? '#E2B8AE' : '#D6D9CB',
+      lateCap: lateOpen.length === 0 ? (s.view === 'mine' ? 'All your actions are on time.' : 'Every action is on time.') : joinAnd(owners) + ': ' + lateOpen.length + ' from ' + lateOpen[0].from + '. ' + (closable.length === 0 ? '' : (closable.length === 1 ? 'A newer action replaces one.' : 'Newer actions replace ' + (closable.length === 2 ? 'both.' : 'them.'))),
+      canClose: closable.length > 0, closeLabel: closable.length === 1 ? 'Close it' : (closable.length === 2 ? 'Close both' : 'Close all ' + closable.length),
+      closeLate: () => markDone(closable.map((a) => a.id)),
+      weekQn: weekOpen.length + ' open',
+      weekCap: (tomorrow ? tomorrow + ' due tomorrow, Wed 17 Dec.' : 'Nothing due tomorrow.') + (heads ? ' Claude has a head start on ' + heads + '.' : ''),
+      lookQn: looks.length === 0 ? 'None' : looks.length + (looks.length === 1 ? ' action' : ' actions'),
+      lookCap: looks.length ? joinAnd(looks.map((a) => a.co.split(' ')[0])) + ': Claude found proof in a call note or HubSpot.' : 'Nothing to check right now.',
+      hasLooks: looks.length > 0, lookBtn: looks.length === 1 ? 'Mark it done' : 'Mark ' + looks.length + ' done',
+      markLooks: () => markDone(looks.map((a) => a.id)),
+      tNow: s.tab === 'now', tLater: s.tab === 'later', tDone: s.tab === 'done',
+      tNowSel: s.tab === 'now' ? 'true' : 'false', tLaterSel: s.tab === 'later' ? 'true' : 'false', tDoneSel: s.tab === 'done' ? 'true' : 'false',
+      tabId: 'at-' + s.tab,
+      showNow: () => this.setState({ tab: 'now' }), showLater: () => this.setState({ tab: 'later' }), showDone: () => this.setState({ tab: 'done' }),
+      nowLine: (lateOpen.length + weekOpen.length) + ' open' + (lateOpen.length ? ' · ' + lateOpen.length + ' late' : ' · none late'),
+      laterLine: laterOpen.length + ' open · after this week',
+      doneLine: doneAll.length + ' since 9 Dec',
+      late: late, week: week, later: later,
+      hasLate: late.length > 0,
+      lateCount: num(late) + ' open', weekCount: num(week) + ' open',
+      doneList: doneAll,
+      hsOpen: !!h,
+      hs: h ? {
+        kindLine: this.KL[h.kind], title: ha.t, sub: ha.co + ' · ' + this.P[ha.who] + ' · due ' + ha.due,
+        isEmail: h.kind === 'email', isCall: h.kind === 'call', isTimes: h.kind === 'times',
+        to: h.to || '', subject: h.subject || '', body: h.body || '', note: h.note || '',
+        open: h.open || '', ask: h.ask || '', ready: h.ready || '', legend: h.legend || '',
+        slots: (h.slots || []).map((label, i) => ({ label: label, on: s.slot === i, border: s.slot === i ? '#2F5BD8' : '#D6D9CB', pick: () => this.setState({ slot: i }) }))
+      } : { kindLine: '', title: '', sub: '', isEmail: false, isCall: false, isTimes: false, to: '', subject: '', body: '', note: '', open: '', ask: '', ready: '', legend: '', slots: [] },
+      closeHs: () => this.setState({ hs: null, slot: 0, copied: false }),
+      copy: () => this.setState({ copied: true }), copyLabel: s.copied ? 'Copied' : 'Copy the email',
+      sendInvite: () => { const d = Object.assign({}, this.state.done); d[this.state.hs] = true; this.setState({ done: d, hs: null, slot: 0 }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

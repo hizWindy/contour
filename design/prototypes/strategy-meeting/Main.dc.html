@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strategy meeting: key projects</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif&amp;family=Titillium+Web:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5EF}*{box-sizing:border-box}
+a{color:#2F5BD8}a:hover{color:#1E3F9E}button,input,select,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;border:1px solid #8F937F;background:#FBFBF8;color:#26231B;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#E5E8DB;color:#26231B}.btn.primary{background:#233A56;border-color:#233A56;color:#F4F5EF}.btn.primary:hover{background:#1A2C42;color:#F4F5EF}.btn.sm{height:32px;padding:0 12px;font-size:13px}.btn.icon{width:40px;padding:0}
+.btn:focus-visible,.lnk:focus-visible,.nav:focus-visible,.chip:focus-visible,.seg:focus-visible,.field:focus-visible,summary:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+.lnk{background:none;border:0;padding:0;font-weight:600;font-size:14px;text-align:left;cursor:pointer;color:#26231B}.lnk:hover{text-decoration:underline}
+.nav{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 12px;border-radius:8px;color:#26231B;text-decoration:none;font-size:14px}.nav:hover{background:#D9DDCB;color:#26231B}
+.navb{width:100%;border:0;background:transparent;cursor:pointer;text-align:left}
+.sub{min-height:32px;padding:0 10px}
+.cnt{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#2F5BD8;color:#FFFFFF;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:8px;border:1px solid #8F937F;background:#FBFBF8;font-size:13px;font-weight:600;cursor:pointer}.chip[aria-pressed="true"]{background:#E1E8FA;color:#1E3F9E;border-color:#2F5BD8}
+.seg{height:34px;padding:0 14px;border:0;border-radius:8px;background:transparent;font-size:14px;font-weight:600;cursor:pointer;color:#5C584E}.seg[aria-pressed="true"]{background:#E1E8FA;color:#1E3F9E}
+.field{height:40px;border:1px solid #8F937F;border-radius:10px;background:#FBFBF8;padding:0 12px;font-size:14px}
+.t{width:100%;min-width:1060px;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #D6D9CB;border-radius:10px;background:#FBFBF8}
+.t th,.t td{padding:12px;border-bottom:1px solid #E3E5DA;vertical-align:top;text-align:left;font-size:14px;line-height:1.4}.t thead th{font-size:13px;font-weight:600;color:#5C584E;background:#F4F5EF;border-bottom:1px solid #D6D9CB}
+.t tbody tr:hover td{background:#F1F3EA}.t tfoot th,.t tfoot td{border-bottom:0;background:#F4F5EF;font-weight:600}
+.badge{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap;line-height:1.2;text-decoration:none}
+.b-bad{background:#F6E3DF;color:#93321F}.b-warn{background:#F4EAD9;color:#7A531B}.b-ok{background:#ECEFE0;color:#4B532D}.b-new{background:#E1E8FA;color:#1E3F9E}.b-out{border:1px solid #B9BCAE;color:#5C584E;background:#FBFBF8}
+a.b-new:hover{background:#D3DDF7;color:#1E3F9E}
+.rate{display:inline-flex;align-items:center;justify-content:center;width:28px;height:24px;border-radius:6px;background:#ECEFE0;color:#4B532D;font-weight:600;font-size:13px}
+.av{width:28px;height:28px;flex:none;border-radius:6px;background:#E5E8DB;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.mark{width:12px;height:12px;border-radius:3px;flex:none}
+.cap{font-size:13px;color:#5C584E}.h3{margin:0;font-size:14px;font-weight:600}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}details:not([open]) .chev{transform:rotate(-90deg)}
+.tile{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid #D6D9CB;border-radius:10px;background:#FBFBF8}
+.qt{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid #D6D9CB;border-radius:10px;background:#FBFBF8}.qn{font-size:24px;font-weight:600;line-height:1.2}
+.pop{position:absolute;left:12px;right:12px;top:calc(100% - 8px);z-index:6;margin:0;padding:12px 14px;border:1px solid #B9CCFA;border-radius:10px;background:#FBFBF8;box-shadow:0 10px 28px rgba(38,35,27,.16);font-size:13px;line-height:1.45;color:#26231B}
+.tcard{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border:1px solid #E2CFA8;border-radius:10px;background:#FBFBF8;text-align:left;cursor:pointer;color:#26231B}.tcard:hover{background:#F6F1E6;border-color:#C9A86A}
+.tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 18px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:transparent;cursor:pointer;text-align:left;color:#5C584E;border-radius:8px 8px 0 0}.tab:hover{background:#ECEEE4}.tab[aria-selected="true"]{border-bottom-color:#233A56;color:#26231B}.tab .tn{font-size:16px;font-weight:600}.tab .tv{font-size:13px}
+.ptab{height:38px;padding:0 14px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;font-size:14px;font-weight:600;color:#5C584E;cursor:pointer}.ptab:hover{color:#26231B}.ptab[aria-selected="true"]{border-bottom-color:#233A56;color:#26231B}
+.sechead{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:40px;padding:4px 8px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;color:#26231B}.sechead:hover{background:#ECEEE4}
+.tab:focus-visible,.ptab:focus-visible,.tcard:focus-visible,.sechead:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #F4F5EF; font-family: 'Titillium Web', system-ui, sans-serif; color: #26231B">
+
+<nav aria-label="Main menu" style="flex: 1 1 232px; background: #E5E8DB; border-right: 1px solid #D6D9CB; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: baseline; gap: 6px; padding: 4px 12px 16px"><span style="font-weight: 600; font-size: 20px">Contour</span><span style="font-size: 20px; color: #5C584E">| HQ</span></div>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg>Home</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"></path></svg>Reporting</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"></path></svg>Companies</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6"></path></svg>Research</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11"></path></svg>Deals</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>Ops</a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Assistant<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<button class="nav navb" type="button" aria-expanded="{{ menuAria }}" onClick="{{ toggleMenu }}" style="font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"></path></svg>Strategy meeting<svg style="margin-left: auto; transform: {{ menuRot }}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 21px; padding-left: 10px; border-left: 1px solid #C9CDBA">
+<a class="nav sub" href="Main.dc.html" aria-current="page" style="background: #E1E8FA; color: #1E3F9E; font-weight: 600">Key projects</a>
+<a class="nav sub" href="StatusUpdates.dc.html">Status updates<span class="cnt" aria-hidden="true">2</span><span class="sr">, 2 to do</span></a>
+<a class="nav sub" href="Actions.dc.html">Actions</a>
+<a class="nav sub" href="Minutes.dc.html">Minutes</a>
+</div>
+</sc-if>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle></svg>Lead Finder<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12v4"></path><rect x="4" y="9" width="17" height="11" rx="2"></rect><path d="M16 14.5h.01"></path></svg>Finance<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<div style="height: 24px"></div>
+<a class="nav" href="#" style="color: #5C584E">To be developed<svg style="margin-left: auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></a>
+<a class="nav" href="#"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Admin</a>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px; margin-top: 8px; border-top: 1px solid #D6D9CB"><span class="av" style="width: 32px; height: 32px; background: #FBFBF8; border: 1px solid #D6D9CB">SP</span><span style="font-size: 14px">Sam Sample</span></div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-height: 56px; padding: 8px 32px; border-bottom: 1px solid #D6D9CB; flex-wrap: wrap">
+<button class="btn" type="button" style="width: 300px; max-width: 100%; justify-content: space-between; color: #5C584E; font-weight: 400"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Search or jump to…</span><span class="badge b-out">Ctrl K</span></button>
+</div>
+
+<main style="width: 100%; max-width: 1440px; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; text-wrap: balance">Key projects</h1>
+<p style="margin: 0; font-size: 14px; color: #5C584E">{{ headLine }}</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span class="cap">{{ syncNote }}</span>
+<button class="btn" type="button" onClick="{{ sync }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5M3 21v-5h5"></path></svg>{{ syncLabel }}</button>
+<button class="btn icon" type="button" aria-label="Meeting settings" onClick="{{ openSettings }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></button>
+<a class="btn primary" href="Meeting.dc.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>Start meeting</a>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div class="qt" style="background: #F3F6FD; border-color: #B9CCFA">
+<span class="cap" style="display: flex; align-items: center; gap: 6px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>Your updates for tomorrow</span>
+<span class="qn">2 to check</span>
+<span class="cap">Claude has drafted both from your calls and meetings. Team: 4 of 6 ready.</span>
+<a class="btn sm" href="StatusUpdates.dc.html" style="align-self: flex-start; margin-top: auto">Update now</a>
+</div>
+<div class="qt">
+<span class="cap">This quarter, BD and CR</span>
+<span class="qn">{{ qAll }}</span>
+<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px" class="cap">9 projects<span class="badge b-ok">+A$2.62M since 9 Dec</span></span>
+<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; font-size: 14px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg><span style="font-weight: 600">Likely A$17M to A$20M</span><button class="lnk" type="button" aria-expanded="{{ whyAria }}" onClick="{{ toggleWhy }}" style="color: #2F5BD8">{{ whyLabel }}</button></span>
+<sc-if value="{{ whyOpen }}" hint-placeholder-val="{{ false }}"><p class="pop" role="note">Each project counts by its chance of signing this quarter, learned from the 6 meetings since 11 Nov. Most at risk: Kestrel (date moved twice), Coral Bay (strategy date in January) and Wattlebrook (quiet for 20 days).</p></sc-if>
+</div>
+<div class="qt">
+<span class="cap">Changed since 9 Dec</span>
+<span class="qn">{{ changedCount }} projects</span>
+<span class="cap">2 new, 2 values up and 2 dates moved.</span>
+<button class="btn sm" type="button" aria-pressed="{{ changedOn }}" onClick="{{ toggleChanged }}" style="align-self: flex-start; margin-top: auto">{{ changedBtn }}</button>
+</div>
+<div class="qt">
+<span class="cap" style="display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>Claude's monthly check</span>
+<span class="qn">{{ checkLine }}</span>
+<span class="cap">Every HubSpot deal, checked against the key project rules on 1 Dec.</span>
+<button class="btn sm" type="button" onClick="{{ openCheck }}" style="align-self: flex-start; margin-top: auto">Review</button>
+</div>
+</div>
+
+<section aria-labelledby="talk-h" style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px">
+<h2 id="talk-h" style="margin: 0; font-size: 18px; font-weight: 600">Talk about these first</h2>
+<span class="badge b-out"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>From HubSpot · questions by Claude</span>
+<span class="cap">Each one needs a decision, so the meeting starts with them.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{ talkList }}" as="k" hint-placeholder-count="4">
+<button type="button" class="tcard" onClick="{{ k.open }}">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600"><span class="mark" aria-hidden="true" style="background: {{ k.mark }}"></span>{{ k.co }}</span>
+<span class="cap">{{ k.reason }}</span>
+<span style="margin-top: auto; padding-top: 4px; font-size: 14px; line-height: 1.4; color: #1E3F9E">Ask {{ k.rep }}: {{ k.ask }}</span>
+</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="The list" style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; border-bottom: 1px solid #D6D9CB">
+<div role="tablist" aria-label="Business development or client relations" style="display: flex; gap: 4px">
+<button type="button" role="tab" id="tab-bd" class="tab" aria-selected="{{ tabBdSel }}" aria-controls="list-panel" onClick="{{ showBd }}"><span class="tn">Business development</span><span class="tv">{{ bdTabLine }}</span></button>
+<button type="button" role="tab" id="tab-cr" class="tab" aria-selected="{{ tabCrSel }}" aria-controls="list-panel" onClick="{{ showCr }}"><span class="tn">Client relations</span><span class="tv">{{ crTabLine }}</span></button>
+</div>
+<span style="flex: 1 1 auto"></span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 8px">
+<div style="display: inline-flex; gap: 2px; padding: 2px; border: 1px solid #8F937F; border-radius: 10px; background: #FBFBF8">
+<button class="seg" type="button" aria-pressed="{{ whoAll }}" onClick="{{ setAll }}">Everyone</button>
+<button class="seg" type="button" aria-pressed="{{ whoMine }}" onClick="{{ setMine }}">Mine</button>
+</div>
+<label style="position: relative; display: inline-flex; align-items: center; max-width: 100%"><span class="sr">Search key projects</span><svg style="position: absolute; left: 12px; color: #5C584E" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input class="field" type="search" placeholder="Search projects, places or people" value="{{ q }}" onChange="{{ setQ }}" style="padding-left: 36px; width: 280px; max-width: 100%"></label>
+</div>
+</div>
+
+<sc-if value="{{ filtered }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 10px; background: #E1E8FA; color: #1E3F9E; font-size: 14px">
+<span style="flex: 1 1 auto">Showing {{ shownCount }} of 18 projects. The totals count only these.</span>
+<button class="btn sm" type="button" onClick="{{ clearAll }}">Show all</button>
+</div>
+</sc-if>
+
+<div role="tabpanel" id="list-panel" aria-labelledby="{{ tabId }}" style="display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{ secs }}" as="g" hint-placeholder-count="3">
+<section aria-label="{{ g.name }}" style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 0"><button type="button" class="sechead" aria-expanded="{{ g.aria }}" onClick="{{ g.toggle }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none; transition: transform 160ms; transform: {{ g.rot }}"><path d="m6 9 6 6 6-6"></path></svg><span class="mark" aria-hidden="true" style="background: {{ g.mark }}"></span><span style="font-size: 16px; font-weight: 600">{{ g.name }}</span><span class="cap" style="font-weight: 400">{{ g.count }}</span><span style="flex: 1 1 auto"></span><span style="font-size: 15px; font-weight: 600">{{ g.total }}</span></button></h3>
+<sc-if value="{{ g.open }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ g.empty }}" hint-placeholder-val="{{ false }}"><p class="cap" style="margin: 0 0 0 34px">No projects here match what you picked.</p></sc-if>
+<sc-if value="{{ g.has }}" hint-placeholder-val="{{ true }}">
+<div style="overflow-x: auto">
+<table class="t">
+<thead><tr><th scope="col" style="width: 23%">Project</th><th scope="col" style="width: 8%; text-align: right">Value</th><th scope="col" style="width: 13%">{{ g.dateHead }}</th><th scope="col" style="width: 6%">Rating</th><th scope="col" style="width: 24%">Status update</th><th scope="col" style="width: 10%">{{ g.repHead }}</th><th scope="col" style="width: 16%">Next action</th></tr></thead>
+<tbody>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="4">
+<tr>
+<td><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px"><button class="lnk" type="button" onClick="{{ r.open }}">{{ r.co }}</button><sc-for list="{{ r.chips }}" as="c" hint-placeholder-count="1"><span class="{{ c.cls }}">{{ c.t }}</span></sc-for></span><span class="cap">{{ r.proj }} · {{ r.loc }}</span></div></td>
+<td style="text-align: right"><div style="font-weight: 600">{{ r.val }}</div></td>
+<td><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span><span class="cap">{{ r.d1Label }}</span> {{ r.d1 }}</span><sc-if value="{{ r.hasD2 }}" hint-placeholder-val="{{ true }}"><span><span class="cap">Contract</span> {{ r.close }}</span></sc-if><sc-if value="{{ r.hasCb }}" hint-placeholder-val="{{ false }}"><span class="{{ r.cbc }}">{{ r.cb }}</span></sc-if></div></td>
+<td><div><span class="rate">{{ r.rating }}</span></div></td>
+<td><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px"><span class="clamp">{{ r.status }}</span><sc-if value="{{ r.noDraft }}" hint-placeholder-val="{{ true }}"><span class="cap">{{ r.upd }}</span></sc-if><sc-if value="{{ r.hasDraft }}" hint-placeholder-val="{{ false }}"><a class="badge b-new" href="StatusUpdates.dc.html">Your update: draft ready</a></sc-if></div></td>
+<td><div style="display: flex; align-items: center; gap: 8px"><span class="av">{{ r.rep }}</span><span>{{ r.repName }}</span></div></td>
+<td><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px"><span>{{ r.next }}</span><sc-if value="{{ r.onTime }}" hint-placeholder-val="{{ true }}"><span class="cap">{{ r.nextMeta }}</span></sc-if><sc-if value="{{ r.isLate }}" hint-placeholder-val="{{ false }}"><span class="badge b-bad">{{ r.lateText }}</span></sc-if></div></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+</sc-if>
+</section>
+</sc-for>
+</div>
+</section>
+
+<p class="cap" style="margin: 0">Nobody types on this page. A project joins when its rep picks a section in the deal's "Strategy meeting" field in HubSpot. To change a row, change the deal in HubSpot or save your update in Status updates.</p>
+</main>
+</div>
+
+<sc-if value="{{ hasOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 30; display: flex; justify-content: flex-end">
+<button type="button" aria-label="Close the project" onClick="{{ closePanel }}" style="position: absolute; inset: 0; border: 0; padding: 0; background: rgba(38, 35, 27, 0.3); cursor: pointer"></button>
+<dialog open="{{ true }}" aria-labelledby="p-h" style="position: relative; inset: auto; margin: 0; width: 520px; max-width: 100%; height: 100%; max-height: 100%; color: #26231B; background: #FBFBF8; border: 0; border-left: 1px solid #D6D9CB; box-shadow: -12px 0 32px rgba(38, 35, 27, 0.14); padding: 0; display: flex; flex-direction: column">
+<div style="flex: none; padding: 20px 24px 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-start; gap: 12px">
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5C584E"><span class="mark" aria-hidden="true" style="background: {{ p.mark }}"></span>{{ p.where }}</span>
+<h2 id="p-h" style="margin: 0; font-size: 20px; font-weight: 600">{{ p.co }}</h2>
+<span style="font-size: 14px; color: #5C584E">{{ p.proj }} · {{ p.loc }}</span>
+</div>
+<button class="btn sm" type="button" aria-label="Close" onClick="{{ closePanel }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+</div>
+<sc-if value="{{ p.hasTalk }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 10px 12px; border-radius: 8px; background: #F4EAD9; color: #7A531B; font-size: 14px; line-height: 1.45"><span style="font-weight: 600">Talk about it first:</span> {{ p.talk }}. <span style="display: block; font-size: 13px">{{ p.src }}</span></p></sc-if>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px">
+<div><dt class="cap">Value</dt><dd style="margin: 0; font-size: 17px; font-weight: 600">{{ p.val }}</dd></div>
+<div><dt class="cap">Rating</dt><dd style="margin: 0; font-size: 17px; font-weight: 600">{{ p.rating }}</dd></div>
+<div><dt class="cap">{{ p.d1Label }}</dt><dd style="margin: 0; font-size: 17px; font-weight: 600">{{ p.d1 }}</dd></div>
+<div><dt class="cap">Contract by</dt><dd style="margin: 0; font-size: 17px; font-weight: 600">{{ p.close }}</dd></div>
+</dl>
+<div role="tablist" aria-label="Project details" style="display: flex; gap: 4px; border-bottom: 1px solid #D6D9CB">
+<button type="button" role="tab" id="pt-status" class="ptab" aria-selected="{{ ptStatusSel }}" aria-controls="pt-panel" onClick="{{ showPtStatus }}">Status</button>
+<button type="button" role="tab" id="pt-win" class="ptab" aria-selected="{{ ptWinSel }}" aria-controls="pt-panel" onClick="{{ showPtWin }}">Win plan</button>
+</div>
+</div>
+<div role="tabpanel" id="pt-panel" aria-labelledby="{{ ptId }}" style="flex: 1 1 auto; overflow-y: auto; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 18px">
+<sc-if value="{{ ptStatus }}" hint-placeholder-val="{{ true }}">
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 class="h3">Status update</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.5">{{ p.status }}</p>
+<span class="cap">{{ p.upd }}</span>
+<sc-if value="{{ p.mineDraft }}" hint-placeholder-val="{{ false }}"><a class="btn sm" href="StatusUpdates.dc.html" style="align-self: flex-start">Check Claude's draft in Status updates</a></sc-if>
+</section>
+<section style="display: flex; flex-direction: column; gap: 4px">
+<h3 class="h3">Next action</h3>
+<p style="margin: 0; font-size: 14px">{{ p.next }}</p>
+<span class="cap">{{ p.nextMeta }}</span>
+</section>
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 class="h3">Since the last meeting</h3>
+<ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.4"><sc-for list="{{ p.since }}" as="x" hint-placeholder-count="1"><li>{{ x }}</li></sc-for></ul>
+</section>
+<sc-if value="{{ p.hasNews }}" hint-placeholder-val="{{ false }}">
+<section style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 8px; background: #F3F6FD; border: 1px solid #B9CCFA">
+<div style="display: flex; align-items: center; gap: 8px"><h3 class="h3">In the news</h3><span class="badge b-out">From Claude</span></div>
+<p style="margin: 0; font-size: 14px; line-height: 1.5">{{ p.news }}</p>
+<span class="cap">{{ p.newsSrc }}</span>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: #1E3F9E">{{ p.newsSo }}</p>
+</section>
+</sc-if>
+<section style="display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid #E3E5DA">
+<h3 class="h3">About the project</h3>
+<p style="margin: 0; font-size: 14px; line-height: 1.5">{{ p.desc }}</p>
+<span class="cap">BD rep: {{ p.bdRep }} · CR rep: {{ p.crRep }}</span>
+</section>
+</sc-if>
+<sc-if value="{{ ptWin }}" hint-placeholder-val="{{ false }}">
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><h3 class="h3">How we win it</h3><span class="badge b-out">From Claude</span></div>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45">
+<div><dt class="cap">Who decides</dt><dd style="margin: 0">{{ p.wWho }}</dd></div>
+<div><dt class="cap">What to pitch</dt><dd style="margin: 0">{{ p.wPitch }}</dd></div>
+<div><dt class="cap">Main risk</dt><dd style="margin: 0">{{ p.wRisk }}</dd></div>
+</dl>
+<span class="cap">From the Research report, call notes and news.</span>
+</section>
+<section style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px"><h3 class="h3">Ask in the meeting</h3><span class="badge b-out">From Claude</span></div>
+<ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.4"><sc-for list="{{ p.ask }}" as="x" hint-placeholder-count="2"><li>{{ x }}</li></sc-for></ul>
+</section>
+<sc-if value="{{ p.hasHand }}" hint-placeholder-val="{{ false }}">
+<section style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #E3E5DA">
+<div style="display: flex; align-items: center; gap: 8px"><h3 class="h3">Handover note</h3><span class="badge b-out">From Claude</span></div>
+<span class="cap">{{ p.handWhen }}</span>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45">
+<div><dt class="cap">Who's who</dt><dd style="margin: 0">{{ p.hWho }}</dd></div>
+<div><dt class="cap">What we promised</dt><dd style="margin: 0">{{ p.hProm }}</dd></div>
+<div><dt class="cap">Watch out for</dt><dd style="margin: 0">{{ p.hWatch }}</dd></div>
+</dl>
+</section>
+</sc-if>
+</sc-if>
+</div>
+<div style="flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid #E3E5DA">
+<a class="btn sm" href="#">Open the deal page</a>
+<a class="btn sm" href="#">Open in HubSpot<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"></path></svg></a>
+</div>
+</dialog>
+</div>
+</sc-if>
+
+<sc-if value="{{ checkOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 64px 16px; overflow-y: auto">
+<button type="button" aria-label="Close the monthly check" onClick="{{ closeCheck }}" style="position: absolute; inset: 0; border: 0; padding: 0; background: rgba(38, 35, 27, 0.3); cursor: pointer"></button>
+<dialog open="{{ true }}" aria-labelledby="chk-h" style="position: relative; inset: auto; margin: 0; color: #26231B; width: 680px; max-width: 100%; background: #FBFBF8; border: 1px solid #D6D9CB; border-radius: 10px; box-shadow: 0 16px 40px rgba(38, 35, 27, 0.18); padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; gap: 12px">
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<span class="cap" style="display: flex; align-items: center; gap: 6px; color: #1E3F9E"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg>Claude's monthly check · 1 Dec</span>
+<h2 id="chk-h" style="margin: 0; font-size: 20px; font-weight: 600">Keep the list right</h2>
+<span style="font-size: 14px; color: #5C584E; line-height: 1.45">Claude checks every HubSpot deal against the key project rules: A$2M or more, a Contour-style project we can win, good timing, a good connection, and a growing business.</span>
+</div>
+<button class="btn sm" type="button" aria-label="Close" onClick="{{ closeCheck }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+</div>
+<sc-for list="{{ sug }}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid #E3E5DA">
+<span class="{{ g.kindCls }}" style="min-width: 52px; justify-content: center">{{ g.kindLabel }}</span>
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600">{{ g.co }} · {{ g.loc }} · {{ g.val }}</span>
+<span class="cap">{{ g.why }} {{ g.rules }}.</span>
+</div>
+<sc-if value="{{ g.notAdded }}" hint-placeholder-val="{{ true }}"><button class="btn sm" type="button" onClick="{{ g.add }}">{{ g.btnLabel }}</button></sc-if>
+<sc-if value="{{ g.isAdded }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 8px"><span class="badge b-ok">{{ g.doneLabel }}</span><button class="lnk" type="button" onClick="{{ g.undo }}" style="font-size: 13px; color: #2F5BD8">Undo</button></span></sc-if>
+</div>
+</sc-for>
+<div style="display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid #E3E5DA"><button class="btn primary" type="button" onClick="{{ closeCheck }}">Done</button></div>
+</dialog>
+</div>
+</sc-if>
+
+<sc-if value="{{ settingsOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 64px 16px; overflow-y: auto">
+<button type="button" aria-label="Close settings" onClick="{{ cancelSettings }}" style="position: absolute; inset: 0; border: 0; padding: 0; background: rgba(38, 35, 27, 0.3); cursor: pointer"></button>
+<dialog open="{{ true }}" aria-labelledby="set-h" style="position: relative; inset: auto; margin: 0; color: #26231B; width: 560px; max-width: 100%; background: #FBFBF8; border: 1px solid #D6D9CB; border-radius: 10px; box-shadow: 0 16px 40px rgba(38, 35, 27, 0.18); padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 id="set-h" style="margin: 0; font-size: 18px; font-weight: 600">Meeting settings</h2>
+<span class="cap">Only the person who runs the meeting sees these.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5C584E">Day<select class="field" value="{{ day }}" onChange="{{ setDay }}" style="color: #26231B"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5C584E">Time<select class="field" value="{{ time }}" onChange="{{ setTime }}" style="color: #26231B"><option>8:30 am</option><option>9:00 am</option><option>10:00 am</option><option>2:00 pm</option></select></label>
+</div>
+<div style="display: flex; align-items: center; gap: 16px">
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px"><span class="h3">Remind everyone the day before</span><span class="cap">"Update your key projects" shows on each person's Today, with Claude's drafts ready.</span></div>
+<button type="button" role="switch" aria-checked="{{ remindAria }}" aria-label="Remind everyone the day before" onClick="{{ toggleRemind }}" style="flex: none; width: 46px; height: 26px; border-radius: 13px; border: 0; padding: 3px; cursor: pointer; background: {{ remindTrack }}"><span style="display: block; width: 20px; height: 20px; border-radius: 10px; background: #FBFBF8; transform: translateX({{ remindX }}); transition: transform 160ms"></span></button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="h3">How a project joins the list</span>
+<span class="cap">Its rep picks one of these in the deal's "Strategy meeting" field in HubSpot.</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="badge b-out">BD · handover/strategy this quarter</span><span class="badge b-out">BD · handover/strategy next quarter</span><span class="badge b-out">BD · focus follow-up</span><span class="badge b-out">CR · contract this quarter</span><span class="badge b-out">CR · contract next quarter</span></div>
+</div>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5C584E">The status update comes from this HubSpot field<select class="field" value="{{ field }}" onChange="{{ setField }}" style="color: #26231B"><option>Sales Meeting Notes</option><option>Sales Meeting Action Item</option><option>Next step</option></select></label>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="h3">Who comes</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="chip" type="button" aria-pressed="{{ attBd }}" onClick="{{ togBd }}">BD team · 4</button>
+<button class="chip" type="button" aria-pressed="{{ attCr }}" onClick="{{ togCr }}">CR team · 2</button>
+<button class="chip" type="button" aria-pressed="{{ attFin }}" onClick="{{ togFin }}">Finance</button>
+<button class="chip" type="button" aria-pressed="{{ attDir }}" onClick="{{ togDir }}">Directors</button>
+</div>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button class="btn" type="button" onClick="{{ cancelSettings }}">Cancel</button>
+<button class="btn primary" type="button" onClick="{{ saveSettings }}">Save settings</button>
+</div>
+</dialog>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2150}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { who: 'all', changed: false, q: '', open: null, sync: 'idle', settings: false, prev: null, day: 'Tuesday', time: '9:00 am', remind: true, field: 'Sales Meeting Notes', att: { bd: true, cr: true, fin: false, dir: false }, menu: true, added: {}, why: false, tab: 'bd', ptab: 'status', check: false, closed: { 3: true } };
+    this.P = { SP: 'Sam Sample', JN: 'Jo Sample', CW: 'Chris Sample', PS: 'Priya Sample', MR: 'Mia Sample', TB: 'Tom Sample' };
+    this.S = { 1: 'To handover/strategy this quarter', 2: 'To handover/strategy next quarter', 3: 'Focus follow-up projects', 4: 'To contract this quarter', 5: 'To contract next quarter' };
+    this.M = { 1: '#B4412D', 2: '#A8742A', 3: '#4F7FAE', 4: '#B4412D', 5: '#A8742A' };
+    this.D = [
+      { id: 'nw', sec: 1, co: 'Northwind Logistics', proj: 'New head office, 2 floors', loc: 'Melbourne', val: 4200000, strat: '19 Dec', close: 'Mar 2027', rating: 5, status: 'Strategy proposal sent on 10 Dec.', upd: 'Updated 10 Dec', bd: 'SP', cr: '', next: 'Call the CFO after the board meets', due: 'Thu 18 Dec', who: 'SP', draft: true, chips: [{ t: 'Value +A$400k', c: 'b-ok' }], chg: true, since: ['Value rose from A$3.8M to A$4.2M'], ask: ['Is the 17 Dec board date firm?', 'Who signs if the CFO is away?'], desc: 'Owns its 2,800 m² building and is weighing a refit against a move. A new CEO started in November.' },
+      { id: 'hl', sec: 1, co: 'Harbourline Health', proj: 'Clinic and offices, level 3', loc: 'Sydney', val: 2600000, strat: '30 Nov', close: 'Mar 2027', cb: 'Date passed', cbc: 'b-bad', rating: 4, status: 'Client asked for a second layout option.', upd: 'Updated 24 Nov', bd: 'JN', cr: '', next: 'Ask for feedback on the layout', due: 'Fri 12 Dec', who: 'JN', late: true, talk: 'strategy date passed on 30 Nov, and its action is late', src: 'HubSpot: strategy date 30 Nov · action due 12 Dec, still open', chips: [{ t: 'Talk first', c: 'b-warn' }], ask: ['What is the new strategy date?', 'Who draws the second layout, and by when?'], desc: 'Moving two clinics onto one floor. The practice manager leads, and the owners sign.' },
+      { id: 'ks', sec: 1, co: 'Kestrel Resources', proj: 'Perth office consolidation', loc: 'Perth', val: 5500000, strat: '22 Dec', close: 'Apr 2027', cb: 'Moved 2×', cbc: 'b-warn', rating: 5, status: 'Shortlisted with 2 others. Presented on 8 Dec.', upd: 'Updated 8 Dec', bd: 'CW', cr: '', next: 'Send 2 reference projects', due: 'Wed 17 Dec', who: 'CW', talk: 'strategy date moved twice', src: 'HubSpot: strategy date changed on 28 Nov and 11 Dec', chips: [{ t: 'Talk first', c: 'b-warn' }], chg: true, since: ['Strategy date moved from 12 Dec to 22 Dec'], ask: ['What would make them decide by 22 Dec?', 'Who else is on the shortlist?'], desc: 'Merging three Perth sites into one office for about 350 staff.' },
+      { id: 'bg', sec: 1, co: 'Bluegum Legal', proj: 'Move to 120 Grenfell St', loc: 'Adelaide', val: 2100000, strat: '31 Dec', close: 'Mar 2027', rating: 4, status: 'Lease signed. Waiting on their fit-out budget.', upd: 'Updated 11 Dec', bd: 'PS', cr: '', next: 'Budget meeting with their COO', due: 'Fri 19 Dec', who: 'PS', chips: [{ t: 'New', c: 'b-new' }], chg: true, since: ['New on the list since 9 Dec'], ask: ['Is A$2.1M inside their budget?'], desc: 'Taking an extra floor and refurbishing the one they have.' },
+      { id: 'rg', sec: 1, co: 'Wattlebrook Civil', proj: 'Site office and depot', loc: 'Geelong', val: 1600000, strat: '29 Dec', close: 'Feb 2027', rating: 3, status: 'No reply since 25 Nov.', upd: 'Updated 25 Nov', bd: 'JN', cr: '', next: 'Introduce them to our Geelong team', due: 'Thu 11 Dec', who: 'JN', late: true, talk: 'no calls, emails or meetings for 20 days', src: 'HubSpot: last activity on 25 Nov', chips: [{ t: 'Talk first', c: 'b-warn' }], ask: ['Is it still live, or should it come off the list?'], desc: 'A new depot and site office for 60 staff.' },
+      { id: 'cb', sec: 1, co: 'Coral Bay Tourism', proj: 'Brisbane sales office', loc: 'Brisbane', val: 1900000, strat: '20 Jan', close: 'Apr 2027', cb: 'Next quarter?', cbc: 'b-warn', rating: 3, status: 'Waiting on their CEO, back on 12 Jan.', upd: 'Updated 10 Dec', bd: 'CW', cr: '', next: 'Follow up with the CEO', due: 'Mon 12 Jan', who: 'CW', talk: "on this quarter's list, but its strategy date is 20 Jan", src: 'HubSpot: the Strategy meeting field says this quarter · strategy date 20 Jan', chips: [{ t: 'Talk first', c: 'b-warn' }], chg: true, since: ['Strategy date moved from 15 Dec to 20 Jan'], ask: ['Should it move to next quarter?'], desc: 'Opening a sales office for 40 staff.' },
+      { id: 'qs', sec: 1, co: 'Quillstone Insurance', proj: 'Workplace strategy, Docklands', loc: 'Melbourne', val: 2800000, strat: '23 Dec', close: 'May 2027', rating: 5, status: 'Proposal accepted in principle on 11 Dec.', upd: 'Updated 11 Dec', bd: 'SP', cr: '', next: 'Send the engagement letter', due: 'Wed 17 Dec', who: 'SP', ask: ['Who signs the engagement letter?'], desc: 'Strategy first, then a fit-out of 3 floors if their board agrees.' },
+      { id: 'fb', sec: 2, co: 'Fernbrook Energy', proj: 'Floors 12–14, Southbank tower', loc: 'Melbourne', val: 6800000, strat: 'Feb 2027', close: '', rating: 5, status: 'Test fit in progress.', upd: 'Updated 27 Nov', bd: 'SP', cr: '', next: 'Book the pricing review', due: 'Tue 13 Jan', who: 'SP', draft: true, ask: ['When does their board approve the spend?'], desc: 'Moving 400 staff onto three floors of a new tower.' },
+      { id: 'af', sec: 2, chips: [{ t: 'In the news', c: 'b-new' }], co: 'Atlas Freight', proj: 'Sydney office, 2 floors', loc: 'Sydney', val: 3400000, strat: 'Mar 2027', close: 'May 2027', rating: 4, status: 'Competing with 3 builders.', upd: 'Updated 5 Dec', bd: 'PS', cr: '', next: 'Site visit', due: 'Tue 20 Jan', who: 'PS', ask: ['Can we win it as design and build?'], desc: 'Two floors in a new building near the airport.' },
+      { id: 'vd', sec: 2, co: 'Vantage Data', proj: 'Office, Port Melbourne', loc: 'Melbourne', val: 2400000, strat: 'Mar 2027', close: 'Jun 2027', rating: 4, status: 'Brief received on 2 Dec.', upd: 'Updated 2 Dec', bd: 'JN', cr: '', next: 'Concept plans', due: 'Fri 30 Jan', who: 'JN', chips: [{ t: 'New', c: 'b-new' }], chg: true, since: ['New on the list since 9 Dec'], ask: ['Who else did they brief?'], desc: 'Their first office of their own after 5 years in co-working.' },
+      { id: 'ot', sec: 2, chips: [{ t: 'In the news', c: 'b-new' }], co: 'Orbit Telco', proj: 'Brisbane hub', loc: 'Brisbane', val: 3100000, strat: 'Mar 2027', close: 'Jul 2027', rating: 4, status: 'Lease ends June 2027. Options study under way.', upd: 'Updated today, 8:40 am', bd: 'SP', cr: '', next: 'Send the market scan', due: 'Fri 23 Jan', who: 'SP', ask: ['Do they want to stay or move?'], desc: 'A stay-or-go decision for 220 staff.' },
+      { id: 'sa', sec: 3, co: 'Saltbush Agri', proj: 'Regional head office', loc: 'Adelaide', val: 3200000, strat: 'Mid 2027', close: 'Late 2027', rating: 4, status: 'Land purchase settles in mid-2027.', upd: 'Updated 20 Nov', bd: 'PS', cr: '', next: 'Quarterly check-in', due: 'February', who: 'PS', ask: ['Any change to the settlement date?'], desc: 'A new head office on land they are buying.' },
+      { id: 'mi', sec: 3, chips: [{ t: 'In the news', c: 'b-new' }], co: 'Meridian Institute', proj: 'Admin floors, Parkville', loc: 'Melbourne', val: 2050000, strat: 'Q3 2027', close: '2028', rating: 4, status: 'Waiting on board approval of the 2027 budget.', upd: 'Updated 1 Dec', bd: 'CW', cr: '', next: 'Check the budget outcome', due: 'March', who: 'CW', ask: ['Who sponsors it on their board?'], desc: 'Refurbishing two admin floors.' },
+      { id: 'tw', sec: 3, co: 'Tidewater Ports', proj: 'Fremantle office', loc: 'Perth', val: 2200000, strat: 'Q2 2027', close: 'Late 2027', rating: 4, status: 'Met their new CFO. Revisit after their restructure.', upd: 'Updated 3 Dec', bd: 'JN', cr: '', next: 'Coffee with the CFO', due: 'February', who: 'JN', ask: ['Will the restructure merge their two offices?'], desc: 'A restructure may merge two offices into one.' },
+      { id: 'cu', sec: 4, co: 'Coastline Credit Union', proj: 'Branch hub', loc: 'Geelong', val: 1800000, strat: '', close: '18 Dec', rating: 5, status: 'Contract is with their lawyers.', upd: 'Updated 12 Dec', bd: 'PS', cr: 'MR', next: 'Chase the signed contract', due: 'Wed 17 Dec', who: 'MR', ask: ['Any changes from their lawyers?'], desc: 'A hub branch and member service centre.' },
+      { id: 'pp', sec: 4, co: 'Pinnacle Pharma', proj: 'Lab offices, Clayton', loc: 'Melbourne', val: 3900000, strat: '', close: '23 Dec', rating: 5, status: 'Final design signed off on 15 Dec.', upd: 'Updated today, 11:20 am', bd: 'CW', cr: 'TB', next: 'Issue the contract', due: 'Wed 17 Dec', who: 'TB', chips: [{ t: 'Value +A$120k', c: 'b-ok' }], chg: true, since: ['Value rose from A$3.78M to A$3.9M'], ask: ['Is the extra A$120k signed off?'], desc: 'Offices beside their new labs.' },
+      { id: 'gp', sec: 5, co: 'Granite Partners', proj: 'Level 20, Collins St', loc: 'Melbourne', val: 2900000, strat: '', close: 'Feb 2027', rating: 4, status: 'Design development is 60% done.', upd: 'Updated 9 Dec', bd: 'JN', cr: 'MR', next: 'Cost plan review', due: 'Wed 14 Jan', who: 'MR', ask: ['Is the cost plan on budget?'], desc: 'A whole-floor fit-out for a law firm.' },
+      { id: 'lm', sec: 5, co: 'Lumen Media', proj: 'Studio office', loc: 'Perth', val: 1400000, strat: '', close: 'Mar 2027', rating: 3, status: "Waiting on the landlord's works.", upd: 'Updated 4 Dec', bd: 'PS', cr: 'TB', next: 'Landlord meeting', due: 'Wed 21 Jan', who: 'TB', ask: ['Does the later start change the price?'], desc: 'A studio and offices in a heritage building.' }
+    ];
+    this.SUG = [
+      { id: 'hx', kind: 'add', co: 'Harrow Logistics', loc: 'Melbourne', val: 'A$3.6M', why: 'Their lease ends in 2027, and they hired 80 people this year.', rules: 'Meets all 5 rules' },
+      { id: 'sm', kind: 'add', co: 'Summit Health Group', loc: 'Sydney', val: 'A$2.4M', why: 'A new CFO is reviewing their 3 Sydney sites.', rules: 'Meets 4 of 5: no warm connection yet' },
+      { id: 'lmx', kind: 'drop', co: 'Lumen Media', loc: 'Perth', val: 'A$1.4M', why: "Nothing can start until the landlord's works are done.", rules: 'Meets 3 of 5: under A$2M, and the timing is up to the landlord' }
+    ];
+    this.W = {
+      nw: ["The CFO, then their board on 17 Dec.", "A workshop-led strategy first, then the refit or the move they choose.", "The board may split the strategy from the fit-out and tender the build."],
+      hl: ["The owners sign; the practice manager leads.", "Both clinics on one floor, shown in the second layout.", "Quiet since 24 Nov, so another firm may be drawing layouts too."],
+      ks: ["Their COO; the CEO signs off.", "One team from strategy to handover for all 3 sites.", "Shortlisted with 2 others, and the date has moved twice."],
+      bg: ["The managing partner and the COO.", "Both floors done in one move, so the firm only moves once.", "Their fit-out budget is not set yet."],
+      rg: ["The MD.", "Our Geelong team, close to the new depot.", "No reply since 25 Nov, so it may be on hold."],
+      cb: ["The CEO, back on 12 Jan.", "A sales office ready for their 40 staff by mid-year.", "The strategy date is in January, so it may slip a quarter."],
+      qs: ["The head of property; their board approves the fit-out.", "Strategy now, with the 3-floor fit-out priced as the next stage.", "Their landlord may offer its own fit-out deal."],
+      fb: ["The CFO; their board approves the spend on 20 Feb.", "The test fit they approved, priced in stages.", "The price may land above their board's budget."],
+      af: ["The CEO.", "One design-and-build contract, so the office is ready for the 150 new staff.", "Competing with 3 builders on price."],
+      vd: ["The CTO and the head of people.", "Their first office of their own, with room to double.", "They briefed others too, and we have no history with them."],
+      ot: ["The head of property in Brisbane.", "A stay-or-go study that compares both options before the building sells.", "A new owner may offer them a cheap renewal."],
+      sa: ["The CEO.", "A head office planned now, ready when the land settles.", "Settlement could move past mid-2027."],
+      mi: ["The new CEO, who started on 8 Dec.", "A plan for the two floors that the new CEO can shape.", "A new CEO may pause the 2027 budget."],
+      tw: ["The new CFO.", "One Fremantle office, if the restructure merges their two.", "The restructure may delay the decision."],
+      cu: ["The CEO signs; their board has approved.", "Sign before Christmas to keep the February start.", "Their lawyers may push signing into January."],
+      pp: ["The CFO.", "The extra A$120k for the lab offices, with no change to the date.", "The extra scope needs its own sign-off."],
+      gp: ["The managing partner.", "A cost plan on budget before the partners' review.", "Another fit-out firm pitched to them in October."],
+      lm: ["The CEO.", "A start that follows the landlord's works, at a fixed price.", "Heritage rules may limit the design."]
+    };
+    this.N = {
+      af: { t: 'Headcount is up 22% in 6 months, with 150 roles open in Sydney.', src: 'Core Signal, 10 Dec', so: 'Why it matters: 150 more staff may need more than the 2 floors we priced.' },
+      ot: { t: 'Their landlord has put the Brisbane building up for sale.', src: 'Property Daily, 12 Dec', so: 'Why it matters: a new owner may change the lease terms, so a move gets more likely.' },
+      mi: { t: 'A new CEO started on 8 Dec.', src: 'News search, 8 Dec', so: 'Why it matters: a new CEO often reviews big spending, so the 2027 budget may change.' }
+    };
+    this.H = {
+      cu: { on: '18 Nov', who: 'Grace Sample (CEO) signs. Omar Sample (member services) runs the project day to day.', prom: 'Work starts in February, and the branch stays open during the works.', watch: 'Their lawyers take about 2 weeks for each round of changes.' },
+      pp: { on: '25 Nov', who: 'Helen Sample (CFO) signs. Marco Sample (lab manager) owns the lab specs.', prom: 'The offices are ready before their new labs open in July.', watch: 'The lab specs keep growing. The extra A$120k needs sign-off.' },
+      gp: { on: '2 Dec', who: 'Ben Sample (managing partner) decides. Sophie Sample (office manager) runs it day to day.', prom: "A cost plan before the partners' review in January.", watch: 'Another fit-out firm pitched to them in October.' },
+      lm: { on: '2 Dec', who: 'Ava Sample (CEO) decides.', prom: "A start date that follows the landlord's works.", watch: 'Heritage rules may limit what we can change.' }
+    };
+  }
+  short(n) { return n >= 1e6 ? 'A$' + (Math.round(n / 1e4) / 100) + 'M' : 'A$' + Math.round(n / 1000) + 'k'; }
+  first(c) { return this.P[c].split(' ')[0]; }
+  mine(d) { return d.bd === 'SP' || d.cr === 'SP'; }
+  isFiltered() { const s = this.state; return s.who === 'mine' || s.changed || s.q.trim() !== ''; }
+  shown(d) {
+    const s = this.state;
+    if (s.who === 'mine' && !this.mine(d)) return false;
+    if (s.changed && !d.chg) return false;
+    const q = s.q.trim().toLowerCase();
+    if (q) {
+      const hay = (d.co + ' ' + d.proj + ' ' + d.loc + ' ' + this.P[d.bd] + ' ' + (d.cr ? this.P[d.cr] : '')).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }
+  row(d) {
+    const cr = d.sec >= 4;
+    const rep = cr ? d.cr : d.bd;
+    const mineDraft = !!d.draft && this.mine(d);
+    return {
+      co: d.co, proj: d.proj, loc: d.loc, val: this.short(d.val),
+      d1Label: cr ? 'Contract' : 'Strategy', d1: cr ? (d.close || 'not set') : (d.strat || 'not set'), hasD2: !cr, close: d.close || 'not set',
+      hasCb: !!d.cb, cb: d.cb || '', cbc: 'badge ' + (d.cbc || 'b-out'),
+      rating: String(d.rating),
+      status: d.status, upd: d.upd, hasDraft: mineDraft, noDraft: !mineDraft,
+      rep: rep, repName: this.first(rep),
+      next: d.next, onTime: !d.late, isLate: !!d.late,
+      nextMeta: d.due + ' · ' + this.first(d.who),
+      lateText: 'Late · due ' + d.due + ' · ' + this.first(d.who),
+      chips: (d.chips || []).map((c) => ({ t: c.t, cls: 'badge ' + c.c })),
+      open: () => this.setState({ open: d.id, ptab: 'status' })
+    };
+  }
+  tog(k) { const a = Object.assign({}, this.state.att); a[k] = !a[k]; this.setState({ att: a }); }
+  renderVals() {
+    const s = this.state;
+    const filtered = this.isFiltered();
+    const rows = { 1: [], 2: [], 3: [], 4: [], 5: [] };
+    const tot = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    const full = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    const cnt = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    let shownCount = 0;
+    this.D.forEach((d) => {
+      full[d.sec] += d.val; cnt[d.sec] += 1;
+      if (this.shown(d)) { rows[d.sec].push(this.row(d)); tot[d.sec] += d.val; shownCount += 1; }
+    });
+    const label = (n) => filtered ? rows[n].length + ' of ' + cnt[n] + ' shown' : cnt[n] + (cnt[n] === 1 ? ' project' : ' projects');
+    const isBd = s.tab === 'bd';
+    const secs = (isBd ? [1, 2, 3] : [4, 5]).map((n) => ({
+      name: this.S[n], mark: this.M[n], count: label(n), total: this.short(tot[n]),
+      open: !s.closed[n], aria: s.closed[n] ? 'false' : 'true', rot: s.closed[n] ? 'rotate(-90deg)' : 'rotate(0deg)',
+      toggle: () => { const c = Object.assign({}, this.state.closed); c[n] = !c[n]; this.setState({ closed: c }); },
+      empty: rows[n].length === 0, has: rows[n].length > 0,
+      dateHead: n >= 4 ? 'Contract by' : 'Key dates', repHead: n >= 4 ? 'CR rep' : 'BD rep',
+      rows: rows[n]
+    }));
+    const bdN = rows[1].length + rows[2].length + rows[3].length;
+    const crN = rows[4].length + rows[5].length;
+    const capf = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    const talkList = this.D.filter((d) => d.talk).map((d) => ({ co: d.co, mark: this.M[d.sec], reason: capf(d.talk) + '.', ask: (d.ask || [''])[0], rep: this.first(d.sec >= 4 ? d.cr : d.bd), open: () => this.setState({ open: d.id, ptab: 'status' }) }));
+    const od = this.D.find((x) => x.id === s.open) || null;
+    const w = od ? (this.W[od.id] || ['', '', '']) : ['', '', ''];
+    const nw = od ? this.N[od.id] : null;
+    const hd = od && od.cr ? this.H[od.id] : null;
+    const p = od ? {
+      co: od.co, proj: od.proj, loc: od.loc, mark: this.M[od.sec],
+      where: (od.sec >= 4 ? 'Client relations' : 'Business development') + ' · ' + this.S[od.sec],
+      val: this.short(od.val), rating: od.rating + ' of 5',
+      d1Label: od.sec <= 3 ? 'Strategy by' : 'Location', d1: od.sec <= 3 ? (od.strat || 'Not set') : od.loc, close: od.close || 'Not set',
+      since: od.since || ['No changes since 9 Dec'],
+      status: od.status, upd: od.upd, mineDraft: !!od.draft && this.mine(od),
+      next: od.next, nextMeta: (od.late ? 'Late · was due ' : 'Due ') + od.due + ' · ' + this.P[od.who],
+      ask: od.ask || [], desc: od.desc || '', bdRep: this.P[od.bd], crRep: od.cr ? this.P[od.cr] : 'not yet',
+      hasTalk: !!od.talk, talk: od.talk || '', src: od.src || '',
+      wWho: w[0], wPitch: w[1], wRisk: w[2],
+      hasNews: !!nw, news: nw ? nw.t : '', newsSrc: nw ? nw.src : '', newsSo: nw ? nw.so : '',
+      hasHand: !!hd, handWhen: hd ? 'Written by Claude when ' + this.first(od.bd) + ' handed it to ' + this.first(od.cr) + ' on ' + hd.on + '.' : '',
+      hWho: hd ? hd.who : '', hProm: hd ? hd.prom : '', hWatch: hd ? hd.watch : ''
+    } : { co: '', proj: '', loc: '', mark: '#B9BCAE', where: '', val: '', rating: '', d1Label: '', d1: '', close: '', since: [], status: '', upd: '', mineDraft: false, next: '', nextMeta: '', ask: [], desc: '', bdRep: '', crRep: '', hasTalk: false, talk: '', src: '', wWho: '', wPitch: '', wRisk: '', hasNews: false, news: '', newsSrc: '', newsSo: '', hasHand: false, handWhen: '', hWho: '', hProm: '', hWatch: '' };
+    const set = (k) => (e) => this.setState({ [k]: e.target.value });
+    const sug = this.SUG.map((g) => ({
+      co: g.co, loc: g.loc, val: g.val, why: g.why, rules: g.rules,
+      kindLabel: g.kind === 'add' ? 'Add' : 'Drop', kindCls: 'badge ' + (g.kind === 'add' ? 'b-new' : 'b-warn'),
+      btnLabel: g.kind === 'add' ? 'Add to next quarter' : 'Take off the list', doneLabel: g.kind === 'add' ? 'Added in HubSpot' : 'Taken off in HubSpot',
+      isAdded: !!s.added[g.id], notAdded: !s.added[g.id],
+      add: () => this.setState({ added: Object.assign({}, this.state.added, { [g.id]: true }) }),
+      undo: () => this.setState({ added: Object.assign({}, this.state.added, { [g.id]: false }) })
+    }));
+    const left = (k) => this.SUG.filter((g) => g.kind === k && !s.added[g.id]).length;
+    const nAdd = left('add'); const nDrop = left('drop');
+    const checkLine = nAdd + nDrop === 0 ? 'All done' : [nAdd ? nAdd + ' to add' : '', nDrop ? nDrop + ' to drop' : ''].filter((x) => x).join(', ');
+    const dayShort = { Monday: 'Mon 15 Dec', Tuesday: 'Tue 16 Dec', Wednesday: 'Wed 17 Dec', Thursday: 'Thu 18 Dec', Friday: 'Fri 19 Dec' };
+    return {
+      menuOpen: s.menu, menuAria: s.menu ? 'true' : 'false', menuRot: s.menu ? 'rotate(0deg)' : 'rotate(-90deg)',
+      toggleMenu: () => this.setState({ menu: !this.state.menu }),
+      headLine: 'For the strategy meeting on ' + dayShort[s.day] + ', ' + s.time + ' · 18 projects, filled from HubSpot',
+      syncLabel: s.sync === 'running' ? 'Syncing…' : 'Sync with HubSpot',
+      syncNote: s.sync === 'done' ? 'Up to date: just now' : 'Up to date: today, 6:00 am',
+      sync: () => { if (this.state.sync === 'running') return; this.setState({ sync: 'running' }); setTimeout(() => this.setState({ sync: 'done' }), 1600); },
+      qAll: this.short(full[1] + full[4]),
+      talkList: talkList,
+      whyOpen: s.why, whyAria: s.why ? 'true' : 'false', whyLabel: s.why ? 'Hide' : 'Why?', toggleWhy: () => this.setState({ why: !this.state.why }),
+      changedOn: s.changed ? 'true' : 'false', changedBtn: s.changed ? 'Show all projects' : 'Show only these',
+      toggleChanged: () => this.setState({ changed: !this.state.changed, closed: {} }),
+      changedCount: this.D.filter((x) => x.chg).length,
+      checkLine: checkLine, checkOpen: s.check,
+      openCheck: () => this.setState({ check: true }), closeCheck: () => this.setState({ check: false }),
+      tabBdSel: isBd ? 'true' : 'false', tabCrSel: isBd ? 'false' : 'true', tabId: isBd ? 'tab-bd' : 'tab-cr',
+      showBd: () => this.setState({ tab: 'bd' }), showCr: () => this.setState({ tab: 'cr' }),
+      bdTabLine: this.short(tot[1] + tot[2] + tot[3]) + ' · ' + (filtered ? bdN + ' of 14 shown' : '14 projects'),
+      crTabLine: this.short(tot[4] + tot[5]) + ' · ' + (filtered ? crN + ' of 4 shown' : '4 projects'),
+      whoAll: s.who === 'all' ? 'true' : 'false', whoMine: s.who === 'mine' ? 'true' : 'false',
+      setAll: () => this.setState({ who: 'all' }), setMine: () => this.setState({ who: 'mine', closed: {} }),
+      q: s.q, setQ: (e) => this.setState({ q: e.target.value, closed: {} }),
+      filtered: filtered, shownCount: shownCount,
+      clearAll: () => this.setState({ who: 'all', changed: false, q: '' }),
+      secs: secs,
+      sug: sug,
+      hasOpen: !!od, p: p,
+      closePanel: () => this.setState({ open: null }),
+      ptStatus: s.ptab === 'status', ptWin: s.ptab === 'win',
+      ptStatusSel: s.ptab === 'status' ? 'true' : 'false', ptWinSel: s.ptab === 'win' ? 'true' : 'false', ptId: s.ptab === 'win' ? 'pt-win' : 'pt-status',
+      showPtStatus: () => this.setState({ ptab: 'status' }), showPtWin: () => this.setState({ ptab: 'win' }),
+      settingsOpen: s.settings,
+      openSettings: () => this.setState({ settings: true, prev: { day: this.state.day, time: this.state.time, remind: this.state.remind, field: this.state.field, att: this.state.att } }),
+      cancelSettings: () => { const pv = this.state.prev || {}; this.setState(Object.assign({}, pv, { settings: false, prev: null })); },
+      saveSettings: () => this.setState({ settings: false, prev: null }),
+      day: s.day, time: s.time, setDay: set('day'), setTime: set('time'),
+      remindAria: s.remind ? 'true' : 'false', remindTrack: s.remind ? '#2F5BD8' : '#8F937F', remindX: s.remind ? '20px' : '0px',
+      toggleRemind: () => this.setState({ remind: !this.state.remind }),
+      field: s.field, setField: set('field'),
+      attBd: s.att.bd, attCr: s.att.cr, attFin: s.att.fin, attDir: s.att.dir,
+      togBd: () => this.tog('bd'), togCr: () => this.tog('cr'), togFin: () => this.tog('fin'), togDir: () => this.tog('dir')
+    };
+  }
+}
+</script>
+</body>
+</html>
