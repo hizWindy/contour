@@ -1,14 +1,17 @@
 /**
- * PLAN-V38 T4-3's browser check: the meeting screen on its real route, with no backend.
+ * PLAN-V38 T4-3's browser check: the meeting screen on its real route, with no backend. With
+ * Part 6's texts (T6-1 and T6-4) on its first project.
  *
  *   node scripts/strategy-meeting.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/strategy-meeting.js   # and a screenshot of each size and theme
  *
- * It starts the website with Vite on a free port and opens /strategy-meeting/meeting in Chromium.
- * Every API call is answered here, from the tests' made-up meeting
+ * It builds the website as people get it (into the system's temporary folder, so `dist` is left
+ * alone), serves it on a free port and opens /strategy-meeting/meeting in Chromium. Every API call
+ * is answered here, from the tests' made-up meeting
  * (`src/apps/strategy-meeting/meeting/fixtures.ts`): Tuesday 22 Dec 2026, half way through, at
- * 9:30 am Melbourne time, on Northwind. At 390, 768, 1280, 1366, 1440 and 1920px wide, in light
- * and in dark, it checks:
+ * 9:30 am Melbourne time, on Northwind, with AI's win plan and two news items (the panel's own,
+ * from `src/apps/strategy-meeting/projects/fixtures.ts`). At 390, 768, 1280, 1366, 1440 and
+ * 1920px wide, in light and in dark, it checks:
  *
  * 1. nothing scrolls sideways and nothing is cut off: on a project, on the next one, and on
  *    "Last meeting's actions";
@@ -20,7 +23,10 @@
  *    solid, with the page's foot ending above it;
  * 6. on a phone and a tablet, every button, box and link is 44px tall or more;
  * 7. → moves to the next project (a tap on Next on a phone or a tablet), the agenda follows, and
- *    Esc asks before leaving.
+ *    Esc asks before leaving;
+ * 8. Northwind's win plan beside its update once the project's box is wide enough (48rem), else
+ *    under it; its news under the update; neither has a link or a button, so the keyboard passes
+ *    them by; and the next project, with neither, leaves no gap.
  *
  * Once, at 1366 by 768: the network drops, a typed note says it is saved here, and it is sent,
  * once, when the network is back; and with reduced motion the next project is there at once,
@@ -32,8 +38,9 @@
  */
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createServer } from 'vite'
+import { build, createServer, preview } from 'vite'
 
 // Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
 const require = createRequire(import.meta.url)
@@ -65,15 +72,27 @@ function check(ok, words) {
 
 const near = (a, b, by = 1.5) => Math.abs(a - b) <= by
 
-const server = await createServer({
+// The made-up meeting and Part 6's texts, read from the tests' own files.
+const source = await createServer({
   root: ROOT,
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 5311, strictPort: false },
+  appType: 'custom',
+  server: { middlewareMode: true, hmr: false, ws: false },
 })
-await server.listen()
-const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5311/'
-const fx = await server.ssrLoadModule('/src/apps/strategy-meeting/meeting/fixtures.ts')
+const fx = await source.ssrLoadModule('/src/apps/strategy-meeting/meeting/fixtures.ts')
+const texts = await source.ssrLoadModule('/src/apps/strategy-meeting/projects/fixtures.ts')
 const NOW = new Date(fx.IN_THE_MEETING)
+
+// The website as people get it: built, then served.
+const OUT = join(tmpdir(), 'contour-strategy-meeting-check')
+await build({ root: ROOT, logLevel: 'error', build: { outDir: OUT, emptyOutDir: true } })
+const server = await preview({
+  root: ROOT,
+  logLevel: 'error',
+  build: { outDir: OUT },
+  preview: { host: '127.0.0.1', port: 5312, strictPort: false },
+})
+const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5312/'
 
 const ME = {
   auth_required: true,
@@ -113,9 +132,22 @@ const WEEK = {
   quarter_cents: 330_000_000,
 }
 
+/** Northwind's news (T6-4), about Northwind Logistics. */
+function northwindNews() {
+  const news = texts.projectNews()
+  return {
+    ...news,
+    items: news.items.map((item) => ({
+      ...item,
+      what: item.what.replace('Northwind Traders', 'Northwind Logistics'),
+    })),
+  }
+}
+
 /**
  * The meeting half way, back on Northwind to finish it: its "Talk first" reason, a late next
- * action, and not yet marked discussed.
+ * action, not yet marked discussed, and AI's win plan and news (Part 6). The next project has
+ * neither.
  */
 function startingMeeting() {
   const under = fx.meetingUnderWay()
@@ -123,9 +155,31 @@ function startingMeeting() {
     ...under,
     at_step: 1,
     step_words: `2 of ${String(under.steps)}`,
-    items: under.items.map((item) => (item.step === 1 ? { ...item, discussed: false } : item)),
+    items: under.items.map((item) =>
+      item.step === 1
+        ? {
+            ...item,
+            discussed: false,
+            win_plan: texts.winPlan(),
+            news: northwindNews(),
+            in_the_news: true,
+          }
+        : item,
+    ),
   }
 }
+
+/**
+ * The first reads of the tab's other pages, which the app makes while the browser is idle
+ * (`src/shell/warm-module.ts`). On the built site they come within seconds. They are answered
+ * "not found", which the warm-up lets go, and aren't counted as unknown.
+ */
+const WARM_READS = new Set([
+  'GET /strategy-meeting/updates',
+  'GET /strategy-meeting/updates/team',
+  'GET /strategy-meeting/actions',
+  'GET /strategy-meeting/meetings',
+])
 
 /**
  * A fake server for one page: the meeting's moves and notes, as the real one keeps them. While
@@ -183,7 +237,7 @@ function serverFor(unknown) {
         return json(note)
       }
     }
-    unknown.add(`${method} ${path}`)
+    if (!WARM_READS.has(`${method} ${path}`)) unknown.add(`${method} ${path}`)
     return json({ title: 'Not found', status: 404, detail: 'Not in this check.', code: null }, 404)
   }
   return { state, answer }
@@ -269,6 +323,8 @@ async function newPage(browser, size, theme, unknown, more = {}) {
     colorScheme: theme,
     isMobile: touch,
     hasTouch: touch,
+    // The built site has a service worker; the answers here must be the only ones.
+    serviceWorkers: 'block',
     ...more,
   })
   if (theme === 'dark') {
@@ -398,6 +454,77 @@ async function checkTalk(page, at, pinned) {
   })
 }
 
+/**
+ * Part 6's texts on a project (T6-1, T6-4): the win plan beside the update once the project's box
+ * is 48rem wide (its `@3xl`), else under it; the news under the update; nothing in either to tab
+ * to. With `none`, the project has neither, and the update's side takes the whole width.
+ */
+async function checkTexts(page, at, none = false) {
+  const shown = await page.evaluate(() => {
+    const card = document.querySelector('[data-slot="meeting-project"]')
+    const plan = card?.querySelector('[data-slot="meeting-win-plan"]')
+    const news = [...(card?.querySelectorAll('section') ?? [])].find(
+      (part) => part.querySelector('h3')?.textContent === 'In the news',
+    )
+    const update = card?.querySelector('[data-slot="meeting-facts"]')?.nextElementSibling
+    const side = update?.firstElementChild
+    const box = (element) => {
+      const rect = element?.getBoundingClientRect()
+      return rect
+        ? { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+        : null
+    }
+    const style = card ? getComputedStyle(card) : null
+    const inner = card
+      ? card.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight)
+      : 0
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+    return {
+      wide: inner >= 48 * rem,
+      plan: box(plan),
+      side: box(side),
+      under: box(update),
+      lines: plan ? [...plan.querySelectorAll('dt')].map((term) => term.textContent) : [],
+      items: news ? news.querySelectorAll('li').length : 0,
+      controls: [plan, news]
+        .filter(Boolean)
+        .reduce((count, part) => count + part.querySelectorAll('a, button, [tabindex]').length, 0),
+      parts: update?.children.length ?? 0,
+    }
+  })
+  if (none) {
+    check(
+      shown.plan === null && shown.items === 0 && shown.parts === 1,
+      `${at}: no win plan and no news, and no gap: the update's side is the only one`,
+    )
+    check(
+      shown.side !== null && shown.under !== null && near(shown.side.right, shown.under.right),
+      `${at}: the update's side takes the whole width`,
+    )
+    return
+  }
+  check(
+    shown.lines.join(', ') === 'Who decides, What to pitch, Main risk',
+    `${at}: the win plan's three lines (${shown.lines.join(', ')})`,
+  )
+  check(shown.items === 2, `${at}: two news items under the update (${String(shown.items)})`)
+  check(shown.controls === 0, `${at}: nothing to tab to in the win plan or the news`)
+  if (shown.plan && shown.side) {
+    if (shown.wide) {
+      check(
+        near(shown.plan.top, shown.side.top) && shown.side.right <= shown.plan.left,
+        `${at}: the win plan sits beside the update`,
+      )
+    } else {
+      check(shown.plan.top >= shown.side.bottom, `${at}: the win plan sits under the update`)
+    }
+  } else {
+    check(false, `${at}: the win plan shows`)
+  }
+}
+
 async function checkSize(browser, size, theme, unknown) {
   const at = `${String(size.width)}x${String(size.height)} ${theme}`
   const touch = size.width < 1024
@@ -416,6 +543,7 @@ async function checkSize(browser, size, theme, unknown) {
   await checkFacts(page, at)
   await checkColumns(page, at, wide)
   await checkTalk(page, at, touch)
+  await checkTexts(page, `${at}, Northwind`)
   await fits(page, `${at}, Northwind`, touch)
   await shot(page, `meeting-${String(size.width)}-${theme}-1-project`)
 
@@ -441,6 +569,7 @@ async function checkSize(browser, size, theme, unknown) {
     )
   }
   await checkFacts(page, `${at}, Contoso Freight`)
+  await checkTexts(page, `${at}, Contoso Freight`, true)
   await fits(page, `${at}, Contoso Freight`, touch)
 
   // Back to the start: "Last meeting's actions".
@@ -525,14 +654,6 @@ async function checkStill(browser, unknown) {
 const unknown = new Set()
 const browser = await chromium.launch()
 try {
-  // The first visit makes Vite gather the page's packages, and it may reload the page once.
-  {
-    const { page } = await newPage(browser, SIZES[4], 'light', unknown)
-    await page.goto(`${base}strategy-meeting/meeting`)
-    await page.locator('[data-slot="meeting-frame"]').waitFor({ timeout: 120_000 })
-    await page.waitForTimeout(2_000)
-    await page.close()
-  }
   for (const theme of THEMES) {
     for (const size of SIZES) await checkSize(browser, size, theme, unknown)
   }
@@ -541,6 +662,7 @@ try {
 } finally {
   await browser.close()
   await server.close()
+  await source.close()
 }
 
 check(unknown.size === 0, `the page asked for nothing else ${[...unknown].join(', ')}`)
