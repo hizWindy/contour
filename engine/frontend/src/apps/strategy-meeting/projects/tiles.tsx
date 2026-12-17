@@ -1,0 +1,97 @@
+/**
+ * Key projects' tiles beside Now (PLAN-V38 choice 15), in the prototype's order, on the kit's row
+ * of faint glass (`TileRow`). Part 6 adds the monthly check as a fourth; until then the row has
+ * three, with no gap.
+ *
+ * - **This quarter, BD and CR:** the total (it rolls, `RollingMoney`), then "9 projects" and the
+ *   change since the last meeting ("+A$2.62M since 9 Dec"). Projects with no value are counted out
+ *   loud, as they add nothing to the total.
+ * - **Changed since the last meeting:** "6 projects", the server's line ("2 new, 2 values up and 2
+ *   dates moved."), and "Show only these", which then says "Show all projects". Before the first
+ *   meeting: "No meeting yet", and no button.
+ */
+import type { StrategyProjects } from '@/api/hooks/strategy-projects'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ICONS, QuickTile, RollingMoney } from '../kit'
+import { projectsWords } from '../kit/words'
+import { centsToDecimal } from './model'
+import {
+  CHANGES_AFTER_FIRST,
+  changedTitle,
+  NO_CHANGES,
+  NO_MEETING_FIGURE,
+  QUARTER_TITLE,
+  quarterChangeWords,
+  quarterLine,
+  SHOW_ALL_PROJECTS,
+  SHOW_ONLY_THESE,
+} from './words'
+
+export function QuarterTile({ list }: { list: StrategyProjects }) {
+  const quarter = list.this_quarter
+  const since = list.changes?.since_on ?? null
+  const change = quarter.change_cents
+  return (
+    <QuickTile
+      name="this-quarter"
+      title={QUARTER_TITLE}
+      figure={<RollingMoney value={centsToDecimal(quarter.total_cents)} />}
+      line={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{quarterLine(quarter.count, quarter.no_value)}</span>
+          {change !== null && since ? (
+            <Badge variant="outline" className="tabular-nums">
+              <ICONS.changed aria-hidden="true" />
+              {quarterChangeWords(centsToDecimal(change), change === 0, since, list.today)}
+            </Badge>
+          ) : null}
+        </span>
+      }
+    />
+  )
+}
+
+export interface ChangedTileProps {
+  list: StrategyProjects
+  /** "Show only these" is on. */
+  on: boolean
+  onToggle: () => void
+}
+
+export function ChangedTile({ list, on, onToggle }: ChangedTileProps) {
+  const changes = list.changes
+  if (!changes) {
+    return (
+      <QuickTile
+        name="changed"
+        title={changedTitle(null, list.today)}
+        figure={NO_MEETING_FIGURE}
+        line={CHANGES_AFTER_FIRST}
+      />
+    )
+  }
+  return (
+    <QuickTile
+      name="changed"
+      title={changedTitle(changes.since_on, list.today)}
+      figure={changes.projects > 0 ? projectsWords(changes.projects) : NO_CHANGES}
+      line={changes.words}
+      action={
+        changes.projects > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="touch:h-11"
+            // Its words say what a press does, so it carries no pressed state too (WAI-ARIA).
+            data-on={on || undefined}
+            onClick={onToggle}
+          >
+            {on ? SHOW_ALL_PROJECTS : SHOW_ONLY_THESE}
+          </Button>
+        ) : null
+      }
+    />
+  )
+}
