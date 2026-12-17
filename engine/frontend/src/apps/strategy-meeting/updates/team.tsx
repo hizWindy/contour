@@ -116,7 +116,8 @@ function Row({
   const waiting = row.ready < row.total
   return (
     <li data-slot="team-row" data-person={row.person.id} className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
+      {/* On a laptop, four columns that line up from row to row: who, how many, the mark, buttons. */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6 @3xl/team:grid @3xl/team:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-3">
           <span
             aria-hidden="true"
@@ -142,7 +143,7 @@ function Row({
             {lastSaved(row.last_saved_at, today)}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 @3xl/team:justify-end">
           {row.is_me ? (
             waiting ? (
               <Button type="button" variant="outline" size="sm" onClick={onCheckYours}>
@@ -223,7 +224,7 @@ export function TeamTab({
     body = (
       <ul
         aria-labelledby={headingId}
-        className="flex flex-col divide-y rounded-lg border bg-card text-card-foreground"
+        className="@container/team flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-card-foreground"
       >
         {team.data.rows.map((row) => (
           <Row key={row.person.id} row={row} today={today} onCheckYours={onCheckYours} />

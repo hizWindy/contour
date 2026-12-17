@@ -111,20 +111,33 @@ function PageTitle({ line }: { line: string }) {
   )
 }
 
-/** The page's shape while it loads: the tiles, the tabs, then two drafts. Still, after 200ms. */
+/**
+ * The page's shape while it loads, still, after 200ms, in the page's own order: the tiles as their
+ * row has them (`TileRow`), the tabs, then two drafts; on a phone, the tabs, one draft, the tiles.
+ */
 function Loading() {
-  return (
-    <Pending label={LOADING_UPDATES} className="flex flex-col gap-6">
-      <div className="grid gap-4 sm:grid-cols-3">
+  const phone = useMediaQuery(PHONE)
+  const tiles = (
+    <div className="@container/tiles">
+      <div className="grid grid-cols-2 gap-4 [&>:first-child]:col-span-2 @2xl/tiles:grid-cols-3 @2xl/tiles:[&>:first-child]:col-span-1">
         {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-32 rounded-lg" />
+          <Skeleton key={index} className="h-44 rounded-lg" />
         ))}
       </div>
-      <Skeleton className="h-9 w-64" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SkeletonCard lines={5} />
-        <SkeletonCard lines={5} />
-      </div>
+    </div>
+  )
+  const tabs = <Skeleton className="h-9 w-64 max-w-full" />
+  const drafts = (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <SkeletonCard lines={5} />
+      {phone ? null : <SkeletonCard lines={5} />}
+    </div>
+  )
+  return (
+    <Pending label={LOADING_UPDATES} className="flex flex-col gap-6">
+      {phone ? tabs : tiles}
+      {phone ? drafts : tabs}
+      {phone ? tiles : drafts}
     </Pending>
   )
 }
@@ -452,7 +465,7 @@ function Loaded({ page }: { page: StrategyUpdates }) {
   )
   // A laptop reads the tiles first; a phone gets to its draft first, with the tiles after it.
   const content = (
-    <div className="flex min-w-0 flex-col gap-6 pt-6">
+    <div className="flex min-w-0 flex-col gap-6">
       {phone ? tabs : tiles}
       {phone ? tiles : tabs}
     </div>
@@ -536,7 +549,7 @@ function StatusUpdates() {
   return (
     <>
       <PageTitle line={STATUS_UPDATES_QUESTION} />
-      <div className="pt-2">
+      <div>
         {page.error ? (
           <ErrorState
             error={page.error}

@@ -299,7 +299,13 @@ export function DraftCard({
           phone && 'flex-col items-stretch',
         )}
       >
-        <p className="min-w-0 flex-[1_1_12rem] text-caption text-pretty break-words">
+        {/* Beside the buttons while there is room; on a phone, over them (a column's basis is its height). */}
+        <p
+          className={cn(
+            'min-w-0 text-caption text-pretty break-words',
+            !phone && 'flex-[1_1_12rem]',
+          )}
+        >
           <span className="font-semibold">{NEXT_ACTION}: </span>
           {nextActionWords(card, today)}
         </p>
