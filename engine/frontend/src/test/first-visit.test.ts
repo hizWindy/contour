@@ -130,7 +130,8 @@ describe('the first visit', () => {
   })
 
   it("has the Strategy meeting's menu entry and its words, and none of its pages or hooks (PLAN-V38 T1-1)", () => {
-    // Its pages, its Home card, its menu count, its Now words and its hook all load late.
+    // Its pages, its Home card, its menu count, its Now words, its Ctrl+K entries (Part 7) and
+    // its hook all load late.
     const files = [...graph.keys()].map(slashes)
     expect(files.filter((file) => file.startsWith('apps/strategy-meeting/')).sort()).toEqual([
       'apps/strategy-meeting/module.tsx',

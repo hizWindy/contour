@@ -24,7 +24,7 @@ export { NO_STATUS, NOT_SET }
 
 // --- The page --------------------------------------------------------------------------------
 
-export const YOUR_UPDATES = 'Your updates'
+export { YOUR_UPDATES } from '../names'
 export const THE_TEAM = 'The team'
 export const UPDATES_TABS_LABEL = 'Your updates or the team'
 export const DRAFTS_TO_CHECK = 'Drafts to check'

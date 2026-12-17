@@ -7,11 +7,13 @@ import { describe, expect, it } from 'vitest'
 import { DAY_BEFORE, MEETING_DAY, strategyNow } from './now-fixtures'
 import {
   actionsThisWeek,
+  keyProjectsReady,
   listReady,
   meetingTitle,
   meetingWhen,
   nextDay,
   nowWords,
+  quarterMoney,
   readiness,
   toCheckWords,
   yoursThisWeek,
@@ -168,5 +170,21 @@ describe('the other tiles and the menu', () => {
   it('counts the updates to check for a screen reader', () => {
     expect(toCheckWords(1)).toBe('1 update to check')
     expect(toCheckWords(2)).toBe('2 updates to check')
+  })
+})
+
+describe("Home's card (Part 7)", () => {
+  it('says how many key projects are ready, or "None yet" before the list has one', () => {
+    expect(keyProjectsReady(strategyNow())).toBe('12 of 18 ready')
+    expect(keyProjectsReady(strategyNow({ projects: 0, ready: 0 }))).toBe('None yet')
+  })
+
+  it.each([
+    [330_000_000, 'A$3.3M'],
+    [85_000_000, 'A$850K'],
+    [262_000_000, 'A$2.62M'],
+    [0, 'A$0'],
+  ])('writes this quarter’s total of %d cents as Key projects does: %s', (cents, words) => {
+    expect(quarterMoney(cents)).toBe(words)
   })
 })

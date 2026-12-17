@@ -97,7 +97,7 @@ const FULL: Record<string, unknown> = {
   },
 }
 
-function serve(empty = false): string[] {
+function serve(empty = false, sent: unknown = FULL.sent): string[] {
   const posts: string[] = []
   vi.stubGlobal(
     'fetch',
@@ -112,7 +112,11 @@ function serve(empty = false): string[] {
       }
       if (path === '/people') return Promise.resolve(Response.json([JO]))
       const tab = path.split('/activity/')[1] ?? ''
-      const body = empty ? { total: 0, total_usd: '0', items: [] } : FULL[tab]
+      const body = empty
+        ? { total: 0, total_usd: '0', items: [] }
+        : tab === 'sent'
+          ? sent
+          : FULL[tab]
       return Promise.resolve(Response.json(body))
     }),
   )
@@ -207,5 +211,48 @@ describe.each([
     await waitFor(() => {
       expect(posts).toEqual([`/people/${ID}/sign-out`])
     })
+  })
+})
+
+describe("the Strategy meeting's rows (PLAN-V38 T7-2)", () => {
+  it('lists a meeting started and the minutes sent on Sent, newest first, as the server sends them', async () => {
+    asLaptop()
+    serve(false, {
+      total: 3,
+      items: [
+        {
+          id: 'minutes:m2',
+          at: '2026-12-15T00:10:00Z',
+          what: 'Strategy meeting',
+          detail: '15 Dec 2026',
+          state: 'Minutes sent',
+        },
+        {
+          id: 'started:m2',
+          at: '2026-12-14T22:00:00Z',
+          what: 'Strategy meeting',
+          detail: '15 Dec 2026',
+          state: 'Meeting started',
+        },
+        {
+          id: 'update:u1',
+          at: '2026-12-14T06:00:00Z',
+          what: 'Northwind fit-out',
+          detail: 'For the meeting on 15 Dec 2026',
+          state: 'Status update saved',
+        },
+      ],
+    })
+    const { user } = open()
+    await user.click(await screen.findByRole('radio', { name: 'Sent' }))
+    const list = await screen.findByRole('list', { name: 'Sent' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent('Strategy meeting')
+    expect(rows[0]).toHaveTextContent('Minutes sent')
+    expect(rows[1]).toHaveTextContent('Meeting started')
+    expect(rows[1]).toHaveTextContent('15 Dec 2026')
+    expect(rows[2]).toHaveTextContent('Northwind fit-out')
+    expect(rows[2]).toHaveTextContent('Status update saved')
   })
 })
