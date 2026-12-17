@@ -7,11 +7,17 @@
  * - **The shaded row at its top:** "Goes to 7 people", Preview, and "Send the summary", which
  *   sends only the ticked emails (the same 5 second hold as the main button). Once sent: "Sent to 7
  *   people at 10:02 am", with `MailCheck`.
+ * - **The points added from the transcript** (`summary.added`, by Add to the minutes) follow the
+ *   summary's own, under their own heading. Edit's box holds only the summary's own points: the
+ *   finding's Undo, under AI recommends, is the one way to take an added point off.
  * - **Edit** opens the summary one point a line, with "Back to the AI's summary" once it was
- *   edited. It goes once the summary was sent: what went is what the page shows.
+ *   edited. It goes once the summary was sent: what went is what the page shows. A save that comes
+ *   too late (emailed meanwhile, 409 `minutes_summary_sent`) says so in the server's words, the
+ *   minutes are read again (`queries.ts`), and the box keeps the words typed, with only Cancel,
+ *   which takes the focus Save had.
  * - **A reader** sees the points and who gets them, with no buttons.
  */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { AiMadeMark } from '@/components/ai-working/ai-made'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,6 +37,8 @@ import { SummarySend } from './send'
 import { useOpener } from './use-opener'
 import type { MinutesSend } from './use-send'
 import {
+  ADDED_FROM_TRANSCRIPT,
+  ADDED_STAY,
   BACK_TO_AI,
   CANCEL,
   cameWords,
@@ -46,8 +54,30 @@ import {
   SAVE_CHANGES,
   SEND_SUMMARY,
   SUMMARY,
+  SUMMARY_FIXED,
   TICK_PEOPLE,
 } from './words'
+
+type Summary = Minutes['summary']
+
+/** The summary's own points: its lines without the ones added from the transcript. */
+function ownPoints(summary: Summary): string[] {
+  const added = new Set(summary.added)
+  return summary.lines.filter((line) => !added.has(line))
+}
+
+/** A list of points, one a line, as the card shows them. */
+function Points({ points }: { points: readonly string[] }) {
+  return (
+    <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ui text-pretty text-foreground">
+      {points.map((point, index) => (
+        <li key={index} className="break-words">
+          {point}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export interface SummaryCardProps {
   minutes: Minutes
@@ -68,8 +98,10 @@ export function SummaryCard({
   onPreview,
 }: SummaryCardProps) {
   const titleId = useId()
+  const title = useRef<HTMLHeadingElement>(null)
   const [editing, setEditing] = useState(false)
   const summary = minutes.summary
+  const own = ownPoints(summary)
   const keys = ticked.map((part) => part.key)
   const left = emails.length > 0
   const people = canSend ? keys.length : minutes.goes_to
@@ -85,7 +117,13 @@ export function SummaryCard({
       {/* The title and its Edit on one line, and who wrote it under them: the column is narrow. */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-3">
-          <h2 id={titleId} className="text-section font-semibold text-foreground">
+          {/* Edit's dialog gives the focus back here when Edit is gone (the summary went out). */}
+          <h2
+            id={titleId}
+            ref={title}
+            tabIndex={-1}
+            className="text-section font-semibold text-foreground"
+          >
             {SUMMARY}
           </h2>
           {canSend && !sent ? (
@@ -151,18 +189,28 @@ export function SummaryCard({
       {summary.by === 'code' && summary.note ? (
         <p className="text-caption text-pretty text-muted-foreground">{summary.note}</p>
       ) : null}
-      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ui text-pretty text-foreground">
-        {(summary.lines.length > 0 ? summary.lines : [NO_POINTS]).map((line, index) => (
-          <li key={index} className="break-words">
-            {line}
-          </li>
-        ))}
-      </ul>
+      {own.length > 0 || summary.added.length === 0 ? (
+        <Points points={own.length > 0 ? own : [NO_POINTS]} />
+      ) : null}
+      {summary.added.length > 0 ? (
+        <div data-slot="summary-added" className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 className="text-body font-semibold text-balance text-foreground">
+              {ADDED_FROM_TRANSCRIPT}
+            </h3>
+            {/* AI wrote each one. The mark at the top says so already when AI wrote the rest. */}
+            {summary.by === 'ai' ? null : <AiMadeMark brief />}
+          </div>
+          <Points points={summary.added} />
+        </div>
+      ) : null}
       <p className="text-caption text-pretty text-muted-foreground">
         {cameWords(minutes.came.map((person) => person.name))}
       </p>
 
-      {canSend ? <SummaryEdit minutes={minutes} open={editing} onOpenChange={setEditing} /> : null}
+      {canSend ? (
+        <SummaryEdit minutes={minutes} open={editing} onOpenChange={setEditing} fallback={title} />
+      ) : null}
     </section>
   )
 }
@@ -172,16 +220,20 @@ function SummaryEdit({
   minutes,
   open,
   onOpenChange,
+  fallback,
 }: {
   minutes: Minutes
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Where the focus goes when it closes, once Edit is gone. */
+  fallback: RefObject<HTMLElement | null>
 }) {
-  const giveBack = useOpener(open)
+  const giveBack = useOpener(open, fallback)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl" onCloseAutoFocus={giveBack}>
-        <DialogHeader>
+        {/* Room for the close button, so the line above the title never runs under it. */}
+        <DialogHeader className="pr-8">
           <DialogDescription>{EDIT_SUMMARY_LINE}</DialogDescription>
           <DialogTitle className="text-balance">{EDIT_SUMMARY}</DialogTitle>
         </DialogHeader>
@@ -199,10 +251,27 @@ function SummaryEdit({
 
 function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void }) {
   const fieldId = useId()
+  const noteId = useId()
   const errorId = useId()
   const edit = useEditSummary(minutes.id)
-  const [text, setText] = useState(() => minutes.summary.lines.join('\n'))
+  // Only the summary's own points: the ones added from the transcript stay apart.
+  const [text, setText] = useState(() => ownPoints(minutes.summary).join('\n'))
   const problem = edit.error
+  // Emailed while this was open: nothing here can change it now (the server refuses with a 409).
+  const sent = minutes.summary_sent_at !== null
+  const said = problem ? (problem.detail ?? problem.title) : sent ? SUMMARY_FIXED : null
+  const added = minutes.summary.added.length > 0 && !sent
+  const described = [added ? noteId : null, said ? errorId : null].filter(Boolean).join(' ')
+  const cancel = useRef<HTMLButtonElement>(null)
+
+  // Emailed meanwhile: Save goes, and the focus it had goes to Cancel, not off the dialog.
+  useEffect(() => {
+    if (!sent) return
+    const now = document.activeElement
+    if (now === null || now === document.body || now.getAttribute('role') === 'dialog') {
+      cancel.current?.focus()
+    }
+  }, [sent])
 
   const save = (value: string | null): void => {
     edit.mutate(value, { onSuccess: onDone })
@@ -213,7 +282,7 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault()
-        save(text)
+        if (!sent) save(text)
       }}
     >
       <Label htmlFor={fieldId}>{ONE_POINT_A_LINE}</Label>
@@ -221,16 +290,21 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
         id={fieldId}
         value={text}
         rows={8}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? errorId : undefined}
+        aria-invalid={problem?.status === 422 ? true : undefined}
+        aria-describedby={described || undefined}
         className="max-h-[50vh]"
         onChange={(event) => {
           setText(event.target.value)
         }}
       />
-      {problem ? (
-        <p id={errorId} className="text-caption text-pretty text-destructive-ink">
-          {problem.detail ?? problem.title}
+      {added ? (
+        <p id={noteId} className="text-caption text-pretty text-muted-foreground">
+          {ADDED_STAY}
+        </p>
+      ) : null}
+      {said ? (
+        <p id={errorId} role="alert" className="text-caption text-pretty text-destructive-ink">
+          {said}
         </p>
       ) : null}
       <DialogFooter className="pt-4 sm:items-center">
@@ -247,16 +321,18 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
             {BACK_TO_AI}
           </Button>
         ) : null}
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button ref={cancel} type="button" variant="outline" onClick={onDone}>
           {CANCEL}
         </Button>
-        <Button
-          type="submit"
-          disabled={edit.isPending || text.trim() === ''}
-          aria-busy={edit.isPending || undefined}
-        >
-          {SAVE_CHANGES}
-        </Button>
+        {sent ? null : (
+          <Button
+            type="submit"
+            disabled={edit.isPending || text.trim() === ''}
+            aria-busy={edit.isPending || undefined}
+          >
+            {SAVE_CHANGES}
+          </Button>
+        )}
       </DialogFooter>
     </form>
   )

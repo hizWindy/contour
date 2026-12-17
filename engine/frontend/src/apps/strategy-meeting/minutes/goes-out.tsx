@@ -8,6 +8,8 @@
  * - **A part says where it stands** with an icon and a word: sent, didn't go (with why, and Try
  *   again), or why it can't go (no HubSpot user, not a Contour address), unticked. A group whose
  *   parts all went shows the sent mark in place of its tick box, and its line says so.
+ * - **An action ticked done already** (on Actions, before the minutes went) still gets its task:
+ *   the send makes it, then ticks it done, and its row says so.
  * - **HubSpot down:** its words at the top, and the parts that need HubSpot unticked. The emails
  *   can still go.
  * - **A reader** (the Join tick alone, or a Viewer) sees the same parts, with no ticks and no
@@ -34,6 +36,8 @@ import {
   alsoSent,
   changeWords,
   DIDNT_GO,
+  DONE_ALREADY,
+  DONE_ALREADY_SENT,
   GROUP_THINGS,
   GROUP_TICKS,
   GROUP_TITLES,
@@ -297,6 +301,7 @@ function partWords(part: Part, minutes: Minutes, today: string) {
         ),
         more: task.tag,
         person: null,
+        done: task.done ? (part.state === 'sent' ? DONE_ALREADY_SENT : DONE_ALREADY) : null,
       }
     }
     case 'changes': {
@@ -393,6 +398,15 @@ function PartRow({
         {'lines' in words && words.lines ? <NoteLines lines={words.lines} /> : null}
         {words.more ? (
           <span className="text-caption text-muted-foreground">{words.more}</span>
+        ) : null}
+        {'done' in words && words.done ? (
+          <span
+            data-slot="done-already"
+            className="flex items-start gap-1.5 text-caption text-pretty text-muted-foreground"
+          >
+            <ICONS.actions aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0">{words.done}</span>
+          </span>
         ) : null}
         {part.problem ? (
           <Said

@@ -21,7 +21,9 @@
  *    button, tick, tab and switch is 44px or more each way (a tick by what you can hit);
  * 5. by keyboard alone, at 390 and 1440: "Skip to the page", a tick (its row leaves, the focus
  *    moves on), its Undo from the toast (Alt+T), then Everyone and "Close both", with its confirm,
- *    and that Undo too. Each sends what it should, and nothing else.
+ *    and that Undo too. Each sends what it should, and nothing else;
+ * 6. on Done, an action ticked before its minutes went says the send makes its HubSpot task, then
+ *    ticks it done.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere: an API call it doesn't know gets a 404 here, and is listed.
@@ -79,6 +81,7 @@ const server = await createServer({
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5306/'
 const fx = await server.ssrLoadModule('/src/apps/strategy-meeting/actions/fixtures.ts')
+const words = await server.ssrLoadModule('/src/apps/strategy-meeting/actions/words.ts')
 
 /** Sam Sample, signed in with the Strategy meeting's tick, and the Run tick when asked. */
 function signedIn(run) {
@@ -437,6 +440,17 @@ async function checkLayout(browser, size, theme) {
     await toTab(page, tab)
     report(await measure(page, touch), `${at} Everyone, ${tab}`, touch)
   }
+  // Done before the minutes went: the line says what the send does, not the server's old words.
+  const doneLine = (
+    (await page
+      .locator('[data-action-row]', { hasText: fx.DONE_BEFORE_MINUTES })
+      .locator('[data-slot="task-not-made"]')
+      .textContent()) ?? ''
+  ).trim()
+  check(
+    doneLine === words.DONE_TASK_LATER,
+    `${at}: a done action with no task yet says the minutes make it, then tick it (${doneLine})`,
+  )
 
   // The shots, last (see `shot`): Done, then To do now under Everyone, then under Mine.
   if (SHOTS) {
