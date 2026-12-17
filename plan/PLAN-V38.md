@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 23 of 38 (T1-1 to T1-5, T2-1 to T2-5, T3-1 to T3-4, T4-1 to T4-6 and T5-1 to T5-3; their checks and fixes run, and Parts 6 and 7 are being built in lanes). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 28 of 38 (T1-1 to T1-5, T2-1 to T2-5, T3-1 to T3-5, T4-1 to T4-6, T5-1 to T5-3, T6-3, T6-6, T7-1 and T7-2; the other checks and fixes run, and T6-1, T6-2, T6-4 and T6-5 are being built in lanes). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -543,7 +543,7 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
   - **Done when:** the website tests cover saving one and all, an edit, "Don't fill", "Keep the old one", Undo inside 5 seconds, an empty state for a person with no projects, the team tab and the menu's count, at 390 and 1440px, by keyboard alone. Built, waiting for a look.
 - [x] **T3-4. Remind.** (New `apps/strategy_meeting/remind.py`, the email in the shared frame.) Choices 21 and 22.
   - **Done when:** tests with the log sender show one email with a link and no client name in its subject; a second Remind the same day refused in plain words; and only Contour addresses used.
-- [ ] **T3-5. The check of Part 3.** The `review-agent` runs `flow-trace` from the job to HubSpot, `security-check` on the prompt and on who saves what, and `user-sim` on Status updates and Today.
+- [x] **T3-5. The check of Part 3.** The `review-agent` runs `flow-trace` from the job to HubSpot, `security-check` on the prompt and on who saves what, and `user-sim` on Status updates and Today.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 4: Start meeting and Minutes
@@ -591,7 +591,7 @@ Each is written ahead unless it says "when asked". Each has a switch and a day c
   - **Done when:** tests show three lines that name their sources; "No Research report yet" with a button to start one, for a person with the Research tick; and no AI request when the panel opens.
 - [ ] **T6-2. AI task 8: the handover note.** When a project moves from BD to CR, one page from its history, in the prototype's three parts: who's who, what we promised, and what to watch out for. How handover works at Contour is TBC, so the note is a draft that a person edits.
   - **Done when:** tests show the note made on the move, marked as written by AI, and editable.
-- [ ] **T6-3. AI task 7: keep the list right.** Monthly: it checks deals against the sheet's rules (A$2M or more, a Contour-style project Contour can win, timing, a good connection, a growing business) and suggests what to add or drop. The fourth tile opens choice 9's pop-up, named "Keep the list right" as in the prototype, with Undo on each add and drop. The rules are a setting.
+- [x] **T6-3. AI task 7: keep the list right.** Monthly: it checks deals against the sheet's rules (A$2M or more, a Contour-style project Contour can win, timing, a good connection, a growing business) and suggests what to add or drop. The fourth tile opens choice 9's pop-up, named "Keep the list right" as in the prototype, with Undo on each add and drop. The rules are a setting.
   - **Done when:** tests show the job runs once a month; each suggestion gives its reason; and nothing joins or leaves the list without a click.
 - [ ] **T6-4. AI task 6: news that matters.** Weekly, through the Lead Finder's news search. It shows only a lease, a move, hiring, funding or a new leader, each with its source and one line on why it matters. It costs the most, so its cap is the lowest.
   - **Done when:** tests with the fake search show only those five kinds kept, each with its source; a page's hidden instructions left as data; and the job stopping at its cap.
@@ -599,16 +599,16 @@ Each is written ahead unless it says "when asked". Each has a switch and a day c
   - The email is to copy ("Copy the email"). Contour HQ never sends it. Call prep links to the full call prep.
   - Free times show only for a person whose Outlook is connected. "Send the invite" books through Calendar after a confirm, and marks the action done.
   - **Done when:** tests show each head start saved on its action and marked as written by AI; no email sent by Contour HQ; no free times offered without a connected calendar; and no AI request when the page opens.
-- [ ] **T6-6. AI task 10: the realistic total.** A likely range beside the quarter's total, from how often dates slipped in past meetings. Code does the maths, and AI explains it under "Why?", naming the projects most at risk. It shows after 12 meetings.
+- [x] **T6-6. AI task 10: the realistic total.** A likely range beside the quarter's total, from how often dates slipped in past meetings. Code does the maths, and AI explains it under "Why?", naming the projects most at risk. It shows after 12 meetings.
   - **Done when:** tests show no range before 12 meetings; the range from the copies' real slips; and every number in "Why?" passing the number check.
 - [ ] **T6-7. The check of Part 6.** The `review-agent` runs `security-check` on the six prompts, and `user-sim` with every switch off, then on.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 7: KPIs and the other tabs
 
-- [ ] **T7-1. The report.** (New `apps/dashboards/strategy.py`, `apps/dashboards/modules.py` and `schemas.py`, new `apps/strategy_meeting/dashboard_facts.py`; F `apps/dashboards/params.ts` and `views.tsx`.) Choice 40.
+- [x] **T7-1. The report.** (New `apps/dashboards/strategy.py`, `apps/dashboards/modules.py` and `schemas.py`, new `apps/strategy_meeting/dashboard_facts.py`; F `apps/dashboards/params.ts` and `views.tsx`.) Choice 40.
   - **Done when:** tests show the four KPIs from made-up meetings; a click on each opening its list; the headline on the Overview and Home; "Not enough meetings yet" before the first one; the report fitting one screen (`node scripts/one-screen.js`); and no AI request when it opens. Built, waiting for a look.
-- [ ] **T7-2. Home, the phone, `Ctrl+K`, Activity and Data.** (F `module.tsx`; new `apps/strategy_meeting/activity.py` and `data_tables.py`.) Choices 41 and 42.
+- [x] **T7-2. Home, the phone, `Ctrl+K`, Activity and Data.** (F `module.tsx`; new `apps/strategy_meeting/activity.py` and `data_tables.py`.) Choices 41 and 42.
   - **Done when:** the website tests cover the Home card, the phone's quick action and the two commands, and the Activity page shows a meeting started and minutes sent.
 - [ ] **T7-3. The whole-tab check.** The `review-agent` and the `simulator-agent`:
   - `flow-trace` end to end: a HubSpot copy, a draft, a saved update, a meeting, the minutes, HubSpot and an action ticked.
