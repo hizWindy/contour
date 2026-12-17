@@ -85,6 +85,7 @@ from apps.strategy_meeting.schemas import (
     StrategyPersonOut,
     StrategyTranscriptSource,
 )
+from apps.strategy_meeting.send import summary_sent
 from apps.strategy_meeting.tables import (
     QUOTE_MAX,
     Action,
@@ -846,9 +847,7 @@ async def _save(
 
 
 async def entries_of(ask: Ask, meeting_id: uuid.UUID) -> dict[str, dict[str, Any]]:
-    row = await note_store.transcript_row(ask.session, meeting_id)
-    found = (row.ai_result or {}).get("findings", {}) if row is not None else {}
-    return {key: value for key, value in found.items() if isinstance(value, dict)}
+    return await note_store.transcript_entries(ask.session, meeting_id)
 
 
 def kind_of(finding: Finding) -> FindingKind:
@@ -987,7 +986,7 @@ async def add(
             field=str(entry.get("field") or ""),
             to_value=body.to_value or entry.get("to_value"),
         )
-        entry["change_id"] = str(change.id)
+        entry["change_id"] = str(change.id) if change is not None else None  # None: changed back
     elif kind == "talk_first" and project_id is not None:
         project = await meeting_store.project(ask.session, project_id)
         if project is None or project.removed_at is not None:
@@ -1001,14 +1000,10 @@ async def add(
             meeting_id=meeting.id,
             now=ask.now,
         )
-    else:
-        point = " ".join(finding.what.split())
-        lines = _summary_lines(meeting)
-        if point not in lines:
-            meeting.summary = "\n".join([*lines, point])
-            meeting.summary_edited_by = ask.user_id
-            meeting.summary_edited_at = ask.now
-        entry["point"] = point
+    else:  # a point that follows the summary, apart from the chair's own edit (`added_points`)
+        if meeting.summary_sent_at is not None:
+            raise summary_sent()
+        entry["point"] = " ".join(finding.what.split())
     if project_id is not None and finding.project_id is None:
         finding.project_id = project_id
     _decided(finding, ask, "added")
@@ -1055,13 +1050,9 @@ async def undo(ask: Ask, meeting_id: uuid.UUID, finding_id: uuid.UUID) -> None:
                 now=ask.now,
             )
         elif kind == "other":
-            point = str(entry.pop("point", ""))
-            lines = _summary_lines(meeting)
-            if point and point in lines:
-                lines.remove(point)
-                meeting.summary = "\n".join(lines)
-                meeting.summary_edited_by = ask.user_id
-                meeting.summary_edited_at = ask.now
+            if meeting.summary_sent_at is not None:
+                raise summary_sent()
+            entry.pop("point", None)
         await _save_entry(ask, meeting.id, str(finding.id), entry)
     _decided(finding, ask, "new")
     meeting.version += 1
@@ -1078,11 +1069,6 @@ async def not_now(ask: Ask, meeting_id: uuid.UUID, finding_id: uuid.UUID) -> Non
         meeting.version += 1
         meeting.updated_at = ask.now
     await ask.session.commit()
-
-
-def _summary_lines(meeting: Meeting) -> list[str]:
-    text = meeting.summary if meeting.summary is not None else meeting.ai_summary or ""
-    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def _day(value: object) -> date | None:

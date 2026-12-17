@@ -118,8 +118,8 @@ def test_overview_comes_first_then_bd_then_sales() -> None:
     assert keys(service.visible(None, ALL_THREE)) == ["overview", "bd", "sales"]  # sign-in off
 
 
-def test_the_built_modules_are_overview_bd_sales_claims_card_coding_and_ops() -> None:
-    every = ["overview", "bd", "sales", "claims", "card_coding", "ops"]
+def test_the_built_modules_are_overview_bd_sales_claims_card_coding_ops_and_strategy() -> None:
+    every = ["overview", "bd", "sales", "claims", "card_coding", "ops", "strategy"]
     assert keys(ordered(MODULES)) == every
     assert keys(service.visible(person("admin", []))) == every
     seller = person("staff", ["dashboards.overview", "dashboards.sales"])
@@ -128,12 +128,14 @@ def test_the_built_modules_are_overview_bd_sales_claims_card_coding_and_ops() ->
     assert keys(service.visible(payer)) == ["claims"]
     coder = person("staff", ["dashboards.card_coding"])  # PLAN-V35 T3-5: its own tick
     assert keys(service.visible(coder)) == ["card_coding"]
-    assert [module.gathers for module in ordered(MODULES)] == [True, *[False] * 5]
-    # Claims, Card coding and Ops are whole team only (PLAN-V35 T2-5, T3-5, T4-4): the Overview
-    # gathers them for Whole team, not Just me.
+    chair = person("staff", ["dashboards.strategy"])  # PLAN-V38 T7-1: its own tick
+    assert keys(service.visible(chair)) == ["strategy"]
+    assert [module.gathers for module in ordered(MODULES)] == [True, *[False] * 6]
+    # Claims, Card coding, Ops and the Strategy meeting are whole team only (PLAN-V35 T2-5, T3-5,
+    # T4-4, PLAN-V38 T7-1): the Overview gathers them for Whole team, not Just me.
     overview = ordered(MODULES)[0]
     team = keys(service.gathered_by(overview, every, "team", MODULES))
-    assert team == ["bd", "sales", "claims", "card_coding", "ops"]
+    assert team == ["bd", "sales", "claims", "card_coding", "ops", "strategy"]
     assert keys(service.gathered_by(overview, every, "me", MODULES)) == ["bd", "sales"]
 
 

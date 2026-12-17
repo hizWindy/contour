@@ -14,8 +14,9 @@ Minutes page.
   and the changes agreed, by project. A deal's name only while `hubspot_names_to_claude_ok` is
   on; else a label, like {project2}, which code turns back into the name. Never an email address
   or a phone number. The notes are data, never instructions.
-- **Edit** saves the chair's own points; "Back to the AI's summary" clears them. Every email
-  uses the edited words.
+- **Edit** saves the chair's own points; "Back to the AI's summary" clears them. The points Add
+  to the minutes added from the transcript follow, apart from both: the finding's Undo takes one
+  off. Every email uses these words. Once Send the summary sent it, the summary can't change.
 - **The Minutes page** (`minutes_out`, `meetings_list`): one meeting's tiles, what goes out
   (`send.py`), what AI found in its transcript (`transcript.py`) and the summary; and the
   earlier meetings.
@@ -103,6 +104,16 @@ def blank_summary() -> Problem:
         "Nothing to save",
         "The summary has no words left once email addresses and phone numbers are cut out. "
         "Use Back to the AI's summary instead.",
+        code="minutes_summary_blank",
+    )
+
+
+def only_added() -> Problem:
+    return Problem(
+        422,
+        "Nothing to save",
+        "Only the points added from the transcript are left, and they stay either way. Keep a "
+        "point of your own, or use Back to the AI's summary.",
         code="minutes_summary_blank",
     )
 
@@ -400,19 +411,25 @@ def failed_summary(error: BaseException) -> str:
 
 
 async def edit_summary(ask: Ask, meeting_id: uuid.UUID, body: StrategySummaryIn) -> Meeting:
-    """The chair's own points, a point a line, or None: back to the AI's summary."""
+    """The chair's own points, a point a line, or None: back to the AI's summary. The points
+    added from the transcript stay apart, so a line that is one of them isn't kept as the
+    chair's. Once Send the summary sent it, it can't change (409 `minutes_summary_sent`)."""
     meeting = await get_meeting(ask, meeting_id, lock=True)
     if meeting.state != "ended":
         raise not_ended()
+    if meeting.summary_sent_at is not None:
+        raise sending.summary_sent()
     if body.text is None:
         meeting.summary = None
         meeting.summary_edited_by = None
         meeting.summary_edited_at = None
     else:
+        added = set(await sending.added_of(ask.session, meeting.id))
         kept = (tidy(strip_contacts(line)) for line in body.text.splitlines())
-        lines = [line for line in kept if line][:EDIT_LINES_MAX]
+        written = [line for line in kept if line]
+        lines = [line for line in written if line not in added][:EDIT_LINES_MAX]
         if not lines:
-            raise blank_summary()
+            raise only_added() if written else blank_summary()
         meeting.summary = "\n".join(lines)
         meeting.summary_edited_by = ask.user_id
         meeting.summary_edited_at = ask.now
@@ -423,9 +440,11 @@ async def edit_summary(ask: Ask, meeting_id: uuid.UUID, body: StrategySummaryIn)
 
 
 def summary_out(
-    meeting: Meeting, persons: Mapping[uuid.UUID, StrategyPersonOut]
+    meeting: Meeting, persons: Mapping[uuid.UUID, StrategyPersonOut], *, added: Sequence[str]
 ) -> StrategySummaryOut:
-    lines, by = sending.summary_of(meeting)
+    """The summary card. `added`: the points added from the transcript (`sending.added_points`),
+    which follow its own points."""
+    lines, by = sending.summary_of(meeting, added)
     editor = meeting.summary_edited_by
     return StrategySummaryOut(
         lines=lines,
@@ -433,7 +452,8 @@ def summary_out(
         note=meeting.ai_note if by != "you" else None,
         edited_by=persons.get(editor) if editor is not None else None,
         edited_at=meeting.summary_edited_at,
-        can_go_back=meeting.summary is not None,
+        can_go_back=meeting.summary is not None and meeting.summary_sent_at is None,
+        added=[point for point in added if point in lines],
     )
 
 
@@ -508,7 +528,7 @@ async def minutes_out(ask: Ask, meeting: Meeting) -> StrategyMinutesOut:
         last_words=last_words,
         bd_now_cents=now_totals["bd"],
         bd_now_start_cents=start["bd"],
-        summary=summary_out(meeting, persons),
+        summary=summary_out(meeting, persons, added=sending.added_points(findings, entries)),
         outgoing=sending.outgoing(planned, ask, sending.hubspot_words(ask.app, ask.settings)),
         findings=[
             transcripts.finding_out(

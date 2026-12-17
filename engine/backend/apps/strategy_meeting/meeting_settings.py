@@ -6,9 +6,10 @@ same store as every setting (`core.prefs`), so Admin → Settings and this pop-u
 The field map, the rules' numbers, the AI switches and "Project names in emails" stay with the
 Platform admin, and the pop-up only says where the status update is saved.
 
-- **Who also gets the minutes** is picked by name. The settings keep their addresses
-  (`strategy_meeting_minutes_to`), so a person must be an active account with a Contour address
-  (`internal_email_domains`): the minutes never go outside (choice 22).
+- **Who also gets the minutes** is picked by name, from every active account with a Contour
+  address (`people`). The settings keep their addresses (`strategy_meeting_minutes_to`), so a
+  person must be an active account with a Contour address (`internal_email_domains`): the minutes
+  never go outside (choice 22).
 - **Every two weeks** counts from the next meeting's week (`strategy_meeting_count_from`), or the
   day picked as the next meeting. Weekly clears it. Saved again, still every two weeks on the same
   day with no day picked, it keeps the day it counts from, so changing only the reminder never
@@ -34,6 +35,8 @@ from apps.strategy_meeting.cycle import (
 from apps.strategy_meeting.schemas import (
     StrategyMeetingSettingsIn,
     StrategyMeetingSettingsOut,
+    StrategyMinutesPeopleOut,
+    StrategyMinutesPersonOut,
     StrategyPersonOut,
 )
 from core.api.errors import Problem
@@ -44,6 +47,7 @@ from core.prefs.service import effective_settings, patch_settings
 log = logging.getLogger(__name__)
 
 TIME_ZONE: Final = "Australia/Melbourne"
+ACCOUNTS_MOST: Final = 2000  # active accounts read to pick from: far above Contour's team
 NOT_SAVED_TITLE: Final = "The meeting's settings weren't saved"
 CHECK_WORDS: Final = "Check the day, the time and who gets the minutes, then save again."
 
@@ -77,6 +81,24 @@ async def read(
         minutes_to=[StrategyPersonOut(id=account.id, name=account.name) for account in picked],
         saved_to=fields.saved_to(settings, "status"),
         can_change=can_change,
+    )
+
+
+async def people(session: AsyncSession, settings: Settings) -> StrategyMinutesPeopleOut:
+    """Who can get the minutes: every active account with a Contour address, by name, with that
+    address and nothing else about them. The same rule `save` checks."""
+    accounts = await team_store.active(session, most=ACCOUNTS_MOST)
+    ours = set(
+        only_internal(
+            [account.email for account in accounts], settings.internal_email_domains
+        ).allowed
+    )
+    return StrategyMinutesPeopleOut(
+        people=[
+            StrategyMinutesPersonOut(id=account.id, name=account.name, email=account.email)
+            for account in accounts
+            if account.email in ours
+        ]
     )
 
 

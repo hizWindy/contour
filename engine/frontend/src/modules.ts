@@ -101,7 +101,8 @@ export const HOME_ORDER: readonly AppModule[] = [
  * a fourth sits is TBC at Al-khair's look.
  *
  * The Strategy meeting is right after ASSISTANT (PLAN-V38 choice 1), for its "Your updates" (Part
- * 7, choice 41). It brings none yet.
+ * 7, choice 41). With every project, five squares show, four in a row: how the fifth sits is TBC
+ * at Al-khair's look.
  */
 export const PHONE_ORDER: readonly AppModule[] = [
   ASSISTANT,

@@ -33,6 +33,13 @@ export const STATUS_UPDATES = 'Status updates'
 export const ACTIONS = 'Actions'
 export const MINUTES = 'Minutes'
 
+/**
+ * Status updates' first tab, and the phone Home's quick action to it (choice 41). Home's card and
+ * Ctrl+K open Key projects with the same words.
+ */
+export const YOUR_UPDATES = 'Your updates'
+export const OPEN_KEY_PROJECTS = 'Open Key projects'
+
 /** The question each page answers (the plan's "What it does"), under its title. */
 export const KEY_PROJECTS_QUESTION = "What's on the list, and what needs talking about?"
 export const STATUS_UPDATES_QUESTION = 'What must I do before the meeting, and is the team ready?'

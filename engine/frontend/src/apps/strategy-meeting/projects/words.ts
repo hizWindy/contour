@@ -53,7 +53,7 @@ export const HUBSPOT_DOWN_LINE =
 export const NEVER_COPIED_LINE = 'The list fills once the first copy from HubSpot is done.'
 
 /** The tiles (choice 15). */
-export const QUARTER_TITLE = 'This quarter, BD and CR'
+export { QUARTER_TITLE } from '../kit/words'
 export const LAST_MEETING = 'the last meeting'
 export const NO_MEETING_YET = 'No meeting yet.'
 export const NO_MEETING_FIGURE = 'No meeting yet'

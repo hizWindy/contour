@@ -7,6 +7,7 @@ routes, with the fake AI, on the test database.
 - With the switch off, a typed note is kept as it is, and the chair adds the action by hand.
 - A made-up number is thrown out.
 - A note sent twice is saved once, and AI reads it once.
+- Not now leaves a suggestion, and Undo shows it again; one added stays added.
 - End writes the summary: AI's, checked, with each label turned back into its name; Edit and
   "Back to the AI's summary".
 
@@ -308,3 +309,49 @@ async def test_end_writes_ais_summary_checked_and_the_chair_may_edit_it(
     assert (back["summary"]["by"], back["summary"]["can_go_back"]) == ("ai", False)
     refused = await call(world, "jo.sample", "PUT", f"{one}/summary", json={"text": "x"})
     assert refused.status_code == 403
+
+
+async def test_not_now_leaves_a_suggestion_and_undo_shows_it_again(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week, one = await a_meeting(world, ai)
+
+    def answer(prompt: str) -> NotesAnswer:
+        jo = label_of(prompt, "Jo Sample")
+        return NotesAnswer(
+            actions=[heard("Send the test fit", jo, "Jo", "Friday")],
+            changes=[HeardChange(field="close_date", said="end of February")],
+            task_changes=[],
+            already_open=[],
+        )
+
+    ai.answers[NotesAnswer] = answer
+    body = "Jo sends the test fit by Friday. Close date moves to end of February."
+    note = await ok(world, "chair", "POST", f"{one}/notes", json=a_note(week, body))
+    both = {"keys": ["a1", "c1"]}
+
+    def states(meeting: dict[str, Any]) -> tuple[str, str]:
+        [shown] = [found for found in meeting["notes"] if found["id"] == note["id"]]
+        return shown["actions"][0]["state"], shown["changes"][0]["state"]
+
+    left = await ok(world, "chair", "POST", f"{one}/notes/{note['id']}/not-now", json=both)
+    assert states(left) == ("not_now", "not_now")
+    undo = f"{one}/notes/{note['id']}/undo"
+    for login, code in (("jo.sample", "feature_not_allowed"), ("vera", "viewer_read_only")):
+        refused = await call(world, login, "POST", undo, json=both)
+        assert (refused.status_code, refused.json()["code"]) == (403, code), login
+    back = await ok(world, "chair", "POST", undo, json=both)
+    assert states(back) == ("new", "new")
+    assert (back["actions"], back["changes"]) == ([], [])  # nothing was added
+    again = await ok(world, "chair", "POST", undo, json=both)  # a second Undo changes nothing
+    assert states(again) == ("new", "new")
+    gone = await call(world, "chair", "POST", undo, json={"keys": ["a9"]})
+    assert (gone.status_code, gone.json()["code"]) == (422, "meeting_suggestion_invalid")
+
+    await ok(
+        world, "chair", "POST", f"{one}/notes/{note['id']}/add", json={"picks": [{"key": "a1"}]}
+    )
+    await ok(world, "chair", "POST", f"{one}/notes/{note['id']}/not-now", json=both)
+    kept = await ok(world, "chair", "POST", undo, json=both)
+    assert states(kept) == ("added", "new")  # one added stays added
+    assert [action["what"] for action in kept["actions"]] == ["Send the test fit"]

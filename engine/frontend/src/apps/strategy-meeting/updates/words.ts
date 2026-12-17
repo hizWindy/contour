@@ -24,7 +24,7 @@ export { NO_STATUS, NOT_SET }
 
 // --- The page --------------------------------------------------------------------------------
 
-export const YOUR_UPDATES = 'Your updates'
+export { YOUR_UPDATES } from '../names'
 export const THE_TEAM = 'The team'
 export const UPDATES_TABS_LABEL = 'Your updates or the team'
 export const DRAFTS_TO_CHECK = 'Drafts to check'
@@ -297,8 +297,12 @@ export function changesWords(
   return `Also changes: ${parts.join(', ')}.`
 }
 
-/** The next action in words: "Send the revised plan · Fri 18 Dec · Jo". */
+/**
+ * The next action in words: "Send the revised plan · Fri 18 Dec · Jo". Keeping the old update
+ * keeps its next action too, so a kept card names the one there now.
+ */
 export function nextActionWords(card: StrategyUpdate, today: string = melbourneDate()): string {
+  if (card.choice === 'keep_old') return card.now.next_action ?? NO_NEXT_ACTION
   const action = card.next_action ?? card.draft.next_action
   if (action) {
     const parts = [
@@ -357,7 +361,11 @@ export function saveOneLabel(card: StrategyUpdate): string {
   return card.goes_to_hubspot ? SAVE_TO_HUBSPOT : SAVE
 }
 
-/** Under the drafts: what the save will do, in one or two sentences. */
+/**
+ * Under the drafts: what the save will do, in one to three sentences. A kept update keeps its
+ * words and its next action, but its fills and the person's other changes are still saved, so
+ * they count too.
+ */
 export function saveLine(
   cards: readonly StrategyUpdate[],
   places: readonly StrategyUpdatePlace[],
@@ -365,21 +373,10 @@ export function saveLine(
   if (cards.length === 0) return null
   const sum = sumOf(cards)
   const kept = sum.kept === 1 ? 'the old update' : `${String(sum.kept)} old updates`
-  if (sum.changing === 0) {
-    return `You're keeping ${sum.kept === 2 ? 'both old updates' : kept}. Saving confirms ${sum.kept === 1 ? 'it is' : 'they are'} still right.`
-  }
-  const statusInHubSpot = places.some(
-    (place) => place.field === 'status' && place.where === 'hubspot',
-  )
-  const count = sum.changing === 1 ? '1 update' : `${String(sum.changing)} updates`
-  const first = statusInHubSpot
-    ? `${count} will go to HubSpot.`
-    : `${count} will be saved in Contour HQ.`
-  const changing = cards.filter((card) => card.choice !== 'keep_old')
-  const fills = changing.flatMap((card) =>
+  const fills = cards.flatMap((card) =>
     card.fields.filter((field) => field.source === 'ai' && field.fill),
   ).length
-  const changes = changing.flatMap((card) =>
+  const changes = cards.flatMap((card) =>
     card.fields.filter((field) => field.source === 'rep'),
   ).length
   const also = [
@@ -388,9 +385,19 @@ export function saveLine(
       ? `changes ${changes === 1 ? '1 other field' : `${String(changes)} other fields`}`
       : null,
   ].filter((part): part is string => Boolean(part))
-  const second = also.length > 0 ? ` It also ${also.join(' and ')}.` : ''
-  const third = sum.kept > 0 ? ` You're keeping ${kept}.` : ''
-  return `${first}${second}${third}`
+  const alsoLine = also.length > 0 ? ` It also ${also.join(' and ')}.` : ''
+  if (sum.changing === 0) {
+    return `You're keeping ${sum.kept === 2 ? 'both old updates' : kept}. Saving confirms ${sum.kept === 1 ? 'it is' : 'they are'} still right.${alsoLine}`
+  }
+  const statusInHubSpot = places.some(
+    (place) => place.field === 'status' && place.where === 'hubspot',
+  )
+  const count = sum.changing === 1 ? '1 update' : `${String(sum.changing)} updates`
+  const first = statusInHubSpot
+    ? `${count} will go to HubSpot.`
+    : `${count} will be saved in Contour HQ.`
+  const keeping = sum.kept > 0 ? ` You're keeping ${kept}.` : ''
+  return `${first}${alsoLine}${keeping}`
 }
 
 /** While the 5 seconds run: "Saving to HubSpot in 5 s. Nothing has been sent yet." */

@@ -15,6 +15,18 @@
   are HubSpot's own, so they always go to HubSpot. The list's place (group, Focus follow-up, Take
   it off the list) is kept in Contour HQ; while the field map names a HubSpot field for the list,
   a move is refused in plain words, as its values wait for S2.
+- **"Keep the old one"** (choice 20, PLAN-V38 T3-5) keeps the status words and the next action
+  as they stand. The rep's own Edit changes to the deal (strategy by, contract by, the amount,
+  the rating, the place on the list and Take it off the list) still save, and so do AI's fills
+  they didn't skip ("Don't fill"). With nothing else to save, nothing is written: the save only
+  confirms the update. Example: Rating 4 in Edit, then "Keep the old one", saves the rating and
+  leaves the status as it is.
+- **The next action** a save keeps (T3-5): the rep's own, else the draft's, else the one there
+  now (`action_now`, in parts: its day and owner are the last save's). The card's `now.action`
+  gives those parts, so sending them back keeps the action as it is, and one the same as the one
+  there now isn't a change. "No next action" in Edit (`no_action`) keeps none and never takes
+  the draft's: one there now is emptied in Contour HQ, and refused in plain words for a HubSpot
+  field, which can't be emptied from here.
 
 Reads only: no AI and no HubSpot request.
 """
@@ -32,6 +44,8 @@ from apps.strategy_meeting import (
     deal_values,
     drafts,
     fields,
+    project_edit,
+    project_list,
     project_store,
     reminder_store,
     team_store,
@@ -39,8 +53,9 @@ from apps.strategy_meeting import (
 )
 from apps.strategy_meeting.deal_values import short_day
 from apps.strategy_meeting.now import Standing, Week, read_standing, read_week, to_check_of
+from apps.strategy_meeting.project_edit import Move, MoveField
 from apps.strategy_meeting.project_store import OnList
-from apps.strategy_meeting.rules import READY_WORDS
+from apps.strategy_meeting.rules import READY_WORDS, GroupKey, SectionKey
 from apps.strategy_meeting.schemas import (
     DealFieldName,
     PlaceField,
@@ -67,13 +82,14 @@ from apps.strategy_meeting.schemas import (
     UpdateChoice,
     UpdateState,
 )
-from apps.strategy_meeting.tables import Update, UpdateField
+from apps.strategy_meeting.tables import ACTION_MAX, Update, UpdateField
 from apps.strategy_meeting.update_store import Value
 from core.api.errors import Problem
 from core.config import Settings
 from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.hubspot.connection import hubspot_set_up, known_write_scope
 from core.hubspot.mapping import load_field_map
+from core.hubspot.models import HubSpotDeal
 
 # The tab's words for each field a save changes.
 LABELS: Final[dict[SaveFieldName, str]] = {
@@ -94,7 +110,9 @@ MAPPED: Final[dict[str, fields.TabField]] = {
     "strategy_on": "strategy_date",
     "rating": "rating",
 }
-LIST_FIELDS: Final[tuple[fields.TabField, ...]] = ("list", "group", "focus")
+# The list's place in HubSpot: its group and Focus follow-up, when the field map names them. The
+# deal's "Strategy meeting" field isn't one: Key projects doesn't follow it yet (choice 8, TBC).
+LIST_FIELDS: Final[tuple[fields.TabField, ...]] = ("group", "focus")
 
 # Plain words (PLAN-V15 "Words for errors").
 LIST_IN_HUBSPOT: Final = (
@@ -139,6 +157,7 @@ class Board:
     latest: dict[uuid.UUID, Update]  # each project's last saved update
     linked: dict[str, frozenset[uuid.UUID]]
     names: dict[uuid.UUID, str]  # accounts by id: owners, savers, next actions' owners
+    sections: dict[uuid.UUID, SectionKey]  # by project: its section on the grid
 
     def person(self, account: uuid.UUID | None) -> StrategyPersonOut | None:
         if account is None or account not in self.names:
@@ -177,6 +196,7 @@ async def read_board(session: AsyncSession, settings: Settings, now: datetime) -
         latest=latest,
         linked=await team_store.linked(session),
         names={account.id: account.name for account in accounts},
+        sections=project_list.sections_of(settings, week.today, listed.values()),
     )
 
 
@@ -282,8 +302,16 @@ def draft_action(row: Update | None) -> NextAction | None:
     return NextAction(row.ai_next_action, row.ai_next_action_on, row.owner_id)
 
 
+NO_ACTION: Final = ""  # the rep's next action column when they chose none in Edit
+
+
+def no_action(row: Update | None) -> bool:
+    """Whether the rep chose no next action in Edit, so a save keeps none, never the draft's."""
+    return row is not None and row.next_action == NO_ACTION
+
+
 def own_action(row: Update | None) -> NextAction | None:
-    if row is None or row.next_action is None:
+    if row is None or not row.next_action:  # the draft's, or none (`no_action`)
         return None
     return NextAction(row.next_action, row.next_action_on, row.next_action_owner_id)
 
@@ -294,6 +322,24 @@ def last_action(last: Update | None) -> NextAction | None:
     return NextAction(
         last.saved_next_action, last.saved_next_action_on, last.saved_next_action_owner_id
     )
+
+
+def action_now(
+    settings: Settings,
+    deal: HubSpotDeal | None,
+    last: Update | None,
+    names: Mapping[uuid.UUID, str],
+) -> NextAction | None:
+    """The next action as it stands (`deal_values.next_action_now`), in parts. Its day and owner
+    are the last save's while its words are that save's. One changed in HubSpot since has its
+    words only, and one too long to keep here is None: HubSpot keeps it as it is."""
+    words = deal_values.next_action_now(settings, deal, last)
+    if not words:
+        return None
+    saved = last_action(last)
+    if saved is not None and words in (saved.what, action_words(saved, names)):
+        return saved
+    return NextAction(words, None, None) if len(words) <= ACTION_MAX else None
 
 
 def draft_text(row: Update | None, live: str) -> str:
@@ -328,40 +374,48 @@ def pending(
     row = board.rows.get(project_id)
     last = board.latest.get(project_id)
     current = deal_values.status_now(settings, deal, last)
+    there_now = action_now(settings, deal, last, board.names)
     choice = row.choice if row is not None else "draft"
-    if choice == "keep_old":  # HubSpot stays as it is, and so does the rest
-        return Pending(current or "", last_action(last), (), None)
-
-    text = (
-        row.own_text
-        if row is not None and choice == "own" and row.own_text
-        else (draft_text(row, live))
-    )
     changes: list[Change] = []
-    status_field = _mapped(settings, "status")
-    changes.append(
-        Change(
-            "status",
-            "hubspot" if status_field else "contour",
-            current,
-            text,
-            hubspot=status_field,
+    refused: str | None = None
+    if choice == "keep_old":  # the status and the next action stay; the deal's fields still save
+        text = current or ""
+        action = there_now
+    else:
+        text = (
+            row.own_text
+            if row is not None and choice == "own" and row.own_text
+            else (draft_text(row, live))
         )
-    )
-    action = own_action(row) or draft_action(row)
-    if action is not None:
-        words = action_words(action, board.names)
-        action_field = _mapped(settings, "next_action")
+        status_field = _mapped(settings, "status")
         changes.append(
             Change(
-                "next_action",
-                "hubspot" if action_field else "contour",
-                deal_values.next_action_now(settings, deal, last),
-                words,
-                hubspot=action_field,
+                "status",
+                "hubspot" if status_field else "contour",
+                current,
+                text,
+                hubspot=status_field,
             )
         )
-    refused: str | None = None
+        action_field = _mapped(settings, "next_action")
+        words_now = deal_values.next_action_now(settings, deal, last)
+        new_action = None if no_action(row) else (own_action(row) or draft_action(row))
+        if new_action is not None and new_action != there_now:  # the same isn't a change
+            changes.append(
+                Change(
+                    "next_action",
+                    "hubspot" if action_field else "contour",
+                    words_now,
+                    action_words(new_action, board.names),
+                    hubspot=action_field,
+                )
+            )
+        elif no_action(row) and words_now:  # "No next action": the one there now is emptied
+            if action_field:
+                refused = CANT_EMPTY.format(label=LABELS["next_action"])
+            else:
+                changes.append(Change("next_action", "contour", words_now, None))
+        action = None if no_action(row) else (new_action or there_now)
     map_of = load_field_map().deals
     for kept in board.field_rows(project_id):
         if kept.source == "ai" and not kept.fill:
@@ -444,7 +498,49 @@ def pending(
             if after_list == before_list:
                 continue
             changes.append(Change(name, "contour", before_list, after_list, value=value))
-    return Pending(text, action or last_action(last), tuple(changes), refused)
+    if refused is None:
+        try:  # Key projects' own rules, before anything is written (`project_edit.apply`)
+            project_edit.check(settings, project, list_move(changes))
+        except Problem as problem:
+            refused = problem.detail or problem.title
+    return Pending(text, action, tuple(changes), refused)
+
+
+def list_move(changes: Iterable[Change]) -> Move:
+    """A save's changes kept in Contour HQ (the list's place, the strategy date and the rating),
+    as a move on Key projects' own path."""
+    given: set[MoveField] = set()
+    group: GroupKey | None = None
+    focus: bool | None = None
+    rating: int | None = None
+    strategy_on: date | None = None
+    take_off = False
+    for change in changes:
+        value = change.value
+        if change.where != "contour" or value is None:
+            continue
+        if change.field == "strategy_on":
+            given.add("strategy_on")
+            strategy_on = value.on
+        elif change.field == "rating":
+            given.add("rating")
+            rating = value.number
+        elif change.field == "group" and value.text in ("bd", "cr"):
+            given.add("group")
+            group = "cr" if value.text == "cr" else "bd"
+        elif change.field == "focus" and value.flag is not None:
+            given.add("focus")
+            focus = value.flag
+        elif change.field == "take_off" and value.flag:
+            take_off = True
+    return Move(
+        given=frozenset(given),
+        group=group,
+        focus=focus,
+        rating=rating,
+        strategy_on=strategy_on,
+        take_off=take_off,
+    )
 
 
 # --- The cards -----------------------------------------------------------------------------------
@@ -527,6 +623,7 @@ async def card(
         company_name=project.company_name,
         hubspot_url=deal.hubspot_url if deal is not None else None,
         group="cr" if project.group_key == "cr" else "bd",
+        section=board.sections[project_id],
         focus=project.focus,
         amount_cents=deal_values.cents_of(deal.amount_aud) if deal is not None else None,
         close_on=deal.close_date if deal is not None else None,
@@ -554,9 +651,11 @@ async def card(
         ),
         own_text=row.own_text if row is not None else None,
         next_action=_action_out(board, own_action(row)),
+        no_next_action=no_action(row),
         now=StrategyUpdateNowOut(
             text=deal_values.status_now(settings, deal, last),
             next_action=deal_values.next_action_now(settings, deal, last),
+            action=_action_out(board, action_now(settings, deal, last, board.names)),
             saved_at=last.saved_at if last is not None else None,
             where="hubspot" if status_field else "contour",
         ),
@@ -710,6 +809,7 @@ def team_rows(
                         deal_name=board.listed[project_id].project.deal_name,
                         company_name=board.listed[project_id].project.company_name,
                         group="cr" if board.listed[project_id].project.group_key == "cr" else "bd",
+                        section=board.sections[project_id],
                         focus=board.listed[project_id].project.focus,
                         status=deal_values.status_now(
                             settings, board.listed[project_id].deal, board.latest.get(project_id)

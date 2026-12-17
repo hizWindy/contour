@@ -12,7 +12,9 @@ Made-up names only (Northwind, Lee Sample).
 """
 
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
 
 from apps.strategy_meeting import deal_values, drafts
 from apps.strategy_meeting.drafts import (
@@ -267,6 +269,31 @@ def test_a_draft_says_what_it_is_from() -> None:
         "on": "2026-12-12",
         "label": "the call with their CFO on 12 Dec",
     }
+
+
+# --- Which drafts a start leaves alone -----------------------------------------------------------
+
+NOW = datetime(2026, 12, 13, 20, 0, tzinfo=UTC)  # 7 am on Monday 14 Dec in Melbourne
+
+
+@pytest.mark.parametrize(
+    ("ai_text", "claimed", "left_alone"),
+    [
+        pytest.param(None, None, False, id="never-drafted"),
+        pytest.param("Layout agreed.", timedelta(days=2), True, id="ais-draft-is-there"),
+        pytest.param(None, timedelta(minutes=1), True, id="another-start-is-writing-it"),
+        pytest.param(None, drafts.CLAIM_FOR, True, id="still-inside-its-time"),
+        pytest.param(
+            None, drafts.CLAIM_FOR + timedelta(seconds=1), False, id="left-by-a-stopped-backend"
+        ),
+    ],
+)
+def test_a_draft_ai_wrote_or_is_writing_is_left_alone(
+    ai_text: str | None, claimed: timedelta | None, left_alone: bool
+) -> None:
+    """T3-5: a start never asks AI again for a draft another start is writing."""
+    row = Update(ai_text=ai_text, ai_made_at=NOW - claimed if claimed is not None else None)
+    assert drafts.drafted(row, NOW) is left_alone
 
 
 # --- The job -------------------------------------------------------------------------------------

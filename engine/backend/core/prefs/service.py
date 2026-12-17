@@ -1032,7 +1032,8 @@ _MEETING_TEXT: Final[dict[str, tuple[str, str]]] = {
     "strategy_meeting_project_names_in_emails": (
         "Strategy meeting: project names in emails",
         "On: the minutes and the reminders name the projects, as the team email does. Off: they "
-        "give counts and a link to the page instead.",
+        "give counts and a link to the page instead. An action's own words still go as written, "
+        "so they may name a project.",
     ),
 }
 
@@ -1045,7 +1046,6 @@ _FIELD_LABELS: Final[dict[str, str]] = {
     "focus": "Focus follow-up",
     "rating": "Rating",
     "strategy_date": "Strategy date",
-    "list": "On the list (the deal's Strategy meeting field)",
     "description": "Description (read only)",
     "location": "Location (read only)",
 }

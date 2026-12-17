@@ -5,20 +5,24 @@ AI: `draft_all`, the job that starts it, and the page that shows what it wrote.
   read, code's own otherwise; a ready project is left alone;
 - a made-up number or date is thrown out, and a call note's words that try to steer AI stay data;
 - code's draft with the switch off, or when AI fails, with a note in plain words;
-- the job in the top bar's Running sign while it works, only the day before a meeting on time.
+- the job in the top bar's Running sign while it works, only the day before a meeting on time;
+- AI asked once for each draft, however many starts at once, and AI's words written only to a
+  draft nobody touched while AI answered (T3-5).
 
 The team and its projects are in `status_world.py`. Made-up names only.
 """
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.strategy_meeting import drafts, update_store
 from apps.strategy_meeting.app import APP
@@ -37,7 +41,7 @@ from core.ai_notes import HELPERS, off_words
 from core.claude.client import ClaudeError
 from core.prefs.models import Setting
 from core.schedules import service
-from core.schedules.jobs import JobContext, JobSkipped
+from core.schedules.jobs import JobContext, JobResult, JobSkipped
 from core.schedules.models import Schedule
 from core.schedules.runtime import all_jobs
 from tests.core.auth_world import World
@@ -57,6 +61,15 @@ from tests.strategy_meeting.status_world import (
 pytestmark = pytest.mark.integration
 
 AI_ON = {"ai_strategy_drafts_enabled": True}
+NORTHWINDS = "Lee Sample confirmed the budget of A$2.5M."  # AI's draft for Northwind's
+
+
+async def until(ready: Callable[[], bool]) -> None:
+    """Waits until `ready()` is true, for at most about 5 seconds."""
+    for _ in range(500):
+        if ready():
+            return
+        await asyncio.sleep(0.01)
 
 
 async def updates_of(world: World, team: Team) -> dict[str, Update]:
@@ -218,13 +231,164 @@ async def test_codes_draft_when_ai_fails_or_nothing_passes_the_checks(
     assert (done.drafted, done.by_ai) == (3, 0)
     northwind = (await updates_of(world, team))["9"]
     assert (northwind.ai_text, northwind.ai_note) == (None, note)
+    assert northwind.ai_made_at is None  # the claim is let go: a later start may try again
     assert await fills_of(world, northwind) == []
     shown = card(await page_of(world, "jo.sample"), "9")
     assert (shown["draft"]["by"], shown["draft"]["note"]) == ("code", note)
     assert shown["draft"]["text"].startswith("No update yet. Since 15 Oct: a call on 12 Dec")
 
 
+# --- Asked once, and written only to an untouched draft (T3-5) -----------------------------------
+
+
+async def test_two_starts_at_once_ask_ai_once_for_each_draft(world: World) -> None:
+    """A second start while the first waits for AI's answer on Northwind's draft leaves it alone,
+    so AI is asked, and paid, once."""
+    team = await a_team(world)
+    hold = asyncio.Event()
+    claude = use_claude(world, FakeClaude(hold=hold))
+    settings = status_settings(**AI_ON)
+    first = asyncio.create_task(drafts.draft_all(world.app, settings, now=MONDAY_SEVEN))
+    started = [first]
+    try:
+        await until(lambda: bool(claude.asked))  # AI is writing Northwind's draft
+        second = asyncio.create_task(drafts.draft_all(world.app, settings, now=MONDAY_SEVEN))
+        started.append(second)
+        await until(lambda: second.done() or len(claude.asked) > 1)
+        assert len(claude.asked) == 1
+        assert second.done()
+        later = second.result()
+        assert (later.drafted, later.by_ai, later.left) == (2, 0, 1)  # Northwind's is the first's
+    finally:
+        hold.set()
+        await asyncio.gather(*started, return_exceptions=True)
+
+    done = first.result()
+    assert (done.drafted, done.by_ai, done.left) == (3, 1, 0)
+    northwind = (await updates_of(world, team))["9"]
+    assert (northwind.ai_text, northwind.cost_usd) == (NORTHWINDS, Decimal("0.02"))  # paid once
+
+
+async def test_a_save_while_ai_answers_keeps_what_the_rep_saved(world: World) -> None:
+    """Jo saves Northwind's update while AI writes its draft: AI's words and fills are dropped,
+    so the card that says "Saved" shows the words that were saved."""
+    team = await a_team(world)
+    hold = asyncio.Event()
+    claude = use_claude(world, FakeClaude(hold=hold))
+    settings = use_settings(world, strategy_meeting_field_status=None, **AI_ON)  # kept here
+    writing = asyncio.create_task(drafts.draft_all(world.app, settings, now=MONDAY_SEVEN))
+    try:
+        await until(lambda: bool(claude.asked))
+        async with as_person(world, "jo.sample") as jo:
+            answer = await jo.get(f"{API}/updates")
+            version = card(answer.json(), "9")["version"]
+            pick = {"project_id": team.id_of("9"), "version": version}
+            checked = await jo.post(f"{API}/updates/preview", json={"items": [pick]})
+            (item,) = checked.json()["items"]
+            pick = {**pick, "version": item["version"], "write_id": item["write_id"]}
+            saved = await jo.post(f"{API}/updates/save", json={"items": [pick]})
+        assert saved.json()["items"][0]["saved"] is True, saved.text
+    finally:
+        hold.set()
+        done = await writing
+
+    assert (done.by_ai, done.left) == (0, 1)
+    northwind = (await updates_of(world, team))["9"]
+    assert (northwind.state, northwind.ai_text, northwind.ai_made_at) == ("saved", None, None)
+    assert northwind.saved_text == northwind.code_text
+    assert northwind.cost_usd == Decimal("0.02")  # what AI was paid is still counted
+    assert await fills_of(world, northwind) == []
+    shown = card(await page_of(world, "jo.sample"), "9")
+    assert (shown["state"], shown["draft"]["by"]) == ("saved", "code")
+    assert shown["will_save"] == shown["now"]["text"] == northwind.saved_text
+
+
+@pytest.mark.parametrize(
+    ("claimed", "asked"),
+    [
+        pytest.param(timedelta(0), 0, id="another-start-is-writing-it"),
+        pytest.param(drafts.CLAIM_FOR + timedelta(minutes=1), 1, id="left-by-a-stopped-backend"),
+    ],
+)
+async def test_a_claim_is_left_alone_until_its_time_is_up(
+    world: World, claimed: timedelta, asked: int
+) -> None:
+    team = await a_team(world)
+    claude = use_claude(world, FakeClaude())
+    await add(
+        world,
+        Update(
+            project_id=team.projects["9"].id,
+            meeting_on=TUESDAY,
+            owner_id=team.people["jo"].id,
+            code_text="No update yet.",
+            ai_made_at=datetime.now(UTC) - claimed,
+        ),
+    )
+    await drafts.draft_all(world.app, status_settings(**AI_ON), now=MONDAY_SEVEN)
+    assert len(claude.asked) == asked
+    northwind = (await updates_of(world, team))["9"]
+    assert northwind.ai_text == (NORTHWINDS if asked else None)
+
+
+async def test_a_draft_is_claimed_in_one_statement(world: World) -> None:
+    """Two claims of one draft at once: the second waits for the first, and takes nothing. A
+    touched draft (another version, or saving) is never taken."""
+    team = await a_team(world)
+    row = Update(
+        project_id=team.projects["9"].id, meeting_on=TUESDAY, owner_id=team.people["jo"].id
+    )
+    await add(world, row)
+    now = datetime.now(UTC)
+
+    async def claim(db: AsyncSession) -> bool:
+        return await update_store.claim_for_ai(
+            db, row.id, version=1, at=now, stale_before=now - drafts.CLAIM_FOR
+        )
+
+    async def change(db: AsyncSession, **values: Any) -> None:
+        await db.execute(
+            update(Update)
+            .where(Update.id == row.id)
+            .values(ai_made_at=None, **values)
+            .execution_options(synchronize_session=False)
+        )
+
+    async with world.factory() as one, world.factory() as two:
+        assert await claim(one)  # holds the row until it commits
+        other = asyncio.create_task(claim(two))
+        await asyncio.sleep(0.1)
+        await one.commit()
+        assert await other is False
+        await two.commit()
+    async with world.factory() as db:
+        await change(db, state="saving")
+        assert await claim(db) is False  # being saved
+        await change(db, state="draft", version=2)
+        assert await claim(db) is False  # changed since it was checked at version 1
+
+
 # --- The job -------------------------------------------------------------------------------------
+
+
+async def test_two_presses_of_run_now_at_once_start_one_job(world: World) -> None:
+    """The second start finds the first running, and starts nothing (T3-5)."""
+    await a_team(world)
+    await add(world, Setting(key="ai_strategy_drafts_enabled", value=True))
+    hold = asyncio.Event()
+    claude = use_claude(world, FakeClaude(hold=hold))
+    context = JobContext(world.app, uuid.uuid4(), {}, MONDAY_SEVEN, by_hand=True)
+    try:
+        first, second = await asyncio.gather(
+            start_drafts_job(context), start_drafts_job(context), return_exceptions=True
+        )
+        assert isinstance(first, JobResult)
+        assert isinstance(second, JobSkipped) and second.reason == STILL_RUNNING
+        await until(lambda: bool(claude.asked))
+    finally:
+        hold.set()
+        await wait_for_drafts(world.app)
+    assert len(claude.asked) == 1
 
 
 async def test_the_job_shows_in_the_running_sign_while_it_works(world: World) -> None:
