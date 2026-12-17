@@ -762,7 +762,7 @@ export function noWinPlan(
 
 /**
  * A handover note (T6-2), written by AI when the project moved from BD to CR on 2 Dec. Each test
- * changes what it needs: `state: 'writing'`, an edit, or who may edit.
+ * changes what it needs: an edit, or who may edit. Being written: `handoverWriting()`.
  */
 export function handoverNote(change: Partial<StrategyHandover> = {}): StrategyHandover {
   return {
@@ -781,6 +781,28 @@ export function handoverNote(change: Partial<StrategyHandover> = {}): StrategyHa
     version: 3,
     ...change,
   }
+}
+
+/**
+ * A handover note being written, a few seconds after the move (T6-2): by AI (`ai_writing`), or as
+ * code's own draft from its history while AI's handover note is off. The server's words for each.
+ */
+export function handoverWriting(
+  byAi = true,
+  change: Partial<StrategyHandover> = {},
+): StrategyHandover {
+  return handoverNote({
+    state: 'writing',
+    who: '',
+    promised: '',
+    watch: '',
+    ai_written: false,
+    ai_writing: byAi,
+    line: byAi
+      ? 'AI is writing the handover note.'
+      : 'The handover note is being drafted from its history.',
+    ...change,
+  })
 }
 
 /** News that matters at a project's company (T6-4): two items, newest first. */

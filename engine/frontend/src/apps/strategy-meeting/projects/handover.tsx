@@ -8,8 +8,10 @@
  *   The server's line says which, and who handed it to whom.
  * - **Who wrote it:** `AiMadeMark` on AI's words, then "Edited by you" with the pen once a person
  *   changed them, or the teammate's name when it was someone else.
- * - **Being written** (a few seconds after the move): the server's line and the parts' still
- *   shape. The panel reads itself again until the note is there (`useProjectPanel`).
+ * - **Being written** (a few seconds after the move): by AI (`ai_writing`), the shared piece for AI
+ *   at work, "Writing the handover note" (DESIGN.md check 11). While code drafts it from its
+ *   history instead, the server's line and the parts' still shape. Either way the panel reads
+ *   itself again until the note is there (`useProjectPanel`).
  * - **Edit** opens the three parts in place, for the Run tick and for the project's own reps
  *   (`can_edit`, never a Viewer). Esc or Cancel puts them back, and the focus returns to Edit.
  *   Nothing changed sends nothing.
@@ -22,7 +24,7 @@ import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import { useMe } from '@/api/hooks/auth'
 import { useSaveHandover, type StrategyHandover } from '@/api/hooks/strategy-projects'
-import { AiMadeMark } from '@/components/ai-working/ai-made'
+import { AiMadeMark, AiWorking } from '@/components/ai-working'
 import { SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -43,6 +45,7 @@ import {
   NOTHING_NOTED,
   SAVE,
   SAVING,
+  THE_HANDOVER_NOTE,
   WRITE_SOMETHING,
 } from './panel-words'
 
@@ -203,7 +206,10 @@ export function HandoverNote({ projectId, handover }: HandoverNoteProps) {
   return (
     <div data-slot="handover-note" className="border-t pt-5">
       <Part title={HANDOVER_NOTE} icon={ICONS.handover}>
-        {writing ? (
+        {writing && handover.ai_writing ? (
+          <AiWorking state="working" verb="Writing" subject={THE_HANDOVER_NOTE} />
+        ) : writing ? (
+          // Code's own draft from its history, while AI's handover note is off: no AI at work.
           <div role="status" className="flex flex-col gap-3">
             <p className="text-ui text-pretty text-muted-foreground">{handover.line}</p>
             <div aria-hidden="true">

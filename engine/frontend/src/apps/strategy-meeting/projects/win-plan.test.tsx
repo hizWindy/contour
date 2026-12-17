@@ -24,6 +24,7 @@ import { STRATEGY_MEETING_PATH } from '../names'
 import { strategyPerson as person } from '../now-fixtures'
 import {
   handoverNote,
+  handoverWriting,
   keyProjects,
   noWinPlan,
   NORTHWIND_REPORT,
@@ -470,31 +471,49 @@ describe('the handover note', () => {
     expect(alert).not.toHaveTextContent('not_your_project')
   })
 
-  it("says while it is being written, names a teammate's edit, and gives no Edit to someone who can't", async () => {
-    const writing = handoverNote({
-      state: 'writing',
-      who: '',
-      promised: '',
-      watch: '',
-      ai_written: false,
-      line: 'AI is writing the handover note.',
-    })
+  it('shows AI at work while AI writes it, and the still shape while code drafts it', async () => {
     // Being written: the panel reads itself again every few seconds, and stops once it is there.
-    expect(handoverPollMs(projectPanel(anyProject(), { handover: writing }))).toBe(HANDOVER_POLL_MS)
+    for (const writing of [handoverWriting(), handoverWriting(false)]) {
+      expect(handoverPollMs(projectPanel(anyProject(), { handover: writing }))).toBe(
+        HANDOVER_POLL_MS,
+      )
+    }
     expect(handoverPollMs(projectPanel(anyProject(), { handover: handoverNote() }))).toBe(false)
     expect(handoverPollMs(projectPanel(anyProject()))).toBe(false)
 
-    const first = show({
+    // By AI: the shared piece, with one of its five verbs, and no Edit until the note is there.
+    const byAi = show({
       open: CONTOSO_MEDIA,
-      ...withPanel(CONTOSO_MEDIA, { handover: writing }),
+      ...withPanel(CONTOSO_MEDIA, { handover: handoverWriting() }),
     })
-    let { content } = await winPlanTab(first.user, 'Contoso Media')
+    let { content } = await winPlanTab(byAi.user, 'Contoso Media')
     let note = within(content).getByRole('region', { name: 'Handover note' })
-    expect(within(note).getByRole('status')).toHaveTextContent('AI is writing the handover note.')
+    expect(note.querySelector('[data-slot="ai-working"]')).toHaveAttribute('data-state', 'working')
+    expect(within(note).getByText('Writing the handover note')).toBeInTheDocument()
+    expect(note).not.toHaveTextContent('AI is writing the handover note.')
+    expect(note).not.toHaveTextContent(/loading/i)
+    expect(note.querySelector('[data-slot="skeleton"]')).toBeNull()
     expect(within(note).queryByRole('button')).toBeNull()
-    first.unmount()
+    byAi.unmount()
 
-    const second = show({
+    // Code's own draft from its history, while AI's handover note is off: no AI at work.
+    const byCode = show({
+      open: CONTOSO_MEDIA,
+      ...withPanel(CONTOSO_MEDIA, { handover: handoverWriting(false) }),
+    })
+    ;({ content } = await winPlanTab(byCode.user, 'Contoso Media'))
+    note = within(content).getByRole('region', { name: 'Handover note' })
+    expect(within(note).getByRole('status')).toHaveTextContent(
+      'The handover note is being drafted from its history.',
+    )
+    expect(note.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+    expect(note.querySelector('[data-slot="ai-working"]')).toBeNull()
+    expect(within(note).queryByRole('button')).toBeNull()
+    byCode.unmount()
+  })
+
+  it("names a teammate's edit, and gives no Edit to someone who can't", async () => {
+    const { user } = show({
       open: CONTOSO_MEDIA,
       ...withPanel(CONTOSO_MEDIA, {
         handover: handoverNote({
@@ -504,11 +523,10 @@ describe('the handover note', () => {
         }),
       }),
     })
-    ;({ content } = await winPlanTab(second.user, 'Contoso Media'))
-    note = within(content).getByRole('region', { name: 'Handover note' })
+    const { content } = await winPlanTab(user, 'Contoso Media')
+    const note = within(content).getByRole('region', { name: 'Handover note' })
     expect(note.querySelector('[data-slot="ai-made"]')).toHaveTextContent(/^Edited by Sam Sample$/)
     expect(within(note).queryByRole('button')).toBeNull()
-    second.unmount()
   })
 
   it('is left out on a project that never moved to Client relations', async () => {

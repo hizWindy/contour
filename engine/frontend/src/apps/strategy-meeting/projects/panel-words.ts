@@ -54,6 +54,8 @@ export const TRY_AGAIN = 'Try again'
 
 /** The handover note (T6-2), in the Win plan tab of a project in Client relations. */
 export const HANDOVER_NOTE = 'Handover note'
+/** What AI writes, after the verb: "Writing the handover note". */
+export const THE_HANDOVER_NOTE = 'the handover note'
 export const HANDOVER_PARTS = {
   who: "Who's who",
   promised: 'What we promised',
