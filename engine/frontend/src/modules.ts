@@ -5,14 +5,13 @@
  *
  * The list reads Home, Reporting, Companies, Research, Deals, the Assistant (Today, Meetings, Call
  * logs), the Strategy meeting, Calendar, then the Lead Finder, and Admin at the bottom (PLAN-V31
- * choice 24: Home is "my day" and comes first; Reporting, "how are we doing", is next; Calendar is
- * right after the Assistant since PLAN-V35 T6-9, choice 5, and the Strategy meeting right after
- * the Assistant since PLAN-V38 T1-1, choice 1, as the prototype's menu has it). The shell draws
- * Home itself; a project
- * could still go above it (`aboveHome`), but none does since PLAN-V31. The rest is PLAN-V22 choice
- * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research, Deals and
- * Calendar have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home has an
- * order of its own (`HOME_ORDER`).
+ * choice 24: Home is "my day" and comes first; Reporting, "how are we doing", is next; Calendar
+ * came right after the Assistant in PLAN-V35 T6-9, choice 5, and the Strategy meeting sits between
+ * them since PLAN-V38 T1-1, choice 1, as the prototype's menu has it). The shell draws Home
+ * itself; a project could still go above it (`aboveHome`), but none does since PLAN-V31. The rest
+ * is PLAN-V22 choice 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies,
+ * Research, Deals and Calendar have one page each, so each is a plain link. Ctrl+K lists them in
+ * the same order. Home has an order of its own (`HOME_ORDER`).
  *
  * PLAN-V35 adds three projects. Each lane puts its own in its place in the three lists below, and
  * in the tests that pin the order (`shell/command-order.test.ts`, each `apps/<name>/module.test`,
@@ -75,7 +74,7 @@ export const MODULES: readonly AppModule[] = [
  * right after ASSISTANT (Part 6, T6-9: its card is the last of the cards here), then Ops (Part 4),
  * then Finance last (Part 2). The quick actions follow the same order: New claim and Book a
  * meeting (T6-4) come after the ones here. The Strategy meeting is right after ASSISTANT (PLAN-V38
- * choice 1): its card comes late, as the Assistant's does, so it is the last but for theirs.
+ * choice 1): its card comes late, as the Assistant's does, right after the Assistant's.
  */
 export const HOME_ORDER: readonly AppModule[] = [
   LEAD_FINDER,
