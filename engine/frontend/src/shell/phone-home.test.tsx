@@ -170,6 +170,8 @@ describe('Your work on a phone', () => {
     // Ops has one page (PLAN-V35 T4-3), so it sits with the plain links, as in the side menu.
     { name: 'Ops', to: '/ops/jobs' },
     { name: 'Assistant', to: '/assistant' },
+    // PLAN-V38 choice 1: four pages, so it sits with the groups, right after the Assistant.
+    { name: 'Strategy meeting', to: '/strategy-meeting' },
     { name: 'Lead Finder', to: '/results' },
     { name: 'Finance', to: '/finance/claims' },
   ]

@@ -12,8 +12,8 @@ const OFF: SignIn = { state: 'off' }
 
 /**
  * The projects in menu order: Reporting first, right after Home (PLAN-V31 choice 24), then
- * PLAN-V29's, with Calendar right after the Assistant (PLAN-V35 T6-9, choice 5), then Ops and
- * Finance, last. Home and Admin aren't projects.
+ * PLAN-V29's, with the Strategy meeting right after the Assistant (PLAN-V38 choice 1), then
+ * Calendar (PLAN-V35 T6-9, choice 5), then Ops and Finance, last. Home and Admin aren't projects.
  */
 const MENU = [
   'Reporting',
@@ -21,6 +21,7 @@ const MENU = [
   'Research',
   'Deals',
   'Assistant',
+  'Strategy meeting',
   'Calendar',
   'Lead Finder',
   'Ops',
@@ -97,6 +98,42 @@ describe("Ctrl+K's projects, while something is typed", () => {
       ['research', 'Research'],
       ['deals', 'Deals'],
       ['report', 'Reporting'],
+    ]
+    for (const [word, project] of theirs) {
+      expect(names(word)[0], word).toBe(project)
+    }
+  })
+
+  it('find the Strategy meeting by its words, and never by the words other pages are found by', () => {
+    // PLAN-V38 choice 1. It comes right after the Assistant, before Calendar and the Lead Finder,
+    // so a word that only brushed past its letters would open it instead of the page asked for.
+    const words = [
+      'strategy meeting',
+      'strategy',
+      'key projects',
+      'status update',
+      'my updates',
+      'agreed actions',
+      'late actions',
+      'minutes',
+    ]
+    for (const word of words) {
+      expect(names(word)[0], word).toBe('Strategy meeting')
+    }
+    const theirs: [string, string][] = [
+      ['meetings', 'Assistant'],
+      ['today', 'Assistant'],
+      ['tasks', 'Assistant'],
+      ['call logs', 'Assistant'],
+      ['calendar', 'Calendar'],
+      ['results', 'Lead Finder'],
+      ['csv', 'Lead Finder'],
+      ['prep', 'Companies'],
+      ['research', 'Research'],
+      ['deals', 'Deals'],
+      ['pipeline', 'Deals'],
+      ['report', 'Reporting'],
+      ['claims', 'Finance'],
     ]
     for (const [word, project] of theirs) {
       expect(names(word)[0], word).toBe(project)
