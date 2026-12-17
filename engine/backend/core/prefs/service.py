@@ -996,7 +996,8 @@ _MEETING_TEXT: Final[dict[str, tuple[str, str]]] = {
     "strategy_meeting_count_from": (
         "Strategy meeting: the week two-weekly meetings count from",
         "Every two weeks, the meetings fall in this day's week, and every second week from it. "
-        "Empty: from this week. Meeting settings sets it when every two weeks is picked.",
+        "Empty: from the week of 5 Jan 2026. Meeting settings sets it when every two weeks is "
+        "picked.",
     ),
     "strategy_meeting_remind": (
         "Strategy meeting: remind everyone the day before",
