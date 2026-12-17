@@ -28387,12 +28387,15 @@
                     "companies.call_prep",
                     "companies.research",
                     "companies.deals",
+                    "strategy_meeting.join",
+                    "strategy_meeting.run",
                     "dashboards.overview",
                     "dashboards.bd",
                     "dashboards.sales",
                     "dashboards.claims",
                     "dashboards.card_coding",
                     "dashboards.ops",
+                    "dashboards.strategy",
                     "finance.approve",
                     "finance.card_coding",
                     "ops.jobs",
@@ -28750,12 +28753,15 @@
                     "companies.call_prep",
                     "companies.research",
                     "companies.deals",
+                    "strategy_meeting.join",
+                    "strategy_meeting.run",
                     "dashboards.overview",
                     "dashboards.bd",
                     "dashboards.sales",
                     "dashboards.claims",
                     "dashboards.card_coding",
                     "dashboards.ops",
+                    "dashboards.strategy",
                     "finance.approve",
                     "finance.card_coding",
                     "ops.jobs",
@@ -39910,6 +39916,311 @@
           "cost_usd"
         ],
         "title": "StepTotalOut",
+        "type": "object"
+      },
+      "StrategyMeetingSettingsIn": {
+        "additionalProperties": false,
+        "description": "The meeting's own settings, and nothing else (choice 6). Every field is sent each time.",
+        "properties": {
+          "day": {
+            "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "every": {
+            "enum": [
+              "weekly",
+              "every_two_weeks"
+            ],
+            "title": "Every",
+            "type": "string"
+          },
+          "first_meeting_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every two weeks only: the day of the next meeting, which the weeks count from. It must fall on `day`, today or later. null: the next one on the calendar",
+            "title": "First Meeting On"
+          },
+          "minutes_to": {
+            "description": "Who also gets the minutes: accounts on the team, picked by name",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Minutes To",
+            "type": "array"
+          },
+          "remind": {
+            "title": "Remind",
+            "type": "boolean"
+          },
+          "time": {
+            "examples": [
+              "09:00"
+            ],
+            "maxLength": 5,
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "time",
+          "every",
+          "remind",
+          "minutes_to"
+        ],
+        "title": "StrategyMeetingSettingsIn",
+        "type": "object"
+      },
+      "StrategyMeetingSettingsOut": {
+        "description": "The meeting's own settings, as Meeting settings shows them, and where the status update is\nsaved (read only: the field map is the Platform admin's).",
+        "properties": {
+          "can_change": {
+            "description": "Whether I may change these: the Run tick, and not a Viewer",
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "day": {
+            "description": "The meeting's day, in Melbourne",
+            "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "every": {
+            "description": "weekly, or every_two_weeks",
+            "enum": [
+              "weekly",
+              "every_two_weeks"
+            ],
+            "title": "Every",
+            "type": "string"
+          },
+          "minutes_to": {
+            "description": "Who also gets the minutes, by name. A person whose account is gone is left out",
+            "items": {
+              "$ref": "#/components/schemas/StrategyPersonOut"
+            },
+            "title": "Minutes To",
+            "type": "array"
+          },
+          "next_meeting_at": {
+            "description": "When it starts, in UTC",
+            "format": "date-time",
+            "title": "Next Meeting At",
+            "type": "string"
+          },
+          "next_meeting_on": {
+            "description": "The next meeting's day by these settings",
+            "format": "date",
+            "title": "Next Meeting On",
+            "type": "string"
+          },
+          "remind": {
+            "description": "Remind everyone the day before, on Today",
+            "title": "Remind",
+            "type": "boolean"
+          },
+          "saved_to": {
+            "description": "Where the status update is saved, in words. Read only: the field map is changed in Admin → Settings",
+            "examples": [
+              "The status update is saved to HubSpot's Sales Meeting Notes."
+            ],
+            "title": "Saved To",
+            "type": "string"
+          },
+          "time": {
+            "description": "Its start, 24-hour, in Melbourne",
+            "examples": [
+              "09:00"
+            ],
+            "title": "Time",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "Always Melbourne's",
+            "examples": [
+              "Australia/Melbourne"
+            ],
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "time",
+          "every",
+          "time_zone",
+          "next_meeting_on",
+          "next_meeting_at",
+          "remind",
+          "minutes_to",
+          "saved_to",
+          "can_change"
+        ],
+        "title": "StrategyMeetingSettingsOut",
+        "type": "object"
+      },
+      "StrategyNowOut": {
+        "description": "Where the meeting's week is for me, for the Now tile and Home's card. Counts only, from\nContour HQ's own tables and its copy of HubSpot: no AI, no HubSpot request.",
+        "properties": {
+          "can_run": {
+            "description": "I may start the meeting: the Run tick, and not a Viewer",
+            "title": "Can Run",
+            "type": "boolean"
+          },
+          "meeting_at": {
+            "description": "When it starts by the settings, in UTC",
+            "format": "date-time",
+            "title": "Meeting At",
+            "type": "string"
+          },
+          "meeting_on": {
+            "description": "The meeting the week is heading to: its day",
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "meeting_open": {
+            "description": "A meeting is open now: Start was pressed",
+            "title": "Meeting Open",
+            "type": "boolean"
+          },
+          "mine": {
+            "description": "My projects on the list",
+            "minimum": 0.0,
+            "title": "Mine",
+            "type": "integer"
+          },
+          "mine_ready": {
+            "description": "Of those, the ready ones",
+            "minimum": 0.0,
+            "title": "Mine Ready",
+            "type": "integer"
+          },
+          "minutes_to_send": {
+            "description": "The last meeting ended and its minutes aren't sent. Always false without the Run tick",
+            "title": "Minutes To Send",
+            "type": "boolean"
+          },
+          "my_actions_this_week": {
+            "description": "My open actions due this week, Monday to Sunday",
+            "minimum": 0.0,
+            "title": "My Actions This Week",
+            "type": "integer"
+          },
+          "people": {
+            "description": "People who own a project on the list",
+            "minimum": 0.0,
+            "title": "People",
+            "type": "integer"
+          },
+          "people_ready": {
+            "description": "Of those, the ones whose projects are all ready",
+            "minimum": 0.0,
+            "title": "People Ready",
+            "type": "integer"
+          },
+          "phase": {
+            "description": "day_before: tomorrow is a meeting day. day: a meeting is open, or today is a meeting day and its meeting hasn't ended. after: the last meeting's minutes wait to be sent (for the Run tick only). otherwise: my actions this week",
+            "enum": [
+              "day_before",
+              "day",
+              "after",
+              "otherwise"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "projects": {
+            "description": "Projects on the list",
+            "minimum": 0.0,
+            "title": "Projects",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Of those, the ready ones",
+            "minimum": 0.0,
+            "title": "Ready",
+            "type": "integer"
+          },
+          "ready_words": {
+            "description": "What ready means, for the page",
+            "examples": [
+              "Ready means updated, or nothing new since the last update."
+            ],
+            "title": "Ready Words",
+            "type": "string"
+          },
+          "to_check": {
+            "description": "My updates for this meeting that wait for my check (drafts)",
+            "minimum": 0.0,
+            "title": "To Check",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase",
+          "meeting_on",
+          "meeting_at",
+          "meeting_open",
+          "projects",
+          "ready",
+          "people",
+          "people_ready",
+          "mine",
+          "mine_ready",
+          "to_check",
+          "minutes_to_send",
+          "my_actions_this_week",
+          "can_run",
+          "ready_words"
+        ],
+        "title": "StrategyNowOut",
+        "type": "object"
+      },
+      "StrategyPersonOut": {
+        "description": "An account, by name: never an email address.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "StrategyPersonOut",
         "type": "object"
       },
       "StyleMineIn": {
@@ -96457,6 +96768,425 @@
         "summary": "Lift a pause",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/strategy-meeting/now": {
+      "get": {
+        "description": "The Now tile and Home's card: the next meeting and when it starts, where today is (the day before, the day, after until the minutes are sent, or otherwise), how many projects and people are ready, my projects and the updates I have to check, the minutes waiting (Run tick only) and my actions this week. Counts only, from Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_meeting_now",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyNowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Where the meeting's week is for me",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/settings": {
+      "get": {
+        "description": "The day, the time (Melbourne's), how often, the reminder the day before, and who also gets the minutes, by name. Also where the status update is saved, in words: the field map is changed by the Platform admin in Admin → Settings, never here. `can_change` says whether I may save them. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_meeting_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyMeetingSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The meeting's settings",
+        "tags": [
+          "Strategy meeting"
+        ]
+      },
+      "put": {
+        "description": "Saves the meeting's own settings, all or none, and nothing else: every field is sent each time. Who also gets the minutes is picked by account, and each must have a Contour address. Every two weeks counts from `first_meeting_on`, or the next meeting. 422 `meeting_settings_invalid` in plain words. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "save_strategy_meeting_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyMeetingSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyMeetingSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Save the meeting's settings",
+        "tags": [
+          "Strategy meeting"
         ]
       }
     },

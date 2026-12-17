@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.ai_tasks import DEAL_REVIEW
 from apps.lead_finder.ai_tasks import RESEARCH, WHY
+from apps.strategy_meeting.ai_tasks import TASKS as STRATEGY_TASKS
 from core.ai_tasks import (
     AITask,
     AITaskSettings,
@@ -370,7 +371,10 @@ async def test_the_rows_show_their_settings_defaults_and_the_last_30_days(
     )
     # Calendar's one row: sorting the answer to "How did it go?" (PLAN-V35 T6-8).
     assert [key for key, row in rows.items() if row["group"] == "Calendar"] == [CALENDAR_KEY]
-    assert sorted(rows) == sorted([*KEYS, *reporting, FINANCE_KEY, CALENDAR_KEY])
+    # The Strategy meeting's ten rows (PLAN-V38 choice 43), in its own group and order.
+    strategy = [task.key for task in STRATEGY_TASKS]
+    assert [key for key, row in rows.items() if row["group"] == "Strategy meeting"] == strategy
+    assert sorted(rows) == sorted([*KEYS, *reporting, FINANCE_KEY, CALENDAR_KEY, *strategy])
     # Each project's rows in its own order, the projects as the server lists them
     assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:9]
     assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[9:]

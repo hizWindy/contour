@@ -15,6 +15,8 @@ from core.config import (
     EDITABLE_KEYS,
     EFFORT_CHOICES,
     MODEL_CHOICES,
+    STRATEGY_AI_TASKS,
+    STRATEGY_FIELDS,
     Settings,
     clamp_to_ceilings,
     discovery_cap_usd,
@@ -108,6 +110,10 @@ CHOICE_KEYS = {
     # PLAN-V35 T6-8: Calendar's "How did it go?"
     "model_meeting_follow_up",
     "effort_meeting_follow_up",
+    # PLAN-V38: the Strategy meeting's day, how often, and its ten AI tasks' models and efforts
+    "strategy_meeting_day",
+    "strategy_meeting_every",
+    *(f"{what}_{task}" for what in ("model", "effort") for task in STRATEGY_AI_TASKS),
 }
 AI_TASKS = (
     "deal_review",
@@ -148,6 +154,11 @@ BOOL_KEYS = {  # a switch has no min or max
     "think_first_meeting_follow_up",  # PLAN-V35 T6-8
     "ai_card_coding_enabled",  # PLAN-V35 choice 23
     "think_first_card_coding",
+    # PLAN-V38: the reminder, project names in emails, and each AI task's switch and Think first
+    "strategy_meeting_remind",
+    "strategy_meeting_project_names_in_emails",
+    *(f"ai_{task}_enabled" for task in STRATEGY_AI_TASKS),
+    *(f"think_first_{task}" for task in STRATEGY_AI_TASKS),
 }
 TEXT_KEYS = {
     "bd_team_name",  # PLAN-V30 choice 5: a HubSpot team's name, or blank
@@ -157,9 +168,14 @@ TEXT_KEYS = {
     # PLAN-V35 choice 33: the weekly report's three questions, and who gets Monday's email
     *(f"weekly_report_question_{name}" for name in ("wins", "help", "focus")),
     "weekly_report_to",
+    # PLAN-V38: the meeting's time, the day two-weekly meetings count from, and the field map
+    "strategy_meeting_time",
+    "strategy_meeting_count_from",
+    *STRATEGY_FIELDS.values(),
 }
-# PLAN-V37 choice 21: who gets the run email, a list of emails
-EMAILS_KEYS = {"lead_finder_notify_emails"}
+# PLAN-V37 choice 21: who gets the run email, a list of emails. PLAN-V38: who also gets the
+# Strategy meeting's minutes.
+EMAILS_KEYS = {"lead_finder_notify_emails", "strategy_meeting_minutes_to"}
 NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS | EMAILS_KEYS
 
 

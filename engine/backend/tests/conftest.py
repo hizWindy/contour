@@ -91,6 +91,19 @@ for _key in ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "CALENDAR_TOKEN
 get_settings.cache_clear()
 
 TEST_TABLES = (
+    "strategy_meeting.sends",  # PLAN-V38 T1-2: the Strategy meeting
+    "strategy_meeting.written_ahead",
+    "strategy_meeting.findings",
+    "strategy_meeting.agreed_changes",
+    "strategy_meeting.update_fields",
+    "strategy_meeting.project_changes",
+    "strategy_meeting.actions",
+    "strategy_meeting.updates",
+    "strategy_meeting.notes",
+    "strategy_meeting.meeting_projects",
+    "strategy_meeting.reminders",
+    "strategy_meeting.projects",
+    "strategy_meeting.meetings",
     "finance.card_receipts",  # PLAN-V35 T3-1: card coding
     "finance.card_lines",
     "finance.card_exports",

@@ -23,6 +23,9 @@
   names neither (`check_open_projects`), so a route can't open to everyone by being forgotten.
 - **Finance, Ops and Calendar** (PLAN-V35 T1-1) have their titles and ticks here before their
   folders exist. A project that isn't loaded has no routes, and its ticks open nothing.
+- **The Strategy meeting** (PLAN-V38 choice 2) is refused by its own name too. Either of its two
+  ticks opens its pages; its routes name `need("strategy_meeting.join", "strategy_meeting.run")`
+  to read, and a change names its own tick with `write=True`, so a Viewer reads and never changes.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -52,6 +55,7 @@ from core.auth.sessions import AuthContext
 APP_TITLES = {
     "lead_finder": "Lead Finder",
     "companies": "Relationships",
+    "strategy_meeting": "Strategy meeting",  # PLAN-V38 choice 1
     "dashboards": "Reporting",  # PLAN-V31 choice 22: the name people see
     "finance": "Finance",  # PLAN-V35 choice 9: the tabs are Finance, Ops and Calendar
     "ops": "Ops",
@@ -60,10 +64,11 @@ APP_TITLES = {
 
 # Which tick grants basic project access via `AppAccessDep` (`run` / `search`). The Dashboards
 # have no runs or searches: none of their ticks opens those lists (PLAN-V30). Nor have Finance,
-# Ops and Calendar (PLAN-V35).
+# Ops and Calendar (PLAN-V35), or the Strategy meeting (PLAN-V38).
 APP_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "lead_finder": ("lead_finder.results",),
     "companies": ("companies.companies",),
+    "strategy_meeting": (),
     "dashboards": (),
     "finance": (),
     "ops": (),
@@ -73,8 +78,11 @@ APP_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
 # Projects refused by their own name: each tick opens one part, so naming the first part would
 # send someone to ask for the wrong one (PLAN-V30: the Dashboards' modules). Finance, Ops and
 # Calendar (PLAN-V35) too: their ticks' labels say what a person may do ("See and update jobs"),
-# so "You don't have access to Ops." reads right where the tick's own label wouldn't.
-REFUSED_BY_NAME: frozenset[str] = frozenset({"dashboards", "finance", "ops", "calendar"})
+# so "You don't have access to Ops." reads right where the tick's own label wouldn't. The
+# Strategy meeting (PLAN-V38 choice 2) too: "You don't have access to Strategy meeting."
+REFUSED_BY_NAME: frozenset[str] = frozenset(
+    {"strategy_meeting", "dashboards", "finance", "ops", "calendar"}
+)
 
 
 def feature_not_allowed(feature: str, platform_admin_name: str | None = None) -> Problem:

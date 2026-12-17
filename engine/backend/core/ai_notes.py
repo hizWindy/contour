@@ -89,6 +89,17 @@ HelperKey = Literal[
     "ask_numbers",
     "leads_worked",
     "card_coding",  # PLAN-V35 T3-3: not one of Part 5's five, but behind the same gate
+    # PLAN-V38 choice 43: the Strategy meeting's ten AI tasks, each behind the same gate
+    "strategy_drafts",
+    "strategy_question",
+    "strategy_notes",
+    "strategy_win_plan",
+    "strategy_honest",
+    "strategy_news",
+    "strategy_list_check",
+    "strategy_handover",
+    "strategy_head_start",
+    "strategy_total",
 ]
 
 
@@ -103,6 +114,26 @@ class Helper:
     app: str  # the project that sends its requests, in the request log
     steps: tuple[str, ...]  # its steps in the request log: the day cap adds these up
 
+
+# The Strategy meeting's ten AI tasks (PLAN-V38 choice 43): (key, name, steps). Each has its own
+# switch, all off, and its own cap for one day. Its steps in the request log are its key; task 3
+# has three: a spoken note, the minutes' summary and a transcript.
+STRATEGY_HELPERS: Final[tuple[tuple[HelperKey, str, tuple[str, ...]], ...]] = (
+    ("strategy_drafts", "Status update drafts", ("strategy_drafts",)),
+    ("strategy_question", "The question to ask", ("strategy_question",)),
+    (
+        "strategy_notes",
+        "Meeting notes",
+        ("strategy_notes", "strategy_minutes", "strategy_transcript"),
+    ),
+    ("strategy_win_plan", "The win plan", ("strategy_win_plan",)),
+    ("strategy_honest", "Keep Actions honest", ("strategy_honest",)),
+    ("strategy_news", "News that matters", ("strategy_news",)),
+    ("strategy_list_check", "Keep the list right", ("strategy_list_check",)),
+    ("strategy_handover", "The handover note", ("strategy_handover",)),
+    ("strategy_head_start", "A head start", ("strategy_head_start",)),
+    ("strategy_total", "The realistic total", ("strategy_total",)),
+)
 
 HELPERS: Final[Mapping[HelperKey, Helper]] = {
     "weekly_report": Helper(
@@ -155,6 +186,11 @@ HELPERS: Final[Mapping[HelperKey, Helper]] = {
         "finance",
         ("card_coding",),
     ),
+    # The Strategy meeting's ten (PLAN-V38 choice 43), each with its own switch and cap.
+    **{
+        key: Helper(key, name, f"ai_{key}_enabled", f"ai_{key}_cap_usd", "strategy_meeting", steps)
+        for key, name, steps in STRATEGY_HELPERS
+    },
 }
 
 GateCode = Literal["ok", "off", "cap", "daily_limit"]

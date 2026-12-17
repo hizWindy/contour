@@ -1,8 +1,8 @@
 """PLAN-V35 T1-1, choices 2 to 4: seven new ticks, all ticked by hand, for projects that aren't
 built yet.
 
-- An Admin has 20 ticks. Staff and Viewers start with none of the new seven, and an old `apps`
-  list never brings them.
+- An Admin has every tick (23 since PLAN-V38). Staff and Viewers start with none of the new
+  seven, and an old `apps` list never brings them.
 - Each tick belongs to the right project, and each has its label.
 - A Staff user given `finance.approve` keeps it after a save through the People API, and the API
   refuses a tick it doesn't know.
@@ -100,9 +100,11 @@ async def refused(guard: Any, auth: AuthContext) -> Problem | None:
 # --- The lists -----------------------------------------------------------------------------------
 
 
-def test_there_are_twenty_ticks_and_the_new_seven_come_last_in_their_groups() -> None:
-    assert len(FEATURES) == len(set(FEATURES)) == 20
-    assert FEATURES[-7:] == tuple(NEW_SEVEN)
+def test_there_are_23_ticks_and_the_new_seven_keep_their_order() -> None:
+    # PLAN-V38 adds three: the Strategy meeting's two, and its report's after the Ops dashboard.
+    assert len(FEATURES) == len(set(FEATURES)) == 23
+    assert tuple(feature for feature in FEATURES if feature in NEW_SEVEN) == tuple(NEW_SEVEN)
+    assert FEATURES[-4:] == tuple(NEW_SEVEN)[-4:]  # Finance's, Ops' and Calendar's come last
     assert set(FEATURES) == set(FEATURE_LABELS)
     assert len(FEATURES) <= FEATURES_MAX == 40  # the People API takes a full list
     # every tick is listed under exactly one project, and the projects' lists hold every tick
@@ -130,14 +132,23 @@ def test_the_three_new_dashboards_follow_the_three_built_ones() -> None:
         "dashboards.claims",
         "dashboards.card_coding",
         "dashboards.ops",
+        "dashboards.strategy",  # PLAN-V38 Part 7: the Strategy meeting's report
     )
-    assert APPS_ORDER == ("lead_finder", "companies", "dashboards", "finance", "ops", "calendar")
+    assert APPS_ORDER == (
+        "lead_finder",
+        "companies",
+        "strategy_meeting",  # PLAN-V38 choice 1: right after Relationships, the Assistant's
+        "dashboards",
+        "finance",
+        "ops",
+        "calendar",
+    )
 
 
-def test_an_admin_has_twenty_ticks_and_staff_and_viewers_none_of_the_new_ones() -> None:
+def test_an_admin_has_every_tick_and_staff_and_viewers_none_of_the_new_ones() -> None:
     for role in ("admin", "platform_admin"):
         assert effective_features(role, []) == list(FEATURES)
-        assert len(effective_features(role, [])) == 20
+        assert len(effective_features(role, [])) == 23  # with PLAN-V38's three
         assert list(ROLE_DEFAULT_FEATURES[role]) == list(FEATURES)
     for role in ("staff", "viewer"):
         starting = default_features(role)
@@ -373,7 +384,7 @@ async def test_a_new_person_added_with_calendar_only_has_that_tick_only(world: W
 async def test_an_admin_made_staff_or_viewer_keeps_no_tick_the_role_didnt_give(
     world: World, role: str
 ) -> None:
-    """An Admin holds all 20 ticks by role. A role change with no ticks sent (the bare API; the
+    """An Admin holds all 23 ticks by role. A role change with no ticks sent (the bare API; the
     screen sends the role's own) must not leave them the opt-in ones, like approving claims."""
     await make_platform_admin(world)
     alex = await a_person(world, "alex", role="admin")
@@ -386,7 +397,7 @@ async def test_an_admin_made_staff_or_viewer_keeps_no_tick_the_role_didnt_give(
 
         # A role change that names its ticks keeps exactly those.
         back = await boss.patch(f"{PEOPLE}/{alex.id}", json={"role": "admin"})
-        assert len(back.json()["features"]) == 20
+        assert len(back.json()["features"]) == 23
         chosen = await boss.patch(
             f"{PEOPLE}/{alex.id}", json={"role": role, "features": ["finance.approve"]}
         )

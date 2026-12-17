@@ -22,6 +22,7 @@ Two kinds of setting:
 import ipaddress
 import json
 import re
+from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -71,12 +72,65 @@ ClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]
 # browser's own speech service, or no mic.
 VoiceTool = Literal["browser_model", "browser_service", "typing"]
 CardExportFormat = Literal["xero", "myob"]  # PLAN-V35 choice 24
+# The Strategy meeting's day and how often (PLAN-V38 choice 6), as its Meeting settings offer them.
+MeetingDay = Literal["monday", "tuesday", "wednesday", "thursday", "friday"]
+MeetingEvery = Literal["weekly", "every_two_weeks"]
+# A day like 2026-12-15 (PLAN-V38: the week two-weekly meetings count from)
+DAY_PATTERN: Final = r"^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$"
+# A HubSpot deal field's internal name, like hs_next_step (PLAN-V38 choice 5, the field map)
+HUBSPOT_FIELD_PATTERN: Final = r"^[a-z][a-z0-9_]{0,99}$"
+# The deal fields the field map never names: Contour HQ never moves a deal (PLAN-V38 choice 12).
+NEVER_MAPPED: Final = frozenset({"dealstage", "pipeline"})
 MODEL_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeModel)
 EFFORT_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeEffort)
 # An AI task's own output limit (PLAN-V31 choice 11): blank follows the effort, else 1,000 up to
 # the most Claude writes in one answer (core/claude/client.py MAX_OUTPUT_TOKENS).
 TASK_LIMIT_MIN: Final = 1_000
 TASK_LIMIT_MAX: Final = 128_000
+
+# The Strategy meeting's own settings (PLAN-V38 choice 6): the only ones its Meeting settings
+# change, for a person with the Run tick. The day, the time (Melbourne), how often and the week
+# two-weekly meetings count from, the reminder the day before, and who also gets the minutes.
+MEETING_SETTINGS: Final[tuple[str, ...]] = (
+    "strategy_meeting_day",
+    "strategy_meeting_time",
+    "strategy_meeting_every",
+    "strategy_meeting_count_from",
+    "strategy_meeting_remind",
+    "strategy_meeting_minutes_to",
+)
+# The field map (PLAN-V38 choice 5): each of the tab's fields and its setting, which names a
+# HubSpot deal field, or is blank to keep the field in Contour HQ. Description and location are
+# read only: blank, they show nothing.
+STRATEGY_FIELDS: Final[dict[str, str]] = {
+    "status": "strategy_meeting_field_status",
+    "next_action": "strategy_meeting_field_next_action",
+    "cr_rep": "strategy_meeting_field_cr_rep",
+    "group": "strategy_meeting_field_group",
+    "focus": "strategy_meeting_field_focus",
+    "rating": "strategy_meeting_field_rating",
+    "strategy_date": "strategy_meeting_field_strategy_date",
+    "list": "strategy_meeting_field_list",  # the deal's "Strategy meeting" field (choice 8)
+    "description": "strategy_meeting_field_description",
+    "location": "strategy_meeting_field_location",
+}
+# Shown from HubSpot only, and never written (PLAN-V38 choice 5).
+STRATEGY_READ_ONLY: Final = frozenset({"description", "location"})
+# The Strategy meeting's ten AI tasks (PLAN-V38 choice 43), by key: each has the settings
+# ai_<key>_enabled, ai_<key>_cap_usd, model_<key>, effort_<key>, think_first_<key> and
+# max_tokens_<key>.
+STRATEGY_AI_TASKS: Final[tuple[str, ...]] = (
+    "strategy_drafts",
+    "strategy_question",
+    "strategy_notes",
+    "strategy_win_plan",
+    "strategy_honest",
+    "strategy_news",
+    "strategy_list_check",
+    "strategy_handover",
+    "strategy_head_start",
+    "strategy_total",
+)
 
 # The settings a person can change through the website (core.prefs). Each has a min and a
 # max (field_bounds), and the max is at or below its ceiling. Everything else is env-only.
@@ -294,6 +348,31 @@ EDITABLE_KEYS: Final[list[str]] = [
     "effort_meeting_follow_up",
     "think_first_meeting_follow_up",
     "max_tokens_meeting_follow_up",
+    # The Strategy meeting (PLAN-V38 T1-3). The meeting's own five, which a person with the Run
+    # tick also changes in its Meeting settings (choice 6; that route changes nothing else).
+    *MEETING_SETTINGS,
+    # The Platform admin's: the field map (choice 5), the rules' numbers (choices 9 and 14) and
+    # whether emails name the projects (choice 22).
+    *STRATEGY_FIELDS.values(),
+    "strategy_meeting_min_value_aud",
+    "strategy_meeting_first_cards",
+    "strategy_meeting_quiet_weeks",
+    "strategy_meeting_moved_times",
+    "strategy_meeting_project_names_in_emails",
+    # Its ten AI tasks (choice 43): each one's switch, its cap for one day and its row in Admin's
+    # AI tasks (apps/strategy_meeting/ai_tasks.py), all off to start.
+    *(
+        f"{prefix}{task}{suffix}"
+        for task in STRATEGY_AI_TASKS
+        for prefix, suffix in (
+            ("ai_", "_enabled"),
+            ("ai_", "_cap_usd"),
+            ("model_", ""),
+            ("effort_", ""),
+            ("think_first_", ""),
+            ("max_tokens_", ""),
+        )
+    ),
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -324,6 +403,8 @@ CEILINGS: Final[dict[str, str]] = {
     "ai_ask_numbers_cap_usd": "hard_daily_cap_usd",
     "ai_leads_worked_cap_usd": "hard_daily_cap_usd",
     "ai_card_coding_cap_usd": "hard_daily_cap_usd",  # PLAN-V35 choice 23
+    # The Strategy meeting's ten AI tasks (PLAN-V38 choice 43)
+    **{f"ai_{task}_cap_usd": "hard_daily_cap_usd" for task in STRATEGY_AI_TASKS},
 }
 
 # Live voice (PLAN-V28): Google's two services, and the model, locked by name (choice 4). A new
@@ -457,8 +538,17 @@ class Settings(BaseSettings):
     # companies: PLAN-V10. dashboards: PLAN-V30. PLAN-V35 adds "finance", "ops" and "calendar"
     # here, in that order after "dashboards", each with its own folder (its lane adds the name).
     # Their ticks and titles are in core already (core/auth/features.py, core/api/access.py).
-    # finance: PLAN-V35 Part 2 (claims). ops: Part 4. calendar: Part 6.
-    apps: list[str] = ["lead_finder", "companies", "dashboards", "finance", "ops", "calendar"]
+    # finance: PLAN-V35 Part 2 (claims). ops: Part 4. calendar: Part 6. strategy_meeting:
+    # PLAN-V38, right after "companies", the Assistant's project (choice 1).
+    apps: list[str] = [
+        "lead_finder",
+        "companies",
+        "strategy_meeting",
+        "dashboards",
+        "finance",
+        "ops",
+        "calendar",
+    ]
 
     # --- API (env-only) ----------------------------------------------------------------
     api_host: str = "127.0.0.1"  # must be this computer; the engine is not for a network
@@ -1140,6 +1230,141 @@ class Settings(BaseSettings):
     # A comma-separated list of words, matched in any case. TBC with Al-khair. Env-only.
     calendar_office_words: Annotated[list[str], NoDecode] = ["Contour"]
 
+    # --- The Strategy meeting (PLAN-V38): apps/strategy_meeting ------------------------
+    # The meeting's own (choice 6), also changed in its Meeting settings by a person with the
+    # Run tick. They drive only the reminders, the drafts and Today: a meeting starts when
+    # someone presses Start meeting (choice 7). The day and the time are Melbourne's, like the
+    # schedules. Every two weeks: the meetings fall in the weeks an even number of weeks from
+    # the week of `strategy_meeting_count_from` (weeks start on Monday). Blank: from this week.
+    strategy_meeting_day: MeetingDay = "tuesday"
+    strategy_meeting_time: str = Field("09:00", pattern=CLOCK_PATTERN, max_length=5)
+    strategy_meeting_every: MeetingEvery = "weekly"
+    strategy_meeting_count_from: str | None = Field(None, pattern=DAY_PATTERN, max_length=10)
+    # "Remind everyone the day before": Today's reminder to anyone with a project not ready.
+    strategy_meeting_remind: StrictBool = True
+    # Who also gets the minutes (picked by name in Meeting settings): their Contour addresses.
+    # The minutes go only to an address that is a person's on the team, and only to Contour's.
+    strategy_meeting_minutes_to: Annotated[list[str], NoDecode] = []
+    # The field map (choice 5): a HubSpot deal field's internal name, or blank to keep the field
+    # in Contour HQ. Every field starts kept in Contour HQ until S2 gives HubSpot's names. A deal's
+    # stage and pipeline are never a field here (`_strategy_fields`).
+    strategy_meeting_field_status: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_next_action: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_cr_rep: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_group: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_focus: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_rating: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_strategy_date: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_list: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_description: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    strategy_meeting_field_location: str | None = Field(
+        None, pattern=HUBSPOT_FIELD_PATTERN, max_length=100
+    )
+    # The rules (choices 9 and 14), each TBC with Levi. "Set up Key projects" suggests open deals
+    # of this value or more (A$2M). "Talk about these first" shows this many cards at most, for a
+    # date that passed, a date that moved this many times, this many weeks with no activity, no
+    # next action, or a late action.
+    strategy_meeting_min_value_aud: Decimal = Field(
+        Decimal("2000000"), ge=Decimal("0"), le=Decimal("1000000000")
+    )
+    strategy_meeting_first_cards: int = Field(4, ge=1, le=12)
+    strategy_meeting_quiet_weeks: int = Field(3, ge=1, le=26)
+    strategy_meeting_moved_times: int = Field(2, ge=2, le=10)
+    # The minutes and the reminders name the projects, as today's team email does (choice 22).
+    # Off: they give counts and a link instead.
+    strategy_meeting_project_names_in_emails: StrictBool = True
+    # The ten AI tasks (choice 43): each one's switch, off until Al-khair switches it on, and its
+    # cap for one Melbourne day, inside the daily limit (all estimates, TBC at M1). Every screen
+    # works with them off. 1 the drafts, 2 the question to ask, 3 the meeting's notes, minutes and
+    # transcript, 4 the win plan, 5 keep Actions honest, 6 news (web search: the lowest cap),
+    # 7 keep the list right, 8 the handover note, 9 a head start, 10 the realistic total.
+    ai_strategy_drafts_enabled: StrictBool = False
+    ai_strategy_drafts_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_strategy_question_enabled: StrictBool = False
+    ai_strategy_question_cap_usd: Decimal = Field(
+        Decimal("0.50"), ge=Decimal("0"), le=Decimal("20")
+    )
+    ai_strategy_notes_enabled: StrictBool = False
+    ai_strategy_notes_cap_usd: Decimal = Field(Decimal("2"), ge=Decimal("0"), le=Decimal("20"))
+    ai_strategy_win_plan_enabled: StrictBool = False
+    ai_strategy_win_plan_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_strategy_honest_enabled: StrictBool = False
+    ai_strategy_honest_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    ai_strategy_news_enabled: StrictBool = False
+    ai_strategy_news_cap_usd: Decimal = Field(Decimal("0.25"), ge=Decimal("0"), le=Decimal("20"))
+    ai_strategy_list_check_enabled: StrictBool = False
+    ai_strategy_list_check_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_strategy_handover_enabled: StrictBool = False
+    ai_strategy_handover_cap_usd: Decimal = Field(
+        Decimal("0.50"), ge=Decimal("0"), le=Decimal("20")
+    )
+    ai_strategy_head_start_enabled: StrictBool = False
+    ai_strategy_head_start_cap_usd: Decimal = Field(
+        Decimal("0.50"), ge=Decimal("0"), le=Decimal("20")
+    )
+    ai_strategy_total_enabled: StrictBool = False
+    ai_strategy_total_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    # Their rows in Admin's AI tasks. Blank model: model_notes. Each on Claude Sonnet 5.5 to
+    # start, at medium effort where the text is longer and low where it is a line or two.
+    model_strategy_drafts: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_drafts: ClaudeEffort = "medium"
+    think_first_strategy_drafts: StrictBool = True
+    max_tokens_strategy_drafts: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_question: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_question: ClaudeEffort = "low"
+    think_first_strategy_question: StrictBool = True
+    max_tokens_strategy_question: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_notes: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_notes: ClaudeEffort = "medium"
+    think_first_strategy_notes: StrictBool = True
+    max_tokens_strategy_notes: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_win_plan: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_win_plan: ClaudeEffort = "medium"
+    think_first_strategy_win_plan: StrictBool = True
+    max_tokens_strategy_win_plan: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_honest: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_honest: ClaudeEffort = "low"
+    think_first_strategy_honest: StrictBool = True
+    max_tokens_strategy_honest: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_news: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_news: ClaudeEffort = "low"
+    think_first_strategy_news: StrictBool = True
+    max_tokens_strategy_news: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_list_check: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_list_check: ClaudeEffort = "medium"
+    think_first_strategy_list_check: StrictBool = True
+    max_tokens_strategy_list_check: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_handover: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_handover: ClaudeEffort = "medium"
+    think_first_strategy_handover: StrictBool = True
+    max_tokens_strategy_handover: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_head_start: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_head_start: ClaudeEffort = "low"
+    think_first_strategy_head_start: StrictBool = True
+    max_tokens_strategy_head_start: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_strategy_total: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_strategy_total: ClaudeEffort = "low"
+    think_first_strategy_total: StrictBool = True
+    max_tokens_strategy_total: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+
     # --- Validators --------------------------------------------------------------------
 
     @field_validator(
@@ -1681,6 +1906,75 @@ class Settings(BaseSettings):
                         input=getattr(self, key),
                     )
                     for key in keys
+                ],
+            )
+        return self
+
+    @field_validator("strategy_meeting_minutes_to", mode="before")
+    @classmethod
+    def _split_minutes_to(cls, value: Any) -> Any:
+        """A comma-separated list (or a JSON list), like lead_finder_notify_emails."""
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                try:
+                    return json.loads(text)
+                except json.JSONDecodeError as error:
+                    raise ValueError("This isn't a list of addresses.") from error
+            return [part for part in re.split(r"[,;\s]+", text) if part]
+        return value
+
+    @field_validator("strategy_meeting_minutes_to")
+    @classmethod
+    def _minutes_to(cls, value: list[str]) -> list[str]:
+        cleaned = list(dict.fromkeys(address.strip().lower() for address in value if address))
+        for address in cleaned:
+            if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", address):
+                raise ValueError("Something here isn't an email address.")
+        if len(cleaned) > 20:
+            raise ValueError("Use 20 addresses at most.")
+        return cleaned
+
+    @field_validator("strategy_meeting_count_from")
+    @classmethod
+    def _a_real_day(cls, value: str | None) -> str | None:
+        """2026-02-31 fits the pattern but is no day."""
+        if value is not None:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                raise ValueError("This isn't a real day. Use a day like 2026-12-15.") from None
+        return value
+
+    @model_validator(mode="after")
+    def _strategy_fields(self) -> "Settings":
+        """The Strategy meeting's field map (PLAN-V38 choice 5): it never names a deal's stage or
+        pipeline (choice 12: Contour HQ never moves a deal), and two of the tab's fields never share
+        one HubSpot field, or saving one would write over the other. Each field in a problem is
+        named, so the Settings page shows the words beside it."""
+        problems: list[tuple[str, str]] = []
+        seen: dict[str, str] = {}
+        for setting in STRATEGY_FIELDS.values():
+            name = getattr(self, setting)
+            if name is None:
+                continue
+            if name in NEVER_MAPPED:
+                problems.append((setting, f"{name} is the deal's stage or pipeline: never mapped."))
+            elif name in seen:
+                text = f"{name} is mapped twice. Each HubSpot field holds one of the tab's fields."
+                problems += [(seen[name], text), (setting, text)]
+            else:
+                seen[name] = setting
+        if problems:
+            raise ValidationError.from_exception_data(
+                "Settings",
+                [
+                    InitErrorDetails(
+                        type=PydanticCustomError("field_map", "{message}", {"message": text}),
+                        loc=(setting,),
+                        input=getattr(self, setting),
+                    )
+                    for setting, text in problems
                 ],
             )
         return self
