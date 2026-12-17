@@ -399,6 +399,54 @@ describe('Minutes on a phone', () => {
     })
   })
 
+  it('ticks a single part on a phone, and the group tick follows', async () => {
+    asWidth(390)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, calls } = open()
+    await user.click(await screen.findByRole('button', { name: /What goes out/ }))
+    await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Send the test fit' }))
+    expect(screen.getByRole('checkbox', { name: 'Send all the tasks' })).toHaveAttribute(
+      'aria-checked',
+      'mixed',
+    )
+    const bar = screen.getByRole('region', { name: 'Send the minutes' })
+    const main = within(bar).getByRole('button', { name: MAIN })
+    expect(main).toHaveTextContent('Send to HubSpot and the team')
+    await user.click(main)
+    await waitOut()
+    await waitFor(() => {
+      expect(writesTo(calls, '/send')[0]?.body).toEqual({
+        keys: [...HUBSPOT_KEYS.filter((key) => key !== TASK_ONE), ...EMAIL_KEYS],
+      })
+    })
+  })
+
+  it('sends the summary alone on a phone too', async () => {
+    asWidth(390)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, calls } = open({
+      send: (keys) => {
+        const result = sentResult(minutesOf(), keys, {}, 'Sent: 3 emails to the team.')
+        return Response.json({
+          ...result,
+          minutes: { ...result.minutes, sent_words: 'Sent to 3 people at 10:02 am' },
+        })
+      },
+    })
+    const card = await screen.findByRole('region', { name: 'Summary' })
+    await user.click(within(card).getByRole('button', { name: 'Send the summary' }))
+    // The hold is in the card, and the bar's button waits for it.
+    expect(within(card).getByRole('button', { name: 'Undo' })).toHaveFocus()
+    await waitOut()
+    await waitFor(() => {
+      expect(writesTo(calls, '/send')[0]?.body).toEqual({ keys: EMAIL_KEYS })
+    })
+    expect(await within(card).findByText('Sent to 3 people at 10:02 am')).toBeInTheDocument()
+    const bar = screen.getByRole('region', { name: 'Send the minutes' })
+    expect(within(bar).getByRole('button', { name: MAIN })).toHaveTextContent('Send to HubSpot')
+  })
+
   it("edits the summary and goes back to the AI's on a phone too", async () => {
     asWidth(390)
     const { user, calls } = open()
