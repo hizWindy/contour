@@ -9,6 +9,7 @@ import {
   changesWords,
   dealPlacesLine,
   editFootLine,
+  fillHelp,
   holdWords,
   meetingWhen,
   mineTabCount,
@@ -173,6 +174,16 @@ describe('Edit', () => {
     )
     expect(dealPlacesLine(places())).toBe(
       'Contract by goes to HubSpot. Strategy by, Rating and the place on the list stay in Contour HQ.',
+    )
+  })
+
+  it("says what happens to AI's fill of an empty date, as the card does", () => {
+    const [fill] = northwind().fields
+    expect(fillHelp(fill, DAY_BEFORE)).toBe(
+      'AI fills it with Wed 30 Jun 2027 when you save. A date here replaces it.',
+    )
+    expect(fillHelp({ ...fill, fill: false }, DAY_BEFORE)).toBe(
+      'AI suggested Wed 30 Jun 2027. It stays empty unless you set a date.',
     )
   })
 })

@@ -271,6 +271,14 @@ export function staysEmpty(field: StrategyUpdateField): string {
   return `${field.label} stays empty.`
 }
 
+/** Under a date in Edit that AI would fill: what the save does with it, and that a date wins. */
+export function fillHelp(field: StrategyUpdateField, today: string = melbourneDate()): string {
+  const value = fieldValue(field, today)
+  return field.fill
+    ? `AI fills it with ${value} when you save. A date here replaces it.`
+    : `AI suggested ${value}. It stays empty unless you set a date.`
+}
+
 /** The rep's own changes: "Also changes: Rating to 4 of 5, Strategy by to Fri 18 Dec." */
 export function changesWords(
   fields: readonly StrategyUpdateField[],

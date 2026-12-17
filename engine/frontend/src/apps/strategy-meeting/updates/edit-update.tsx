@@ -58,6 +58,7 @@ import {
   dealPlacesLine,
   EDIT_THE_UPDATE,
   editFootLine,
+  fillHelp,
   FOCUS_FOLLOW_UP,
   LIST_IN_HUBSPOT,
   NEXT_ACTION,
@@ -167,6 +168,13 @@ function EditFormBody({
   const team =
     owner && !people.some((person) => person.id === owner.id) ? [...people, owner] : people
   const dealLine = dealPlacesLine(places)
+  // AI's fill of an empty date, said under it, as the card says it.
+  const fillOf = (name: 'strategy_on' | 'close_date') => {
+    const field = card.fields.find((item) => item.source === 'ai' && item.field === name)
+    return field ? fillHelp(field, today) : undefined
+  }
+  const strategyFill = fillOf('strategy_on')
+  const contractFill = fillOf('close_date')
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -332,10 +340,11 @@ function EditFormBody({
               </Select>
             </Box>
             {bd ? (
-              <Box id={`${id}-strategy`} label={STRATEGY_BY}>
+              <Box id={`${id}-strategy`} label={STRATEGY_BY} help={strategyFill}>
                 <Input
                   id={`${id}-strategy`}
                   type="date"
+                  aria-describedby={strategyFill ? `${id}-strategy-help` : undefined}
                   value={form.strategyOn}
                   className={cn(TOUCH_TEXT, 'w-44 tabular-nums max-sm:w-full')}
                   onChange={(event) => {
@@ -344,10 +353,11 @@ function EditFormBody({
                 />
               </Box>
             ) : null}
-            <Box id={`${id}-contract`} label={CONTRACT_BY}>
+            <Box id={`${id}-contract`} label={CONTRACT_BY} help={contractFill}>
               <Input
                 id={`${id}-contract`}
                 type="date"
+                aria-describedby={contractFill ? `${id}-contract-help` : undefined}
                 value={form.closeOn}
                 className={cn(TOUCH_TEXT, 'w-44 tabular-nums max-sm:w-full')}
                 onChange={(event) => {
@@ -439,7 +449,8 @@ export function EditUpdate(props: EditUpdateProps) {
     >
       <DialogContent
         data-slot="edit-update"
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
+        // 768px, and 16px in from each side on a tablet.
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(48rem,calc(100%-2rem))]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           textRef.current?.focus()

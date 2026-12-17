@@ -203,6 +203,10 @@ describe('Status updates on a laptop', () => {
     expect(within(dialog).getByRole('textbox', { name: 'What' })).toHaveValue(
       'Send the Level 12 test fit',
     )
+    // AI's fill of the empty Contract by, said under it as the card says it.
+    expect(within(dialog).getByLabelText('Contract by')).toHaveAccessibleDescription(
+      'AI fills it with Wed 30 Jun 2027 when you save. A date here replaces it.',
+    )
     await user.clear(words)
     await user.type(words, 'Board meets on 4 Feb. Test fit goes to them first.')
     expect(within(dialog).getByRole('button', { name: "Back to the AI's draft" })).toBeVisible()
