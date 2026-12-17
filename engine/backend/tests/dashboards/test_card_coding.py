@@ -392,6 +392,7 @@ def test_the_report_is_whole_team_only_and_sits_between_claims_and_ops() -> None
         "claims",
         "card_coding",
         "ops",
+        "strategy",
     ]
     assert (CARD_CODING.feature, CARD_CODING.scopes, CARD_CODING.hidden) == (
         "dashboards.card_coding",

@@ -16,6 +16,7 @@ import { OverviewView } from './overview-view'
 import type { ReportChart } from './report-layout'
 import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
+import { StrategyView } from './strategy-view'
 import { TeamWeeksCard } from './team-weeks'
 
 export interface ModuleView {
@@ -85,6 +86,13 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
   },
   // The whole team only: its jobs have a project manager, not a HubSpot owner (`params.ts`).
   ops: { draw: (props) => <OpsView {...props} />, scoped: false, cards: () => 4, charts: true },
+  // The Strategy meeting (PLAN-V38 T7-1), the whole team only: the key projects are the team's.
+  strategy: {
+    draw: (props) => <StrategyView {...props} />,
+    scoped: false,
+    cards: () => 4,
+    charts: true,
+  },
 }
 
 /** The module's view, or null when this website hasn't built it. */

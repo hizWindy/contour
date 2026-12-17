@@ -94,6 +94,9 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   claim: 'Claims to approve',
   // The Card coding report's rows (PLAN-V35 T3-5): each opens its month in Finance.
   card_month: 'Months to close',
+  // The Strategy meeting report's rows (PLAN-V38 T7-1): each opens its project or the Actions.
+  slipped_project: 'Dates slipped',
+  late_action: 'Late actions',
   // The Overview's big move (choice 15), in Today's and My accounts' words.
   big_move: JUMP_NOW,
 }
@@ -336,6 +339,19 @@ export function moreJobs(more: number): string {
 /** Under Do next's title: where a job's name goes. Without Ops, the names are plain words. */
 export const JOBS_OPEN_IN_OPS = 'A name opens its job in Ops.'
 export const JOBS_ARE_IN_OPS = 'Jobs open in Ops, for people who have it.'
+
+// --- The Strategy meeting report (PLAN-V38 T7-1) -------------------------------------------------
+
+export const NOTHING_SLIPPED = 'No date slipped and no action is late.'
+export const OPENS_IN_STRATEGY = 'A name opens it in the Strategy meeting.'
+export const IS_IN_STRATEGY = 'Key projects open in the Strategy meeting, for people who have it.'
+
+/** The dates slipped chart lists the 25 that slipped most: "3 more projects aren't shown." */
+export function moreSlipped(more: number): string {
+  return more === 1
+    ? "1 more project isn't shown."
+    : `${more.toString()} more projects aren't shown.`
+}
 
 /** Hand over to Ops: the job was made from the deal, and it opens. */
 export const JOB_ADDED = 'Job added to Ops'

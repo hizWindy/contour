@@ -454,17 +454,20 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     # As the fake backend starts: Sample Freight's big moves (the Core Signal sample) too.
     await add_hubspot_growth(session, DASH_NOW)
     overview = await read("overview")
-    # Claims', Card coding's and Ops' cards too (PLAN-V35 T2-5, T3-5, T4-4): sign-in is off, so
-    # every page is open. No job here yet, so Ops has no line under Needs you.
+    # Claims', Card coding's and Ops' cards too (PLAN-V35 T2-5, T3-5, T4-4), and the Strategy
+    # meeting's (PLAN-V38 T7-1): sign-in is off, so every page is open. No job here yet, so Ops
+    # has no line under Needs you, and no meeting has ended, so the Strategy meeting has none.
     assert [card.module for card in overview.kpis] == [
         "bd",
         "sales",
         "claims",
         "card_coding",
         "ops",
+        "strategy",
     ]
     assert overview.kpis[3].value_text == "No statement"
     assert overview.kpis[4].value_text == "No open jobs"
+    assert overview.kpis[5].value_text == "A$0"
     assert [(row.module, row.kind) for row in overview.do_next] == [
         ("bd", "pre_read"),
         ("sales", "late_deal"),

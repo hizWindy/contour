@@ -71,6 +71,10 @@ describe('a KPI card', () => {
     expect(meaningOf({ meaning: 'Claims paid', period: 'This month' })).toBe(
       'Claims paid, this month.',
     )
+    // So does a quarter's short months (the Strategy meeting report, PLAN-V38 T7-1).
+    expect(meaningOf({ meaning: 'Key projects', period: 'Oct to Dec 2026' })).toBe(
+      'Key projects, Oct to Dec 2026.',
+    )
   })
 
   it('shows the server’s target line, its change with an arrow, and its status', () => {

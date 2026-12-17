@@ -1,8 +1,8 @@
 /**
  * Where the meeting's week is (`GET /strategy-meeting/now`), made up for the tests: the meeting on
- * Tuesday 22 Dec 2026 at 9:00 am in Melbourne, the day before it, with 12 of 18 key projects ready
- * and 2 of my updates to check. Each test changes what it needs. With a person by their ticks, and
- * a fake server that answers where the week is. Only tests load it.
+ * Tuesday 22 Dec 2026 at 9:00 am in Melbourne, the day before it, with 12 of 18 key projects ready,
+ * 2 of my updates to check and A$3.3M this quarter. Each test changes what it needs. With a person
+ * by their ticks, and a fake server that answers where the week is. Only tests load it.
  */
 import type { SignIn } from '@/api/hooks/auth'
 import type { StrategyNow } from '@/api/hooks/strategy-meeting'
@@ -37,6 +37,8 @@ export function strategyNow(change: Partial<StrategyNow> = {}): StrategyNow {
     my_actions_this_week: 3,
     can_run: false,
     ready_words: 'Ready means updated, or nothing new since the last update.',
+    // This quarter's key projects, BD and CR, as Key projects adds them up (Part 7).
+    quarter_cents: 330_000_000,
     ...change,
   }
 }

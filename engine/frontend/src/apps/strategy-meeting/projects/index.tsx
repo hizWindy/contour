@@ -11,6 +11,8 @@
  *   a row is changed.
  * - **A project's panel** at `?project=<id>` (`panel.tsx`), and the Run tick's pop-ups: Set up, Add
  *   and Meeting settings, whose code loads only when one is near.
+ * - **`?changed=1`** (the Strategy meeting report's Dates slipped, PLAN-V38 T7-1) opens it with
+ *   "Show only these" on, when something changed since the last meeting.
  *
  * Every state (choice 37): loading (the app's skeletons, after 200ms), a failed read with Try
  * again, the first visit ("No key projects yet." with "Set up Key projects" for the Run tick), no
@@ -151,6 +153,16 @@ function KeyProjects() {
   const tab: StrategyGroupKey = params.get('tab') === 'cr' ? 'cr' : 'bd'
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [folded, setFolded] = useState<ReadonlySet<StrategySectionKey>>(STARTS_FOLDED)
+  // `?changed=1` (the Strategy meeting report's Dates slipped, PLAN-V38 T7-1) opens the list with
+  // "Show only these" on, once it is read, when something changed since the last meeting.
+  const [askedChanged, setAskedChanged] = useState(params.get('changed') === '1')
+  if (askedChanged && list) {
+    setAskedChanged(false)
+    if ((list.changes?.projects ?? 0) > 0) {
+      setFilters({ ...filters, changed: true })
+      setFolded(new Set())
+    }
+  }
   const [popUp, setPopUp] = useState<PopUpName | null>(null)
   // A pop-up stays drawn once opened, so it closes with its own motion.
   const [seen, setSeen] = useState<ReadonlySet<PopUpName>>(new Set())
