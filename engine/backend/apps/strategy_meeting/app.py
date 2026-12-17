@@ -14,7 +14,7 @@ One router a lane (PLAN-V38 "How to work this plan"), so the lanes never edit th
 
 from fastapi import APIRouter
 
-from apps.strategy_meeting import api, api_actions, api_meetings, api_projects, api_updates
+from apps.strategy_meeting import api, api_actions, api_meetings, api_projects, api_updates, honest
 from apps.strategy_meeting.ai_tasks import SPEND_KINDS, TASKS
 from apps.strategy_meeting.data_tables import DATA_TABLES
 from apps.strategy_meeting.jobs import JOBS
@@ -63,5 +63,8 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     data_tables=DATA_TABLES,  # Admin's Data tab, read only (choice 42)
     today_items=today_items,  # the reminder, the meeting, the minutes and late actions
-    jobs=JOBS,  # the status update drafts, the day before (Part 3, off to start)
+    # The status update drafts, the day before (Part 3, off to start), and keep Actions honest,
+    # each morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on).
+    jobs=(*JOBS, *honest.JOBS),
+    on_shutdown=honest.stop_honest,  # the morning job stops with the backend
 )

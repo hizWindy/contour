@@ -391,6 +391,10 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     }
     expect(at('/strategy-meeting/updates')).toBe(TIME_LIMITS.normal)
     expect(at('/strategy-meeting/updates/p1', { method: 'PATCH' })).toBe(TIME_LIMITS.normal)
+    // Actions' "Mark 2 done" and "Close both" may write 25 HubSpot tasks (PLAN-V38 T5-3); one
+    // tick writes one, so it keeps the normal limit.
+    expect(at('/strategy-meeting/actions/bulk', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(at('/strategy-meeting/actions/a1/done', { method: 'POST' })).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {

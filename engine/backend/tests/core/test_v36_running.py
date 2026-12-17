@@ -72,6 +72,7 @@ TICKS: dict[str, set[str]] = {
     "What changed: the notes under each report": REPORTING,
     "Leads that worked: the month's count": REPORTING,
     "Strategy meeting: status update drafts": STRATEGY_MEETING,
+    "Strategy meeting: keep Actions honest": STRATEGY_MEETING,
     "Old sign-in records": set(),
 }
 
@@ -126,6 +127,7 @@ OPENS: dict[str, set[str]] = {
     "/reporting": REPORTING,
     "/reporting/bd": {"dashboards.bd"},
     "/strategy-meeting/updates": STRATEGY_MEETING,
+    "/strategy-meeting/actions": STRATEGY_MEETING,
 }
 
 

@@ -308,6 +308,9 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // Status updates (PLAN-V38 T3-3): the check reads each deal in HubSpot again, the save writes to
   // HubSpot, and Remind waits for its email. A change to one card stays in Contour HQ.
   ['POST', /\/strategy-meeting\/updates\/(preview|save|remind)$/, TIME_LIMITS.long],
+  // Actions (PLAN-V38 T5-3): "Mark 2 done" or "Close both" may write up to 25 HubSpot tasks in a
+  // row. Cut off sooner, a change the server still made would look failed.
+  ['POST', /\/strategy-meeting\/actions\/bulk$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */
