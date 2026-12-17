@@ -30,6 +30,22 @@ export const NO_TASK_WORDS =
   'Its HubSpot task is made when the minutes are sent. Until then, a tick stays in Contour HQ.'
 export const GONE_WORDS =
   "Its HubSpot task isn't there any more: it may have been deleted in HubSpot. A tick stays in Contour HQ."
+/**
+ * The server's line for a done (or closed) action with no task yet, as the backend still words it
+ * (`NO_TASK_DONE` in `actions.py`). The page says what happens instead (`DONE_TASK_LATER`).
+ */
+export const NO_TASK_DONE_WORDS =
+  "Done in Contour HQ only: the minutes hadn't made its HubSpot task yet."
+export const GONE_DONE_WORDS = 'Done in Contour HQ only: its HubSpot task was deleted in HubSpot.'
+/** A done action of mine whose task the minutes haven't made yet: they make it, then tick it. */
+export const DONE_BEFORE_MINUTES = 'Book the furniture showroom visit'
+
+/** The server's line for its task (`task_words` in `actions.py`). */
+function taskWordsOf(task: Action['task'], open: boolean): string | null {
+  if (task === 'none') return open ? NO_TASK_WORDS : NO_TASK_DONE_WORDS
+  if (task === 'gone') return open ? GONE_WORDS : GONE_DONE_WORDS
+  return null
+}
 export const NOT_YET_ANSWER = 'OK. It stays open, and Looks done comes back only with newer proof.'
 
 /** An action's id, by its number: `actionId(1)`. */
@@ -184,6 +200,22 @@ export function allActions(): Action[] {
       done_at: '2026-12-10T22:00:00Z',
       done_by: JO,
       mark: { kind: 'done', words: 'Done · in HubSpot' },
+    }),
+    // Ticked before the 16 Dec minutes went: when they go, its task is made, then ticked done.
+    row(12, {
+      what: DONE_BEFORE_MINUTES,
+      company: 'Wingtip',
+      owner: SAM,
+      meeting_on: '2026-12-16',
+      due_on: '2026-12-18',
+      group: 'done',
+      status: 'done',
+      on_time: true,
+      done_at: '2026-12-16T23:30:00Z',
+      done_by: SAM,
+      mark: { kind: 'done', words: 'Done' },
+      task: 'none',
+      task_words: NO_TASK_DONE_WORDS,
     }),
   ]
 }
@@ -453,6 +485,8 @@ export function changeOn(
     }
     words = firstWords(change, before.task)
   }
+  // Its task's line follows its status, as the server's does.
+  after = { ...after, task_words: taskWordsOf(after.task, after.status === 'open') }
   state.rows = state.rows.map((one) => (one.id === id ? after : one))
   return { action: seen(state, after), where, words }
 }

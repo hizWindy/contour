@@ -13,7 +13,10 @@ import { asWidth } from '@/test/screen'
 import {
   actionId,
   actionsState,
+  allActions,
+  DONE_BEFORE_MINUTES,
   GONE_WORDS,
+  NO_TASK_DONE_WORDS,
   NO_TASK_WORDS,
   noActionsState,
   NOT_YET_ANSWER,
@@ -21,6 +24,7 @@ import {
   writingOff,
 } from './fixtures'
 import ActionsPage from './index'
+import { DONE_TASK_LATER } from './words'
 import { BASE, changesSent, RUN, sam, serveActions, type ActionsServer } from './test-server'
 
 const PATH = '/strategy-meeting/actions'
@@ -400,6 +404,64 @@ describe('every state', () => {
         "Done in Contour HQ only. Its HubSpot task isn't there any more: it may have been deleted in HubSpot.",
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says what the minutes do for a done action with no HubSpot task yet', async () => {
+    openPage({}, `${PATH}?tab=done`)
+    const row = await waitFor(() => {
+      const found = rowOf(DONE_BEFORE_MINUTES)
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    expect(within(row).getByText('Done')).toBeInTheDocument()
+    expect(within(row).getByText(DONE_TASK_LATER)).toBeInTheDocument()
+    expect(within(row).queryByText(NO_TASK_DONE_WORDS)).toBeNull()
+  })
+
+  it('ticks an action with no HubSpot task yet: its Done row says the minutes make and tick it', async () => {
+    const { calls, user } = openPage({}, `${PATH}?tab=later`)
+    const later = 'Send the cost plan before the review'
+    await waitFor(() => {
+      expect(tickOf(later)).not.toBeNull()
+    })
+    await user.click(tickOf(later) as HTMLElement)
+    expect(
+      await screen.findByText(
+        'Done in Contour HQ only. Its HubSpot task is made when the minutes are sent.',
+      ),
+    ).toBeInTheDocument()
+    expect(changesSent(calls)).toEqual([`POST /${actionId(8)}/done`])
+    await user.click(screen.getByRole('tab', { name: /^Done/ }))
+    const row = await waitFor(() => {
+      const found = rowOf(later)
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    expect(within(row).getByText(DONE_TASK_LATER)).toBeInTheDocument()
+    expect(within(row).queryByText(NO_TASK_WORDS)).toBeNull()
+    expect(within(row).queryByText(NO_TASK_DONE_WORDS)).toBeNull()
+  })
+
+  it('says nothing of a HubSpot task on a closed action: it never gets one', async () => {
+    const rows = allActions().map((one) =>
+      one.what === DONE_BEFORE_MINUTES
+        ? {
+            ...one,
+            status: 'closed' as const,
+            on_time: null,
+            mark: { kind: 'closed' as const, words: 'Closed' },
+          }
+        : one,
+    )
+    openPage({ state: actionsState({ rows }) }, `${PATH}?tab=done`)
+    const row = await waitFor(() => {
+      const found = rowOf(DONE_BEFORE_MINUTES)
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    expect(within(row).getByText('Closed')).toBeInTheDocument()
+    expect(row.querySelector('[data-slot="task-not-made"]')).toBeNull()
+    expect(within(row).queryByText(NO_TASK_DONE_WORDS)).toBeNull()
   })
 
   it('brings back what several at once left as it was, and lists why in an Ochre box', async () => {
