@@ -3,7 +3,15 @@
  * and each rule that picks between words, case by case. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
-import { contoso, DAY_BEFORE, MEETING_AT, MEETING_DAY, northwind, places } from './fixtures'
+import {
+  contoso,
+  DAY_BEFORE,
+  MEETING_AT,
+  MEETING_DAY,
+  northwind,
+  NORTHWIND_NOW,
+  places,
+} from './fixtures'
 import {
   allUpToDate,
   changesWords,
@@ -79,6 +87,23 @@ describe('the line under the drafts', () => {
     )
     expect(saveLine([], places())).toBeNull()
   })
+
+  it("counts a kept update's fills and other changes, which are still saved", () => {
+    const keptWithFill = northwind({ choice: 'keep_old', will_save: NORTHWIND_NOW })
+    expect(saveLine([keptWithFill], places())).toBe(
+      "You're keeping the old update. Saving confirms it is still right. It also fills 1 empty field.",
+    )
+    expect(saveLine([keptWithFill, contoso()], places())).toBe(
+      "1 update will go to HubSpot. It also fills 1 empty field. You're keeping the old update.",
+    )
+    const [fill] = keptWithFill.fields
+    const rating = { ...fill, field: 'rating' as const, label: 'Rating', source: 'rep' as const }
+    expect(
+      saveLine([{ ...keptWithFill, fields: [{ ...fill, fill: false }, rating] }], places()),
+    ).toBe(
+      "You're keeping the old update. Saving confirms it is still right. It also changes 1 other field.",
+    )
+  })
 })
 
 describe('a card', () => {
@@ -107,6 +132,18 @@ describe('a card', () => {
       'Send the Level 12 test fit · Wed 23 Dec · Sam',
     )
     expect(nextActionWords(contoso(), DAY_BEFORE)).toBe('Follow up their legal team')
+  })
+
+  it('names the next action there now on a kept update, which keeps it too', () => {
+    expect(nextActionWords(northwind({ choice: 'keep_old' }), DAY_BEFORE)).toBe('Call their CFO')
+    const own = { what: 'Book the site visit', due_on: '2026-12-24', owner: null }
+    expect(nextActionWords(northwind({ choice: 'keep_old', next_action: own }), DAY_BEFORE)).toBe(
+      'Call their CFO',
+    )
+    const none = { ...northwind().now, next_action: null }
+    expect(nextActionWords(northwind({ choice: 'keep_old', now: none }), DAY_BEFORE)).toBe(
+      'No next action',
+    )
   })
 
   it("lists the person's own changes", () => {

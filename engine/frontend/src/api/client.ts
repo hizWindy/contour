@@ -270,6 +270,8 @@ export const TIME_LIMITS = {
   normal: 20_000,
   /** An upload, a CSV download, and a change that writes to HubSpot. */
   long: 120_000,
+  /** A meeting's transcript, which AI reads inside the request (150 seconds at most, PLAN-V38). */
+  read: 180_000,
   /** Rebuilding every HubSpot profile, which embeds them all inside the request. */
   rebuild: 600_000,
 } as const
@@ -311,6 +313,11 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // Actions (PLAN-V38 T5-3): "Mark 2 done" or "Close both" may write up to 25 HubSpot tasks in a
   // row. Cut off sooner, a change the server still made would look failed.
   ['POST', /\/strategy-meeting\/actions\/bulk$/, TIME_LIMITS.long],
+  // The Strategy meeting's minutes (PLAN-V38 T4-5 and T4-6): the send writes to HubSpot and sends
+  // the emails, and a transcript goes up and AI reads it inside the request. Cut off sooner, a
+  // send the server still makes would look failed.
+  ['POST', /\/strategy-meeting\/meetings\/[^/]+\/send$/, TIME_LIMITS.long],
+  ['POST', /\/strategy-meeting\/meetings\/[^/]+\/transcript$/, TIME_LIMITS.read],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */
