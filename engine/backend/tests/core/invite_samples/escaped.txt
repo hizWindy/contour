@@ -1,0 +1,9 @@
+Welcome to Contour HQ, Jo.
+
+Pat & <i>Co</i> added you. Set your password here:
+https://hq.example.com/welcome#a"b<c&d
+
+You'll sign in with jo<script>.
+The link works once, until Thursday 31 December.
+
+Questions, or not expecting this? Reply to this email.

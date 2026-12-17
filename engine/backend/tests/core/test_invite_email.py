@@ -1,14 +1,12 @@
 """The invite email in Contour HQ's own look (12 Dec 2026, `core/auth/invite_email.py`): its
-subject, its plain words and its HTML. No database. Every name and address is made up."""
+subject, its plain words and its HTML. The look's own tests, like the tile's initials and the
+header pictures, are in `test_email_frame.py` (PLAN-V38). No database. Every name and address is
+made up."""
 
-import struct
 from datetime import UTC, datetime
-from pathlib import Path
 
 from core.auth import invite_email
 
-ENGINE = Path(__file__).resolve().parents[3]
-PICTURES = ENGINE / "frontend" / "public" / "email"
 LINK = "https://hq.example.com/welcome#a-made-up-code_0123456789"
 # 22:00 in London on 16 Dec is 09:00 on 17 Dec in Melbourne (summer time, UTC+11).
 ENDS = datetime(2026, 12, 16, 22, 0, tzinfo=UTC)
@@ -57,13 +55,6 @@ def test_the_day_is_contours_own_not_the_servers() -> None:
     assert invite_email.until(datetime(2026, 12, 16, 12, 59, tzinfo=UTC)) == "Wednesday 16 December"
 
 
-def test_initials_for_the_tile() -> None:
-    assert invite_email.initials("Al-khair Pama") == "AP"
-    assert invite_email.initials("  jo   m.  sample ") == "JS"
-    assert invite_email.initials("Jo") == "J"
-    assert invite_email.initials("") == ""
-
-
 def test_the_html_has_the_greeting_one_button_the_facts_and_the_link_to_copy() -> None:
     page = made().html
     assert page.startswith("<!DOCTYPE html>")
@@ -89,16 +80,6 @@ def test_the_header_pictures_come_from_the_website_and_say_contour_hq_when_off()
     assert 'src="https://hq.example.com/email/invite-curve.png?v=1"' in page
     assert 'alt="Contour HQ"' in page
     assert 'bgcolor="#233a56"' in page  # the band is Navy with pictures off too
-
-
-def test_the_pictures_are_in_the_website_at_twice_their_size() -> None:
-    for name, height in (
-        ("invite-band.png", invite_email.BAND_HEIGHT),
-        ("invite-curve.png", invite_email.CURVE_HEIGHT),
-    ):
-        head = (PICTURES / name).read_bytes()[:24]
-        assert head[:8] == b"\x89PNG\r\n\x1a\n", name
-        assert struct.unpack(">II", head[16:24]) == (invite_email.HEADER_WIDTH * 2, height * 2)
 
 
 def test_every_value_is_escaped() -> None:
