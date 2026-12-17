@@ -385,6 +385,14 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     expect(at('/people/p1', { method: 'DELETE' })).toBe(TIME_LIMITS.normal)
     expect(at('/people/p1/restore', { method: 'POST' })).toBe(TIME_LIMITS.normal)
     expect(at('/people/p1/password', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    // The minutes' send and a transcript's read (PLAN-V38 T4-5 and T4-6); the rest is normal.
+    expect(at('/strategy-meeting/meetings/m1/send', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(at('/strategy-meeting/meetings/m1/transcript', { method: 'POST' })).toBe(
+      TIME_LIMITS.read,
+    )
+    expect(TIME_LIMITS.read).toBeGreaterThan(150_000)
+    expect(at('/strategy-meeting/meetings/m1/minutes')).toBe(TIME_LIMITS.normal)
+    expect(at('/strategy-meeting/meetings/m1/summary', { method: 'PUT' })).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {
