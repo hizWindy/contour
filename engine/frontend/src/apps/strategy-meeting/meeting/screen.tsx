@@ -19,9 +19,10 @@
  *   the screen is: "2 of 19: Northwind Logistics".
  * - **Ending** waits for what is still in this browser (a mark, a note), then AI writes the minutes
  *   and the Minutes page opens. A slow answer counts as ended: the server ends the meeting first.
- * - **Talk** is the app's own mic, with the voice tool the Admin picked. It needs a Companies tick
- *   to read that setting; without one, or with the tool set to typing, the card is typed only. On
- *   a tablet and a phone it is a large button pinned at the bottom.
+ * - **Talk** is the app's own mic, with the voice tool the Admin picked. The meeting's own read
+ *   says which (`voice_tool`), so the Strategy meeting ticks are enough; with the tool set to
+ *   typing, the card is typed only. On a tablet and a phone it is a large button pinned at the
+ *   bottom.
  *
  * Someone who can open the meeting but not run it (a Viewer) moves through it on their own
  * screen, and nothing is sent or added.
@@ -33,10 +34,8 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import { problemKind } from '@/api/connection'
-import { useCallNoteOptions, voiceToolOf } from '@/api/hooks/call-note-counts'
 import { strategyKeys } from '@/api/hooks/strategy-meeting'
 import { isPlainV, somethingElseOpen } from '@/apps/assistant/voice/keys'
-import { useCan } from '@/auth/can'
 import { INSTANT, springs } from '@/components/motion/springs'
 import { useStill } from '@/components/motion/use-still'
 import { Button } from '@/components/ui/button'
@@ -48,14 +47,7 @@ import { dayWords } from '../kit/words'
 import { MINUTES_PATH, STRATEGY_MEETING, STRATEGY_MEETING_PATH } from '../names'
 import { Agenda } from './agenda'
 import { AgreeCard, NOTE_MAX } from './agree'
-import {
-  endMeeting,
-  meetingKeys,
-  VOICE_TICKS,
-  type Meeting,
-  type MeetingItem,
-  type StepMark,
-} from './api'
+import { endMeeting, meetingKeys, type Meeting, type MeetingItem, type StepMark } from './api'
 import { EndDialog, LeaveDialog } from './dialogs'
 import { Foot, type Ending } from './foot'
 import { nameOf } from './items'
@@ -210,10 +202,8 @@ export function MeetingScreen({ meeting, canRun }: MeetingScreenProps) {
     (entry): entry is OutNote => entry.kind === 'note' && !entry.refused,
   ).length
 
-  // Talk: the app's own mic, with the voice tool the Admin picked.
-  const readsVoice = useCan(...VOICE_TICKS)
-  const options = useCallNoteOptions(canRun && readsVoice)
-  const tool = canRun && readsVoice ? voiceToolOf(options.data) : 'typing'
+  // Talk: the app's own mic, with the voice tool the Admin picked, as the meeting's read says it.
+  const tool = canRun ? meeting.voice_tool : 'typing'
   const names = useMemo(
     () => [
       ...meeting.team.map((person) => person.name),
@@ -230,10 +220,13 @@ export function MeetingScreen({ meeting, canRun }: MeetingScreenProps) {
     },
     [addNote],
   )
-  const onCut = useCallback((text: string, tag: string | null) => {
-    const key = draftKey(tag)
-    setDrafts((now) => ({ ...now, [key]: [now[key]?.trim(), text].filter(Boolean).join(' ') }))
-  }, [])
+  const onCut = useCallback(
+    (text: string, tag: string | null) => {
+      const key = draftKey(tag)
+      setDrafts((now) => ({ ...now, [key]: [now[key]?.trim(), text].filter(Boolean).join(' ') }))
+    },
+    [setDrafts],
+  )
   const talk = useTalk({ tool, names, onSaid, onCut })
   const talking = talk.phase !== 'idle'
   const talkHere = canRun && talk.available && item !== null && ending === 'no'

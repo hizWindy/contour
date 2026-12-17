@@ -84,8 +84,9 @@ const ME = {
     name: 'Jo Sample',
     position: null,
     role: 'staff',
-    apps: ['strategy_meeting', 'companies'],
-    features: ['strategy_meeting.run', 'companies.call_logs'],
+    // The Strategy meeting's tick alone: Talk's voice tool comes with the meeting.
+    apps: ['strategy_meeting'],
+    features: ['strategy_meeting.run'],
   },
   session: null,
   platform_admin_name: 'Al Sample',
@@ -142,7 +143,6 @@ function serverFor(unknown) {
     const json = (body, status = 200) => route.fulfill({ status, json: body })
     if (path === '/auth/me') return json(ME)
     if (path === '/strategy-meeting/now') return json(WEEK)
-    if (path === '/companies/call-notes/options') return json(fx.callNoteOptions())
     if (path === '/strategy-meeting/meetings/current') {
       return json({ meeting: state.meeting, can_run: true })
     }
@@ -406,7 +406,7 @@ async function checkSize(browser, size, theme, unknown) {
   await open(page)
   const look = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
   check((look ?? 'light') === theme, `${at}: the page is ${theme}`)
-  // The voice tool's setting is in: Talk shows.
+  // The meeting says its voice tool: Talk shows.
   await page.locator('[data-slot="meeting-talk"]').first().waitFor({ timeout: 15_000 })
 
   const glass = await page

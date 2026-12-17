@@ -4,7 +4,6 @@
  * key projects after Last meeting's actions, so 19 steps. Plain data, with no test helper in it,
  * so the browser check can load it too. Made-up names only (Jo Sample, Northwind).
  */
-import type { CallNoteOptions } from '@/api/types'
 import type {
   AgreedChange,
   Meeting,
@@ -516,20 +515,4 @@ export function keptNote(change: Partial<MeetingNote> = {}): MeetingNote {
 /** Where things stand: no meeting running, and I may start one. */
 export function noMeeting(canRun = true): MeetingNow {
   return { meeting: null, can_run: canRun }
-}
-
-/** The call notes' options, for the voice tool (Talk). */
-export function callNoteOptions(change: Partial<CallNoteOptions> = {}): CallNoteOptions {
-  return {
-    enabled: true,
-    ai_enabled: true,
-    sending_ready: true,
-    waiting_for: null,
-    outcomes: ['Connected', 'No answer'],
-    fields: [],
-    soft_seconds: 180,
-    max_chars: 6000,
-    voice_tool: 'browser_service',
-    ...change,
-  }
 }

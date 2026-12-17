@@ -38,7 +38,6 @@ import {
 } from './serve'
 
 const RUN: Feature = 'strategy_meeting.run'
-const CALL_LOGS: Feature = 'companies.call_logs'
 const ONE = `${MEETINGS_PATH}/${MEETING_ID}`
 const STEP = `PUT ${ONE}/step`
 const NOTES = `POST ${ONE}/notes`
@@ -293,7 +292,8 @@ describe.each([390, 1366, 1920])('at %ipx', (width) => {
   })
 
   it('types what was agreed: Enter saves the note, and AI’s proposals go in with one press', async () => {
-    const server = serve(meeting({ at_step: 3 }))
+    // The Admin picked typing: the card says to type it.
+    const server = serve(meeting({ at_step: 3, voice_tool: 'typing' }))
     const { user } = open(server)
     await showing('Harbourside Partners')
     const card = screen.getByRole('region', { name: 'What did we agree?' })
@@ -344,11 +344,13 @@ describe.each([390, 1366, 1920])('at %ipx', (width) => {
   it('Talk: V starts it, and what it heard becomes a note', async () => {
     const mic = new FakeMic()
     mic.install()
-    const server = serve(meeting({ at_step: 1 }), [RUN, CALL_LOGS])
+    // The Strategy meeting's tick alone: the meeting says which voice tool Talk uses.
+    const server = serve(meeting({ at_step: 1, voice_tool: 'browser_service' }))
     const { user } = open(server)
     await showing('Northwind Logistics')
-    // The voice tool's setting comes first: then Talk is there, pinned at the bottom under 1024px.
+    // Talk is there, pinned at the bottom under 1024px, and nothing asked Companies for it.
     const talk = await screen.findByRole('button', { name: 'Talk' })
+    expect(server.calls.filter((call) => call.path.includes('/companies/'))).toEqual([])
     expect(talk).toHaveAttribute('aria-keyshortcuts', 'V')
     const card = screen.getByRole('region', { name: 'What did we agree?' })
     expect(card).toHaveTextContent('Say it or type it the way you would in the room.')
@@ -671,7 +673,7 @@ describe('the keyboard', () => {
   it('stops Talk with Esc and puts what it heard in the box, instead of leaving', async () => {
     const mic = new FakeMic()
     mic.install()
-    const server = serve(meeting({ at_step: 1 }), [RUN, CALL_LOGS])
+    const server = serve(meeting({ at_step: 1, voice_tool: 'browser_service' }))
     const { user } = open(server)
     await showing('Northwind Logistics')
     await screen.findByRole('button', { name: 'Talk' })
@@ -695,6 +697,23 @@ describe('the keyboard', () => {
     await waitFor(() => {
       expect(mic.live()).toBe(0)
     })
+  })
+})
+
+describe('Talk’s voice tool, from the meeting’s own read', () => {
+  it('is typing only when the Admin picked typing: no Talk, and V types a v', async () => {
+    asWidth(1366)
+    const server = serve(meeting({ at_step: 1, voice_tool: 'typing' }))
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    const card = screen.getByRole('region', { name: 'What did we agree?' })
+    const box = within(card).getByRole('textbox', { name: 'Type what was agreed' })
+    expect(screen.queryByRole('button', { name: 'Talk' })).toBeNull()
+    await user.click(box)
+    await user.keyboard('v')
+    expect(box).toHaveValue('v')
+    expect(screen.queryByRole('button', { name: 'Listening… tap to stop' })).toBeNull()
+    expect(server.calls.filter((call) => call.path.includes('/companies/'))).toEqual([])
   })
 })
 
