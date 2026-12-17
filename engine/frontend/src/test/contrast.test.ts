@@ -315,6 +315,8 @@ describe('text contrast is at least 4.5:1 in light and dark mode', () => {
     ['link', 'background'],
     ['link', 'card'],
     ['link', 'popover'],
+    // A key project's "Your update: draft ready" in its row while its panel is open (PLAN-V38)
+    ['link', 'selected'],
     ['accent-strong', 'background'],
     ['accent-strong', 'card'],
     ['accent-ink', 'accent-soft'],

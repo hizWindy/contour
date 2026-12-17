@@ -112,8 +112,6 @@ export function SaveBar({ title, line, ready, total, action, saved, children }: 
   return (
     <>
       <div
-        role="region"
-        aria-label={SAVE_YOUR_UPDATES}
         data-slot="save-bar"
         // Edge to edge of the page, held under the app's top bar (56px).
         className="glass-bar sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-4 sm:-mx-6 sm:px-6"
@@ -121,8 +119,15 @@ export function SaveBar({ title, line, ready, total, action, saved, children }: 
         <div className="min-w-0 flex-[1_1_18rem]">
           <Title title={title} line={line} />
         </div>
-        {what}
-        {saved ? null : action}
+        {/* The count and the button keep together, and go under the title as one when short of room. */}
+        <div
+          role="region"
+          aria-label={SAVE_YOUR_UPDATES}
+          className="flex flex-wrap items-center gap-x-6 gap-y-3"
+        >
+          {what}
+          {saved ? null : action}
+        </div>
       </div>
       {children}
     </>

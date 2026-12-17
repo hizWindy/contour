@@ -37,6 +37,8 @@ export interface ProjectSectionProps {
   total: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Its heading's level: `h2` on Key projects, where the sections follow the tiles' own `h2`s. */
+  heading?: 'h2' | 'h3'
   /** Its projects: a `ProjectList`, or the line that says none match. */
   children: ReactNode
 }
@@ -48,6 +50,7 @@ export function ProjectSection({
   total,
   open,
   onOpenChange,
+  heading: Heading = 'h2',
   children,
 }: ProjectSectionProps) {
   const bodyId = useId()
@@ -73,7 +76,7 @@ export function ProjectSection({
       data-tone={tone}
       className="flex flex-col gap-2"
     >
-      <h3 className="max-sm:sticky max-sm:top-14 max-sm:z-10 max-sm:bg-background">
+      <Heading className="max-sm:sticky max-sm:top-14 max-sm:z-10 max-sm:bg-background">
         <button
           type="button"
           aria-expanded={open}
@@ -93,11 +96,13 @@ export function ProjectSection({
             <MARK_ICONS.fold className="size-4" />
           </m.span>
           <SectionMark tone={tone} />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="min-w-0 text-body font-semibold text-balance text-foreground">
-              {title}
+          {/* One run of words, so the count follows the name's last line: a long name on a
+              phone takes two lines, not three. */}
+          <span className="min-w-0 flex-1 text-pretty">
+            <span className="text-body font-semibold text-foreground">{title}</span>{' '}
+            <span className="ml-2 text-caption whitespace-nowrap text-muted-foreground">
+              {projectsWords(count)}
             </span>
-            <span className="text-caption text-muted-foreground">{projectsWords(count)}</span>
           </span>
           <Money
             value={total}
@@ -107,7 +112,7 @@ export function ProjectSection({
             className="shrink-0 text-ui font-semibold text-foreground"
           />
         </button>
-      </h3>
+      </Heading>
       {moves ? <SmoothHeight>{body}</SmoothHeight> : body}
     </section>
   )

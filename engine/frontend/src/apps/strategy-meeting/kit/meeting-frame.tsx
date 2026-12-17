@@ -13,7 +13,7 @@
  *   side panel from 640px (the agenda from the left, "So far" from the right), and a sheet from
  *   the bottom on a phone.
  * - **On a phone** the bar keeps only the way back and the two panels, so it stays one line; the
- *   meeting's name, its clock, how far it has got and the end button come first on the page.
+ *   meeting's name, its clock, how far it has got and the end button come first in its main part.
  *
  * Presentational: its route and its guard come with Part 4. The page gives every line, the clock
  * and the end button, and the agenda's and "So far"'s own contents.
@@ -48,7 +48,10 @@ export interface MeetingFrameProps {
   clock?: string
   /** How far it has got: "4 of 18 discussed · 3 actions". */
   progress: string
-  /** The button that ends it: "End meeting". */
+  /**
+   * The button that ends it, "End meeting": an outline button, as the prototype has it, since its
+   * Next is the screen's one Navy button.
+   */
   end: ReactNode
   /** The agenda's list. */
   agenda: ReactNode
@@ -212,14 +215,6 @@ export function MeetingFrame({
           wide && 'grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)_minmax(15rem,20rem)]',
         )}
       >
-        {phone ? (
-          <div data-slot="meeting-head" className="flex flex-col gap-3">
-            {name}
-            {time}
-            {done}
-            <div className="flex flex-col [&>*]:w-full">{end}</div>
-          </div>
-        ) : null}
         {wide ? (
           <nav aria-label={AGENDA} className="rounded-lg border bg-card p-4">
             <h2 className="pb-2 text-body font-semibold">{AGENDA}</h2>
@@ -227,6 +222,14 @@ export function MeetingFrame({
           </nav>
         ) : null}
         <main data-slot="meeting-main" className="flex min-w-0 flex-col gap-4">
+          {phone ? (
+            <div data-slot="meeting-head" className="flex flex-col gap-3 pb-2">
+              {name}
+              {time}
+              {done}
+              <div className="flex flex-col [&>*]:w-full">{end}</div>
+            </div>
+          ) : null}
           {children}
         </main>
         {wide ? (

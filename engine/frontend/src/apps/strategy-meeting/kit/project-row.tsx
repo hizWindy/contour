@@ -188,21 +188,28 @@ function Mark({
   )
 }
 
-/** "Strategy 19 Dec", or "Contract 12 Mar 2027": a key date with its own quiet label. */
+/**
+ * "Strategy 19 Dec", or "Contract 12 Mar 2027": a key date with its own quiet label. Under a head
+ * that already names it (Client relations' "Contract by"), the label is for a screen reader only.
+ */
 function DateLine({
   label,
   date,
   today,
+  named = false,
   className,
 }: {
   label: string
   date: string | null
   today: string
+  named?: boolean
   className?: string
 }) {
   return (
     <p className={cn('whitespace-nowrap', className)}>
-      <span className="text-caption text-muted-foreground">{label}</span>{' '}
+      <span className={cn('text-caption text-muted-foreground', named && 'projects-table:sr-only')}>
+        {label}
+      </span>{' '}
       {date ? (
         <time dateTime={date}>{formatShortDate(date, today)}</time>
       ) : (
@@ -331,9 +338,8 @@ export function ProjectRow({ row, group, today, active = false, onOpen }: Projec
           'flex min-w-0 flex-col items-start gap-0.5 projects-lines:items-end projects-table:items-end',
         )}
       >
-        <span className="text-caption text-muted-foreground projects-lines:sr-only projects-table:sr-only">
-          {COLUMN_HEADS.value}
-        </span>
+        {/* "A$4.2M" says what it is to the eye; the heads name it in the table. */}
+        <Label>{COLUMN_HEADS.value}</Label>
         {row.value === null ? (
           <span className="text-muted-foreground">{NO_VALUE}</span>
         ) : (
@@ -351,7 +357,7 @@ export function ProjectRow({ row, group, today, active = false, onOpen }: Projec
             className="hidden projects-lines:block projects-table:block"
           />
         ) : null}
-        <DateLine label={CONTRACT} date={row.contractBy} today={today} />
+        <DateLine label={CONTRACT} date={row.contractBy} today={today} named={group === 'cr'} />
         {row.dateMark ? (
           <Mark {...DATE_MARKS[row.dateMark.kind]} words={row.dateMark.words} />
         ) : null}
@@ -431,11 +437,19 @@ export function ProjectRow({ row, group, today, active = false, onOpen }: Projec
               {row.next.text}
             </p>
             {row.next.late ? (
-              <Mark
-                icon={MARK_ICONS.datePassed}
-                variant="destructive"
-                words={dueWords(row.next.due, row.next.owner, true, today)}
-              />
+              // The mark stays short enough for one line; the owner follows it, or goes under it.
+              <span className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+                <Mark
+                  icon={MARK_ICONS.datePassed}
+                  variant="destructive"
+                  words={dueWords(row.next.due, null, true, today)}
+                />
+                {row.next.owner ? (
+                  <span className="text-caption text-muted-foreground">
+                    {firstName(row.next.owner)}
+                  </span>
+                ) : null}
+              </span>
             ) : row.next.due || row.next.owner ? (
               <span className="text-caption text-muted-foreground">
                 {dueWords(row.next.due, row.next.owner, false, today)}

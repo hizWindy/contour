@@ -203,7 +203,7 @@ describe('a section', () => {
     expect(head).toHaveAttribute('aria-expanded', 'true')
     expect(head).toHaveTextContent('7 projects')
     expect(head).toHaveTextContent(short('5100000'))
-    expect(head.closest('h3')).not.toBeNull()
+    expect(head.closest('h2')).not.toBeNull()
     expect(head.querySelector('[data-slot="section-mark"]')).toHaveClass('bg-section-now')
     const list = screen.getByRole('list', { name: 'To handover/strategy this quarter' })
     expect(head.getAttribute('aria-controls')).toBe(list.closest('[id]')?.id)
@@ -215,6 +215,25 @@ describe('a section', () => {
 
     await user.click(head)
     expect(screen.getByRole('list')).toBeInTheDocument()
+  })
+
+  it('takes an h3 under a heading of the page’s own', () => {
+    renderWithProviders(
+      <ProjectSection
+        tone="focus"
+        title="Focus follow-up projects"
+        count={1}
+        total="12300000"
+        open={false}
+        onOpenChange={() => undefined}
+        heading="h3"
+      >
+        <List rows={[NORTHWIND]} />
+      </ProjectSection>,
+    )
+    expect(
+      screen.getByRole('heading', { level: 3, name: /^Focus follow-up projects/ }),
+    ).toBeInTheDocument()
   })
 
   it('starts folded when the page says so, as Focus follow-up does', () => {
@@ -274,6 +293,7 @@ describe('a project on the list', () => {
     expect(value).toHaveTextContent(short('4200000'))
     expect(value?.querySelector('.tabular-nums')).not.toBeNull()
 
+    expect(within(row).getByText('Contract')).not.toHaveClass('projects-table:sr-only')
     const dates = row.querySelector('[data-part="dates"]')
     expect(dates?.querySelector('time[datetime="2026-12-19"]')).toHaveTextContent('19 Dec')
     expect(dates?.querySelector('time[datetime="2027-03-12"]')).toHaveTextContent('12 Mar 2027')
@@ -285,8 +305,11 @@ describe('a project on the list', () => {
     expect(within(row).getByText('BD rep: Jo Sample')).toHaveClass('sr-only')
     expect(row.querySelector('[data-part="rep"]')).toHaveTextContent('JS')
 
-    const late = within(row).getByText('Late · due 5 Dec · Jo').closest('[data-slot="badge"]')
+    const late = within(row).getByText('Late · due 5 Dec').closest('[data-slot="badge"]')
     expect(late).toHaveAttribute('data-variant', 'destructive')
+    expect(row.querySelector('[data-part="next"]')).toHaveTextContent(
+      'Next action: Call the CFO after the board meetsLate · due 5 DecJo',
+    )
   })
 
   it('shows a due day and owner quietly while the next action isn’t late', () => {
@@ -306,6 +329,8 @@ describe('a project on the list', () => {
     expect(row).toHaveTextContent('No value')
     expect(row).toHaveTextContent('Contract Not set')
     expect(row).not.toHaveTextContent('Strategy')
+    // Under the table's "Contract by", the date's own label is for a screen reader only.
+    expect(within(row).getByText('Contract')).toHaveClass('projects-table:sr-only')
     expect(row).toHaveTextContent('No update yet')
     expect(row).toHaveTextContent('CR rep: No rep')
     expect(row).toHaveTextContent('Next action: No next action')
@@ -356,17 +381,20 @@ describe('the save bar', () => {
         <p>The drafts</p>
       </SaveBar>,
     )
-    const bar = screen.getByRole('region', { name: 'Save your updates' })
+    const bar = document.querySelector('[data-slot="save-bar"]') as HTMLElement
     expect(bar).toHaveClass('glass-bar', 'sticky', 'top-14')
     expect(
       within(bar).getByRole('heading', { level: 1, name: 'Status updates' }),
     ).toBeInTheDocument()
-    expect(bar).toHaveTextContent('Your projects')
-    expect(bar).toHaveTextContent('2 of 4 ready')
+    // The count and the button are one region; the page's title is beside it, not in it.
+    const save = within(bar).getByRole('region', { name: 'Save your updates' })
+    expect(within(save).queryByRole('heading')).not.toBeInTheDocument()
+    expect(save).toHaveTextContent('Your projects')
+    expect(save).toHaveTextContent('2 of 4 ready')
     expect(
-      within(bar).getByRole('button', { name: 'Save 2 updates to HubSpot' }),
+      within(save).getByRole('button', { name: 'Save 2 updates to HubSpot' }),
     ).toBeInTheDocument()
-    expect(bar.querySelector('[data-slot="progress"]')).toHaveAttribute('aria-hidden', 'true')
+    expect(save.querySelector('[data-slot="progress"]')).toHaveAttribute('aria-hidden', 'true')
     expect(document.querySelector('[data-slot="save-bar-room"]')).toBeNull()
   })
 
@@ -421,7 +449,7 @@ describe('the meeting screen’s frame', () => {
         started="Started 9:00 am"
         clock="22:14"
         progress="4 of 18 discussed · 3 actions"
-        end={<Button>End meeting</Button>}
+        end={<Button variant="outline">End meeting</Button>}
         agenda={<p>Northwind Logistics, next</p>}
         soFar={<p>Agreed: a test fit by Friday</p>}
       >
@@ -479,6 +507,8 @@ describe('the meeting screen’s frame', () => {
     expect(within(bar).queryByRole('button', { name: 'End meeting' })).not.toBeInTheDocument()
 
     const head = document.querySelector('[data-slot="meeting-head"]') as HTMLElement
+    // First in the page's main part, before the project.
+    expect(screen.getByRole('main').firstElementChild).toBe(head)
     expect(within(head).getByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(within(head).getByRole('button', { name: 'End meeting' })).toBeInTheDocument()
     expect(head).toHaveTextContent('4 of 18 discussed · 3 actions')
