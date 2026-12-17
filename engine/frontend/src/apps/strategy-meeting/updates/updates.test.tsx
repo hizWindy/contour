@@ -5,7 +5,7 @@
  * states: none of mine, no HubSpot user, AI off and a Viewer. By keyboard alone too. Made-up names
  * only (Sam Sample, Jo Sample, Northwind).
  */
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { HOLD_MS } from '@/lib/hold'
 import { mockApi } from '@/test/mock-api'
@@ -18,6 +18,7 @@ import {
   northwind,
   NORTHWIND,
   NORTHWIND_DRAFT,
+  NORTHWIND_NOW,
   tailspin,
   updatesPage,
 } from './fixtures'
@@ -298,6 +299,52 @@ describe('Status updates on a laptop', () => {
         "1 update will go to HubSpot. It also fills 1 empty field. You're keeping the old update.",
       ),
     ).toBeVisible()
+  })
+
+  it('edits a kept card from the next action there now, and a deal change keeps it kept', async () => {
+    onTheDayBefore()
+    const { calls, user } = open()
+    const card = (
+      await screen.findByRole('heading', { level: 3, name: 'Northwind Traders' })
+    ).closest('article') as HTMLElement
+    await user.click(within(card).getByRole('button', { name: 'Keep the old one' }))
+    expect(await within(card).findByText('Keeping the old update')).toBeVisible()
+    const lastPatch = () => calls.filter((call) => call.method === 'PATCH').at(-1)?.body
+    const saveAndClose = async (dialog: HTMLElement) => {
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+    }
+
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+    const first = await screen.findByRole('dialog', { name: 'Edit the update' })
+    // The words and the next action there now, not the draft's.
+    expect(within(first).getByRole('textbox', { name: 'Status update' })).toHaveValue(NORTHWIND_NOW)
+    expect(within(first).getByRole('textbox', { name: 'What' })).toHaveValue('Call their CFO')
+    fireEvent.change(within(first).getByLabelText('Contract by'), {
+      target: { value: '2027-05-31' },
+    })
+    await saveAndClose(first)
+    expect(lastPatch()).toEqual({ version: 2, fields: { close_on: '2027-05-31' } })
+    expect(within(card).getByText('Keeping the old update')).toBeVisible()
+
+    // A next action of their own makes it their own, with the old words.
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+    const second = await screen.findByRole('dialog', { name: 'Edit the update' })
+    const what = within(second).getByRole('textbox', { name: 'What' })
+    await user.clear(what)
+    await user.type(what, 'Call their CFO on Monday')
+    await saveAndClose(second)
+    expect(lastPatch()).toEqual({
+      version: 3,
+      next_action: { what: 'Call their CFO on Monday', due_on: null, owner_id: null },
+      choice: 'own',
+      own_text: NORTHWIND_NOW,
+    })
+    expect(within(card).getByText('Next action:').closest('p')).toHaveTextContent(
+      'Next action: Call their CFO on Monday',
+    )
   })
 
   it('shows a save HubSpot did not take as "Not saved", with Try again', async () => {

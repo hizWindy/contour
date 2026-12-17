@@ -4,9 +4,11 @@
  * field they left alone never becomes their change. No screen here, so each case is tested on its
  * own (`edit-body.test.ts`).
  *
- * - **The words:** the draft's own words are the draft; anything else is their own (`own`). A kept
- *   update with another change becomes their own, with the old words, because keeping the old one
- *   keeps everything as it is.
+ * - **The words:** the draft's own words are the draft; anything else is their own (`own`).
+ * - **A kept update** (T3-5) keeps the words and the next action there now, so Edit opens with both.
+ *   New words, or a next action of their own, make it their own, with the next action Edit shows,
+ *   so the draft's never takes the kept one's place. An emptied "What" keeps the one there now. A
+ *   change to the deal alone keeps it kept, and is saved with it.
  * - **The deal's dates and rating:** back to the deal's own value takes their change away
  *   (`undo_fields`), so nothing is written for it.
  * - **Its place on the list:** the server keeps a group or Focus follow-up only where it differs
@@ -57,9 +59,18 @@ export function placeOf(card: StrategyUpdate): Place {
   return (mine(card, 'focus')?.value_flag ?? card.focus) ? 'focus' : 'bd'
 }
 
-/** What Edit opens with: the words a save would keep, and every field as it will be saved. */
+/**
+ * What Edit opens with: the words a save would keep, and every field as it will be saved. On a kept
+ * update, that is the next action there now, in words only: the card has no day or person for it.
+ */
 export function formOf(card: StrategyUpdate, me: StrategyPerson | null): EditForm {
-  const action = card.next_action ?? card.draft.next_action
+  const now = card.now.next_action
+  const action =
+    card.choice === 'keep_old'
+      ? now
+        ? { what: now, due_on: null, owner: null }
+        : null
+      : (card.next_action ?? card.draft.next_action)
   const rating = mine(card, 'rating')?.value_int ?? card.rating
   return {
     text: card.will_save,
@@ -80,14 +91,13 @@ export function editBody(
   form: EditForm,
 ): StrategyUpdateEdit | null {
   const body: StrategyUpdateEdit = { version: card.version }
+  const kept = card.choice === 'keep_old'
+  // An emptied "What" is no next action of their own: back to the draft's, or on a kept update
+  // the one there now (its placeholder shows it).
+  const what = form.what.trim() || (kept ? start.what.trim() : '')
+  const action = what ? { what, due_on: form.dueOn || null, owner_id: form.ownerId || null } : null
   const actionChanged =
-    form.what !== start.what || form.dueOn !== start.dueOn || form.ownerId !== start.ownerId
-  if (actionChanged) {
-    const what = form.what.trim()
-    body.next_action = what
-      ? { what, due_on: form.dueOn || null, owner_id: form.ownerId || null }
-      : null
-  }
+    what !== start.what.trim() || form.dueOn !== start.dueOn || form.ownerId !== start.ownerId
 
   const fields: StrategyDealFields = {}
   const undo: DealField[] = []
@@ -118,20 +128,28 @@ export function editBody(
       if (start.place === 'off') fields.take_off = false
     }
   }
-  const dealChanged = Object.keys(fields).length > 0 || undo.length > 0
   if (Object.keys(fields).length > 0) body.fields = fields
   if (undo.length > 0) body.undo_fields = undo
 
   const text = form.text.trim()
   const textChanged = text !== start.text.trim()
-  // Keeping the old one keeps everything: another change makes the old words their own.
-  if (textChanged || (card.choice === 'keep_old' && (actionChanged || dealChanged))) {
+  // A kept update stays kept after a change to the deal. New words, or a next action of their own,
+  // make it their own.
+  const leavesKept = kept && (textChanged || (actionChanged && action !== null))
+  if (textChanged || leavesKept) {
     if (text === card.draft.text.trim()) {
       if (card.choice !== 'draft') body.choice = 'draft'
     } else {
       body.choice = 'own'
       body.own_text = text
     }
+  }
+  if (kept) {
+    // It takes the next action Edit shows with it, or the draft's would take the kept one's place.
+    // With none there now and none written, the API has no "no next action" to send.
+    if (leavesKept && action !== null) body.next_action = action
+  } else if (actionChanged) {
+    body.next_action = action // null: back to the draft's
   }
   return Object.keys(body).length > 1 ? body : null
 }
