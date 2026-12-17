@@ -132,7 +132,7 @@ export function changeWords(
     case 'value':
       return `Value went from ${money(change.from_cents)} to ${money(change.to_cents)}`
     case 'strategy_on':
-      return `Strategy by moved from ${day(change.from_on, today)} to ${day(change.to_on, today)}`
+      return `Strategy date moved from ${day(change.from_on, today)} to ${day(change.to_on, today)}`
     case 'close_on':
       return `Contract by moved from ${day(change.from_on, today)} to ${day(change.to_on, today)}`
     case 'section': {
@@ -167,7 +167,7 @@ export function historyWords(entry: StrategyHistory): string {
     case 'rating':
       return `Rating changed from ${from ?? NOT_SET.toLowerCase()} to ${to ?? NOT_SET.toLowerCase()}`
     case 'strategy_on':
-      return `Strategy by changed from ${from ? formatShortDate(from) : NOT_SET.toLowerCase()} to ${to ? formatShortDate(to) : NOT_SET.toLowerCase()}`
+      return `Strategy date changed from ${from ? formatShortDate(from) : NOT_SET.toLowerCase()} to ${to ? formatShortDate(to) : NOT_SET.toLowerCase()}`
     case 'cr_rep':
       return to ? `CR rep is now ${to}` : 'CR rep taken off'
     case 'talk_first':

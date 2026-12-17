@@ -261,7 +261,7 @@ describe('Talk about these first', () => {
       'Contoso Media',
       'Northwind Freight',
     ])
-    expect(cards[0]).toHaveTextContent('Strategy by moved 2 times.')
+    expect(cards[0]).toHaveTextContent('Strategy date moved 2 times.')
     expect(cards[0]).toHaveTextContent('Ask Jo: Has the board signed off the budget?')
     expect(cards[1]).toHaveTextContent('Its next action is 10 days late.')
     expect(cards[2]).not.toHaveTextContent('Ask')
@@ -277,7 +277,7 @@ describe('Talk about these first', () => {
     await theList()
     const talk = screen.getByRole('region', { name: 'Talk about these first' })
     expect(within(talk).getAllByRole('button')).toHaveLength(4)
-    expect(within(talk).getByText('Strategy by moved 2 times.')).toBeInTheDocument()
+    expect(within(talk).getByText('Strategy date moved 2 times.')).toBeInTheDocument()
     expect(talk.querySelector('[data-slot="ai-made"]')).toBeNull()
     expect(talk).not.toHaveTextContent('Ask Jo')
   })

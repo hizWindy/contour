@@ -452,8 +452,8 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
       [
         {
           kind: 'moved',
-          words: 'Strategy by moved 2 times.',
-          source: 'Contour HQ: strategy by was 5 Dec, then 12 Dec, now 29 Dec',
+          words: 'Strategy date moved 2 times.',
+          source: 'Contour HQ: strategy date was 5 Dec, then 12 Dec, now 29 Dec',
         },
       ],
       JO,
@@ -464,8 +464,8 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
       [
         {
           kind: 'date_passed',
-          words: 'Strategy by passed 12 days ago.',
-          source: 'Contour HQ: strategy by 9 Dec',
+          words: 'Strategy date passed 12 days ago.',
+          source: 'Contour HQ: strategy date 9 Dec',
         },
         {
           kind: 'late_action',

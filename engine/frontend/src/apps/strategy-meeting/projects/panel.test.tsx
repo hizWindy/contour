@@ -107,8 +107,8 @@ describe('the panel on a laptop', () => {
     ).toBeInTheDocument()
 
     const first = within(dialog).getByRole('region', { name: 'Talk about it first' })
-    expect(first).toHaveTextContent('Strategy by moved 2 times.')
-    expect(first).toHaveTextContent('Contour HQ: strategy by was 5 Dec, then 12 Dec, now 29 Dec')
+    expect(first).toHaveTextContent('Strategy date moved 2 times.')
+    expect(first).toHaveTextContent('Contour HQ: strategy date was 5 Dec, then 12 Dec, now 29 Dec')
     expect(first).toHaveTextContent('Ask Jo: Has the board signed off the budget?')
     expect(first.querySelector('[data-slot="ai-made"]')).not.toBeNull()
 
@@ -131,7 +131,7 @@ describe('the panel on a laptop', () => {
     )
     expect(
       within(status).getByRole('region', { name: 'Since the last meeting' }),
-    ).toHaveTextContent('Strategy by moved from 12 Dec to 29 Dec')
+    ).toHaveTextContent('Strategy date moved from 12 Dec to 29 Dec')
     expect(within(status).getByRole('region', { name: 'About the project' })).toHaveTextContent(
       'BD rep: Jo Sample · CR rep: not yet',
     )
