@@ -464,6 +464,35 @@ export function findingsOf(): Finding[] {
   ]
 }
 
+/** A point for the summary AI found (not an action, a change or Put it first next week). */
+export const SUMMARY_POINT = 'Meridian Institute may hold its 2027 budget until the new CEO starts.'
+
+export function summaryPointOf(state: Finding['state'] = 'new'): Finding {
+  return {
+    id: 'f1000000-0000-4000-8000-000000000004',
+    kind: 'recommend',
+    recommend_kind: 'other',
+    state,
+    action_id: null,
+    project_id: null,
+    deal_name: null,
+    owner: null,
+    due_on: null,
+    due_reason: null,
+    field_label: null,
+    to_value: null,
+    ask_owner: false,
+    what: SUMMARY_POINT,
+    why: 'It matters for the pipeline, and the summary is where the team reads it.',
+    quote: 'Their budget may wait for the new CEO.',
+    said_by: 'Jo Sample',
+    said_at_seconds: 2700,
+    said_at_words: '45:00',
+    button: 'Add to the minutes',
+    done_words: 'Added to the summary',
+  }
+}
+
 /** The minutes a send leaves: the keys sent, and the failed ones with why. */
 export function sentResult(
   minutes: Minutes,
@@ -530,11 +559,14 @@ export function serveMinutes(signIn: SignIn, given: ServeMinutes = {}) {
     [`${API}/${MEETING_ID}/summary`]: (call: Call) => {
       const text = (call.body as { text: string | null }).text
       if (given.summary) return given.summary(text)
+      // As the server keeps it: the summary's own points, then the ones added from the transcript.
+      const own = text === null ? minutesOf().summary.lines : text.split('\n')
+      const added = minutes.summary.added.filter((point) => !own.includes(point))
       minutes = {
         ...minutes,
         summary: {
           ...minutes.summary,
-          lines: text === null ? minutesOf().summary.lines : text.split('\n'),
+          lines: [...own, ...added],
           by: text === null ? 'ai' : 'you',
           can_go_back: text !== null,
         },

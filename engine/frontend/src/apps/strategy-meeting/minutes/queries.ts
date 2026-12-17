@@ -8,7 +8,8 @@
  *   AI is on).
  * - **Writes** (the Run tick, not a Viewer): the summary, the send, the transcript and what AI
  *   found. Each answers with the minutes as they are now, which take the read's place at once.
- *   The rest of the tab's reads (the list of meetings, the week, the actions) are read again.
+ *   The rest of the tab's reads (the list of meetings, the week, the actions) are read again. A
+ *   change refused because the minutes moved on (a 409) reads the minutes again.
  * - Every key starts with `strategy-meeting`, as the tab's other keys do.
  */
 import {
@@ -123,6 +124,15 @@ export function minutesChanged(client: QueryClient, minutes: Minutes): void {
   })
 }
 
+/**
+ * A change the server refused because the minutes moved on (a 409), like a summary emailed in the
+ * meantime (`minutes_summary_sent`) or a part sent already: the minutes are read again, so the
+ * page shows how they stand, and the refusal says why in the server's words.
+ */
+function readAgainIfLate(client: QueryClient, id: string, problem: ApiProblem): void {
+  if (problem.status === 409) void client.invalidateQueries({ queryKey: minutesKeys.minutes(id) })
+}
+
 /** The summary as the chair edited it, a point a line. `null`: back to the AI's summary. */
 export function useEditSummary(id: string) {
   const client = useQueryClient()
@@ -136,6 +146,9 @@ export function useEditSummary(id: string) {
       ),
     onSuccess: (minutes) => {
       minutesChanged(client, minutes)
+    },
+    onError: (problem) => {
+      readAgainIfLate(client, id, problem)
     },
   })
 }
@@ -229,6 +242,9 @@ export function useFindingMove(id: string) {
     },
     onSuccess: (minutes) => {
       minutesChanged(client, minutes)
+    },
+    onError: (problem) => {
+      readAgainIfLate(client, id, problem)
     },
   })
 }

@@ -5,6 +5,8 @@
  * - **Add to the minutes** puts an action or a change in What goes out, and anything else in the
  *   summary. **Put it first next week** puts the project on next week's Talk about these first.
  *   Each has Undo while nothing of it was sent; **Not now** leaves it, and Undo shows it again.
+ *   Once the summary was emailed, a point for it has no Add and no Undo: it can't change now. A
+ *   change the server refuses as too late says why, and the minutes are read again.
  * - **AI never guesses** who or which project: when it couldn't tell, "Who owns this?" and "Which
  *   project?" ask first, from the meeting's own team and projects.
  * - **The focus stays with the finding:** the button pressed goes, so the focus moves to the one
@@ -52,6 +54,7 @@ import {
   NOT_NOW,
   NOTHING_FOUND,
   PICK,
+  POINT_TOO_LATE,
   READ_TIME,
   saidWords,
   UNDO,
@@ -62,6 +65,14 @@ import {
 
 /** "Not now" as the app shows it everywhere (`components/badge-meta.ts`). */
 const NOT_NOW_MARK = RESULT_META.drop
+
+/** The server's refusal of a change to the summary once it was emailed. */
+const SUMMARY_SENT = 'minutes_summary_sent'
+
+/** A point for the summary (anything that isn't an action, a change or Put it first next week). */
+function isSummaryPoint(finding: Finding): boolean {
+  return finding.kind === 'recommend' && finding.recommend_kind === 'other'
+}
 
 /** The kinds that need a project: an action, a change, and Put it first next week. */
 function needsProject(finding: Finding): boolean {
@@ -99,11 +110,16 @@ export function FindingItem({
   const [owner, setOwner] = useState<string | null>(null)
   const ready = (!askProject || project !== null) && (!askOwner || owner !== null)
   const problem: ApiProblem | null = move.error
+  // Once the summary was emailed, a point for it can't join it or leave it (the server's 409).
+  const tooLate = isSummaryPoint(finding) && minutes.summary_sent_at !== null
   const facts = factsOf(finding, melbourneDate())
   const said = saidWords(finding.said_by, finding.said_at_words)
+  const item = useRef<HTMLLIElement>(null)
   const buttons = useRef<HTMLDivElement>(null)
   /** A button of this finding was pressed: once its state changes, the focus goes to the new one. */
   const pressed = useRef(false)
+  /** Add or Undo was refused, the summary was emailed: once read again, that button is gone. */
+  const refused = useRef(false)
 
   useEffect(() => {
     if (!pressed.current) return
@@ -111,11 +127,20 @@ export function FindingItem({
     buttons.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
   }, [finding.state])
 
+  // The pressed button went: the focus goes to the finding's next one, else to the finding.
+  useEffect(() => {
+    if (!refused.current || !tooLate) return
+    refused.current = false
+    const next = buttons.current?.querySelector<HTMLButtonElement>('button:enabled')
+    ;(next ?? item.current)?.focus()
+  }, [tooLate])
+
   const press = (asked: FindingMove): void => {
     pressed.current = true
     move.mutate(asked, {
-      onError: () => {
+      onError: (problem) => {
         pressed.current = false
+        refused.current = problem.code === SUMMARY_SENT
       },
     })
   }
@@ -129,9 +154,12 @@ export function FindingItem({
 
   return (
     <li
+      ref={item}
       data-finding={finding.id}
       data-state={finding.state}
-      className="flex flex-col gap-1 border-t py-3 first:border-t-0"
+      // It takes the focus only when its pressed button went, never by Tab.
+      tabIndex={-1}
+      className="flex flex-col gap-1 border-t py-3 first:border-t-0 focus-visible:-outline-offset-2"
     >
       <span
         className={cn(
@@ -183,20 +211,26 @@ export function FindingItem({
         </div>
       ) : null}
 
+      {/* Said once: a refusal that came first says it in the server's words, under the buttons. */}
+      {canSend && tooLate && finding.state === 'new' && !problem ? (
+        <p className="pt-1 text-caption text-pretty text-muted-foreground">{POINT_TOO_LATE}</p>
+      ) : null}
       <div ref={buttons} className="flex flex-wrap items-center gap-2 pt-1">
         {finding.state === 'new' ? (
           canSend ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!ready || move.isPending}
-                aria-busy={move.isPending || undefined}
-                onClick={add}
-              >
-                {finding.button}
-              </Button>
+              {tooLate ? null : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!ready || move.isPending}
+                  aria-busy={move.isPending || undefined}
+                  onClick={add}
+                >
+                  {finding.button}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -224,7 +258,7 @@ export function FindingItem({
                 {NOT_NOW}
               </Badge>
             )}
-            {canSend ? (
+            {canSend && !(tooLate && finding.state === 'added') ? (
               <Button
                 type="button"
                 variant="ghost"
