@@ -14,8 +14,7 @@
 import { useId } from 'react'
 import type { StrategyProjects } from '@/api/hooks/strategy-projects'
 import { AiMadeMark } from '@/components/ai-working/ai-made'
-import { ICONS, SectionMark } from '../kit'
-import { SECTION_TONES } from './model'
+import { ICONS, SECTION_TONES, SectionMark } from '../kit'
 import { askWords, NOTHING_FIRST, TALK_FIRST, TALK_FIRST_LINE } from './words'
 
 export interface TalkFirstProps {

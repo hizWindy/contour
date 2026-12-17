@@ -17,7 +17,7 @@ import type {
   StrategySection,
 } from '@/api/hooks/strategy-projects'
 import { centsOrNull, centsToDecimal } from '@/lib/money'
-import type { ProjectMark, ProjectRowData, SectionTone } from '../kit'
+import type { ProjectMark, ProjectRowData } from '../kit'
 import { UPDATES_PATH } from '../names'
 import {
   DATE_PASSED,
@@ -27,15 +27,6 @@ import {
   TALK_FIRST_MARK,
   valueChangeWords,
 } from './words'
-
-/** Each section's colour mark (choice 33). */
-export const SECTION_TONES: Record<StrategySection['key'], SectionTone> = {
-  bd_now: 'now',
-  bd_next: 'next',
-  bd_focus: 'focus',
-  cr_now: 'now',
-  cr_next: 'next',
-}
 
 /** "Focus follow-up projects" starts folded (choice 16). */
 export const STARTS_FOLDED: ReadonlySet<StrategySection['key']> = new Set(['bd_focus'])

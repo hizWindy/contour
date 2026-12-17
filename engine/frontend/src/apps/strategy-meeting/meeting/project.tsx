@@ -17,7 +17,7 @@ import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
 import { centsOrNull } from '@/lib/money'
 import { cn } from '@/lib/utils'
-import { ICONS, MARK_ICONS, SectionMark } from '../kit'
+import { ICONS, MARK_ICONS, SECTION_TONES, SectionMark } from '../kit'
 import {
   CONTRACT_BY,
   dayWords,
@@ -29,7 +29,7 @@ import {
   NOT_SET,
 } from '../kit/words'
 import type { MeetingItem } from './api'
-import { GROUP_TONES, nameOf } from './items'
+import { nameOf } from './items'
 import {
   NEXT_ACTION,
   NO_WIN_PLAN,
@@ -73,7 +73,6 @@ export interface ProjectCardProps {
 export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
   const titleId = useId()
   const bd = item.section.startsWith('bd')
-  const tone = GROUP_TONES[item.section]
   const company = item.company_name?.trim()
   const date = bd ? item.strategy_on : item.close_on
   const rep = bd ? item.owner_name : (item.cr_rep_name ?? item.owner_name)
@@ -86,7 +85,7 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
     >
       <div className="flex flex-col gap-3">
         <p className="flex items-center gap-2 text-ui text-muted-foreground">
-          {tone ? <SectionMark tone={tone} /> : null}
+          <SectionMark tone={SECTION_TONES[item.section]} />
           <span>
             {SECTION_TITLES[item.section]} · {placeWords(step, steps)}
           </span>

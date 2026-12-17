@@ -43,12 +43,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatShortDate } from '@/lib/format'
 import { centsOrNull } from '@/lib/money'
 import { safeHref } from '@/lib/safe-href'
-import { ICONS, MARK_ICONS, SectionMark } from '../kit'
+import { ICONS, MARK_ICONS, SECTION_TONES, SectionMark } from '../kit'
 import { dueWords, firstName } from '../kit/words'
 import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
-import { SECTION_TONES } from './model'
 import {
   ABOUT,
   CHANGED_LINE,
