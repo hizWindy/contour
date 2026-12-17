@@ -200,6 +200,20 @@ export async function leavePicks(
   )
 }
 
+/** Undo Not now: the note's proposals by key are shown again, as new. A second Undo does nothing. */
+export async function undoLeave(
+  meetingId: string,
+  noteId: string,
+  keys: string[],
+): Promise<Meeting> {
+  return unwrap(
+    await api.POST('/strategy-meeting/meetings/{meeting_id}/notes/{note_id}/undo', {
+      params: { path: { meeting_id: meetingId, note_id: noteId } },
+      body: { keys },
+    }),
+  )
+}
+
 /** An action the chair adds by hand. */
 export async function addAction(meetingId: string, body: ActionIn): Promise<Meeting> {
   return unwrap(

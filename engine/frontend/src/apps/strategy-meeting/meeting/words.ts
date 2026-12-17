@@ -154,6 +154,7 @@ export const TYPE_HINT = 'For example: Jo sends the layout by Friday'
 export const ADD = 'Add'
 export const ADD_BOTH = 'Add both'
 export const NOT_NOW = 'Not now'
+export const UNDO = 'Undo'
 export const OK = 'OK'
 export const AI_HEARD = 'AI heard:'
 export const ACTION = 'Action'
@@ -200,6 +201,11 @@ export function agreedForWords(name: string): string {
 /** The words as said, in quotes. */
 export function quoted(text: string): string {
   return `“${text.trim()}”`
+}
+
+/** After Not now, with Undo: 'Not added: “Jo sends the layout by Friday”'. TBC. */
+export function notAddedWords(body: string): string {
+  return `Not added: ${quoted(body)}`
 }
 
 /** An unsure name, as it was heard. TBC. */

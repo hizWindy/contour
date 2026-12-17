@@ -141,14 +141,18 @@ export function serveMeeting(
       state = { ...state, meeting: { ...current, notes: [...current.notes, saved] } }
       return Response.json(saved)
     }
-    const noteCall = /^\/notes\/([^/]+)\/(add|not-now)$/.exec(rest)
+    const noteCall = /^\/notes\/([^/]+)\/(add|not-now|undo)$/.exec(rest)
     if (noteCall && method === 'POST') {
       const note = current.notes.find((one) => one.id === noteCall[1])
       if (!note) return problem(404, 'Note not found', 'meeting_item_not_found')
-      if (noteCall[2] === 'not-now') {
+      if (noteCall[2] === 'not-now' || noteCall[2] === 'undo') {
         const keys = new Set((body.keys as string[] | undefined) ?? [])
+        // Not now leaves what isn't added; Undo shows what Not now left again, as new.
+        const [from, to] = noteCall[2] === 'undo' ? ['not_now', 'new'] : [null, 'not_now']
         const leave = <T extends { key: string; state: string }>(item: T): T =>
-          keys.has(item.key) && item.state !== 'added' ? { ...item, state: 'not_now' } : item
+          keys.has(item.key) && item.state !== 'added' && (from === null || item.state === from)
+            ? { ...item, state: to }
+            : item
         const left = {
           ...note,
           actions: note.actions.map(leave),

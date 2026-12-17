@@ -593,6 +593,39 @@ describe('what AI heard', () => {
     expect(add?.body).toEqual({ picks: [{ key: 'a1', owner_id: JO.id, due_on: '2027-01-15' }] })
   })
 
+  it('Not now leaves what AI heard, and Undo shows it again, with the focus back in the box', async () => {
+    const server = serve(meeting({ at_step: 1 }))
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    const card = screen.getByRole('region', { name: 'What did we agree?' })
+    const box = within(card).getByRole('textbox', { name: 'Type what was agreed' })
+    await user.type(box, 'Jo sends the layout by Friday{Enter}')
+    expect(await within(card).findByText('AI heard:')).toBeInTheDocument()
+    const noteId = server.now().meeting?.notes[0]?.id ?? ''
+
+    await user.click(within(card).getByRole('button', { name: 'Not now' }))
+    await waitFor(() => {
+      expect(within(card).queryByText('AI heard:')).toBeNull()
+    })
+    expect(sent(server, `POST ${ONE}/notes/${noteId}/not-now`)).toEqual([{ keys: ['a1', 'c1'] }])
+    expect(box).toHaveFocus()
+
+    // The toast says what was left, with Undo: the note's proposals come back, as new.
+    expect(
+      await screen.findByText('Not added: “Jo sends the layout by Friday”'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await within(card).findByText('AI heard:')).toBeInTheDocument()
+    expect(sent(server, `POST ${ONE}/notes/${noteId}/undo`)).toEqual([{ keys: ['a1', 'c1'] }])
+    expect(within(card).getByRole('button', { name: 'Add both' })).toBeEnabled()
+    await waitFor(() => {
+      expect(box).toHaveFocus()
+    })
+    // Nothing was added on the way.
+    expect(server.now().meeting?.actions).toEqual([])
+    expect(server.now().meeting?.changes).toEqual([])
+  })
+
   it('keeps a typed note as it is with AI off, and the chair adds the action by hand', async () => {
     const server = serve(meeting({ at_step: 1, ai_on: false }), [RUN], {
       noteFor: (body) => keptNote({ body: body.body, project_id: body.project_id ?? null }),
