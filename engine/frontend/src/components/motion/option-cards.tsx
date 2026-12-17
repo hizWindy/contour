@@ -13,6 +13,7 @@
  *   `soft` spring, like a picked chip (DESIGN.md "The accent"). A card shrinks to 0.98 while it is
  *   held (`usePress`). With reduced motion the tick simply appears, and nothing presses.
  * - **Words:** a screen reader hears the title as the card's name and the line as its description.
+ *   A card may be its title alone, like a head start's free time (PLAN-V38 T6-5).
  */
 import { Check } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
@@ -26,8 +27,8 @@ import { useStill } from './use-still'
 export interface OptionCard<T extends string = string> {
   value: T
   title: string
-  /** One line on what the choice does. */
-  description: string
+  /** One line on what the choice does. Left out, the card is its title alone, like a free time. */
+  description?: string
   disabled?: boolean
 }
 
@@ -77,7 +78,7 @@ export function OptionCards<T extends string = string>({
               role="radio"
               aria-checked={checked}
               aria-labelledby={titleId}
-              aria-describedby={lineId}
+              aria-describedby={option.description ? lineId : undefined}
               tabIndex={checked || (!hasChecked && index === firstEnabled) ? 0 : -1}
               disabled={option.disabled}
               onClick={() => {
@@ -129,9 +130,11 @@ export function OptionCards<T extends string = string>({
                   </AnimatePresence>
                 </span>
               </span>
-              <span id={lineId} className="text-caption text-pretty text-muted-foreground">
-                {option.description}
-              </span>
+              {option.description ? (
+                <span id={lineId} className="text-caption text-pretty text-muted-foreground">
+                  {option.description}
+                </span>
+              ) : null}
             </m.button>
           )
         })}
