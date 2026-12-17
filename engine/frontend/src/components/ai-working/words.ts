@@ -236,6 +236,10 @@ export const AI_MADE = `${WRITTEN_BY_AI}. Check it before you send it.`
 /** The same, for words a person says rather than sends, like the lead card's What to say. */
 export const AI_MADE_USE = `${WRITTEN_BY_AI}. Check it before you use it.`
 export const EDITED_BY_YOU = 'Edited by you'
+/** A teammate changed the words: "Edited by Sam Sample" (PLAN-V38 T6-2, TBC). */
+export function editedByWords(name: string): string {
+  return `Edited by ${name}`
+}
 
 // ------------------------------------------------------------------------------------------------
 // The top bar's "Running" sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20; PLAN-V36

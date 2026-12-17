@@ -22,6 +22,7 @@ export {
   CAN_LEAVE,
   doingCount,
   EDITED_BY_YOU,
+  editedByWords,
   readingNow,
   usualTime,
   WRITTEN_BY_AI,
