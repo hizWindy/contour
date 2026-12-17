@@ -275,6 +275,31 @@ describe('Status updates on a laptop', () => {
     expect(await screen.findByRole('button', { name: 'Save 2 updates to HubSpot' })).toBeVisible()
   })
 
+  it('keeps a kept card\'s fill with "Don\'t fill", and names the next action that stays', async () => {
+    onTheDayBefore()
+    const { user } = open()
+    const card = (
+      await screen.findByRole('heading', { level: 3, name: 'Northwind Traders' })
+    ).closest('article') as HTMLElement
+    await user.click(within(card).getByRole('button', { name: 'Keep the old one' }))
+    expect(await within(card).findByText('Keeping the old update')).toBeVisible()
+    // Its fill is still saved, so it still shows, with "Don't fill".
+    expect(
+      within(card).getByText('Also fills an empty field: Contract by → Wed 30 Jun 2027'),
+    ).toBeVisible()
+    expect(within(card).getByRole('button', { name: "Don't fill: Contract by" })).toBeVisible()
+    // The status and its next action stay as they are: the one there now, not the draft's.
+    expect(within(card).getByText('Next action:').closest('p')).toHaveTextContent(
+      'Next action: Call their CFO',
+    )
+    expect(within(card).queryByText(/Send the Level 12 test fit/)).toBeNull()
+    expect(
+      screen.getByText(
+        "1 update will go to HubSpot. It also fills 1 empty field. You're keeping the old update.",
+      ),
+    ).toBeVisible()
+  })
+
   it('shows a save HubSpot did not take as "Not saved", with Try again', async () => {
     exactClock()
     const reason = "HubSpot didn't answer, so this update wasn't saved. Try again in a minute."
