@@ -5,7 +5,9 @@ What goes out (`plan`), each part with its own key:
 
 1. **Tasks** (`task:<action>`): one HubSpot task for each open action this meeting agreed, on its
    deal and the deal's company, owned in HubSpot by the action's owner. An owner with no HubSpot
-   user can't have one: the part says so, and isn't sent.
+   user can't have one: the part says so, and isn't sent. An action ticked done on the Actions
+   page before the minutes went gets its task too: made, then ticked done in the same send
+   (`set_status`), so HubSpot keeps the record (TBC). A closed one gets none.
 2. **Changes** (`change:<change>`): a deal's field through the replace writer
    (`core/hubspot/fills.py`), or saved in Contour HQ when the field map keeps it there; a task's
    new due day (`core/hubspot/tasks.move_task`), or an old task closed because a newer action
@@ -127,6 +129,11 @@ GONE_PROJECT: Final = "This project isn't on the list any more, so it wasn't sav
 NOT_CONTOUR: Final = "Not a Contour address, so it isn't sent."
 NOTHING_DONE: Final = "Discussed at the strategy meeting. Nothing new was agreed."
 CHANGE_SUBJECT: Final = "strategy_change"  # <meeting>:<change>:<what it asks>:<try>
+TASK_STATUSES: Final = ("open", "done")  # the actions that get a task: a closed one gets none
+NOT_TICKED: Final = "Its task is in HubSpot, but it wasn't ticked done there. Try again."
+NOT_TICKED_OWNER: Final = (
+    "Its task is in HubSpot, but it belongs to someone else there now, so it wasn't ticked done."
+)
 
 
 def contour_address(email: str | None, settings: Settings) -> str | None:
@@ -309,6 +316,7 @@ async def plan(ask: Ask, meeting: Meeting) -> Plan:
     findings = await finding_store.of_meeting(session, meeting.id)
     sends = await send_store.of_meeting(session, meeting.id)
     open_actions = [action for action in actions if action.status == "open"]
+    task_actions = [action for action in actions if action.status in TASK_STATUSES]
     came = came_ids(meeting)
     listed = await team_store.by_emails(session, settings.strategy_meeting_minutes_to)
     wanted = [*came, *owners_ids_of([*actions, *related.values()])]
@@ -345,7 +353,7 @@ async def plan(ask: Ask, meeting: Meeting) -> Plan:
         counts=counts,
         parts=[],
     )
-    for action in open_actions:
+    for action in task_actions:
         found.parts.append(
             Part(
                 key=f"task:{action.id}",
@@ -469,6 +477,7 @@ def outgoing(plan: Plan, ask: Ask, hubspot_words: str | None) -> StrategyOutgoin
                     owner=plan.persons.get(action.owner_id) if action.owner_id else None,
                     due_on=action.due_on,
                     tag=plan.tags.get(action.id),
+                    done=action.status == "done",
                     state=state,
                     error=error,
                     problem=problem,
@@ -799,8 +808,40 @@ async def _task(sender: Sender, part: Part, claimed: Send) -> Tried:
     if found is not None:
         found.hubspot_task_id = step.hubspot_id
         found.updated_at = sender.ask.now
+        done = found.status == "done"
         await session.commit()
+        if done and owner is not None:  # ticked before the minutes went: done in HubSpot too
+            company = (deal.hubspot_company_id, deal.name) if deal.hubspot_company_id else None
+            return await _done_too(sender, hubspot, step.hubspot_id, owner, company), out.id
     return None, out.id
+
+
+async def _done_too(
+    sender: Sender,
+    hubspot: HubSpot,
+    task_id: str,
+    owner: str,
+    company: tuple[str, str] | None,
+) -> str | None:
+    """Ticks a task just made done, for an action ticked done before the minutes went. Safe to
+    repeat: a Try again finds the task made and ticks it again, or finds it done."""
+    try:
+        ticked = await set_status(
+            sender.ask.session,
+            hubspot,
+            app=APP,
+            task_id=task_id,
+            owner_id=owner,
+            done=True,
+            company=company,
+        )
+    except TaskNotFound:
+        return NOT_TICKED
+    except NotYourTask:
+        return NOT_TICKED_OWNER
+    if ticked.write.status != "done":
+        return _words_of(ticked.write)
+    return None
 
 
 async def _change(sender: Sender, part: Part, claimed: Send) -> Tried:

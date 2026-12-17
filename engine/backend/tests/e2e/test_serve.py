@@ -1026,3 +1026,103 @@ def test_ask_your_numbers_is_on_in_the_fake_backend_and_the_other_helpers_stay_o
     assert settings.ai_ask_numbers_enabled is True
     assert (settings.ai_what_changed_enabled, settings.ai_leads_worked_enabled) == (False, False)
     assert settings.anthropic_api_key in (None, "") or not str(settings.anthropic_api_key)
+
+
+# --- The Strategy meeting's made-up week (PLAN-V38) -----------------------------------------------
+
+
+@pytest.mark.integration
+async def test_the_strategy_sample_fills_each_section_the_week_and_the_texts_written_ahead(
+    session: AsyncSession,
+) -> None:
+    """Key projects in all five sections, status updates ready and not, the last meeting with its
+    minutes sent, its actions open, late and done, and the texts written ahead, written afresh at
+    each start. Worked for Wed 2 Dec 2026: the last meeting was Tue 1 Dec, the next is 8 Dec."""
+    from apps.strategy_meeting import project_list, updates
+    from apps.strategy_meeting.now import read_standing, read_week
+    from apps.strategy_meeting.tables import Action, Meeting, MeetingProject, Send, WrittenAhead
+    from core.prefs.service import effective_settings
+    from tests.core.hubspot_fake import FakeHubSpot
+    from tests.e2e.serve import (
+        STRATEGY_PROJECTS,
+        add_sample_dashboards,
+        add_sample_strategy,
+        add_strategy_tasks,
+        strategy_id,
+    )
+
+    assert {"strategy_meeting.projects", "strategy_meeting.meetings"} <= set(WIPED_TABLES)
+    await add_sample_dashboards(session, DASH_NOW)
+    said = await add_sample_strategy(session, DASH_NOW)
+    again = await add_sample_strategy(session, DASH_NOW)  # each start writes them afresh
+    assert (
+        said
+        == again
+        == (
+            "Added the Strategy meeting's made-up week: 8 key projects in 5 sections, 8 status "
+            "updates, the meeting on 1 Dec with its minutes sent, 4 actions and 6 texts written "
+            "ahead."
+        )
+    )
+
+    settings = await effective_settings(session)
+    assert settings.ai_strategy_question_enabled is True
+    listing = await project_list.read_list(session, settings, DASH_NOW, project_list.NOBODY)
+    sections = {row.deal_name: row.section for row in listing.rows.values()}
+    assert sections == {
+        "Sample Legal Partners - Fitout": "bd_now",
+        "Sample Labs - New office": "bd_now",  # its strategy date passed
+        "Sample Council - Civic centre": "bd_next",
+        "Sample Retail Group - Head office": "bd_focus",
+        "Sample Insurance - Level 5": "cr_now",
+        "Sample Tech - Fitout": "cr_now",
+        "Sample Hotels - Refurbishment": "cr_now",
+        "Sample Airline - Campus": "cr_next",
+    }
+    assert {row.id for row in listing.rows.values()} == {
+        strategy_id(key) for key, *_ in STRATEGY_PROJECTS
+    }
+    changes = listing.page.changes
+    assert changes is not None and changes.since_on == date(2026, 12, 1)
+    assert (changes.projects, changes.new, changes.values_up, changes.values_down) == (5, 1, 1, 1)
+    assert (changes.dates_moved, changes.sections_moved, changes.taken_off) == (2, 1, 0)
+    news = {row.deal_name for row in listing.rows.values() if row.in_the_news}
+    assert news == {"Sample Legal Partners - Fitout", "Sample Airline - Campus"}
+    # Every card has its question, written ahead for the card's facts today.
+    assert listing.page.cards and all(card.question for card in listing.page.cards)
+    late = next(card for card in listing.page.cards if card.deal_name == "Sample Labs - New office")
+    assert late.question == "What is the new strategy date?"
+
+    week = await read_week(session, settings, DASH_NOW)
+    assert (week.meeting_on, week.last is not None) == (date(2026, 12, 8), True)
+    standing = await read_standing(session, settings, week)
+    assert sum(item.ready for item in standing) == 5  # labs, insurance and hotels wait
+    board = await updates.read_board(session, settings, DASH_NOW)
+    assert (
+        board.rows[strategy_id("labs")].ai_text and board.rows[strategy_id("labs")].state == "draft"
+    )
+    jo_projects = updates.by_person(board)
+    assert sorted(len(found) for found in jo_projects.values()) == [3]  # Jo: no demo Admin here
+
+    meeting = await session.get(Meeting, strategy_id("meeting"))
+    assert meeting is not None and meeting.state == "ended" and meeting.minutes_sent_at
+    copies = list(await session.scalars(select(MeetingProject)))
+    assert len(copies) == 7  # Sample Hotels came on the list after it
+    actions = {row.what: row for row in await session.scalars(select(Action))}
+    assert sorted((row.status, row.due_on < DASH_NOW.date()) for row in actions.values()) == [
+        ("done", False),
+        ("open", False),
+        ("open", False),
+        ("open", True),  # late: due yesterday
+    ]
+    sends = list(await session.scalars(select(Send)))
+    assert sends and {row.state for row in sends} == {"sent"}
+    kinds = [row.kind for row in await session.scalars(select(WrittenAhead))]
+    assert sorted(set(kinds)) == ["news", "question"] and len(kinds) == 6
+
+    hubspot = FakeHubSpot()
+    add_strategy_tasks(hubspot, DASH_NOW.date())
+    tasks = {row.hubspot_task_id for row in actions.values()}
+    assert set(hubspot.tasks) == tasks
+    done = next(row for row in actions.values() if row.status == "done")
+    assert hubspot.tasks[done.hubspot_task_id or ""].properties["hs_task_status"] == "COMPLETED"

@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting.tables import ProjectChange, Update, UpdateField
+from apps.strategy_meeting.tables import Update, UpdateField
 
 # An update a rep still has to check: a draft, or one HubSpot didn't take (Try again). Key
 # projects' rows read it ("Your update: draft ready"); the Now tile counts with `now.to_check_of`.
@@ -255,32 +255,6 @@ async def drop_field(session: AsyncSession, update_id: uuid.UUID, field: str) ->
             UpdateField.update_id == update_id,
             UpdateField.field == field,
             UpdateField.source == "rep",
-        )
-    )
-
-
-def log_project_change(
-    session: AsyncSession,
-    *,
-    project_id: uuid.UUID,
-    field: str,
-    from_value: str | None,
-    to_value: str | None,
-    by: uuid.UUID | None,
-    update_id: uuid.UUID,
-    at: datetime,
-) -> None:
-    """One line of the list's history, made by saving a status update (`via` update)."""
-    session.add(
-        ProjectChange(
-            project_id=project_id,
-            changed_by=by,
-            changed_at=at,
-            field=field,
-            from_value=from_value,
-            to_value=to_value,
-            via="update",
-            update_id=update_id,
         )
     )
 

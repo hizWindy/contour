@@ -38,9 +38,11 @@ from apps.strategy_meeting import (
     fields,
     meeting_store,
     note_store,
+    project_list,
     project_store,
     team_store,
     update_store,
+    written_store,
 )
 from apps.strategy_meeting.agreements import change_out, effective_values, gone_keys
 from apps.strategy_meeting.cycle import MELBOURNE
@@ -66,7 +68,7 @@ from apps.strategy_meeting.meeting_order import (
 )
 from apps.strategy_meeting.meeting_words import clock_words, done_words, read_day
 from apps.strategy_meeting.notes import ai_on, note_out
-from apps.strategy_meeting.rules import is_ready, owners
+from apps.strategy_meeting.rules import Change, changes_of, is_ready, owners, value_change
 from apps.strategy_meeting.schemas import (
     StrategyActionStatus,
     StrategyCameIn,
@@ -83,6 +85,7 @@ from apps.strategy_meeting.schemas import (
 from apps.strategy_meeting.tables import CENTS_MAX, Action, Meeting, MeetingProject, Update
 from core.api.errors import Problem
 from core.config import Settings
+from core.hubspot.mapping import load_field_map
 from core.hubspot.models import HubSpotDeal
 
 log = logging.getLogger(__name__)
@@ -366,14 +369,26 @@ def action_out(
 
 async def last_meeting(
     ask: Ask, meeting: Meeting
-) -> tuple[Meeting | None, list[Action], dict[str, str]]:
-    """The meeting before this one, its actions and its deals' names."""
+) -> tuple[Meeting | None, list[Action], list[MeetingProject]]:
+    """The meeting before this one, its actions and its copy of the list."""
     last = await meeting_store.last_ended(ask.session, before=meeting.started_at)
     if last is None:
-        return None, [], {}
+        return None, [], []
     actions = await agreed_store.of_meeting(ask.session, last.id)
-    copies = await meeting_store.items(ask.session, last.id) if actions else []
-    return last, actions, {copy.hubspot_deal_id: copy.deal_name for copy in copies}
+    return last, actions, await meeting_store.items(ask.session, last.id)
+
+
+def changes_since(
+    copy: MeetingProject, last: Meeting | None, then: Mapping[str, MeetingProject]
+) -> tuple[Change, ...]:
+    """What changed on a project between the meeting before this one and this meeting's copy,
+    by Key projects' own rule (`rules.changes_of`). None before: no changes to show."""
+    if last is None:
+        return ()
+    before = then.get(copy.hubspot_deal_id)
+    return changes_of(
+        project_list.copy_of(before) if before is not None else None, project_list.copy_of(copy)
+    )
 
 
 def last_out(
@@ -409,7 +424,12 @@ def item_out(
     persons: Mapping[uuid.UUID, StrategyPersonOut],
     open_actions: Sequence[StrategyMeetingActionOut],
     today: date,
+    location: str | None,
+    news: bool,
+    changes: Sequence[Change],
 ) -> StrategyMeetingItemOut:
+    """One project on screen. `location` and `news` are Key projects' own, as they are now;
+    `changes`: since the meeting before this one (`changes_since`)."""
     section = section_of(copy.section)
     return StrategyMeetingItemOut(
         project_id=copy.project_id,
@@ -419,6 +439,7 @@ def item_out(
         deal_name=copy.deal_name,
         company_name=copy.company_name,
         hubspot_deal_id=copy.hubspot_deal_id,
+        location=location,
         amount_cents=copy.amount_cents,
         close_on=copy.close_on,
         strategy_on=copy.strategy_on,
@@ -435,6 +456,10 @@ def item_out(
         discussed=copy.discussed_at is not None,
         nothing_to_discuss=copy.nothing_to_discuss,
         open_actions=list(open_actions),
+        in_the_news=news,
+        new=any(change.kind == "new" for change in changes),
+        value_change_cents=value_change(changes),
+        changes=[project_list.change_out(change) for change in changes],
     )
 
 
@@ -463,8 +488,13 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
     changes = await agreed_store.changes_of(session, meeting.id)
     notes = await note_store.of_meeting(session, meeting.id)
     gone = await gone_keys(ask, meeting.id)
-    last, last_actions, last_names = await last_meeting(ask, meeting)
+    last, last_actions, then_rows = await last_meeting(ask, meeting)
+    last_names = {row.hubspot_deal_id: row.deal_name for row in then_rows}
+    then_by_deal = {row.hubspot_deal_id: row for row in then_rows}
     project_ids = [copy.project_id for copy in copies if copy.project_id is not None]
+    located = await project_store.listed_by_ids(session, project_ids)
+    news = await written_store.ready_projects(session, project_list.NEWS, project_ids)
+    field_map = load_field_map()
     open_before = await agreed_store.open_on(session, project_ids, before=meeting.id)
     earlier = [action for found in open_before.values() for action in found]
     replaces = await agreed_store.replaced(session, [action.id for action in actions])
@@ -507,6 +537,13 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
             if copy.project_id is not None
             else [],
             today=today,
+            location=(
+                project_list.location_of(ask.settings, located[copy.project_id], field_map)
+                if copy.project_id in located
+                else None
+            ),
+            news=copy.project_id in news,
+            changes=changes_since(copy, last, then_by_deal),
         )
         for copy in copies
     ]
@@ -540,6 +577,7 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
         version=meeting.version,
         can_run=ask.runs,
         ai_on=ai_on(ask),
+        voice_tool=ask.settings.voice_tool,
         came=[persons[person] for person in attended if person in persons],
         team=members,
         last=last_block,

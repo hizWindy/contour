@@ -10,6 +10,8 @@ fake HubSpot and the log email sender, on the test database.
 - A deal's change: a retry of the same value finishes its own write, so it never writes twice;
   a corrected value is written afresh, never shown as sent while HubSpot keeps the old one.
 - Send the summary sends the emails only.
+- An action ticked done before the minutes go gets its task made, then ticked done, in the same
+  send.
 
 Made-up people and deals only (Northwind, Jo Sample).
 """
@@ -29,7 +31,7 @@ from core.hubspot.models import HubSpotWrite
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.dashboards.ai_fakes import FakeClaude
-from tests.strategy_meeting.helpers import JOIN, person
+from tests.strategy_meeting.helpers import API, JOIN, person
 from tests.strategy_meeting.meeting_world import (
     MEETINGS,
     Week,
@@ -279,3 +281,30 @@ async def test_send_the_summary_sends_the_emails_only(
     assert answer["words"] == "Sent: 3 emails to the team."
     assert writes(hubspot) == [] and await all_rows(world, HubSpotWrite) == []
     assert all(email.to[0].endswith(OURS) for email in log_sender().sent)
+
+
+async def test_an_action_ticked_done_before_the_minutes_go_is_made_and_ticked_done(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    one, _ = await ended(world, week)
+    agreed = {row.what: row for row in await all_rows(world, Action)}
+    plan = agreed["Send Northwind the revised plan"]
+    ticked = await ok(world, "jo.sample", "POST", f"{API}/actions/{plan.id}/done")
+    assert ticked["where"] == "here_only"  # no task yet: the tick stays in Contour HQ
+    minutes = await ok(world, "chair", "GET", f"{one}/minutes")
+    shown = {part["what"]: part["done"] for part in minutes["outgoing"]["tasks"]}
+    assert shown == {"Send Northwind the revised plan": True, "Book the Contoso workshop": False}
+
+    answer = await ok(world, "chair", "POST", f"{one}/send", json={"keys": keys(minutes, "tasks")})
+    assert (answer["words"], answer["failed"]) == ("Sent: 2 tasks in HubSpot.", [])
+    made = tasks_by_subject(hubspot)
+    done, still = made["Send Northwind the revised plan"], made["Book the Contoso workshop"]
+    assert (done.properties["hs_task_status"], done.properties["hubspot_owner_id"]) == (
+        "COMPLETED",
+        "301",
+    )
+    assert still.properties["hs_task_status"] == "NOT_STARTED"
+    kept = {row.what: row for row in await all_rows(world, Action)}
+    assert kept["Send Northwind the revised plan"].hubspot_task_id == done.id
+    assert kept["Send Northwind the revised plan"].status == "done"

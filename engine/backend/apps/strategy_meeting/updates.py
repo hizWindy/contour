@@ -32,6 +32,8 @@ from apps.strategy_meeting import (
     deal_values,
     drafts,
     fields,
+    project_edit,
+    project_list,
     project_store,
     reminder_store,
     team_store,
@@ -39,8 +41,9 @@ from apps.strategy_meeting import (
 )
 from apps.strategy_meeting.deal_values import short_day
 from apps.strategy_meeting.now import Standing, Week, read_standing, read_week, to_check_of
+from apps.strategy_meeting.project_edit import Move, MoveField
 from apps.strategy_meeting.project_store import OnList
-from apps.strategy_meeting.rules import READY_WORDS
+from apps.strategy_meeting.rules import READY_WORDS, GroupKey, SectionKey
 from apps.strategy_meeting.schemas import (
     DealFieldName,
     PlaceField,
@@ -139,6 +142,7 @@ class Board:
     latest: dict[uuid.UUID, Update]  # each project's last saved update
     linked: dict[str, frozenset[uuid.UUID]]
     names: dict[uuid.UUID, str]  # accounts by id: owners, savers, next actions' owners
+    sections: dict[uuid.UUID, SectionKey]  # by project: its section on the grid
 
     def person(self, account: uuid.UUID | None) -> StrategyPersonOut | None:
         if account is None or account not in self.names:
@@ -177,6 +181,7 @@ async def read_board(session: AsyncSession, settings: Settings, now: datetime) -
         latest=latest,
         linked=await team_store.linked(session),
         names={account.id: account.name for account in accounts},
+        sections=project_list.sections_of(settings, week.today, listed.values()),
     )
 
 
@@ -444,7 +449,49 @@ def pending(
             if after_list == before_list:
                 continue
             changes.append(Change(name, "contour", before_list, after_list, value=value))
+    if refused is None:
+        try:  # Key projects' own rules, before anything is written (`project_edit.apply`)
+            project_edit.check(settings, project, list_move(changes))
+        except Problem as problem:
+            refused = problem.detail or problem.title
     return Pending(text, action or last_action(last), tuple(changes), refused)
+
+
+def list_move(changes: Iterable[Change]) -> Move:
+    """A save's changes kept in Contour HQ (the list's place, the strategy date and the rating),
+    as a move on Key projects' own path."""
+    given: set[MoveField] = set()
+    group: GroupKey | None = None
+    focus: bool | None = None
+    rating: int | None = None
+    strategy_on: date | None = None
+    take_off = False
+    for change in changes:
+        value = change.value
+        if change.where != "contour" or value is None:
+            continue
+        if change.field == "strategy_on":
+            given.add("strategy_on")
+            strategy_on = value.on
+        elif change.field == "rating":
+            given.add("rating")
+            rating = value.number
+        elif change.field == "group" and value.text in ("bd", "cr"):
+            given.add("group")
+            group = "cr" if value.text == "cr" else "bd"
+        elif change.field == "focus" and value.flag is not None:
+            given.add("focus")
+            focus = value.flag
+        elif change.field == "take_off" and value.flag:
+            take_off = True
+    return Move(
+        given=frozenset(given),
+        group=group,
+        focus=focus,
+        rating=rating,
+        strategy_on=strategy_on,
+        take_off=take_off,
+    )
 
 
 # --- The cards -----------------------------------------------------------------------------------
@@ -527,6 +574,7 @@ async def card(
         company_name=project.company_name,
         hubspot_url=deal.hubspot_url if deal is not None else None,
         group="cr" if project.group_key == "cr" else "bd",
+        section=board.sections[project_id],
         focus=project.focus,
         amount_cents=deal_values.cents_of(deal.amount_aud) if deal is not None else None,
         close_on=deal.close_date if deal is not None else None,
@@ -710,6 +758,7 @@ def team_rows(
                         deal_name=board.listed[project_id].project.deal_name,
                         company_name=board.listed[project_id].project.company_name,
                         group="cr" if board.listed[project_id].project.group_key == "cr" else "bd",
+                        section=board.sections[project_id],
                         focus=board.listed[project_id].project.focus,
                         status=deal_values.status_now(
                             settings, board.listed[project_id].deal, board.latest.get(project_id)

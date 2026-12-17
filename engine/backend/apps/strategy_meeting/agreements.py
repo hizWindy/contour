@@ -672,6 +672,28 @@ async def leave(ask: Ask, meeting_id: uuid.UUID, note_id: uuid.UUID, body: Strat
     await ask.session.commit()
 
 
+async def undo_leave(
+    ask: Ask, meeting_id: uuid.UUID, note_id: uuid.UUID, body: StrategyKeysIn
+) -> None:
+    """Undo a Not now: the suggestions left are shown again, as new. One added stays added (take
+    the action or change back instead), and one shown already stays as it is, so a second Undo
+    changes nothing."""
+    meeting = await get_meeting(ask, meeting_id, lock=True)
+    note = await note_store.get(ask.session, meeting.id, note_id, lock=True)
+    if note is None:
+        raise not_found("Note")
+    result = deepcopy(note.ai_result or {})
+    found = proposals(result)
+    for key in body.keys:
+        item = found.get(key)
+        if item is None:
+            raise gone_suggestion()
+        if item.get("state") == "not_now":
+            item.update(state="new")
+    save_result(note, result, ask)
+    await ask.session.commit()
+
+
 def save_result(note: Note, result: dict[str, Any], ask: Ask) -> None:
     """A note's suggestions, changed: saved whole, so the database sees the change."""
     note.ai_result = result

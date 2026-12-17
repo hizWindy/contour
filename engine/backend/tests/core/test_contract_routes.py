@@ -188,6 +188,7 @@ ROUTES = [
     ("GET", f"{API}/strategy-meeting/now"),
     ("GET", f"{API}/strategy-meeting/settings"),
     ("PUT", f"{API}/strategy-meeting/settings"),
+    ("GET", f"{API}/strategy-meeting/settings/people"),
     # Key projects (PLAN-V38 Part 2): the list, the panel, add, move, take off and the export
     ("GET", f"{API}/strategy-meeting/projects"),
     ("POST", f"{API}/strategy-meeting/projects"),
@@ -224,6 +225,7 @@ ROUTES = [
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/notes"),
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/notes/{{note_id}}/add"),
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/notes/{{note_id}}/not-now"),
+    ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/notes/{{note_id}}/undo"),
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/actions"),
     ("DELETE", f"{API}/strategy-meeting/meetings/{{meeting_id}}/actions/{{action_id}}"),
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/changes"),

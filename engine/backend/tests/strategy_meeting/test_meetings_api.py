@@ -9,6 +9,8 @@ on the test database, with the fake AI and the fake HubSpot.
   these first, then each section.
 - Next marks a project discussed; Nothing to discuss moves on without the mark.
 - End keeps the list as it stood when the meeting started, and sends nothing.
+- Each project shows where it is, its news and what changed since the meeting before, by Key
+  projects' own code, and the meeting's read says which voice Talk uses.
 
 Made-up people and deals only (Northwind, Jo Sample).
 """
@@ -18,9 +20,10 @@ from datetime import date
 
 import pytest
 
-from apps.strategy_meeting.tables import MeetingProject, Project
+from apps.strategy_meeting.tables import MeetingProject, Project, WrittenAhead
 from core.email.sender import log_sender
-from core.hubspot.models import HubSpotDeal, HubSpotWrite
+from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotWrite
+from core.prefs.models import Setting
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.dashboards.ai_fakes import FakeClaude
@@ -223,3 +226,89 @@ async def test_the_meetings_list_counts_each_meeting(
     assert (last["actions"], last["actions_done"], last["actions_on_time"]) == (3, 1, 1)
     assert listed["words"] == "1 since Tue 8 Dec · 1 of 3 actions on time"
     assert listed["can_run"] is False
+
+
+async def test_each_project_shows_where_it_is_its_news_and_what_changed_since_the_last_meeting(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    northwind, contoso = week.projects["northwind"], week.projects["contoso"]
+    async with world.factory() as db:
+        found = await db.get(HubSpotCompany, "101")
+        assert found is not None
+        found.city = "Melbourne"
+        db.add_all(
+            [
+                MeetingProject(  # the last meeting's copy: a lower value, this quarter's section
+                    meeting_id=week.last.id,
+                    project_id=northwind.id,
+                    hubspot_deal_id="9",
+                    deal_name="Northwind fit-out",
+                    section="bd_now",
+                    position=0,
+                    amount_cents=2_000_000_00,
+                    close_on=date(2027, 1, 29),
+                ),
+                MeetingProject(  # as it stands today: nothing changed
+                    meeting_id=week.last.id,
+                    project_id=contoso.id,
+                    hubspot_deal_id="10",
+                    deal_name="Contoso level 3",
+                    section="bd_next",
+                    position=1,
+                    amount_cents=600_000_00,
+                    close_on=date(2027, 3, 31),
+                ),
+                WrittenAhead(
+                    kind="news",
+                    subject=str(northwind.id),
+                    project_id=northwind.id,
+                    status="ready",
+                    lines=["Northwind is hiring 40 people."],
+                    ai_written=True,
+                ),
+                Setting(key="voice_tool", value="typing"),  # saved on the Settings page
+            ]
+        )
+        await db.commit()
+    meeting = await started(world)
+    items = {item["deal_name"]: item for item in meeting["items"]}
+    moved = items["Northwind fit-out"]
+    assert (moved["location"], moved["in_the_news"], moved["new"]) == ("Melbourne", True, False)
+    assert moved["value_change_cents"] == 400_000_00
+    assert [
+        (c["kind"], c["from_cents"], c["to_cents"], c["from_section"], c["to_section"])
+        for c in moved["changes"]
+    ] == [
+        ("value", 2_000_000_00, 2_400_000_00, None, None),
+        ("section", None, None, "bd_now", "bd_next"),
+    ]
+    same = items["Contoso level 3"]
+    assert (same["location"], same["in_the_news"], same["new"], same["changes"]) == (
+        None,
+        False,
+        False,
+        [],
+    )
+    added = items["Fabrikam store"]  # not on the last meeting's list
+    assert (added["new"], [c["kind"] for c in added["changes"]]) == (True, ["new"])
+    assert added["value_change_cents"] is None
+
+    assert meeting["voice_tool"] == "typing"
+    watched = await ok(world, "jo.sample", "GET", f"{MEETINGS}/current")
+    assert watched["meeting"]["voice_tool"] == "typing"  # the Join tick alone: Talk knows it
+
+
+async def test_with_no_meeting_before_nothing_shows_as_changed(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    async with world.factory() as db:  # the last meeting never was
+        last = await db.get(type(week.last), week.last.id)
+        assert last is not None
+        await db.delete(last)
+        db.add(Setting(key="voice_tool", value="browser_service"))
+        await db.commit()
+    meeting = await started(world)
+    assert [(item["new"], item["changes"]) for item in meeting["items"]] == [(False, [])] * 3
+    assert meeting["voice_tool"] == "browser_model"  # the service waits for its OK (PLAN-V18)

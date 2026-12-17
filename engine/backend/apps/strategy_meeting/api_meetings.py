@@ -249,7 +249,7 @@ async def add_strategy_meeting_note(
     response_model=StrategyMeetingOut,
     summary="Leave what AI heard",
     description=(
-        "Not now: the note's suggestions picked by `key` are left. 404 "
+        "Not now: the note's suggestions picked by `key` are left. Undo shows them again. 404 "
         "`meeting_item_not_found`. " + NOT_FOUND + RUN_ONLY
     ),
     dependencies=[RUN_WRITE],
@@ -258,6 +258,25 @@ async def leave_strategy_meeting_note(
     meeting_id: MeetingId, note_id: NoteId, body: StrategyKeysIn, ask: AskDep
 ) -> StrategyMeetingOut:
     await agreements.leave(ask, meeting_id, note_id, body)
+    return await _meeting(ask, meeting_id)
+
+
+@router.post(
+    f"{ONE}/notes/{{note_id}}/undo",
+    response_model=StrategyMeetingOut,
+    summary="Undo Not now",
+    description=(
+        "Undo: the note's suggestions picked by `key` that Not now left are shown again, as new. "
+        "One added stays added: take the action or the change back instead. A second Undo "
+        "changes nothing. 422 `meeting_suggestion_invalid` for a key that isn't in the note. "
+        "404 `meeting_item_not_found`. " + NOT_FOUND + RUN_ONLY
+    ),
+    dependencies=[RUN_WRITE],
+)
+async def undo_strategy_meeting_note(
+    meeting_id: MeetingId, note_id: NoteId, body: StrategyKeysIn, ask: AskDep
+) -> StrategyMeetingOut:
+    await agreements.undo_leave(ask, meeting_id, note_id, body)
     return await _meeting(ask, meeting_id)
 
 

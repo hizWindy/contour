@@ -27,7 +27,7 @@ from apps.strategy_meeting.action_rules import (
 from apps.strategy_meeting.cycle import Phase
 from apps.strategy_meeting.rules import ChangeKind, DateKind, GroupKey, ReasonKind, SectionKey
 from core.api.models import INT32_MAX, OutModel, SafeText
-from core.config import CLOCK_PATTERN, MeetingDay, MeetingEvery
+from core.config import CLOCK_PATTERN, MeetingDay, MeetingEvery, VoiceTool
 
 MINUTES_TO_MAX: Final = 20  # the email sender's limit for one email
 
@@ -63,6 +63,25 @@ class StrategyMeetingSettingsOut(OutModel):
     )
     can_change: bool = Field(
         description="Whether I may change these: the Run tick, and not a Viewer"
+    )
+
+
+class StrategyMinutesPersonOut(OutModel):
+    """Someone who can get the minutes: an active account with a Contour address."""
+
+    id: uuid.UUID = Field(description="Pick them by this in `minutes_to`")
+    name: str
+    email: str = Field(
+        description="Their Contour address: the one Meeting settings saves",
+        examples=["jo.sample@example.test"],
+    )
+
+
+class StrategyMinutesPeopleOut(OutModel):
+    """Who can get the minutes: Meeting settings' "Who also gets the minutes" to pick from."""
+
+    people: list[StrategyMinutesPersonOut] = Field(
+        description="Every active account with a Contour address, by name"
     )
 
 
@@ -583,6 +602,9 @@ class StrategyUpdateOut(OutModel):
     company_name: str | None
     hubspot_url: str | None
     group: Literal["bd", "cr"]
+    section: SectionKey = Field(
+        description="Its section on Key projects, as the grid has it: the card's colour mark"
+    )
     focus: bool = Field(description="Focus follow-up (BD only)")
     amount_cents: int | None = Field(description="The deal's amount in whole cents, from HubSpot")
     close_on: date | None = Field(description="Contract by: HubSpot's close date")
@@ -692,6 +714,9 @@ class StrategyTeamProjectOut(OutModel):
     deal_name: str
     company_name: str | None
     group: Literal["bd", "cr"]
+    section: SectionKey = Field(
+        description="Its section on Key projects, as the grid has it: the row's colour mark"
+    )
     focus: bool
     status: str | None = Field(description="The status as it stands")
     saved_at: datetime | None = Field(description="Its last update")
@@ -1194,6 +1219,10 @@ class StrategyMeetingItemOut(OutModel):
     deal_name: str
     company_name: str | None
     hubspot_deal_id: str
+    location: str | None = Field(
+        description="As Key projects has it now: the mapped location field, else the company's "
+        "city (TBC)"
+    )
     amount_cents: int | None = Field(description="Its value in whole cents (A$)")
     close_on: date | None = Field(description="Contract by")
     strategy_on: date | None = Field(description="Strategy by")
@@ -1214,6 +1243,16 @@ class StrategyMeetingItemOut(OutModel):
     nothing_to_discuss: bool
     open_actions: list[StrategyMeetingActionOut] = Field(
         description="Its open actions from earlier meetings, soonest due first"
+    )
+    in_the_news: bool = Field(description="News that matters is written for it (Part 6)")
+    new: bool = Field(description="Not on the list of the meeting before this one")
+    value_change_cents: int | None = Field(
+        description="The value's change since the meeting before this one, when known then and "
+        "on this meeting's copy"
+    )
+    changes: list[StrategyChangeOut] = Field(
+        description="Since the meeting before this one, as Key projects counts them: this "
+        "meeting's copy of the list against that meeting's. Empty: none, or no meeting before"
     )
 
 
@@ -1358,6 +1397,12 @@ class StrategyMeetingOut(OutModel):
     version: int
     can_run: bool = Field(description="I may move it on, take notes and end it: the Run tick")
     ai_on: bool = Field(description="AI reads the notes now. Off: a typed note is kept as it is")
+    voice_tool: VoiceTool = Field(
+        description="Which voice to text tool Talk uses: the same setting as Log call's mic, here "
+        "for the Strategy meeting ticks. browser_service (the browser's own speech service), "
+        "browser_model (a free model on the device) or typing (no mic). browser_service comes "
+        "only once the server allows it: until then it comes as browser_model"
+    )
     came: list[StrategyPersonOut]
     team: list[StrategyPersonOut] = Field(description="Who an action can go to")
     last: StrategyLastActionsOut
@@ -1492,6 +1537,10 @@ class StrategyOutTaskOut(OutModel):
     owner: StrategyPersonOut | None
     due_on: date
     tag: str | None = Field(examples=["From the transcript · 09:24", "AI recommended"])
+    done: bool = Field(
+        description="Ticked done before the minutes went: its task is made, then ticked done in "
+        "HubSpot in the same send, so HubSpot keeps the record"
+    )
     state: StrategyPartState
     error: str | None = Field(description="Why it didn't send, in plain words: Try again")
     problem: str | None = Field(description="Why it can't be sent now, in plain words")

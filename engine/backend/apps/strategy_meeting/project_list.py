@@ -254,6 +254,80 @@ def _this_quarter(value: str) -> bool:
     return key is not None and SECTION_QUARTER[key] == "this"
 
 
+@dataclass(frozen=True)
+class Spot:
+    """Where a project sits on the list, by the field map (choice 5): its group, Focus
+    follow-up, rating, dates and value, and the section they put it in (`rules.place`)."""
+
+    group: GroupKey
+    focus: bool
+    rating: int | None
+    strategy_on: date | None
+    strategy_mapped: bool  # the strategy date is HubSpot's field
+    close_on: date | None
+    cents: int | None
+    placed: Placed
+
+
+def spot_of(
+    project: Project,
+    deal: HubSpotDeal | None,
+    *,
+    settings: Settings,
+    field_map: FieldMap,
+    quarters: Quarters,
+) -> Spot:
+    """Where the project sits, as the grid shows it. The grid and Status updates' cards both
+    read it from here, so a card's section is always the grid's."""
+    mapped, text = _mapped(settings, "group", deal, field_map)
+    group = (group_in(text) if mapped else None) or _group(project.group_key)
+    mapped, text = _mapped(settings, "focus", deal, field_map)
+    focus = group == "bd" and bool(flag_in(text) if mapped else project.focus)
+    mapped, text = _mapped(settings, "rating", deal, field_map)
+    rating = rating_in(text) if mapped else project.rating
+    strategy_mapped, text = _mapped(settings, "strategy_date", deal, field_map)
+    strategy_on = day_in(text) if strategy_mapped else project.strategy_on
+    close_on = deal.close_date if deal is not None else None
+    cents = cents_of(deal.amount_aud) if deal is not None else None
+    return Spot(
+        group=group,
+        focus=focus,
+        rating=rating,
+        strategy_on=strategy_on,
+        strategy_mapped=strategy_mapped,
+        close_on=close_on,
+        cents=cents,
+        placed=place(group, focus, strategy_on, close_on, quarters),
+    )
+
+
+def sections_of(
+    settings: Settings, today: date, items: Iterable[project_store.OnList]
+) -> dict[uuid.UUID, SectionKey]:
+    """Each project's section on the grid, by project, for a `today` (a Melbourne day)."""
+    field_map = load_field_map()
+    quarters = Quarters.of(today)
+    return {
+        item.project.id: spot_of(
+            item.project, item.deal, settings=settings, field_map=field_map, quarters=quarters
+        ).placed.section
+        for item in items
+    }
+
+
+def location_of(settings: Settings, item: project_store.Listed, field_map: FieldMap) -> str | None:
+    """Where the project is: the mapped location field, else the company's city (TBC)."""
+    mapped, location = _mapped(settings, "location", item.deal, field_map)
+    return (location if mapped else None) or item.city
+
+
+def copy_of(copy: MeetingProject) -> Copy:
+    """A meeting's copy of a project, as the list's changes compare it."""
+    return Copy(
+        copy.hubspot_deal_id, copy.section, copy.amount_cents, copy.strategy_on, copy.close_on
+    )
+
+
 def _next_action(
     settings: Settings,
     deal: HubSpotDeal | None,
@@ -304,17 +378,8 @@ def _item(
 ) -> _Item:
     project, deal = item.project, item.deal
     today = quarters.today
-    mapped, text = _mapped(settings, "group", deal, field_map)
-    group = (group_in(text) if mapped else None) or _group(project.group_key)
-    mapped, text = _mapped(settings, "focus", deal, field_map)
-    focus = group == "bd" and bool(flag_in(text) if mapped else project.focus)
-    mapped, text = _mapped(settings, "rating", deal, field_map)
-    rating = rating_in(text) if mapped else project.rating
-    strategy_mapped, text = _mapped(settings, "strategy_date", deal, field_map)
-    strategy_on = day_in(text) if strategy_mapped else project.strategy_on
-    close_on = deal.close_date if deal is not None else None
-    cents = cents_of(deal.amount_aud) if deal is not None else None
-    placed = place(group, focus, strategy_on, close_on, quarters)
+    spot = spot_of(project, deal, settings=settings, field_map=field_map, quarters=quarters)
+    strategy_on, close_on, cents, placed = spot.strategy_on, spot.close_on, spot.cents, spot.placed
     history = tuple(
         found
         for found in (
@@ -331,7 +396,6 @@ def _item(
     )
     mapped, rep = _mapped(settings, "cr_rep", deal, field_map)
     cr_rep = people.of_text(rep) if mapped else people.of_account(project.cr_rep_id)
-    mapped, location = _mapped(settings, "location", deal, field_map)
     _, description = _mapped(settings, "description", deal, field_map)
     last_activity = (
         today_of(deal.last_activity) if deal is not None and deal.last_activity else None
@@ -342,7 +406,7 @@ def _item(
         put_first=talk_first is not None and (last_held is None or talk_first > last_held),
         date_kind=placed.kind,
         day=placed.day,
-        day_from="HubSpot" if placed.kind == "close" or strategy_mapped else "Contour HQ",
+        day_from="HubSpot" if placed.kind == "close" or spot.strategy_mapped else "Contour HQ",
         history=history,
         last_activity=last_activity,
         created_on=deal.created_in_hubspot if deal is not None else None,
@@ -351,20 +415,16 @@ def _item(
         next_action_from=action_from,
     )
     now_copy = Copy(project.hubspot_deal_id, placed.section, cents, strategy_on, close_on)
-    then_copy = (
-        Copy(then.hubspot_deal_id, then.section, then.amount_cents, then.strategy_on, then.close_on)
-        if then is not None
-        else None
-    )
+    then_copy = copy_of(then) if then is not None else None
     return _Item(
         project=project,
         deal=deal,
         company_name=(item.company_name or "").strip() or project.company_name,
         deal_name=deal.name if deal is not None and deal.name.strip() else project.deal_name,
-        location=(location if mapped else None) or item.city,
-        group=group,
-        focus=focus,
-        rating=rating,
+        location=location_of(settings, item, field_map),
+        group=spot.group,
+        focus=spot.focus,
+        rating=spot.rating,
         strategy_on=strategy_on,
         close_on=close_on,
         cents=cents,
@@ -388,7 +448,8 @@ def _item(
     )
 
 
-def _change_out(change: Change) -> StrategyChangeOut:
+def change_out(change: Change) -> StrategyChangeOut:
+    """One change since the last meeting, as the grid and the meeting screen show it."""
     return StrategyChangeOut(
         kind=change.kind,
         from_cents=change.from_cents,
@@ -445,7 +506,7 @@ def _row(
         new=any(change.kind == "new" for change in item.changes),
         talk_first=talk_first,
         value_change_cents=value_change(item.changes),
-        changes=[_change_out(change) for change in item.changes],
+        changes=[change_out(change) for change in item.changes],
         in_the_news=news,
         in_copy=deal is not None,
         hubspot_url=deal.hubspot_url if deal is not None else None,

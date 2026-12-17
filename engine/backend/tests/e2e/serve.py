@@ -72,6 +72,16 @@ It is for clicking through the website (and for browser checks) without the real
   suggested by the same merchant as before, two suggested by "Claude", one with a question and
   two with no suggestion. So the Card coding page, Reporting's Card coding report and Today's
   item show numbers. Pat coded them and holds both Card coding ticks. No Claude is asked.
+- The Strategy meeting (PLAN-V38) gets a made-up week at start (`add_sample_strategy`), after the
+  Dashboards' numbers and the demo Admin, with dates relative to today: eight key projects on the
+  Dashboards' made-up deals, in all five sections (one new since the last meeting, one whose value
+  rose, one whose strategy date moved to next quarter, one in the news); status updates saved
+  since the last meeting, saved before it with nothing new since, AI's draft waiting with a fill,
+  and none; the last meeting (within the past week), ended, with its copy of the list, two
+  notes, a change to HubSpot and its minutes sent; its actions, open, late (due yesterday) and
+  done, with their tasks in the fake HubSpot; and the texts written ahead: news on two projects
+  and the question on each "Talk about these first" card, with the question's switch on. Jo owns
+  two projects and the demo Admin (Pat in HubSpot) two. No Claude is asked.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -595,6 +605,7 @@ def fake_hubspot() -> Any:
         *(Owner(owner_id, name, False) for owner_id, name in SAMPLE_OWNERS),
     ]
     add_sample_hubspot(fake, date.today())
+    add_strategy_tasks(fake, date.today())  # PLAN-V38: the last meeting's tasks
     if not EXPORT.is_file():
         return fake
     export = read_export(EXPORT)
@@ -2611,6 +2622,499 @@ async def seed_report_helpers(now: datetime) -> str:
     return said
 
 
+# --- The Strategy meeting's made-up week (PLAN-V38) ----------------------------------------------
+
+STRATEGY_NAMESPACE = uuid.UUID("5a7e9e00-0000-4000-8000-000000000038")
+
+
+def strategy_id(key: str) -> uuid.UUID:
+    """A sample row's id, the same on every start, so a browser check can open it."""
+    return uuid.uuid5(STRATEGY_NAMESPACE, key)
+
+
+# Each key project: (key, deal, group, Focus follow-up, rating, its strategy date, its CR rep). The
+# deals are the Dashboards' made-up ones, so each value and close date is theirs. The strategy
+# date: "this" (a week on, in this quarter), "passed" (6 days ago), "next" (next quarter) or none.
+# The CR rep: "jo", "demo" (the demo Admin with --auth, else Jo) or nobody.
+STRATEGY_PROJECTS: tuple[tuple[str, str, str, bool, int | None, str | None, str | None], ...] = (
+    ("legal", "990000521", "bd", False, 4, "this", None),  # Jo's: saved since the meeting
+    ("labs", "990000522", "bd", False, 3, "passed", None),  # Pat's (the demo Admin's): a draft
+    ("council", "990000526", "bd", False, 4, "next", None),  # moved to next quarter since
+    ("retail", "990000523", "bd", True, 3, None, None),  # Focus follow-up
+    ("insurance", "990000524", "cr", False, 2, None, "jo"),  # not started, with a late action
+    ("tech", "990000525", "cr", False, 4, None, "demo"),  # nothing new since its update
+    ("hotels", "990000528", "cr", False, None, None, None),  # new since the last meeting
+    ("airline", "990000529", "cr", False, 5, None, None),  # next quarter, in the news
+)
+# What the last meeting's copy held where it differs from the list today: a value in dollars, or
+# a close date a week earlier (the meeting moved it, and the change went to HubSpot).
+STRATEGY_THEN: dict[str, dict[str, Any]] = {
+    "legal": {"dollars": 300_000},  # its value rose since
+    "council": {"strategy": "this"},  # its strategy date moved to next quarter since
+    "tech": {"close_days": -7},  # the meeting moved its close date a week on
+    "airline": {"dollars": 2_800_000},  # its value fell since
+}
+# Each project's status updates: (before the last meeting, since it). None: none saved.
+STRATEGY_STATUS: dict[str, tuple[str | None, str | None]] = {
+    "legal": (
+        "Test fit under way. Their board meets next month.",
+        "Test fit sent on Monday. Their board decides by the strategy date.",
+    ),
+    "retail": (
+        "Waiting on their new head of property.",
+        "Their new head of property starts in January.",
+    ),
+    "council": ("Budget review first, so the strategy waits for next quarter.", None),
+    "tech": ("Lease ends in March. The site walk is next.", None),
+    "airline": ("Second campus on hold until their results.", None),
+}
+# The last meeting's actions: (key, project, owner, what, due in days from today, done, its task
+# in HubSpot). The late one was due yesterday; the done one was ticked on the Actions page.
+STRATEGY_ACTIONS: tuple[tuple[str, str, str, str, int, bool, str], ...] = (
+    ("legal", "legal", "jo", "Send Sample Legal Partners the test fit", 4, False, "990000961"),
+    ("insurance", "insurance", "jo", "Call Sample Insurance about their lease end", -1, False,
+     "990000962"),
+    ("tech", "tech", "demo", "Book the site walk with Sample Tech", 2, True, "990000963"),
+    ("labs", "labs", "demo", "Confirm Sample Labs' new strategy date", 3, False, "990000964"),
+)  # fmt: skip
+STRATEGY_NOTES = (
+    ("legal", "Board meets next month. Send the test fit before then."),
+    ("council", "Their budget review comes first, so the strategy moves to next quarter."),
+)
+STRATEGY_SUMMARY = (
+    "7 of 7 projects talked about, one with nothing to discuss.",
+    "4 actions agreed, and Sample Tech's contract date moved a week.",
+    "Sample Council's strategy waits for their budget review.",
+)
+# The question on each "Talk about these first" card, by its first reason, as AI writes it ahead.
+STRATEGY_QUESTIONS = {
+    "put_first": "What did we want to check first this week?",
+    "date_passed": "What is the new strategy date?",
+    "late_action": "When will the late action be done, and by whom?",
+    "moved": "What keeps moving the date?",
+    "quiet": "Who has spoken to them since the last meeting?",
+    "no_next_action": "What is the next step, and who owns it?",
+}
+STRATEGY_NEWS = {  # made up, with a reserved domain, so no link leads to a real site
+    "airline": ("Sample Airline plans a second campus.", "https://example.com/news/sample-airline"),
+    "legal": ("Sample Legal Partners joins with another firm.", "https://example.com/news/sample-legal"),
+}  # fmt: skip
+_CARD_TEXTS = frozenset({"company", "project", "status_update", "next_action"})
+
+
+def add_strategy_tasks(fake: Any, today: date) -> None:
+    """The last meeting's tasks in the fake HubSpot, so the Actions page's task check finds them
+    and a tick or an Undo changes them: the open ones not started, the done one completed."""
+    companies = {
+        row["hubspot_deal_id"]: row["hubspot_company_id"] for row in sample_dashboard_deals(today)
+    }
+    deals = {key: deal for key, deal, *_ in STRATEGY_PROJECTS}
+    for _, project, owner, what, days, done, task_id in STRATEGY_ACTIONS:
+        fake.add_task(
+            task_id,
+            companies=[companies[deals[project]]],
+            hs_task_subject=what,
+            hs_task_status="COMPLETED" if done else "NOT_STARTED",
+            hubspot_owner_id=JO if owner == "jo" else PAT,
+            hs_timestamp=f"{(today + timedelta(days=days)).isoformat()}T22:00:00Z",
+        )
+
+
+async def add_sample_strategy(session: Any, now: datetime) -> str:
+    """The Strategy meeting's made-up week in the e2e database (see the module text), after the
+    Dashboards' sample (its deals and Jo's account) and the demo Admin. Written afresh: each row
+    this made before is removed first, with what hangs off it."""
+    from sqlalchemy import delete, or_, select
+    from sqlalchemy.dialects.postgresql import insert
+
+    from apps.strategy_meeting import cycle, project_list, project_store
+    from apps.strategy_meeting.now import read_week
+    from apps.strategy_meeting.rules import Quarters, cents_of, place
+    from apps.strategy_meeting.tables import (
+        Action,
+        AgreedChange,
+        Meeting,
+        MeetingProject,
+        Note,
+        Project,
+        ProjectChange,
+        Send,
+        Update,
+        UpdateField,
+        WrittenAhead,
+    )
+    from core.auth.models import User
+    from core.hubspot.models import HubSpotCompany, HubSpotDeal
+    from core.prefs.models import Setting
+    from core.prefs.service import effective_settings
+
+    deal_ids = [deal for _, deal, *_ in STRATEGY_PROJECTS]
+    ids = [strategy_id(key) for key, *_ in STRATEGY_PROJECTS]
+    await session.execute(delete(Meeting).where(Meeting.id == strategy_id("meeting")))
+    await session.execute(
+        delete(Project).where(or_(Project.id.in_(ids), Project.hubspot_deal_id.in_(deal_ids)))
+    )
+    # The question on each card shows only with its switch on: here it is, for the fake Claude.
+    switch = insert(Setting).values(key="ai_strategy_question_enabled", value=True)
+    await session.execute(
+        switch.on_conflict_do_update(index_elements=[Setting.key], set_={"value": True})
+    )
+    jo = await session.scalar(select(User).where(User.email == DASH_REP[0]))
+    if jo is None:
+        raise SystemExit(
+            "The Strategy meeting's sample needs Jo's account: add the Dashboards' first."
+        )
+    if "strategy_meeting.join" not in jo.features:
+        jo.features = [*jo.features, "strategy_meeting.join"]  # on the team: can own an action
+    demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    who = {"jo": jo.id, "demo": (demo or jo).id}
+    await session.flush()
+    settings = await effective_settings(session)
+    today = cycle.today_of(now)
+    quarters = Quarters.of(today)
+    schedule = cycle.schedule_of(settings)
+    last_on = cycle.first_on_or_after(schedule, today - timedelta(days=7))  # within the last week
+    started = datetime.combine(last_on, schedule.at, tzinfo=cycle.MELBOURNE).astimezone(UTC)
+    ended = started + timedelta(minutes=65)
+    sent_at = ended + timedelta(minutes=40)
+
+    deals = {
+        deal.hubspot_deal_id: deal
+        for deal in await session.scalars(
+            select(HubSpotDeal).where(HubSpotDeal.hubspot_deal_id.in_(deal_ids))
+        )
+    }
+    if len(deals) != len(deal_ids):
+        raise SystemExit("The Strategy meeting's sample needs the Dashboards' made-up deals.")
+    companies = dict(
+        (
+            await session.execute(
+                select(HubSpotCompany.hubspot_id, HubSpotCompany.name).where(
+                    HubSpotCompany.hubspot_id.in_(
+                        [deal.hubspot_company_id for deal in deals.values()]
+                    )
+                )
+            )
+        ).all()
+    )
+
+    def strategy_day(when: str | None) -> date | None:
+        if when == "this":
+            return min(today + timedelta(days=7), quarters.this_last)
+        if when == "passed":
+            return today - timedelta(days=6)
+        if when == "next":
+            return quarters.next_first + timedelta(days=20)
+        return None
+
+    projects: dict[str, Project] = {}
+    for key, deal_id, group, focus, rating, when, rep in STRATEGY_PROJECTS:
+        deal = deals[deal_id]
+        deal_name, company_name = project_store.names_of(
+            deal.name, companies.get(deal.hubspot_company_id or "")
+        )
+        added = sent_at + timedelta(hours=1) if key == "hotels" else started - timedelta(days=21)
+        projects[key] = Project(
+            id=strategy_id(key),
+            hubspot_deal_id=deal_id,
+            deal_name=deal_name,
+            company_name=company_name,
+            group_key=group,
+            focus=focus,
+            rating=rating,
+            strategy_on=strategy_day(when),
+            cr_rep_id=who[rep] if rep else None,
+            added_at=added,
+            created_at=added,
+            updated_at=added,
+        )
+    session.add_all(projects.values())
+    await session.flush()
+    for project in projects.values():
+        session.add(
+            ProjectChange(
+                project_id=project.id,
+                changed_at=project.added_at,
+                field="added",
+                to_value=project.group_key,
+                via="set_up" if project.added_at < started else "hand",
+                changed_by=None if project.added_at < started else who["demo"],
+            )
+        )
+    council = projects["council"]
+    session.add(
+        ProjectChange(
+            project_id=council.id,
+            changed_by=jo.id,
+            changed_at=ended + timedelta(hours=2),
+            field="strategy_on",
+            from_value=str(strategy_day("this")),
+            to_value=str(council.strategy_on),
+            via="hand",
+        )
+    )
+
+    # The last meeting, ended, with its minutes and summary sent.
+    chair = who["demo"]
+    meeting = Meeting(
+        id=strategy_id("meeting"),
+        meeting_on=last_on,
+        chair_id=chair,
+        state="ended",
+        started_at=started,
+        ended_at=ended,
+        came=[str(person) for person in dict.fromkeys([chair, jo.id])],
+        ai_summary="\n".join(STRATEGY_SUMMARY),
+        minutes_sent_at=sent_at,
+        summary_sent_at=sent_at,
+        created_at=started,
+        updated_at=sent_at,
+    )
+    session.add(meeting)
+    await session.flush()
+    then_quarters = Quarters.of(last_on)
+    copies: dict[str, MeetingProject] = {}
+    for position, (key, deal_id, group, focus, rating, when, _) in enumerate(
+        (spec for spec in STRATEGY_PROJECTS if spec[0] != "hotels"), 1
+    ):
+        deal, project, then = deals[deal_id], projects[key], STRATEGY_THEN.get(key, {})
+        strategy_on = strategy_day(then.get("strategy", when))
+        close_on = deal.close_date
+        if close_on is not None and "close_days" in then:
+            close_on += timedelta(days=then["close_days"])
+        dollars = then.get("dollars")
+        owner = (
+            jo.id if deal.owner_id == JO else (demo.id if demo and deal.owner_id == PAT else None)
+        )
+        before, _ = STRATEGY_STATUS.get(key, (None, None))
+        copies[key] = MeetingProject(
+            meeting_id=meeting.id,
+            project_id=project.id,
+            hubspot_deal_id=deal_id,
+            deal_name=project.deal_name,
+            company_name=project.company_name,
+            section=place(
+                "cr" if group == "cr" else "bd", focus, strategy_on, close_on, then_quarters
+            ).section,
+            position=position,
+            amount_cents=dollars * 100 if dollars is not None else cents_of(deal.amount_aud),
+            close_on=close_on,
+            strategy_on=strategy_on,
+            rating=rating,
+            status_text=before,
+            owner_id=owner,
+            owner_name=deal.owner,
+            cr_rep_id=project.cr_rep_id,
+            cr_rep_name="Jo Sample" if project.cr_rep_id == jo.id else None,
+            ready=before is not None,
+            discussed_at=None if key == "retail" else started + timedelta(minutes=5 * position),
+            nothing_to_discuss=key == "retail",
+            created_at=started,
+        )
+    session.add_all(copies.values())
+    for number, (key, body) in enumerate(STRATEGY_NOTES, 1):
+        session.add(
+            Note(
+                meeting_id=meeting.id,
+                project_id=projects[key].id,
+                author_id=chair,
+                client_key=f"sample-{number}",
+                body=body,
+                ai_state="kept",
+                created_at=started + timedelta(minutes=10 * number),
+                updated_at=started + timedelta(minutes=10 * number),
+            )
+        )
+    actions: list[Action] = []
+    for key, project_key, owner_key, what, days, done, task_id in STRATEGY_ACTIONS:
+        made = started + timedelta(minutes=30)
+        actions.append(
+            Action(
+                id=strategy_id(f"action-{key}"),
+                meeting_id=meeting.id,
+                project_id=projects[project_key].id,
+                hubspot_deal_id=projects[project_key].hubspot_deal_id,
+                what=what,
+                owner_id=who[owner_key],
+                due_on=today + timedelta(days=days),
+                status="done" if done else "open",
+                done_at=now - timedelta(days=1) if done else None,
+                done_by=who[owner_key] if done else None,
+                hubspot_task_id=task_id,
+                created_by=chair,
+                created_at=made,
+                updated_at=now - timedelta(days=1) if done else made,
+            )
+        )
+    session.add_all(actions)
+    tech = copies["tech"]
+    change = AgreedChange(
+        id=strategy_id("change-tech"),
+        meeting_id=meeting.id,
+        project_id=projects["tech"].id,
+        hubspot_deal_id=tech.hubspot_deal_id,
+        kind="deal",
+        field="close_date",
+        from_value=str(tech.close_on),
+        to_value=str(deals[tech.hubspot_deal_id].close_date),
+        created_by=chair,
+        created_at=started + timedelta(minutes=40),
+    )
+    session.add(change)
+    await session.flush()
+    # What the minutes sent, each part once (`send.py` keys).
+    parts: list[tuple[str, str, dict[str, Any]]] = [
+        (f"task:{action.id}", "task", {"action_id": action.id, "project_id": action.project_id})
+        for action in actions
+    ]
+    parts.append((f"change:{change.id}", "deal_change", {"change_id": change.id}))
+    parts += [
+        (f"note:{copy.project_id}", "deal_note", {"project_id": copy.project_id})
+        for copy in copies.values()
+        if copy.discussed_at is not None
+    ]
+    owning = {action.owner_id for action in actions if action.status == "open"}
+    parts += [
+        (f"email:{person}", "email" if person in owning else "summary_email", {"person_id": person})
+        for person in dict.fromkeys([chair, jo.id, *owning])
+    ]
+    session.add_all(
+        Send(
+            meeting_id=meeting.id,
+            key=key,
+            kind=kind,
+            state="sent",
+            tries=1,
+            sent_at=sent_at,
+            created_at=sent_at,
+            updated_at=sent_at,
+            **more,
+        )
+        for key, kind, more in parts
+    )
+
+    # The status updates: the last meeting's, and the next meeting's (saved, a draft, or none).
+    await session.flush()
+    meeting_on = (await read_week(session, settings, now)).meeting_on
+    linked = {JO: jo.id, PAT: demo.id if demo is not None else None}
+    updates = 0
+    for key, (before, since) in STRATEGY_STATUS.items():
+        project = projects[key]
+        owner = project.cr_rep_id or linked.get(deals[project.hubspot_deal_id].owner_id or "")
+        for meeting_day, text, saved in (
+            (last_on, before, started - timedelta(days=1)),
+            (meeting_on, since, now - timedelta(hours=2)),
+        ):
+            if text is None:
+                continue
+            updates += 1
+            session.add(
+                Update(
+                    project_id=project.id,
+                    meeting_on=meeting_day,
+                    owner_id=owner,
+                    state="saved",
+                    ai_text=text,
+                    ai_made_at=saved - timedelta(hours=10),
+                    code_text=text,
+                    saved_text=text,
+                    saved_by=owner,
+                    saved_at=saved,
+                    created_at=saved - timedelta(hours=10),
+                    updated_at=saved,
+                )
+            )
+    labs = projects["labs"]
+    draft = Update(
+        id=strategy_id("update-labs"),
+        project_id=labs.id,
+        meeting_on=meeting_on,
+        owner_id=linked[PAT],
+        ai_text="Their strategy date passed. They asked for two more weeks to agree the brief.",
+        ai_next_action="Confirm Sample Labs' new strategy date",
+        ai_next_action_on=today + timedelta(days=3),
+        ai_sources=[
+            {
+                "kind": "meeting",
+                "id": str(meeting.id),
+                "on": str(last_on),
+                "label": "the last meeting",
+            }
+        ],
+        ai_made_at=now - timedelta(hours=4),
+        code_text="No update saved yet. Its strategy date has passed.",
+        created_at=now - timedelta(hours=4),
+        updated_at=now - timedelta(hours=4),
+    )
+    session.add(draft)
+    await session.flush()
+    session.add(
+        UpdateField(
+            update_id=draft.id,
+            field="strategy_on",
+            source="ai",
+            value_on=today + timedelta(days=21),
+            why="from the last meeting's notes",
+        )
+    )
+    updates += 1
+
+    # The texts written ahead: news on two projects, and the question on each card the list
+    # picks now (by Key projects' own code, so each question is for the card's facts today).
+    for key, (line, url) in STRATEGY_NEWS.items():
+        session.add(
+            WrittenAhead(
+                kind="news",
+                subject=str(projects[key].id),
+                project_id=projects[key].id,
+                status="ready",
+                lines=[line],
+                sources=[{"label": "Made-up news", "url": url}],
+                ai_written=True,
+                made_at=now - timedelta(hours=5),
+            )
+        )
+    await session.flush()
+    listing = await project_list.read_list(session, settings, now, project_list.NOBODY)
+    for card in listing.questions:
+        shown = listing.cards[card.project_id]
+        reason = shown.reasons[0].kind if shown.reasons else "no_next_action"
+        session.add(
+            WrittenAhead(
+                kind="question",
+                subject=str(card.project_id),
+                project_id=card.project_id,
+                status="ready",
+                facts={key: value for key, value in card.line.items() if key not in _CARD_TEXTS},
+                facts_key=card.key,
+                code_lines=list(card.code_lines),
+                lines=[STRATEGY_QUESTIONS[reason]],
+                ai_written=True,
+                made_at=now - timedelta(hours=1),
+            )
+        )
+    written = len(STRATEGY_NEWS) + len(listing.questions)
+    await session.commit()
+    return (
+        f"Added the Strategy meeting's made-up week: {len(projects)} key projects in "
+        f"{len({row.section for row in listing.rows.values()})} sections, {updates} status "
+        f"updates, the meeting on {last_on.day} {last_on:%b} with its minutes sent, "
+        f"{len(actions)} actions and {written} texts written ahead."
+    )
+
+
+async def seed_strategy_sample(now: datetime) -> str:
+    """Adds the Strategy meeting's made-up week to the e2e database."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_strategy(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -2702,6 +3206,9 @@ def main(argv: list[str] | None = None) -> int:
     print(helpers, file=sys.stderr)
     notes = asyncio.run(seed_report_helpers(datetime.now(UTC)), loop_factory=loop_factory())
     print(notes, file=sys.stderr)
+    # After the Dashboards' sample (its deals and Jo) and the demo Admin (PLAN-V38).
+    strategy = asyncio.run(seed_strategy_sample(datetime.now(UTC)), loop_factory=loop_factory())
+    print(strategy, file=sys.stderr)
     app = build_app(fake_claude(date.today()))
     print(f"Fake backend on http://127.0.0.1:8000 (database {DATABASE}).", file=sys.stderr)
     asyncio.run(serve(app), loop_factory=loop_factory())
