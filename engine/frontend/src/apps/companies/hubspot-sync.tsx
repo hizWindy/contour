@@ -12,8 +12,12 @@
  *   companies. People and profiles update with the next sync."
  * - **When it finishes,** the list refreshes and a toast says what was copied.
  * - **One at a time,** for everyone. Pressing it while a sync runs follows that one.
+ *
+ * Key projects (PLAN-V38 T2-2) shows the same button: it reads its own list again when the sync
+ * finishes (`refresh`), and says how fresh its copy is itself (`quiet`). It shows only to someone
+ * who may read the syncs, the Companies tick, and starts one only with it and not as a Viewer.
  */
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { Database, RefreshCw, Square } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
@@ -21,7 +25,7 @@ import { isApiProblem } from '@/api/client'
 import { useCancelHubSpotSync, useHubSpotSyncs, useStartHubSpotSync } from '@/api/hooks'
 import { queryKeys } from '@/api/query'
 import type { HubSpotSync as Sync } from '@/api/types'
-import { useCanWrite } from '@/auth/can'
+import { useCan, useCanWrite } from '@/auth/can'
 import { isStopping, stoppedWords, syncProgress } from '@/components/hubspot/sync-progress'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -40,10 +44,20 @@ function finishedWords(sync: Sync): string {
   return parts.filter(Boolean).join(' ')
 }
 
+export interface HubSpotSyncProps {
+  /** More to read again when a sync finishes, beside the companies: Key projects' list. */
+  refresh?: readonly QueryKey[]
+  /** No "HubSpot copy updated …" line while nothing runs: the page says how fresh its copy is. */
+  quiet?: boolean
+  /** The buttons' size: `sm` in Companies' toolbar, the default in a page's header. */
+  size?: 'sm' | 'default'
+}
+
 /** The button, with the copy's age or the running sync's progress and Stop beside it. */
-export function HubSpotSync() {
+export function HubSpotSync({ refresh, quiet = false, size = 'sm' }: HubSpotSyncProps = {}) {
+  const canRead = useCan('companies.companies')
   const canWrite = useCanWrite('companies.companies')
-  const syncs = useHubSpotSyncs()
+  const syncs = useHubSpotSyncs(10, canRead)
   const start = useStartHubSpotSync()
   const cancel = useCancelHubSpotSync()
   const queryClient = useQueryClient()
@@ -52,6 +66,10 @@ export function HubSpotSync() {
   const lastGood = list.find((sync) => sync.status === 'done')
   const lastFull = list.find((sync) => sync.status === 'done' && sync.mode === 'full')
   const watched = useRef<number | null>(null)
+  const alsoRead = useRef(refresh)
+  useEffect(() => {
+    alsoRead.current = refresh
+  })
 
   // When the sync on screen finishes: refresh the companies, and say how it went.
   useEffect(() => {
@@ -65,6 +83,9 @@ export function HubSpotSync() {
     if (!finished) return
     watched.current = null
     void queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
+    for (const queryKey of alsoRead.current ?? []) {
+      void queryClient.invalidateQueries({ queryKey })
+    }
     if (finished.status === 'done') {
       toast.success('HubSpot copy updated', { description: finishedWords(finished) })
     } else if (finished.status === 'cancelled') {
@@ -83,11 +104,13 @@ export function HubSpotSync() {
     ? stopping
       ? 'Stopping…'
       : progress.words
-    : lastGood?.finished_at
-      ? `HubSpot copy updated ${formatRelative(lastGood.finished_at)}.`
-      : syncs.isPending || syncs.isError
-        ? null
-        : 'Not synced yet.'
+    : quiet
+      ? null
+      : lastGood?.finished_at
+        ? `HubSpot copy updated ${formatRelative(lastGood.finished_at)}.`
+        : syncs.isPending || syncs.isError
+          ? null
+          : 'Not synced yet.'
 
   const stop = (sync: Sync): void => {
     cancel.mutate(sync.id, {
@@ -102,6 +125,7 @@ export function HubSpotSync() {
     })
   }
 
+  if (!canRead) return null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:justify-end">
       {status ? (
@@ -122,7 +146,7 @@ export function HubSpotSync() {
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size={size}
           disabled={stopping}
           onClick={() => {
             stop(running)
@@ -138,7 +162,7 @@ export function HubSpotSync() {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size={size}
               disabled={busy}
               onClick={() => {
                 start.mutate('auto', {
