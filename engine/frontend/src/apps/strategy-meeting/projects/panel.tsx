@@ -8,15 +8,17 @@
  *   Contract by.
  * - **Edit** for the Run tick, and for a rep on their own project (`edit.tsx`).
  * - **Two tabs.** Status: the update, the next action, what changed since the last meeting, the
- *   description and the reps, where each fact is from and its history. Win plan: Part 6's, a quiet
- *   line until then, never a gap.
+ *   news that matters (T6-4, only when there is some), the description and the reps, where each
+ *   fact is from and its history. Win plan: AI's win plan, or why there is none, then the handover
+ *   note on a project in Client relations (`win-plan.tsx`, T6-1 and T6-2). All written ahead: the
+ *   panel never asks AI.
  * - **Its foot:** "Open the deal page" (with the Deals tick) and "Open in HubSpot" (not for someone
  *   with no HubSpot user).
  * - **Every state:** what the list already has at once, the rest as a still skeleton after 200ms, a
  *   project that went off the list in plain words, and a failed read with Try again.
  */
 import { ExternalLink } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toApiProblem } from '@/api/client'
 import {
@@ -43,10 +45,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatShortDate } from '@/lib/format'
 import { centsOrNull } from '@/lib/money'
 import { safeHref } from '@/lib/safe-href'
-import { ICONS, MARK_ICONS, SECTION_TONES, SectionMark } from '../kit'
+import { ICONS, MARK_ICONS, NewsList, SECTION_TONES, SectionMark } from '../kit'
 import {
   dueWords,
   firstName,
+  IN_THE_NEWS,
   listChangeWords,
   noChangesSince,
   SINCE_LAST_MEETING,
@@ -54,6 +57,7 @@ import {
 import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
+import { Part } from './panel-part'
 import {
   ABOUT,
   CHANGED_LINE,
@@ -73,8 +77,6 @@ import {
   NO_DESCRIPTION,
   NO_NEXT_ACTION,
   NO_UPDATE_YET,
-  NO_WIN_PLAN,
-  NO_WIN_PLAN_LINE,
   NOT_IN_COPY,
   NOT_SET,
   OPEN_DEAL_PAGE,
@@ -95,17 +97,8 @@ import {
   WHERE_FROM,
   WIN_PLAN,
 } from './panel-words'
+import { WinPlanTab } from './win-plan'
 import { askWords, NO_MEETING_YET } from './words'
-
-/** A part of the Status tab: its small heading, then its words. */
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="text-caption font-semibold text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  )
-}
 
 /** Talk about it first: code's reasons, with where each is from, and AI's question. */
 function TalkFirst({ card }: { card: StrategyCard }) {
@@ -264,6 +257,14 @@ function StatusTab({
         )}
       </Part>
 
+      {panel.news && panel.news.items.length > 0 ? (
+        // The grid's "In the news" mark points here: the same icon and words.
+        <Part title={IN_THE_NEWS} icon={ICONS.inTheNews}>
+          <NewsList items={panel.news.items} today={today} full />
+          {panel.news.ai_written ? <AiMadeMark use /> : null}
+        </Part>
+      ) : null}
+
       <Part title={ABOUT}>
         <p
           className={
@@ -313,9 +314,11 @@ interface BodyProps {
   today: string
   canRun: boolean
   onTakenOff: () => void
+  /** Reads the panel again (the win plan's Try again). */
+  onRetry: () => void
 }
 
-function Body({ panel, sections, today, canRun, onTakenOff }: BodyProps) {
+function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps) {
   const [tab, setTab] = useState<PanelTab>('status')
   const [editing, setEditing] = useState(false)
   const [changed, setChanged] = useState(false)
@@ -410,11 +413,11 @@ function Body({ panel, sections, today, canRun, onTakenOff }: BodyProps) {
           <StatusTab panel={panel} sections={sections} today={today} />
         </TabsContent>
         <TabsContent value="win-plan" className="min-w-0">
-          <EmptyState
-            icon={ICONS.winPlan}
-            title={NO_WIN_PLAN}
-            description={NO_WIN_PLAN_LINE}
-            headingLevel={3}
+          <WinPlanTab
+            projectId={project.id}
+            plan={panel.win_plan}
+            handover={panel.handover}
+            onRetry={onRetry}
           />
         </TabsContent>
       </Tabs>
@@ -512,6 +515,7 @@ export function ProjectPanel({
       today={today}
       canRun={canRun}
       onTakenOff={onTakenOff}
+      onRetry={() => void read.refetch()}
     />
   ) : gone ? (
     <EmptyState title={PROJECT_GONE} description={PROJECT_GONE_LINE} headingLevel={3} />

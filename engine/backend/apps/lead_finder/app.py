@@ -12,6 +12,7 @@ from apps.lead_finder.data_tables import DATA_TABLES
 from apps.lead_finder.editables import EDITABLES
 from apps.lead_finder.hubspot_send import mark_sent
 from apps.lead_finder.jobs import JOBS
+from apps.lead_finder.news_search import NEWS_SEARCH
 from apps.lead_finder.relabel import relabel_after_sync
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.run_sources import news_signs
@@ -76,4 +77,5 @@ APP = AppSpec(
     ai_work=AI_WORK,  # its runs, for the top bar's AI work (PLAN-V31 T2-4)
     news_signs=news_signs,  # the growth signs a newsletter's headline may show (PLAN-V34)
     search_report=search_report,  # its part of `engine searches report` (PLAN-V34 T2-4)
+    news_search=NEWS_SEARCH,  # one company's news search, for the Strategy meeting (PLAN-V38)
 )

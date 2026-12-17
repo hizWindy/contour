@@ -4,7 +4,8 @@
  * review, the call prep script, the Research report, the Assistant's drafts and the pre-read.
  *
  * - **An edit changes it** to the pen and "Edited by you" (`edited`), where people can change the
- *   words: the pre-read, the call prep script and the Assistant's drafts.
+ *   words: the pre-read, the call prep script and the Assistant's drafts. Where a teammate may have
+ *   made the edit, like a key project's handover note, `by` names them: "Edited by Sam Sample".
  * - **`brief` says only "Written by AI",** for a part whose page already says to check it, like each
  *   of the pre-read's summaries.
  * - **`use` says "Check it before you use it."**, for words a person says rather than sends, like
@@ -17,11 +18,13 @@
  */
 import { Cpu, PenLine } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { AI_MADE, AI_MADE_USE, EDITED_BY_YOU, WRITTEN_BY_AI } from './words'
+import { AI_MADE, AI_MADE_USE, EDITED_BY_YOU, editedByWords, WRITTEN_BY_AI } from './words'
 
 export interface AiMadeMarkProps {
   /** The person changed the words: "Edited by you", with the pen. */
   edited?: boolean
+  /** With `edited`: someone else made the edit, by name ("Edited by Sam Sample"). */
+  by?: string | null
   /** Only "Written by AI", where the page already says to check it. */
   brief?: boolean
   /** "Check it before you use it.", for words a person says rather than sends. */
@@ -31,15 +34,17 @@ export interface AiMadeMarkProps {
 
 export function AiMadeMark({
   edited = false,
+  by = null,
   brief = false,
   use = false,
   className,
 }: AiMadeMarkProps) {
   const Icon = edited ? PenLine : Cpu
+  const someone = edited && by ? by.trim() : ''
   return (
     <span
       data-slot="ai-made"
-      data-by={edited ? 'you' : 'ai'}
+      data-by={someone ? 'person' : edited ? 'you' : 'ai'}
       className={cn(
         'inline-flex items-start gap-1.5 text-caption text-muted-foreground',
         className,
@@ -47,7 +52,15 @@ export function AiMadeMark({
     >
       <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
       <span className="text-pretty">
-        {edited ? EDITED_BY_YOU : brief ? WRITTEN_BY_AI : use ? AI_MADE_USE : AI_MADE}
+        {someone
+          ? editedByWords(someone)
+          : edited
+            ? EDITED_BY_YOU
+            : brief
+              ? WRITTEN_BY_AI
+              : use
+                ? AI_MADE_USE
+                : AI_MADE}
       </span>
     </span>
   )

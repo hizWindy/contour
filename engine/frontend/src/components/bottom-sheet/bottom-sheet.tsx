@@ -42,6 +42,11 @@ export interface BottomSheetProps {
    * page, the focus goes to that page instead (see below).
    */
   returnFocus?: () => HTMLElement | null
+  /**
+   * Called as Esc is pressed, before it closes. Optional: `event.preventDefault()` keeps it open,
+   * for a form inside it that takes Esc for itself, like a project's Edit (`PanelFrame`).
+   */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
   /** Classes for the sheet's box, like a smaller height. */
   className?: string
   children: ReactNode
@@ -75,7 +80,8 @@ function inToast(target: EventTarget | null): boolean {
  *
  * - **Back closes it.** Opening it adds a step to the browser's history; the phone's Back button
  *   takes the step away and closes it. Esc, a tap outside and its close button close it too, and
- *   take the step away, so Back never shows the same page twice (`back-step.ts`).
+ *   take the step away, so Back never shows the same page twice (`back-step.ts`). A form inside it
+ *   can keep Esc for itself (`onEscapeKeyDown`).
  * - **Links inside it leave cleanly.** A plain click on a link to another page closes the sheet,
  *   takes its step away, then goes, so Back from that page comes back here. A link to the page
  *   you are on only closes it. A part that leaves in code uses `useLeaveSheet()`. A click with Ctrl
@@ -99,6 +105,7 @@ export function BottomSheet({
   description,
   initialFocus,
   returnFocus,
+  onEscapeKeyDown,
   className,
   children,
 }: BottomSheetProps) {
@@ -176,6 +183,7 @@ export function BottomSheet({
           const target = before && canTakeFocus(before) ? before : (returnFocus?.() ?? null)
           target?.focus()
         }}
+        onEscapeKeyDown={onEscapeKeyDown}
         // A tap on a toast (its Undo) is for the toast: the sheet stays open under it.
         onInteractOutside={(event) => {
           if (inToast(event.target)) event.preventDefault()

@@ -18,6 +18,11 @@ when and from where.
 - **The monthly check** (Part 6, `list_check.py`) adds and takes off through these same changes,
   with its own name in the history ("the monthly check"), and its Undo puts a project it took off
   back as it was (`put_back`).
+- **A group kept in HubSpot** (Part 6): while the field map keeps the group in HubSpot, each
+  project follows the group the copy has after each HubSpot copy (`follow_hubspot`), with a line
+  in the history. A move from BD to CR starts the project's handover note (`moves.moved`) from
+  two places only: the one path (`apply`: Key projects' Move and a status update's save) and
+  `follow_hubspot`. A field kept in HubSpot never moves through `apply`, so a move starts it once.
 
 No change here writes to HubSpot.
 """
@@ -32,12 +37,12 @@ from typing import Final, Literal
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting import deal_store, fields, project_store
+from apps.strategy_meeting import deal_store, fields, moves, project_store
 from apps.strategy_meeting.cycle import today_of
 from apps.strategy_meeting.fields import LABELS, TabField
 from apps.strategy_meeting.now import read_standing, read_week
 from apps.strategy_meeting.project_list import Person, project_not_found
-from apps.strategy_meeting.rules import GroupKey, cents_of, group_of_pipeline
+from apps.strategy_meeting.rules import GroupKey, cents_of, group_in, group_of_pipeline
 from apps.strategy_meeting.schemas import (
     StrategyDealOut,
     StrategyDealsOut,
@@ -347,7 +352,7 @@ def check(settings: Settings, project: Project, wanted: Move) -> None:
     _after(settings, project, wanted)
 
 
-def apply(
+async def apply(
     session: AsyncSession,
     settings: Settings,
     project: Project,
@@ -360,12 +365,14 @@ def apply(
 ) -> bool:
     """The one path for a move or a take off: Key projects' Move and Take off, a status
     update's save (`via` update, with its `update_id`) and the monthly check's drop (`via`
-    list_check, T6-3). Changes the held project's row, with a
-    line in the list's history for each change. Raises 409 `field_in_hubspot` for a field the
-    field map keeps in HubSpot, and 422 `focus_bd_only` for Focus follow-up on a CR project.
-    Returns whether anything changed: then the version moves once. The caller holds the row and
-    commits."""
+    list_check, T6-3). Changes the held project's row, with a line in the list's history for each
+    change. A move from BD to CR starts the project's handover note in this same transaction
+    (`moves.moved`, Part 6). Raises 409 `field_in_hubspot` for a field the field map keeps in
+    HubSpot, and 422 `focus_bd_only` for Focus follow-up on a CR project, before anything is
+    written. Returns whether anything changed: then the version moves once. The caller holds the
+    row and commits."""
     after = _after(settings, project, wanted)
+    group_before = project.group_key
 
     def note(field: str, before: str | None, to: str | None) -> None:
         project_store.note(
@@ -391,6 +398,9 @@ def apply(
     if changed:
         project.version += 1
         project.updated_at = now
+    await moves.moved(
+        session, project.id, before=group_before, after=project.group_key, by=by, via=via, now=now
+    )
     return changed
 
 
@@ -417,7 +427,7 @@ async def move(
     )
     try:
         project = await _to_change(session, settings, now, project_id, body.version, person)
-        if not apply(session, settings, project, wanted, by=person.user_id, now=now):
+        if not await apply(session, settings, project, wanted, by=person.user_id, now=now):
             unchanged = state_of(project)
             await session.rollback()  # lets the row go
             return unchanged
@@ -443,7 +453,9 @@ async def take_off(
     adding the deal again brings it back."""
     try:
         project = await _to_change(session, settings, now, project_id, version, person)
-        apply(session, settings, project, Move(take_off=True), by=person.user_id, now=now, via=via)
+        await apply(
+            session, settings, project, Move(take_off=True), by=person.user_id, now=now, via=via
+        )
         await session.commit()
     except BaseException:
         await session.rollback()
@@ -495,6 +507,41 @@ async def put_back(
         raise
     log.info("key_project_put_back", extra={"project_id": str(project.id)})
     return state_of(project)
+
+
+async def follow_hubspot(session: AsyncSession, settings: Settings, now: datetime) -> int:
+    """While the group is a HubSpot field, each project on the list takes the group the copy has
+    (a move made in HubSpot, or by a status update saved there): a line in the history (via
+    HubSpot), a new version, and Focus follow-up ended on a move to CR. A move from BD to CR starts
+    its handover note. The caller commits. How many moved."""
+    spot = fields.place(settings, "group")
+    if spot.hubspot is None:
+        return 0
+    count = 0
+    for item in await project_store.on_list(session):
+        found = group_in(fields.copy_value(item.deal, spot.hubspot)) if item.deal else None
+        if found is None or found == item.project.group_key:
+            continue
+        project = await project_store.by_id(session, item.project.id, lock=True)
+        if project is None or project.removed_at is not None or project.group_key == found:
+            continue
+        before = project.group_key
+        project_store.note(
+            session, project.id, "group", before, found, by=None, via="hubspot", at=now
+        )
+        project.group_key = found
+        if found == "cr" and project.focus:
+            project_store.note(
+                session, project.id, "focus", "true", "false", by=None, via="hubspot", at=now
+            )
+            project.focus = False
+        project.version += 1
+        project.updated_at = now
+        await moves.moved(
+            session, project.id, before=before, after=found, by=None, via="hubspot", now=now
+        )
+        count += 1
+    return count
 
 
 # --- The deals to pick from ----------------------------------------------------------------------

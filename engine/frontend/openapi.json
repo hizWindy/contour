@@ -42081,6 +42081,155 @@
         "title": "StrategyGroupOut",
         "type": "object"
       },
+      "StrategyHandoverIn": {
+        "additionalProperties": false,
+        "description": "The handover note as a person edited it, with the version they saw.",
+        "properties": {
+          "promised": {
+            "description": "What we promised",
+            "maxLength": 2600,
+            "pattern": "^[^\\x00]*$",
+            "title": "Promised",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "watch": {
+            "description": "Watch out for",
+            "maxLength": 2600,
+            "pattern": "^[^\\x00]*$",
+            "title": "Watch",
+            "type": "string"
+          },
+          "who": {
+            "description": "Who's who",
+            "maxLength": 2600,
+            "pattern": "^[^\\x00]*$",
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "who",
+          "promised",
+          "watch",
+          "version"
+        ],
+        "title": "StrategyHandoverIn",
+        "type": "object"
+      },
+      "StrategyHandoverOut": {
+        "description": "A project's handover note (T6-2): written when it moved from BD to CR, from its history,\nin three parts. A draft a person edits.",
+        "properties": {
+          "ai_writing": {
+            "description": "It is being written, by AI (AI's handover note is on): the page shows AI at work. False: it is ready, or code is drafting it from its history",
+            "title": "Ai Writing",
+            "type": "boolean"
+          },
+          "ai_written": {
+            "description": "AI wrote it, or some of it. False: code's own draft from its history",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "description": "The Run tick, or the project is mine (never a Viewer)",
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "edited": {
+            "description": "A person edited it since: Edited by you",
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "edited_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "description": "Ready to show above the parts: who handed it to whom, and how it was written",
+            "examples": [
+              "Written by AI when Jo handed it to Sam on 2 Dec."
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "moved_on": {
+            "description": "The day it moved from BD to CR",
+            "format": "date",
+            "title": "Moved On",
+            "type": "string"
+          },
+          "promised": {
+            "description": "What we promised",
+            "title": "Promised",
+            "type": "string"
+          },
+          "state": {
+            "description": "writing: it is being written, in a few seconds (the parts are empty; read the panel again). ready: the parts",
+            "enum": [
+              "writing",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "description": "Send it back with an edit",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "watch": {
+            "description": "Watch out for",
+            "title": "Watch",
+            "type": "string"
+          },
+          "who": {
+            "description": "Who's who",
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "who",
+          "promised",
+          "watch",
+          "ai_written",
+          "ai_writing",
+          "edited",
+          "edited_by",
+          "edited_at",
+          "moved_on",
+          "line",
+          "can_edit",
+          "version"
+        ],
+        "title": "StrategyHandoverOut",
+        "type": "object"
+      },
       "StrategyHeadStartCallOut": {
         "description": "What to say on the call, and the full call prep.",
         "properties": {
@@ -43447,6 +43596,17 @@
             "title": "New",
             "type": "boolean"
           },
+          "news": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNewsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no news that matters, or AI's news is switched off"
+          },
           "next_action": {
             "anyOf": [
               {
@@ -43592,6 +43752,17 @@
             ],
             "description": "The value's change since the meeting before this one, when known then and on this meeting's copy",
             "title": "Value Change Cents"
+          },
+          "win_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyWinPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decides, what to pitch and the main risk, with the questions. null: none written, or AI's win plan is switched off"
           }
         },
         "required": [
@@ -44390,6 +44561,100 @@
           "email"
         ],
         "title": "StrategyMinutesPersonOut",
+        "type": "object"
+      },
+      "StrategyNewsItemOut": {
+        "description": "One piece of news that matters, with its page.",
+        "properties": {
+          "happened_on": {
+            "format": "date",
+            "title": "Happened On",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "lease",
+              "move",
+              "hiring",
+              "funding",
+              "new_leader"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "examples": [
+              "Lease"
+            ],
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "site": {
+            "examples": [
+              "afr.com"
+            ],
+            "title": "Site",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "what": {
+            "examples": [
+              "Northwind signed a lease for two floors in Docklands."
+            ],
+            "title": "What",
+            "type": "string"
+          },
+          "why_it_matters": {
+            "description": "One line on why it matters",
+            "examples": [
+              "A new lease often comes with a fit-out."
+            ],
+            "title": "Why It Matters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "kind_label",
+          "what",
+          "why_it_matters",
+          "happened_on",
+          "url",
+          "site"
+        ],
+        "title": "StrategyNewsItemOut",
+        "type": "object"
+      },
+      "StrategyNewsOut": {
+        "description": "News that matters at a project's company (T6-4), searched weekly by AI. The page only\nreads it.",
+        "properties": {
+          "ai_written": {
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "The newest first, 3 at most",
+            "items": {
+              "$ref": "#/components/schemas/StrategyNewsItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "searched_at": {
+            "format": "date-time",
+            "title": "Searched At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "searched_at",
+          "ai_written"
+        ],
+        "title": "StrategyNewsOut",
         "type": "object"
       },
       "StrategyNextActionIn": {
@@ -45986,6 +46251,17 @@
             "title": "Group Name",
             "type": "string"
           },
+          "handover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyHandoverOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: it hasn't moved from BD to CR"
+          },
           "history": {
             "description": "The newest 20, newest first",
             "items": {
@@ -45993,6 +46269,17 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "news": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNewsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no news that matters, or AI's news is switched off"
           },
           "project": {
             "$ref": "#/components/schemas/StrategyProjectOut"
@@ -46020,6 +46307,17 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "win_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyWinPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: none for this project (Research isn't part of this Contour)"
           }
         },
         "required": [
@@ -46791,6 +47089,92 @@
           "words"
         ],
         "title": "StrategyReplacedByOut",
+        "type": "object"
+      },
+      "StrategyResearchOut": {
+        "description": "The company's Research report, and what Research needs to start one: the website opens\nResearch with these.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "company_name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Company Name",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its website's domain",
+            "examples": [
+              "northwind.com.au"
+            ],
+            "title": "Domain"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's id in HubSpot",
+            "title": "Hubspot Id"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its current report. null: none yet",
+            "title": "Report Id"
+          },
+          "report_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day that report was finished",
+            "title": "Report On"
+          }
+        },
+        "required": [
+          "company_name",
+          "city",
+          "domain",
+          "hubspot_id",
+          "report_id",
+          "report_on"
+        ],
+        "title": "StrategyResearchOut",
         "type": "object"
       },
       "StrategySaveChangeOut": {
@@ -48880,6 +49264,167 @@
           "head_starts"
         ],
         "title": "StrategyWeekTileOut",
+        "type": "object"
+      },
+      "StrategyWinPlanLineOut": {
+        "description": "One line of the win plan, with what it rests on.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "who_decides",
+              "what_to_pitch",
+              "main_risk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Who decides"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "description": "What it rests on",
+            "examples": [
+              "Research report, 3 Dec"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "report",
+              "call",
+              "meeting",
+              "news"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The news page, or the call in HubSpot. null: the report (by report_id)",
+            "title": "Source Url"
+          },
+          "text": {
+            "examples": [
+              "Their CFO, then the board."
+            ],
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "text",
+          "source",
+          "source_kind",
+          "source_url"
+        ],
+        "title": "StrategyWinPlanLineOut",
+        "type": "object"
+      },
+      "StrategyWinPlanOut": {
+        "description": "A project's win plan (T6-1), written ahead by AI from the company's Research report, its\ncalls and its news. The page only reads it.",
+        "properties": {
+          "ai_written": {
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "can_research": {
+            "description": "I may start a research: the Research tick, and not a Viewer",
+            "title": "Can Research",
+            "type": "boolean"
+          },
+          "lines": {
+            "description": "Who decides, what to pitch and the main risk, in that order. A line that didn't pass the checks is left out. Empty unless ready",
+            "items": {
+              "$ref": "#/components/schemas/StrategyWinPlanLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made At"
+          },
+          "questions": {
+            "description": "Up to 2 questions to ask in the meeting",
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "research": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyResearchOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company for Research. null: there is none to research"
+          },
+          "state": {
+            "description": "ready: the lines and questions. waiting: AI writes it at the next morning's run. failed: AI couldn't, and tries again then. off: AI's win plan is switched off. no_report: the company has no Research report yet. unavailable: Research can't be read",
+            "enum": [
+              "ready",
+              "waiting",
+              "failed",
+              "off",
+              "no_report",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to show instead of the lines, in plain words. null when ready",
+            "examples": [
+              "No Research report yet."
+            ],
+            "title": "Words"
+          }
+        },
+        "required": [
+          "state",
+          "words",
+          "lines",
+          "questions",
+          "ai_written",
+          "made_at",
+          "research",
+          "can_research"
+        ],
+        "title": "StrategyWinPlanOut",
         "type": "object"
       },
       "StyleMineIn": {
@@ -111955,7 +112500,7 @@
         ]
       },
       "get": {
-        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_project",
         "parameters": [
           {
@@ -112258,6 +112803,167 @@
           }
         ],
         "summary": "Move a project",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/{project_id}/handover": {
+      "put": {
+        "description": "Saves the three parts of a project's handover note as a person edited them, with the version last read. The note then says it was edited, and AI never writes over it. Email addresses and phone numbers are cut out. The Run tick may edit any project's note; a rep only their own (403 `not_your_project`). 409 `handover_changed` when it changed since. 404 `handover_not_found` before the project ever moved from BD to CR. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_handover",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyHandoverIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyHandoverOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Edit the handover note",
         "tags": [
           "Strategy meeting"
         ]

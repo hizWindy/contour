@@ -43,8 +43,10 @@ from apps.strategy_meeting import (
     project_store,
     team_store,
     update_store,
+    win_plan,
     written_store,
 )
+from apps.strategy_meeting import news as written_news
 from apps.strategy_meeting.agreements import change_out, effective_values, gone_keys
 from apps.strategy_meeting.cycle import MELBOURNE
 from apps.strategy_meeting.meeting_context import (
@@ -78,10 +80,12 @@ from apps.strategy_meeting.schemas import (
     StrategyMeetingGroupOut,
     StrategyMeetingItemOut,
     StrategyMeetingOut,
+    StrategyNewsOut,
     StrategyPersonOut,
     StrategySection,
     StrategySoFarOut,
     StrategyStepIn,
+    StrategyWinPlanOut,
 )
 from apps.strategy_meeting.tables import CENTS_MAX, Action, Meeting, MeetingProject, Update
 from core.api.errors import Problem
@@ -430,9 +434,12 @@ def item_out(
     location: str | None,
     news: bool,
     changes: Sequence[Change],
+    plan: StrategyWinPlanOut | None = None,
+    news_found: StrategyNewsOut | None = None,
 ) -> StrategyMeetingItemOut:
     """One project on screen. `location` and `news` are Key projects' own, as they are now;
-    `changes`: since the meeting before this one (`changes_since`)."""
+    `changes`: since the meeting before this one (`changes_since`). `plan` and `news_found`: its
+    win plan and its news that matters, as they were written ahead (Part 6)."""
     section = section_of(copy.section)
     return StrategyMeetingItemOut(
         project_id=copy.project_id,
@@ -463,6 +470,8 @@ def item_out(
         new=any(change.kind == "new" for change in changes),
         value_change_cents=value_change(changes),
         changes=[project_list.change_out(change) for change in changes],
+        win_plan=plan,
+        news=news_found,
     )
 
 
@@ -496,9 +505,16 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
     then_by_deal = {row.hubspot_deal_id: row for row in then_rows}
     project_ids = [copy.project_id for copy in copies if copy.project_id is not None]
     located = await project_store.listed_by_ids(session, project_ids)
-    news = await written_store.ready_projects(session, project_list.NEWS, project_ids)
+    # News that matters shows only while AI's news is on, as on Key projects (Part 6).
+    news = (
+        await written_store.ready_projects(session, project_list.NEWS, project_ids)
+        if ask.settings.ai_strategy_news_enabled
+        else frozenset()
+    )
     field_map = load_field_map()
     open_before = await agreed_store.open_on(session, project_ids, before=meeting.id)
+    plans = await win_plan.for_meeting(session, ask.settings, project_ids)
+    found_news = await written_news.for_projects(session, ask.settings, project_ids)
     earlier = [action for found in open_before.values() for action in found]
     replaces = await agreed_store.replaced(session, [action.id for action in actions])
     related = await agreed_store.actions_by_id(
@@ -547,6 +563,8 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
             ),
             news=copy.project_id in news,
             changes=changes_since(copy, last, then_by_deal),
+            plan=plans.get(copy.project_id) if copy.project_id is not None else None,
+            news_found=found_news.get(copy.project_id) if copy.project_id is not None else None,
         )
         for copy in copies
     ]

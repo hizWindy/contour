@@ -10,8 +10,8 @@
  *   click on another row swaps it, and a click on the list never closes it. A form that isn't
  *   beside anything holds the focus until it is sent or closed.
  * - Esc, the close button and (on a phone) Back close it. The focus goes back to `returnFocus`.
- *   Inside a form marked `data-holds-escape` (a Key project's Edit), Esc is the form's: it leaves
- *   the form, and the panel stays.
+ *   Inside a form marked `data-holds-escape` (a Key project's Edit, or its handover note), Esc is
+ *   the form's: it leaves the form, and the panel stays, on a phone too.
  * - **On a phone the sheet's history step goes first,** then the page hears that it closed. A page
  *   keeps the open panel in the address (`?claim=`, `?project=`), and takes it out as the panel
  *   closes: done while the step was still there, that would change the step and leave the panel in
@@ -27,6 +27,13 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { PanelCloseContext } from './close'
+
+/** Esc inside a form marked `data-holds-escape` is the form's, and the panel stays. */
+function holdEscape(event: KeyboardEvent): void {
+  if (event.target instanceof Element && event.target.closest('[data-holds-escape]')) {
+    event.preventDefault()
+  }
+}
 
 /** The longest the page waits for the sheet's history step to go before it hears of the close. */
 const STEP_WAIT_MS = 500
@@ -124,6 +131,7 @@ export function PanelFrame({
         title={title}
         description={description}
         returnFocus={returnFocus}
+        onEscapeKeyDown={holdEscape}
       >
         <div className={cn('pt-2 pb-4', sheetClassName)} data-slot={slot}>
           {eyebrow}
@@ -151,11 +159,7 @@ export function PanelFrame({
           const target = event.target instanceof Element ? event.target : null
           if (beside || target?.closest('[data-sonner-toaster]')) event.preventDefault()
         }}
-        onEscapeKeyDown={(event) => {
-          if (event.target instanceof Element && event.target.closest('[data-holds-escape]')) {
-            event.preventDefault()
-          }
-        }}
+        onEscapeKeyDown={holdEscape}
         onOpenAutoFocus={(event) => {
           // The panel itself takes the focus: a stray Enter does nothing, and a screen reader
           // starts at its title.

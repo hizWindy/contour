@@ -145,7 +145,7 @@ describe('the panel on a laptop', () => {
     expect(history).toHaveTextContent('Sam Sample · 16 Dec')
     expect(history).toHaveTextContent('Added with Set up Key projects')
 
-    // Win plan waits for Part 6: a quiet line, never a gap.
+    // No win plan for this project (`win-plan.test.tsx` has the rest): a quiet line, never a gap.
     await user.click(within(dialog).getByRole('tab', { name: 'Win plan' }))
     expect(within(dialog).getByRole('heading', { name: 'No win plan yet.' })).toBeInTheDocument()
 
@@ -247,16 +247,26 @@ describe('the panel on a laptop', () => {
 })
 
 describe('the panel on a phone', () => {
-  it('comes up from the bottom with the same project, and closes with Esc', async () => {
+  it('comes up from the bottom with the same project; Esc leaves Edit first, then closes it', async () => {
     const { user } = show({ width: 390 })
     const dialog = await panel('Northwind Traders')
     expect(dialog).toHaveAttribute('data-slot', 'bottom-sheet')
     expect(dialog.querySelector('[data-slot="project-panel"]')).not.toBeNull()
     expect(within(dialog).getByText('Rating')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: /^Open in HubSpot/ })).toBeInTheDocument()
+    const edit = () =>
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' })
+
+    // Inside Edit, Esc is the form's on a phone too: it leaves the form, and the sheet stays.
+    await user.click(edit())
     expect(
-      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+      within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' }),
     ).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(within(dialog).queryByRole('form')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Northwind Traders' })).toBeInTheDocument()
+    expect(where()).toContain('?project=')
+    expect(edit()).toHaveFocus()
 
     await user.keyboard('{Escape}')
     await waitFor(() => {

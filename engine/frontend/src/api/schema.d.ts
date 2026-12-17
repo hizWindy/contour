@@ -6105,7 +6105,7 @@ export interface paths {
         };
         /**
          * A project's panel
-         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_project"];
         put?: never;
@@ -6122,6 +6122,26 @@ export interface paths {
          * @description Changes what is sent of the group, Focus follow-up, the rating and the strategy date, with the version last read. A move to CR ends Focus follow-up. The Run tick may move any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when someone changed it since. 409 `field_in_hubspot` for a field kept in HubSpot. 422 `focus_bd_only`. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         patch: operations["strategy_project_move"];
+        trace?: never;
+    };
+    "/strategy-meeting/projects/{project_id}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit the handover note
+         * @description Saves the three parts of a project's handover note as a person edited them, with the version last read. The note then says it was edited, and AI never writes over it. Email addresses and phone numbers are cut out. The Run tick may edit any project's note; a rep only their own (403 `not_your_project`). 409 `handover_changed` when it changed since. 404 `handover_not_found` before the project ever moved from BD to CR. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        put: operations["strategy_project_handover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/strategy-meeting/settings": {
@@ -25602,6 +25622,97 @@ export interface components {
             total_cents: number;
         };
         /**
+         * StrategyHandoverIn
+         * @description The handover note as a person edited it, with the version they saw.
+         */
+        StrategyHandoverIn: {
+            /**
+             * Promised
+             * @description What we promised
+             */
+            promised: string;
+            /** Version */
+            version: number;
+            /**
+             * Watch
+             * @description Watch out for
+             */
+            watch: string;
+            /**
+             * Who
+             * @description Who's who
+             */
+            who: string;
+        };
+        /**
+         * StrategyHandoverOut
+         * @description A project's handover note (T6-2): written when it moved from BD to CR, from its history,
+         *     in three parts. A draft a person edits.
+         */
+        StrategyHandoverOut: {
+            /**
+             * Ai Writing
+             * @description It is being written, by AI (AI's handover note is on): the page shows AI at work. False: it is ready, or code is drafting it from its history
+             */
+            ai_writing: boolean;
+            /**
+             * Ai Written
+             * @description AI wrote it, or some of it. False: code's own draft from its history
+             */
+            ai_written: boolean;
+            /**
+             * Can Edit
+             * @description The Run tick, or the project is mine (never a Viewer)
+             */
+            can_edit: boolean;
+            /**
+             * Edited
+             * @description A person edited it since: Edited by you
+             */
+            edited: boolean;
+            /** Edited At */
+            edited_at: string | null;
+            edited_by: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Line
+             * @description Ready to show above the parts: who handed it to whom, and how it was written
+             * @example Written by AI when Jo handed it to Sam on 2 Dec.
+             */
+            line: string;
+            /**
+             * Moved On
+             * Format: date
+             * @description The day it moved from BD to CR
+             */
+            moved_on: string;
+            /**
+             * Promised
+             * @description What we promised
+             */
+            promised: string;
+            /**
+             * State
+             * @description writing: it is being written, in a few seconds (the parts are empty; read the panel again). ready: the parts
+             * @enum {string}
+             */
+            state: "writing" | "ready";
+            /**
+             * Version
+             * @description Send it back with an edit
+             */
+            version: number;
+            /**
+             * Watch
+             * @description Watch out for
+             */
+            watch: string;
+            /**
+             * Who
+             * @description Who's who
+             */
+            who: string;
+        };
+        /**
          * StrategyHeadStartCallOut
          * @description What to say on the call, and the full call prep.
          */
@@ -26317,6 +26428,8 @@ export interface components {
              * @description Not on the list of the meeting before this one
              */
             new: boolean;
+            /** @description null: no news that matters, or AI's news is switched off */
+            news?: components["schemas"]["StrategyNewsOut"] | null;
             /** Next Action */
             next_action: string | null;
             /** Next Action Late */
@@ -26375,6 +26488,8 @@ export interface components {
              * @description The value's change since the meeting before this one, when known then and on this meeting's copy
              */
             value_change_cents: number | null;
+            /** @description Who decides, what to pitch and the main risk, with the questions. null: none written, or AI's win plan is switched off */
+            win_plan?: components["schemas"]["StrategyWinPlanOut"] | null;
         };
         /** StrategyMeetingListItemOut */
         StrategyMeetingListItemOut: {
@@ -26750,6 +26865,64 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * StrategyNewsItemOut
+         * @description One piece of news that matters, with its page.
+         */
+        StrategyNewsItemOut: {
+            /**
+             * Happened On
+             * Format: date
+             */
+            happened_on: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "lease" | "move" | "hiring" | "funding" | "new_leader";
+            /**
+             * Kind Label
+             * @example Lease
+             */
+            kind_label: string;
+            /**
+             * Site
+             * @example afr.com
+             */
+            site: string;
+            /** Url */
+            url: string;
+            /**
+             * What
+             * @example Northwind signed a lease for two floors in Docklands.
+             */
+            what: string;
+            /**
+             * Why It Matters
+             * @description One line on why it matters
+             * @example A new lease often comes with a fit-out.
+             */
+            why_it_matters: string;
+        };
+        /**
+         * StrategyNewsOut
+         * @description News that matters at a project's company (T6-4), searched weekly by AI. The page only
+         *     reads it.
+         */
+        StrategyNewsOut: {
+            /** Ai Written */
+            ai_written: boolean;
+            /**
+             * Items
+             * @description The newest first, 3 at most
+             */
+            items: components["schemas"]["StrategyNewsItemOut"][];
+            /**
+             * Searched At
+             * Format: date-time
+             */
+            searched_at: string;
         };
         /**
          * StrategyNextActionIn
@@ -27466,11 +27639,15 @@ export interface components {
             description: string | null;
             /** Group Name */
             group_name: string;
+            /** @description null: it hasn't moved from BD to CR */
+            handover?: components["schemas"]["StrategyHandoverOut"] | null;
             /**
              * History
              * @description The newest 20, newest first
              */
             history: components["schemas"]["StrategyHistoryOut"][];
+            /** @description null: no news that matters, or AI's news is switched off */
+            news?: components["schemas"]["StrategyNewsOut"] | null;
             project: components["schemas"]["StrategyProjectOut"];
             /** Section Name */
             section_name: string;
@@ -27481,6 +27658,8 @@ export interface components {
             since_on: string | null;
             /** Sources */
             sources: components["schemas"]["StrategySourceOut"][];
+            /** @description null: none for this project (Research isn't part of this Contour) */
+            win_plan?: components["schemas"]["StrategyWinPlanOut"] | null;
         };
         /**
          * StrategyProjectStateOut
@@ -27824,6 +28003,41 @@ export interface components {
              * @example A newer action from 16 Dec replaces this: Send the second layout option.
              */
             words: string;
+        };
+        /**
+         * StrategyResearchOut
+         * @description The company's Research report, and what Research needs to start one: the website opens
+         *     Research with these.
+         */
+        StrategyResearchOut: {
+            /** City */
+            city: string | null;
+            /**
+             * Company Name
+             * @example Northwind
+             */
+            company_name: string;
+            /**
+             * Domain
+             * @description Its website's domain
+             * @example northwind.com.au
+             */
+            domain: string | null;
+            /**
+             * Hubspot Id
+             * @description The company's id in HubSpot
+             */
+            hubspot_id: string | null;
+            /**
+             * Report Id
+             * @description Its current report. null: none yet
+             */
+            report_id: string | null;
+            /**
+             * Report On
+             * @description The day that report was finished
+             */
+            report_on: string | null;
         };
         /**
          * StrategySaveChangeOut
@@ -28801,6 +29015,83 @@ export interface components {
              * @example 3 due tomorrow, Wed 17 Dec. AI has a head start on 4.
              */
             words: string;
+        };
+        /**
+         * StrategyWinPlanLineOut
+         * @description One line of the win plan, with what it rests on.
+         */
+        StrategyWinPlanLineOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "who_decides" | "what_to_pitch" | "main_risk";
+            /**
+             * Label
+             * @example Who decides
+             */
+            label: string;
+            /**
+             * Source
+             * @description What it rests on
+             * @example Research report, 3 Dec
+             */
+            source: string;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "report" | "call" | "meeting" | "news";
+            /**
+             * Source Url
+             * @description The news page, or the call in HubSpot. null: the report (by report_id)
+             */
+            source_url: string | null;
+            /**
+             * Text
+             * @example Their CFO, then the board.
+             */
+            text: string;
+        };
+        /**
+         * StrategyWinPlanOut
+         * @description A project's win plan (T6-1), written ahead by AI from the company's Research report, its
+         *     calls and its news. The page only reads it.
+         */
+        StrategyWinPlanOut: {
+            /** Ai Written */
+            ai_written: boolean;
+            /**
+             * Can Research
+             * @description I may start a research: the Research tick, and not a Viewer
+             */
+            can_research: boolean;
+            /**
+             * Lines
+             * @description Who decides, what to pitch and the main risk, in that order. A line that didn't pass the checks is left out. Empty unless ready
+             */
+            lines: components["schemas"]["StrategyWinPlanLineOut"][];
+            /** Made At */
+            made_at: string | null;
+            /**
+             * Questions
+             * @description Up to 2 questions to ask in the meeting
+             */
+            questions: string[];
+            /** @description The company for Research. null: there is none to research */
+            research: components["schemas"]["StrategyResearchOut"] | null;
+            /**
+             * State
+             * @description ready: the lines and questions. waiting: AI writes it at the next morning's run. failed: AI couldn't, and tries again then. off: AI's win plan is switched off. no_report: the company has no Research report yet. unavailable: Research can't be read
+             * @enum {string}
+             */
+            state: "ready" | "waiting" | "failed" | "off" | "no_report" | "unavailable";
+            /**
+             * Words
+             * @description What to show instead of the lines, in plain words. null when ready
+             * @example No Research report yet.
+             */
+            words: string | null;
         };
         /** StyleMineIn */
         StyleMineIn: {
@@ -74398,6 +74689,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyProjectStateOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project_handover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyHandoverIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyHandoverOut"];
                 };
             };
             /** @description The request can't be understood */

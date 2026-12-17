@@ -24,8 +24,10 @@ from apps.strategy_meeting import (
     api_projects,
     api_updates,
     check_job,
+    handover,
     head_start,
     honest,
+    morning,
     total_after,
 )
 from apps.strategy_meeting.activity import ACTIVITY
@@ -67,12 +69,14 @@ def check_rules() -> None:
 
 
 async def stop_work(app: FastAPI) -> None:
-    """When the backend stops: its background work stops (the morning job, the monthly check,
-    the realistic total's writing and the head starts). Nothing half-done is left on the list, and
-    what was saved stays."""
+    """When the backend stops: its background work stops (keep Actions honest, the monthly list
+    check, the realistic total's writing, the morning's news and win plans, the handover writer
+    and the head starts). What each saved stays, and nothing half-done is left on the list."""
     await honest.stop_honest(app)
     await check_job.stop_check(app)
     await total_after.stop_after(app)
+    await morning.stop_morning(app)
+    await handover.stop_writer(app)
     await head_start.stop(app)
 
 
@@ -90,10 +94,13 @@ APP = AppSpec(
     data_tables=DATA_TABLES,  # Admin's Data tab, read only (choice 42)
     today_items=today_items,  # the reminder, the meeting, the minutes and late actions
     # The status update drafts, the day before (Part 3, off to start), keep Actions honest, each
-    # morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on), and keep the list
-    # right, each month (Part 6: code's rules; AI's three only with AI task 7 on).
-    jobs=(*JOBS, *honest.JOBS, *check_job.JOBS),
-    on_shutdown=stop_work,  # the jobs, the realistic total's writing and the head starts stop
+    # morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on), keep the list right,
+    # each month (Part 6: code's rules; AI's three only with AI task 7 on), and news and win plans,
+    # each morning (Part 6: it skips while both are off).
+    jobs=(*JOBS, *honest.JOBS, *check_job.JOBS, *morning.JOBS),
+    # The jobs, the realistic total's writing, the handover writer and the head starts stop with
+    # the backend.
+    on_shutdown=stop_work,
     hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
     # Reporting's Strategy meeting report (Part 7), and a person's Activity page in Admin.
     dashboard_facts=DASHBOARD_FACTS,

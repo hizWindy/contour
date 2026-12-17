@@ -34,10 +34,12 @@ if TYPE_CHECKING:
     from core.health.outlook import OutlookReader
     from core.job_lines import JobLines
     from core.job_picks import JobPicks
+    from core.news_search import NewsSearch
     from core.number_questions import NumbersAsker
     from core.own_bookings import OwnBookings
     from core.person_deleted import OnPersonDeleted
     from core.person_zone import PersonZone
+    from core.research_reports import ResearchReports
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -200,6 +202,14 @@ class AppSpec:
     # in the Delete's own transaction, that names what it changed. Never a write outside our
     # database.
     person_deleted: "OnPersonDeleted | None" = None
+    # PLAN-V38 T6-1: a company's current Research report (core/research_reports.py), so the
+    # Strategy meeting writes its win plan from it without importing the project. Companies gives
+    # it, from its own tables, with the tick that starts a research. No Claude, no HubSpot.
+    research_reports: "ResearchReports | None" = None
+    # PLAN-V38 T6-4: how to search one company's news (core/news_search.py): the searches to
+    # start with and the sites the web tools never read, so the Strategy meeting's weekly news
+    # searches as the Lead Finder does. The Lead Finder gives it, from its rules. Quick and free.
+    news_search: "NewsSearch | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

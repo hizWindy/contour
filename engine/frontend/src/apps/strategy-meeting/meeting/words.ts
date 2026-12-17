@@ -116,10 +116,6 @@ export const NOT_READY = 'No new update for this meeting.'
 export const NEXT_ACTION = 'Next action:'
 /** Its open actions from earlier meetings. TBC. */
 export const STILL_OPEN = 'Still open from earlier meetings'
-export const NO_WIN_PLAN = 'No win plan yet.'
-/** Part 6 writes the win plan: until then, what it will hold. TBC. */
-export const NO_WIN_PLAN_LINE =
-  'When there is one, it says who decides, what to pitch and the main risk.'
 /** The agenda's tick, for a screen reader. */
 export const DISCUSSED = 'Discussed'
 

@@ -10,10 +10,13 @@
  *   SectionMark            a section's short colour bar, and SECTION_TONES, which colour each has
  *   SaveBar                Status updates' floating save bar
  *   MeetingFrame           the meeting screen's frame, outside the app's frame
+ *   WinPlanLines, AskList  a win plan's three lines with their sources, and its questions (T6-1)
+ *   NewsList               news that matters, on the panel and the meeting screen (T6-4)
  *   ICONS, MARK_ICONS      choice 35's icons, each picked once
  */
 export { ICONS, MARK_ICONS } from './icons'
 export { MeetingFrame, WIDE, type MeetingFrameProps } from './meeting-frame'
+export { NewsList, type NewsItemData, type NewsListProps } from './news'
 export {
   ProjectHeads,
   ProjectList,
@@ -32,3 +35,10 @@ export { FOLD_MOTION_MAX, ProjectSection, type ProjectSectionProps } from './sec
 export { SectionMark, type SectionTone } from './section-mark'
 export { SECTION_TONES, type SectionKey } from './section-tones'
 export { QuickTile, TileRow, type QuickTileProps } from './tile-row'
+export {
+  AskList,
+  QUIET_LINK,
+  WinPlanLines,
+  type WinPlanLineData,
+  type WinPlanLinesProps,
+} from './win-plan'

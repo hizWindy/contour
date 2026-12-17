@@ -53,10 +53,12 @@ function SearchButton() {
 
 function Page({
   onOpenChange,
+  onEscapeKeyDown,
   withField = false,
   inFrame = true,
 }: {
   onOpenChange?: (open: boolean) => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
   withField?: boolean
   /** In the app's frame, with the page itself to take the focus (`MAIN_ID`), as every page is. */
   inFrame?: boolean
@@ -80,6 +82,7 @@ function Page({
           onOpenChange?.(next)
         }}
         title="Find a company"
+        onEscapeKeyDown={onEscapeKeyDown}
         {...(withField ? { initialFocus: field } : {})}
       >
         {withField ? <input ref={field} aria-label="Company name" /> : null}
@@ -213,6 +216,22 @@ describe('a sheet from the bottom: what closes it', () => {
     // One step back, the one it added: the page under it stays.
     expect(history.back).toHaveBeenCalledTimes(1)
     expect(where()).toHaveTextContent('/')
+  })
+
+  it('stays open when the page keeps Esc for a form inside it', async () => {
+    const onEscapeKeyDown = vi.fn((event: KeyboardEvent) => {
+      event.preventDefault()
+    })
+    const { user } = renderWithProviders(<Page onEscapeKeyDown={onEscapeKeyDown} />)
+    await openSheet(user)
+
+    await user.keyboard('{Escape}')
+    expect(onEscapeKeyDown).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20))
+    })
+    expect(sheet()).toBeInTheDocument()
+    expect(sheetStep()).toBeDefined()
   })
 
   it('closes with a tap outside, and takes its step away', async () => {

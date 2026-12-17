@@ -29,7 +29,7 @@ from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotWrite
 from core.prefs.models import Setting
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
-from tests.dashboards.ai_fakes import FakeClaude
+from tests.dashboards.ai_fakes import FakeClaude, set_settings
 from tests.strategy_meeting.helpers import JOIN, as_person, person
 from tests.strategy_meeting.meeting_world import (
     MEETINGS,
@@ -274,6 +274,7 @@ async def test_each_project_shows_where_it_is_its_news_and_what_changed_since_th
             ]
         )
         await db.commit()
+    await set_settings(world, ai_strategy_news_enabled=True)  # news shows only while it's on
     meeting = await started(world)
     items = {item["deal_name"]: item for item in meeting["items"]}
     moved = items["Northwind fit-out"]
@@ -298,6 +299,10 @@ async def test_each_project_shows_where_it_is_its_news_and_what_changed_since_th
     assert added["value_change_cents"] is None
 
     assert meeting["voice_tool"] == "typing"
+
+    await set_settings(world, ai_strategy_news_enabled=False)  # off: no news mark, as Key projects
+    shown = await ok(world, "chair", "GET", f"{MEETINGS}/{meeting['id']}")
+    assert not [item["deal_name"] for item in shown["items"] if item["in_the_news"]]
     watched = await ok(world, "jo.sample", "GET", f"{MEETINGS}/current")
     assert watched["meeting"]["voice_tool"] == "typing"  # the Join tick alone: Talk knows it
 

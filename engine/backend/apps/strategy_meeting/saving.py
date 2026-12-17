@@ -630,8 +630,10 @@ async def _save_one(
         row = fresh
     project = await session.get(Project, project_id, with_for_update=True, populate_existing=True)
     if project is not None:
-        try:  # Key projects' own path, its lines saying they came from this update
-            project_edit.apply(
+        # Key projects' own path, its lines saying they came from this update. A move from BD to
+        # CR starts its handover note there (Part 6), in this same transaction.
+        try:
+            await project_edit.apply(
                 session,
                 settings,
                 project,

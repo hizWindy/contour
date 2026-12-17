@@ -1,8 +1,9 @@
 """The AI text written ahead (`strategy_meeting.written_ahead`, choices 14 and 43): one row a kind
-and subject. Part 2 writes the question to ask (`flags.py`) and reads whether a project has news
-(Part 6 writes it). Part 6 adds one row a period: the monthly check (`list_check.py`, a month) and
-the realistic total's "Why?" (`total.py`, a quarter). A page only reads these rows: it never asks
-Claude.
+and subject. Part 2 writes the question to ask (`flags.py`) and reads whether a project has news.
+Part 6 writes the win plan (`win_plan.py`), the handover note (`handover.py`) and the news
+(`news.py`), one row a project each, and adds one row a period: the monthly check
+(`list_check.py`, a month) and the realistic total's "Why?" (`total.py`, a quarter). A page only
+reads these rows: it never asks Claude.
 """
 
 import uuid
@@ -50,6 +51,31 @@ async def ready_projects(
 
 def add(session: AsyncSession, row: WrittenAhead) -> None:
     session.add(row)
+
+
+async def of_project(
+    session: AsyncSession, kind: str, project_id: uuid.UUID, *, lock: bool = False
+) -> WrittenAhead | None:
+    """A project's row of one kind (its subject is the project's id). `lock`: held until the
+    commit, for a change."""
+    query = select(WrittenAhead).where(
+        WrittenAhead.kind == kind, WrittenAhead.subject == str(project_id)
+    )
+    found: WrittenAhead | None = await session.scalar(query.with_for_update() if lock else query)
+    return found
+
+
+async def drafting(session: AsyncSession, kind: str, *, most: int) -> list[WrittenAhead]:
+    """Rows of one kind still being written, the oldest first, held until the commit. A row
+    another writer holds now is passed over, so two writers never take the same one."""
+    rows = await session.scalars(
+        select(WrittenAhead)
+        .where(WrittenAhead.kind == kind, WrittenAhead.status == "drafting")
+        .order_by(WrittenAhead.updated_at, WrittenAhead.id)
+        .limit(most)
+        .with_for_update(skip_locked=True)
+    )
+    return list(rows)
 
 
 # --- Part 6: one row a period, like the monthly check and the realistic total ------------------
