@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 9 of 38 (T1-1 to T1-5 and T3-1 to T3-4; their checks run, and Parts 2, 4 and 5 are being built in lanes at once). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 12 of 38 (T1-1 to T1-5, T3-1 to T3-4 and T5-1 to T5-3; their checks run, and Parts 2 and 4 are being built in lanes at once). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -571,13 +571,13 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 
 ## Part 5: Actions
 
-- [ ] **T5-1. Actions and their HubSpot tasks.** (New `apps/strategy_meeting/action_store.py`, `api_actions.py`.) Choice 29.
+- [x] **T5-1. Actions and their HubSpot tasks.** (New `apps/strategy_meeting/action_store.py`, `api_actions.py`.) Choice 29.
   - The lists, the tick, Undo, and a task done in HubSpot showing done after a copy.
   - **Done when:** tests show the tick sets the HubSpot task done and Undo sets it back; a person ticks their own actions, and the Run tick anyone's; a Viewer gets 403; and an action whose task was deleted in HubSpot says so, in plain words.
-- [ ] **T5-2. AI task 5: keep Actions honest.** (New `apps/strategy_meeting/honest.py` and `looks_done.md`.) Choices 29 and 43.
+- [x] **T5-2. AI task 5: keep Actions honest.** (New `apps/strategy_meeting/honest.py` and `looks_done.md`.) Choices 29 and 43.
   - Written ahead each morning: "Looks done" with its proof, and an action that a newer one replaces.
   - **Done when:** tests with the fake AI show a proof that quotes a real call log or meeting; nothing marked done without a person's click; "Close both" closing both tasks; and no AI request when the page opens.
-- [ ] **T5-3. The Actions page.** (F `apps/strategy-meeting/actions/`.) Choice 29.
+- [x] **T5-3. The Actions page.** (F `apps/strategy-meeting/actions/`.) Choice 29.
   - The four tiles, Mine or Everyone, the three tabs and the rows.
   - **Done when:** the website tests cover a tick and its Undo, "Mark done", "Not yet", "Close this one", "Close both", an empty list and each tab, at 390 and 1440px, by keyboard alone. Built, waiting for a look.
 - [ ] **T5-4. The check of Part 5.** The `review-agent` runs `flow-trace` from Minutes to an action and its task, and `user-sim` on Actions and the Assistant's Tasks page.
