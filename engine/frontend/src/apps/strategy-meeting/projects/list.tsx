@@ -27,17 +27,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDebounced } from '@/hooks/useDebounced'
+import { centsToDecimal } from '@/lib/money'
 import { ProjectList, ProjectRow, ProjectSection, RollingMoney } from '../kit'
 import { ExportButton } from './export'
-import {
-  centsToDecimal,
-  isFiltered,
-  rowOf,
-  SECTION_TONES,
-  shownGroups,
-  type Filters,
-  type Who,
-} from './model'
+import { isFiltered, rowOf, SECTION_TONES, shownGroups, type Filters, type Who } from './model'
 import {
   ADD_TO_KEY_PROJECTS,
   EVERYONE,

@@ -16,6 +16,7 @@ import type {
   StrategyProjects,
   StrategySection,
 } from '@/api/hooks/strategy-projects'
+import { centsOrNull, centsToDecimal } from '@/lib/money'
 import type { ProjectMark, ProjectRowData, SectionTone } from '../kit'
 import { UPDATES_PATH } from '../names'
 import {
@@ -26,21 +27,6 @@ import {
   TALK_FIRST_MARK,
   valueChangeWords,
 } from './words'
-
-/** Whole cents as a Decimal string in dollars: 262000000 gives "2620000.00". */
-export function centsToDecimal(cents: number): string {
-  const all = BigInt(Math.round(cents))
-  const negative = all < 0n
-  const size = negative ? -all : all
-  const whole = (size / 100n).toString()
-  const part = (size % 100n).toString().padStart(2, '0')
-  return `${negative ? '-' : ''}${whole}.${part}`
-}
-
-/** The same, for an amount that may be missing. */
-export function centsOrNull(cents: number | null): string | null {
-  return cents === null ? null : centsToDecimal(cents)
-}
 
 /** Each section's colour mark (choice 33). */
 export const SECTION_TONES: Record<StrategySection['key'], SectionTone> = {

@@ -13,9 +13,9 @@
 import type { StrategyProjects } from '@/api/hooks/strategy-projects'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { centsToDecimal } from '@/lib/money'
 import { ICONS, QuickTile, RollingMoney } from '../kit'
 import { projectsWords } from '../kit/words'
-import { centsToDecimal } from './model'
 import {
   CHANGES_AFTER_FIRST,
   changedTitle,

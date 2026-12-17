@@ -77,6 +77,29 @@ export function moneyToString(micros: bigint): string {
   return negative && magnitude !== 0n ? `-${text}` : text
 }
 
+/**
+ * Whole cents as a Decimal string in dollars, the form every helper here reads: `125050` gives
+ * `"1250.50"`, `5` gives `"0.05"` and `-500000` gives `"-5000.00"`. Some amounts come from the
+ * server as whole cents, an integer, like a job's budget or a deal's value on Key projects. It is
+ * done on the digits, never by dividing, so a cent is never lost: exact for every whole number a
+ * JavaScript number holds exactly. A part of a cent, which the server never sends, is rounded to
+ * the nearest cent. A number that isn't finite gives `""`, which `formatMoney` says is not known.
+ */
+export function centsToDecimal(cents: number): string {
+  if (!Number.isFinite(cents)) return ''
+  const all = BigInt(Math.round(cents))
+  const negative = all < 0n
+  const size = negative ? -all : all
+  const whole = (size / 100n).toString()
+  const part = (size % 100n).toString().padStart(2, '0')
+  return `${negative ? '-' : ''}${whole}.${part}`
+}
+
+/** The same, for an amount that may be missing: `null` for none. */
+export function centsOrNull(cents: number | null | undefined): string | null {
+  return cents === null || cents === undefined ? null : centsToDecimal(cents)
+}
+
 /** Adds Decimal strings. A missing or unreadable amount counts as zero. */
 export function addMoney(...values: Array<string | null | undefined>): string {
   let total = 0n

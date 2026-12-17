@@ -9,8 +9,7 @@ import type {
   StrategySectionKey,
 } from '@/api/hooks/strategy-projects'
 import { formatShortDate, humanise } from '@/lib/format'
-import { formatMoney } from '@/lib/money'
-import { centsToDecimal } from './model'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { BUSINESS_DEVELOPMENT, CLIENT_RELATIONS } from './words'
 
 export const PANEL_LOADING = "Loading the project's panel."

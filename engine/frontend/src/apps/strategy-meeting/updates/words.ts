@@ -16,7 +16,7 @@ import type {
   StrategyUpdates,
 } from '@/api/hooks/strategy-updates'
 import { formatShortDate, formatTime, melbourneDate, pluralise } from '@/lib/format'
-import { formatMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { dayWords, firstName, NO_STATUS, NOT_SET, readyWords } from '../kit/words'
 import { nextDay } from '../now-words'
 
@@ -250,15 +250,6 @@ export function fieldValue(field: StrategyUpdateField, today: string = melbourne
 /** "A$1,250,000": money in whole dollars, from cents, as the app writes money. */
 export function centsWords(cents: number): string {
   return formatMoney(centsToDecimal(cents), { currency: 'AUD', decimals: 0 })
-}
-
-/** "A$1250000.00": cents as the money part takes them, a decimal string. */
-export function centsToDecimal(cents: number | null): string | null {
-  if (cents === null) return null
-  const sign = cents < 0 ? '-' : ''
-  const whole = Math.trunc(Math.abs(cents) / 100)
-  const part = Math.abs(cents) % 100
-  return `${sign}${String(whole)}.${String(part).padStart(2, '0')}`
 }
 
 /** AI's fill of an empty field: "Also fills an empty field: Contract by → Fri 18 Jun 2027". */

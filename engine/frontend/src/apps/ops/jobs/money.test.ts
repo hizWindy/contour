@@ -7,7 +7,6 @@ import {
   audField,
   audText,
   CENTS_MAX,
-  centsToDecimal,
   MONEY_HELP,
   parseAud,
   parsePercent,
@@ -17,9 +16,7 @@ import {
 
 describe('writing an amount', () => {
   it('writes whole cents as dollars, with cents only when there are some', () => {
-    expect(centsToDecimal(125_050)).toBe('1250.50')
-    expect(centsToDecimal(5)).toBe('0.05')
-    expect(centsToDecimal(-500_000)).toBe('-5000.00')
+    // Whole cents to a Decimal string is `centsToDecimal` (`lib/money.test.ts`).
     expect(audText(125_000_000)).toBe('A$1,250,000')
     expect(audText(125_050)).toBe('A$1,250.50')
     expect(audText(0)).toBe('A$0')

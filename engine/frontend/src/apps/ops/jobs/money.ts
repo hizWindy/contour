@@ -11,18 +11,10 @@
  *
  * Pure code, tested without a page (`money.test.ts`).
  */
-import { formatMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 
 /** The most the server keeps: A$1,000,000,000, in cents (`CENTS_MAX` in `apps/ops/tables.py`). */
 export const CENTS_MAX = 100_000_000_000
-
-/** Whole cents as a Decimal string, the form `formatMoney` reads: 125050 gives "1250.50". */
-export function centsToDecimal(cents: number): string {
-  const whole = Math.trunc(cents)
-  const digits = Math.abs(whole).toString().padStart(3, '0')
-  const sign = whole < 0 ? '-' : ''
-  return `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`
-}
 
 /** `A$1,250,000`, or `A$1,250.50` when the amount has cents. Never rounded. */
 export function audText(cents: number): string {

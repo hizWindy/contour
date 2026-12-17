@@ -4,9 +4,8 @@
  * word is Al-khair's to change at the look (A2).
  */
 import { formatShortDate, formatTime, pluralise } from '@/lib/format'
-import { formatMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { dayWords } from '../kit/words'
-import { centsToDecimal } from './model'
 
 export const CANCEL = 'Cancel'
 export const CLOSE = 'Close'

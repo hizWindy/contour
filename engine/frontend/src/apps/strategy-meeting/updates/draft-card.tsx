@@ -20,11 +20,11 @@ import { AiMadeMark } from '@/components/ai-working'
 import { Money } from '@/components/money'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { centsOrNull } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { NO_VALUE } from '../kit/words'
 import { UPDATE_ICONS } from './icons'
 import {
-  centsToDecimal,
   changesWords,
   DONT_FILL,
   DRAFT,
@@ -206,7 +206,7 @@ export function DraftCard({
   const canKeep = Boolean(card.now.text)
   const shownProblem = problem ?? (card.state === 'not_saved' ? card.error : null)
   const waits = busy || card.state === 'saving'
-  const amount = centsToDecimal(card.amount_cents)
+  const amount = centsOrNull(card.amount_cents)
   const phone = step !== undefined
 
   return (

@@ -9,8 +9,6 @@ import { UPDATES_PATH } from '../names'
 import { JO, keyProjects, KIM, SAM, strategyProject } from './fixtures'
 import {
   allProjects,
-  centsOrNull,
-  centsToDecimal,
   copyIsStale,
   findProject,
   isFiltered,
@@ -23,19 +21,6 @@ import {
 } from './model'
 
 const filters = (change: Partial<Filters>): Filters => ({ ...NO_FILTERS, ...change })
-
-describe('money', () => {
-  it('turns whole cents into a Decimal string in dollars, never a float', () => {
-    expect(centsToDecimal(262_000_000)).toBe('2620000.00')
-    expect(centsToDecimal(-40_000_000)).toBe('-400000.00')
-    expect(centsToDecimal(5)).toBe('0.05')
-    expect(centsToDecimal(0)).toBe('0.00')
-    // Past what a float holds exactly.
-    expect(centsToDecimal(9_007_199_254_740_991)).toBe('90071992547409.91')
-    expect(centsOrNull(null)).toBeNull()
-    expect(centsOrNull(150)).toBe('1.50')
-  })
-})
 
 describe('the filters', () => {
   it('reads the search as words, whatever the case, the accents or the spaces', () => {

@@ -30,8 +30,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/hooks/useDebounced'
+import { centsOrNull } from '@/lib/money'
 import { changeDetail, toastProblem } from '@/lib/problems'
-import { centsOrNull } from './model'
 import { PopUp } from './pop-up'
 import {
   ADD,
