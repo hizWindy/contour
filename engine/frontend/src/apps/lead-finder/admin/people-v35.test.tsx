@@ -20,13 +20,17 @@ import { asLaptop, asPhone } from '@/test/screen'
 import AdminPeopleTab from './people'
 import { accessOf } from './people-rules'
 
-/** The groups on the People tab, in the menu's order (PLAN-V35 choice 5). */
+/**
+ * The groups on the People tab, in the menu's order (PLAN-V35 choice 5), with the Strategy
+ * meeting's right after the Assistant (PLAN-V38 choice 1; `people-v38.test.tsx`).
+ */
 const GROUPS = [
   'Reporting',
   'Companies',
   'Research',
   'Deals',
   'Assistant',
+  'Strategy meeting',
   'Calendar',
   'Lead Finder',
   'Ops',
@@ -161,7 +165,7 @@ describe.each([
       }
     })
 
-    it('starts a Viewer with none of the new ticks, and an Admin with all 20, read-only', async () => {
+    it('starts a Viewer with none of the new ticks, and an Admin with all 23, read-only', async () => {
       width()
       servePeople([JO])
       const { user } = renderWithProviders(<AdminPeopleTab />)
@@ -178,7 +182,7 @@ describe.each([
       await user.click(within(sheet).getByRole('combobox', { name: 'Role' }))
       await user.click(await screen.findByRole('option', { name: 'Admin' }))
       const boxes = within(sheet).getAllByRole('checkbox')
-      expect(boxes).toHaveLength(20)
+      expect(boxes).toHaveLength(23)
       for (const box of boxes) {
         expect(box).toBeChecked()
         expect(box).toBeDisabled()
@@ -317,7 +321,7 @@ describe.each([
 
       expect(legendsOf(sheet)).toEqual(GROUPS)
       const boxes = within(sheet).getAllByRole('checkbox')
-      expect(boxes).toHaveLength(20)
+      expect(boxes).toHaveLength(23)
       for (const box of boxes) {
         expect(box).toBeChecked()
         expect(box).toBeDisabled()
@@ -361,7 +365,8 @@ describe('the Access column', () => {
     expect(access(['finance.approve'])).toBe('Approve claims and mark them paid')
     expect(access(['finance.card_coding'])).toBe('Code the card statement')
     expect(access(['dashboards.claims', 'dashboards.card_coding'])).toBe('Claims, Card coding')
-    // Reporting has six reports now, so the first three no longer make all of it.
+    // Reporting has seven reports now (the Strategy meeting's since PLAN-V38 T1-1), so the first
+    // three no longer make all of it, nor the first six.
     expect(access(['dashboards.overview', 'dashboards.bd', 'dashboards.sales'])).toBe(
       'Overview, BD pipeline, Sales pipeline',
     )
@@ -373,6 +378,17 @@ describe('the Access column', () => {
         'dashboards.claims',
         'dashboards.card_coding',
         'dashboards.ops',
+      ]),
+    ).toBe('Overview, BD pipeline, Sales pipeline, Claims, Card coding, Ops in Reporting')
+    expect(
+      access([
+        'dashboards.overview',
+        'dashboards.bd',
+        'dashboards.sales',
+        'dashboards.claims',
+        'dashboards.card_coding',
+        'dashboards.ops',
+        'dashboards.strategy',
       ]),
     ).toBe('Reporting')
   })
@@ -401,14 +417,14 @@ describe('the Access column', () => {
     ).toBe('BD pipeline, Companies, Call logs, Calendar, See results, Ops, Finance')
   })
 
-  it('says Everything for an Admin or all 20 ticks, and None yet for none', () => {
+  it('says Everything for an Admin or all 23 ticks, and None yet for none', () => {
     expect(access([], 'admin')).toBe('Everything')
     expect(access([], 'platform_admin')).toBe('Everything')
     expect(access([...ALL_FEATURES])).toBe('Everything')
     expect(access([])).toBe('None yet')
-    // All but one of the 20 is no longer everything.
+    // All but one of the 23 is no longer everything.
     expect(access(ALL_FEATURES.filter((feature) => feature !== 'calendar.book'))).toBe(
-      'Reporting, Companies, Research, Deals, Assistant, Lead Finder, Ops, Finance',
+      'Reporting, Companies, Research, Deals, Assistant, Strategy meeting, Lead Finder, Ops, Finance',
     )
     // A Viewer's starting ticks read as before.
     expect(access([...DEFAULT_FEATURES_BY_ROLE.viewer], 'viewer')).toBe(

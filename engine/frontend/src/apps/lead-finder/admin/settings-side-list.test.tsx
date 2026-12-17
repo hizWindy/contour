@@ -30,6 +30,7 @@ const KEYS: Record<string, string> = {
   sources: 'source_pages_per_day',
   notes: 'today_quiet_days',
   deals: 'deal_review_reuse_days',
+  strategy_meeting: 'strategy_meeting_quiet_weeks',
   dashboards: 'bd_target_calls',
   calendar: 'calendar_travel_minutes',
   ops: 'ops_won_deal_days',
@@ -127,17 +128,17 @@ function address(): string {
 }
 
 describe.each([1440, 1280])('Settings at %i px', (width) => {
-  it('lists all 15 groups, then the names the mic learned and the server’s values', async () => {
+  it('lists all 16 groups, then the names the mic learned and the server’s values', async () => {
     asWidth(width)
     server()
     renderSettings()
     await screen.findByRole('list', { name: 'Money' })
     await waitFor(() => {
-      expect(within(sideList()).getAllByRole('link')).toHaveLength(17)
+      expect(within(sideList()).getAllByRole('link')).toHaveLength(18)
     })
     const links = within(sideList()).getAllByRole('link')
     expect(links.map((link) => link.textContent)).toEqual(WORDS)
-    expect(GROUPS).toHaveLength(15)
+    expect(GROUPS).toHaveLength(16)
     // The open group is marked, the first to start, and its name heads the card.
     expect(within(sideList()).getByRole('link', { current: 'page' })).toHaveTextContent('Money')
     expect(screen.getByText('Applies from the next run.', { exact: false })).toBeInTheDocument()

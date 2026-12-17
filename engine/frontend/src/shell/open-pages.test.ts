@@ -329,7 +329,10 @@ describe('the real projects', () => {
     ['Staff with Call logs only', signedIn('staff', ['companies.call_logs'])],
     ['a Viewer with Results only', signedIn('viewer', ['lead_finder.results'])],
     ['Staff with one report', signedIn('staff', ['dashboards.sales'])],
-    ["Staff with PLAN-V35's seven only", signedIn('staff', ALL_FEATURES.slice(13))],
+    ["Staff with PLAN-V35's seven only", signedIn('staff', ALL_FEATURES.slice(13, 20))],
+    // PLAN-V38 T1-1: the Strategy meeting's Run tick alone opens its pages.
+    ['Staff with the Run tick only', signedIn('staff', ['strategy_meeting.run'])],
+    ["Staff with PLAN-V38's three only", signedIn('staff', ALL_FEATURES.slice(20))],
     ['Staff with every tick', signedIn('staff', ALL_FEATURES)],
     ['an Admin', signedIn('admin')],
     ['the Platform admin', signedIn('platform_admin')],
