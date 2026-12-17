@@ -143,7 +143,7 @@ describe('the tile row', () => {
       </TileRow>,
     )
     const row = document.querySelector('[data-slot="tile-row"]')
-    expect(row).toHaveClass('glass-cards', 'grid-cols-2', '@4xl/tiles:grid-cols-3')
+    expect(row).toHaveClass('glass-cards', 'grid-cols-2', '@2xl/tiles:grid-cols-3')
     expect(row?.parentElement).toHaveClass('@container/tiles')
 
     const tiles = [...document.querySelectorAll('[data-tile]')]
@@ -171,9 +171,9 @@ describe('the tile row', () => {
       <QuickTile key={name} name={name} title={`Tile ${name}`} figure="1" />
     ))
     const { rerender } = renderWithProviders(<TileRow>{tiles.slice(0, 4)}</TileRow>)
-    expect(document.querySelector('[data-slot="tile-row"]')).toHaveClass('@4xl/tiles:grid-cols-4')
+    expect(document.querySelector('[data-slot="tile-row"]')).toHaveClass('@3xl/tiles:grid-cols-4')
     rerender(<TileRow>{tiles}</TileRow>)
-    expect(document.querySelector('[data-slot="tile-row"]')).toHaveClass('@4xl/tiles:grid-cols-4')
+    expect(document.querySelector('[data-slot="tile-row"]')).toHaveClass('@3xl/tiles:grid-cols-4')
   })
 })
 

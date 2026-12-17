@@ -11,12 +11,13 @@
  *
  * 1. nothing scrolls sideways and nothing is cut off, on each view;
  * 2. the tile rows: two across on a phone and a tablet, with the Now tile (and a last tile on its
- *    own) the whole width; on a laptop, every tile in one row;
+ *    own) the whole width; on a laptop, every tile in one row (and at 1024 by 768, with the side
+ *    menu open, 3 tiles in one row and 4 still two across);
  * 3. the projects: a card on a phone; two lines on a tablet (whose side menu starts shut, as in
- *    the app under 1024px); on a laptop the seven columns, each fact under its head and the value
- *    right-aligned. On a phone a section's header, with its total, stays under the top bar while
- *    its cards scroll. A folded section opens, by click and by keyboard, and a click on a row
- *    opens that project;
+ *    the app under 1024px) and at 1024 by 768; from 1280px the seven columns, each fact under its
+ *    head and the value right-aligned. On a phone a section's header, with its total, stays under
+ *    the top bar while its cards scroll. A folded section opens, by click and by keyboard, and a
+ *    click on a row opens that project;
  * 4. the save bar: held under the top bar on a tablet and a laptop; pinned at a phone's bottom,
  *    where the last draft still ends above it; on the bar's glass; and its saved state;
  * 5. the meeting screen: three columns from 1280px (and at 1366 by 768); under 1280px the agenda
@@ -51,6 +52,23 @@ const SIZES = [
 ]
 /** The meeting room's other screen, a laptop's (PLAN-V38 "Screen sizes"). */
 const SMALL_LAPTOP = { width: 1366, height: 768 }
+/** The smallest laptop, or a tablet on its side: the side menu is open from here. */
+const SMALLEST_LAPTOP = { width: 1024, height: 768 }
+
+/**
+ * The page's box in the stand-in frame, as in the app: the side menu (3.25rem shut from 768px,
+ * 16rem open from 1024px), the page's 90rem at most, and its 16px or 24px each side.
+ */
+function pageBox(width) {
+  const menu = width >= 1024 ? 256 : width >= 768 ? 52 : 0
+  return Math.min(width - menu, 1440) - (width >= 640 ? 48 : 32)
+}
+
+/** A tile row is one row once each tile has room: 3 tiles from 672px, 4 from 768px. */
+const oneRow = (box, count) => box >= (count <= 3 ? 672 : 768)
+
+/** A project's shape by its list's box: a card, two lines from 576px, seven columns from 960px. */
+const shapeOf = (box) => (box < 576 ? 'card' : box < 960 ? 'lines' : 'table')
 const THEMES = ['light', 'dark']
 /** What shows once each view has drawn. */
 const READY = {
@@ -149,13 +167,13 @@ function tileRows(page) {
   )
 }
 
-function checkTiles(rows, at, oneRow) {
+function checkTiles(rows, at, box) {
   check(rows.length === 2, `${at}: two tile rows show (${String(rows.length)})`)
   for (const row of rows) {
     const [first, ...rest] = row.tiles
     const what = `${at}: the row from ${first?.name ?? 'nothing'}`
     if (!first) continue
-    if (oneRow) {
+    if (oneRow(box, row.tiles.length)) {
       check(
         row.tiles.every((tile) => near(tile.top, first.top)),
         `${what} has all ${String(row.tiles.length)} tiles in one row`,
@@ -330,10 +348,10 @@ async function checkProjects(browser, size, theme) {
   const page = await browser.newPage({ viewport: size, colorScheme: theme })
   await open(page, 'projects', theme)
   const phone = size.width < 640
-  const laptop = size.width >= 1024
-  checkTiles(await tileRows(page), at, laptop)
+  const box = pageBox(size.width)
+  checkTiles(await tileRows(page), at, box)
   await checkFold(page, at, theme === 'dark')
-  checkShapes(await projectShapes(page), at, phone ? 'card' : laptop ? 'table' : 'lines')
+  checkShapes(await projectShapes(page), at, shapeOf(box))
   fits(await measure(page), at)
   if (phone) {
     await touchSizes(
@@ -569,6 +587,7 @@ try {
       await checkMeeting(browser, size, theme)
     }
     await checkMeeting(browser, SMALL_LAPTOP, theme)
+    await checkProjects(browser, SMALLEST_LAPTOP, theme)
     await checkSolid(browser, theme)
   }
 } finally {
