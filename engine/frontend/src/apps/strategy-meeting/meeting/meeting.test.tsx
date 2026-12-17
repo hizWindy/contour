@@ -716,6 +716,98 @@ describe('someone who can open the meeting but not run it', () => {
   })
 })
 
+/** True when a media query matches a window this wide, with a finger under 1024px. */
+function matchesAt(media: string, width: number): boolean {
+  return media.split(',').some((part) => {
+    const min = /min-width:\s*([\d.]+)px/.exec(part)
+    const max = /max-width:\s*([\d.]+)px/.exec(part)
+    if (min) return width >= Number(min[1])
+    if (max) return width <= Number(max[1])
+    return part.includes('pointer: coarse') && width < 1024
+  })
+}
+
+/**
+ * A window whose width changes the way a browser's does: each media query's list that changed
+ * hears "change" in turn, oldest first, and React draws between two of them (a browser runs the
+ * work React queued there). Gives the function that changes the width.
+ */
+function resizableWindow(start: number): (width: number) => Promise<void> {
+  let width = start
+  const lists: { media: string; was: boolean; heard: Set<EventListenerOrEventListenerObject> }[] =
+    []
+  vi.spyOn(window, 'matchMedia').mockImplementation((media: string): MediaQueryList => {
+    const list = {
+      media,
+      was: matchesAt(media, width),
+      heard: new Set<EventListenerOrEventListenerObject>(),
+    }
+    lists.push(list)
+    return {
+      get matches() {
+        return matchesAt(media, width)
+      },
+      media,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+        list.heard.add(listener)
+      },
+      removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+        list.heard.delete(listener)
+      },
+      dispatchEvent: () => false,
+    }
+  })
+  return async (to: number) => {
+    width = to
+    for (const list of lists) {
+      const now = matchesAt(list.media, width)
+      if (now === list.was) continue
+      list.was = now
+      for (const listener of [...list.heard]) {
+        await act(async () => {
+          const change = new Event('change')
+          if (typeof listener === 'function') listener(change)
+          else listener.handleEvent(change)
+          await Promise.resolve()
+        })
+      }
+    }
+  }
+}
+
+describe('the window’s width changing', () => {
+  it('moves the agenda to the top bar’s panel under 1280px and back, with nothing broken', async () => {
+    const resize = resizableWindow(1366)
+    const server = serve(meeting({ at_step: 1 }))
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    expect(screen.getByRole('navigation', { name: 'Agenda' })).toBeInTheDocument()
+
+    // A laptop's window snapped to half a meeting room's screen, or a tablet turned upright.
+    await resize(1024)
+    await showing('Northwind Logistics')
+    expect(screen.queryByRole('navigation', { name: 'Agenda' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Agenda' }))
+    const panel = await screen.findByRole('dialog', { name: 'Agenda' })
+    await user.click(within(panel).getByRole('button', { name: /Harbourside Partners/ }))
+    await showing('Harbourside Partners')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Agenda' })).toBeNull()
+    })
+
+    await resize(1366)
+    const agenda = screen.getByRole('navigation', { name: 'Agenda' })
+    expect(within(agenda).getByRole('button', { name: /Harbourside Partners/ })).toHaveAttribute(
+      'aria-current',
+      'step',
+    )
+    expect(screen.queryByRole('button', { name: 'Agenda' })).toBeNull()
+  })
+})
+
 describe('ending the meeting', () => {
   beforeEach(() => {
     asWidth(1366)

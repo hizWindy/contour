@@ -9,11 +9,11 @@
  *   too (DESIGN.md "Every status has an icon and a word"; TBC). The marks this screen sent and the
  *   server hasn't answered yet count already.
  * - **A line moves the screen** to its step, with no mark: only Next marks a project discussed.
- * - **Under 1280px** it sits in the top bar's panel, and a line closes the panel too.
+ * - **Under 1280px** it sits in the top bar's panel, and a line closes the panel too. It reads the
+ *   width as it draws, and doesn't follow it (`inPanelNow`).
  */
 import { useId, type ReactNode } from 'react'
 import { SheetClose } from '@/components/ui/sheet'
-import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { ICONS, SectionMark, WIDE } from '../kit'
 import type { Meeting, MeetingGroup, MeetingItem } from './api'
@@ -56,6 +56,16 @@ function LineMark({ state }: { state: LineState }) {
     )
   }
   return <ICONS.actions aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+}
+
+/**
+ * Whether the agenda is in the top bar's panel: under 1280px. Read as it draws, not followed. The
+ * frame decides where the agenda goes, and draws it again when the window crosses 1280px. An agenda
+ * that followed the width itself drew first, still in the page's column, with a panel's lines, and
+ * broke the page: a line's close needs the panel.
+ */
+function inPanelNow(): boolean {
+  return !window.matchMedia(WIDE).matches
 }
 
 interface LineProps {
@@ -127,7 +137,7 @@ export interface AgendaProps {
 
 export function Agenda({ meeting, items, step, onGo }: AgendaProps) {
   // In the wide layout the agenda is a column of the page; under it, the top bar's panel.
-  const inPanel = !useMediaQuery(WIDE)
+  const inPanel = inPanelNow()
   const open = meeting.last.actions.filter((action) => action.status === 'open').length
   return (
     <div data-slot="meeting-agenda" className="flex flex-col gap-3">
