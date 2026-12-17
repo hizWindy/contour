@@ -44,6 +44,12 @@ with emails and phone numbers left out of a text). At the write, the list is rea
 field HubSpot changed since the preview is held, as above. The fill above still writes only
 empty fields.
 
+Each save of a replace is its own subject, like `strategy_update:<update id>:<version>`. A
+subject that was written (or is being written) comes back as it was, as for every writer. So a
+rep's corrected update needs a new subject: under the old one, new values would show "saved"
+while HubSpot keeps the first ones. `preview_replace` refuses them instead (409
+`hubspot_write_sent`), and the same values under the same subject still get the write back.
+
 Log lines hold ids, step names, states and counts only: never a field's value.
 """
 
@@ -51,6 +57,7 @@ import asyncio
 import contextlib
 import copy
 import hashlib
+import json
 import logging
 import uuid
 from collections.abc import Mapping, Sequence
@@ -61,7 +68,14 @@ from typing import Any, Final
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import NEVER_MAPPED, STRATEGY_FIELDS, STRATEGY_READ_ONLY, Settings
+from core.api.errors import Problem
+from core.config import (
+    DEAL_OWN_FIELDS,
+    NEVER_MAPPED,
+    STRATEGY_FIELDS,
+    STRATEGY_READ_ONLY,
+    Settings,
+)
 from core.hubspot.activities import (
     ALREADY_DETAIL,
     NO_FIELD_DETAIL,
@@ -136,6 +150,8 @@ SHOWN: Final = "shown"
 # A replace's key beside them: each field's value as the preview read it, as a digest only (so the
 # write can tell it changed since without keeping the value itself).
 SEEN: Final = "seen_digests"
+# And the request as it was asked, as a digest: the same subject with other values is refused.
+ASKED: Final = "asked_digest"
 
 # What a person reads (PLAN-V15 "Words for errors"): the plan, the step and the errors.
 DEAL_GONE_TITLE: Final = "Not in HubSpot"
@@ -148,6 +164,10 @@ NOTHING_DETAIL: Final = "Nothing to fill in HubSpot."
 NOTHING_TO_CHANGE_DETAIL: Final = "Nothing to change in HubSpot."
 STAGE_DETAIL: Final = "Contour HQ never changes a deal's stage or pipeline. Change it in HubSpot."
 NOT_NAMED_DETAIL: Final = "Contour HQ doesn't change this field in HubSpot."
+SENT_TITLE: Final = "This change was sent to HubSpot already"
+SENT_DETAIL: Final = (
+    "HubSpot keeps what was sent then, so the new words weren't sent. Save them again."
+)
 STOPPED_DETAIL: Final = (
     "Contour stopped while sending this. Send it again: HubSpot is read first, so nothing is "
     "written twice."
@@ -208,7 +228,10 @@ class ReplaceRequest(BaseModel):
 
     app: str = Field(min_length=1, max_length=64)
     subject: str = Field(
-        min_length=1, max_length=120, description="Like strategy_update:<update id>"
+        min_length=1,
+        max_length=120,
+        description="One for each save, like strategy_update:<update id>:<version>. A subject "
+        "that was written gets its write back as it was, and other values under it are refused",
     )
     deal_id: str = Field(min_length=1, max_length=32, description="The deal in HubSpot")
     company_id: str | None = Field(None, max_length=32, description="Its company, for the log")
@@ -234,9 +257,15 @@ def replaceable(settings: Settings) -> frozenset[str]:
     names = {fields.deals[column] for column in REPLACE_ALWAYS if column in fields.deals}
     for field, key in STRATEGY_FIELDS.items():
         name = getattr(settings, key)
-        if name and field not in STRATEGY_READ_ONLY:
-            names.add(name)
+        if name and field not in STRATEGY_READ_ONLY and name not in DEAL_OWN_FIELDS:
+            names.add(name)  # the field map never names the deal's own fields: checked again
     return frozenset(names - NEVER_REPLACED)
+
+
+def _asked(request: ReplaceRequest) -> str:
+    """What a replace asks, as a digest: the deal, and each field with its value."""
+    asked = [request.deal_id.strip(), *([f.property, f.value.strip()] for f in request.fields)]
+    return _digest(json.dumps(asked))
 
 
 def _digest(value: str | None) -> str:
@@ -352,18 +381,24 @@ async def preview_replace(
     pipeline, one HubSpot doesn't have, a value it can't take, and one it has already, aren't
     written, each with its reason. Saved as "previewed": nothing is written, and it works while
     writing is off. A subject done, being written or part written gets that write back
-    unchanged. No database connection waits on HubSpot: the caller must have nothing waiting to
-    be saved.
+    unchanged, when it asks the same: each save needs its own subject, like
+    strategy_update:<update id>:<version>. No database connection waits on HubSpot: the caller
+    must have nothing waiting to be saved.
 
     Raises `HubSpotNotFound` (plain words) when the deal isn't in HubSpot, any other
-    `HubSpotError` from reading it, and `WriteNotFound` when another writer uses the subject."""
+    `HubSpotError` from reading it, `WriteNotFound` when another writer uses the subject, and
+    `Problem` 409 `hubspot_write_sent` when a subject written already asks for other values."""
     deal_id = request.deal_id.strip()
     if not _digits(deal_id):  # HubSpot's ids are digits: the client would refuse it unsent
         raise HubSpotNotFound(DEAL_GONE_TITLE, DEAL_GONE_DETAIL)
+    request_digest = _asked(request)
     existing = await latest_write(session, request.app, request.subject)
     if existing is not None and not is_replace(existing):
         raise WriteNotFound(str(existing.id))
     if existing is not None and existing.status not in OPEN:
+        if (existing.plan or {}).get(ASKED, request_digest) != request_digest:
+            log.warning("hubspot_replace_subject_used", extra={"write_id": str(existing.id)})
+            raise Problem(409, SENT_TITLE, SENT_DETAIL, code="hubspot_write_sent")
         return write_out(existing)
     existing_id = existing.id if existing is not None else None
     await session.commit()  # it only read: no connection waits on HubSpot
@@ -426,6 +461,7 @@ async def preview_replace(
         KINDS: kinds,
         SHOWN: shown,
         SEEN: seen,
+        ASKED: request_digest,
     }
     row = await save_preview(
         session,

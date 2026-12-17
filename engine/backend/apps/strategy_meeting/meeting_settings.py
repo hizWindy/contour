@@ -10,7 +10,9 @@ Platform admin, and the pop-up only says where the status update is saved.
   (`strategy_meeting_minutes_to`), so a person must be an active account with a Contour address
   (`internal_email_domains`): the minutes never go outside (choice 22).
 - **Every two weeks** counts from the next meeting's week (`strategy_meeting_count_from`), or the
-  day picked as the next meeting. Weekly clears it.
+  day picked as the next meeting. Weekly clears it. Saved again, still every two weeks on the same
+  day with no day picked, it keeps the day it counts from, so changing only the reminder never
+  moves the fortnight.
 """
 
 import logging
@@ -97,7 +99,7 @@ async def save(
         "strategy_meeting_day": body.day,
         "strategy_meeting_time": body.time,
         "strategy_meeting_every": body.every,
-        "strategy_meeting_count_from": _count_from(body, today_of(now)),
+        "strategy_meeting_count_from": _count_from(body, settings, today_of(now)),
         "strategy_meeting_remind": body.remind,
         "strategy_meeting_minutes_to": [account.email for account in picked],
     }
@@ -121,11 +123,20 @@ async def save(
     return await read(session, saved, now, can_change=True)
 
 
-def _count_from(body: StrategyMeetingSettingsIn, today: date) -> str | None:
-    """The day two-weekly meetings count from: the first meeting picked, else the next one on
-    the calendar. Weekly has none."""
+def _count_from(body: StrategyMeetingSettingsIn, settings: Settings, today: date) -> str | None:
+    """The day two-weekly meetings count from. Weekly has none. Still every two weeks on the same
+    day, with no first meeting picked: the day it counts from now, so the fortnight never moves.
+    Else the first meeting picked, or the next one on the calendar."""
     if body.every == "weekly":
         return None
+    kept = settings.strategy_meeting_count_from
+    if (
+        body.first_meeting_on is None
+        and kept is not None
+        and settings.strategy_meeting_every == "every_two_weeks"
+        and settings.strategy_meeting_day == body.day
+    ):
+        return kept
     minutes = clock_minutes(body.time)
     weekly = Schedule(day=body.day, at=time(minutes // 60, minutes % 60), every="weekly")
     first = body.first_meeting_on or first_on_or_after(weekly, today)
