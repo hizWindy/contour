@@ -447,6 +447,8 @@ describe('the People tab (choice 4)', () => {
       'Research',
       'Deals',
       'Assistant',
+      // PLAN-V38 choice 1: right after the Assistant, as in the menu.
+      'Strategy meeting',
       'Calendar',
       'Lead Finder',
       'Ops',
@@ -465,6 +467,8 @@ describe('the People tab (choice 4)', () => {
       'Claims',
       'Card coding',
       'Ops',
+      // PLAN-V38 T1-1: the Strategy meeting's report (Part 7).
+      'Strategy meeting',
     ])
     expect(FEATURE_GROUPS.map((group) => group.app)).toEqual([
       'dashboards',
@@ -472,6 +476,7 @@ describe('the People tab (choice 4)', () => {
       'companies',
       'companies',
       'companies',
+      'strategy_meeting',
       'calendar',
       'lead_finder',
       'ops',
