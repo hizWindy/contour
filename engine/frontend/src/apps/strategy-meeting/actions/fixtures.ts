@@ -47,6 +47,7 @@ function row(n: number, over: Partial<Action> & Pick<Action, 'what' | 'company'>
     due_on: TOMORROW,
     from_words: `${over.company ?? ''} · from the ${meetingOn === '2026-12-16' ? '16' : '9'} Dec meeting`,
     group: 'this_week',
+    head_start: null,
     hubspot_deal_id: `90${String(n)}`,
     looks_done: null,
     mark: { kind: 'tomorrow', words: 'Tomorrow' },
@@ -329,6 +330,7 @@ export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab): A
       due_this_week: {
         count: week.length,
         due_tomorrow: tomorrow,
+        head_starts: 0,
         tomorrow_on: TOMORROW,
         words: tomorrow ? `${String(tomorrow)} due tomorrow, Fri 18 Dec.` : 'Nothing due tomorrow.',
       },

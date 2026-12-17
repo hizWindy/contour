@@ -240,6 +240,7 @@ async def test_the_page_shows_mine_with_its_tiles_tabs_and_rows(
             "due_tomorrow": 0,
             "tomorrow_on": "2026-12-17",
             "words": "Nothing due tomorrow.",
+            "head_starts": 0,
         },
         "looks_done": {
             "count": 0,
@@ -299,6 +300,7 @@ async def test_the_page_shows_mine_with_its_tiles_tabs_and_rows(
             "words": "A newer action from 15 Dec replaces this: Send the second layout option.",
         },
         "can_change": True,
+        "head_start": None,
     }
     assert late["owner"] == {"id": str(week.people["jo"]), "name": "Jo Sample"}
     assert (no_task["task"], no_task["task_words"]) == ("none", NO_TASK_OPEN)
@@ -319,6 +321,7 @@ async def test_everyone_shows_the_team_and_each_tab(
         "due_tomorrow": 1,
         "tomorrow_on": None,
         "words": "1 due tomorrow, Thu 17 Dec.",
+        "head_starts": 0,
     }
     assert tiles["looks_done"] | {"ai_on": None} == {
         "count": 1,

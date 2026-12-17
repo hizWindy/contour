@@ -40195,6 +40195,17 @@
             "title": "Group",
             "type": "string"
           },
+          "head_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyHeadStartOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI task 9's head start (Part 6). None: AI task 9 is off, or the action has none to show now"
+          },
           "hubspot_deal_id": {
             "anyOf": [
               {
@@ -40365,7 +40376,8 @@
           "task_words",
           "looks_done",
           "replaced_by",
-          "can_change"
+          "can_change",
+          "head_start"
         ],
         "title": "StrategyActionOut",
         "type": "object"
@@ -41933,6 +41945,36 @@
         "title": "StrategyFindingOut",
         "type": "object"
       },
+      "StrategyFreeTimeOut": {
+        "description": "One free time in the owner's own Outlook calendar, found by code.",
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Thu 18 Dec, 10:00 am"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "In UTC: send it back as it is to book it",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_at",
+          "ends_at",
+          "label"
+        ],
+        "title": "StrategyFreeTimeOut",
+        "type": "object"
+      },
       "StrategyGroupOut": {
         "description": "A tab: Business development or Client relations. Its total is the sum of its sections.",
         "properties": {
@@ -41983,6 +42025,288 @@
           "sections"
         ],
         "title": "StrategyGroupOut",
+        "type": "object"
+      },
+      "StrategyHeadStartCallOut": {
+        "description": "What to say on the call, and the full call prep.",
+        "properties": {
+          "ask": {
+            "examples": [
+              "Who leads the strategy on their side, and when can we start?"
+            ],
+            "title": "Ask",
+            "type": "string"
+          },
+          "have_ready": {
+            "examples": [
+              "The workshop dates and the proposal."
+            ],
+            "title": "Have Ready",
+            "type": "string"
+          },
+          "open_with": {
+            "examples": [
+              "Ask how the board meeting went."
+            ],
+            "title": "Open With",
+            "type": "string"
+          },
+          "prep_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The full call prep, on the company's page. None: I don't have the Companies and Call prep ticks",
+            "examples": [
+              "/companies/101?prep=1"
+            ],
+            "title": "Prep Link"
+          }
+        },
+        "required": [
+          "open_with",
+          "ask",
+          "have_ready",
+          "prep_link"
+        ],
+        "title": "StrategyHeadStartCallOut",
+        "type": "object"
+      },
+      "StrategyHeadStartEmailOut": {
+        "description": "An email AI drafted, for the owner to copy into their own email. Contour HQ never sends\nit.",
+        "properties": {
+          "body": {
+            "description": "The greeting, the paragraphs and the sign-off, a blank line between each",
+            "examples": [
+              "Hi Lena,\n\nThank you for the good news from the board.\n\nKind regards,\nSam"
+            ],
+            "title": "Body",
+            "type": "string"
+          },
+          "subject": {
+            "examples": [
+              "Workshop dates for January"
+            ],
+            "title": "Subject",
+            "type": "string"
+          },
+          "to": {
+            "description": "Who it's to: their name, job title and company. Never an address",
+            "examples": [
+              "Lena Sample, CFO, Northwind"
+            ],
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "subject",
+          "body"
+        ],
+        "title": "StrategyHeadStartEmailOut",
+        "type": "object"
+      },
+      "StrategyHeadStartOut": {
+        "description": "AI task 9's head start on an open action, written ahead once the minutes were sent. The\npage shows it as AI wrote it, with \"Written by AI\".",
+        "properties": {
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyHeadStartCallOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The call kind's. Else None"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyHeadStartEmailOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email kind's. Else None"
+          },
+          "kind": {
+            "description": "email, call or times",
+            "enum": [
+              "email",
+              "call",
+              "times"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_words": {
+            "description": "The pop-up's first line",
+            "examples": [
+              "Email drafted by AI",
+              "Call prep by AI",
+              "Free times found by AI"
+            ],
+            "title": "Kind Words",
+            "type": "string"
+          },
+          "label": {
+            "description": "The row's line",
+            "examples": [
+              "Email drafted",
+              "Call prep ready",
+              "3 free times to book",
+              "Meeting booked"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When AI wrote it, in UTC",
+            "title": "Made At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI's one line for the owner. None: nothing to add",
+            "examples": [
+              "Attach the second layout option before you send."
+            ],
+            "title": "Note"
+          },
+          "times": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyHeadStartTimesOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The times kind's. Else None"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "kind_words",
+          "made_at",
+          "note",
+          "email",
+          "call",
+          "times"
+        ],
+        "title": "StrategyHeadStartOut",
+        "type": "object"
+      },
+      "StrategyHeadStartTimesOut": {
+        "description": "Free times to book a meeting with the client, from the owner's own Outlook calendar.",
+        "properties": {
+          "booked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The invite went from here, but the action isn't ticked yet (sending to HubSpot was off, or it didn't answer): the row shows these words instead of free times, and the action's own tick finishes it. None: not booked from here",
+            "examples": [
+              "Booked for Thu 18 Dec, 10:00 am. The action isn't ticked yet."
+            ],
+            "title": "Booked"
+          },
+          "can_send": {
+            "description": "I may send the invite: it's my own action, from my own Outlook, with the Book meetings in Outlook tick, and I'm not a Viewer. False once booked",
+            "title": "Can Send",
+            "type": "boolean"
+          },
+          "invite_words": {
+            "examples": [
+              "The invite goes to their CFO, Lena Sample: a 1-hour site walk at their Melbourne office. Sending it marks the action done."
+            ],
+            "title": "Invite Words",
+            "type": "string"
+          },
+          "legend": {
+            "examples": [
+              "Free in your Outlook",
+              "Free in Jo's Outlook"
+            ],
+            "title": "Legend",
+            "type": "string"
+          },
+          "minutes": {
+            "description": "How long the meeting is",
+            "minimum": 1.0,
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "slots": {
+            "description": "1 to 3, the soonest first: still an hour away at least, and clear of the meetings the owner booked since. Empty once booked (see booked)",
+            "items": {
+              "$ref": "#/components/schemas/StrategyFreeTimeOut"
+            },
+            "title": "Slots",
+            "type": "array"
+          },
+          "title": {
+            "description": "The meeting's title, as the invite says it",
+            "examples": [
+              "Northwind and Contour: Site walk"
+            ],
+            "title": "Title",
+            "type": "string"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why I can't send it, in plain words. None: I can, or it's booked",
+            "examples": [
+              "Only Jo can send it, from their own Outlook."
+            ],
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "legend",
+          "slots",
+          "minutes",
+          "title",
+          "invite_words",
+          "can_send",
+          "why_not",
+          "booked"
+        ],
+        "title": "StrategyHeadStartTimesOut",
         "type": "object"
       },
       "StrategyHistoryOut": {
@@ -42046,6 +42370,68 @@
           "by"
         ],
         "title": "StrategyHistoryOut",
+        "type": "object"
+      },
+      "StrategyInviteIn": {
+        "additionalProperties": false,
+        "description": "Send the invite: one of the head start's free times, as the page offered it.",
+        "properties": {
+          "starts_at": {
+            "description": "The free time's start, with its time zone",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starts_at"
+        ],
+        "title": "StrategyInviteIn",
+        "type": "object"
+      },
+      "StrategyInviteOut": {
+        "description": "The action after Send the invite.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/StrategyActionOut"
+          },
+          "booked": {
+            "description": "The meeting is in the owner's Outlook, and the invite went",
+            "title": "Booked",
+            "type": "boolean"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hubspot",
+                  "here_only",
+                  "nothing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the action was ticked done: hubspot, here_only or nothing (done already). None: it wasn't ticked, and `words` says why",
+            "title": "Where"
+          },
+          "words": {
+            "examples": [
+              "Booked for Thu 18 Dec, 10:00 am, and the invite went to Lena Sample. Done, and its HubSpot task too."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "booked",
+          "where",
+          "words"
+        ],
+        "title": "StrategyInviteOut",
         "type": "object"
       },
       "StrategyKeysIn": {
@@ -47691,6 +48077,12 @@
             "title": "Due Tomorrow",
             "type": "integer"
           },
+          "head_starts": {
+            "description": "Of these, the ones with a head start to show (AI task 9, Part 6)",
+            "minimum": 0.0,
+            "title": "Head Starts",
+            "type": "integer"
+          },
           "tomorrow_on": {
             "format": "date",
             "title": "Tomorrow On",
@@ -47698,7 +48090,7 @@
           },
           "words": {
             "examples": [
-              "3 due tomorrow, Wed 17 Dec."
+              "3 due tomorrow, Wed 17 Dec. AI has a head start on 4."
             ],
             "title": "Words",
             "type": "string"
@@ -47708,7 +48100,8 @@
           "count",
           "due_tomorrow",
           "tomorrow_on",
-          "words"
+          "words",
+          "head_starts"
         ],
         "title": "StrategyWeekTileOut",
         "type": "object"
@@ -104264,7 +104657,7 @@
     },
     "/strategy-meeting/actions": {
       "get": {
-        "description": "Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_actions",
         "parameters": [
           {
@@ -105038,6 +105431,167 @@
           }
         ],
         "summary": "Tick an action done",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/actions/{action_id}/invite": {
+      "post": {
+        "description": "Books one of the free times an action's head start offers (AI task 9, Part 6) in my own Outlook calendar, through Calendar's one booking path (Outlook sends the invite to the person at the company, then HubSpot gets the meeting), and then ticks the action done, with its HubSpot task, as the tick does. The website asks me to confirm first. Only the action's owner sends it (403 `not_your_invite`), with the Book meetings in Outlook tick (403 `booking_not_allowed`); a Viewer gets 403 `viewer_read_only`. One meeting an action: sending again books nothing new, and finishes the tick (safe to repeat). 409 `no_free_times` when the action has no free times to book (AI task 9 is off, or none is left), 422 `time_not_offered` for a time it didn't offer, 409 `time_passed` for one that has passed or starts within the hour, 409 `time_taken` for one I booked another meeting at since, 409 `action_not_open` when it is done or closed. Calendar's own answers come back as they are, in plain words: like 409 `outlook_not_connected`, 409 `calendar_off`, or 503 `outlook_unsure` (with Retry-After: nothing is ticked, and sending again looks in the calendar first). Booked but not ticked (HubSpot didn't answer, or sending to it is off): 200 with `where` null, and `words` says so. 404 `action_not_found`.",
+        "operationId": "invite_strategy_action",
+        "parameters": [
+          {
+            "description": "The action's id",
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "description": "The action's id",
+              "format": "uuid",
+              "title": "Action Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyInviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyInviteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Send the invite: book one of the head start's free times",
         "tags": [
           "Strategy meeting"
         ]

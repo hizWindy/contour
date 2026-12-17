@@ -12,9 +12,17 @@ One router a lane (PLAN-V38 "How to work this plan"), so the lanes never edit th
 `api_actions` (Part 5, Actions). It never imports another project, and none imports it.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, FastAPI
 
-from apps.strategy_meeting import api, api_actions, api_meetings, api_projects, api_updates, honest
+from apps.strategy_meeting import (
+    api,
+    api_actions,
+    api_meetings,
+    api_projects,
+    api_updates,
+    head_start,
+    honest,
+)
 from apps.strategy_meeting.ai_tasks import SPEND_KINDS, TASKS
 from apps.strategy_meeting.data_tables import DATA_TABLES
 from apps.strategy_meeting.jobs import JOBS
@@ -51,6 +59,13 @@ def check_rules() -> None:
     """The Strategy meeting has no rules files: its rules are code (`rules.py`, `cycle.py`)."""
 
 
+async def on_shutdown(app: FastAPI) -> None:
+    """What stops with the backend: the morning job, and the head starts being written (Part 6).
+    What was saved stays."""
+    await honest.stop_honest(app)
+    await head_start.stop(app)
+
+
 APP = AppSpec(
     name="strategy_meeting",
     title="Strategy meeting",
@@ -67,6 +82,6 @@ APP = AppSpec(
     # The status update drafts, the day before (Part 3, off to start), and keep Actions honest,
     # each morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on).
     jobs=(*JOBS, *honest.JOBS),
-    on_shutdown=honest.stop_honest,  # the morning job stops with the backend
+    on_shutdown=on_shutdown,  # the morning job and the head starts stop with the backend
     hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
 )

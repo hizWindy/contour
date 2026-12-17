@@ -1,5 +1,6 @@
 """Actions' routes (PLAN-V38 Part 5, T5-1 and T5-2), under /api/v1/strategy-meeting/actions: the
-page, the tick and its Undo, Close this one, Not yet, several at once, and the task check.
+page, the tick and its Undo, Close this one, Not yet, several at once, and the task check. Part 6
+(T6-5) adds each action's head start to its row, and Send the invite (`invite.py`).
 
 Actions come only from meetings (Part 4 makes them), so there is no route that adds one. Each
 route names its ticks: either Strategy meeting tick reads, and a change needs one of them and
@@ -14,10 +15,11 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 
-from apps.strategy_meeting import action_changes, actions
+from apps.strategy_meeting import action_changes, actions, invite
 from apps.strategy_meeting.action_changes import Refused
 from apps.strategy_meeting.actions import Viewer
 from apps.strategy_meeting.api import NO_TICK, READ, runs
+from apps.strategy_meeting.head_start_view import BOOK_TICK, PREP_TICKS, HeadStartLook
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.schemas import (
     ACTIONS_PAGE_MAX,
@@ -28,12 +30,15 @@ from apps.strategy_meeting.schemas import (
     StrategyActionsOut,
     StrategyActionTab,
     StrategyActionView,
+    StrategyInviteIn,
+    StrategyInviteOut,
 )
 from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.signin import NowDep
 from core.auth.features import is_viewer
 from core.auth.sessions import AuthContext
+from core.config import Settings
 
 router = APIRouter(prefix="/actions")
 
@@ -56,13 +61,28 @@ HUBSPOT: Final = (
 )
 
 
-def viewer_of(auth: AuthContext | None) -> Viewer:
+def look_of(auth: AuthContext | None, settings: Settings, request: Request) -> HeadStartLook:
+    """What the rows need to show their head starts (Part 6): AI task 9's switch, the call prep
+    link's ticks, and whether I may send an invite from my own Outlook."""
+    return HeadStartLook(
+        on=settings.ai_strategy_head_start_enabled,
+        settings=settings,
+        specs=getattr(request.app.state, "apps", ()),
+        prep=all(can_feature(auth, tick) for tick in PREP_TICKS),
+        books=auth is not None and can_feature(auth, BOOK_TICK) and not is_viewer(auth.user.role),
+    )
+
+
+def viewer_of(auth: AuthContext | None, look: HeadStartLook | None = None) -> Viewer:
     """Who is asking, and what they may change. Sign-in off: anything."""
     if auth is None:
-        return Viewer(user_id=None, runs=True, may_own=True)
+        return Viewer(user_id=None, runs=True, may_own=True, head_starts=look)
     ticked = can_feature(auth, JOIN) or can_feature(auth, RUN)
     return Viewer(
-        user_id=auth.user.id, runs=runs(auth), may_own=ticked and not is_viewer(auth.user.role)
+        user_id=auth.user.id,
+        runs=runs(auth),
+        may_own=ticked and not is_viewer(auth.user.role),
+        head_starts=look,
     )
 
 
@@ -76,11 +96,14 @@ def viewer_of(auth: AuthContext | None) -> Viewer:
         "page at a time. To do now: the late ones first, then the ones due by Sunday. Later: "
         "after this week. Done: done or closed since the older of the last two meetings, the "
         "newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no "
-        "HubSpot request. With sign-in off nothing is mine. " + NO_TICK
+        "HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open "
+        "action's row has its head start (`head_start`), written ahead when the minutes were "
+        "sent, and the Due this week tile counts them. " + NO_TICK
     ),
     dependencies=[READ],
 )
 async def strategy_actions(
+    request: Request,
     db: SessionDep,
     settings: SettingsDep,
     auth: SignedInDep,
@@ -93,7 +116,7 @@ async def strategy_actions(
     return await actions.page(
         db,
         now,
-        viewer=viewer_of(auth),
+        viewer=viewer_of(auth, look_of(auth, settings, request)),
         view=view,
         tab=tab,
         limit=limit,
@@ -150,7 +173,7 @@ async def change_strategy_actions(
         settings,
         ids=body.ids,
         change=body.change,
-        viewer=viewer_of(auth),
+        viewer=viewer_of(auth, look_of(auth, settings, request)),
         now=now,
     )
 
@@ -165,7 +188,7 @@ async def _one(
     action_id: uuid.UUID,
     change: action_changes.Change,
 ) -> StrategyActionChangeOut:
-    viewer = viewer_of(auth)
+    viewer = viewer_of(auth, look_of(auth, settings, request))
     try:
         if change == "not_yet":
             made = await action_changes.not_yet(db, action_id=action_id, viewer=viewer, now=now)
@@ -274,3 +297,54 @@ async def not_yet_strategy_action(
     now: NowDep,
 ) -> StrategyActionChangeOut:
     return await _one(db, request, settings, auth, now, action_id=action_id, change="not_yet")
+
+
+@router.post(
+    "/{action_id}/invite",
+    response_model=StrategyInviteOut,
+    summary="Send the invite: book one of the head start's free times",
+    description=(
+        "Books one of the free times an action's head start offers (AI task 9, Part 6) in my own "
+        "Outlook calendar, through Calendar's one booking path (Outlook sends the invite to the "
+        "person at the company, then HubSpot gets the meeting), and then ticks the action done, "
+        "with its HubSpot task, as the tick does. The website asks me to confirm first. Only "
+        "the action's owner sends it (403 `not_your_invite`), with the Book meetings in Outlook "
+        "tick (403 `booking_not_allowed`); a Viewer gets 403 `viewer_read_only`. One meeting an "
+        "action: sending again books nothing new, and finishes the tick (safe to repeat). 409 "
+        "`no_free_times` when the action has no free times to book (AI task 9 is off, or none "
+        "is left), 422 `time_not_offered` for a time it didn't offer, 409 `time_passed` for one "
+        "that has passed or starts within the hour, 409 `time_taken` for one I booked another "
+        "meeting at since, 409 `action_not_open` when it is done or closed. Calendar's own "
+        "answers come back as they are, in plain words: like 409 `outlook_not_connected`, 409 "
+        "`calendar_off`, or 503 `outlook_unsure` (with Retry-After: nothing is ticked, and "
+        "sending again looks in the calendar first). Booked but not ticked (HubSpot didn't "
+        "answer, or sending to it is off): 200 with `where` null, and `words` says so. 404 "
+        "`action_not_found`."
+    ),
+    dependencies=[CHANGE],
+)
+async def invite_strategy_action(
+    action_id: ActionId,
+    body: StrategyInviteIn,
+    request: Request,
+    db: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+) -> StrategyInviteOut:
+    viewer = viewer_of(auth, look_of(auth, settings, request))
+    sent = await invite.send_invite(
+        db,
+        request.app,
+        settings,
+        action_id=action_id,
+        starts_at=body.starts_at,
+        viewer=viewer,
+        now=now,
+    )
+    found = await actions.outs(db, [action_id], now=now, viewer=viewer)
+    if action_id not in found:  # pragma: no cover - it was there a moment ago
+        raise action_changes.not_found().problem
+    return StrategyInviteOut(
+        action=found[action_id], booked=sent.booked, where=sent.where, words=sent.words
+    )

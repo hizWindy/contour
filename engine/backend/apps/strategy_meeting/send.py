@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.strategy_meeting import (
     agreed_store,
     finding_store,
+    head_start,
     meeting_store,
     note_store,
     send_store,
@@ -646,6 +647,7 @@ async def send(ask: Ask, meeting_id: uuid.UUID, keys: Sequence[str]) -> Sent:
     meeting = await get_meeting(ask, meeting_id)
     if meeting.state != "ended":
         raise not_ended()
+    sent_before = meeting.minutes_sent_at is not None
     found = await plan(ask, meeting)
     by_key = found.by_key()
     if any(key not in by_key for key in keys):
@@ -665,6 +667,14 @@ async def send(ask: Ask, meeting_id: uuid.UUID, keys: Sequence[str]) -> Sent:
             elif error != "":
                 failed.append(StrategyPartFailedOut(key=part.key, words=error))
     await _settle(ask, meeting.id, chosen, failed)
+    # The minutes are sent now, and not by an emails-only send: AI task 9's head starts start
+    # in the background (PLAN-V38 T6-5).
+    if (
+        not sent_before
+        and any(part.group != "emails" for part in chosen)
+        and (await get_meeting(ask, meeting.id)).minutes_sent_at is not None
+    ):
+        head_start.start_after_send(ask, meeting.id)
     log.info(
         "strategy_minutes_sent",
         extra={

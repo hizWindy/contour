@@ -9,6 +9,8 @@ no database, no Outlook.
 - `upcoming` never gives more than the limit.
 - The hook lives in core and names no project, and no project imports Calendar or is imported
   by it: the hooks are the only join.
+- Free times and a booking (PLAN-V38 T6-5) are optional parts: a hook without them answers None,
+  and one that raises is rolled back and logged by its kind only, with plain words back.
 
 Made-up names only (Northwind, Jo Sample).
 """
@@ -24,17 +26,24 @@ from typing import Any, cast
 
 import pytest
 from fastapi import APIRouter
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core import own_bookings
 from core.apps import AppSpec
 from core.config import Settings
 from core.own_bookings import (
+    BOOK_FAILED_WORDS,
     FAILED_WORDS,
+    BookAsk,
+    Booked,
     CanBook,
+    FreeTimes,
     OwnBooking,
     OwnBookings,
+    book,
     can_book,
     desk_of,
+    free_times,
     upcoming,
 )
 from tests.core.test_safe_deploys import FORBIDDEN, SETTING_NAMES
@@ -155,9 +164,77 @@ async def test_a_reader_that_fails_is_logged_by_its_kind_only_and_nothing_raises
     assert "Northwind" not in caplog.text and "jo@example.test" not in caplog.text
 
 
+class Rollbacks:
+    """A session that only counts its rollbacks."""
+
+    def __init__(self) -> None:
+        self.rolled_back = 0
+
+    async def rollback(self) -> None:
+        self.rolled_back += 1
+
+
+ASK = BookAsk(
+    send_key="strategy-action:a1",
+    source_ref="strategy-action:a1",
+    title="Northwind and Contour: Site walk",
+    starts_at=NOW + timedelta(days=1),
+    ends_at=NOW + timedelta(days=1, hours=1),
+    place_kind="their_office",
+    place=None,
+    company_id="201",
+    contact_id="301",
+    deal_id=None,
+)
+
+
+async def test_free_times_and_a_booking_are_optional_and_a_failure_says_so_in_plain_words(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = Rollbacks()
+    db = cast(AsyncSession, rows)
+    without = [project("calendar", Desk(CanBook("connected")).hook())]
+    for specs in ([project("plain")], without):  # nothing books, or no free times and no booking
+        assert (
+            await free_times(db, specs, None, SETTINGS, JO, NOW, minutes=60, place_kind="online")
+            is None
+        )
+        assert await book(db, specs, None, SETTINGS, JO, NOW, ASK) is None
+    failing = OwnBookings(can_book=broken, upcoming=broken, free_times=broken, book=broken)
+    with caplog.at_level(logging.WARNING, logger="core.own_bookings"):
+        found = await free_times(
+            db,
+            [project("calendar", failing)],
+            None,
+            SETTINGS,
+            JO,
+            NOW,
+            minutes=45,
+            place_kind="online",
+        )
+        made = await book(db, [project("calendar", failing)], None, SETTINGS, JO, NOW, ASK)
+    assert found == FreeTimes("failed", FAILED_WORDS, "Australia/Melbourne", 45)
+    assert made == Booked(
+        False,
+        status=503,
+        code="calendar_failed",
+        title="Calendar didn't answer",
+        words=BOOK_FAILED_WORDS,
+    )
+    assert rows.rolled_back == 2  # nothing half done is kept
+    records = [record for record in caplog.records if record.message == "own_bookings_failed"]
+    assert [(record.__dict__["app"], record.__dict__["error"]) for record in records] == [
+        ("calendar", "RuntimeError"),
+        ("calendar", "RuntimeError"),
+    ]
+    assert "Northwind" not in caplog.text and "jo@example.test" not in caplog.text
+
+
 def test_the_words_are_plain() -> None:
     assert FAILED_WORDS == "Calendar couldn't be read just now. Try again in a moment."
-    assert not FORBIDDEN.search(FAILED_WORDS) and not SETTING_NAMES.search(FAILED_WORDS)
+    assert BOOK_FAILED_WORDS == "Calendar couldn't book it just now. Try again in a moment."
+    for words in (FAILED_WORDS, BOOK_FAILED_WORDS):
+        assert not FORBIDDEN.search(words) and not SETTING_NAMES.search(words)
 
 
 IMPORTS = re.compile(r"^\s*(?:from|import)\s+apps\.(\w+)", re.MULTILINE)
