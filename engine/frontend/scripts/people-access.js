@@ -16,7 +16,10 @@
  * 3. Add a person with Calendar only, with the keyboard alone (Tab, Enter, Space, arrows and
  *    typing): the new person is sent with the one tick and an invite (the way the form starts on,
  *    PLAN-V37), "Invite sent to …" shows, and the list then says "Calendar";
- * 4. on the phone, every tick's row is at least 44px tall.
+ * 4. on the phone, every tick's row is at least 44px tall;
+ * 5. while a change saves (the server holds its answer here), the role list and Position's Save
+ *    keep the keyboard's focus, marked as off, and the list stays shut until the answer is in (a
+ *    disabled one dropped the focus to the top of the page, PLAN-V38's review).
  *
  * It prints each check, then "All checks passed." and code 0, or the failed checks and code 1.
  * Nothing is sent anywhere: an API call it doesn't know gets a 404 here, and the dev server's own
@@ -128,9 +131,15 @@ function startPeople() {
   ]
 }
 
-/** A page's own fake server: its people, and what was sent. */
-function fakeServer() {
-  const state = { people: startPeople(), sent: [] }
+/**
+ * A page's own fake server: its people, and what was sent. With `hold`, each change waits for
+ * `release()` before it is answered, so the page can be looked at while it saves.
+ */
+function fakeServer({ hold = false } = {}) {
+  const state = { people: startPeople(), sent: [], waiting: [] }
+  const release = () => {
+    for (const go of state.waiting.splice(0)) go()
+  }
   const answer = async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.replace(/^\/api\/v1/, '')
@@ -176,6 +185,11 @@ function fakeServer() {
     if (one && request.method() === 'PATCH') {
       const body = request.postDataJSON()
       state.sent.push({ method: 'PATCH', body })
+      if (hold) {
+        await new Promise((resolve) => {
+          state.waiting.push(resolve)
+        })
+      }
       state.people = state.people.map((item) => (item.id === one[1] ? { ...item, ...body } : item))
       return json(state.people.find((item) => item.id === one[1]))
     }
@@ -190,7 +204,7 @@ function fakeServer() {
       404,
     )
   }
-  return { state, answer }
+  return { state, answer, release }
 }
 
 async function shot(page, name) {
@@ -466,11 +480,90 @@ async function checkPage(browser, size, kind, touch) {
   await context.close()
 }
 
+/** The focused control's own words: its role and name, and whether it is marked as off. */
+async function focusedNow(page) {
+  const now = await focused(page)
+  const off = await page.evaluate(() => document.activeElement?.getAttribute('aria-disabled'))
+  return { ...now, off: off === 'true' }
+}
+
+/**
+ * Edit person while a change saves: the role list, then Position's Save, each pressed with the
+ * keyboard while the server holds its answer.
+ */
+async function checkSaving(browser, size, kind, touch) {
+  const context = await browser.newContext({ viewport: size, isMobile: touch, hasTouch: touch })
+  const page = await context.newPage()
+  const { state, answer, release } = fakeServer({ hold: true })
+  await page.route('**/api/v1/**', answer)
+  await open(page)
+  await page.getByRole('button', { name: 'Edit Jo Sample' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(500)
+
+  // The role list: Staff to Viewer, with Enter, the down arrow and Enter.
+  await sheet.getByRole('combobox', { name: 'Role' }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('listbox').waitFor({ timeout: 5_000 })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  check(
+    state.sent.length === 1 && state.sent[0].body.role === 'viewer',
+    `${kind}, saving: the role list sends Viewer (${JSON.stringify(state.sent[0]?.body.role)})`,
+  )
+  let now = await focusedNow(page)
+  check(
+    now.role === 'combobox' && now.name === 'Role' && now.off,
+    `${kind}, saving: the role list keeps the focus, marked as off (${now.role} "${now.name}")`,
+  )
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  check(
+    (await page.getByRole('listbox').count()) === 0 && state.sent.length === 1,
+    `${kind}, saving: the list stays shut meanwhile, and nothing more is sent`,
+  )
+  release()
+  await page.waitForTimeout(600)
+  now = await focusedNow(page)
+  check(
+    now.role === 'combobox' && now.name === 'Role' && !now.off,
+    `${kind}, saved: the focus is still on the role list, ready again (${now.role} "${now.name}")`,
+  )
+
+  // Position's Save: typed, then Tab and Enter.
+  await sheet.getByLabel('Position', { exact: true }).focus()
+  await page.keyboard.type('Sales Lead')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  check(
+    JSON.stringify(state.sent[1]?.body) === JSON.stringify({ position: 'Sales Lead' }),
+    `${kind}, saving: Position's Save sends it (${JSON.stringify(state.sent[1]?.body)})`,
+  )
+  now = await focusedNow(page)
+  check(
+    now.role === 'button' && now.name === 'Save' && now.off,
+    `${kind}, saving: Position's Save keeps the focus, marked as off (${now.role} "${now.name}")`,
+  )
+  release()
+  await page.waitForTimeout(600)
+  now = await focusedNow(page)
+  check(
+    now.role === 'button' && now.name === 'Save',
+    `${kind}, saved: the focus is still on Position's Save (${now.role} "${now.name}")`,
+  )
+  await context.close()
+}
+
 const browser = await chromium.launch()
 try {
   await checkPage(browser, LAPTOP, '1440x900', false)
   await checkPage(browser, SMALL_LAPTOP, '1280x800', false)
   await checkPage(browser, PHONE, 'phone', true)
+  await checkSaving(browser, LAPTOP, '1440x900', false)
+  await checkSaving(browser, PHONE, 'phone', true)
 
   // Dark, for the look: Edit person open on Finance, saved only.
   if (SHOTS) {
