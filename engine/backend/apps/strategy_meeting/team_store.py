@@ -80,3 +80,14 @@ async def by_emails(session: AsyncSession, emails: Iterable[str]) -> list[Accoun
         .order_by(func.lower(User.name), User.id)
     )
     return [Account(user_id, name, email.lower()) for user_id, name, email in rows.all()]
+
+
+async def owner_names(session: AsyncSession) -> dict[str, str]:
+    """Each HubSpot owner's name by their id, archived ones too: a rep who left still has a name
+    on an old deal (PLAN-V38 Part 2)."""
+    rows = await session.execute(
+        select(HubSpotOwner.owner_id, func.btrim(HubSpotOwner.name)).where(
+            HubSpotOwner.name.is_not(None)
+        )
+    )
+    return {owner_id: name for owner_id, name in rows.all() if name}

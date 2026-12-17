@@ -1,8 +1,224 @@
-"""Key projects' routes (PLAN-V38 Part 2, lane K): the list, its rules and the export.
+"""Key projects' routes (PLAN-V38 Part 2, lane K), under /api/v1/strategy-meeting:
 
-Empty in Part 1: `app.py` mounts it already, so lane K adds its routes here and nowhere else.
+- `GET /projects`: the page, for either tick: the tiles' numbers, "Talk about these first", the
+  two tabs and their sections, what changed, how fresh the copy is, and the deals not shown.
+- `GET /projects/suggested`: the suggested first list, for the Run tick (choice 9).
+- `GET /projects/deals`: open deals to add, by name, for the Run tick.
+- `POST /projects/set-up`: puts the picked deals on the list, for the Run tick.
+- `POST /projects`: adds one deal, for the Run tick ("Add to Key projects").
+- `GET /projects/{project_id}`: a project's panel, for either tick.
+- `PATCH /projects/{project_id}`: moves a project, and `DELETE /projects/{project_id}` takes it
+  off: the Run tick on any project, a rep on their own (choice 8).
+
+A Viewer with a tick reads only: every change is a 403 `viewer_read_only`. No route here asks AI
+or HubSpot. A route checks the request and calls a service (`project_list.py`, `project_edit.py`).
 """
 
-from fastapi import APIRouter
+import uuid
+from typing import Annotated, Final
+
+from fastapi import APIRouter, Depends, Path, Query, status
+
+from apps.strategy_meeting import project_edit, project_list
+from apps.strategy_meeting.api import runs
+from apps.strategy_meeting.deal_store import SEARCH_MAX
+from apps.strategy_meeting.now import JOIN, RUN
+from apps.strategy_meeting.project_list import Person
+from apps.strategy_meeting.schemas import (
+    StrategyDealsOut,
+    StrategyProjectAddIn,
+    StrategyProjectMoveIn,
+    StrategyProjectPanelOut,
+    StrategyProjectsOut,
+    StrategyProjectStateOut,
+    StrategySetUpIn,
+    StrategySetUpOut,
+    StrategySuggestedOut,
+)
+from core.api.access import SignedInDep, need
+from core.api.deps import SessionDep, SettingsDep
+from core.api.models import INT32_MAX, NO_NUL_PATTERN
+from core.api.signin import NowDep
+from core.auth.features import is_viewer
+from core.auth.sessions import AuthContext
 
 router = APIRouter()
+
+READ = Depends(need(JOIN, RUN))
+CHANGE = Depends(need(JOIN, RUN, write=True))
+RUN_READ = Depends(need(RUN))
+RUN_WRITE = Depends(need(RUN, write=True))
+
+NO_TICK: Final = "403 `feature_not_allowed` without either Strategy meeting tick."
+NO_RUN: Final = "403 `feature_not_allowed` without the Run tick."
+VIEWER: Final = "403 `viewer_read_only` for a Viewer."
+ProjectId = Annotated[uuid.UUID, Path(description="The project's id")]
+
+
+def person_of(auth: AuthContext | None) -> Person:
+    """Who is asking. Sign-in off: nobody in particular, who may run the meeting."""
+    if auth is None:
+        return Person(user_id=None, runs=True, read_only=False)
+    return Person(user_id=auth.user.id, runs=runs(auth), read_only=is_viewer(auth.user.role))
+
+
+@router.get(
+    "/projects",
+    response_model=StrategyProjectsOut,
+    summary="Key projects",
+    description=(
+        "The list as it stands: this quarter's and next quarter's totals (with the change since "
+        "the last meeting), Talk about these first (code's reasons, and AI's question when it "
+        "is on and written), the two tabs with their sections and totals, what changed since "
+        "the last meeting, how fresh the HubSpot copy is, and how many deals aren't shown "
+        "because they have no company in HubSpot. Every total is the sum of its rows. Search, "
+        "Everyone or Mine and Show only these are the website's: each row carries what they "
+        "need. No AI request and no HubSpot request. " + NO_TICK
+    ),
+    dependencies=[READ],
+)
+async def strategy_projects(
+    db: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
+) -> StrategyProjectsOut:
+    listing = await project_list.read_list(db, settings, now, person_of(auth))
+    return listing.page
+
+
+@router.get(
+    "/projects/suggested",
+    response_model=StrategySuggestedOut,
+    summary="The suggested first list",
+    description=(
+        "For Set up Key projects: open deals of the rule's value or more that aren't on the "
+        "list, the biggest first. A deal taken off before says when, to leave it unticked. "
+        "Rules only, no AI. " + NO_RUN
+    ),
+    dependencies=[RUN_READ],
+)
+async def strategy_projects_suggested(
+    db: SessionDep, settings: SettingsDep
+) -> StrategySuggestedOut:
+    return await project_edit.suggested(db, settings)
+
+
+@router.get(
+    "/projects/deals",
+    response_model=StrategyDealsOut,
+    summary="Open deals to add",
+    description=(
+        "For Add to Key projects: open deals that aren't on the list, whose deal or company "
+        "name has the words, the biggest first, 20 at most. No words: the biggest. " + NO_RUN
+    ),
+    dependencies=[RUN_READ],
+)
+async def strategy_projects_deals(
+    db: SessionDep,
+    q: Annotated[
+        str | None,
+        Query(max_length=SEARCH_MAX, pattern=NO_NUL_PATTERN, description="Words to look for"),
+    ] = None,
+) -> StrategyDealsOut:
+    return await project_edit.find(db, q)
+
+
+@router.post(
+    "/projects/set-up",
+    response_model=StrategySetUpOut,
+    summary="Set up Key projects",
+    description=(
+        "Puts the picked deals on the list, all or none. A deal on the list already is "
+        "counted; one that isn't open in the copy is named back. 409 `list_full` past 200 "
+        "projects. 422 `focus_bd_only` for a CR deal marked Focus follow-up. "
+        + VIEWER
+        + " "
+        + NO_RUN
+    ),
+    dependencies=[RUN_WRITE],
+)
+async def strategy_projects_set_up(
+    body: StrategySetUpIn, db: SessionDep, auth: SignedInDep, now: NowDep
+) -> StrategySetUpOut:
+    return await project_edit.set_up(db, body, by=person_of(auth).user_id, now=now)
+
+
+@router.post(
+    "/projects",
+    response_model=StrategyProjectStateOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add to Key projects",
+    description=(
+        "Adds an open deal to the list, in the group picked, else the guess from its pipeline "
+        "(Whales Pipeline: BD, Sales Pipeline: CR, TBC). A deal taken off before comes back "
+        "with its history. 404 `deal_not_found` when it isn't open in the copy. 409 "
+        "`already_on_list`, 409 `list_full`, 422 `focus_bd_only`. " + VIEWER + " " + NO_RUN
+    ),
+    dependencies=[RUN_WRITE],
+)
+async def strategy_projects_add(
+    body: StrategyProjectAddIn, db: SessionDep, auth: SignedInDep, now: NowDep
+) -> StrategyProjectStateOut:
+    return await project_edit.add(db, body, by=person_of(auth).user_id, now=now)
+
+
+@router.get(
+    "/projects/{project_id}",
+    response_model=StrategyProjectPanelOut,
+    summary="A project's panel",
+    description=(
+        "A project's row, its section, its Talk about it first card, where each fact is from, "
+        "the description and its history, newest first. 404 `project_not_found` when it isn't "
+        "on the list. " + NO_TICK
+    ),
+    dependencies=[READ],
+)
+async def strategy_project(
+    project_id: ProjectId, db: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
+) -> StrategyProjectPanelOut:
+    return await project_list.panel(db, settings, now, person_of(auth), project_id)
+
+
+@router.patch(
+    "/projects/{project_id}",
+    response_model=StrategyProjectStateOut,
+    summary="Move a project",
+    description=(
+        "Changes what is sent of the group, Focus follow-up, the rating and the strategy date, "
+        "with the version last read. A move to CR ends Focus follow-up. The Run tick may move "
+        "any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when "
+        "someone changed it since. 409 `field_in_hubspot` for a field kept in HubSpot. 422 "
+        "`focus_bd_only`. 404 `project_not_found`. " + VIEWER + " " + NO_TICK
+    ),
+    dependencies=[CHANGE],
+)
+async def strategy_project_move(
+    project_id: ProjectId,
+    body: StrategyProjectMoveIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+) -> StrategyProjectStateOut:
+    return await project_edit.move(db, settings, now, project_id, body, person_of(auth))
+
+
+@router.delete(
+    "/projects/{project_id}",
+    response_model=StrategyProjectStateOut,
+    summary="Take a project off the list",
+    description=(
+        "Takes it off, with the version last read. Its history, updates and the meetings' "
+        "copies stay, and adding the deal again brings it back. The Run tick may take off any "
+        "project; a rep only their own (403 `not_your_project`). 409 `project_changed`. 404 "
+        "`project_not_found`. " + VIEWER + " " + NO_TICK
+    ),
+    dependencies=[CHANGE],
+)
+async def strategy_project_take_off(
+    project_id: ProjectId,
+    db: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+    version: Annotated[int, Query(ge=1, le=INT32_MAX, description="The version last read")],
+) -> StrategyProjectStateOut:
+    return await project_edit.take_off(db, settings, now, project_id, version, person_of(auth))

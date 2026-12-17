@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from apps.strategy_meeting import api, api_actions, api_meetings, api_projects, api_updates
 from apps.strategy_meeting.ai_tasks import SPEND_KINDS, TASKS
 from apps.strategy_meeting.data_tables import DATA_TABLES
+from apps.strategy_meeting.synced import after_copy
 from apps.strategy_meeting.today import today_items
 from core.apps import AppSpec
 from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
@@ -62,4 +63,5 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     data_tables=DATA_TABLES,  # Admin's Data tab, read only (choice 42)
     today_items=today_items,  # the reminder, the meeting, the minutes and late actions
+    hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
 )

@@ -8,6 +8,7 @@ from datetime import date, datetime
 from typing import Final
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.strategy_meeting.tables import Update
@@ -48,3 +49,44 @@ async def to_check(
         )
     )
     return int(found or 0)
+
+
+# --- Part 2: the key projects grid (lane K) ------------------------------------------------------
+
+
+async def latest_saved(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Update]:
+    """Each project's update that was saved last. A project never saved is left out."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    rows = await session.scalars(
+        select(Update)
+        .where(Update.project_id.in_(wanted), Update.saved_at.is_not(None))
+        .order_by(Update.project_id, Update.saved_at.desc(), Update.id)
+        .ext(distinct_on(Update.project_id))
+    )
+    return {row.project_id: row for row in rows}
+
+
+async def waiting_owners(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID], meeting_on: date
+) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """Whose updates for the meeting on `meeting_on` wait for their check, by project."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(Update.project_id, Update.owner_id).where(
+            Update.project_id.in_(wanted),
+            Update.meeting_on == meeting_on,
+            Update.state.in_(TO_CHECK),
+            Update.owner_id.is_not(None),
+        )
+    )
+    found: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for project_id, owner_id in rows.all():
+        if owner_id is not None:
+            found.setdefault(project_id, set()).add(owner_id)
+    return {project_id: frozenset(owners) for project_id, owners in found.items()}
