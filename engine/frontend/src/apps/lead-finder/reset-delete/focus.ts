@@ -24,6 +24,8 @@ const MOST_MS = 60_000
 
 /** True when nothing useful has the focus: the page's body, a button that left or one disabled. */
 function focusLost(): boolean {
+  // A page that has gone (a test's page after it ends) has nothing to keep the focus on.
+  if (typeof document === 'undefined') return false
   const focused = document.activeElement
   return (
     focused === null ||
