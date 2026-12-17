@@ -11,6 +11,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { closeCard, openedCard } from '@/apps/assistant/card/store'
 import type { DashboardOut, DashboardRow } from '@/api/types'
 import { asLaptop, asPhone } from '@/test/screen'
+import { CARD_CODING_MODULE } from './card-coding-fixtures'
+import { CLAIMS_MODULE } from './claims-fixtures'
 import { stopDrafts } from './draft-queue'
 import {
   BD,
@@ -28,6 +30,8 @@ import {
   SALES_MODULE,
 } from './fixtures'
 import { LEADS_WORKED } from './leads-worked-words'
+import { OPS_MODULE } from './ops-fixtures'
+import { STRATEGY_MODULE } from './strategy-fixtures'
 import { ADMIN, renderAt, shown } from './test-page'
 
 afterEach(() => {
@@ -103,6 +107,28 @@ describe('the BD pipeline on one screen', () => {
     expect(first).toHaveTextContent('Target 8: 4 a rep a month, 2 reps')
     expect(first).toHaveTextContent('Up 1 on the 30 days before')
     expect(within(first ?? document.body).getByText('Behind')).toBeInTheDocument()
+  })
+
+  it("keeps all 7 of a Platform admin's reports in the title's row, in the server's order", async () => {
+    asLaptop()
+    const every = [
+      OVERVIEW_MODULE,
+      BD_MODULE,
+      SALES_MODULE,
+      CLAIMS_MODULE,
+      CARD_CODING_MODULE,
+      OPS_MODULE,
+      STRATEGY_MODULE,
+    ]
+    renderAt('/reporting/bd', { me: ADMIN, list: listOf(every) })
+    await shown(BD.question)
+    // One line at 1280px is the browser's check (`scripts/one-screen.js`): the tabs scroll sideways.
+    const tabs = within(header()).getByRole('navigation', { name: 'Reporting' })
+    const links = within(tabs).getAllByRole('link')
+    expect(links.map((link) => link.dataset.module)).toEqual(every.map((module) => module.key))
+    expect(within(tabs).getByRole('link', { current: 'page' })).toHaveAttribute('data-module', 'bd')
+    expect(header().querySelector('[data-slot=title-row]')).toContainElement(tabs)
+    expect(within(header()).getByRole('radiogroup', { name: 'Whose numbers' })).toBeInTheDocument()
   })
 
   it('opens on the funnel, and draws the side chart only when its tab is clicked', async () => {

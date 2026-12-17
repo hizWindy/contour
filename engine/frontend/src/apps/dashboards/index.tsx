@@ -20,7 +20,10 @@
  *
  * - **One screen** (PLAN-V31 choice 28, `one-screen.ts`): on a laptop's screen the title, the tabs
  *   and Whose numbers share one row, and BD and Sales fill the screen's height and no more
- *   (`report-layout.tsx`). Narrower, each is a row of its own and the page scrolls, as before.
+ *   (`report-layout.tsx`). The row stays one line: the tabs take the room the rest leave, and
+ *   scroll sideways inside it with the open tab in view, as tabs that don't fit do elsewhere (7
+ *   reports for a Platform admin don't fit at 1280px). Narrower, each is a row of its own and the
+ *   page scrolls, as before.
  *
  * - **Ask your numbers** (PLAN-V35 T5-5, `ask.tsx`): a button in the title's row opens a side
  *   panel with the fixed questions and a box. Nothing shows while the helper is switched off.
@@ -73,17 +76,19 @@ import { opensFirstWords, UNDO } from './words'
  * The page's frame: the tab's ground, its title (with the tabs and Whose numbers beside it on one
  * screen, `actions`), then what the page shows. `fits`: the page is the screen's height, under the
  * top bar and the page's own padding (24px above and below), so the report fills it and the page
- * never scrolls.
+ * never scrolls. `oneLine`: the title and its row never wrap, and the row takes the room left.
  */
 function Frame({
   title,
   actions,
   fits = false,
+  oneLine = false,
   children,
 }: {
   title: string
   actions?: ReactNode
   fits?: boolean
+  oneLine?: boolean
   children: ReactNode
 }) {
   const oneScreen = useOneScreen()
@@ -91,7 +96,13 @@ function Frame({
     <DashboardSurface
       className={cn(oneScreen && 'gap-4', fits && 'h-[calc(100svh-6.5rem)] min-h-0 flex-none')}
     >
-      <PageHeader icon={LayoutDashboard} title={title} actions={actions} />
+      <PageHeader
+        icon={LayoutDashboard}
+        title={title}
+        actions={actions}
+        className={oneLine ? 'flex-nowrap' : undefined}
+        actionsClassName={oneLine ? 'min-w-0 flex-1 justify-end' : undefined}
+      />
       {children}
     </DashboardSurface>
   )
@@ -207,7 +218,8 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
         hrefFor={(key) => dashboardHref(key, scope)}
         starred={list.data?.star ?? null}
         onStar={onStar}
-        className={oneScreen ? 'border-b-0' : undefined}
+        // In the title row it gives way: its tabs scroll sideways in the room the rest leave.
+        className={oneScreen ? 'min-w-0 border-b-0' : undefined}
       />
     ) : null
   // Ask your numbers (PLAN-V35 T5-5): a button in the title's row, so a report stays on one
@@ -264,13 +276,24 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
     )
   }
 
+  // One screen's title row: one line, whatever the number of reports.
+  const titleRow = oneScreen && Boolean(switcher || scopeSwitch || waitingScope)
+
   return (
     <Frame
       title={title}
       fits={fits}
+      oneLine={titleRow}
       actions={
-        oneScreen && (switcher || scopeSwitch || waitingScope) ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        titleRow ? (
+          <div
+            data-slot="title-row"
+            className={cn(
+              'flex min-w-0 flex-1 justify-end gap-x-4',
+              // Just me's reason wraps under the switch: the row's controls stay level at its top.
+              scopeSwitch && justMeReason ? 'items-start' : 'items-center',
+            )}
+          >
             {ask}
             {switcher}
             {scopeSwitch ?? waitingScope}

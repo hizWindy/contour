@@ -7,10 +7,11 @@
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
  * from the tests' made-up reports, with long names and 8 rows in Do next), opens the BD and Sales
  * pipelines and the Strategy meeting report (PLAN-V38 T7-1, with 12 dates slipped) in Chromium,
- * and checks:
+ * with all 7 reports a Platform admin has in every check, and checks:
  *
  * 1. no vertical scroll at 1280 by 800 and at 1440 by 900, and says which card, if any, scrolls
- *    inside instead;
+ *    inside instead; the title row is one line, with every report's tab, the open one in view,
+ *    nothing scrolling the page sideways, and the last tab reached by Tab;
  * 2. "See all 8" opens the side panel with all 8 rows, and the side chart opens on a click, with
  *    the page still not scrolling;
  * 3. the BD pipeline's past weekly reports (PLAN-V35 T5-2) open as a tab and scroll inside the
@@ -74,6 +75,9 @@ const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5301/'
 const fx = await server.ssrLoadModule('/src/apps/dashboards/fixtures.ts')
 const weekly = await server.ssrLoadModule('/src/apps/assistant/weekly/fixtures.ts')
 const sx = await server.ssrLoadModule('/src/apps/dashboards/strategy-fixtures.ts')
+const claims = await server.ssrLoadModule('/src/apps/dashboards/claims-fixtures.ts')
+const cards = await server.ssrLoadModule('/src/apps/dashboards/card-coding-fixtures.ts')
+const ops = await server.ssrLoadModule('/src/apps/dashboards/ops-fixtures.ts')
 
 /** Long names, as a big client's records have them. */
 const LONG = [
@@ -183,19 +187,16 @@ function noteFor(report) {
 }
 /** Whether the reports come with a note now (check 5). */
 let noted = false
-const LIST = fx.listOf([fx.OVERVIEW_MODULE, fx.BD_MODULE, fx.SALES_MODULE])
-/**
- * The Strategy meeting report's own check lists it as a fourth report. The pipelines keep three:
- * with a fourth, their tabs and Whole team or Just me wrap under the title at 1280px (TBC).
- */
-const WITH_STRATEGY = fx.listOf([
+/** Every report, in the server's order (`modules.py`): a Platform admin sees all 7. */
+const LIST = fx.listOf([
   fx.OVERVIEW_MODULE,
   fx.BD_MODULE,
   fx.SALES_MODULE,
+  claims.CLAIMS_MODULE,
+  cards.CARD_CODING_MODULE,
+  ops.OPS_MODULE,
   sx.STRATEGY_MODULE,
 ])
-/** The list the website gets now. */
-let listed = LIST
 
 /** Everyone's past weekly reports (PLAN-V35 T5-2): four weeks, five people each, long names. */
 const PEOPLE = [
@@ -223,7 +224,7 @@ async function answer(route) {
   const path = url.pathname.replace(/^\/api\/v1/, '')
   const json = (body, status = 200) => route.fulfill({ status, json: body })
   if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
-  if (path === '/dashboards') return json(listed)
+  if (path === '/dashboards') return json(LIST)
   if (path === '/dashboards/bd/weekly-reports') return json(TEAM_WEEKS)
   const report = /^\/dashboards\/([a-z_]+)$/.exec(path)?.[1]
   if (report && report in REPORTS) {
@@ -286,6 +287,43 @@ function glance(page) {
   }, ROWS)
 }
 
+/**
+ * The title row on one screen: whether it is one line (the tabs, Whole team or Just me and Ask your
+ * numbers each sit beside the title), how many tabs there are and how many show whole, whether the
+ * open tab is in view, and whether the page scrolls sideways.
+ */
+function titleRow(page) {
+  return page.evaluate(() => {
+    const header = document.querySelector('[data-slot=page-header]')
+    const title = header?.firstElementChild?.getBoundingClientRect()
+    const row = header?.querySelector('[data-slot=title-row]')
+    const nav = row?.querySelector('nav')
+    const links = nav ? [...nav.querySelectorAll('[data-module]')] : []
+    const open = nav?.querySelector('[aria-current=page]')
+    const box = nav?.getBoundingClientRect()
+    const inside = (rect) => box && rect.left >= box.left - 1 && rect.right <= box.right + 1
+    const middles = row
+      ? [...row.children].map((child) => {
+          const rect = child.getBoundingClientRect()
+          return rect.top + rect.height / 2
+        })
+      : []
+    const tops = links.map((link) => Math.round(link.getBoundingClientRect().top))
+    return {
+      found: Boolean(title && row && nav),
+      oneLine:
+        Boolean(title) &&
+        middles.length > 0 &&
+        middles.every((middle) => middle >= title.top && middle <= title.bottom) &&
+        new Set(tops).size <= 1,
+      tabs: links.length,
+      whole: links.filter((link) => inside(link.getBoundingClientRect())).length,
+      openInView: Boolean(open && inside(open.getBoundingClientRect())),
+      sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    }
+  })
+}
+
 async function shot(page, name) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
@@ -296,6 +334,9 @@ async function shot(page, name) {
 async function open(page, key) {
   await page.goto(`${base}reporting/${key}`)
   await page.getByRole('region', { name: REPORTS[key].question }).waitFor({ timeout: 30_000 })
+  // The splash plays as the website opens (`src/pwa/splash/`), then lifts away: the shots show
+  // the report, not the splash.
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 15_000 })
   await page.waitForTimeout(700)
 }
 
@@ -306,12 +347,47 @@ try {
     await page.route('**/api/v1/**', answer)
     const at = `${size.width.toString()}x${size.height.toString()}`
     for (const key of ['bd', 'sales', 'strategy']) {
-      listed = key === 'strategy' ? WITH_STRATEGY : LIST
       await open(page, key)
       const fit = await measure(page)
       check(fit.height <= fit.view, `${key} at ${at}: page ${fit.height}px, window ${fit.view}px`)
       if (fit.inside.length > 0) console.log(`      scrolls inside: ${fit.inside.join(', ')}`)
+      const line = await titleRow(page)
+      check(
+        line.found && line.oneLine && !line.sideways,
+        `${key} at ${at}: the title row is one line, and nothing scrolls the page sideways`,
+      )
+      check(
+        line.tabs === LIST.modules.length && line.openInView,
+        `${key} at ${at}: all ${line.tabs} reports' tabs, ${line.whole} in view, the open one too`,
+      )
       await shot(page, `${key}-${at}`)
+
+      // The tabs out of view are a Tab away: the browser brings the focused one into view.
+      if (key === 'bd') {
+        const tabs = page.locator('[data-slot=title-row] nav [data-module]')
+        await tabs.first().focus()
+        for (let press = 1; press < LIST.modules.length; press += 1) {
+          await page.keyboard.press('Tab')
+        }
+        const last = await page.evaluate(() => {
+          const focused = document.activeElement
+          const nav = focused?.closest('nav')?.getBoundingClientRect()
+          const rect = focused?.getBoundingClientRect()
+          return {
+            key: focused?.getAttribute('data-module') ?? null,
+            inView: Boolean(
+              nav && rect && rect.left >= nav.left - 1 && rect.right <= nav.right + 1,
+            ),
+          }
+        })
+        check(
+          last.key === 'strategy' && last.inView,
+          `bd at ${at}: Tab reaches the last report's tab, and it comes into view (${String(last.key)})`,
+        )
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        })
+      }
 
       // "See all 8" opens every row in the side panel.
       await page.getByRole('button', { name: 'See all 8' }).click()
@@ -367,7 +443,6 @@ try {
   }
 
   // With a note under the answer, the charts and Do next keep their room.
-  listed = LIST
   for (const size of NOTED_LAPTOPS) {
     const page = await browser.newPage({ viewport: size })
     await page.route('**/api/v1/**', answer)
@@ -382,6 +457,11 @@ try {
       await box.waitFor()
       const fit = await measure(page)
       const seen = await glance(page)
+      const line = await titleRow(page)
+      check(
+        line.found && line.oneLine && line.tabs === LIST.modules.length && line.openInView,
+        `${key} with a note at ${at}: the title row is one line, with all ${line.tabs} reports' tabs`,
+      )
       const short = size.height < SHORT
       const room = short ? NOTE_ROW : NOTE_LINES
       const lost = bare.chart - seen.chart
