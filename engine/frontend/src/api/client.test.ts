@@ -395,6 +395,14 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     // tick writes one, so it keeps the normal limit.
     expect(at('/strategy-meeting/actions/bulk', { method: 'POST' })).toBe(TIME_LIMITS.long)
     expect(at('/strategy-meeting/actions/a1/done', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    // The minutes' send and a transcript's read (PLAN-V38 T4-5 and T4-6); the rest is normal.
+    expect(at('/strategy-meeting/meetings/m1/send', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(at('/strategy-meeting/meetings/m1/transcript', { method: 'POST' })).toBe(
+      TIME_LIMITS.read,
+    )
+    expect(TIME_LIMITS.read).toBeGreaterThan(150_000)
+    expect(at('/strategy-meeting/meetings/m1/minutes')).toBe(TIME_LIMITS.normal)
+    expect(at('/strategy-meeting/meetings/m1/summary', { method: 'PUT' })).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {
