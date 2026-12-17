@@ -152,6 +152,17 @@ def people_counts(standing: list[Standing]) -> tuple[int, int]:
     return len(people), sum(1 for ready in people.values() if ready)
 
 
+async def to_check_of(session: AsyncSession, mine: list[Standing], meeting_on: date) -> int:
+    """My updates that wait for me (choice 1, PLAN-V38 T3-2): each of my projects that isn't
+    ready, whether its draft is written yet or not, and each one HubSpot didn't take (Try again).
+    The Now tile and the side menu's count both read it."""
+    waiting = sum(1 for item in mine if not item.ready)
+    failed = await update_store.not_saved(
+        session, [item.project_id for item in mine if item.ready], meeting_on
+    )
+    return waiting + len(failed)
+
+
 async def now_for(
     session: AsyncSession,
     settings: Settings,
@@ -166,11 +177,7 @@ async def now_for(
     standing = await read_standing(session, settings, week)
     mine = [item for item in standing if user_id is not None and user_id in item.owners]
     people, people_ready = people_counts(standing)
-    to_check = (
-        await update_store.to_check(session, [item.project_id for item in mine], week.meeting_on)
-        if mine
-        else 0
-    )
+    to_check = await to_check_of(session, mine, week.meeting_on)
     monday, sunday = week_of(week.today)
     actions = (
         await action_store.due_between(session, user_id, monday, sunday)
