@@ -5663,7 +5663,7 @@ export interface paths {
         put?: never;
         /**
          * Add what AI found to the minutes
-         * @description Add to the minutes: an action or a change joins What goes out, and anything else joins the summary. Put it first next week: the project is on next week's Talk about these first. With the chair's own edits; an action needs an owner on the team. Adding twice adds once. 422 `finding_project_needed` when AI couldn't tell the project. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
+         * @description Add to the minutes: an action or a change joins What goes out, and anything else joins the summary. Put it first next week: the project is on next week's Talk about these first. With the chair's own edits; an action needs an owner on the team. Adding twice adds once. 422 `finding_project_needed` when AI couldn't tell the project. 409 `minutes_summary_sent` for a point once the summary went out. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
          */
         post: operations["add_strategy_meeting_finding"];
         delete?: never;
@@ -5703,7 +5703,7 @@ export interface paths {
         put?: never;
         /**
          * Undo what was added
-         * @description Undo: what Add did is taken back while it hasn't been sent, and a Not now is shown again. 409 `meeting_part_sent` once it was sent. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
+         * @description Undo: what Add did is taken back while it hasn't been sent, and a Not now is shown again. 409 `meeting_part_sent` once it was sent, and `minutes_summary_sent` for a point once the summary went out. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
          */
         post: operations["undo_strategy_meeting_finding"];
         delete?: never;
@@ -5783,9 +5783,29 @@ export interface paths {
         put?: never;
         /**
          * Leave what AI heard
-         * @description Not now: the note's suggestions picked by `key` are left. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
+         * @description Not now: the note's suggestions picked by `key` are left. Undo shows them again. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
          */
         post: operations["leave_strategy_meeting_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/meetings/{meeting_id}/notes/{note_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Not now
+         * @description Undo: the note's suggestions picked by `key` that Not now left are shown again, as new. One added stays added: take the action or the change back instead. A second Undo changes nothing. 422 `meeting_suggestion_invalid` for a key that isn't in the note. 404 `meeting_item_not_found`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["undo_strategy_meeting_note"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5842,7 +5862,7 @@ export interface paths {
         get?: never;
         /**
          * Edit the summary
-         * @description The summary as the chair edited it, a point a line (email addresses and phone numbers cut out). `text` null: Back to the AI's summary. Every email uses the edited words. 409 `meeting_not_ended` while it is open, 422 `minutes_summary_blank`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
+         * @description The summary as the chair edited it, a point a line (email addresses and phone numbers cut out). `text` null: Back to the AI's summary. The points added from the transcript (`summary.added`) stay apart: a line that is one of them isn't kept as the chair's. Every email uses these words. 409 `meeting_not_ended` while it is open, 409 `minutes_summary_sent` once Send the summary sent it, 422 `minutes_summary_blank`. 404 `meeting_not_found`. 403 `feature_not_allowed` without the Run tick, 403 `viewer_read_only` for a Viewer.
          */
         put: operations["edit_strategy_meeting_summary"];
         post?: never;
@@ -6041,6 +6061,26 @@ export interface paths {
          * @description Saves the meeting's own settings, all or none, and nothing else: every field is sent each time. Who also gets the minutes is picked by account, and each must have a Contour address. Every two weeks counts from `first_meeting_on`, or the next meeting. 422 `meeting_settings_invalid` in plain words. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.
          */
         put: operations["save_strategy_meeting_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/settings/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who can get the minutes
+         * @description Who also gets the minutes, to pick from in Meeting settings: every active account with a Contour address, by name, with that address and nothing else about them. Pick them by `id` in `PUT /settings`. A Viewer with the Run tick reads it. 403 `feature_not_allowed` without the Run tick.
+         */
+        get: operations["strategy_meeting_minutes_people"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -25681,6 +25721,11 @@ export interface components {
              */
             amount_cents: number | null;
             /**
+             * Changes
+             * @description Since the meeting before this one, as Key projects counts them: this meeting's copy of the list against that meeting's. Empty: none, or no meeting before
+             */
+            changes: components["schemas"]["StrategyChangeOut"][];
+            /**
              * Close On
              * @description Contract by
              */
@@ -25709,6 +25754,21 @@ export interface components {
             group: "last" | "first" | "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
             /** Hubspot Deal Id */
             hubspot_deal_id: string;
+            /**
+             * In The News
+             * @description News that matters is written for it (Part 6)
+             */
+            in_the_news: boolean;
+            /**
+             * Location
+             * @description As Key projects has it now: the mapped location field, else the company's city (TBC)
+             */
+            location: string | null;
+            /**
+             * New
+             * @description Not on the list of the meeting before this one
+             */
+            new: boolean;
             /** Next Action */
             next_action: string | null;
             /** Next Action Late */
@@ -25762,6 +25822,11 @@ export interface components {
              * @description Strategy by
              */
             strategy_on: string | null;
+            /**
+             * Value Change Cents
+             * @description The value's change since the meeting before this one, when known then and on this meeting's copy
+             */
+            value_change_cents: number | null;
         };
         /** StrategyMeetingListItemOut */
         StrategyMeetingListItemOut: {
@@ -25910,6 +25975,12 @@ export interface components {
             team: components["schemas"]["StrategyPersonOut"][];
             /** Version */
             version: number;
+            /**
+             * Voice Tool
+             * @description Which voice to text tool Talk uses: the same setting as Log call's mic, here for the Strategy meeting ticks. browser_service (the browser's own speech service), browser_model (a free model on the device) or typing (no mic). browser_service comes only once the server allows it: until then it comes as browser_model
+             * @enum {string}
+             */
+            voice_tool: "browser_model" | "browser_service" | "typing";
         };
         /**
          * StrategyMeetingSettingsIn
@@ -26100,6 +26171,37 @@ export interface components {
             transcript_source: ("teams" | "zoom" | "meet" | "other" | "pasted") | null;
             /** Version */
             version: number;
+        };
+        /**
+         * StrategyMinutesPeopleOut
+         * @description Who can get the minutes: Meeting settings' "Who also gets the minutes" to pick from.
+         */
+        StrategyMinutesPeopleOut: {
+            /**
+             * People
+             * @description Every active account with a Contour address, by name
+             */
+            people: components["schemas"]["StrategyMinutesPersonOut"][];
+        };
+        /**
+         * StrategyMinutesPersonOut
+         * @description Someone who can get the minutes: an active account with a Contour address.
+         */
+        StrategyMinutesPersonOut: {
+            /**
+             * Email
+             * @description Their Contour address: the one Meeting settings saves
+             * @example jo.sample@example.test
+             */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description Pick them by this in `minutes_to`
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * StrategyNextActionIn
@@ -26484,6 +26586,11 @@ export interface components {
             action_id: string;
             /** Deal Name */
             deal_name: string | null;
+            /**
+             * Done
+             * @description Ticked done before the minutes went: its task is made, then ticked done in HubSpot in the same send, so HubSpot keeps the record
+             */
+            done: boolean;
             /**
              * Due On
              * Format: date
@@ -27452,6 +27559,11 @@ export interface components {
         /** StrategySummaryOut */
         StrategySummaryOut: {
             /**
+             * Added
+             * @description The points Add to the minutes added from the transcript. They follow the summary's own points in `lines`, apart from them: Edit and Back to the AI's summary leave them, and the finding's Undo takes one off
+             */
+            added: string[];
+            /**
              * By
              * @description ai: written by AI. code: code's own lines (AI is off, or didn't finish). you: edited by a person
              * @enum {string}
@@ -27459,7 +27571,7 @@ export interface components {
             by: "ai" | "code" | "you";
             /**
              * Can Go Back
-             * @description Edited, so "Back to the AI's summary" works
+             * @description Edited, and the summary not sent yet, so "Back to the AI's summary" works
              */
             can_go_back: boolean;
             /** Edited At */
@@ -27522,6 +27634,12 @@ export interface components {
              * @description Its last update
              */
             saved_at: string | null;
+            /**
+             * Section
+             * @description Its section on Key projects, as the grid has it: the row's colour mark
+             * @enum {string}
+             */
+            section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
             /**
              * State
              * @description up_to_date (ready), draft_waiting, or not_saved (HubSpot didn't take it)
@@ -27892,6 +28010,12 @@ export interface components {
              */
             saved_at: string | null;
             saved_by: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Section
+             * @description Its section on Key projects, as the grid has it: the card's colour mark
+             * @enum {string}
+             */
+            section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
             /**
              * State
              * @description draft, saving, saved, or not_saved (HubSpot didn't take it: Try again)
@@ -71414,6 +71538,134 @@ export interface operations {
             };
         };
     };
+    undo_strategy_meeting_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The meeting */
+                meeting_id: string;
+                /** @description A note said or typed in the meeting */
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyKeysIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyMeetingOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     send_strategy_meeting_minutes: {
         parameters: {
             query?: never;
@@ -73274,6 +73526,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyMeetingSettingsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_meeting_minutes_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyMinutesPeopleOut"];
                 };
             };
             /** @description The request can't be understood */

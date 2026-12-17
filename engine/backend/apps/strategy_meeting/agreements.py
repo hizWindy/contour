@@ -322,9 +322,10 @@ async def add_deal_change(
     field: str,
     to_value: str | None,
     note_id: uuid.UUID | None = None,
-) -> AgreedChange:
+) -> AgreedChange | None:
     """A change to one of the deal's four fields. A change of the same field not sent yet takes
-    the new value."""
+    the new value; changed back to the value it had, that change is dropped instead (None), so
+    the minutes never show "30 Jun to 30 Jun"."""
     if field not in CHANGE_FIELDS:
         raise bad_value(field)
     plain = plain_value(field, to_value)
@@ -337,6 +338,9 @@ async def add_deal_change(
     for earlier in changes:
         same = earlier.kind == "deal" and earlier.field == field
         if same and earlier.project_id == copy.project_id and f"change:{earlier.id}" not in gone:
+            if plain == earlier.from_value:  # changed back: nothing is left to change
+                await agreed_store.remove_change(ask.session, earlier)
+                return None
             earlier.to_value = plain
             earlier.note_id = note_id or earlier.note_id
             return earlier
@@ -668,6 +672,28 @@ async def leave(ask: Ask, meeting_id: uuid.UUID, note_id: uuid.UUID, body: Strat
             raise gone_suggestion()
         if item.get("state") != "added":
             item.update(state="not_now")
+    save_result(note, result, ask)
+    await ask.session.commit()
+
+
+async def undo_leave(
+    ask: Ask, meeting_id: uuid.UUID, note_id: uuid.UUID, body: StrategyKeysIn
+) -> None:
+    """Undo a Not now: the suggestions left are shown again, as new. One added stays added (take
+    the action or change back instead), and one shown already stays as it is, so a second Undo
+    changes nothing."""
+    meeting = await get_meeting(ask, meeting_id, lock=True)
+    note = await note_store.get(ask.session, meeting.id, note_id, lock=True)
+    if note is None:
+        raise not_found("Note")
+    result = deepcopy(note.ai_result or {})
+    found = proposals(result)
+    for key in body.keys:
+        item = found.get(key)
+        if item is None:
+            raise gone_suggestion()
+        if item.get("state") == "not_now":
+            item.update(state="new")
     save_result(note, result, ask)
     await ask.session.commit()
 

@@ -218,6 +218,11 @@ export function meetingItem(plan: ItemPlan, step: number): MeetingItem {
     discussed: false,
     nothing_to_discuss: false,
     open_actions: [],
+    location: null,
+    in_the_news: false,
+    new: false,
+    value_change_cents: null,
+    changes: [],
   }
 }
 
@@ -331,6 +336,7 @@ export function meeting(change: Partial<Meeting> = {}): Meeting {
     version: 1,
     can_run: true,
     ai_on: true,
+    voice_tool: 'browser_model',
     came: [],
     team: TEAM,
     last,

@@ -5,10 +5,11 @@ each with its line in the history.
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.strategy_meeting.tables import NAME_MAX, Project, ProjectChange
@@ -48,16 +49,32 @@ class Listed:
     city: str | None
 
 
-async def listed(session: AsyncSession) -> list[Listed]:
-    """Every project on the list now, with its deal and company, by deal name."""
-    rows = await session.execute(
+def _with_company() -> Select[Project, HubSpotDeal, str, str | None]:
+    return (
         select(Project, HubSpotDeal, HubSpotCompany.name, HubSpotCompany.city)
         .outerjoin(HubSpotDeal, HubSpotDeal.hubspot_deal_id == Project.hubspot_deal_id)
         .outerjoin(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotDeal.hubspot_company_id)
-        .where(Project.removed_at.is_(None))
-        .order_by(Project.deal_name, Project.id)
+    )
+
+
+async def listed(session: AsyncSession) -> list[Listed]:
+    """Every project on the list now, with its deal and company, by deal name."""
+    rows = await session.execute(
+        _with_company().where(Project.removed_at.is_(None)).order_by(Project.deal_name, Project.id)
     )
     return [Listed(project, deal, name, city) for project, deal, name, city in rows.all()]
+
+
+async def listed_by_ids(
+    session: AsyncSession, project_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, Listed]:
+    """These projects, on the list or taken off since, with their deal and company, by id."""
+    if not project_ids:
+        return {}
+    rows = await session.execute(_with_company().where(Project.id.in_(project_ids)))
+    return {
+        project.id: Listed(project, deal, name, city) for project, deal, name, city in rows.all()
+    }
 
 
 async def by_id(
@@ -117,8 +134,10 @@ def note(
     by: uuid.UUID | None,
     via: str,
     at: datetime,
+    update_id: uuid.UUID | None = None,
 ) -> None:
-    """Adds one line to the list's history (`tables.PROJECT_FIELDS`, `tables.CHANGE_VIA`)."""
+    """Adds one line to the list's history (`tables.PROJECT_FIELDS`, `tables.CHANGE_VIA`).
+    `update_id`: the status update it came from (`via` update)."""
     session.add(
         ProjectChange(
             project_id=project_id,
@@ -128,6 +147,7 @@ def note(
             from_value=before,
             to_value=after,
             via=via,
+            update_id=update_id,
         )
     )
 

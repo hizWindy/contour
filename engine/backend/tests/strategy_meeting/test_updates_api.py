@@ -8,11 +8,17 @@ test database with the fake HubSpot:
   a Viewer gets 403;
 - a HubSpot failure leaves the update "not saved", with Try again, and nothing written twice;
 - a save that stays in Contour HQ never says HubSpot;
-- the team tab, the tiles and the side menu's count.
+- the team tab, the tiles and the side menu's count;
+- each card and team row in its section on Key projects, as the grid has it;
+- a move or a take off through Key projects' own path: its rules, and history lines that say they
+  came from the update;
+- the deal's "Strategy meeting" field never refuses a move, and Admin can't set it.
 
 The team and its projects are in `status_world.py`. Made-up names only.
 """
 
+import uuid
+from datetime import date
 from typing import Any
 
 import httpx
@@ -21,8 +27,10 @@ from sqlalchemy import select
 
 from apps.strategy_meeting import drafts, saving
 from apps.strategy_meeting.tables import Project, ProjectChange
+from core.config import EDITABLE_KEYS
 from core.hubspot.client import HubSpotWriteUncertain
-from core.hubspot.models import HubSpotWrite
+from core.hubspot.models import HubSpotDeal, HubSpotWrite
+from core.prefs.service import TEXT
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.strategy_meeting.helpers import API, as_person
@@ -359,3 +367,105 @@ async def test_the_team_tab_the_tiles_and_the_count(world: World) -> None:
     assert [item["deal_id"] for item in mine["items"]] == ["9", "10"]
     assert (count["to_check"], sams["to_check"]) == (2, 0)
     assert mine["person"]["id"] == str(team.people["jo"].id)
+
+
+async def test_each_card_and_team_row_is_in_its_section_on_key_projects(world: World) -> None:
+    team = await a_team(world)
+    use_settings(world)
+    async with world.factory() as db:  # Northwind's a Focus follow-up; Eastwind's due this quarter
+        northwind = await db.get(Project, team.projects["9"].id)
+        eastwind = await db.get(HubSpotDeal, "11")
+        assert northwind is not None and eastwind is not None
+        northwind.focus = True
+        eastwind.close_date = date(2026, 12, 23)
+        await db.commit()
+    async with as_person(world, "chair") as chair:
+        grid = await chair.get(f"{API}/projects")
+        rows = (await chair.get(f"{UPDATES}/team")).json()["rows"]
+    async with as_person(world, "jo.sample") as jo:
+        mine = await page(jo)
+    on_grid = {
+        row["hubspot_deal_id"]: section["key"]
+        for group in grid.json()["groups"]
+        for section in group["sections"]
+        for row in section["projects"]
+    }
+    assert on_grid == {"9": "bd_focus", "10": "bd_next", "11": "cr_now", "13": "bd_next"}
+    assert [(item["deal_id"], item["section"]) for item in mine["items"]] == [
+        ("9", on_grid["9"]),
+        ("10", on_grid["10"]),
+    ]
+    in_team = {
+        project["project_id"]: project["section"] for row in rows for project in row["projects"]
+    }
+    assert in_team == {team.id_of(deal_id): section for deal_id, section in on_grid.items()}
+
+
+async def test_a_move_goes_through_key_projects_own_path_and_rules(world: World) -> None:
+    team = await a_team(world)
+    a_hubspot(world)
+    use_settings(world, strategy_meeting_field_status=None)  # kept in Contour HQ: no HubSpot
+    async with world.factory() as db:
+        northwind = await db.get(Project, team.projects["9"].id)
+        assert northwind is not None
+        northwind.focus = True
+        await db.commit()
+
+    async with as_person(world, "jo.sample") as jo:
+        to_cr = await edit(jo, team, "9", 0, fields={"group": "cr"})  # a Focus project to CR
+        focus = await edit(jo, team, "10", 0, fields={"focus": True})  # BD now
+        assert to_cr.status_code == focus.status_code == 200, (to_cr.text, focus.text)
+    async with as_person(world, "chair") as chair:  # Key projects moves Southwind's to CR
+        moved = await chair.patch(
+            f"{API}/projects/{team.id_of('10')}", json={"version": 1, "group": "cr"}
+        )
+        assert moved.status_code == 200, moved.text
+    async with as_person(world, "jo.sample") as jo:
+        checked = await preview(
+            jo, team, ("9", to_cr.json()["version"]), ("10", focus.json()["version"])
+        )
+        items = {item["project_id"]: item for item in checked.json()["items"]}
+        refused = items[team.id_of("10")]  # the list's rule, before anything is written
+        assert refused["problem"] == (
+            "Only a Business development project can be a Focus follow-up project."
+        )
+        answer = (await save(jo, {"items": [items[team.id_of("9")]]})).json()["items"]
+        assert [item["saved"] for item in answer] == [True]
+
+    async with world.factory() as db:
+        northwind = await db.get(Project, team.projects["9"].id)
+        southwind = await db.get(Project, team.projects["10"].id)
+        history = list(await db.scalars(select(ProjectChange)))
+    assert northwind is not None and (northwind.group_key, northwind.focus) == ("cr", False)
+    assert southwind is not None and (southwind.group_key, southwind.focus) == ("cr", False)
+    update_id = uuid.UUID(items[team.id_of("9")]["update_id"])
+    assert sorted(
+        (row.field, row.via, row.project_id, row.from_value, row.to_value, row.update_id)
+        for row in history
+    ) == [
+        ("focus", "update", northwind.id, "true", "false", update_id),  # CR ends Focus follow-up
+        ("group", "hand", southwind.id, "bd", "cr", None),
+        ("group", "update", northwind.id, "bd", "cr", update_id),
+    ]
+
+
+async def test_the_deals_strategy_meeting_field_never_refuses_a_move(world: World) -> None:
+    team = await a_team(world)
+    a_hubspot(world)
+    use_settings(  # named in engine/.env: Key projects doesn't follow it, so nothing reads it
+        world, strategy_meeting_field_status=None, strategy_meeting_field_list="strategy_meeting"
+    )
+    async with as_person(world, "jo.sample") as jo:
+        moved = await edit(jo, team, "10", 0, fields={"group": "cr"})
+        assert moved.status_code == 200, moved.text
+        checked = await preview(jo, team, ("10", moved.json()["version"]))
+        (item,) = checked.json()["items"]
+        assert item["problem"] is None
+        assert (await save(jo, checked.json())).json()["items"][0]["saved"] is True
+        places = {place["field"]: place["where"] for place in (await page(jo))["places"]}
+    assert places["list"] == "contour"
+    async with world.factory() as db:
+        southwind = await db.get(Project, team.projects["10"].id)
+    assert southwind is not None and southwind.group_key == "cr"
+    assert "strategy_meeting_field_list" not in EDITABLE_KEYS  # not in Admin
+    assert "strategy_meeting_field_list" not in TEXT

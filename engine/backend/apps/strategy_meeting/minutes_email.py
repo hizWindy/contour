@@ -9,7 +9,8 @@
   theirs first all the same. A day after the meeting, "today's" becomes the meeting's day.
 - **Project names** go in the emails while `strategy_meeting_project_names_in_emails` is on (as
   today's team email). Off: the actions leave the project out, and the summary gives counts and
-  the link instead, since its points may name a project.
+  the link instead, since its points may name a project. An action's own words still go as
+  written, so they may name one: the setting's words say so.
 - Only a Contour address gets it: the sender checks (`send.py`). The email holds no address of
   anyone else, and no phone number.
 

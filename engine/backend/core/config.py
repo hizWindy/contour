@@ -138,6 +138,9 @@ STRATEGY_FIELDS: Final[dict[str, str]] = {
 }
 # Shown from HubSpot only, and never written (PLAN-V38 choice 5).
 STRATEGY_READ_ONLY: Final = frozenset({"description", "location"})
+# The deal's "Strategy meeting" field (choice 8): Key projects doesn't follow it yet (TBC: whether
+# HubSpot has it), so Admin can't set it, and nothing reads it.
+STRATEGY_LIST_SETTING: Final = STRATEGY_FIELDS["list"]
 # The Strategy meeting's ten AI tasks (PLAN-V38 choice 43), by key: each has the settings
 # ai_<key>_enabled, ai_<key>_cap_usd, model_<key>, effort_<key>, think_first_<key> and
 # max_tokens_<key>.
@@ -373,9 +376,10 @@ EDITABLE_KEYS: Final[list[str]] = [
     # The Strategy meeting (PLAN-V38 T1-3). The meeting's own five, which a person with the Run
     # tick also changes in its Meeting settings (choice 6; that route changes nothing else).
     *MEETING_SETTINGS,
-    # The Platform admin's: the field map (choice 5), the rules' numbers (choices 9 and 14) and
-    # whether emails name the projects (choice 22).
-    *STRATEGY_FIELDS.values(),
+    # The Platform admin's: the field map (choice 5) but the deal's "Strategy meeting" field
+    # (`STRATEGY_LIST_SETTING`), the rules' numbers (choices 9 and 14) and whether emails name the
+    # projects (choice 22).
+    *(name for name in STRATEGY_FIELDS.values() if name != STRATEGY_LIST_SETTING),
     "strategy_meeting_min_value_aud",
     "strategy_meeting_first_cards",
     "strategy_meeting_quiet_weeks",

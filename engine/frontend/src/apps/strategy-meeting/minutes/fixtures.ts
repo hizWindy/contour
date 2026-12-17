@@ -62,6 +62,7 @@ export function minutesOf(change: Partial<Minutes> = {}): Minutes {
       edited_by: null,
       edited_at: null,
       can_go_back: false,
+      added: [],
     },
     outgoing: {
       tasks: [
@@ -77,6 +78,7 @@ export function minutesOf(change: Partial<Minutes> = {}): Minutes {
           state: 'waiting',
           error: null,
           problem: null,
+          done: false,
         },
         {
           key: TASK_TWO,
@@ -90,6 +92,7 @@ export function minutesOf(change: Partial<Minutes> = {}): Minutes {
           state: 'waiting',
           error: null,
           problem: null,
+          done: false,
         },
       ],
       changes: [
@@ -254,6 +257,7 @@ export function meetingOf(id = MEETING_ID, change: Partial<Meeting> = {}): Meeti
     team: [SAM, JO, CHRIS],
     can_run: true,
     ai_on: true,
+    voice_tool: 'browser_model',
     at_step: 0,
     steps: 0,
     step_words: '',
@@ -283,6 +287,11 @@ export function meetingOf(id = MEETING_ID, change: Partial<Meeting> = {}): Meeti
         status_text: null,
         step: 1,
         strategy_on: null,
+        location: null,
+        in_the_news: false,
+        new: false,
+        value_change_cents: null,
+        changes: [],
       },
       {
         project_id: HARBOURLINE,
@@ -308,6 +317,11 @@ export function meetingOf(id = MEETING_ID, change: Partial<Meeting> = {}): Meeti
         status_text: null,
         step: 2,
         strategy_on: null,
+        location: null,
+        in_the_news: false,
+        new: false,
+        value_change_cents: null,
+        changes: [],
       },
     ],
     actions:
