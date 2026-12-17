@@ -270,8 +270,9 @@ describe.each([
 
       const sent: Feature[] = []
       for (const [group, name, key] of NEW_TICKS) {
+        // The last change is in: while one saves, every box waits (`people-saving.test.tsx`).
         await waitFor(() => {
-          expect(tick(sheet, group, name)).toBeEnabled()
+          expect(tick(sheet, group, name)).not.toHaveAttribute('aria-disabled')
         })
         await user.click(tick(sheet, group, name))
         sent.push(key)

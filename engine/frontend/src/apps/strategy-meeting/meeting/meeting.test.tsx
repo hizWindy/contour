@@ -38,7 +38,6 @@ import {
 } from './serve'
 
 const RUN: Feature = 'strategy_meeting.run'
-const CALL_LOGS: Feature = 'companies.call_logs'
 const ONE = `${MEETINGS_PATH}/${MEETING_ID}`
 const STEP = `PUT ${ONE}/step`
 const NOTES = `POST ${ONE}/notes`
@@ -293,7 +292,8 @@ describe.each([390, 1366, 1920])('at %ipx', (width) => {
   })
 
   it('types what was agreed: Enter saves the note, and AI’s proposals go in with one press', async () => {
-    const server = serve(meeting({ at_step: 3 }))
+    // The Admin picked typing: the card says to type it.
+    const server = serve(meeting({ at_step: 3, voice_tool: 'typing' }))
     const { user } = open(server)
     await showing('Harbourside Partners')
     const card = screen.getByRole('region', { name: 'What did we agree?' })
@@ -344,11 +344,13 @@ describe.each([390, 1366, 1920])('at %ipx', (width) => {
   it('Talk: V starts it, and what it heard becomes a note', async () => {
     const mic = new FakeMic()
     mic.install()
-    const server = serve(meeting({ at_step: 1 }), [RUN, CALL_LOGS])
+    // The Strategy meeting's tick alone: the meeting says which voice tool Talk uses.
+    const server = serve(meeting({ at_step: 1, voice_tool: 'browser_service' }))
     const { user } = open(server)
     await showing('Northwind Logistics')
-    // The voice tool's setting comes first: then Talk is there, pinned at the bottom under 1024px.
+    // Talk is there, pinned at the bottom under 1024px, and nothing asked Companies for it.
     const talk = await screen.findByRole('button', { name: 'Talk' })
+    expect(server.calls.filter((call) => call.path.includes('/companies/'))).toEqual([])
     expect(talk).toHaveAttribute('aria-keyshortcuts', 'V')
     const card = screen.getByRole('region', { name: 'What did we agree?' })
     expect(card).toHaveTextContent('Say it or type it the way you would in the room.')
@@ -591,6 +593,39 @@ describe('what AI heard', () => {
     expect(add?.body).toEqual({ picks: [{ key: 'a1', owner_id: JO.id, due_on: '2027-01-15' }] })
   })
 
+  it('Not now leaves what AI heard, and Undo shows it again, with the focus back in the box', async () => {
+    const server = serve(meeting({ at_step: 1 }))
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    const card = screen.getByRole('region', { name: 'What did we agree?' })
+    const box = within(card).getByRole('textbox', { name: 'Type what was agreed' })
+    await user.type(box, 'Jo sends the layout by Friday{Enter}')
+    expect(await within(card).findByText('AI heard:')).toBeInTheDocument()
+    const noteId = server.now().meeting?.notes[0]?.id ?? ''
+
+    await user.click(within(card).getByRole('button', { name: 'Not now' }))
+    await waitFor(() => {
+      expect(within(card).queryByText('AI heard:')).toBeNull()
+    })
+    expect(sent(server, `POST ${ONE}/notes/${noteId}/not-now`)).toEqual([{ keys: ['a1', 'c1'] }])
+    expect(box).toHaveFocus()
+
+    // The toast says what was left, with Undo: the note's proposals come back, as new.
+    expect(
+      await screen.findByText('Not added: “Jo sends the layout by Friday”'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await within(card).findByText('AI heard:')).toBeInTheDocument()
+    expect(sent(server, `POST ${ONE}/notes/${noteId}/undo`)).toEqual([{ keys: ['a1', 'c1'] }])
+    expect(within(card).getByRole('button', { name: 'Add both' })).toBeEnabled()
+    await waitFor(() => {
+      expect(box).toHaveFocus()
+    })
+    // Nothing was added on the way.
+    expect(server.now().meeting?.actions).toEqual([])
+    expect(server.now().meeting?.changes).toEqual([])
+  })
+
   it('keeps a typed note as it is with AI off, and the chair adds the action by hand', async () => {
     const server = serve(meeting({ at_step: 1, ai_on: false }), [RUN], {
       noteFor: (body) => keptNote({ body: body.body, project_id: body.project_id ?? null }),
@@ -671,7 +706,7 @@ describe('the keyboard', () => {
   it('stops Talk with Esc and puts what it heard in the box, instead of leaving', async () => {
     const mic = new FakeMic()
     mic.install()
-    const server = serve(meeting({ at_step: 1 }), [RUN, CALL_LOGS])
+    const server = serve(meeting({ at_step: 1, voice_tool: 'browser_service' }))
     const { user } = open(server)
     await showing('Northwind Logistics')
     await screen.findByRole('button', { name: 'Talk' })
@@ -695,6 +730,96 @@ describe('the keyboard', () => {
     await waitFor(() => {
       expect(mic.live()).toBe(0)
     })
+  })
+})
+
+describe('a project, as the room reads it', () => {
+  beforeEach(() => {
+    asWidth(1366)
+  })
+
+  /** The project's card on screen, by its name: the one that leaves stays a moment, hidden. */
+  async function cardOf(name: string): Promise<HTMLElement> {
+    const card = (await showing(name)).closest<HTMLElement>('[data-slot="meeting-project"]')
+    if (!card) throw new Error(`No card for ${name}`)
+    return card
+  }
+
+  it('says where it is, and what changed since the last meeting, as Key projects does', async () => {
+    const server = serve(meeting({ at_step: 1 }))
+    const { user } = open(server)
+    const northwind = await cardOf('Northwind Logistics')
+    expect(northwind.querySelector('[data-slot="meeting-project-where"]')).toHaveTextContent(
+      'New head office, 2 floors · Melbourne',
+    )
+    const since = northwind.querySelector<HTMLElement>('[data-slot="meeting-since"]')
+    if (!since) throw new Error('No "Since the last meeting"')
+    expect(within(since).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Since the last meeting',
+    )
+    expect(
+      within(since)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent),
+    ).toEqual(['Value went from A$2M to A$2.4M', 'Strategy date moved from 3 Dec to 10 Dec'])
+    expect(northwind.querySelector('[data-slot="meeting-news"]')).toBeNull()
+
+    // Nothing changed, and in the news: the mark Key projects' row has.
+    await user.click(screen.getByRole('button', { name: 'Next: Contoso Freight' }))
+    await showing('Contoso Freight')
+    await user.click(screen.getByRole('button', { name: 'Next: Harbourside Partners' }))
+    const harbourside = await cardOf('Harbourside Partners')
+    expect(harbourside).toHaveTextContent('Level 12 fit-out · Sydney')
+    expect(harbourside.querySelector('[data-slot="meeting-since"]')).toHaveTextContent(
+      'Since the last meetingNo changes since 15 Dec',
+    )
+    expect(harbourside.querySelector('[data-slot="meeting-news"]')).toHaveTextContent('In the news')
+
+    // New on the list, with no place known: the deal's name alone.
+    await user.click(screen.getByRole('button', { name: 'Next: Example Health' }))
+    const health = await cardOf('Example Health')
+    expect(health.querySelector('[data-slot="meeting-project-where"]')).toHaveTextContent(
+      /^Clinic and admin floors$/,
+    )
+    expect(health.querySelector('[data-slot="meeting-since"]')).toHaveTextContent(
+      'New on the list since 15 Dec',
+    )
+  })
+
+  it('has no "Since the last meeting" at the first meeting', async () => {
+    const server = serve(
+      meeting({
+        at_step: 1,
+        last: {
+          meeting_on: null,
+          words: 'No actions from the last meeting.',
+          done: 0,
+          total: 0,
+          actions: [],
+        },
+      }),
+    )
+    open(server)
+    const northwind = await cardOf('Northwind Logistics')
+    expect(northwind.querySelector('[data-slot="meeting-since"]')).toBeNull()
+    expect(northwind).toHaveTextContent('New head office, 2 floors · Melbourne')
+  })
+})
+
+describe('Talk’s voice tool, from the meeting’s own read', () => {
+  it('is typing only when the Admin picked typing: no Talk, and V types a v', async () => {
+    asWidth(1366)
+    const server = serve(meeting({ at_step: 1, voice_tool: 'typing' }))
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    const card = screen.getByRole('region', { name: 'What did we agree?' })
+    const box = within(card).getByRole('textbox', { name: 'Type what was agreed' })
+    expect(screen.queryByRole('button', { name: 'Talk' })).toBeNull()
+    await user.click(box)
+    await user.keyboard('v')
+    expect(box).toHaveValue('v')
+    expect(screen.queryByRole('button', { name: 'Listening… tap to stop' })).toBeNull()
+    expect(server.calls.filter((call) => call.path.includes('/companies/'))).toEqual([])
   })
 })
 

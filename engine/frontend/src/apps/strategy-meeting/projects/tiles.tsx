@@ -18,11 +18,11 @@ import type { StrategyListCheckTile } from '@/api/hooks/strategy-check'
 import type { StrategyProjects } from '@/api/hooks/strategy-projects'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { centsToDecimal } from '@/lib/money'
 import { ICONS, QuickTile, RollingMoney } from '../kit'
 import { projectsWords } from '../kit/words'
 import { CHECK_TITLE, checkTileLine, REVIEW } from './check-words'
 import { LikelyRange } from './likely'
-import { centsToDecimal } from './model'
 import {
   CHANGES_AFTER_FIRST,
   changedTitle,

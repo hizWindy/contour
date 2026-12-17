@@ -3,7 +3,9 @@
  * ("Save 2 updates to HubSpot", "Started 9:00 am"); these are the kit's own: its column heads, its
  * labels and the meeting screen's frame. Every word is Al-khair's to change at the look (A2).
  */
+import type { StrategyChange, StrategySectionKey } from '@/api/hooks/strategy-projects'
 import { formatShortDate, pluralise } from '@/lib/format'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { KEY_PROJECTS } from '../names'
 
 /** The table's heads, over each column on a wide box. BD and CR differ in two of them. */
@@ -96,4 +98,54 @@ export function initialsOf(name: string): string {
   const first = words[0]?.[0] ?? ''
   const last = words.length > 1 ? (words.at(-1)?.[0] ?? '') : ''
   return `${first}${last}`.toUpperCase()
+}
+
+// --- Since the last meeting: Key projects' panel and the meeting screen say it the same way ------
+
+export const SINCE_LAST_MEETING = 'Since the last meeting'
+/** A project's news mark, on Key projects' row and the meeting screen. */
+export const IN_THE_NEWS = 'In the news'
+
+/** "No changes since 15 Dec". */
+export function noChangesSince(sinceOn: string, today: string): string {
+  return `No changes since ${formatShortDate(sinceOn, today)}`
+}
+
+function shortMoney(cents: number | null): string {
+  return cents === null
+    ? NOT_SET
+    : formatMoney(centsToDecimal(cents), { currency: 'AUD', compact: true, decimals: 0 })
+}
+
+function shortDay(value: string | null, today: string): string {
+  return value ? formatShortDate(value, today) : NOT_SET
+}
+
+/**
+ * One change to a project since the last meeting, in a line: "Value went from A$1.1M to A$1.5M".
+ * `sections`: each section's name, as the page shows it.
+ */
+export function listChangeWords(
+  change: StrategyChange,
+  sinceOn: string | null,
+  sections: Partial<Record<StrategySectionKey, string>>,
+  today: string,
+): string {
+  switch (change.kind) {
+    case 'new':
+      return sinceOn
+        ? `New on the list since ${formatShortDate(sinceOn, today)}`
+        : 'New on the list'
+    case 'value':
+      return `Value went from ${shortMoney(change.from_cents)} to ${shortMoney(change.to_cents)}`
+    case 'strategy_on':
+      return `Strategy date moved from ${shortDay(change.from_on, today)} to ${shortDay(change.to_on, today)}`
+    case 'close_on':
+      return `Contract by moved from ${shortDay(change.from_on, today)} to ${shortDay(change.to_on, today)}`
+    case 'section': {
+      const from = change.from_section ? (sections[change.from_section] ?? null) : null
+      const to = change.to_section ? (sections[change.to_section] ?? null) : null
+      return from && to ? `Moved from ${from} to ${to}` : 'Moved to another section'
+    }
+  }
 }

@@ -2,7 +2,8 @@
  * The list's pop-ups (PLAN-V38 T2-3): Set up Key projects, Add to Key projects and Meeting
  * settings. A dialog in the middle on a tablet and a laptop, and a sheet from the bottom on a phone
  * (DESIGN.md "Sheets from the bottom"), as Status updates' Edit is. Esc, its close button, a click
- * outside and (on a phone) Back close it, and the focus goes back to the button that opened it.
+ * outside and (on a phone) Back close it, and the focus goes back to the button that opened it, or
+ * to `returnFocus` when that button has gone (Set up's "Add to Key projects", once Set up closes).
  */
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { BottomSheet } from '@/components/bottom-sheet'
@@ -28,6 +29,8 @@ export interface PopUpProps {
   slot: string
   /** Wider on a laptop, for a list of deals. */
   wide?: boolean
+  /** Where the focus goes as it closes when the button that opened it has gone. */
+  returnFocus?: () => HTMLElement | null
   children: ReactNode
 }
 
@@ -39,6 +42,7 @@ export function PopUp({
   initialFocus,
   slot,
   wide = false,
+  returnFocus,
   children,
 }: PopUpProps) {
   const onPhone = useMediaQuery(PHONE)
@@ -58,6 +62,7 @@ export function PopUp({
         title={title}
         description={description}
         initialFocus={initialFocus}
+        returnFocus={returnFocus}
       >
         <div className="pt-1 pb-2" data-slot={slot}>
           {children}
@@ -81,8 +86,9 @@ export function PopUp({
           }
         }}
         onCloseAutoFocus={(event) => {
-          const back = opener.current
-          if (back?.isConnected) {
+          const before = opener.current
+          const back = before?.isConnected ? before : (returnFocus?.() ?? null)
+          if (back) {
             event.preventDefault()
             back.focus()
           }

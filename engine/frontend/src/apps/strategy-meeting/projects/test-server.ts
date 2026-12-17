@@ -15,7 +15,13 @@ import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient } from '@/test/render'
 import { NOW_PATH, strategyNow } from '../now-fixtures'
 import { allProjects } from './model'
-import { keyProjects, meetingSettings, projectPanel, suggestedDeals } from './fixtures'
+import {
+  keyProjects,
+  meetingSettings,
+  minutesPeople,
+  projectPanel,
+  suggestedDeals,
+} from './fixtures'
 
 export const API = '/api/v1/strategy-meeting'
 export const LIST_PATH = `${API}/projects`
@@ -93,6 +99,7 @@ export function serveProjects(signIn: SignIn, options: ServeOptions = {}) {
       const saved = options.settings ?? meetingSettings()
       return Response.json(call.method === 'PUT' ? { ...saved, ...(call.body as object) } : saved)
     },
+    [`${API}/settings/people`]: minutesPeople(),
     ...panels,
     ...options.more,
   })

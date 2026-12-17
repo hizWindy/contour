@@ -37,6 +37,7 @@ import { useBackStep } from '@/components/bottom-sheet/back-step'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
+import { PanelFrame } from '@/components/panel-frame'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -106,7 +107,6 @@ import { EditClaimForm, SentBackNote } from './form'
 import { ClaimFlags, ClaimStatusBadge } from './marks'
 import { receiptHref, sizeWords } from './receipt'
 import { ReceiptPick } from './receipt-field'
-import { PanelShell } from './shell'
 import { useReadyReceipt } from './use-ready-receipt'
 
 /**
@@ -171,7 +171,7 @@ export function ClaimPanel({
   const claim = useClaim(claimId, known)
   const shown = claim.data && claim.data.id === claimId ? claim.data : null
   return (
-    <PanelShell
+    <PanelFrame
       open={claimId !== null}
       onClose={onClose}
       title={shown ? shown.what_for : CLAIM_TITLE}
@@ -203,7 +203,7 @@ export function ClaimPanel({
           </div>
         </Pending>
       )}
-    </PanelShell>
+    </PanelFrame>
   )
 }
 

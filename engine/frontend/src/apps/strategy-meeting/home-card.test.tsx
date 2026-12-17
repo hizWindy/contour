@@ -6,8 +6,8 @@
  * Sample).
  */
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import { strategyKeys } from '@/api/hooks/strategy-meeting'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { strategyKeys, type StrategyNow } from '@/api/hooks/strategy-meeting'
 import { queryKeys } from '@/api/query'
 import type { Feature } from '@/auth/can'
 import { HOME_ORDER } from '@/modules'
@@ -53,6 +53,36 @@ describe("the Strategy meeting's card on Home", () => {
     expect(line).toHaveTextContent('Team: 4 of 6 ready.')
     // No AI and no HubSpot request when Home opens (choice 21): only where the week is.
     expect(asked(calls)).toEqual([NOW_PATH])
+  })
+
+  it('keeps the room of the row that comes while it loads (T1-6’s review)', async () => {
+    let answer: (response: Response) => void = () => undefined
+    mockApi({
+      [NOW_PATH]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }) as unknown as Response,
+    })
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), person('staff', [JOIN]))
+    renderWithProviders(<StrategyHomeCard />, { queryClient })
+    const card = await screen.findByRole('region', { name: 'Strategy meeting' })
+    expect(within(card).getByRole('status')).toHaveTextContent(
+      "Loading where the meeting's week is.",
+    )
+    // jsdom draws nothing, so the room is its class here; `scripts/phone-home.js` measures it.
+    const room = card.querySelector('[data-slot="now-line-pending"]')
+    expect(room).toHaveClass('min-h-14.5')
+    // Its two borders sit outside the room, as the list's sit outside the row (2px a jump).
+    expect(room).not.toHaveClass('border-y')
+    expect(room?.parentElement).toHaveClass('border-y')
+
+    // The rest of the week has one line, in the same room as the day before's two.
+    answer(Response.json(strategyNow({ phase: 'otherwise' })))
+    const row = await within(card).findByRole('link', { name: /^3 actions are yours this week/ })
+    expect(row).toHaveClass('min-h-14.5')
+    expect(row.className).not.toMatch(/(^|\s)(touch:)?min-h-(?!14\.5)/)
+    expect(row.closest('ul')).toHaveClass('border-y')
   })
 
   it('says how many key projects are ready and this quarter’s total, after the next meeting (Part 7)', async () => {
@@ -120,5 +150,75 @@ describe("the Strategy meeting's card on Home", () => {
     prefetchNow(without.queryClient)
     expect(without.queryClient.getQueryData(strategyKeys.now())).toBeUndefined()
     expect(asked(without.calls)).toEqual([])
+  })
+})
+
+describe("the card says the meeting's time once (T1-6's review)", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // Each phase on a day of its own, in Melbourne: the meeting is on Tuesday 22 Dec at 9:00 am.
+  const PHASES: readonly {
+    name: string
+    now: StrategyNow
+    clock: string
+    when: string
+    line: string
+    under: string | null
+  }[] = [
+    {
+      name: 'the day before, with updates of mine',
+      now: strategyNow(),
+      clock: '2026-12-21T01:00:00Z',
+      when: 'Tomorrow, 9:00 am',
+      line: 'Your updates for tomorrow · 2 to check',
+      under: 'Team: 4 of 6 ready.',
+    },
+    {
+      name: 'the day before, with none of mine',
+      now: strategyNow({ mine: 0, to_check: 0 }),
+      clock: '2026-12-21T01:00:00Z',
+      when: 'Tomorrow, 9:00 am',
+      line: '12 of 18 ready',
+      under: 'Team: 4 of 6 ready.',
+    },
+    {
+      name: 'on the day',
+      now: strategyNow({ phase: 'day' }),
+      clock: '2026-12-21T20:00:00Z',
+      when: 'Today, 9:00 am',
+      line: '12 of 18 ready',
+      under: 'Team: 4 of 6 ready.',
+    },
+    {
+      name: 'the rest of the week',
+      now: strategyNow({ phase: 'otherwise' }),
+      clock: '2026-12-17T01:00:00Z',
+      when: 'Tue 22 Dec, 9:00 am',
+      line: '3 actions are yours this week',
+      under: null,
+    },
+    {
+      name: 'after the meeting, until the minutes are sent',
+      now: strategyNow({ phase: 'after', minutes_to_send: true, can_run: true }),
+      clock: '2026-12-17T01:00:00Z',
+      when: 'Tue 22 Dec, 9:00 am',
+      line: 'Minutes ready to send',
+      under: null,
+    },
+  ]
+
+  it.each(PHASES)('$name', async ({ now, clock, when, line, under }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(clock) })
+    const { queryClient } = serve(person('staff', [RUN]), now)
+    renderWithProviders(<StrategyHomeCard />, { queryClient })
+    const card = await screen.findByRole('region', { name: 'Strategy meeting' })
+    const next = await within(card).findByText('Next meeting')
+    expect(next.parentElement).toHaveTextContent(`Next meeting${when}`)
+    const row = within(card).getByRole('link', { name: new RegExp(`^${line}`) })
+    expect(row).toHaveTextContent(under === null ? line : `${line}${under}`)
+    // The time shows once: beside "Next meeting", never again in the line under it.
+    expect(card.textContent.split('9:00 am')).toHaveLength(2)
   })
 })

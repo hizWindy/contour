@@ -6,7 +6,8 @@
  *   you're back online.") and goes with the same key once it is back.
  * - **Then "AI heard:"** and the words, and under them each proposal: an action (who, and by when),
  *   a HubSpot change (the field, from and to), or "Already open: … So no new action." Add (or Add
- *   both) takes them all, with the chair's picks; Not now leaves them.
+ *   both) takes them all, with the chair's picks; Not now leaves them, and its toast's Undo shows
+ *   them again, as new, with the focus back in the box to type in.
  * - **An unsure owner** asks "Who owns this?", with the team to pick from. The card never guesses:
  *   Add without someone says so at the box.
  * - **With AI off** a note is kept as it is, and the chair adds the action by hand on the same
@@ -33,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { addDays } from '@/lib/due-date'
+import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
 import { ICONS } from '../kit'
 import { dayWords, firstName } from '../kit/words'
@@ -43,6 +45,7 @@ import {
   leavePicks,
   removeAction,
   removeChange,
+  undoLeave,
   type Meeting,
   type MeetingItem,
   type MeetingNote,
@@ -72,6 +75,7 @@ import {
   KEPT_IN_CONTOUR,
   leftOutWords,
   NOT_NOW,
+  notAddedWords,
   NOTHING_NEW,
   OK,
   OR,
@@ -90,6 +94,7 @@ import {
   THE_NOTE,
   TYPE_HINT,
   TYPE_LABEL,
+  UNDO,
   WHAT,
   WHO_DOES_IT,
   WHO_OWNS,
@@ -264,14 +269,17 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
   const ownerId = (key: string) => `${base}-owner-${key}`
   const dayId = (key: string) => `${base}-day-${key}`
 
-  const send = async (call: () => Promise<Meeting>): Promise<void> => {
+  /** Sends one press, and says whether it went. */
+  const send = async (call: () => Promise<Meeting>): Promise<boolean> => {
     setBusy(true)
     setProblem(null)
     try {
       keepMeeting(client, await call())
       onDone()
+      return true
     } catch (error) {
       setProblem(toApiProblem(error))
+      return false
     } finally {
       setBusy(false)
     }
@@ -303,9 +311,21 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
     void send(() => addPicks(meetingId, note.id, picks))
   }
 
-  const leave = (): void => {
+  const leave = async (): Promise<void> => {
     const keys = [...actions, ...changes, ...open].map((proposal) => proposal.key)
-    void send(() => leavePicks(meetingId, note.id, keys))
+    if (!(await send(() => leavePicks(meetingId, note.id, keys)))) return
+    // The card has gone by now: Undo runs on its own, and puts the focus back in the box.
+    toast(notAddedWords(note.body), {
+      action: {
+        label: UNDO,
+        onClick: () => {
+          undoLeave(meetingId, note.id, keys).then((meeting) => {
+            keepMeeting(client, meeting)
+            onDone()
+          }, toastProblem)
+        },
+      },
+    })
   }
 
   return (
@@ -420,7 +440,9 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
                 variant="ghost"
                 size="sm"
                 disabled={busy || locked}
-                onClick={leave}
+                onClick={() => {
+                  void leave()
+                }}
               >
                 {NOT_NOW}
               </Button>

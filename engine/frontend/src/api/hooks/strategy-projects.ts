@@ -47,6 +47,7 @@ export type StrategyProjectAdd = Schemas['StrategyProjectAddIn']
 export type StrategyProjectMove = Schemas['StrategyProjectMoveIn']
 export type StrategyMeetingSettings = Schemas['StrategyMeetingSettingsOut']
 export type StrategyMeetingSettingsSave = Schemas['StrategyMeetingSettingsIn']
+export type StrategyMinutesPeople = Schemas['StrategyMinutesPeopleOut']
 export type StrategyGroupKey = StrategyProject['group']
 
 export const projectsKeys = {
@@ -56,6 +57,7 @@ export const projectsKeys = {
   suggested: () => [...strategyKeys.all, 'projects', 'suggested'] as const,
   deals: (words: string) => [...strategyKeys.all, 'projects', 'deals', words] as const,
   settings: () => [...strategyKeys.all, 'settings'] as const,
+  minutesPeople: () => [...strategyKeys.all, 'settings', 'people'] as const,
 }
 
 export function projectsQueryOptions() {
@@ -127,6 +129,19 @@ export function useMeetingSettings(enabled: boolean) {
     queryKey: projectsKeys.settings(),
     queryFn: async ({ signal }): Promise<StrategyMeetingSettings> =>
       unwrap(await api.GET('/strategy-meeting/settings', { signal })),
+    enabled,
+  })
+}
+
+/**
+ * Who can get the minutes, for Meeting settings' "Who also gets the minutes": every active account
+ * with a Contour address, by name. The Run tick reads it, a Viewer's too.
+ */
+export function useMinutesPeople(enabled: boolean) {
+  return useQuery({
+    queryKey: projectsKeys.minutesPeople(),
+    queryFn: async ({ signal }): Promise<StrategyMinutesPeople> =>
+      unwrap(await api.GET('/strategy-meeting/settings/people', { signal })),
     enabled,
   })
 }

@@ -5,19 +5,11 @@
  * decoration, and a screen reader skips it.
  */
 import type { StrategyUpdate } from '@/api/hooks/strategy-updates'
-import { SectionMark, type SectionTone } from '../kit/section-mark'
+import { SectionMark } from '../kit/section-mark'
+import { SECTION_TONES } from '../kit/section-tones'
 import { SECTION_NAMES } from './words'
 
 type SectionKey = StrategyUpdate['section']
-
-/** Each section's colour mark, as Key projects has it. */
-const TONES: Record<SectionKey, SectionTone> = {
-  bd_now: 'now',
-  bd_next: 'next',
-  bd_focus: 'focus',
-  cr_now: 'now',
-  cr_next: 'next',
-}
 
 export function SectionLine({ section, after }: { section: SectionKey; after?: string | null }) {
   return (
@@ -25,7 +17,7 @@ export function SectionLine({ section, after }: { section: SectionKey; after?: s
       data-slot="update-section"
       className="flex items-center gap-2 text-caption text-muted-foreground"
     >
-      <SectionMark tone={TONES[section]} />
+      <SectionMark tone={SECTION_TONES[section]} />
       <span className="min-w-0 text-pretty break-words">
         {SECTION_NAMES[section]}
         {after ? ` · ${after}` : null}

@@ -14,7 +14,6 @@
 import { queryOptions, replaceEqualDeep, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import type { Schemas } from '@/api/types'
-import type { Feature } from '@/auth/can'
 
 export type Meeting = Schemas['StrategyMeetingOut']
 export type MeetingNow = Schemas['StrategyMeetingCurrentOut']
@@ -103,14 +102,6 @@ export function useCurrentMeeting() {
     refetchInterval: (query) => (readingNote(query.state.data) ? POLL_MS : false),
   })
 }
-
-/** Who may read the voice tool's setting (`GET /companies/call-notes/options`): Talk needs it. */
-export const VOICE_TICKS: readonly Feature[] = [
-  'companies.call_logs',
-  'companies.companies',
-  'companies.meetings',
-  'companies.call_prep',
-]
 
 /**
  * A meeting the server answered with, into the cache. A read of the meeting still on its way is
@@ -203,6 +194,20 @@ export async function leavePicks(
 ): Promise<Meeting> {
   return unwrap(
     await api.POST('/strategy-meeting/meetings/{meeting_id}/notes/{note_id}/not-now', {
+      params: { path: { meeting_id: meetingId, note_id: noteId } },
+      body: { keys },
+    }),
+  )
+}
+
+/** Undo Not now: the note's proposals by key are shown again, as new. A second Undo does nothing. */
+export async function undoLeave(
+  meetingId: string,
+  noteId: string,
+  keys: string[],
+): Promise<Meeting> {
+  return unwrap(
+    await api.POST('/strategy-meeting/meetings/{meeting_id}/notes/{note_id}/undo', {
       params: { path: { meeting_id: meetingId, note_id: noteId } },
       body: { keys },
     }),

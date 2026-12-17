@@ -7,7 +7,7 @@
  *   RollingMoney           an amount in A$ that rolls when a filter changes it
  *   ProjectList, ProjectRow, ProjectHeads
  *                          the projects: a card, two lines, or the seven columns, by the list's box
- *   SectionMark            a section's short colour bar
+ *   SectionMark            a section's short colour bar, and SECTION_TONES, which colour each has
  *   SaveBar                Status updates' floating save bar
  *   MeetingFrame           the meeting screen's frame, outside the app's frame
  *   ICONS, MARK_ICONS      choice 35's icons, each picked once
@@ -30,4 +30,5 @@ export { RollingMoney, type RollingMoneyProps } from './rolling-money'
 export { SaveBar, type SaveBarProps, type SaveBarSaved } from './save-bar'
 export { FOLD_MOTION_MAX, ProjectSection, type ProjectSectionProps } from './section'
 export { SectionMark, type SectionTone } from './section-mark'
+export { SECTION_TONES, type SectionKey } from './section-tones'
 export { QuickTile, TileRow, type QuickTileProps } from './tile-row'

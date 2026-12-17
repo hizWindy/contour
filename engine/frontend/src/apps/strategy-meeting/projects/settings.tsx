@@ -9,9 +9,10 @@
  *   wrong HubSpot field.
  * - **Every two weeks** asks which of the next two days on the meeting's day is the next meeting,
  *   and the weeks count from it. Saved again on the same day, it keeps the weeks as they are.
- * - **Who also gets the minutes** is picked from the people on the key projects (each rep and each
- *   action's owner with an account), and those picked already. Contour HQ has no list of the team
- *   for this tick yet (TBC: a route for it, for the backend-agent).
+ * - **Who also gets the minutes** is picked from the team: every active account with a Contour
+ *   address (`GET /strategy-meeting/settings/people`, read as the pop-up opens). Until that list
+ *   is in, or when it can't be read, the people on the key projects (each rep and each action's
+ *   owner with an account) are offered instead, as before.
  * - A refusal (422 `meeting_settings_invalid`) says what to fix in the server's plain words, and
  *   nothing is saved.
  */
@@ -21,6 +22,7 @@ import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import {
   useMeetingSettings,
+  useMinutesPeople,
   useSaveMeetingSettings,
   type StrategyMeetingSettings,
   type StrategyProjects,
@@ -85,11 +87,13 @@ import { MEETING_SETTINGS } from './words'
 interface FormProps {
   saved: StrategyMeetingSettings
   list: StrategyProjects | undefined
+  /** Who can get the minutes, or null until that list is in (or when it can't be read). */
+  team: readonly Person[] | null
   today: string
   onDone: () => void
 }
 
-function SettingsForm({ saved, list, today, onDone }: FormProps) {
+function SettingsForm({ saved, list, team, today, onDone }: FormProps) {
   const save = useSaveMeetingSettings()
   const [day, setDay] = useState<Day>(saved.day)
   const [time, setTime] = useState(saved.time)
@@ -107,7 +111,7 @@ function SettingsForm({ saved, list, today, onDone }: FormProps) {
   const remindId = useId()
   const minutesLabel = useId()
   const canChange = saved.can_change
-  const others = peopleOnList(list).filter(
+  const others = (team ?? peopleOnList(list)).filter(
     (person) => !people.some((picked) => picked.id === person.id),
   )
 
@@ -353,6 +357,7 @@ export interface MeetingSettingsProps {
 
 export function MeetingSettings({ open, onOpenChange, list, today }: MeetingSettingsProps) {
   const settings = useMeetingSettings(open)
+  const team = useMinutesPeople(open)
   const body = settings.error ? (
     <ErrorState
       error={settings.error}
@@ -366,6 +371,7 @@ export function MeetingSettings({ open, onOpenChange, list, today }: MeetingSett
     <SettingsForm
       saved={settings.data}
       list={list}
+      team={team.data?.people.map(({ id, name }) => ({ id, name })) ?? null}
       today={today}
       onDone={() => {
         onOpenChange(false)

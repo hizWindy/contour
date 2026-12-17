@@ -10,7 +10,7 @@
 import { Money } from '@/components/money'
 import { TileLine } from '@/components/tile'
 import { melbourneDate } from '@/lib/format'
-import { formatMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { ICONS } from '../kit/icons'
 import { QuickTile, TileRow } from '../kit/tile-row'
 import { dayWords } from '../kit/words'
@@ -22,7 +22,6 @@ import {
   bdChangeWords,
   LATEST_MEETING,
   lengthWords,
-  moneyOf,
   notDiscussedWords,
   ofWords,
   PROJECTS_DISCUSSED,
@@ -38,7 +37,11 @@ export function MinutesTiles({ minutes, parts }: { minutes: Minutes; parts: read
       ? BD_SAME
       : bdChangeWords(
           moved > 0 ? 'up' : 'down',
-          formatMoney(moneyOf(Math.abs(moved)), { currency: 'AUD', decimals: 0, compact: true }),
+          formatMoney(centsToDecimal(Math.abs(moved)), {
+            currency: 'AUD',
+            decimals: 0,
+            compact: true,
+          }),
         )
   const transcript = minutes.transcript_read_at !== null
   const Source = transcript ? ICONS.uploadTranscript : ICONS.talk
@@ -75,7 +78,9 @@ export function MinutesTiles({ minutes, parts }: { minutes: Minutes; parts: read
       <QuickTile
         name="bd"
         title={BD_THIS_QUARTER}
-        figure={<Money value={moneyOf(minutes.bd_now_cents)} currency="AUD" decimals={0} compact />}
+        figure={
+          <Money value={centsToDecimal(minutes.bd_now_cents)} currency="AUD" decimals={0} compact />
+        }
         icon={ICONS.realisticTotal}
         line={movedWords}
       >

@@ -1,6 +1,6 @@
 /**
  * A project's panel (PLAN-V38 T2-3, choice 16), at `?project=<id>`: at the side on a laptop and a
- * tablet (576px), and from the bottom on a phone (`panel-frame.tsx`).
+ * tablet (576px), beside the list, and from the bottom on a phone (the shared `PanelFrame`).
  *
  * - **Its top:** the group and the section with its colour mark, the company, the project and its
  *   place, the "Talk about it first" reasons (with AI's question when there is one) and four facts:
@@ -34,25 +34,30 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { TabIndicator } from '@/components/motion/tab-indicator'
 import { Money } from '@/components/money'
+import { PanelFrame } from '@/components/panel-frame'
 import { dealPageHref } from '@/components/next-step/steps'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatShortDate } from '@/lib/format'
+import { centsOrNull } from '@/lib/money'
 import { safeHref } from '@/lib/safe-href'
-import { ICONS, MARK_ICONS, SectionMark } from '../kit'
-import { dueWords, firstName } from '../kit/words'
+import { ICONS, MARK_ICONS, SECTION_TONES, SectionMark } from '../kit'
+import {
+  dueWords,
+  firstName,
+  listChangeWords,
+  noChangesSince,
+  SINCE_LAST_MEETING,
+} from '../kit/words'
 import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
-import { centsOrNull, SECTION_TONES } from './model'
-import { PanelFrame } from './panel-frame'
 import {
   ABOUT,
   CHANGED_LINE,
   CHANGED_TITLE,
-  changeWords,
   CHECK_DRAFT,
   CONTRACT_BY,
   EDIT,
@@ -70,7 +75,6 @@ import {
   NO_UPDATE_YET,
   NO_WIN_PLAN,
   NO_WIN_PLAN_LINE,
-  noChangesSince,
   NOT_IN_COPY,
   NOT_SET,
   OPEN_DEAL_PAGE,
@@ -82,7 +86,6 @@ import {
   RATING,
   ratingWords,
   repsWords,
-  SINCE_LAST_MEETING,
   STATUS,
   STATUS_UPDATE,
   STRATEGY_BY,
@@ -254,7 +257,7 @@ function StatusTab({
           <ul className="flex list-disc flex-col gap-1 pl-5 text-ui marker:text-muted-foreground">
             {project.changes.map((change) => (
               <li key={`${change.kind}-${String(change.to_cents)}-${String(change.to_on)}`}>
-                {changeWords(change, panel.since_on, sections, today)}
+                {listChangeWords(change, panel.since_on, sections, today)}
               </li>
             ))}
           </ul>
@@ -458,6 +461,8 @@ export interface ProjectPanelProps {
   list: StrategyProjects | undefined
   canRun: boolean
   onClose: () => void
+  /** Taken off the list: the panel closes, and its row goes once the list comes again. */
+  onTakenOff?: () => void
   /** Where the focus goes as it closes: the project's row. */
   returnFocus: () => HTMLElement | null
 }
@@ -468,6 +473,7 @@ export function ProjectPanel({
   list,
   canRun,
   onClose,
+  onTakenOff = onClose,
   returnFocus,
 }: ProjectPanelProps) {
   const read = useProjectPanel(projectId)
@@ -505,7 +511,7 @@ export function ProjectPanel({
       sections={sections}
       today={today}
       canRun={canRun}
-      onTakenOff={onClose}
+      onTakenOff={onTakenOff}
     />
   ) : gone ? (
     <EmptyState title={PROJECT_GONE} description={PROJECT_GONE_LINE} headingLevel={3} />
@@ -526,6 +532,11 @@ export function ProjectPanel({
       eyebrow={eyebrow}
       returnFocus={returnFocus}
       foot={panel ? <Foot project={panel.project} /> : null}
+      beside
+      slot="project-panel"
+      // A wider gap under its group, over the title; on a phone its parts stack 16px apart.
+      headClassName="gap-1.5"
+      sheetClassName="flex flex-col gap-4 pt-1"
     >
       {body}
     </PanelFrame>

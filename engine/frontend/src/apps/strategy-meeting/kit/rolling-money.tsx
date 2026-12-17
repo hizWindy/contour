@@ -10,7 +10,7 @@
  * reads the plain amount once.
  */
 import { RollingNumber } from '@/components/motion/rolling-number'
-import { formatMoney, moneyToString, parseMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney, parseMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
 /** Millionths of a dollar in a cent. */
@@ -18,11 +18,7 @@ const MICROS_PER_CENT = 10_000n
 
 /** Whole cents as the list writes money: "A$4.2M". */
 function shortAud(cents: number): string {
-  return formatMoney(moneyToString(BigInt(cents) * MICROS_PER_CENT), {
-    currency: 'AUD',
-    compact: true,
-    decimals: 0,
-  })
+  return formatMoney(centsToDecimal(cents), { currency: 'AUD', compact: true, decimals: 0 })
 }
 
 export interface RollingMoneyProps {

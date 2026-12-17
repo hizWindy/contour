@@ -39,6 +39,7 @@ import {
   KEY_PROJECTS,
   KEY_PROJECTS_KEYWORDS,
   KEY_PROJECTS_QUESTION,
+  MEETING_PATH,
   MINUTES,
   MINUTES_KEYWORDS,
   MINUTES_PATH,
@@ -130,8 +131,10 @@ export const STRATEGY_MEETING_MODULE: AppModule = {
       features: STRATEGY_TICKS,
       keywords: KEY_PROJECTS_KEYWORDS,
       purpose: KEY_PROJECTS_QUESTION,
-      // Its address holds the other pages': on them, Key projects isn't the page you are on.
-      notActiveOn: [UPDATES_PATH, ACTIONS_PATH, MINUTES_PATH],
+      // Its address holds the other pages' and the meeting screen's: on them, Key projects isn't
+      // the page you are on. So the meeting screen, on a shared screen with no menu, warms none of
+      // the tab's pages (`warm`): nobody goes on to them from there.
+      notActiveOn: [UPDATES_PATH, ACTIONS_PATH, MINUTES_PATH, MEETING_PATH],
     },
     {
       to: UPDATES_PATH,

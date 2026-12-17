@@ -31,6 +31,7 @@ import {
 } from '@/api/hooks/finance-card'
 import { Money } from '@/components/money'
 import { Segmented } from '@/components/motion'
+import { useClosePanel } from '@/components/panel-frame'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -43,7 +44,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { formatMonthYear, formatShortDate, melbourneDate } from '@/lib/format'
-import { useClosePanel } from '../claims/panel-close'
 import { CsvField, ProblemRows } from './csv-field'
 import { csvProblem } from './files'
 import { cardProblemWords, isCode } from './problems'

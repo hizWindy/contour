@@ -1,15 +1,18 @@
 /**
- * Finance's panel box (PLAN-V35 T2-3) on a phone and on a laptop. The page keeps its open claim in
- * the address and takes it out as the panel closes; on a phone the sheet's own history step must
- * be gone first, or the entry under it would keep the claim and Back would open it again.
+ * The shared panel box (PLAN-V35 T2-3, PLAN-V38 choice 16), as Finance's panels and a Key
+ * project's panel use it, on a phone and on a laptop. The page keeps its open panel in the address
+ * and takes it out as the panel closes; on a phone the sheet's own history step must be gone
+ * first, or the entry under it would keep the panel and Back would open it again. Made-up names
+ * only.
  */
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { useClosePanel } from './panel-close'
-import { PanelShell } from './shell'
+import { useClosePanel } from './close'
+import { PanelFrame } from './panel-frame'
 
 /** The mark the sheet puts on its history step, or undefined on the page's own entry. */
 function sheetStep(): unknown {
@@ -52,7 +55,7 @@ function Page() {
       >
         Open the claim
       </button>
-      <PanelShell
+      <PanelFrame
         open={open}
         onClose={() => {
           setParams({}, { replace: true })
@@ -61,7 +64,7 @@ function Page() {
         slot="claim-panel"
       >
         <Done />
-      </PanelShell>
+      </PanelFrame>
       <Where />
     </>
   )
@@ -160,6 +163,83 @@ describe('the panel on a laptop (a side panel)', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/finance\/claims$/)
     await waitFor(() => {
       expect(panel()).not.toBeInTheDocument()
+    })
+  })
+})
+
+/** A list with a panel beside it, as Key projects has: its group over the title, its foot, and Edit. */
+function Beside() {
+  const [open, setOpen] = useState(true)
+  const [editing, setEditing] = useState(false)
+  return (
+    <>
+      <button type="button">Sample Legal</button>
+      <PanelFrame
+        open={open}
+        onClose={() => {
+          setOpen(false)
+        }}
+        title="Northwind Traders"
+        description="Head office over two levels · Melbourne"
+        eyebrow={<p>Business development · This quarter</p>}
+        foot={<a href="/deals/1">Open the deal page</a>}
+        beside
+        slot="project-panel"
+      >
+        {editing ? (
+          <form aria-label="Edit" data-holds-escape="">
+            <input aria-label="Rating" />
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(true)
+            }}
+          >
+            Edit
+          </button>
+        )}
+      </PanelFrame>
+    </>
+  )
+}
+
+describe('a panel beside the list (a Key project)', () => {
+  it('shows its group over the title and its foot, on a laptop and on a phone', async () => {
+    for (const size of [asLaptop, asPhone]) {
+      size()
+      const { unmount } = renderWithProviders(<Beside />)
+      const dialog = await screen.findByRole('dialog', { name: 'Northwind Traders' })
+      expect(dialog).toHaveTextContent('Business development · This quarter')
+      expect(within(dialog).getByRole('link', { name: 'Open the deal page' })).toBeInTheDocument()
+      // The page's name for it, for its tests and browser script: the panel, or the sheet's body.
+      expect(document.querySelector('[data-slot="project-panel"]')).not.toBeNull()
+      unmount()
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 30))
+      })
+    }
+  })
+
+  it('stays open on a click on the list, and leaves Esc to a form that holds it', async () => {
+    asLaptop()
+    const { user } = renderWithProviders(<Beside />)
+    const dialog = await screen.findByRole('dialog', { name: 'Northwind Traders' })
+
+    await user.click(screen.getByRole('button', { name: 'Sample Legal' }))
+    expect(dialog).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Edit' }))
+    await user.click(within(dialog).getByRole('textbox', { name: 'Rating' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Northwind Traders' })).toBeInTheDocument()
+
+    // Outside the form, Esc is the panel's.
+    await user.click(within(dialog).getByRole('heading', { name: 'Northwind Traders' }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
     })
   })
 })
