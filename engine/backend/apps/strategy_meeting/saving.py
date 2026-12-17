@@ -36,7 +36,7 @@ from typing import Final
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting import deal_values, drafts, fields, team_store, update_store
+from apps.strategy_meeting import deal_values, drafts, fields, moves, team_store, update_store
 from apps.strategy_meeting.schemas import (
     StrategyDealFieldsIn,
     StrategySaveChangeOut,
@@ -677,7 +677,18 @@ async def _save_one(
         row = fresh
     project = await session.get(Project, project_id, with_for_update=True, populate_existing=True)
     if project is not None:
+        before = project.group_key
         _keep_in_contour(session, project, plan.changes, by=user_id, update_id=row.id, now=now)
+        # A move from BD to CR starts its handover note (Part 6), in this same transaction.
+        await moves.moved(
+            session,
+            project.id,
+            before=before,
+            after=project.group_key,
+            by=user_id,
+            via="update",
+            now=now,
+        )
     action = plan.next_action
     row.saved_text = plan.status or None
     row.saved_next_action = action.what if action is not None else None

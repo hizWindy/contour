@@ -37,10 +37,12 @@ from apps.strategy_meeting import (
     agreed_store,
     fields,
     meeting_store,
+    news,
     note_store,
     project_store,
     team_store,
     update_store,
+    win_plan,
 )
 from apps.strategy_meeting.agreements import change_out, effective_values, gone_keys
 from apps.strategy_meeting.cycle import MELBOURNE
@@ -75,10 +77,12 @@ from apps.strategy_meeting.schemas import (
     StrategyMeetingGroupOut,
     StrategyMeetingItemOut,
     StrategyMeetingOut,
+    StrategyNewsOut,
     StrategyPersonOut,
     StrategySection,
     StrategySoFarOut,
     StrategyStepIn,
+    StrategyWinPlanOut,
 )
 from apps.strategy_meeting.tables import CENTS_MAX, Action, Meeting, MeetingProject, Update
 from core.api.errors import Problem
@@ -409,7 +413,11 @@ def item_out(
     persons: Mapping[uuid.UUID, StrategyPersonOut],
     open_actions: Sequence[StrategyMeetingActionOut],
     today: date,
+    plan: StrategyWinPlanOut | None = None,
+    in_the_news: StrategyNewsOut | None = None,
 ) -> StrategyMeetingItemOut:
+    """One project on the meeting's list. `plan` and `in_the_news`: its win plan and its news
+    that matters, as they were written ahead (Part 6)."""
     section = section_of(copy.section)
     return StrategyMeetingItemOut(
         project_id=copy.project_id,
@@ -435,6 +443,8 @@ def item_out(
         discussed=copy.discussed_at is not None,
         nothing_to_discuss=copy.nothing_to_discuss,
         open_actions=list(open_actions),
+        win_plan=plan,
+        news=in_the_news,
     )
 
 
@@ -466,6 +476,8 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
     last, last_actions, last_names = await last_meeting(ask, meeting)
     project_ids = [copy.project_id for copy in copies if copy.project_id is not None]
     open_before = await agreed_store.open_on(session, project_ids, before=meeting.id)
+    plans = await win_plan.for_meeting(session, ask.settings, project_ids)
+    found_news = await news.for_projects(session, ask.settings, project_ids)
     earlier = [action for found in open_before.values() for action in found]
     replaces = await agreed_store.replaced(session, [action.id for action in actions])
     related = await agreed_store.actions_by_id(
@@ -507,6 +519,8 @@ async def meeting_out(ask: Ask, meeting: Meeting) -> StrategyMeetingOut:
             if copy.project_id is not None
             else [],
             today=today,
+            plan=plans.get(copy.project_id) if copy.project_id is not None else None,
+            in_the_news=found_news.get(copy.project_id) if copy.project_id is not None else None,
         )
         for copy in copies
     ]

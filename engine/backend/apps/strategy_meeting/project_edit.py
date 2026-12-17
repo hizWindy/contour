@@ -12,6 +12,10 @@ when and from where.
   update (Part 3), not here.
 - **The suggested first list** (choice 9): open deals of the rule's value or more that aren't on
   the list, the biggest first. Rules only, no AI.
+- **A group kept in HubSpot** (Part 6): while the field map keeps the group in HubSpot, each
+  project follows the group the copy has after each HubSpot copy (`follow_hubspot`), with a line
+  in the history. A move from BD to CR, made here, by a status update or in HubSpot, starts the
+  project's handover note (`moves.moved`).
 
 No change here writes to HubSpot.
 """
@@ -25,12 +29,12 @@ from typing import Final
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting import deal_store, fields, project_store
+from apps.strategy_meeting import deal_store, fields, moves, project_store
 from apps.strategy_meeting.cycle import today_of
 from apps.strategy_meeting.fields import LABELS, TabField
 from apps.strategy_meeting.now import read_standing, read_week
 from apps.strategy_meeting.project_list import Person, project_not_found
-from apps.strategy_meeting.rules import GroupKey, cents_of, group_of_pipeline
+from apps.strategy_meeting.rules import GroupKey, cents_of, group_in, group_of_pipeline
 from apps.strategy_meeting.schemas import (
     StrategyDealOut,
     StrategyDealsOut,
@@ -313,6 +317,7 @@ async def move(
         strategy_on = body.strategy_on if "strategy_on" in sent else project.strategy_on
         by, at = person.user_id, now
         changed = False
+        before = project.group_key
         if group != project.group_key:
             project_store.note(
                 session, project.id, "group", project.group_key, group, by=by, via="hand", at=at
@@ -360,6 +365,9 @@ async def move(
             return unchanged
         project.version += 1
         project.updated_at = now
+        await moves.moved(
+            session, project.id, before=before, after=group, by=by, via="hand", now=at
+        )
         await session.commit()
         log.info("key_project_moved", extra={"project_id": str(project.id)})
         return state_of(project)
@@ -399,6 +407,41 @@ async def take_off(
         raise
     log.info("key_project_taken_off", extra={"project_id": str(project.id)})
     return state_of(project)
+
+
+async def follow_hubspot(session: AsyncSession, settings: Settings, now: datetime) -> int:
+    """While the group is a HubSpot field, each project on the list takes the group the copy has
+    (a move made in HubSpot, or by a status update saved there): a line in the history (via
+    HubSpot), a new version, and Focus follow-up ended on a move to CR. A move from BD to CR starts
+    its handover note. The caller commits. How many moved."""
+    spot = fields.place(settings, "group")
+    if spot.hubspot is None:
+        return 0
+    count = 0
+    for item in await project_store.on_list(session):
+        found = group_in(fields.copy_value(item.deal, spot.hubspot)) if item.deal else None
+        if found is None or found == item.project.group_key:
+            continue
+        project = await project_store.by_id(session, item.project.id, lock=True)
+        if project is None or project.removed_at is not None or project.group_key == found:
+            continue
+        before = project.group_key
+        project_store.note(
+            session, project.id, "group", before, found, by=None, via="hubspot", at=now
+        )
+        project.group_key = found
+        if found == "cr" and project.focus:
+            project_store.note(
+                session, project.id, "focus", "true", "false", by=None, via="hubspot", at=now
+            )
+            project.focus = False
+        project.version += 1
+        project.updated_at = now
+        await moves.moved(
+            session, project.id, before=before, after=found, by=None, via="hubspot", now=now
+        )
+        count += 1
+    return count
 
 
 # --- The deals to pick from ----------------------------------------------------------------------

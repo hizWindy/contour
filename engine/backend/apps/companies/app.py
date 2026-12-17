@@ -31,6 +31,7 @@ from apps.companies.note_batch import NoteSender
 from apps.companies.note_fields import check_note_fields
 from apps.companies.notes import NoteSorter
 from apps.companies.prep import PrepRunner
+from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
 from apps.companies.weekly_jobs import JOBS as WEEKLY_JOBS
 from apps.companies.weekly_jobs import stop_weekly_jobs
@@ -197,4 +198,6 @@ APP = AppSpec(
     today_items=weekly_today_items,
     # A meeting booked in Calendar starts its pre-read (PLAN-V35 choice 43), through the hook
     meeting_booked=meeting_booked,
+    # A company's current Research report, for the Strategy meeting's win plan (PLAN-V38 T6-1)
+    research_reports=RESEARCH_REPORTS,
 )

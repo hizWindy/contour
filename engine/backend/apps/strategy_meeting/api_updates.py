@@ -13,7 +13,8 @@ only their own projects; the Run tick anyone's (403 `update_not_yours`):
 - `PATCH /updates/{project_id}`: a card's choices and Edit. Nothing goes to HubSpot.
 - `POST /updates/preview`: what saving would change, and where. Nothing is saved.
 - `POST /updates/save`: saves the previewed updates: HubSpot's fields through the replace
-  writer, the rest in Contour HQ.
+  writer, the rest in Contour HQ. A move from BD to CR starts the handover note, written after
+  the response (Part 6, `handover.write_soon`).
 - `POST /updates/remind`: today's one Remind email to a teammate.
 
 A route checks the request and calls a service (`updates.py`, `saving.py`, `remind.py`). The
@@ -25,7 +26,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from apps.strategy_meeting import remind, saving, updates
+from apps.strategy_meeting import handover, moves, remind, saving, updates
 from apps.strategy_meeting.api import runs
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.schemas import (
@@ -216,9 +217,12 @@ async def save_strategy_updates(
     auth: SignedInDep,
     now: NowDep,
 ) -> StrategySaveOut:
-    return await saving.save(
+    saved = await saving.save(
         db, settings, now, body, app=request.app, user_id=_user(auth), runs=runs(auth)
     )
+    if moves.waiting(db):  # a project moved from BD to CR: its handover note is written next
+        handover.write_soon(request.app)
+    return saved
 
 
 @router.post(

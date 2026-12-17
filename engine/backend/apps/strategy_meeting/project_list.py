@@ -555,7 +555,9 @@ async def read_list(
     then_rows = await meeting_store.items(session, week.last.id) if week.last else []
     since = week.today - timedelta(weeks=MOVES_WEEKS)
     copies = await meeting_store.copies_since(session, ids, since)
-    news = await written_store.ready_projects(session, NEWS, ids)
+    # News that matters shows only while AI's news is on (Part 6): it is searched each week then.
+    on = settings.ai_strategy_news_enabled
+    news = await written_store.ready_projects(session, NEWS, ids) if on else frozenset()
     written = await written_store.by_projects(session, flags.KIND, ids)
     people = await _people(session, listed, saved, actions)
     then_by_deal = {row.hubspot_deal_id: row for row in then_rows}

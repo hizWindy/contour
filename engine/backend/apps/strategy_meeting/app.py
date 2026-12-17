@@ -12,9 +12,18 @@ One router a lane (PLAN-V38 "How to work this plan"), so the lanes never edit th
 `api_actions` (Part 5, Actions). It never imports another project, and none imports it.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, FastAPI
 
-from apps.strategy_meeting import api, api_actions, api_meetings, api_projects, api_updates, honest
+from apps.strategy_meeting import (
+    api,
+    api_actions,
+    api_meetings,
+    api_projects,
+    api_updates,
+    handover,
+    honest,
+    morning,
+)
 from apps.strategy_meeting.ai_tasks import SPEND_KINDS, TASKS
 from apps.strategy_meeting.data_tables import DATA_TABLES
 from apps.strategy_meeting.jobs import JOBS
@@ -51,6 +60,14 @@ def check_rules() -> None:
     """The Strategy meeting has no rules files: its rules are code (`rules.py`, `cycle.py`)."""
 
 
+async def stop_jobs(app: FastAPI) -> None:
+    """When the backend stops: keep Actions honest, the morning's news and win plans, and the
+    handover writer stop. What each saved stays."""
+    await honest.stop_honest(app)
+    await morning.stop_morning(app)
+    await handover.stop_writer(app)
+
+
 APP = AppSpec(
     name="strategy_meeting",
     title="Strategy meeting",
@@ -64,9 +81,10 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     data_tables=DATA_TABLES,  # Admin's Data tab, read only (choice 42)
     today_items=today_items,  # the reminder, the meeting, the minutes and late actions
-    # The status update drafts, the day before (Part 3, off to start), and keep Actions honest,
-    # each morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on).
-    jobs=(*JOBS, *honest.JOBS),
-    on_shutdown=honest.stop_honest,  # the morning job stops with the backend
+    # The status update drafts, the day before (Part 3, off to start), keep Actions honest, each
+    # morning (Part 5: it reads the tasks; AI's proof only with AI task 5 on), and news and win
+    # plans, each morning (Part 6: it skips while both are off).
+    jobs=(*JOBS, *honest.JOBS, *morning.JOBS),
+    on_shutdown=stop_jobs,  # the morning jobs and the handover writer stop with the backend
     hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
 )
