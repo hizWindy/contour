@@ -1,18 +1,19 @@
 /**
- * Status updates' row in the menu (PLAN-V38 choice 1): how many of my updates for the next
- * meeting wait for my check, like Call logs' calls to confirm. Nothing with none, and nothing for
- * someone without either tick (the server would refuse them). It reads where the meeting's week is
- * (`GET /strategy-meeting/now`), the read Home's card and the Now tile share: free, no AI and no
- * HubSpot request. Loaded late, only when the menu draws the row.
+ * Status updates' count in the side menu (PLAN-V38 choice 1, T3-3): how many of my updates for the
+ * next meeting wait for my check, from `GET /strategy-meeting/updates/count`, the same rule as the
+ * Now tile's (`updates.count_for` and `now.to_check_of`). Nothing with none, and nothing asked
+ * without either tick. A save reads it again: every key of the tab starts with `strategy-meeting`.
+ *
+ * Its own file, loaded late, so the read stays out of the first visit.
  */
-import { useStrategyNow } from '@/api/hooks/strategy-meeting'
+import { useUpdatesCount } from '@/api/hooks/strategy-updates'
 import { useCan } from '@/auth/can'
 import { MenuCount } from '@/shell/menu-count'
 import { STRATEGY_TICKS } from './names'
 import { toCheckWords } from './now-words'
 
 function ToCheck() {
-  const count = useStrategyNow().data?.to_check ?? 0
+  const count = useUpdatesCount().data?.to_check ?? 0
   return count > 0 ? <MenuCount value={count} words={toCheckWords(count)} /> : null
 }
 

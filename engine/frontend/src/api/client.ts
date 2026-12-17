@@ -305,6 +305,9 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // Delete and Restore send no email, so they keep the normal limit.
   ['POST', /\/people$/, TIME_LIMITS.long],
   ['POST', /\/people\/[^/]+\/invite$/, TIME_LIMITS.long],
+  // Status updates (PLAN-V38 T3-3): the check reads each deal in HubSpot again, the save writes to
+  // HubSpot, and Remind waits for its email. A change to one card stays in Contour HQ.
+  ['POST', /\/strategy-meeting\/updates\/(preview|save|remind)$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */
