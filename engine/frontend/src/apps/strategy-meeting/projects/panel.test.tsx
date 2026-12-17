@@ -1,0 +1,494 @@
+/**
+ * A project's panel (PLAN-V38 T2-3, choices 8 and 16): beside the list on a laptop and from the
+ * bottom on a phone, its top, its facts, the Status and Win plan tabs and its foot; Edit for the
+ * Run tick and for a rep on their own project, never for someone else's or a Viewer's; someone
+ * else's change first; Take it off the list with Undo; and a project that went off the list. Made-up
+ * names only.
+ */
+import { screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router'
+import { toast } from 'sonner'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import type { Feature } from '@/auth/can'
+import { dealPageHref } from '@/components/next-step/steps'
+import { renderWithProviders } from '@/test/render'
+import { asWidth } from '@/test/screen'
+import { STRATEGY_MEETING_PATH, UPDATES_PATH } from '../names'
+import { strategyPerson as person } from '../now-fixtures'
+import { keyProjects, projectId, projectPanel } from './fixtures'
+import KeyProjectsPage from './index'
+import { findProject } from './model'
+import { changes, LIST_PATH, problem, serveProjects, type ServeOptions } from './test-server'
+
+const RUN: Feature = 'strategy_meeting.run'
+const JOIN: Feature = 'strategy_meeting.join'
+const DEALS: Feature = 'companies.deals'
+
+/** Northwind Traders: Jo's, on Business development this quarter, the first to talk about. */
+const NORTHWIND = projectId(1)
+/** Sample Legal: Sam's. */
+const SAMPLE_LEGAL = projectId(2)
+/** Contoso Media: on Client relations, Sam's as its CR rep. */
+const CONTOSO_MEDIA = projectId(15)
+
+function Where() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="where">{`${pathname}${search}`}</output>
+}
+
+interface ShowOptions extends ServeOptions {
+  signIn?: SignIn
+  width?: number
+  open?: string | null
+}
+
+function show({
+  signIn = person('staff', [RUN, DEALS]),
+  width = 1440,
+  open = NORTHWIND,
+  ...options
+}: ShowOptions = {}) {
+  asWidth(width)
+  const server = serveProjects(signIn, options)
+  const view = renderWithProviders(
+    <>
+      <Routes>
+        <Route path={STRATEGY_MEETING_PATH} element={<KeyProjectsPage />} />
+      </Routes>
+      <Where />
+    </>,
+    {
+      queryClient: server.queryClient,
+      route: open ? `${STRATEGY_MEETING_PATH}?project=${open}` : STRATEGY_MEETING_PATH,
+    },
+  )
+  return { ...view, calls: server.calls, list: server.list }
+}
+
+function where(): string {
+  return screen.getByTestId('where').textContent
+}
+
+/** The panel, once its own read is in: its tabs show. */
+async function panel(name: string): Promise<HTMLElement> {
+  const dialog = await screen.findByRole('dialog', { name })
+  await within(dialog).findByRole('tab', { name: 'Status' })
+  return dialog
+}
+
+/** A row's company button on the list. */
+function rowButton(id: string): HTMLElement {
+  const button = document.querySelector<HTMLElement>(`[data-row-id="${id}"] button`)
+  if (!button) throw new Error(`no row ${id}`)
+  return button
+}
+
+afterEach(() => {
+  toast.dismiss()
+})
+
+describe('the panel on a laptop', () => {
+  it("opens beside the list with the project's top, its facts, Status and its foot", async () => {
+    const list = keyProjects()
+    const project = findProject(list, NORTHWIND)
+    if (!project) throw new Error('no Northwind')
+    const { user } = show({
+      list,
+      panel: () => projectPanel(project, { card: list.cards[0] ?? null }),
+    })
+    const dialog = await panel('Northwind Traders')
+    // Beside the list, 576px from a tablet up.
+    expect(dialog).toHaveAttribute('data-side', 'right')
+    expect(dialog).toHaveAttribute('data-slot', 'project-panel')
+    expect(dialog).toHaveAccessibleDescription('Head office over two levels · Melbourne')
+    expect(
+      within(dialog).getByText('Business development · To handover/strategy this quarter'),
+    ).toBeInTheDocument()
+
+    const first = within(dialog).getByRole('region', { name: 'Talk about it first' })
+    expect(first).toHaveTextContent('Strategy by moved 2 times.')
+    expect(first).toHaveTextContent('Contour HQ: strategy by was 5 Dec, then 12 Dec, now 29 Dec')
+    expect(first).toHaveTextContent('Ask Jo: Has the board signed off the budget?')
+    expect(first.querySelector('[data-slot="ai-made"]')).not.toBeNull()
+
+    const facts = dialog.querySelector('dl')
+    expect(facts).toHaveAccessibleName("The project's facts")
+    expect(facts).toHaveTextContent(/ValueA\$4\.2M/)
+    expect(facts).toHaveTextContent('Rating4 of 5')
+    expect(facts).toHaveTextContent('Strategy by29 Dec')
+    expect(facts).toHaveTextContent(/Contract by12 Mar/)
+
+    const status = within(dialog).getByRole('tabpanel', { name: 'Status' })
+    expect(within(status).getByRole('region', { name: 'Status update' })).toHaveTextContent(
+      'Waiting on their board to approve the budget, then the brief goes to three builders.Updated 10 Dec',
+    )
+    expect(
+      within(status).getByRole('link', { name: "Check AI's draft in Status updates" }),
+    ).toHaveAttribute('href', UPDATES_PATH)
+    expect(within(status).getByRole('region', { name: 'Next action' })).toHaveTextContent(
+      'Walk through the test fit with their COO',
+    )
+    expect(
+      within(status).getByRole('region', { name: 'Since the last meeting' }),
+    ).toHaveTextContent('Strategy by moved from 12 Dec to 29 Dec')
+    expect(within(status).getByRole('region', { name: 'About the project' })).toHaveTextContent(
+      'BD rep: Jo Sample · CR rep: not yet',
+    )
+    expect(
+      within(status).getByRole('region', { name: 'Where each fact is from' }),
+    ).toHaveTextContent("From HubSpot's Amount.")
+    const history = within(status).getByRole('region', { name: 'History' })
+    expect(history).toHaveTextContent('Rating changed from 3 to 4')
+    expect(history).toHaveTextContent('Sam Sample · 16 Dec')
+    expect(history).toHaveTextContent('Added with Set up Key projects')
+
+    // Win plan waits for Part 6: a quiet line, never a gap.
+    await user.click(within(dialog).getByRole('tab', { name: 'Win plan' }))
+    expect(within(dialog).getByRole('heading', { name: 'No win plan yet.' })).toBeInTheDocument()
+
+    expect(within(dialog).getByRole('link', { name: 'Open the deal page' })).toHaveAttribute(
+      'href',
+      dealPageHref('9001'),
+    )
+    const hubspot = within(dialog).getByRole('link', {
+      name: 'Open in HubSpot: Northwind Traders (opens in a new tab)',
+    })
+    expect(hubspot).toHaveAttribute('href', 'https://app.hubspot.com/contacts/1/deal/9001')
+    expect(hubspot).toHaveAttribute('target', '_blank')
+  })
+
+  it('keeps the list usable: another row swaps the project, and Esc gives the focus back', async () => {
+    const { user } = show({ open: null })
+    await screen.findByRole('region', { name: 'Key projects by group' })
+
+    await user.click(rowButton(NORTHWIND))
+    await panel('Northwind Traders')
+    expect(where()).toBe(`/strategy-meeting?project=${NORTHWIND}`)
+    expect(document.querySelector(`[data-row-id="${NORTHWIND}"]`)).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+
+    // Beside the list: a click on another row opens that one.
+    await user.click(rowButton(SAMPLE_LEGAL))
+    await panel('Sample Legal')
+    expect(where()).toBe(`/strategy-meeting?project=${SAMPLE_LEGAL}`)
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(where()).toBe('/strategy-meeting')
+    expect(rowButton(SAMPLE_LEGAL)).toHaveFocus()
+  })
+
+  it("opens from a card, on its group's tab", async () => {
+    const { user } = show({ open: null })
+    const talk = await screen.findByRole('region', { name: 'Talk about these first' })
+    await user.click(within(talk).getByRole('button', { name: /^Contoso Media/ }))
+    const dialog = await panel('Contoso Media')
+    expect(where()).toBe(`/strategy-meeting?project=${CONTOSO_MEDIA}&tab=cr`)
+    expect(
+      within(dialog).getByText('Client relations · To contract this quarter'),
+    ).toBeInTheDocument()
+    // Client relations' third fact is its place.
+    expect(within(dialog).getByText('Location').nextElementSibling).toHaveTextContent('Sydney')
+    expect(within(talk).getByRole('button', { name: /^Contoso Media/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: /^Client relations/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('marks a late next action with its icon and its words, as the row does', async () => {
+    const list = keyProjects()
+    const project = findProject(list, NORTHWIND)
+    const action = project?.next_action
+    if (!project || !action) throw new Error('no Northwind')
+    show({
+      list,
+      panel: () =>
+        projectPanel({
+          ...project,
+          next_action: { ...action, due_on: '2026-12-11', late: true },
+        }),
+    })
+    const dialog = await panel('Northwind Traders')
+    const next = within(dialog).getByRole('region', { name: 'Next action' })
+    const mark = next.querySelector('[data-slot="badge"]')
+    expect(mark).toHaveTextContent('Late · due 11 Dec')
+    expect(mark?.querySelector('svg')).not.toBeNull()
+    expect(next).toHaveTextContent(/Jo$/)
+  })
+
+  it('says so in plain words when the project went off the list', async () => {
+    const gone = projectId(99)
+    show({
+      open: gone,
+      more: {
+        [`${LIST_PATH}/${gone}`]: () =>
+          problem(404, 'project_not_found', 'That project is not on the list', 'It was taken off.'),
+      },
+    })
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      await within(dialog).findByRole('heading', { name: 'This project is off the list.' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Someone took it off, or its deal closed in HubSpot.'),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('the panel on a phone', () => {
+  it('comes up from the bottom with the same project, and closes with Esc', async () => {
+    const { user } = show({ width: 390 })
+    const dialog = await panel('Northwind Traders')
+    expect(dialog).toHaveAttribute('data-slot', 'bottom-sheet')
+    expect(dialog.querySelector('[data-slot="project-panel"]')).not.toBeNull()
+    expect(within(dialog).getByText('Rating')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: /^Open in HubSpot/ })).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+    ).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(where()).toBe('/strategy-meeting')
+    })
+  })
+})
+
+describe('Edit', () => {
+  it('sends only what changed, with the version, and reads the list again', async () => {
+    const { user, calls } = show()
+    const dialog = await panel('Northwind Traders')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+    )
+    const form = within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' })
+    // The form takes the focus: its first choice.
+    expect(within(form).getByRole('radio', { name: 'Business development' })).toHaveFocus()
+    expect(within(form).getByRole('switch', { name: 'Focus follow-up' })).not.toBeChecked()
+    const rating = within(form).getByRole('radiogroup', { name: 'Rating' })
+    expect(within(rating).getByRole('radio', { name: '4' })).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(within(rating).getByRole('radio', { name: '2' }))
+    const listReads = calls.filter((call) => call.path === LIST_PATH).length
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(changes(calls)).toEqual([
+        expect.objectContaining({
+          method: 'PATCH',
+          path: `${LIST_PATH}/${NORTHWIND}`,
+          body: { version: 1, rating: 2 },
+        }),
+      ])
+    })
+    expect(await screen.findByText('Northwind Traders saved.')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('form')).toBeNull()
+    await waitFor(() => {
+      expect(calls.filter((call) => call.path === LIST_PATH).length).toBeGreaterThan(listReads)
+    })
+  })
+
+  it('moves a project to Client relations without Focus follow-up, and closes with nothing sent when nothing changed', async () => {
+    const { user, calls } = show()
+    const dialog = await panel('Northwind Traders')
+    const edit = () =>
+      user.click(
+        within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+      )
+    await edit()
+    let form = within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' })
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(within(dialog).queryByRole('form')).toBeNull()
+    expect(changes(calls)).toEqual([])
+    // The focus goes back to Edit each time the form goes, Esc included, and the panel stays.
+    const editButton = () =>
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' })
+    expect(editButton()).toHaveFocus()
+    await edit()
+    await user.keyboard('{Escape}')
+    expect(within(dialog).queryByRole('form')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Northwind Traders' })).toBeInTheDocument()
+    expect(editButton()).toHaveFocus()
+
+    await edit()
+    form = within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' })
+    await user.click(within(form).getByRole('switch', { name: 'Focus follow-up' }))
+    await user.click(within(form).getByRole('radio', { name: 'Client relations' }))
+    // Focus follow-up is Business development's.
+    expect(within(form).queryByRole('switch', { name: 'Focus follow-up' })).toBeNull()
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(changes(calls).map((call) => call.body)).toEqual([{ version: 1, group: 'cr' }])
+    })
+  })
+
+  it('says someone else changed it first, and reads it again', async () => {
+    const list = keyProjects()
+    const project = findProject(list, NORTHWIND)
+    if (!project) throw new Error('no Northwind')
+    let reads = 0
+    const { user } = show({
+      list,
+      more: {
+        [`${LIST_PATH}/${NORTHWIND}`]: (call: { method: string }) => {
+          if (call.method === 'GET') {
+            reads += 1
+            return Response.json(
+              projectPanel({
+                ...project,
+                version: reads === 1 ? 1 : 2,
+                rating: reads === 1 ? 4 : 3,
+              }),
+            )
+          }
+          return problem(
+            409,
+            'project_changed',
+            'Someone else changed this project',
+            'Read it again, then make your change.',
+          )
+        },
+      },
+    })
+    const dialog = await panel('Northwind Traders')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+    )
+    const form = within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' })
+    await user.click(within(form).getByRole('radio', { name: '5' }))
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Changed by someone else')
+    // The form starts again from what is there now.
+    await waitFor(() => {
+      expect(
+        within(within(dialog).getByRole('form')).getByRole('radio', { name: '3' }),
+      ).toHaveAttribute('aria-checked', 'true')
+    })
+    expect(reads).toBeGreaterThan(1)
+  })
+
+  it('shows a fact kept in HubSpot without a control', async () => {
+    const list = keyProjects()
+    const project = findProject(list, NORTHWIND)
+    if (!project) throw new Error('no Northwind')
+    const base = projectPanel(project)
+    const { user } = show({
+      list,
+      panel: () => ({
+        ...base,
+        sources: base.sources.map((source) =>
+          source.fact === 'rating'
+            ? { ...source, where: 'hubspot' as const, words: "From HubSpot's Rating." }
+            : source,
+        ),
+      }),
+    })
+    const dialog = await panel('Northwind Traders')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+    )
+    const form = within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' })
+    expect(within(form).queryByRole('radiogroup', { name: 'Rating' })).toBeNull()
+    expect(form).toHaveTextContent('4 of 5 Kept in HubSpot: change it there.')
+    expect(within(form).getByRole('radiogroup', { name: 'Group' })).toBeInTheDocument()
+  })
+
+  it('takes a project off the list for the Run tick, with Undo', async () => {
+    const { user, calls } = show()
+    const dialog = await panel('Northwind Traders')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Take it off the list' }))
+
+    await waitFor(() => {
+      expect(where()).toBe('/strategy-meeting')
+    })
+    const off = changes(calls)
+    expect(off).toEqual([
+      expect.objectContaining({
+        method: 'DELETE',
+        path: `${LIST_PATH}/${NORTHWIND}`,
+        search: '?version=1',
+      }),
+    ])
+    const toastLine = await screen.findByText('Northwind Traders is off the list.', {
+      exact: false,
+    })
+    const undo = within(toastLine.closest('[data-sonner-toast]') as HTMLElement).getByRole(
+      'button',
+      { name: 'Undo' },
+    )
+    await user.click(undo)
+    await waitFor(() => {
+      expect(changes(calls).at(-1)).toEqual(
+        expect.objectContaining({
+          method: 'POST',
+          path: LIST_PATH,
+          body: { hubspot_deal_id: '9001', group: 'bd', focus: false },
+        }),
+      )
+    })
+    expect(
+      await screen.findByText('Northwind Traders is back on the list.', { exact: false }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('who may change a project', () => {
+  it("gives a Join tick Edit on their own project, without Take it off, and none on someone else's", async () => {
+    const { user } = show({ signIn: person('staff', [JOIN]) })
+    const dialog = await panel('Northwind Traders')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+    )
+    expect(within(dialog).queryByRole('button', { name: 'Take it off the list' })).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(rowButton(SAMPLE_LEGAL))
+    const theirs = await panel('Sample Legal')
+    expect(within(theirs).queryByRole('button', { name: /^Edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Meeting settings' })).toBeNull()
+  })
+
+  it('gives a Viewer no Edit, and reads only', async () => {
+    const list = keyProjects()
+    const viewerList = {
+      ...list,
+      can_run: false,
+      groups: list.groups.map((group) => ({
+        ...group,
+        sections: group.sections.map((section) => ({
+          ...section,
+          projects: section.projects.map((project) => ({ ...project, can_change: false })),
+        })),
+      })),
+    }
+    const { calls } = show({ signIn: person('viewer', [JOIN, RUN]), list: viewerList })
+    const dialog = await panel('Northwind Traders')
+    expect(within(dialog).queryByRole('button', { name: /^Edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Meeting settings' })).toBeNull()
+    expect(changes(calls)).toEqual([])
+  })
+
+  it('hides Open in HubSpot with no HubSpot user, and the deal page without the Deals tick', async () => {
+    const base = person('staff', [JOIN])
+    const signIn: SignIn =
+      base.state === 'signed_in' ? { ...base, user: { ...base.user, hubspot: 'none' } } : base
+    show({ signIn })
+    const dialog = await panel('Northwind Traders')
+    expect(within(dialog).queryByRole('link', { name: /^Open in HubSpot/ })).toBeNull()
+    expect(within(dialog).queryByRole('link', { name: 'Open the deal page' })).toBeNull()
+  })
+})
