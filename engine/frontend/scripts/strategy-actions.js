@@ -81,7 +81,6 @@ const server = await createServer({
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5306/'
 const fx = await server.ssrLoadModule('/src/apps/strategy-meeting/actions/fixtures.ts')
-const words = await server.ssrLoadModule('/src/apps/strategy-meeting/actions/words.ts')
 
 /** Sam Sample, signed in with the Strategy meeting's tick, and the Run tick when asked. */
 function signedIn(run) {
@@ -440,7 +439,7 @@ async function checkLayout(browser, size, theme) {
     await toTab(page, tab)
     report(await measure(page, touch), `${at} Everyone, ${tab}`, touch)
   }
-  // Done before the minutes went: the line says what the send does, not the server's old words.
+  // Done before the minutes went: the server's line says what the send does.
   const doneLine = (
     (await page
       .locator('[data-action-row]', { hasText: fx.DONE_BEFORE_MINUTES })
@@ -448,7 +447,7 @@ async function checkLayout(browser, size, theme) {
       .textContent()) ?? ''
   ).trim()
   check(
-    doneLine === words.DONE_TASK_LATER,
+    doneLine === fx.NO_TASK_DONE_WORDS,
     `${at}: a done action with no task yet says the minutes make it, then tick it (${doneLine})`,
   )
 

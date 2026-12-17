@@ -88,6 +88,15 @@ SO_ALREADY: Final[dict[Change, str]] = {
 }
 NOT_YET_WORDS: Final = "OK. It stays open, and Looks done comes back only with newer proof."
 NO_TASK_WHY: Final = "Its HubSpot task is made when the minutes are sent."
+# A change to an action with no task yet, before its minutes went: the whole answer, by change.
+# Done: the send makes its task, then ticks it done. Closed: the minutes never make one for it.
+BEFORE_MINUTES: Final[dict[Change, str]] = {
+    "done": "Done. When the minutes are sent, its HubSpot task is made and ticked done.",
+    "close": "Closed. It won't get a HubSpot task.",
+    "reopen": f"Open again. {NO_TASK_WHY}",
+    "not_yet": "",
+}
+NOT_MADE_WHY: Final = "The minutes couldn't make its HubSpot task."
 GONE_WHY: Final = "Its HubSpot task isn't there any more: it may have been deleted in HubSpot."
 NOT_SET_UP: Final = "HubSpot isn't connected yet, so a task done there can't show here yet."
 NO_ANSWER: Final = "HubSpot didn't answer, so a task done there will show here a little later."
@@ -381,7 +390,7 @@ async def _change(
         raise nothing_replaces()
     task_id = action.hubspot_task_id
     where: StrategyChangeWhere = "here_only"
-    why = NO_TASK_WHY
+    why = NOT_MADE_WHY if row.minutes_sent else NO_TASK_WHY
     if task_id is not None and action.task_gone_at is not None:
         why = GONE_WHY
     elif task_id is not None:
@@ -422,7 +431,11 @@ async def _change(
         "strategy_action_changed",
         extra={"action_id": str(action_id), "change": change, "where": where},
     )
-    return Changed(action_id, where, first if where == "hubspot" else f"{here} {why}")
+    if where == "hubspot":
+        return Changed(action_id, where, first)
+    if task_id is None and not row.minutes_sent:
+        return Changed(action_id, where, BEFORE_MINUTES[change])
+    return Changed(action_id, where, f"{here} {why}")
 
 
 async def not_yet(

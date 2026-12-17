@@ -71,14 +71,6 @@ export const LOOKS_DONE_LEAD = 'Looks done:'
 /** An action whose person's account is gone. */
 export const NO_OWNER = 'No owner'
 
-/**
- * A done action whose HubSpot task isn't made yet (ticked before the minutes went): the send makes
- * the task, then ticks it done. The page's own words, in place of the server's line for it, which
- * still says it is done in Contour HQ only (TBC: the backend's words to match).
- */
-export const DONE_TASK_LATER =
-  'When the minutes are sent, its HubSpot task is made and ticked done.'
-
 /** A button's words with its action, for a screen reader: "Mark done: Send the engagement letter". */
 export function withWhat(label: string, what: string): string {
   return `${label}: ${what}`

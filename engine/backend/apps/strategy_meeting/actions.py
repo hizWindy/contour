@@ -76,12 +76,19 @@ PAGE_WORDS: Final = (
 NO_TASK_OPEN: Final = (
     "Its HubSpot task is made when the minutes are sent. Until then, a tick stays in Contour HQ."
 )
-NO_TASK_DONE: Final = "Done in Contour HQ only: the minutes hadn't made its HubSpot task yet."
+# Done before its minutes went: the send makes its task, then ticks it done (PLAN-V38 FB item 7).
+NO_TASK_DONE: Final = "When the minutes are sent, its HubSpot task is made and ticked done."
+# Its minutes went, but couldn't make its task (its person has no HubSpot user, or no deal).
+NOT_MADE_OPEN: Final = (
+    "It has no HubSpot task: the minutes couldn't make one. A tick stays in Contour HQ."
+)
+NOT_MADE_DONE: Final = "Done in Contour HQ only: the minutes couldn't make its HubSpot task."
 GONE_OPEN: Final = (
     "Its HubSpot task isn't there any more: it may have been deleted in HubSpot. A tick stays "
     "in Contour HQ."
 )
 GONE_DONE: Final = "Done in Contour HQ only: its HubSpot task was deleted in HubSpot."
+GONE_CLOSED: Final = "Closed in Contour HQ only: its HubSpot task was deleted in HubSpot."
 EARLIEST: Final = datetime.min.replace(tzinfo=UTC)
 
 
@@ -105,12 +112,19 @@ def task_state(row: Row) -> StrategyTaskState:
     return "gone" if row.action.task_gone_at is not None else "sent"
 
 
-def task_words(state: StrategyTaskState, *, open_now: bool) -> str | None:
-    """What happens to its task, in plain words, when it isn't plain sent."""
+def task_words(state: StrategyTaskState, *, status: str, minutes_sent: bool) -> str | None:
+    """What happens to its task, in plain words, when it isn't plain sent. A closed action with
+    no task needs none: the minutes never make one for it."""
     if state == "none":
-        return NO_TASK_OPEN if open_now else NO_TASK_DONE
+        if status == "closed":
+            return None
+        if minutes_sent:
+            return NOT_MADE_OPEN if status == "open" else NOT_MADE_DONE
+        return NO_TASK_OPEN if status == "open" else NO_TASK_DONE
     if state == "gone":
-        return GONE_OPEN if open_now else GONE_DONE
+        if status == "open":
+            return GONE_OPEN
+        return GONE_CLOSED if status == "closed" else GONE_DONE
     return None
 
 
@@ -168,7 +182,7 @@ def row_out(row: Row, *, today: date, viewer: Viewer, replaced_by: Row | None) -
         done_by=_person(action.done_by, row.done_by_name),
         on_time=on_time(status, action.due_on, done_on),
         task=state,
-        task_words=task_words(state, open_now=status == "open"),
+        task_words=task_words(state, status=status, minutes_sent=row.minutes_sent),
         looks_done=_proof(row),
         replaced_by=newer,
         can_change=viewer.may_change(action.owner_id),

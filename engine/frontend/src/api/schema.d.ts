@@ -24743,7 +24743,7 @@ export interface components {
             /**
              * Words
              * @example Done, and its HubSpot task too.
-             * @example Done here only. Its HubSpot task is made when the minutes are sent.
+             * @example Done. When the minutes are sent, its HubSpot task is made and ticked done.
              */
             words: string;
         };
@@ -24884,7 +24884,7 @@ export interface components {
             /**
              * Task Words
              * @description What happens to its task, in plain words, when it isn't plain sent
-             * @example Its HubSpot task is made when the minutes are sent, so a tick stays here.
+             * @example When the minutes are sent, its HubSpot task is made and ticked done.
              */
             task_words: string | null;
             /**

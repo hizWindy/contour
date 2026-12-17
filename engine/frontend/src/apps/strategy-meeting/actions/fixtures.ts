@@ -31,19 +31,28 @@ export const NO_TASK_WORDS =
 export const GONE_WORDS =
   "Its HubSpot task isn't there any more: it may have been deleted in HubSpot. A tick stays in Contour HQ."
 /**
- * The server's line for a done (or closed) action with no task yet, as the backend still words it
- * (`NO_TASK_DONE` in `actions.py`). The page says what happens instead (`DONE_TASK_LATER`).
+ * The server's line for a done action with no task yet (`NO_TASK_DONE` in `actions.py`): the
+ * minutes' send makes it, then ticks it done.
  */
 export const NO_TASK_DONE_WORDS =
-  "Done in Contour HQ only: the minutes hadn't made its HubSpot task yet."
+  'When the minutes are sent, its HubSpot task is made and ticked done.'
 export const GONE_DONE_WORDS = 'Done in Contour HQ only: its HubSpot task was deleted in HubSpot.'
+export const GONE_CLOSED_WORDS =
+  'Closed in Contour HQ only: its HubSpot task was deleted in HubSpot.'
 /** A done action of mine whose task the minutes haven't made yet: they make it, then tick it. */
 export const DONE_BEFORE_MINUTES = 'Book the furniture showroom visit'
 
-/** The server's line for its task (`task_words` in `actions.py`). */
-function taskWordsOf(task: Action['task'], open: boolean): string | null {
-  if (task === 'none') return open ? NO_TASK_WORDS : NO_TASK_DONE_WORDS
-  if (task === 'gone') return open ? GONE_WORDS : GONE_DONE_WORDS
+/**
+ * The server's line for its task (`task_words` in `actions.py`), before its minutes went: a closed
+ * action with no task has none, as the minutes never make one for it.
+ */
+function taskWordsOf(task: Action['task'], status: Action['status']): string | null {
+  if (task === 'none') {
+    return { open: NO_TASK_WORDS, done: NO_TASK_DONE_WORDS, closed: null }[status]
+  }
+  if (task === 'gone') {
+    return { open: GONE_WORDS, done: GONE_DONE_WORDS, closed: GONE_CLOSED_WORDS }[status]
+  }
   return null
 }
 export const NOT_YET_ANSWER = 'OK. It stays open, and Looks done comes back only with newer proof.'
@@ -486,14 +495,26 @@ export function changeOn(
     words = firstWords(change, before.task)
   }
   // Its task's line follows its status, as the server's does.
-  after = { ...after, task_words: taskWordsOf(after.task, after.status === 'open') }
+  after = { ...after, task_words: taskWordsOf(after.task, after.status) }
   state.rows = state.rows.map((one) => (one.id === id ? after : one))
   return { action: seen(state, after), where, words }
 }
 
+/**
+ * Before its minutes went, a change to an action with no task gets the whole answer the server
+ * gives (`BEFORE_MINUTES` in `action_changes.py`): a done one's task is made and ticked done when
+ * they go, and a closed one never gets one.
+ */
+const BEFORE_MINUTES = {
+  done: 'Done. When the minutes are sent, its HubSpot task is made and ticked done.',
+  close: "Closed. It won't get a HubSpot task.",
+  reopen: 'Open again. Its HubSpot task is made when the minutes are sent.',
+}
+
 function firstWords(change: 'done' | 'close' | 'reopen', task: Action['task']): string {
   const [hubspot, here] = FIRST[change]
-  return task === 'sent' ? hubspot : `${here} ${WHY[task]}`
+  if (task === 'sent') return hubspot
+  return task === 'none' ? BEFORE_MINUTES[change] : `${here} ${WHY[task]}`
 }
 
 /** Several at once on the made-up server, one after the other, as the server does. */

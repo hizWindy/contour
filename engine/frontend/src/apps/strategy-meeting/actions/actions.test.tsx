@@ -24,7 +24,6 @@ import {
   writingOff,
 } from './fixtures'
 import ActionsPage from './index'
-import { DONE_TASK_LATER } from './words'
 import { BASE, changesSent, RUN, sam, serveActions, type ActionsServer } from './test-server'
 
 const PATH = '/strategy-meeting/actions'
@@ -414,8 +413,7 @@ describe('every state', () => {
       return found as HTMLElement
     })
     expect(within(row).getByText('Done')).toBeInTheDocument()
-    expect(within(row).getByText(DONE_TASK_LATER)).toBeInTheDocument()
-    expect(within(row).queryByText(NO_TASK_DONE_WORDS)).toBeNull()
+    expect(within(row).getByText(NO_TASK_DONE_WORDS)).toBeInTheDocument()
   })
 
   it('ticks an action with no HubSpot task yet: its Done row says the minutes make and tick it', async () => {
@@ -427,7 +425,7 @@ describe('every state', () => {
     await user.click(tickOf(later) as HTMLElement)
     expect(
       await screen.findByText(
-        'Done in Contour HQ only. Its HubSpot task is made when the minutes are sent.',
+        'Done. When the minutes are sent, its HubSpot task is made and ticked done.',
       ),
     ).toBeInTheDocument()
     expect(changesSent(calls)).toEqual([`POST /${actionId(8)}/done`])
@@ -437,9 +435,8 @@ describe('every state', () => {
       expect(found).not.toBeNull()
       return found as HTMLElement
     })
-    expect(within(row).getByText(DONE_TASK_LATER)).toBeInTheDocument()
+    expect(within(row).getByText(NO_TASK_DONE_WORDS)).toBeInTheDocument()
     expect(within(row).queryByText(NO_TASK_WORDS)).toBeNull()
-    expect(within(row).queryByText(NO_TASK_DONE_WORDS)).toBeNull()
   })
 
   it('says nothing of a HubSpot task on a closed action: it never gets one', async () => {
@@ -450,6 +447,7 @@ describe('every state', () => {
             status: 'closed' as const,
             on_time: null,
             mark: { kind: 'closed' as const, words: 'Closed' },
+            task_words: null, // the server's: a closed action never gets a task
           }
         : one,
     )

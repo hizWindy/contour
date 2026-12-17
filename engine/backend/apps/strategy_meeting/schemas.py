@@ -1017,7 +1017,7 @@ class StrategyActionOut(OutModel):
     )
     task_words: str | None = Field(
         description="What happens to its task, in plain words, when it isn't plain sent",
-        examples=["Its HubSpot task is made when the minutes are sent, so a tick stays here."],
+        examples=["When the minutes are sent, its HubSpot task is made and ticked done."],
     )
     looks_done: StrategyLooksDoneOut | None = Field(
         description="AI found proof it was done. None: no proof, Not yet was pressed, or it "
@@ -1147,7 +1147,7 @@ class StrategyActionChangeOut(OutModel):
     words: str = Field(
         examples=[
             "Done, and its HubSpot task too.",
-            "Done here only. Its HubSpot task is made when the minutes are sent.",
+            "Done. When the minutes are sent, its HubSpot task is made and ticked done.",
         ]
     )
 

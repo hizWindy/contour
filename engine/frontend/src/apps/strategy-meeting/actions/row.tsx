@@ -12,9 +12,10 @@
  * Under the action, its lines, each an icon and words: a newer action replaces it, with "Close
  * this one" (Everyone only, as the prototype has it); AI's proof that it looks done, with "Mark
  * done" and "Not yet" and AI's mark (only while AI task 5 is on); and its HubSpot task, when it
- * isn't made yet or was deleted in HubSpot (`taskWordsOf`: a done one's is made and ticked done
- * when the minutes are sent). The lines are a column that takes one more (Part 6's head start:
- * "Email drafted", "Call prep ready"), so a later line needs no new layout.
+ * isn't made yet or was deleted in HubSpot, in the server's words (`task_words`: a done one's is
+ * made and ticked done when the minutes are sent, and a closed one never gets one, so it has no
+ * line). The lines are a column that takes one more (Part 6's head start: "Email drafted",
+ * "Call prep ready"), so a later line needs no new layout.
  *
  * The tick is only on a row I may change (`can_change`): my own, or anyone's with the Run tick,
  * and never a Viewer's. A done or closed row (the Done tab) has its mark instead, and Undo only
@@ -34,7 +35,6 @@ import { ACTION_ICONS } from './icons'
 import type { Action, ActionMarkKind, ActionView } from './queries'
 import {
   CLOSE_THIS_ONE,
-  DONE_TASK_LATER,
   doneWhen,
   LOOKS_DONE_LEAD,
   MARK_DONE,
@@ -150,16 +150,9 @@ function Tick({ action, onTick }: { action: Action; onTick: (action: Action) => 
   )
 }
 
-/**
- * What its HubSpot task line says, or null for none. The server's words, but for an action with no
- * task yet that isn't open: a done one gets its task when the minutes are sent, made and then
- * ticked done (`DONE_TASK_LATER`), and a closed one never gets one, so it needs no line.
- */
+/** What its HubSpot task line says, or null for none: the server's words, when it isn't sent. */
 function taskWordsOf(action: Action): string | null {
-  if (action.task === 'sent') return null
-  if (action.task === 'none' && action.status === 'done') return DONE_TASK_LATER
-  if (action.task === 'none' && action.status === 'closed') return null
-  return action.task_words
+  return action.task === 'sent' ? null : action.task_words
 }
 
 /** Its HubSpot task, when it isn't plainly there: not made yet, or deleted in HubSpot. */
