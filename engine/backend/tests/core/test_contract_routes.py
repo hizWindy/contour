@@ -188,9 +188,10 @@ ROUTES = [
     ("GET", f"{API}/strategy-meeting/now"),
     ("GET", f"{API}/strategy-meeting/settings"),
     ("PUT", f"{API}/strategy-meeting/settings"),
-    # Key projects (PLAN-V38 Part 2): the list, the panel, add, move and take off
+    # Key projects (PLAN-V38 Part 2): the list, the panel, add, move, take off and the export
     ("GET", f"{API}/strategy-meeting/projects"),
     ("POST", f"{API}/strategy-meeting/projects"),
+    ("GET", f"{API}/strategy-meeting/projects/export"),
     ("GET", f"{API}/strategy-meeting/projects/suggested"),
     ("GET", f"{API}/strategy-meeting/projects/deals"),
     ("POST", f"{API}/strategy-meeting/projects/set-up"),

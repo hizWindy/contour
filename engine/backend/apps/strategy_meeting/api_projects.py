@@ -2,6 +2,7 @@
 
 - `GET /projects`: the page, for either tick: the tiles' numbers, "Talk about these first", the
   two tabs and their sections, what changed, how fresh the copy is, and the deals not shown.
+- `GET /projects/export`: the list as a CSV file, for either tick (choice 17).
 - `GET /projects/suggested`: the suggested first list, for the Run tick (choice 9).
 - `GET /projects/deals`: open deals to add, by name, for the Run tick.
 - `POST /projects/set-up`: puts the picked deals on the list, for the Run tick.
@@ -11,15 +12,16 @@
   off: the Run tick on any project, a rep on their own (choice 8).
 
 A Viewer with a tick reads only: every change is a 403 `viewer_read_only`. No route here asks AI
-or HubSpot. A route checks the request and calls a service (`project_list.py`, `project_edit.py`).
+or HubSpot. A route checks the request and calls a service (`project_list.py`, `project_edit.py`,
+`export.py`).
 """
 
 import uuid
 from typing import Annotated, Final
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 
-from apps.strategy_meeting import project_edit, project_list
+from apps.strategy_meeting import export, project_edit, project_list
 from apps.strategy_meeting.api import runs
 from apps.strategy_meeting.deal_store import SEARCH_MAX
 from apps.strategy_meeting.now import JOIN, RUN
@@ -82,6 +84,35 @@ async def strategy_projects(
 ) -> StrategyProjectsOut:
     listing = await project_list.read_list(db, settings, now, person_of(auth))
     return listing.page
+
+
+@router.get(
+    "/projects/export",
+    response_class=Response,
+    summary="Export to Excel",
+    description=(
+        "The whole list as a CSV file in the sheet's 14 columns, section by section, each "
+        "section closed by its total. Money in dollars, like 2100000.00. A cell that a "
+        "spreadsheet could read as a formula gets a ' in front. It downloads and is never "
+        "cached. " + NO_TICK
+    ),
+    dependencies=[READ],
+    responses={
+        200: {
+            "description": "The CSV file",
+            "content": {"text/csv": {"schema": {"type": "string"}}},
+        }
+    },
+)
+async def strategy_projects_export(
+    db: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
+) -> Response:
+    listing = await project_list.read_list(db, settings, now, person_of(auth))
+    return Response(
+        content=export.content(listing.page),
+        media_type=export.MEDIA_TYPE,
+        headers=export.headers(listing.page.today),
+    )
 
 
 @router.get(
