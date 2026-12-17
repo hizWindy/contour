@@ -69,7 +69,8 @@ class StrategyMeetingSettingsIn(BaseModel):
     first_meeting_on: date | None = Field(
         None,
         description="Every two weeks only: the day of the next meeting, which the weeks count "
-        "from. It must fall on `day`, today or later. null: the next one on the calendar",
+        "from. It must fall on `day`, today or later. null: the weeks as they are, when it was "
+        "every two weeks on the same day already; else the next one on the calendar",
     )
 
 

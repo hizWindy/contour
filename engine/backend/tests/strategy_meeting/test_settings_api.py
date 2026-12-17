@@ -1,6 +1,7 @@
 """Meeting settings (PLAN-V38 T1-3, choice 6), through the real routes and the test database.
 
 - a person with the Run tick saves the meeting's own settings, and nothing else;
+- saving again, still every two weeks on the same day, never moves the fortnight (T1-6);
 - a Viewer with the tick, and a person with the other tick only, change nothing;
 - someone with neither tick is refused by the tab's own name;
 - only the Platform admin changes the field map, and the pop-up says where the status update is
@@ -23,6 +24,7 @@ from tests.strategy_meeting.helpers import API, JOIN, RUN, as_person, person
 pytestmark = pytest.mark.integration
 
 MONDAY_NOON = datetime(2026, 12, 14, 1, 0, tzinfo=UTC)  # 12 pm on Monday 14 Dec in Melbourne
+WEDNESDAY_NOON = datetime(2026, 12, 16, 1, 0, tzinfo=UTC)  # 12 pm on Wednesday 16 Dec
 SETTINGS = f"{API}/settings"
 
 
@@ -93,6 +95,34 @@ async def test_the_run_tick_saves_the_meetings_own_settings(world: World) -> Non
     async with as_person(world, "chair") as browser:  # weekly again clears the count
         assert (await browser.put(SETTINGS, json=body())).status_code == 200
     assert (await saved(world))["count_from"] is None
+
+
+async def test_saving_again_every_two_weeks_on_the_same_day_keeps_the_fortnight(
+    world: World,
+) -> None:
+    """The weeks count from Tuesday 15 Dec. On Wednesday 16 Dec the chair changes only the
+    reminder: the next meeting stays Tuesday 29 Dec, never 22 Dec. A new day counts again."""
+    world.clock.now = MONDAY_NOON
+    await make_platform_admin(world)
+    await person(world, "chair", [RUN])
+    two_weekly = body(day="tuesday", time="09:00", every="every_two_weeks", remind=True)
+    async with as_person(world, "chair") as browser:
+        first = await browser.put(SETTINGS, json=two_weekly | {"first_meeting_on": "2026-12-15"})
+    assert first.status_code == 200, first.text
+    assert first.json()["next_meeting_on"] == "2026-12-15"
+
+    world.clock.now = WEDNESDAY_NOON
+    async with as_person(world, "chair") as browser:
+        again = await browser.put(SETTINGS, json=two_weekly | {"remind": False})
+    assert again.status_code == 200, again.text
+    assert again.json()["next_meeting_on"] == "2026-12-29"
+    assert (await saved(world))["count_from"] == "2026-12-15"
+
+    async with as_person(world, "chair") as browser:
+        moved = await browser.put(SETTINGS, json=two_weekly | {"day": "thursday"})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["next_meeting_on"] == "2026-12-17"  # the next Thursday counts
+    assert (await saved(world))["count_from"] == "2026-12-17"
 
 
 async def test_the_route_changes_nothing_but_the_meetings_own(world: World) -> None:
