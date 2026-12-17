@@ -42,17 +42,17 @@ export interface MeetingFrameProps {
   title: string
   /** Back to the list: Key projects. */
   backHref: string
-  /** "Started 9:00 am". */
-  started: string
+  /** "Started 9:00 am", beside the live mark. None while no meeting is open: no mark either. */
+  started?: string
   /** Its clock, kept by the page: "22:14". */
   clock?: string
   /** How far it has got: "4 of 18 discussed · 3 actions". */
   progress: string
   /**
    * The button that ends it, "End meeting": an outline button, as the prototype has it, since its
-   * Next is the screen's one Navy button.
+   * Next is the screen's one Navy button. None while no meeting is open.
    */
-  end: ReactNode
+  end?: ReactNode
   /** The agenda's list. */
   agenda: ReactNode
   /** "So far": what was discussed and agreed. */
@@ -149,7 +149,7 @@ export function MeetingFrame({
       <p className="text-caption text-pretty text-muted-foreground">{MENU_HIDDEN}</p>
     </div>
   )
-  const time = (
+  const time = started ? (
     <p className="flex items-center gap-2 text-ui whitespace-nowrap">
       <MARK_ICONS.live aria-hidden="true" className="size-4 shrink-0 text-accent-strong" />
       {started}
@@ -162,7 +162,7 @@ export function MeetingFrame({
         </>
       ) : null}
     </p>
-  )
+  ) : null
   const done = <p className="text-caption text-muted-foreground">{progress}</p>
   const panels = wide ? null : (
     <div className="flex items-center gap-2">
@@ -227,7 +227,7 @@ export function MeetingFrame({
               {name}
               {time}
               {done}
-              <div className="flex flex-col [&>*]:w-full">{end}</div>
+              {end ? <div className="flex flex-col [&>*]:w-full">{end}</div> : null}
             </div>
           ) : null}
           {children}

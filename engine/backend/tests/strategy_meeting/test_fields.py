@@ -1,7 +1,7 @@
 """The field map (PLAN-V38 T1-3, choice 5): a mapped field is read from Contour HQ's copy of
 HubSpot, an unmapped one from Contour HQ, and description and location show nothing until they
-are mapped. The settings refuse a deal's stage and a field mapped twice. Pure: no database.
-Made-up deals only (Northwind)."""
+are mapped. The settings refuse a deal's stage, the deal's other own fields (T1-6) and a field
+mapped twice. Pure: no database. Made-up deals only (Northwind)."""
 
 from datetime import date
 from decimal import Decimal
@@ -12,7 +12,8 @@ from pydantic import ValidationError
 
 from apps.strategy_meeting import fields
 from apps.strategy_meeting.fields import TAB_FIELDS
-from core.config import STRATEGY_FIELDS, STRATEGY_READ_ONLY, Settings
+from core.config import DEAL_OWN_FIELDS, STRATEGY_FIELDS, STRATEGY_READ_ONLY, Settings
+from core.hubspot.mapping import load_field_map
 from core.hubspot.models import HubSpotDeal
 
 
@@ -28,7 +29,11 @@ def northwind() -> HubSpotDeal:
         amount_aud=Decimal("2500000.00"),
         close_date=date(2027, 3, 31),
         next_step="Send the test fit",
-        custom_fields={"deal_overview": "A two-floor fit-out in the CBD."},
+        custom_fields={
+            "deal_overview": "A two-floor fit-out in the CBD.",
+            "risks_and_challenges": "A strong incumbent.",
+            "last_connected_call": "2026-12-01",
+        },
         source="api",
     )
 
@@ -64,27 +69,31 @@ def test_description_and_location_show_nothing_until_mapped_and_are_never_writte
 def test_a_mapped_field_reads_the_hubspot_copy_never_contour_hqs_own() -> None:
     settings = plain(
         strategy_meeting_field_status="deal_overview",  # one of Contour's own: custom_fields
-        strategy_meeting_field_next_action="hs_next_step",  # a column of the copy
-        strategy_meeting_field_strategy_date="closedate",
-        strategy_meeting_field_rating="amount",
+        strategy_meeting_field_next_action="risks___challenges",  # by HubSpot's own name
+        strategy_meeting_field_strategy_date="last_connected_call",
         strategy_meeting_field_cr_rep="pre_construction_manager",  # not copied yet (S2)
     )
     deal = northwind()
     assert fields.value(settings, "status", deal, "kept") == "A two-floor fit-out in the CBD."
-    assert fields.value(settings, "next_action", deal, "kept") == "Send the test fit"
-    assert fields.value(settings, "strategy_date", deal, None) == "2027-03-31"
-    assert fields.value(settings, "rating", deal, None) == "2500000"  # whole, as written
+    assert fields.value(settings, "next_action", deal, "kept") == "A strong incumbent."
+    assert fields.value(settings, "strategy_date", deal, None) == "2026-12-01"
     # The copy doesn't read it yet: it shows nothing until fields.yaml names it.
     assert not fields.copied("pre_construction_manager")
     assert fields.value(settings, "cr_rep", deal, "kept") is None
     assert fields.value(settings, "status", None, "kept") is None  # the deal isn't in the copy
     assert fields.writable(settings) == {
         "status": "deal_overview",
-        "next_action": "hs_next_step",
+        "next_action": "risks___challenges",
         "cr_rep": "pre_construction_manager",
-        "rating": "amount",
-        "strategy_date": "closedate",
+        "strategy_date": "last_connected_call",
     }
+
+
+def test_the_copy_reads_a_deals_own_field_as_the_screen_shows_it() -> None:
+    deal = northwind()
+    assert fields.copy_value(deal, "hs_next_step") == "Send the test fit"
+    assert fields.copy_value(deal, "closedate") == "2027-03-31"
+    assert fields.copy_value(deal, "amount") == "2500000"  # whole, as written
 
 
 def test_the_meeting_settings_say_where_the_status_update_is_saved() -> None:
@@ -103,6 +112,32 @@ def test_the_field_map_never_names_a_deals_stage(stage: str) -> None:
     [problem] = caught.value.errors()
     assert problem["loc"] == ("strategy_meeting_field_list",)
     assert "never mapped" in problem["msg"]
+
+
+@pytest.mark.parametrize("own", sorted(DEAL_OWN_FIELDS - {"dealstage", "pipeline"}))
+def test_the_field_map_never_names_one_of_the_deals_own_fields(own: str) -> None:
+    """Mapped to the close date, saving the status update would write over it."""
+    with pytest.raises(ValidationError) as caught:
+        plain(strategy_meeting_field_status=own)
+    [problem] = caught.value.errors()
+    assert problem["loc"] == ("strategy_meeting_field_status",)
+    assert problem["msg"] == (
+        f"{own} is one of the deal's own fields, like its name, owner, amount or close date: "
+        "never mapped."
+    )
+
+
+def test_the_deals_own_fields_are_every_field_the_copy_reads() -> None:
+    copied = set(load_field_map().deals.values())
+    assert {
+        "closedate",
+        "amount",
+        "dealname",
+        "hubspot_owner_id",
+        "dealstage",
+        "pipeline",
+    } <= copied
+    assert copied == DEAL_OWN_FIELDS  # a new line in fields.yaml's deals: joins the list
 
 
 def test_one_hubspot_field_holds_one_of_the_tabs_fields() -> None:

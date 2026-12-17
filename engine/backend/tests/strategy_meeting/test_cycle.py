@@ -1,6 +1,6 @@
 """The meeting's week (PLAN-V38 T1-5, choices 6, 7, 15 and 21), as a table of cases: each day of a
 weekly and a two-weekly meeting, a public holiday week with no meeting started, an open meeting,
-and the minutes waiting. Pure: no database.
+the minutes waiting, and a meeting held a day early or late (T1-6). Pure: no database.
 
 The week of 14 Dec 2026: Monday 14, Tuesday 15 (the meeting), ... Sunday 20, Monday 21.
 """
@@ -11,11 +11,13 @@ import pytest
 
 from apps.strategy_meeting.cycle import (
     COUNT_FROM,
+    MOVED_DAYS,
     MeetingFacts,
     Phase,
     Schedule,
     day_before,
     first_on_or_after,
+    held_for,
     is_meeting_day,
     next_meeting,
     schedule_of,
@@ -36,6 +38,10 @@ NOTHING = MeetingFacts()
 WAITING = MeetingFacts(last_held_on=date(2026, 12, 15), minutes_waiting=True)
 # It ended, and its minutes were sent.
 SENT = MeetingFacts(last_held_on=date(2026, 12, 15))
+# Held a day early, on Monday 14 Dec, and ended. Its minutes aren't sent yet.
+EARLY = MeetingFacts(last_held_on=date(2026, 12, 14), minutes_waiting=True)
+# Held a day late, on Wednesday 16 Dec, and ended. Its minutes aren't sent yet.
+LATE = MeetingFacts(last_held_on=date(2026, 12, 16), minutes_waiting=True)
 
 
 def day(number: int) -> date:
@@ -84,6 +90,54 @@ def test_the_meetings_facts_move_the_week(
 ) -> None:
     assert where_today(WEEKLY, today, facts, runs=runs) == phase
     assert next_meeting(WEEKLY, today, facts) == meeting_on
+
+
+@pytest.mark.parametrize(
+    ("today", "runs", "facts", "phase", "meeting_on"),
+    [
+        # Held a day early, on Monday: once it ends, nobody is asked to update for "tomorrow's"
+        # meeting, and Tuesday offers no Start meeting.
+        (day(14), True, MeetingFacts(open_on=day(14)), "day", day(14)),  # while it is open
+        (day(14), True, EARLY, "after", day(22)),
+        (day(14), False, EARLY, "otherwise", day(22)),
+        (day(15), True, EARLY, "after", day(22)),
+        (day(15), False, EARLY, "otherwise", day(22)),
+        (day(15), True, MeetingFacts(last_held_on=day(14)), "otherwise", day(22)),  # sent
+        (day(21), True, EARLY, "day_before", day(22)),  # the next meeting comes as usual
+        (day(22), False, EARLY, "day", day(22)),
+        # Held a day late, on Wednesday: it counts as Tuesday's, and next Tuesday's stays.
+        (day(16), True, MeetingFacts(open_on=day(16)), "day", day(16)),
+        (day(16), True, LATE, "after", day(22)),
+        (day(16), False, LATE, "otherwise", day(22)),
+        (day(21), False, LATE, "day_before", day(22)),
+        (day(22), False, LATE, "day", day(22)),
+    ],
+)
+def test_a_meeting_held_a_day_early_or_late_counts_as_its_days(
+    today: date, runs: bool, facts: MeetingFacts, phase: Phase, meeting_on: date
+) -> None:
+    assert where_today(WEEKLY, today, facts, runs=runs) == phase
+    assert next_meeting(WEEKLY, today, facts) == meeting_on
+
+
+def test_a_meeting_counts_for_a_meeting_day_up_to_three_days_away() -> None:
+    assert MOVED_DAYS == 3
+    tuesday = day(15)
+    assert held_for(tuesday, MeetingFacts(last_held_on=day(15)))
+    assert held_for(tuesday, MeetingFacts(last_held_on=day(12)))  # the Saturday before
+    assert not held_for(tuesday, MeetingFacts(last_held_on=day(11)))  # the Friday before
+    assert held_for(tuesday, MeetingFacts(last_held_on=day(18)))  # the Friday after
+    assert not held_for(tuesday, NOTHING)
+
+
+def test_two_weekly_an_early_meeting_counts_and_one_in_the_week_between_is_extra() -> None:
+    early = MeetingFacts(last_held_on=day(28))  # Monday, for Tuesday 29 Dec
+    assert where_today(TWO_WEEKLY, day(29), early, runs=True) == "otherwise"
+    assert next_meeting(TWO_WEEKLY, day(29), early) == date(2027, 1, 12)
+    extra = MeetingFacts(last_held_on=day(22))  # Tuesday of the week between
+    assert next_meeting(TWO_WEEKLY, day(23), extra) == day(29)
+    assert where_today(TWO_WEEKLY, day(28), extra, runs=True) == "day_before"
+    assert where_today(TWO_WEEKLY, day(29), extra, runs=True) == "day"
 
 
 def test_a_public_holiday_week_with_no_meeting_started_rolls_on() -> None:

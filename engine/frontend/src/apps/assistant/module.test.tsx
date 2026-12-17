@@ -447,6 +447,8 @@ describe('the People tab (choice 4)', () => {
       'Research',
       'Deals',
       'Assistant',
+      // PLAN-V38 choice 1: right after the Assistant, as in the menu.
+      'Strategy meeting',
       'Calendar',
       'Lead Finder',
       'Ops',
@@ -465,6 +467,8 @@ describe('the People tab (choice 4)', () => {
       'Claims',
       'Card coding',
       'Ops',
+      // PLAN-V38 T1-1: the Strategy meeting's report (Part 7).
+      'Strategy meeting',
     ])
     expect(FEATURE_GROUPS.map((group) => group.app)).toEqual([
       'dashboards',
@@ -472,6 +476,7 @@ describe('the People tab (choice 4)', () => {
       'companies',
       'companies',
       'companies',
+      'strategy_meeting',
       'calendar',
       'lead_finder',
       'ops',
@@ -515,17 +520,19 @@ describe('Home (T2-3 gives the Assistant its own card)', () => {
 })
 
 describe('the rest of the app', () => {
-  it('lists the projects as the menu reads: Reporting, Companies, Research, Deals, the Assistant, Calendar, the Lead Finder, then Ops', () => {
+  it('lists the projects as the menu reads: Reporting, Companies, Research, Deals, the Assistant, the Strategy meeting, Calendar, the Lead Finder, then Ops', () => {
     // PLAN-V29 put Research right after Companies (T3-3), then Deals (T5-5) ("Decided in chat", 5).
     // PLAN-V30 choice 18 put Dashboards first, above Home. PLAN-V31 (choices 22 and 24) named it
     // Reporting and put it right after Home: still the first project. PLAN-V35 (choice 5) put
     // Calendar right after the Assistant (T6-9) and Ops right after the Lead Finder (T4-3).
+    // PLAN-V38 choice 1 put the Strategy meeting right after the Assistant, before Calendar.
     expect(MODULES.map((module) => module.name)).toEqual([
       'Reporting',
       'Companies',
       'Research',
       'Deals',
       'Assistant',
+      'Strategy meeting',
       'Calendar',
       'Lead Finder',
       'Ops',

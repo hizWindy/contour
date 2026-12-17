@@ -87,6 +87,7 @@ import { EmailListRow } from './settings-emails'
 import { addressWords } from './settings-emails-rules'
 import {
   aiTaskKeys,
+  blankWordsOf,
   changesWords,
   choiceWords,
   firstSentence,
@@ -140,9 +141,12 @@ function LiveVoiceMonth() {
 
 /**
  * What a blank value means, in words: a model left blank is the main model; a Reporting target
- * left blank is no target (PLAN-V30 choice 5); a blank name, like the BD team's, is not set.
+ * left blank is no target (PLAN-V30 choice 5); a blank field of the Strategy meeting's field map
+ * is kept in Contour HQ (PLAN-V38 choice 5); a blank name, like the BD team's, is not set.
  */
 function blankWords(field: SettingField): string {
+  const own = blankWordsOf(field.key)
+  if (own !== null) return own
   if (field.type === 'choice_or_null') return 'The main model'
   if (field.type !== 'text' && groupOf(field.key) === 'dashboards') return 'No target'
   return 'Not set'

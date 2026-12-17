@@ -4,6 +4,7 @@
  * labels and the meeting screen's frame. Every word is Al-khair's to change at the look (A2).
  */
 import { formatShortDate, pluralise } from '@/lib/format'
+import { KEY_PROJECTS } from '../names'
 
 /** The table's heads, over each column on a wide box. BD and CR differ in two of them. */
 export const COLUMN_HEADS = {
@@ -31,8 +32,9 @@ export const LATE = 'Late'
 export const YOUR_PROJECTS = 'Your projects'
 export const SAVE_YOUR_UPDATES = 'Save your updates'
 
-/** The meeting screen's frame (the prototype's "in the meeting" frame). */
-export const KEY_PROJECTS = 'Key projects'
+/** The meeting screen's frame (the prototype's "in the meeting" frame). Its way back is the
+ * menu's own name for Key projects (`names.ts`). */
+export { KEY_PROJECTS }
 export const MENU_HIDDEN = 'The menu is hidden so the list fills a shared screen.'
 export const AGENDA = 'Agenda'
 export const SO_FAR = 'So far'

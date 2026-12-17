@@ -129,6 +129,16 @@ describe('the first visit', () => {
     expect(files.filter((file) => file.startsWith('components/tile/'))).toEqual([])
   })
 
+  it("has the Strategy meeting's menu entry and its words, and none of its pages or hooks (PLAN-V38 T1-1)", () => {
+    // Its pages, its Home card, its menu count, its Now words and its hook all load late.
+    const files = [...graph.keys()].map(slashes)
+    expect(files.filter((file) => file.startsWith('apps/strategy-meeting/')).sort()).toEqual([
+      'apps/strategy-meeting/module.tsx',
+      'apps/strategy-meeting/names.ts',
+    ])
+    expect(files).not.toContain('api/hooks/strategy-meeting.ts')
+  })
+
   it.each(KEPT_OUT)('takes no part through %s', (index) => {
     const through = [...graph.entries()]
       .filter(([, found]) => found.some((path) => slashes(path) === index))

@@ -150,10 +150,23 @@ describe('menuList', () => {
     ])
     expect(rows[0]).toEqual({ item: HOME, app: null })
     expect(rows[1]?.app?.id).toBe('dashboards')
-    expect(groups.map(({ app }) => app.id)).toEqual(['assistant', 'lead-finder', 'finance'])
+    // The Strategy meeting has four pages, so it is a group, right after the Assistant (PLAN-V38
+    // choice 1), Key projects first.
+    expect(groups.map(({ app }) => app.id)).toEqual([
+      'assistant',
+      'strategy-meeting',
+      'lead-finder',
+      'finance',
+    ])
     expect(groups[0]?.pages.map((page) => page.to)).toEqual([
       ...ASSISTANT_PAGES,
       '/assistant/northwind-board',
+    ])
+    expect(groups[1]?.pages.map((page) => page.label)).toEqual([
+      'Key projects',
+      'Status updates',
+      'Actions',
+      'Minutes',
     ])
     expect(planned.map((page) => page.to)).toEqual(PLANNED.map((project) => project.to))
     expect(planned[0]?.label).toBe(PLANNED[0]?.name)

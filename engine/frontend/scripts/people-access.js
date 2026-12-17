@@ -38,13 +38,17 @@ const PHONE = { width: 390, height: 844 }
 /** A control's smallest height on touch (DESIGN.md "Touch"). */
 const TAP = 44
 
-/** The groups on the People tab, in the menu's order (PLAN-V35 choice 5). */
+/**
+ * The groups on the People tab, in the menu's order (PLAN-V35 choice 5), with the Strategy
+ * meeting's right after the Assistant's (PLAN-V38 choice 1).
+ */
 const GROUPS = [
   'Reporting',
   'Companies',
   'Research',
   'Deals',
   'Assistant',
+  'Strategy meeting',
   'Calendar',
   'Lead Finder',
   'Ops',
@@ -315,7 +319,10 @@ async function checkPage(browser, size, kind, touch) {
     panel?.note === FINANCE_NOTE && panel.noteSeen && panel.noteSize >= 13,
     `${kind}, Edit person: Finance says "${panel?.note ?? ''}" at ${String(panel?.noteSize ?? 0)}px`,
   )
-  check(panel?.ticks.length === 20, `${kind}, Edit person: ${String(panel?.ticks.length)} ticks`)
+  check(
+    panel?.ticks.length === ALL_FEATURES.length,
+    `${kind}, Edit person: ${String(panel?.ticks.length)} ticks, one for each of the ${String(ALL_FEATURES.length)}`,
+  )
   const cut = panel?.ticks.filter((tick) => tick.cut).map((tick) => tick.name) ?? []
   check(cut.length === 0, `${kind}, Edit person: every tick's words are whole ${cut.join(', ')}`)
   check(panel?.sideways === false, `${kind}, Edit person: the panel doesn't scroll sideways`)
