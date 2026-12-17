@@ -280,11 +280,14 @@ def close_button(count: int) -> str | None:
     return "Close both" if count == BOTH else f"Close all {count}"
 
 
-def week_words(due_tomorrow: int, tomorrow: date) -> str:
-    """The Due this week tile's line: "3 due tomorrow, Wed 17 Dec." or "Nothing due tomorrow."."""
+def week_words(due_tomorrow: int, tomorrow: date, head_starts: int = 0) -> str:
+    """The Due this week tile's line: "3 due tomorrow, Wed 17 Dec." or "Nothing due tomorrow.",
+    then "AI has a head start on 4." while AI task 9 has some to show (Part 6)."""
     if due_tomorrow == 0:
-        return "Nothing due tomorrow."
-    return f"{due_tomorrow} due tomorrow, {day_words(tomorrow)}."
+        words = "Nothing due tomorrow."
+    else:
+        words = f"{due_tomorrow} due tomorrow, {day_words(tomorrow)}."
+    return f"{words} AI has a head start on {head_starts}." if head_starts > 0 else words
 
 
 def looks_count_words(count: int) -> str:

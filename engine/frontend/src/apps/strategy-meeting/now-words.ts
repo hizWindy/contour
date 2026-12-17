@@ -11,12 +11,15 @@
  * - **After, until sent** (the Run tick only): "Minutes ready to send".
  * - **Otherwise:** "3 actions are yours this week".
  *
+ * Home's card says when the meeting is above its line, so the line never says it again: on the day
+ * it is "12 of 18 ready", and the rest of the week has no "Next meeting: …" under it.
+ *
  * The meeting's time is Melbourne's, as every time in the app is and as Today's item says it.
  * Counts only, from Contour HQ's own tables: nothing here asks AI or HubSpot.
  */
 import type { StrategyNow } from '@/api/hooks/strategy-meeting'
 import { formatTime, melbourneDate, pluralise } from '@/lib/format'
-import { formatMoney, moneyToString } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { dayWords, readyWords } from './kit/words'
 import { ACTIONS_PATH, MINUTES_PATH, STRATEGY_MEETING_PATH, UPDATES_PATH } from './names'
 
@@ -101,10 +104,10 @@ export function keyProjectsReady(now: StrategyNow): string {
 
 /**
  * "A$3.3M": this quarter's key projects, BD and CR, from whole cents, as Key projects' tile adds
- * them up (Part 7). Exact: never through a floating point number.
+ * them up (Part 7), with the app's one cents helper: exact, never through a floating point number.
  */
 export function quarterMoney(cents: number): string {
-  return formatMoney(moneyToString(BigInt(Math.round(cents)) * 10_000n), {
+  return formatMoney(centsToDecimal(cents), {
     currency: 'AUD',
     compact: true,
     decimals: 0,
@@ -150,8 +153,14 @@ export interface NowWords extends TileWords {
   to: string
   /** The link's words. "Update now" only for someone who may save an update. */
   go: string | null
-  /** One sentence, for Home's card: "Your updates for tomorrow · 2 to check". */
+  /**
+   * One sentence, for Home's card: "Your updates for tomorrow · 2 to check". The card says when
+   * the meeting is just above it, so this never says the time again: on the day it is only
+   * "12 of 18 ready".
+   */
   sentence: string
+  /** The line under Home's sentence: the tile's line, but never "Next meeting: …" again. */
+  homeLine: string | null
 }
 
 /**
@@ -175,7 +184,8 @@ export function nowWords(
           line: team,
           to: UPDATES_PATH,
           go: OPEN_STATUS_UPDATES,
-          sentence: `${title} · ${figure}`,
+          sentence: figure,
+          homeLine: team,
         }
       }
       const title = 'Your updates for tomorrow'
@@ -188,6 +198,7 @@ export function nowWords(
         to: UPDATES_PATH,
         go: canWrite ? UPDATE_NOW : OPEN_STATUS_UPDATES,
         sentence: `${title} · ${figure}`,
+        homeLine: team,
       }
     }
     case 'day': {
@@ -199,7 +210,8 @@ export function nowWords(
         line: team,
         to: STRATEGY_MEETING_PATH,
         go: null,
-        sentence: `${title} · ${figure}`,
+        sentence: figure,
+        homeLine: team,
       }
     }
     case 'after':
@@ -210,13 +222,16 @@ export function nowWords(
         to: MINUTES_PATH,
         go: OPEN_MINUTES,
         sentence: 'Minutes ready to send',
+        homeLine: null,
       }
     case 'otherwise':
+      // The Actions tile keeps "Next meeting: …" under its count; Home says it above the row.
       return {
         ...yoursThisWeek(now, today),
         to: ACTIONS_PATH,
         go: OPEN_ACTIONS,
         sentence: actionsThisWeek(now.my_actions_this_week),
+        homeLine: null,
       }
   }
 }

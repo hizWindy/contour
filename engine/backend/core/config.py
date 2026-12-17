@@ -373,7 +373,7 @@ EDITABLE_KEYS: Final[list[str]] = [
     "effort_meeting_follow_up",
     "think_first_meeting_follow_up",
     "max_tokens_meeting_follow_up",
-    # The Strategy meeting (PLAN-V38 T1-3). The meeting's own five, which a person with the Run
+    # The Strategy meeting (PLAN-V38 T1-3). The meeting's own six, which a person with the Run
     # tick also changes in its Meeting settings (choice 6; that route changes nothing else).
     *MEETING_SETTINGS,
     # The Platform admin's: the field map (choice 5) but the deal's "Strategy meeting" field
@@ -1261,7 +1261,8 @@ class Settings(BaseSettings):
     # Run tick. They drive only the reminders, the drafts and Today: a meeting starts when
     # someone presses Start meeting (choice 7). The day and the time are Melbourne's, like the
     # schedules. Every two weeks: the meetings fall in the weeks an even number of weeks from
-    # the week of `strategy_meeting_count_from` (weeks start on Monday). Blank: from this week.
+    # the week of `strategy_meeting_count_from` (weeks start on Monday). Blank: from the week
+    # of 5 Jan 2026 (`cycle.COUNT_FROM`).
     strategy_meeting_day: MeetingDay = "tuesday"
     strategy_meeting_time: str = Field("09:00", pattern=CLOCK_PATTERN, max_length=5)
     strategy_meeting_every: MeetingEvery = "weekly"

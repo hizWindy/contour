@@ -17,7 +17,7 @@ import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import { routes } from '@/router'
 import { phoneActionsFor } from '@/shell/home-data'
 import { menuList } from '@/shell/menu-list'
-import type { CommandsProps } from '@/shell/nav'
+import { isHere, type CommandsProps } from '@/shell/nav'
 import { visibleModules } from '@/shell/visible-modules'
 import { renderWithProviders } from '@/test/render'
 import ActionsPage from './actions/index'
@@ -102,6 +102,18 @@ describe('the Strategy meeting in the menu', () => {
     expect(chain('/strategy-meeting/minutes')).toEqual(['/', 'strategy-meeting', 'minutes'])
     // No menu and no top bar: its own route, beside the sign-in page's.
     expect(chain('/strategy-meeting/meeting')).toEqual(['/strategy-meeting/meeting', undefined])
+  })
+
+  it('counts the meeting screen as none of its four pages, so it warms none of their reads', () => {
+    // The shell warms a project's other pages while one of them is open (`shell/warm-module.ts`).
+    // The meeting screen fills a shared screen with no menu: nobody goes on to them from there.
+    const here = (pathname: string): string[] =>
+      STRATEGY_MEETING_MODULE.pages
+        .filter((page) => isHere(pathname, page))
+        .map((page) => page.label)
+    expect(here('/strategy-meeting/meeting')).toEqual([])
+    expect(here('/strategy-meeting')).toEqual(['Key projects'])
+    expect(here('/strategy-meeting/updates')).toEqual(['Status updates'])
   })
 })
 

@@ -26,7 +26,14 @@ from typing import Any
 import pytest
 from sqlalchemy import select, update
 
-from apps.strategy_meeting.actions import GONE_DONE, GONE_OPEN, NO_TASK_DONE, NO_TASK_OPEN
+from apps.strategy_meeting.actions import (
+    GONE_DONE,
+    GONE_OPEN,
+    NO_TASK_DONE,
+    NO_TASK_OPEN,
+    NOT_MADE_DONE,
+    NOT_MADE_OPEN,
+)
 from apps.strategy_meeting.tables import Action, Meeting, Project
 from core.api.deps import claude_dependency, settings_dependency
 from core.claude.client import claude_holder
@@ -240,6 +247,7 @@ async def test_the_page_shows_mine_with_its_tiles_tabs_and_rows(
             "due_tomorrow": 0,
             "tomorrow_on": "2026-12-17",
             "words": "Nothing due tomorrow.",
+            "head_starts": 0,
         },
         "looks_done": {
             "count": 0,
@@ -299,6 +307,7 @@ async def test_the_page_shows_mine_with_its_tiles_tabs_and_rows(
             "words": "A newer action from 15 Dec replaces this: Send the second layout option.",
         },
         "can_change": True,
+        "head_start": None,
     }
     assert late["owner"] == {"id": str(week.people["jo"]), "name": "Jo Sample"}
     assert (no_task["task"], no_task["task_words"]) == ("none", NO_TASK_OPEN)
@@ -319,6 +328,7 @@ async def test_everyone_shows_the_team_and_each_tab(
         "due_tomorrow": 1,
         "tomorrow_on": None,
         "words": "1 due tomorrow, Thu 17 Dec.",
+        "head_starts": 0,
     }
     assert tiles["looks_done"] | {"ai_on": None} == {
         "count": 1,
@@ -498,11 +508,38 @@ async def test_an_action_with_no_task_yet_is_ticked_here_only(
     body = ticked.json()
     assert (body["where"], body["words"]) == (
         "here_only",
-        "Done in Contour HQ only. Its HubSpot task is made when the minutes are sent.",
+        "Done. When the minutes are sent, its HubSpot task is made and ticked done.",
     )
     assert (body["action"]["mark"]["words"], body["action"]["task"]) == ("Done", "none")
     assert body["action"]["task_words"] == NO_TASK_DONE
     assert hubspot.calls == []  # HubSpot isn't asked at all
+
+
+async def test_once_its_minutes_went_an_action_with_no_task_says_the_minutes_couldnt_make_one(
+    world: World, hubspot: FakeHubSpot, settings: dict[str, Any]
+) -> None:
+    week = await a_week(world, hubspot)
+    a2 = week.ids["a2"]
+    async with world.factory() as db:  # its meeting's minutes went, with no task for it
+        meeting_id = (await action_of(world, a2)).meeting_id
+        await db.execute(
+            update(Meeting)
+            .where(Meeting.id == meeting_id)
+            .values(minutes_sent_at=datetime.now(UTC))
+        )
+        await db.commit()
+    listed = await page_of(world, "jo.sample", view="everyone")
+    row = next(item for item in listed["items"] if item["id"] == str(a2))
+    assert (row["task"], row["task_words"]) == ("none", NOT_MADE_OPEN)
+    ticked = await post(world, "jo.sample", f"/{a2}/done")
+    assert ticked.status_code == 200, ticked.text
+    body = ticked.json()
+    assert (body["where"], body["words"]) == (
+        "here_only",
+        "Done in Contour HQ only. The minutes couldn't make its HubSpot task.",
+    )
+    assert body["action"]["task_words"] == NOT_MADE_DONE
+    assert hubspot.calls == []
 
 
 async def test_an_action_whose_task_was_deleted_in_hubspot_says_so(

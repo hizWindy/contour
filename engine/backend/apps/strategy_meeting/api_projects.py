@@ -7,27 +7,34 @@
 - `GET /projects/deals`: open deals to add, by name, for the Run tick.
 - `POST /projects/set-up`: puts the picked deals on the list, for the Run tick.
 - `POST /projects`: adds one deal, for the Run tick ("Add to Key projects").
-- `GET /projects/{project_id}`: a project's panel, for either tick.
+- `GET /projects/{project_id}`: a project's panel, for either tick, with Part 6's win plan,
+  handover note and news, as they were written ahead (`project_texts.py`).
 - `PATCH /projects/{project_id}`: moves a project, and `DELETE /projects/{project_id}` takes it
-  off: the Run tick on any project, a rep on their own (choice 8).
+  off: the Run tick on any project, a rep on their own (choice 8). A move from BD to CR starts the
+  handover note, written after the response (`handover.write_soon`).
+- `PUT /projects/{project_id}/handover`: saves a person's edit of the handover note (Part 6): the
+  Run tick on any project, a rep on their own.
 
 A Viewer with a tick reads only: every change is a 403 `viewer_read_only`. No route here asks AI
 or HubSpot. A route checks the request and calls a service (`project_list.py`, `project_edit.py`,
-`export.py`).
+`project_texts.py`, `handover.py`, `export.py`).
 """
 
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Final
 
-from fastapi import APIRouter, Depends, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 
-from apps.strategy_meeting import export, project_edit, project_list
+from apps.strategy_meeting import export, handover, moves, project_edit, project_list, project_texts
 from apps.strategy_meeting.api import runs
 from apps.strategy_meeting.deal_store import SEARCH_MAX
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.project_list import Person
 from apps.strategy_meeting.schemas import (
     StrategyDealsOut,
+    StrategyHandoverIn,
+    StrategyHandoverOut,
     StrategyProjectAddIn,
     StrategyProjectMoveIn,
     StrategyProjectPanelOut,
@@ -37,7 +44,7 @@ from apps.strategy_meeting.schemas import (
     StrategySetUpOut,
     StrategySuggestedOut,
 )
-from core.api.access import SignedInDep, need
+from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import INT32_MAX, NO_NUL_PATTERN
 from core.api.signin import NowDep
@@ -62,6 +69,18 @@ def person_of(auth: AuthContext | None) -> Person:
     if auth is None:
         return Person(user_id=None, runs=True, read_only=False)
     return Person(user_id=auth.user.id, runs=runs(auth), read_only=is_viewer(auth.user.role))
+
+
+def may_of(auth: AuthContext | None) -> Callable[[str], bool]:
+    """Whether the person has a tick and may change things with it (never a Viewer). Sign-in
+    off: yes."""
+
+    def may(feature: str) -> bool:
+        if auth is None:
+            return True
+        return can_feature(auth, feature) and not is_viewer(auth.user.role)
+
+    return may
 
 
 @router.get(
@@ -197,15 +216,29 @@ async def strategy_projects_add(
     summary="A project's panel",
     description=(
         "A project's row, its section, its Talk about it first card, where each fact is from, "
-        "the description and its history, newest first. 404 `project_not_found` when it isn't "
-        "on the list. " + NO_TICK
+        "the description and its history, newest first. Its win plan, its handover note (a CR "
+        "project, once it moved from BD) and its news that matters, as they were written ahead: "
+        "no AI request. 404 `project_not_found` when it isn't on the list. " + NO_TICK
     ),
     dependencies=[READ],
 )
 async def strategy_project(
-    project_id: ProjectId, db: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
+    request: Request,
+    project_id: ProjectId,
+    db: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
 ) -> StrategyProjectPanelOut:
-    return await project_list.panel(db, settings, now, person_of(auth), project_id)
+    return await project_texts.panel(
+        db,
+        settings,
+        request.app.state.apps,
+        now,
+        person_of(auth),
+        project_id,
+        may=may_of(auth),
+    )
 
 
 @router.patch(
@@ -222,6 +255,7 @@ async def strategy_project(
     dependencies=[CHANGE],
 )
 async def strategy_project_move(
+    request: Request,
     project_id: ProjectId,
     body: StrategyProjectMoveIn,
     db: SessionDep,
@@ -229,7 +263,10 @@ async def strategy_project_move(
     auth: SignedInDep,
     now: NowDep,
 ) -> StrategyProjectStateOut:
-    return await project_edit.move(db, settings, now, project_id, body, person_of(auth))
+    moved = await project_edit.move(db, settings, now, project_id, body, person_of(auth))
+    if moves.waiting(db):  # it moved from BD to CR: its handover note is written next
+        handover.write_soon(request.app)
+    return moved
 
 
 @router.delete(
@@ -253,3 +290,28 @@ async def strategy_project_take_off(
     version: Annotated[int, Query(ge=1, le=INT32_MAX, description="The version last read")],
 ) -> StrategyProjectStateOut:
     return await project_edit.take_off(db, settings, now, project_id, version, person_of(auth))
+
+
+@router.put(
+    "/projects/{project_id}/handover",
+    response_model=StrategyHandoverOut,
+    summary="Edit the handover note",
+    description=(
+        "Saves the three parts of a project's handover note as a person edited them, with the "
+        "version last read. The note then says it was edited, and AI never writes over it. "
+        "Email addresses and phone numbers are cut out. The Run tick may edit any project's note; "
+        "a rep only their own (403 `not_your_project`). 409 `handover_changed` when it changed "
+        "since. 404 `handover_not_found` before the project ever moved from BD to CR. 404 "
+        "`project_not_found`. " + VIEWER + " " + NO_TICK
+    ),
+    dependencies=[CHANGE],
+)
+async def strategy_project_handover(
+    project_id: ProjectId,
+    body: StrategyHandoverIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+) -> StrategyHandoverOut:
+    return await handover.edit(db, settings, now, project_id, body, person_of(auth))

@@ -6,13 +6,19 @@
  *
  * Today is Thu 17 Dec 2026: the week runs to Sun 20 Dec, tomorrow is Fri 18 Dec, and the last two
  * meetings were on 9 and 16 Dec.
+ *
+ * Three actions have a head start (T6-5, AI task 9), as `head_start_view.py` words them: Sam's
+ * late call has call prep, Jo's layout option an email, and Alex's site walk three free times,
+ * which only Alex can send. Send the invite books, then ticks, as `invite.py` does.
  */
 import type { Schemas } from '@/api/types'
 import type { Action, ActionsPage, ActionTab, ActionView, TasksChecked } from './queries'
 
 type Changed = Schemas['StrategyActionChangeOut']
 type ManyChanged = Schemas['StrategyActionsChangeOut']
-type Person = NonNullable<Action['owner']>
+type Invited = Schemas['StrategyInviteOut']
+type HeadStart = NonNullable<Action['head_start']>
+export type Person = NonNullable<Action['owner']>
 
 export const TODAY = '2026-12-17'
 export const TOMORROW = '2026-12-18'
@@ -30,7 +36,111 @@ export const NO_TASK_WORDS =
   'Its HubSpot task is made when the minutes are sent. Until then, a tick stays in Contour HQ.'
 export const GONE_WORDS =
   "Its HubSpot task isn't there any more: it may have been deleted in HubSpot. A tick stays in Contour HQ."
+/**
+ * The server's line for a done action with no task yet (`NO_TASK_DONE` in `actions.py`): the
+ * minutes' send makes it, then ticks it done.
+ */
+export const NO_TASK_DONE_WORDS =
+  'When the minutes are sent, its HubSpot task is made and ticked done.'
+export const GONE_DONE_WORDS = 'Done in Contour HQ only: its HubSpot task was deleted in HubSpot.'
+export const GONE_CLOSED_WORDS =
+  'Closed in Contour HQ only: its HubSpot task was deleted in HubSpot.'
+/** A done action of mine whose task the minutes haven't made yet: they make it, then tick it. */
+export const DONE_BEFORE_MINUTES = 'Book the furniture showroom visit'
+
+/**
+ * The server's line for its task (`task_words` in `actions.py`), before its minutes went: a closed
+ * action with no task has none, as the minutes never make one for it.
+ */
+function taskWordsOf(task: Action['task'], status: Action['status']): string | null {
+  if (task === 'none') {
+    return { open: NO_TASK_WORDS, done: NO_TASK_DONE_WORDS, closed: null }[status]
+  }
+  if (task === 'gone') {
+    return { open: GONE_WORDS, done: GONE_DONE_WORDS, closed: GONE_CLOSED_WORDS }[status]
+  }
+  return null
+}
 export const NOT_YET_ANSWER = 'OK. It stays open, and Looks done comes back only with newer proof.'
+
+/** Who the head start's invite goes to, at Contoso. */
+export const INVITE_TO = 'Kim Sample'
+export const NEEDS_TICK =
+  'Sending an invite needs the Book meetings in Outlook tick. An admin can give it in Admin, People.'
+/** The call prep's link: Companies' own address for Fabrikam, with call prep open. */
+export const PREP_LINK = '/companies/90301?prep=1'
+
+/** Alex's three free times (Melbourne's summer time is UTC+11). */
+export const FREE_TIMES = [
+  {
+    starts_at: '2026-12-18T00:00:00Z',
+    ends_at: '2026-12-18T01:00:00Z',
+    label: 'Fri 18 Dec, 11:00 am',
+  },
+  {
+    starts_at: '2026-12-21T03:00:00Z',
+    ends_at: '2026-12-21T04:00:00Z',
+    label: 'Mon 21 Dec, 2:00 pm',
+  },
+  {
+    starts_at: '2026-12-22T23:00:00Z',
+    ends_at: '2026-12-23T00:00:00Z',
+    label: 'Wed 23 Dec, 10:00 am',
+  },
+]
+
+const CALL_HEAD: HeadStart = {
+  kind: 'call',
+  label: 'Call prep ready',
+  kind_words: 'Call prep by AI',
+  made_at: '2026-12-16T20:00:00Z',
+  note: 'From the 9 Dec meeting and the last call note.',
+  call: {
+    open_with: 'Last time you said the board would pick a lease option before Christmas.',
+    ask: 'Which of the three options does the board favour, and who signs it off?',
+    have_ready: 'The cost of each option, and the move dates from the 9 Dec meeting.',
+    prep_link: PREP_LINK,
+  },
+  email: null,
+  times: null,
+}
+
+const EMAIL_HEAD: HeadStart = {
+  kind: 'email',
+  label: 'Email drafted',
+  kind_words: 'Email drafted by AI',
+  made_at: '2026-12-16T20:00:00Z',
+  note: null,
+  email: {
+    to: 'Lee Sample',
+    subject: 'The second layout option',
+    body: 'Hi Lee,\n\nAs agreed on 16 Dec, the second layout option is attached. It keeps the open plan on level 3 and moves the meeting rooms to the core.\n\nKind regards,',
+  },
+  call: null,
+  times: null,
+}
+
+/** As Alex sees it: their own Outlook. `seen` words it for anyone else. */
+const TIMES_HEAD: HeadStart = {
+  kind: 'times',
+  label: '3 free times to book',
+  kind_words: 'Free times found by AI',
+  made_at: '2026-12-16T20:00:00Z',
+  note: null,
+  times: {
+    legend: 'Free in your Outlook',
+    slots: FREE_TIMES,
+    minutes: 60,
+    title: 'Contoso and Contour: Site walk',
+    invite_words: `The invite goes to their COO, ${INVITE_TO}: a 1-hour site walk at their Melbourne office. Sending it marks the action done.`,
+    then_words: 'The meeting is logged in HubSpot too.',
+    can_send: true,
+    why_not: null,
+    booked: null,
+  },
+  call: null,
+  email: null,
+}
 
 /** An action's id, by its number: `actionId(1)`. */
 export function actionId(n: number): string {
@@ -47,6 +157,7 @@ function row(n: number, over: Partial<Action> & Pick<Action, 'what' | 'company'>
     due_on: TOMORROW,
     from_words: `${over.company ?? ''} · from the ${meetingOn === '2026-12-16' ? '16' : '9'} Dec meeting`,
     group: 'this_week',
+    head_start: null,
     hubspot_deal_id: `90${String(n)}`,
     looks_done: null,
     mark: { kind: 'tomorrow', words: 'Tomorrow' },
@@ -103,6 +214,7 @@ export function allActions(): Action[] {
       due_on: '2026-12-15',
       group: 'late',
       mark: { kind: 'late', words: 'Late · due Tue 15 Dec' },
+      head_start: CALL_HEAD,
     }),
     row(4, {
       what: 'Send the engagement letter',
@@ -130,6 +242,7 @@ export function allActions(): Action[] {
       meeting_on: '2026-12-16',
       due_on: '2026-12-19',
       mark: { kind: 'this_week', words: 'Sat 19 Dec' },
+      head_start: EMAIL_HEAD,
     }),
     row(7, {
       what: 'Book the site walk for January',
@@ -138,6 +251,7 @@ export function allActions(): Action[] {
       meeting_on: '2026-12-16',
       due_on: '2026-12-20',
       mark: { kind: 'this_week', words: 'Sun 20 Dec' },
+      head_start: TIMES_HEAD,
     }),
     row(8, {
       what: 'Send the cost plan before the review',
@@ -185,6 +299,22 @@ export function allActions(): Action[] {
       done_by: JO,
       mark: { kind: 'done', words: 'Done · in HubSpot' },
     }),
+    // Ticked before the 16 Dec minutes went: when they go, its task is made, then ticked done.
+    row(12, {
+      what: DONE_BEFORE_MINUTES,
+      company: 'Wingtip',
+      owner: SAM,
+      meeting_on: '2026-12-16',
+      due_on: '2026-12-18',
+      group: 'done',
+      status: 'done',
+      on_time: true,
+      done_at: '2026-12-16T23:30:00Z',
+      done_by: SAM,
+      mark: { kind: 'done', words: 'Done' },
+      task: 'none',
+      task_words: NO_TASK_DONE_WORDS,
+    }),
   ]
 }
 
@@ -196,6 +326,10 @@ export interface ActionsState {
   canRun: boolean
   viewer: boolean
   aiOn: boolean
+  /** AI task 9 is on: the head starts show. */
+  headStartsOn: boolean
+  /** The person signed in has the Book meetings in Outlook tick. */
+  books: boolean
   /** Each open action as it was, for an Open again. */
   opened: ReadonlyMap<string, Action>
 }
@@ -208,6 +342,8 @@ export function actionsState(over: Partial<Omit<ActionsState, 'opened'>> = {}): 
     canRun: false,
     viewer: false,
     aiOn: true,
+    headStartsOn: true,
+    books: true,
     ...over,
     opened: new Map(rows.filter((one) => one.status === 'open').map((one) => [one.id, one])),
   }
@@ -240,6 +376,34 @@ function shortDay(day: string): string {
   return `${String(date)} ${months[(month ?? 1) - 1] ?? ''}`
 }
 
+function firstOfName(person: Person | null): string {
+  return (person?.name ?? '').split(' ')[0] ?? ''
+}
+
+/**
+ * The head start as the person signed in sees it: none while AI task 9 is off or on a closed
+ * action, and free times that only their owner, with the Book tick, can send.
+ */
+function headStartSeen(state: ActionsState, action: Action): HeadStart | null {
+  const head = action.head_start
+  if (!head || !state.headStartsOn || action.status !== 'open') return null
+  if (!head.times || head.times.booked) return head
+  const mine = action.owner?.id === state.me
+  const first = firstOfName(action.owner)
+  let whyNot: string | null = null
+  if (!mine) whyNot = `Only ${first} can send it, from their own Outlook.`
+  else if (!state.books || state.viewer) whyNot = NEEDS_TICK
+  return {
+    ...head,
+    times: {
+      ...head.times,
+      legend: mine ? 'Free in your Outlook' : `Free in ${first}'s Outlook`,
+      can_send: whyNot === null,
+      why_not: whyNot,
+    },
+  }
+}
+
 /** Each row as the person signed in sees it: theirs, and whether they may change it. */
 function seen(state: ActionsState, action: Action): Action {
   const mine = action.owner?.id === state.me
@@ -248,6 +412,7 @@ function seen(state: ActionsState, action: Action): Action {
     mine,
     can_change: !state.viewer && (mine || state.canRun),
     looks_done: state.aiOn && action.status === 'open' ? action.looks_done : null,
+    head_start: headStartSeen(state, action),
   }
 }
 
@@ -277,6 +442,10 @@ export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab): A
   if (replaced === 2) lateWords += ' Newer actions replace both.'
   if (replaced > 2) lateWords += ' Newer actions replace them.'
   const tomorrow = week.filter((action) => action.due_on === TOMORROW).length
+  const heads = week.filter((action) => action.head_start).length
+  const weekWords = tomorrow
+    ? `${String(tomorrow)} due tomorrow, Fri 18 Dec.`
+    : 'Nothing due tomorrow.'
   const items = tab === 'now' ? [...late, ...week] : tab === 'later' ? later : [...done].reverse()
   return {
     can_run: state.canRun && !state.viewer,
@@ -329,8 +498,9 @@ export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab): A
       due_this_week: {
         count: week.length,
         due_tomorrow: tomorrow,
+        head_starts: heads,
         tomorrow_on: TOMORROW,
-        words: tomorrow ? `${String(tomorrow)} due tomorrow, Fri 18 Dec.` : 'Nothing due tomorrow.',
+        words: heads ? `${weekWords} AI has a head start on ${String(heads)}.` : weekWords,
       },
       looks_done: {
         ai_on: state.aiOn,
@@ -453,13 +623,27 @@ export function changeOn(
     }
     words = firstWords(change, before.task)
   }
+  // Its task's line follows its status, as the server's does.
+  after = { ...after, task_words: taskWordsOf(after.task, after.status) }
   state.rows = state.rows.map((one) => (one.id === id ? after : one))
   return { action: seen(state, after), where, words }
 }
 
+/**
+ * Before its minutes went, a change to an action with no task gets the whole answer the server
+ * gives (`BEFORE_MINUTES` in `action_changes.py`): a done one's task is made and ticked done when
+ * they go, and a closed one never gets one.
+ */
+const BEFORE_MINUTES = {
+  done: 'Done. When the minutes are sent, its HubSpot task is made and ticked done.',
+  close: "Closed. It won't get a HubSpot task.",
+  reopen: 'Open again. Its HubSpot task is made when the minutes are sent.',
+}
+
 function firstWords(change: 'done' | 'close' | 'reopen', task: Action['task']): string {
   const [hubspot, here] = FIRST[change]
-  return task === 'sent' ? hubspot : `${here} ${WHY[task]}`
+  if (task === 'sent') return hubspot
+  return task === 'none' ? BEFORE_MINUTES[change] : `${here} ${WHY[task]}`
 }
 
 /** Several at once on the made-up server, one after the other, as the server does. */
@@ -500,5 +684,103 @@ export function checked(over: Partial<TasksChecked> = {}): TasksChecked {
     gone: 0,
     words: null,
     ...over,
+  }
+}
+
+/**
+ * Send the invite on the made-up server, as `invite.py` does: only the owner, with the Book tick,
+ * one of the times offered; booked, then ticked. `ticked` false: booked, but the tick was refused
+ * (sending to HubSpot is off), so the row says it is booked.
+ */
+export function inviteOn(
+  state: ActionsState,
+  id: string,
+  startsAt: string,
+  ticked = true,
+): Invited | Refusal {
+  const before = state.rows.find((one) => one.id === id)
+  if (!before) {
+    return {
+      status: 404,
+      code: 'action_not_found',
+      title: 'No such action',
+      detail: "There's no such action.",
+    }
+  }
+  if (before.owner?.id !== state.me) {
+    return {
+      status: 403,
+      code: 'not_your_invite',
+      title: 'Not your invite',
+      detail: `Only ${firstOfName(before.owner)} can send this invite, from their own Outlook.`,
+    }
+  }
+  if (!state.books) {
+    return {
+      status: 403,
+      code: 'booking_not_allowed',
+      title: "You can't book meetings",
+      detail: NEEDS_TICK,
+    }
+  }
+  if (before.status !== 'open') {
+    return {
+      status: 409,
+      code: 'action_not_open',
+      title: "This action isn't open",
+      detail:
+        "This action is done already, so there's nothing to book. Book a meeting in Calendar if you still need one.",
+    }
+  }
+  const head = before.head_start
+  const times = state.headStartsOn ? head?.times : null
+  if (!head || !times || times.booked) {
+    return {
+      status: 409,
+      code: 'no_free_times',
+      title: 'No free times to book',
+      detail: 'This action has no free times to book now. Book the meeting in Calendar instead.',
+    }
+  }
+  const slot = times.slots.find((one) => one.starts_at === startsAt)
+  if (!slot) {
+    return {
+      status: 422,
+      code: 'time_not_offered',
+      title: 'Not one of the free times',
+      detail: "That time isn't one of the free times offered. Pick one of them.",
+    }
+  }
+  const lead = `Booked for ${slot.label}, and the invite went to ${INVITE_TO}.`
+  if (!ticked) {
+    const booked: Action = {
+      ...before,
+      head_start: {
+        ...head,
+        label: 'Meeting booked',
+        times: {
+          ...times,
+          slots: [],
+          can_send: false,
+          why_not: null,
+          booked: `Booked for ${slot.label}. The action isn't ticked yet.`,
+        },
+      },
+    }
+    state.rows = state.rows.map((one) => (one.id === id ? booked : one))
+    return {
+      action: seen(state, booked),
+      booked: true,
+      where: null,
+      words: `${lead} ${writingOff().detail}`,
+    }
+  }
+  const changed = changeOn(state, id, 'done')
+  if ('status' in changed) return changed
+  return {
+    action: changed.action,
+    booked: true,
+    where: changed.where,
+    words: `${lead} ${changed.words}`,
   }
 }

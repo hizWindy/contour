@@ -19,6 +19,7 @@ import {
   DUE_THIS_WEEK,
   emptyWords,
   EVERYONE,
+  inviteDoes,
   LATE,
   leftTitle,
   LOOKS_DONE,
@@ -135,6 +136,18 @@ describe('an empty list', () => {
     })
     expect(emptyWords('done', 'mine', null, TODAY).line).toBe(
       'None of your actions was ticked or closed.',
+    )
+  })
+})
+
+describe('what Send the invite does', () => {
+  it("says Calendar's own line, then the server's words for today's settings", () => {
+    expect(inviteDoes('The meeting is logged in HubSpot too, and AI drafts its pre-read.')).toBe(
+      'Your Outlook sends the invite, so the client sees your name and replies reach you. The meeting is logged in HubSpot too, and AI drafts its pre-read.',
+    )
+    // Nothing else happens: Calendar's line alone, never a promise the settings don't keep.
+    expect(inviteDoes(null)).toBe(
+      'Your Outlook sends the invite, so the client sees your name and replies reach you.',
     )
   })
 })

@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from apps.strategy_meeting import actions
 from apps.strategy_meeting.action_rules import (
     ActionFacts,
     Judged,
@@ -205,3 +206,29 @@ def test_the_words() -> None:
     assert later_tab_words(12) == "12 open · after this week"
     assert done_tab_words(5, EIGHTH) == "5 since 8 Dec"
     assert done_tab_words(0, None) == "None yet"
+
+
+# --- Its HubSpot task's line (PLAN-V38 T5-3, after FB item 7) ----------------------------------
+
+TASK_LINES = [
+    # (task, status, minutes sent, its line)
+    ("sent", "open", True, None),
+    ("sent", "done", True, None),
+    ("none", "open", False, "NO_TASK_OPEN"),
+    ("none", "done", False, "NO_TASK_DONE"),  # the send makes it, then ticks it done
+    ("none", "closed", False, None),  # a closed action never gets a task
+    ("none", "open", True, "NOT_MADE_OPEN"),  # its minutes went without one
+    ("none", "done", True, "NOT_MADE_DONE"),
+    ("none", "closed", True, None),
+    ("gone", "open", True, "GONE_OPEN"),
+    ("gone", "done", True, "GONE_DONE"),
+    ("gone", "closed", True, "GONE_CLOSED"),
+]
+
+
+@pytest.mark.parametrize(("task", "status", "minutes_sent", "line"), TASK_LINES)
+def test_its_task_line_says_what_happens_to_its_task(
+    task: str, status: str, minutes_sent: bool, line: str | None
+) -> None:
+    expected = None if line is None else getattr(actions, line)
+    assert actions.task_words(task, status=status, minutes_sent=minutes_sent) == expected  # type: ignore[arg-type]

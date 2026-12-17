@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.strategy_meeting.evidence_store import NOT_HELD
 from apps.strategy_meeting.rules import cents_of
+from core.ai_notes import strip_contacts
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
     HubSpotCall,
@@ -237,7 +238,7 @@ async def deal_titles(
     )
     titles: dict[str, list[str]] = defaultdict(list)
     for deal_id, title in rows.all():
-        text = " ".join((title or "").split())[:TITLE_MAX]
+        text = " ".join(strip_contacts(title or "").split())[:TITLE_MAX]  # as the other tasks do
         if text and text not in titles[deal_id] and len(titles[deal_id]) < most:
             titles[deal_id].append(text)
     return {deal_id: tuple(found) for deal_id, found in titles.items()}

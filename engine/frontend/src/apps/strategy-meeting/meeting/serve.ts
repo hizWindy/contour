@@ -12,16 +12,13 @@ import type { Call } from '@/test/mock-api'
 import { createTestQueryClient } from '@/test/render'
 import { strategyNow } from '../now-fixtures'
 import type { Meeting, MeetingAction, MeetingNote, MeetingNow, Pick, StepIn } from './api'
-import { callNoteOptions, heardNote, meeting, TEAM } from './fixtures'
+import { heardNote, meeting, TEAM } from './fixtures'
 
 export const API = '/api/v1'
 export const CURRENT_PATH = `${API}/strategy-meeting/meetings/current`
 export const MEETINGS_PATH = `${API}/strategy-meeting/meetings`
-export const OPTIONS_PATH = `${API}/companies/call-notes/options`
 
 export interface ServeOptions {
-  /** The voice tool, or null when this person can't read the call notes' options (403). */
-  voice?: 'browser_service' | 'browser_model' | 'typing' | null
   /** What AI hears in a note, from its words. By default, one action and one change. */
   noteFor?: (body: { client_key: string; body: string; project_id?: string | null }) => MeetingNote
 }
@@ -49,7 +46,7 @@ export function asked(calls: readonly Call[]): string[] {
 export function serveMeeting(
   signIn: SignIn,
   start: MeetingNow,
-  { voice = 'browser_service', noteFor }: ServeOptions = {},
+  { noteFor }: ServeOptions = {},
 ): FakeMeetingServer {
   let state: MeetingNow = start
   let online = true
@@ -91,11 +88,6 @@ export function serveMeeting(
       })
     }
     if (path === `${API}/strategy-meeting/now`) return Response.json(strategyNow())
-    if (path === OPTIONS_PATH) {
-      return voice === null
-        ? problem(403, "You don't have access", 'feature_not_allowed')
-        : Response.json(callNoteOptions({ voice_tool: voice }))
-    }
     if (path === CURRENT_PATH) return Response.json(state)
     if (path === MEETINGS_PATH && method === 'POST') {
       if (state.meeting) {
@@ -149,14 +141,18 @@ export function serveMeeting(
       state = { ...state, meeting: { ...current, notes: [...current.notes, saved] } }
       return Response.json(saved)
     }
-    const noteCall = /^\/notes\/([^/]+)\/(add|not-now)$/.exec(rest)
+    const noteCall = /^\/notes\/([^/]+)\/(add|not-now|undo)$/.exec(rest)
     if (noteCall && method === 'POST') {
       const note = current.notes.find((one) => one.id === noteCall[1])
       if (!note) return problem(404, 'Note not found', 'meeting_item_not_found')
-      if (noteCall[2] === 'not-now') {
+      if (noteCall[2] === 'not-now' || noteCall[2] === 'undo') {
         const keys = new Set((body.keys as string[] | undefined) ?? [])
+        // Not now leaves what isn't added; Undo shows what Not now left again, as new.
+        const [from, to] = noteCall[2] === 'undo' ? ['not_now', 'new'] : [null, 'not_now']
         const leave = <T extends { key: string; state: string }>(item: T): T =>
-          keys.has(item.key) && item.state !== 'added' ? { ...item, state: 'not_now' } : item
+          keys.has(item.key) && item.state !== 'added' && (from === null || item.state === from)
+            ? { ...item, state: to }
+            : item
         const left = {
           ...note,
           actions: note.actions.map(leave),

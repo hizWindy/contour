@@ -15,10 +15,10 @@
 import { useId, type ReactNode } from 'react'
 import { SheetClose } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { ICONS, SectionMark, WIDE } from '../kit'
+import { ICONS, SECTION_TONES, SectionMark, WIDE } from '../kit'
 import type { Meeting, MeetingGroup, MeetingItem } from './api'
 import { shortAud } from './cents'
-import { GROUP_TONES, nameOf } from './items'
+import { nameOf } from './items'
 import { MEETING_MARKS } from './marks'
 import { DISCUSSED, LAST_ACTIONS, NOTHING_TO_DISCUSS, openWords } from './words'
 
@@ -110,7 +110,8 @@ function AgendaLine({ step, current, name, value, state, inPanel, onGo }: LinePr
 
 function AgendaGroup({ group, children }: { group: MeetingGroup; children: ReactNode }) {
   const id = useId()
-  const tone = GROUP_TONES[group.key]
+  // A section's colour mark; the two groups of the meeting's own have an icon instead.
+  const tone = group.key === 'last' || group.key === 'first' ? null : SECTION_TONES[group.key]
   const Icon = group.key === 'first' ? ICONS.talkFirst : null
   return (
     <section aria-labelledby={id} className="flex flex-col gap-1">

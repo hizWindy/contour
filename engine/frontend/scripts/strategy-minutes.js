@@ -18,8 +18,10 @@
  *    above it, and every control 44px or more each way; on a tablet one column; on a laptop two
  *    columns, "What goes out" on the left; the four tiles in one row on a laptop, and below that
  *    two across, with the first and the last the whole width (the tab's rule, `kit/tile-row.tsx`);
- * 3. after a transcript was read and a send left one part failed: it still fits at each size, and
- *    the failed part says why, with its Try again;
+ * 3. after a transcript was read and a send left one part failed: it still fits at each size, the
+ *    failed part says why, with its Try again, the point added from the transcript shows apart from
+ *    the summary's own, the task ticked done already says it was made and then ticked done, and a
+ *    summary point found too late says so, with no Add;
  * 4. by keyboard, on a laptop: Tab reaches the main button; Enter starts the 5 second hold and puts
  *    the focus on Undo; Undo, and Esc, stop it with nothing sent and give the focus back; a double
  *    Enter sends once, after 5 seconds, with every part, says what went and takes the focus there;
@@ -27,7 +29,11 @@
  *    file" takes a .vtt file; "Read it with AI" shows AI at work, then "What AI found", where "Add
  *    to the minutes" adds and the focus moves to its Undo; Done gives the focus back to the page;
  * 6. on a phone, by touch: the pinned send holds and Undo stops it; the upload's steps, the
- *    summary's Edit and an email's Preview each fit, with every control 44px or more.
+ *    summary's Edit and an email's Preview each fit, with every control 44px or more;
+ * 7. an edit too late: Edit holds only the summary's own points, with the note that the added ones
+ *    stay (it fits on a phone too); emailed meanwhile, Save says so in the server's words, the
+ *    minutes are read again, Save goes and Cancel takes the focus; Esc gives it to the card's title,
+ *    and Edit is gone.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: a call it doesn't know gets a 404 here, and the dev server's own `/api` proxy points at
@@ -123,6 +129,16 @@ const SUMMARY_LINES = [
 ]
 
 const waiting = { state: 'waiting', error: null, problem: null }
+/** A point Add to the minutes added to the summary from the transcript. */
+const ADDED_POINT =
+  'Saltbush Labs is hiring 40 people by March, so its lease review may come early.'
+/** The server's refusal once the summary was emailed (`minutes_summary_sent`). */
+const SUMMARY_SENT = {
+  title: 'The summary went out already',
+  status: 409,
+  detail: "It was emailed to the team, so it can't change now.",
+  code: 'minutes_summary_sent',
+}
 
 function minutesOf(change = {}) {
   return {
@@ -150,6 +166,7 @@ function minutesOf(change = {}) {
       edited_by: null,
       edited_at: null,
       can_go_back: false,
+      added: [],
     },
     outgoing: {
       tasks: [
@@ -162,6 +179,7 @@ function minutesOf(change = {}) {
           owner: JO,
           due_on: '2026-12-18',
           tag: null,
+          done: false,
           ...waiting,
         },
         {
@@ -173,6 +191,7 @@ function minutesOf(change = {}) {
           owner: CHRIS,
           due_on: '2026-12-22',
           tag: 'From the transcript \u00b7 24:00',
+          done: false,
           ...waiting,
         },
       ],
@@ -328,20 +347,52 @@ function findingsOf() {
   ]
 }
 
-/** After a Zoom transcript, an edited summary sent at 10:02 am, and a send with one part failed. */
+/** A point for the summary AI found (not an action, a change or Put it first next week). */
+function summaryPoint(n, what, state) {
+  return {
+    ...findingsOf()[1],
+    id: `f1000000-0000-4000-8000-00000000000${n}`,
+    recommend_kind: 'other',
+    state,
+    what,
+    why: 'It matters for the pipeline, and the summary is where the team reads it.',
+    quote: 'They are hiring again.',
+    said_by: JO.name,
+    said_at_seconds: 2700,
+    said_at_words: '45:00',
+    button: 'Add to the minutes',
+    done_words: 'Added to the summary',
+  }
+}
+const LATE_POINT = summaryPoint(5, 'Tidewater Co may sublease a floor next year.', 'new')
+
+/** The summary with the point added from the transcript after its own. */
+function withAdded(summary) {
+  return { ...summary, lines: [...summary.lines, ADDED_POINT], added: [ADDED_POINT] }
+}
+
+/**
+ * After a Zoom transcript, an edited summary sent at 10:02 am with a point added from it, and a
+ * send with one part failed. The first task's action was ticked done before the minutes went.
+ */
 function afterMinutes() {
+  const start = minutesOf()
   const read = minutesOf({
-    findings: findingsOf(),
+    findings: [...findingsOf(), summaryPoint(4, ADDED_POINT, 'added'), LATE_POINT],
     transcript_source: 'zoom',
     transcript_read_at: '2026-12-14T23:10:00Z',
     source_words: 'Live notes and Zoom transcript',
-    summary: {
-      lines: SUMMARY_LINES,
+    summary: withAdded({
+      ...start.summary,
       by: 'you',
-      note: null,
       edited_by: SAM,
       edited_at: '2026-12-14T22:58:00Z',
-      can_go_back: true,
+    }),
+    outgoing: {
+      ...start.outgoing,
+      tasks: start.outgoing.tasks.map((task) =>
+        task.key === TASK_ONE ? { ...task, done: true } : task,
+      ),
     },
     summary_sent_at: '2026-12-14T23:02:00Z',
     sent_words: 'Sent to 3 people at 10:02 am',
@@ -349,6 +400,18 @@ function afterMinutes() {
   const states = Object.fromEntries(ALL_KEYS.map((key) => [key, 'sent']))
   states[TASK_TWO] = ['failed', "HubSpot didn't answer in time, so this task isn't there yet."]
   return withStates(read, states)
+}
+
+/** After a transcript, with a point added to the summary, and nothing sent yet. */
+function addedMinutes() {
+  const start = minutesOf()
+  return minutesOf({
+    findings: [...findingsOf(), summaryPoint(4, ADDED_POINT, 'added')],
+    transcript_source: 'zoom',
+    transcript_read_at: '2026-12-14T23:10:00Z',
+    source_words: 'Live notes and Zoom transcript',
+    summary: withAdded(start.summary),
+  })
 }
 
 const LIST = {
@@ -509,10 +572,22 @@ function readForm(request) {
   return { fields, file }
 }
 
-/** The Strategy meeting's routes for Minutes, with the minutes in memory and every write kept. */
+/**
+ * The Strategy meeting's routes for Minutes, with the minutes in memory and every write kept, and
+ * how many times the minutes were read. `emailed()` sends the summary from another screen.
+ */
 function strategy(start) {
   let minutes = start
   const writes = []
+  let reads = 0
+  const emailed = () => {
+    minutes = {
+      ...minutes,
+      summary: { ...minutes.summary, can_go_back: false },
+      summary_sent_at: NOW.toISOString(),
+      sent_words: 'Sent to 3 people at 10:00 am',
+    }
+  }
 
   const answer = async (route) => {
     const request = route.request()
@@ -530,7 +605,10 @@ function strategy(start) {
         return json(meetingOf(id))
       }
       if (id === MEETING_ID) {
-        if (method === 'GET' && rest === '/minutes') return json(minutes)
+        if (method === 'GET' && rest === '/minutes') {
+          reads += 1
+          return json(minutes)
+        }
         const email = /^\/emails\/([^/]+)$/.exec(rest)
         const person = email ? PEOPLE.find((each) => each.id === email[1]) : undefined
         if (method === 'GET' && person) return json(previewOf(person))
@@ -542,6 +620,7 @@ function strategy(start) {
           if (emails > 0) {
             minutes = {
               ...minutes,
+              summary: { ...minutes.summary, can_go_back: false },
               summary_sent_at: NOW.toISOString(),
               sent_words: `Sent to ${plural(emails, 'person', 'people')} at 10:00 am`,
             }
@@ -551,11 +630,15 @@ function strategy(start) {
         if (method === 'PUT' && rest === '/summary') {
           const { text } = request.postDataJSON()
           writes.push({ path: rest, text })
+          if (minutes.summary_sent_at) return json(SUMMARY_SENT, 409)
+          // As the server keeps it: the summary's own points, then the ones added from the transcript.
+          const own = text === null ? SUMMARY_LINES : text.split('\n')
+          const added = minutes.summary.added.filter((point) => !own.includes(point))
           minutes = {
             ...minutes,
             summary: {
               ...minutes.summary,
-              lines: text === null ? SUMMARY_LINES : text.split('\n'),
+              lines: [...own, ...added],
               by: text === null ? 'ai' : 'you',
               can_go_back: text !== null,
             },
@@ -579,6 +662,24 @@ function strategy(start) {
         if (method === 'POST' && finding) {
           writes.push({ path: rest, body: request.postDataJSON() })
           const state = { add: 'added', undo: 'new', 'not-now': 'not_now' }[finding[2]]
+          const found = minutes.findings.find((each) => each.id === finding[1])
+          const point = found?.recommend_kind === 'other' && finding[2] !== 'not-now'
+          if (point && minutes.summary_sent_at && found.state !== 'not_now') {
+            return json(SUMMARY_SENT, 409)
+          }
+          if (point && found.state !== 'not_now') {
+            const added =
+              state === 'added'
+                ? [...minutes.summary.added, found.what]
+                : minutes.summary.added.filter((each) => each !== found.what)
+            const own = minutes.summary.lines.filter(
+              (line) => !minutes.summary.added.includes(line),
+            )
+            minutes = {
+              ...minutes,
+              summary: { ...minutes.summary, lines: [...own, ...added], added },
+            }
+          }
           minutes = {
             ...minutes,
             findings: minutes.findings.map((each) =>
@@ -601,7 +702,7 @@ function strategy(start) {
       },
     })
   }
-  return { answer, writes }
+  return { answer, writes, emailed, reads: () => reads }
 }
 
 // --- What the checks read off the page -----------------------------------------------------------
@@ -930,6 +1031,26 @@ async function afterChecks(browser) {
         ),
         `${at}: the summary says who it went to, and when`,
       )
+      const summary = page.locator('[data-slot="minutes-summary"]')
+      const added = summary.locator('[data-slot="summary-added"]')
+      check(
+        (await added.getByRole('heading', { name: 'Added from the transcript' }).isVisible()) &&
+          (await added.getByText(ADDED_POINT).isVisible()) &&
+          (await summary.getByText(ADDED_POINT).count()) === 1,
+        `${at}: the point added from the transcript shows apart, once`,
+      )
+      check(
+        ((await page.locator(`[data-part="${TASK_ONE}"]`).textContent()) ?? '').includes(
+          'Already done: its HubSpot task was made, then ticked done.',
+        ),
+        `${at}: the task ticked done already says it was made, then ticked done`,
+      )
+      const late = page.locator(`[data-finding="${LATE_POINT.id}"]`)
+      check(
+        ((await late.textContent()) ?? '').includes("so this can't join it now.") &&
+          (await late.getByRole('button', { name: 'Add to the minutes' }).count()) === 0,
+        `${at}: a summary point found too late says so, with no Add`,
+      )
       await shot(page, `minutes-${size.width}-${theme}-after`)
       await page.close()
     }
@@ -1200,12 +1321,96 @@ async function touchChecks(browser) {
   await page.close()
 }
 
+/** Edit holds only the summary's own points; emailed meanwhile, Save says so and goes. */
+async function lateChecks(browser) {
+  // On a phone: Edit, with its note on the points added from the transcript, fits.
+  {
+    const at = 'on a phone, Edit with points added from the transcript'
+    const page = await openMinutes(browser, PHONE, false, strategy(addedMinutes()))
+    await page.locator('[data-slot="minutes-summary"]').getByRole('button', { name: 'Edit' }).tap()
+    const edit = page.getByRole('dialog', { name: 'Edit the summary' })
+    await edit.waitFor()
+    await page.waitForTimeout(400)
+    report(at, await measure(page, '[role=dialog]', true), true)
+    check(
+      (await edit.getByLabel('One point per line').inputValue()) === SUMMARY_LINES.join('\n'),
+      `${at}: the box holds only the summary's own points`,
+    )
+    check(
+      ((await edit.textContent()) ?? '').includes(
+        'Points added from the transcript stay in the summary',
+      ),
+      `${at}: a note says the added points stay`,
+    )
+    await shot(page, 'minutes-phone-edit-added', false)
+    await edit.getByRole('button', { name: 'Cancel' }).tap()
+    await edit.waitFor({ state: 'detached' })
+    await page.close()
+  }
+
+  const at = 'an edit too late, by keyboard, at 1440px'
+  const service = strategy(addedMinutes())
+  const page = await openMinutes(browser, LAPTOP, false, service)
+  const card = page.locator('[data-slot="minutes-summary"]')
+  check(
+    await tabTo(page, '[data-slot="minutes-summary"] button', 'Edit'),
+    `${at}: Tab reaches Edit`,
+  )
+  await page.keyboard.press('Enter')
+  const edit = page.getByRole('dialog', { name: 'Edit the summary' })
+  await edit.waitFor()
+  // Emailed from another screen while Edit is open.
+  service.emailed()
+  const before = service.reads()
+  await edit.getByLabel('One point per line').focus()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(' Before Christmas.')
+  check(
+    await tabTo(page, '[role=dialog] button[type=submit]', 'Save changes', 6),
+    `${at}: Tab reaches Save`,
+  )
+  await page.keyboard.press('Enter')
+  await edit.getByRole('alert').waitFor({ timeout: 5000 })
+  check(
+    ((await edit.getByRole('alert').textContent()) ?? '').includes(SUMMARY_SENT.detail),
+    `${at}: Save says why, in the server's words`,
+  )
+  await edit
+    .getByRole('button', { name: 'Save changes' })
+    .waitFor({ state: 'detached', timeout: 5000 })
+  check(service.reads() > before, `${at}: the minutes are read again`)
+  check(
+    await focusIs(page, '[role=dialog] button', 'Cancel'),
+    `${at}: Save went, and Cancel has the focus`,
+  )
+  check(
+    (await edit.getByLabel('One point per line').inputValue()).endsWith(' Before Christmas.'),
+    `${at}: what was typed stays`,
+  )
+  report(at, await measure(page, '[role=dialog]', false), false)
+  await shot(page, 'minutes-edit-too-late', false)
+  await page.keyboard.press('Escape')
+  await edit.waitFor({ state: 'detached' })
+  await page.waitForTimeout(300)
+  check(
+    await focusIs(page, '[data-slot="minutes-summary"] h2', 'Summary'),
+    `${at}: Esc gives the focus to the card's title`,
+  )
+  check(
+    (await card.getByRole('button', { name: 'Edit' }).count()) === 0 &&
+      ((await card.textContent()) ?? '').includes('Sent to 3 people at 10:00 am'),
+    `${at}: Edit is gone, and the card says it went`,
+  )
+  await page.close()
+}
+
 const browser = await chromium.launch()
 try {
   await sizeChecks(browser)
   await afterChecks(browser)
   await keyboardChecks(browser)
   await touchChecks(browser)
+  await lateChecks(browser)
 } finally {
   await browser.close()
   await server.close()

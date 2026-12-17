@@ -10,15 +10,17 @@ import { Route, Routes, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
+import type { StrategyProjects } from '@/api/hooks/strategy-projects'
 import type { Feature } from '@/auth/can'
 import { dealPageHref } from '@/components/next-step/steps'
+import type { Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { asWidth } from '@/test/screen'
 import { STRATEGY_MEETING_PATH, UPDATES_PATH } from '../names'
 import { strategyPerson as person } from '../now-fixtures'
 import { keyProjects, projectId, projectPanel } from './fixtures'
 import KeyProjectsPage from './index'
-import { findProject } from './model'
+import { allProjects, findProject } from './model'
 import { changes, LIST_PATH, problem, serveProjects, type ServeOptions } from './test-server'
 
 const RUN: Feature = 'strategy_meeting.run'
@@ -143,7 +145,7 @@ describe('the panel on a laptop', () => {
     expect(history).toHaveTextContent('Sam Sample · 16 Dec')
     expect(history).toHaveTextContent('Added with Set up Key projects')
 
-    // Win plan waits for Part 6: a quiet line, never a gap.
+    // No win plan for this project (`win-plan.test.tsx` has the rest): a quiet line, never a gap.
     await user.click(within(dialog).getByRole('tab', { name: 'Win plan' }))
     expect(within(dialog).getByRole('heading', { name: 'No win plan yet.' })).toBeInTheDocument()
 
@@ -245,16 +247,26 @@ describe('the panel on a laptop', () => {
 })
 
 describe('the panel on a phone', () => {
-  it('comes up from the bottom with the same project, and closes with Esc', async () => {
+  it('comes up from the bottom with the same project; Esc leaves Edit first, then closes it', async () => {
     const { user } = show({ width: 390 })
     const dialog = await panel('Northwind Traders')
     expect(dialog).toHaveAttribute('data-slot', 'bottom-sheet')
     expect(dialog.querySelector('[data-slot="project-panel"]')).not.toBeNull()
     expect(within(dialog).getByText('Rating')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: /^Open in HubSpot/ })).toBeInTheDocument()
+    const edit = () =>
+      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' })
+
+    // Inside Edit, Esc is the form's on a phone too: it leaves the form, and the sheet stays.
+    await user.click(edit())
     expect(
-      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+      within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' }),
     ).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(within(dialog).queryByRole('form')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Northwind Traders' })).toBeInTheDocument()
+    expect(where()).toContain('?project=')
+    expect(edit()).toHaveFocus()
 
     await user.keyboard('{Escape}')
     await waitFor(() => {
@@ -444,6 +456,143 @@ describe('Edit', () => {
       await screen.findByText('Northwind Traders is back on the list.', { exact: false }),
     ).toBeInTheDocument()
   })
+})
+
+/**
+ * A server where taking `id` off works, and the list then comes without it: its row goes, as on
+ * the live list. With `late`, the list comes only once `late` is settled.
+ */
+function takeOffServer(
+  id: string,
+  list: StrategyProjects = keyProjects(),
+  late?: Promise<void>,
+): ServeOptions {
+  const project = findProject(list, id)
+  if (!project) throw new Error(`no project ${id}`)
+  const after = keyProjects({ projects: allProjects(list).filter((one) => one.id !== id) })
+  let off = false
+  return {
+    list,
+    more: {
+      [LIST_PATH]: (call: Call) => {
+        if (call.method !== 'GET') return undefined
+        if (!off || !late) return Response.json(off ? after : list)
+        return late.then(() => Response.json(after)) as unknown as Response
+      },
+      [`${LIST_PATH}/${id}`]: (call: Call) => {
+        if (call.method === 'GET') return Response.json(projectPanel(project))
+        off = true
+        return Response.json({
+          id,
+          hubspot_deal_id: project.hubspot_deal_id,
+          deal_name: project.deal_name,
+          company_name: project.company_name,
+          group: project.group,
+          focus: project.focus,
+          rating: project.rating,
+          strategy_on: project.strategy_on,
+          on_list: false,
+          version: project.version + 1,
+        })
+      },
+    },
+  }
+}
+
+/** Opens the project from its row, then takes it off the list from the panel's Edit. */
+async function takeOff(
+  user: ReturnType<typeof show>['user'],
+  id: string,
+  name: string,
+  { rowGoes = true } = {},
+) {
+  await screen.findByRole('region', { name: 'Key projects by group' })
+  await user.click(rowButton(id))
+  const dialog = await panel(name)
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
+  )
+  within(dialog).getByRole('button', { name: 'Take it off the list' }).focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  if (!rowGoes) return
+  await waitFor(() => {
+    expect(document.querySelector(`[data-row-id="${id}"]`)).toBeNull()
+  })
+}
+
+/** Northwind Partners: the last on Business development this quarter. */
+const NORTHWIND_PARTNERS = projectId(7)
+/** Sample Energy: the one before it. */
+const SAMPLE_ENERGY = projectId(6)
+
+// PLAN-V38's review: the row goes with the project, and the focus never drops to the page's top.
+describe('the focus after Take it off the list', () => {
+  it.each([390, 1440])('moves on to the next row, at %ipx', async (width) => {
+    const { user } = show({ width, open: null, ...takeOffServer(NORTHWIND) })
+    await takeOff(user, NORTHWIND, 'Northwind Traders')
+    await waitFor(() => {
+      expect(rowButton(SAMPLE_LEGAL)).toHaveFocus()
+    })
+  })
+
+  it.each([390, 1440])('moves to the row before, after the last, at %ipx', async (width) => {
+    // The Run tick may change every project, Alex's too.
+    const list = keyProjects({
+      projects: allProjects(keyProjects()).map((one) => ({ ...one, can_change: true })),
+    })
+    const { user } = show({ width, open: null, ...takeOffServer(NORTHWIND_PARTNERS, list) })
+    await takeOff(user, NORTHWIND_PARTNERS, 'Northwind Partners')
+    await waitFor(() => {
+      expect(rowButton(SAMPLE_ENERGY)).toHaveFocus()
+    })
+  })
+
+  it.each([390, 1440])(
+    'moves on when the list comes after the panel has closed, at %ipx',
+    async (width) => {
+      let release: () => void = () => undefined
+      const late = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const { user } = show({ width, open: null, ...takeOffServer(NORTHWIND, undefined, late) })
+      await takeOff(user, NORTHWIND, 'Northwind Traders', { rowGoes: false })
+      // On a laptop the focus moves on at once. On a phone the sheet gives it back to its row,
+      // still there while the list comes, and it moves on as the row goes.
+      const waitsOn = width < 640 ? NORTHWIND : SAMPLE_LEGAL
+      await waitFor(() => {
+        expect(rowButton(waitsOn)).toHaveFocus()
+      })
+      release()
+      await waitFor(() => {
+        expect(document.querySelector(`[data-row-id="${NORTHWIND}"]`)).toBeNull()
+      })
+      await waitFor(() => {
+        expect(rowButton(SAMPLE_LEGAL)).toHaveFocus()
+      })
+    },
+  )
+
+  it.each([390, 1440])(
+    "moves to its section's heading when it was the section's only one, at %ipx",
+    async (width) => {
+      const full = keyProjects()
+      const list = keyProjects({
+        projects: allProjects(full).filter(
+          (one) => one.id === NORTHWIND || one.section !== 'bd_now',
+        ),
+      })
+      const { user } = show({ width, open: null, ...takeOffServer(NORTHWIND, list) })
+      await takeOff(user, NORTHWIND, 'Northwind Traders')
+      const section = screen.getByRole('region', { name: 'To handover/strategy this quarter' })
+      const heading = within(section).getByRole('button', { expanded: true })
+      await waitFor(() => {
+        expect(heading).toHaveFocus()
+      })
+    },
+  )
 })
 
 describe('who may change a project', () => {

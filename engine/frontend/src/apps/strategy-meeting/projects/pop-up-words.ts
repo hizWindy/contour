@@ -4,9 +4,8 @@
  * word is Al-khair's to change at the look (A2).
  */
 import { formatShortDate, formatTime, pluralise } from '@/lib/format'
-import { formatMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { dayWords } from '../kit/words'
-import { centsToDecimal } from './model'
 
 export const CANCEL = 'Cancel'
 export const CLOSE = 'Close'
@@ -113,7 +112,7 @@ export const MINUTES_TO_HELP =
 export const NOBODY_ELSE = 'Nobody else yet.'
 export const ADD_PERSON = 'Add a person'
 export const PICK_PERSON = 'Pick a person'
-export const NO_ONE_TO_ADD = 'Everyone on the key projects is picked.'
+export const NO_ONE_TO_ADD = 'Everyone who can get the minutes is picked.'
 export const SAVE_SETTINGS = 'Save settings'
 export const SAVING_SETTINGS = 'Saving…'
 export const SETTINGS_SAVED = 'Meeting settings saved'

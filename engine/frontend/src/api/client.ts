@@ -313,11 +313,19 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   // Actions (PLAN-V38 T5-3): "Mark 2 done" or "Close both" may write up to 25 HubSpot tasks in a
   // row. Cut off sooner, a change the server still made would look failed.
   ['POST', /\/strategy-meeting\/actions\/bulk$/, TIME_LIMITS.long],
+  // A head start's "Send the invite" (PLAN-V38 T6-5) books through Calendar, in Outlook and then
+  // HubSpot, and then ticks the action's HubSpot task. Cut off sooner, a meeting the server still
+  // books would look failed.
+  ['POST', /\/strategy-meeting\/actions\/[^/]+\/invite$/, TIME_LIMITS.long],
   // The Strategy meeting's minutes (PLAN-V38 T4-5 and T4-6): the send writes to HubSpot and sends
   // the emails, and a transcript goes up and AI reads it inside the request. Cut off sooner, a
   // send the server still makes would look failed.
   ['POST', /\/strategy-meeting\/meetings\/[^/]+\/send$/, TIME_LIMITS.long],
   ['POST', /\/strategy-meeting\/meetings\/[^/]+\/transcript$/, TIME_LIMITS.read],
+  // The meeting screen (PLAN-V38 T4-2 and T4-4): AI reads a note inside the request (45 seconds at
+  // most), and End meeting waits for AI's summary of the minutes (60 seconds at most). Cut off
+  // sooner, a note the server still reads or a meeting it still ends would look failed.
+  ['POST', /\/strategy-meeting\/meetings\/[^/]+\/(notes|end)$/, TIME_LIMITS.long],
 ]
 
 /** The time limit for one call, or `null` for none (a live stream of updates). */

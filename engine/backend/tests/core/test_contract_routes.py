@@ -199,6 +199,8 @@ ROUTES = [
     ("GET", f"{API}/strategy-meeting/projects/{{project_id}}"),
     ("PATCH", f"{API}/strategy-meeting/projects/{{project_id}}"),
     ("DELETE", f"{API}/strategy-meeting/projects/{{project_id}}"),
+    # The handover note (PLAN-V38 Part 6): a person's edit
+    ("PUT", f"{API}/strategy-meeting/projects/{{project_id}}/handover"),
     # The Strategy meeting (PLAN-V38 Part 3): Status updates, saving them, and Remind
     ("GET", f"{API}/strategy-meeting/updates"),
     ("GET", f"{API}/strategy-meeting/updates/team"),
@@ -215,6 +217,7 @@ ROUTES = [
     ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/reopen"),
     ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/close"),
     ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/not-yet"),
+    ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/invite"),
     # The Strategy meeting (PLAN-V38 Part 4): Start meeting and Minutes
     ("POST", f"{API}/strategy-meeting/meetings"),
     ("GET", f"{API}/strategy-meeting/meetings"),

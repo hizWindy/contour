@@ -175,6 +175,7 @@ class Row:
     company_name: str | None
     owner_name: str | None
     done_by_name: str | None
+    minutes_sent: bool = False  # its meeting's minutes count as sent (`send.minutes_sent`)
 
 
 async def rows(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Row]:
@@ -188,6 +189,7 @@ async def rows(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUI
         select(
             Action,
             Meeting.meeting_on,
+            Meeting.minutes_sent_at,
             func.coalesce(HubSpotDeal.name, Project.deal_name),
             HubSpotDeal.hubspot_company_id,
             func.coalesce(HubSpotCompany.name, Project.company_name),
@@ -204,12 +206,13 @@ async def rows(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUI
         .execution_options(populate_existing=True)
     )
     found: dict[uuid.UUID, Row] = {}
-    for action, meeting_on, deal_name, company_id, company_name, owner_name, by_name in (
+    for action, meeting_on, sent_at, deal_name, company_id, company_name, owner_name, by_name in (
         await session.execute(query)
     ).all():
         found[action.id] = Row(
             action=action,
             meeting_on=meeting_on,
+            minutes_sent=sent_at is not None,
             deal_name=deal_name,
             company_id=company_id,
             company_name=company_name,

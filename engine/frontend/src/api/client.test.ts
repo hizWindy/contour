@@ -395,6 +395,8 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     // tick writes one, so it keeps the normal limit.
     expect(at('/strategy-meeting/actions/bulk', { method: 'POST' })).toBe(TIME_LIMITS.long)
     expect(at('/strategy-meeting/actions/a1/done', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    // A head start's Send the invite books through Calendar, then ticks (PLAN-V38 T6-5).
+    expect(at('/strategy-meeting/actions/a1/invite', { method: 'POST' })).toBe(TIME_LIMITS.long)
     // The minutes' send and a transcript's read (PLAN-V38 T4-5 and T4-6); the rest is normal.
     expect(at('/strategy-meeting/meetings/m1/send', { method: 'POST' })).toBe(TIME_LIMITS.long)
     expect(at('/strategy-meeting/meetings/m1/transcript', { method: 'POST' })).toBe(
@@ -403,6 +405,17 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     expect(TIME_LIMITS.read).toBeGreaterThan(150_000)
     expect(at('/strategy-meeting/meetings/m1/minutes')).toBe(TIME_LIMITS.normal)
     expect(at('/strategy-meeting/meetings/m1/summary', { method: 'PUT' })).toBe(TIME_LIMITS.normal)
+    // A note that AI reads (45 seconds at most) and End meeting, which waits for AI's summary (60
+    // seconds at most). Taking a note's part, or moving on, keeps the normal limit.
+    expect(at('/strategy-meeting/meetings/m1/notes', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(at('/strategy-meeting/meetings/m1/end', { method: 'POST' })).toBe(TIME_LIMITS.long)
+    expect(TIME_LIMITS.long).toBeGreaterThan(60_000)
+    for (const part of ['add', 'not-now', 'undo']) {
+      expect(at(`/strategy-meeting/meetings/m1/notes/n1/${part}`, { method: 'POST' })).toBe(
+        TIME_LIMITS.normal,
+      )
+    }
+    expect(at('/strategy-meeting/meetings/m1/step', { method: 'PUT' })).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {

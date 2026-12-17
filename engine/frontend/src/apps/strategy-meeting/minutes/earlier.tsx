@@ -11,7 +11,7 @@ import { ErrorState } from '@/components/error-state'
 import { SmoothHeight } from '@/components/motion/smooth-height'
 import { springs } from '@/components/motion/springs'
 import { useTransition } from '@/components/motion/use-still'
-import { formatMoney } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { melbourneDate } from '@/lib/format'
@@ -27,7 +27,6 @@ import {
   earlierLine,
   LATE_WORD,
   LOADING_ACTIONS,
-  moneyOf,
   NO_ACTIONS,
   NO_EARLIER,
   NO_EARLIER_LINE,
@@ -59,7 +58,7 @@ function EarlierMeeting({ meeting }: { meeting: MeetingListItem }) {
   const bodyId = useId()
   const turn = useTransition(springs.snappy)
   const today = melbourneDate()
-  const bd = formatMoney(moneyOf(meeting.bd_now_cents), {
+  const bd = formatMoney(centsToDecimal(meeting.bd_now_cents), {
     currency: 'AUD',
     decimals: 0,
     compact: true,

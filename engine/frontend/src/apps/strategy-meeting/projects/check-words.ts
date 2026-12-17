@@ -10,8 +10,7 @@
  *   is the server's, and this pop-up's group says "To drop".
  */
 import { formatShortDate, pluralise } from '@/lib/format'
-import { formatMoney } from '@/lib/money'
-import { centsToDecimal } from './model'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 
 /** The fourth tile (choice 15). */
 export const CHECK_TITLE = 'Monthly check'

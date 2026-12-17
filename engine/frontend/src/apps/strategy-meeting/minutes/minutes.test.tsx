@@ -15,18 +15,24 @@ import {
   CHRIS,
   EMAIL_JO,
   EMAIL_KEYS,
+  findingsOf,
   HUBSPOT_KEYS,
   meetingListOf,
   meetingOf,
+  MINUTES_API,
   minutesOf,
   sentResult,
   serveMinutes,
+  SUMMARY_POINT,
+  summaryPointOf,
   TASK_ONE,
   TASK_TWO,
   writesTo,
   type ServeMinutes,
 } from './fixtures'
 import MinutesPage from './index'
+import type { Minutes } from './queries'
+import { ADDED_STAY, DONE_ALREADY, DONE_ALREADY_SENT, POINT_TOO_LATE } from './words'
 
 const JOIN: Feature = 'strategy_meeting.join'
 const RUN: Feature = 'strategy_meeting.run'
@@ -56,6 +62,30 @@ async function waitOut(ms = 5000): Promise<void> {
 
 async function ready(): Promise<void> {
   await screen.findByRole('heading', { name: 'What goes out' })
+}
+
+/** The minutes' reads so far. */
+function reads(calls: ReturnType<typeof open>['calls']): number {
+  return calls.filter((call) => call.method === 'GET' && call.path === MINUTES_API).length
+}
+
+/** The minutes with a point added from the transcript, after the summary's own. */
+function withAdded(change: Partial<Minutes> = {}): Minutes {
+  const base = minutesOf(change)
+  return {
+    ...base,
+    summary: {
+      ...base.summary,
+      lines: [...base.summary.lines, SUMMARY_POINT],
+      added: [SUMMARY_POINT],
+    },
+  }
+}
+
+/** The summary was emailed at 10:02 am. */
+const EMAILED: Partial<Minutes> = {
+  summary_sent_at: '2026-12-14T23:02:00Z',
+  sent_words: 'Sent to 3 people at 10:02 am',
 }
 
 describe('Minutes on a laptop', () => {
@@ -287,6 +317,202 @@ describe('Minutes on a laptop', () => {
       await screen.findByText('Written by AI. Check it before you send it.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows the points added from the transcript apart, and Edit holds only its own', async () => {
+    asWidth(1440)
+    const own = minutesOf().summary.lines
+    const { user, calls } = open({ minutes: withAdded() })
+    await ready()
+    const card = screen.getByRole('region', { name: 'Summary' })
+    const added = card.querySelector<HTMLElement>('[data-slot="summary-added"]')
+    expect(added).not.toBeNull()
+    const group = within(added as HTMLElement)
+    expect(group.getByRole('heading', { name: 'Added from the transcript' })).toBeInTheDocument()
+    expect(group.getByText(SUMMARY_POINT)).toBeInTheDocument()
+    // Said once: the summary's own points don't repeat it.
+    expect(within(card).getAllByText(SUMMARY_POINT)).toHaveLength(1)
+
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the summary' })
+    const field = within(dialog).getByLabelText('One point per line')
+    expect(field).toHaveValue(own.join('\n'))
+    expect(field).toHaveAccessibleDescription(ADDED_STAY)
+    await user.clear(field)
+    await user.type(field, 'Northwind goes to proposal.{Enter}Tailspin wants a site walk.')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => {
+      expect(writesTo(calls, '/summary')[0]?.body).toEqual({
+        text: 'Northwind goes to proposal.\nTailspin wants a site walk.',
+      })
+    })
+    expect(await within(card).findByText('Tailspin wants a site walk.')).toBeInTheDocument()
+    // The added point stays, apart, and still once.
+    expect(within(card).getAllByText(SUMMARY_POINT)).toHaveLength(1)
+    expect(
+      within(
+        card.querySelector<HTMLElement>('[data-slot="summary-added"]') as HTMLElement,
+      ).getByText(SUMMARY_POINT),
+    ).toBeInTheDocument()
+  })
+
+  it('says an edit came too late once the summary was emailed, and reads the minutes again', async () => {
+    asWidth(1440)
+    const late = {
+      title: 'The summary went out already',
+      status: 409,
+      detail: "It was emailed to the team, so it can't change now.",
+      code: 'minutes_summary_sent',
+    }
+    const base = minutesOf()
+    const server = open({
+      minutes: minutesOf({ summary: { ...base.summary, by: 'you', can_go_back: true } }),
+      // Emailed from another screen while Edit was open.
+      summary: () => {
+        const now = server.now()
+        server.set({ ...now, ...EMAILED, summary: { ...now.summary, can_go_back: false } })
+        return Response.json(late, { status: 409 })
+      },
+    })
+    const { user, calls } = server
+    await ready()
+    const card = screen.getByRole('region', { name: 'Summary' })
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the summary' })
+    const field = within(dialog).getByLabelText('One point per line')
+    await user.clear(field)
+    await user.type(field, 'Northwind goes to proposal.')
+    const before = reads(calls)
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(late.detail)
+    // Read again: the dialog shows the summary as it stands, with only Cancel.
+    await waitFor(() => {
+      expect(reads(calls)).toBeGreaterThan(before)
+    })
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('button', { name: 'Save changes' })).toBeNull()
+    })
+    expect(within(dialog).queryByRole('button', { name: "Back to the AI's summary" })).toBeNull()
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    })
+    // What was typed stays, to copy.
+    expect(field).toHaveValue('Northwind goes to proposal.')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    // Edit went, so the focus goes to the card's title.
+    expect(within(card).queryByRole('button', { name: 'Edit' })).toBeNull()
+    await waitFor(() => {
+      expect(within(card).getByRole('heading', { name: 'Summary' })).toHaveFocus()
+    })
+    expect(within(card).getByText('Sent to 3 people at 10:02 am')).toBeInTheDocument()
+    expect(writesTo(calls, '/summary')).toHaveLength(1)
+  })
+
+  it('says an action ticked done already still gets its task, made and then ticked done', async () => {
+    asWidth(1440)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const base = minutesOf()
+    const { user } = open({
+      minutes: {
+        ...base,
+        outgoing: {
+          ...base.outgoing,
+          tasks: base.outgoing.tasks.map((task) =>
+            task.key === TASK_ONE ? { ...task, done: true } : task,
+          ),
+        },
+      },
+    })
+    await ready()
+    await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
+    const row = screen.getByText('Send the test fit').closest('li')
+    expect(row).not.toBeNull()
+    expect(within(row as HTMLElement).getByText(DONE_ALREADY)).toBeInTheDocument()
+    // Only on the one ticked done.
+    expect(screen.getAllByText(DONE_ALREADY)).toHaveLength(1)
+    await user.click(mainButton())
+    await waitOut()
+    expect(await screen.findByText(DONE_ALREADY_SENT)).toBeInTheDocument()
+    expect(screen.queryByText(DONE_ALREADY)).toBeNull()
+  })
+
+  it('keeps a summary point as it is once the summary was emailed: no Add and no Undo', async () => {
+    asWidth(1440)
+    const kept = { ...summaryPointOf('added'), id: 'f1000000-0000-4000-8000-000000000005' }
+    open({
+      minutes: withAdded({
+        ...EMAILED,
+        findings: [
+          ...findingsOf(),
+          summaryPointOf(),
+          { ...kept, what: 'Saltbush Labs is hiring.' },
+        ],
+        transcript_source: 'teams',
+        transcript_read_at: '2026-12-14T23:10:00Z',
+        source_words: 'Live notes and Microsoft Teams transcript',
+      }),
+    })
+    await ready()
+    const found = await screen.findByRole('region', { name: 'AI recommends' })
+    const point = within(found).getByText(SUMMARY_POINT).closest('li')
+    expect(point).not.toBeNull()
+    const fresh = within(point as HTMLElement)
+    expect(fresh.getByText(POINT_TOO_LATE)).toBeInTheDocument()
+    expect(fresh.queryByRole('button', { name: 'Add to the minutes' })).toBeNull()
+    expect(fresh.getByRole('button', { name: 'Not now' })).toBeInTheDocument()
+    const added = within(found).getByText('Saltbush Labs is hiring.').closest('li')
+    expect(added).not.toBeNull()
+    expect(within(added as HTMLElement).getByText('Added to the summary')).toBeInTheDocument()
+    expect(within(added as HTMLElement).queryByRole('button', { name: /^Undo/ })).toBeNull()
+    // The rest still go to What goes out: their Add stays.
+    expect(within(found).getAllByRole('button', { name: 'Add to the minutes' })).toHaveLength(2)
+  })
+
+  it('says a summary point came too late once the summary was emailed, and keeps the focus', async () => {
+    asWidth(1440)
+    const late = {
+      title: 'The summary went out already',
+      status: 409,
+      detail: "It was emailed to the team, so it can't change now.",
+      code: 'minutes_summary_sent',
+    }
+    const server = open({
+      minutes: minutesOf({
+        findings: [summaryPointOf()],
+        transcript_source: 'teams',
+        transcript_read_at: '2026-12-14T23:10:00Z',
+        source_words: 'Live notes and Microsoft Teams transcript',
+      }),
+      // Emailed from another screen just before Add.
+      finding: () => {
+        server.set({ ...server.now(), ...EMAILED })
+        return Response.json(late, { status: 409 })
+      },
+    })
+    const { user, calls } = server
+    await ready()
+    const found = await screen.findByRole('region', { name: 'AI recommends' })
+    const point = within(found).getByText(SUMMARY_POINT).closest('li')
+    expect(point).not.toBeNull()
+    const item = within(point as HTMLElement)
+    const before = reads(calls)
+    await user.click(item.getByRole('button', { name: 'Add to the minutes' }))
+    expect(await item.findByRole('alert')).toHaveTextContent(late.detail)
+    await waitFor(() => {
+      expect(reads(calls)).toBeGreaterThan(before)
+    })
+    await waitFor(() => {
+      expect(item.queryByRole('button', { name: 'Add to the minutes' })).toBeNull()
+    })
+    // Said once: the refusal says it, so the quiet line doesn't too.
+    expect(item.queryByText(POINT_TOO_LATE)).toBeNull()
+    // The pressed button went: the focus is on the finding's next one.
+    await waitFor(() => {
+      expect(item.getByRole('button', { name: 'Not now' })).toHaveFocus()
+    })
   })
 
   it('sends the summary alone: only the emails go', async () => {

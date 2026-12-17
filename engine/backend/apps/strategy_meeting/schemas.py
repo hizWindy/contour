@@ -411,6 +411,140 @@ class StrategyHistoryOut(OutModel):
     by: StrategyPersonOut | None = Field(description="null: HubSpot, a job, or sign-in is off")
 
 
+# --- Part 6: the win plan, the handover note and news (T6-1, T6-2, T6-4) -------------------------
+
+WinPlanState = Literal["ready", "waiting", "failed", "off", "no_report", "unavailable"]
+WinPlanLineKind = Literal["who_decides", "what_to_pitch", "main_risk"]
+WinPlanSourceKind = Literal["report", "call", "meeting", "news"]
+HandoverState = Literal["writing", "ready"]
+NewsKind = Literal["lease", "move", "hiring", "funding", "new_leader"]
+HANDOVER_PART_MAX: Final = 2_600  # characters of one part a person writes
+
+
+class StrategyResearchOut(OutModel):
+    """The company's Research report, and what Research needs to start one: the website opens
+    Research with these."""
+
+    company_name: str = Field(examples=["Northwind"])
+    city: str | None
+    domain: str | None = Field(description="Its website's domain", examples=["northwind.com.au"])
+    hubspot_id: str | None = Field(description="The company's id in HubSpot")
+    report_id: uuid.UUID | None = Field(description="Its current report. null: none yet")
+    report_on: date | None = Field(description="The day that report was finished")
+
+
+class StrategyWinPlanLineOut(OutModel):
+    """One line of the win plan, with what it rests on."""
+
+    kind: WinPlanLineKind
+    label: str = Field(examples=["Who decides"])
+    text: str = Field(examples=["Their CFO, then the board."])
+    source: str = Field(description="What it rests on", examples=["Research report, 3 Dec"])
+    source_kind: WinPlanSourceKind
+    source_url: str | None = Field(
+        description="The news page, or the call in HubSpot. null: the report (by report_id)"
+    )
+
+
+class StrategyWinPlanOut(OutModel):
+    """A project's win plan (T6-1), written ahead by AI from the company's Research report, its
+    calls and its news. The page only reads it."""
+
+    state: WinPlanState = Field(
+        description="ready: the lines and questions. waiting: AI writes it at the next morning's "
+        "run. failed: AI couldn't, and tries again then. off: AI's win plan is switched off. "
+        "no_report: the company has no Research report yet. unavailable: Research can't be read"
+    )
+    words: str | None = Field(
+        description="What to show instead of the lines, in plain words. null when ready",
+        examples=["No Research report yet."],
+    )
+    lines: list[StrategyWinPlanLineOut] = Field(
+        description="Who decides, what to pitch and the main risk, in that order. A line that "
+        "didn't pass the checks is left out. Empty unless ready"
+    )
+    questions: list[str] = Field(description="Up to 2 questions to ask in the meeting")
+    ai_written: bool
+    made_at: datetime | None
+    research: StrategyResearchOut | None = Field(
+        description="The company for Research. null: there is none to research"
+    )
+    can_research: bool = Field(
+        description="I may start a research: the Research tick, and not a Viewer"
+    )
+
+
+class StrategyHandoverOut(OutModel):
+    """A project's handover note (T6-2): written when it moved from BD to CR, from its history,
+    in three parts. A draft a person edits."""
+
+    state: HandoverState = Field(
+        description="writing: it is being written, in a few seconds (the parts are empty; read "
+        "the panel again). ready: the parts"
+    )
+    who: str = Field(description="Who's who")
+    promised: str = Field(description="What we promised")
+    watch: str = Field(description="Watch out for")
+    ai_written: bool = Field(
+        description="AI wrote it, or some of it. False: code's own draft from its history"
+    )
+    ai_writing: bool = Field(
+        description="It is being written, by AI (AI's handover note is on): the page shows AI at "
+        "work. False: it is ready, or code is drafting it from its history"
+    )
+    edited: bool = Field(description="A person edited it since: Edited by you")
+    edited_by: StrategyPersonOut | None
+    edited_at: datetime | None
+    moved_on: date = Field(description="The day it moved from BD to CR")
+    line: str = Field(
+        description="Ready to show above the parts: who handed it to whom, and how it was written",
+        examples=["Written by AI when Jo handed it to Sam on 2 Dec."],
+    )
+    can_edit: bool = Field(description="The Run tick, or the project is mine (never a Viewer)")
+    version: int = Field(ge=1, description="Send it back with an edit")
+
+
+class StrategyHandoverIn(BaseModel):
+    """The handover note as a person edited it, with the version they saw."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    who: SafeText = Field(max_length=HANDOVER_PART_MAX, description="Who's who")
+    promised: SafeText = Field(max_length=HANDOVER_PART_MAX, description="What we promised")
+    watch: SafeText = Field(max_length=HANDOVER_PART_MAX, description="Watch out for")
+    version: int = Field(ge=1, le=INT32_MAX)
+
+    @model_validator(mode="after")
+    def check_some_words(self) -> Self:
+        if not (self.who.strip() or self.promised.strip() or self.watch.strip()):
+            raise ValueError("Write something in at least one part.")
+        return self
+
+
+class StrategyNewsItemOut(OutModel):
+    """One piece of news that matters, with its page."""
+
+    kind: NewsKind
+    kind_label: str = Field(examples=["Lease"])
+    what: str = Field(examples=["Northwind signed a lease for two floors in Docklands."])
+    why_it_matters: str = Field(
+        description="One line on why it matters",
+        examples=["A new lease often comes with a fit-out."],
+    )
+    happened_on: date
+    url: str
+    site: str = Field(examples=["afr.com"])
+
+
+class StrategyNewsOut(OutModel):
+    """News that matters at a project's company (T6-4), searched weekly by AI. The page only
+    reads it."""
+
+    items: list[StrategyNewsItemOut] = Field(description="The newest first, 3 at most")
+    searched_at: datetime
+    ai_written: bool
+
+
 class StrategyProjectPanelOut(OutModel):
     """A project's panel: its row, the section's name, its card, where each fact is from, the
     description and its history."""
@@ -423,6 +557,19 @@ class StrategyProjectPanelOut(OutModel):
     description: str | None = Field(description="The mapped description field")
     sources: list[StrategySourceOut]
     history: list[StrategyHistoryOut] = Field(description="The newest 20, newest first")
+    # Part 6: the Win plan tab, the handover note and news, written ahead (no AI when it opens).
+    # Optional in the website's types only, so its test data written before them still type-checks.
+    win_plan: StrategyWinPlanOut | None = Field(
+        None, description="null: none for this project (Research isn't part of this Contour)"
+    )
+    handover: StrategyHandoverOut | None = Field(
+        None, description="null: it hasn't moved from BD to CR"
+    )
+    news: StrategyNewsOut | None = Field(
+        None, description="null: no news that matters, or AI's news is switched off"
+    )
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("win_plan", "handover", "news"))
 
 
 class StrategyProjectStateOut(OutModel):
@@ -984,6 +1131,111 @@ class StrategyReplacedByOut(OutModel):
     )
 
 
+# --- Part 6: a head start on each action (T6-5, AI task 9) ---------------------------------------
+
+StrategyHeadStartKind = Literal["email", "call", "times"]
+
+
+class StrategyHeadStartEmailOut(OutModel):
+    """An email AI drafted, for the owner to copy into their own email. Contour HQ never sends
+    it."""
+
+    to: str = Field(
+        description="Who it's to: their name, job title and company. Never an address",
+        examples=["Lena Sample, CFO, Northwind"],
+    )
+    subject: str = Field(examples=["Workshop dates for January"])
+    body: str = Field(
+        description="The greeting, the paragraphs and the sign-off, a blank line between each",
+        examples=["Hi Lena,\n\nThank you for the good news from the board.\n\nKind regards,\nSam"],
+    )
+
+
+class StrategyHeadStartCallOut(OutModel):
+    """What to say on the call, and the full call prep."""
+
+    open_with: str = Field(examples=["Ask how the board meeting went."])
+    ask: str = Field(examples=["Who leads the strategy on their side, and when can we start?"])
+    have_ready: str = Field(examples=["The workshop dates and the proposal."])
+    prep_link: str | None = Field(
+        description="The full call prep, on the company's page. None: I don't have the "
+        "Companies and Call prep ticks",
+        examples=["/companies/101?prep=1"],
+    )
+
+
+class StrategyFreeTimeOut(OutModel):
+    """One free time in the owner's own Outlook calendar, found by code."""
+
+    starts_at: datetime = Field(description="In UTC: send it back as it is to book it")
+    ends_at: datetime
+    label: str = Field(examples=["Thu 18 Dec, 10:00 am"])
+
+
+class StrategyHeadStartTimesOut(OutModel):
+    """Free times to book a meeting with the client, from the owner's own Outlook calendar."""
+
+    legend: str = Field(examples=["Free in your Outlook", "Free in Jo's Outlook"])
+    slots: list[StrategyFreeTimeOut] = Field(
+        description="1 to 3, the soonest first: still an hour away at least, and clear of the "
+        "meetings the owner booked since. Empty once booked (see booked)"
+    )
+    minutes: int = Field(ge=1, description="How long the meeting is")
+    title: str = Field(
+        description="The meeting's title, as the invite says it",
+        examples=["Northwind and Contour: Site walk"],
+    )
+    invite_words: str = Field(
+        examples=[
+            "The invite goes to their CFO, Lena Sample: a 1-hour site walk at their Melbourne "
+            "office. Sending it marks the action done."
+        ]
+    )
+    then_words: str | None = Field(
+        description="What else sending it does, after Calendar's own words: the meeting is "
+        "logged in HubSpot (while Calendar logs meetings there), and AI drafts its pre-read "
+        "(while pre-reads are on and it has a HubSpot company). None: nothing else",
+        examples=["The meeting is logged in HubSpot too, and AI drafts its pre-read."],
+    )
+    can_send: bool = Field(
+        description="I may send the invite: it's my own action, from my own Outlook, with the "
+        "Book meetings in Outlook tick, and I'm not a Viewer. False once booked"
+    )
+    why_not: str | None = Field(
+        description="Why I can't send it, in plain words. None: I can, or it's booked",
+        examples=["Only Jo can send it, from their own Outlook."],
+    )
+    booked: str | None = Field(
+        description="The invite went from here, but the action isn't ticked yet (sending to "
+        "HubSpot was off, or it didn't answer): the row shows these words instead of free "
+        "times, and the action's own tick finishes it. None: not booked from here",
+        examples=["Booked for Thu 18 Dec, 10:00 am. The action isn't ticked yet."],
+    )
+
+
+class StrategyHeadStartOut(OutModel):
+    """AI task 9's head start on an open action, written ahead once the minutes were sent. The
+    page shows it as AI wrote it, with "Written by AI"."""
+
+    kind: StrategyHeadStartKind = Field(description="email, call or times")
+    label: str = Field(
+        description="The row's line",
+        examples=["Email drafted", "Call prep ready", "3 free times to book", "Meeting booked"],
+    )
+    kind_words: str = Field(
+        description="The pop-up's first line",
+        examples=["Email drafted by AI", "Call prep by AI", "Free times found by AI"],
+    )
+    made_at: datetime | None = Field(description="When AI wrote it, in UTC")
+    note: str | None = Field(
+        description="AI's one line for the owner. None: nothing to add",
+        examples=["Attach the second layout option before you send."],
+    )
+    email: StrategyHeadStartEmailOut | None = Field(description="The email kind's. Else None")
+    call: StrategyHeadStartCallOut | None = Field(description="The call kind's. Else None")
+    times: StrategyHeadStartTimesOut | None = Field(description="The times kind's. Else None")
+
+
 class StrategyActionOut(OutModel):
     """One action on the Actions page."""
 
@@ -1017,7 +1269,7 @@ class StrategyActionOut(OutModel):
     )
     task_words: str | None = Field(
         description="What happens to its task, in plain words, when it isn't plain sent",
-        examples=["Its HubSpot task is made when the minutes are sent, so a tick stays here."],
+        examples=["When the minutes are sent, its HubSpot task is made and ticked done."],
     )
     looks_done: StrategyLooksDoneOut | None = Field(
         description="AI found proof it was done. None: no proof, Not yet was pressed, or it "
@@ -1031,7 +1283,10 @@ class StrategyActionOut(OutModel):
         description="I may tick it, Undo it or close it: my own action, or the Run tick, and "
         "never a Viewer"
     )
-    # Part 6 adds the action's head start (AI task 9) here.
+    head_start: StrategyHeadStartOut | None = Field(
+        description="AI task 9's head start (Part 6). None: AI task 9 is off, or the action has "
+        "none to show now"
+    )
 
 
 class StrategyLateTileOut(OutModel):
@@ -1055,8 +1310,10 @@ class StrategyWeekTileOut(OutModel):
     count: int = Field(ge=0)
     due_tomorrow: int = Field(ge=0)
     tomorrow_on: date
-    words: str = Field(examples=["3 due tomorrow, Wed 17 Dec."])
-    # Part 6 adds how many have a head start here ("AI has a head start on 4.").
+    words: str = Field(examples=["3 due tomorrow, Wed 17 Dec. AI has a head start on 4."])
+    head_starts: int = Field(
+        ge=0, description="Of these, the ones with a head start to show (AI task 9, Part 6)"
+    )
 
 
 class StrategyLooksDoneTileOut(OutModel):
@@ -1147,7 +1404,7 @@ class StrategyActionChangeOut(OutModel):
     words: str = Field(
         examples=[
             "Done, and its HubSpot task too.",
-            "Done here only. Its HubSpot task is made when the minutes are sent.",
+            "Done. When the minutes are sent, its HubSpot task is made and ticked done.",
         ]
     )
 
@@ -1186,6 +1443,34 @@ class StrategyActionsCheckOut(OutModel):
     done: int = Field(ge=0, description="Actions now done, because their task is done in HubSpot")
     gone: int = Field(ge=0, description="Actions whose task was deleted in HubSpot")
     words: str | None = Field(description="Why HubSpot wasn't read, in plain words")
+
+
+# --- Part 6: Send the invite, from a head start's free times (T6-5) ------------------------------
+
+
+class StrategyInviteIn(BaseModel):
+    """Send the invite: one of the head start's free times, as the page offered it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: datetime = Field(description="The free time's start, with its time zone")
+
+
+class StrategyInviteOut(OutModel):
+    """The action after Send the invite."""
+
+    action: StrategyActionOut
+    booked: bool = Field(description="The meeting is in the owner's Outlook, and the invite went")
+    where: StrategyChangeWhere | None = Field(
+        description="Where the action was ticked done: hubspot, here_only or nothing (done "
+        "already). None: it wasn't ticked, and `words` says why"
+    )
+    words: str = Field(
+        examples=[
+            "Booked for Thu 18 Dec, 10:00 am, and the invite went to Lena Sample. Done, and its "
+            "HubSpot task too."
+        ]
+    )
 
 
 # --- Part 4: Start meeting and the minutes (choices 7 and 22 to 28) ------------------------------
@@ -1289,6 +1574,18 @@ class StrategyMeetingItemOut(OutModel):
         description="Since the meeting before this one, as Key projects counts them: this "
         "meeting's copy of the list against that meeting's. Empty: none, or no meeting before"
     )
+    # Part 6: the win plan's lines and news that matters, written ahead (no AI when it opens).
+    # Optional in the website's types only, so its test data written before them still type-checks.
+    win_plan: StrategyWinPlanOut | None = Field(
+        None,
+        description="Who decides, what to pitch and the main risk, with the questions. null: none "
+        "written, or AI's win plan is switched off",
+    )
+    news: StrategyNewsOut | None = Field(
+        None, description="null: no news that matters, or AI's news is switched off"
+    )
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("win_plan", "news"))
 
 
 class StrategyMeetingGroupOut(OutModel):

@@ -2,8 +2,8 @@
 `hubspot_names_to_claude_ok` is off, the client's company and people go to Claude as labels,
 like `{company}` and `{person1}`, and code puts the names back in what it keeps.
 
-The same rules as the Companies helpers (`apps/companies/facts.py`), which this project may not
-import:
+The rules are the core's (`core/hidden_names.py`), which Companies and the other AI tasks of
+this tab use too:
 
 - **The whole name, as written:** "Will Grant" is hidden; "they will grant us access" isn't. A
   company is hidden in each way it is written: its name, and its name without "Pty Ltd" and the
@@ -12,69 +12,18 @@ import:
 - **Curly brackets a person typed become round,** so every label Claude sees is one code made,
   and a line that comes back with a label code never made is thrown out whole.
 
+This file keeps only the drafts' own `Hider`, and its one rule of its own: a person's name of
+fewer than 3 characters goes as typed, as it is too likely to be a plain word.
+
 Pure code.
 """
 
-import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from typing import Final
 
-LABEL: Final = re.compile(r"\{[A-Za-z_]+\d*\}")
-SUFFIXES: Final = re.compile(
-    r"\b(pty|ltd|limited|group|holdings|australia|inc|co)\b\.?", re.IGNORECASE
-)
+from core.hidden_names import company_forms, hide_whole, no_labels, put_names_back
+
 SHORTEST: Final = 3  # a shorter name is too likely to be a plain word
-
-
-def company_forms(name: str) -> set[str]:
-    """The ways a company's name is written: the name, the name without its last "Pty Ltd" words
-    one at a time, and the name without any of them. Each of 3 characters or more."""
-    words = name.split()
-    forms = {" ".join(words), " ".join(SUFFIXES.sub(" ", name).split())}
-    while len(words) > 1 and SUFFIXES.fullmatch(words[-1].strip(",")):
-        words = words[:-1]
-        forms.add(" ".join(words))
-    return {form for form in forms if len(form) >= SHORTEST}
-
-
-def no_labels(text: str) -> str:
-    """`text` with its curly brackets made round."""
-    return text.replace("{", "(").replace("}", ")")
-
-
-def hide_whole(text: str, pairs: Iterable[tuple[str, str]]) -> str:
-    """`text` with each whole name of `pairs` (name, label) written as its label."""
-    labels: dict[str, str] = {}
-    for name, label in pairs:
-        key = " ".join(name.split())
-        if len(key) >= SHORTEST:
-            labels.setdefault(key, label)
-    if not labels:
-        return text
-    names = sorted(labels, key=len, reverse=True)
-    whole = "|".join(r"\s+".join(re.escape(word) for word in name.split()) for name in names)
-    return re.sub(
-        rf"(?<!\w)(?:{whole})(?!\w)",
-        lambda found: labels[" ".join(found.group(0).split())],
-        text,
-    )
-
-
-def put_names_back(text: str, back: Mapping[str, str]) -> str | None:
-    """`text` with each label code made turned back into its name, in one pass. None when it holds
-    a label code never made: the caller throws the line out."""
-    unknown = False
-
-    def name(found: re.Match[str]) -> str:
-        nonlocal unknown
-        label = found.group(0)
-        if label not in back:
-            unknown = True
-            return label
-        return back[label]
-
-    named = LABEL.sub(name, text)
-    return None if unknown else named
 
 
 class Hider:
@@ -90,7 +39,8 @@ class Hider:
         for name in dict.fromkeys(person.strip() for person in people if person.strip()):
             label = f"{{person{sum(key.startswith('{person') for key in self.back) + 1}}}"
             self.back[label] = name
-            pairs.append((name, label))
+            if len(" ".join(name.split())) >= SHORTEST:
+                pairs.append((name, label))
         self._pairs = pairs
 
     def text(self, value: str) -> str:

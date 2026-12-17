@@ -1,15 +1,17 @@
 /**
- * PLAN-V38 T5-3's browser check: the Strategy meeting's Actions page (choice 29, "Screen sizes").
+ * PLAN-V38 T5-3's browser check: the Strategy meeting's Actions page (choice 29, "Screen sizes"),
+ * with T6-5's head starts.
  *
  *   node scripts/strategy-actions.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/strategy-actions.js   # and a screenshot of each size and theme
  *
- * It starts the website with Vite on a free port and opens /strategy-meeting/actions in Chromium:
- * the real page, in the app's own frame. There is no backend: every API call is answered here,
- * from the tests' made-up actions (`src/apps/strategy-meeting/actions/fixtures.ts`), which change
- * as a tick, an Undo or a bulk button changes them, and the dev server's own `/api` proxy points
- * at a closed port while it runs. On the tests' day (Thursday 17 December 2026, Melbourne time), at
- * 390, 768, 1024, 1280 and 1440px wide, in light and dark, it checks:
+ * It builds the website, serves the build on a free port and opens /strategy-meeting/actions in
+ * Chromium: the real page, in the app's own frame, as people get it. There is no backend: every
+ * API call is answered here, from the tests' made-up actions
+ * (`src/apps/strategy-meeting/actions/fixtures.ts`), which change as a tick, an Undo, a bulk
+ * button or Send the invite changes them, and the server's own `/api` proxy points at a closed
+ * port while it runs. On the tests' day (Thursday 17 December 2026, Melbourne time), at 390, 768,
+ * 1024, 1280 and 1440px wide, in light and dark, it checks:
  *
  * 1. nothing scrolls sideways and nothing is cut off: Mine's To do now, then Everyone's To do now,
  *    Later and Done;
@@ -21,15 +23,28 @@
  *    button, tick, tab and switch is 44px or more each way (a tick by what you can hit);
  * 5. by keyboard alone, at 390 and 1440: "Skip to the page", a tick (its row leaves, the focus
  *    moves on), its Undo from the toast (Alt+T), then Everyone and "Close both", with its confirm,
- *    and that Undo too. Each sends what it should, and nothing else.
+ *    and that Undo too. Each sends what it should, and nothing else;
+ * 6. on Done, an action ticked before its minutes went says the send makes its HubSpot task, then
+ *    ticks it done;
+ * 7. the head starts (T6-5), at 375x667 (a short phone) and each size above, in light and dark:
+ *    each pop-up (the call prep, the email, a teammate's free times, and the owner's free times to
+ *    send, then in the hold's 5 seconds) is a sheet from the bottom on a phone and a dialog in the
+ *    middle wider, fits the screen, has nothing cut off and its buttons in view, and on touch each
+ *    button, link and free time is 44px or more each way. Only the sender reads what Send the
+ *    invite does, and opening them sends nothing;
+ * 8. and by keyboard alone, at 390 and 1440: the email's pop-up opens from its line, the focus
+ *    starts on "Copy the email", which copies, and Esc gives the focus back, with nothing sent;
+ *    then, as the owner, a free time picked with the arrows, "Send the invite" and its Undo (nothing
+ *    sent), then again: after 5 seconds one invite goes, the row leaves and the focus moves on.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere: an API call it doesn't know gets a 404 here, and is listed.
  */
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createServer } from 'vite'
+import { build, createServer, preview } from 'vite'
 
 // Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
 const require = createRequire(import.meta.url)
@@ -71,29 +86,45 @@ function check(ok, words) {
 
 const near = (a, b, by = 1.5) => Math.abs(a - b) <= by
 
-const server = await createServer({
+// The made-up actions, read from the source by Vite (no port, no page).
+const source = await createServer({
   root: ROOT,
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 5306, strictPort: false },
+  appType: 'custom',
+  server: { middlewareMode: true, hmr: false, ws: false },
 })
-await server.listen()
-const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5306/'
-const fx = await server.ssrLoadModule('/src/apps/strategy-meeting/actions/fixtures.ts')
+const fx = await source.ssrLoadModule('/src/apps/strategy-meeting/actions/fixtures.ts')
 
-/** Sam Sample, signed in with the Strategy meeting's tick, and the Run tick when asked. */
-function signedIn(run) {
+// The website as people get it: built, then served.
+const OUT = join(tmpdir(), 'contour-strategy-actions-check')
+await build({ root: ROOT, logLevel: 'error', build: { outDir: OUT, emptyOutDir: true } })
+const server = await preview({
+  root: ROOT,
+  logLevel: 'error',
+  build: { outDir: OUT },
+  preview: { host: '127.0.0.1', port: 5306, strictPort: false },
+})
+const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5306/'
+
+/**
+ * Who is signed in: Sam Sample with the Strategy meeting's tick, and the Run tick when asked; or
+ * Alex Sample (`alex`), whose site walk has the free times, with the Book meetings in Outlook tick.
+ */
+function signedIn(run, alex = false) {
+  const person = alex ? fx.ALEX : fx.SAM
+  const ticks = run ? ['strategy_meeting.join', 'strategy_meeting.run'] : ['strategy_meeting.join']
   return {
     auth_required: true,
     user: {
-      id: fx.SAM.id,
-      email: 'sam@example.test',
-      username: 'sam',
-      name: fx.SAM.name,
+      id: person.id,
+      email: alex ? 'alex@example.test' : 'sam@example.test',
+      username: alex ? 'alex' : 'sam',
+      name: person.name,
       position: null,
       role: 'staff',
       hubspot: 'linked',
       apps: ['strategy_meeting'],
-      features: run ? ['strategy_meeting.join', 'strategy_meeting.run'] : ['strategy_meeting.join'],
+      features: alex ? [...ticks, 'calendar.book'] : ticks,
     },
     session: null,
     platform_admin_name: 'Al Sample',
@@ -106,12 +137,13 @@ const unanswered = new Set()
 
 /**
  * Answers the website's API calls from one made-up server (`fixtures.ts`): who is signed in, the
- * lists, the task check, each change and several at once. Each change is kept in `sent`.
+ * lists, the task check, each change, several at once and Send the invite. Each change is kept in
+ * `sent`.
  */
-function serve(page, { run = false } = {}) {
-  const state = fx.actionsState({ canRun: run })
+function serve(page, { run = false, alex = false } = {}) {
+  const state = fx.actionsState({ canRun: run, me: alex ? fx.ALEX.id : fx.SAM.id })
   const sent = []
-  const me = signedIn(run)
+  const me = signedIn(run, alex)
   void page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -130,6 +162,13 @@ function serve(page, { run = false } = {}) {
       const body = request.postDataJSON()
       sent.push(`POST /bulk ${String(body.change)} ${String(body.ids.length)}`)
       return json(fx.changeManyOn(state, body.change, body.ids))
+    }
+    const invite = /^\/strategy-meeting\/actions\/([^/]+)\/invite$/.exec(path)
+    if (invite && request.method() === 'POST') {
+      const body = request.postDataJSON()
+      sent.push(`POST /${invite[1]}/invite ${String(body.starts_at)}`)
+      const answer = fx.inviteOn(state, invite[1], body.starts_at)
+      return 'status' in answer ? problem(answer) : json(answer)
     }
     const one = /^\/strategy-meeting\/actions\/([^/]+)\/(done|close|reopen|not-yet)$/.exec(path)
     if (one && request.method() === 'POST') {
@@ -437,6 +476,17 @@ async function checkLayout(browser, size, theme) {
     await toTab(page, tab)
     report(await measure(page, touch), `${at} Everyone, ${tab}`, touch)
   }
+  // Done before the minutes went: the server's line says what the send does.
+  const doneLine = (
+    (await page
+      .locator('[data-action-row]', { hasText: fx.DONE_BEFORE_MINUTES })
+      .locator('[data-slot="task-not-made"]')
+      .textContent()) ?? ''
+  ).trim()
+  check(
+    doneLine === fx.NO_TASK_DONE_WORDS,
+    `${at}: a done action with no task yet says the minutes make it, then tick it (${doneLine})`,
+  )
 
   // The shots, last (see `shot`): Done, then To do now under Everyone, then under Mine.
   if (SHOTS) {
@@ -616,16 +666,322 @@ async function checkKeyboard(browser, size) {
   await page.close()
 }
 
+/** The head starts' sizes: a short phone too, where the sheet's buttons must stay in view. */
+const HEAD_SIZES = [{ width: 375, height: 667 }, ...SIZES]
+
+/** A row's head start line: the button that opens its pop-up. */
+const headLine = (page, n) =>
+  page.locator(`[data-action-row="${fx.actionId(n)}"] [data-slot="head-start-line"]`)
+
+/** Waits for a pop-up's own motion (its fade, or its slide from the bottom) to end. */
+async function settle(page) {
+  await page.getByRole('dialog').evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => null)),
+    ),
+  )
+  await page.waitForTimeout(150)
+}
+
+async function openHead(page, n) {
+  await headLine(page, n).click()
+  await page.getByRole('dialog').waitFor()
+  await settle(page)
+  return page.getByRole('dialog')
+}
+
+async function closeHead(page) {
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.waitForTimeout(300)
+}
+
+/**
+ * A pop-up, measured in its own box: where it sits, its kind, its buttons in view, anything past
+ * its edge, cut, or scrolling sideways in it, and (on touch) each button, link and free time under
+ * 44px each way. Words only for screen readers are left out.
+ */
+function measurePop(page, taps) {
+  return page.getByRole('dialog').evaluate(
+    (box, { taps, tap }) => {
+      const view = { width: document.documentElement.clientWidth, height: window.innerHeight }
+      const named = (element) =>
+        `${element.tagName.toLowerCase()} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+      const edge = box.getBoundingClientRect()
+      const foot = box.querySelector('[data-slot="head-start-actions"]')?.getBoundingClientRect()
+      const cut = []
+      const small = []
+      for (const element of box.querySelectorAll('*')) {
+        if (element.closest('.sr-only')) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width <= 1 || rect.height <= 1) continue
+        if (rect.right > edge.right + 1 || rect.left < edge.left - 1)
+          cut.push(`${named(element)} runs past its edge`)
+        else if (
+          getComputedStyle(element).overflowX !== 'visible' &&
+          element.scrollWidth > element.clientWidth + 1
+        )
+          cut.push(`${named(element)} is cut off, or scrolls sideways`)
+        if (taps && element.matches('button, a, [role=radio]')) {
+          if (rect.width < tap - 0.5 || rect.height < tap - 0.5)
+            small.push(
+              `${named(element)} is ${String(Math.round(rect.width))}x${String(Math.round(rect.height))}`,
+            )
+        }
+      }
+      const kindOf = box.matches('[data-slot="head-start"]')
+        ? box
+        : box.querySelector('[data-slot="head-start"]')
+      return {
+        kind: kindOf?.getAttribute('data-kind') ?? null,
+        sheet: box.matches('[data-slot="bottom-sheet"]'),
+        inside:
+          edge.top >= -0.5 &&
+          edge.left >= -0.5 &&
+          edge.right <= view.width + 0.5 &&
+          edge.bottom <= view.height + 0.5,
+        onBottom: Math.abs(view.height - edge.bottom) <= 1,
+        centred: Math.abs(edge.left - (view.width - edge.right)) <= 2,
+        foot:
+          foot !== undefined &&
+          foot.top >= edge.top - 0.5 &&
+          foot.bottom <= Math.min(edge.bottom, view.height) + 0.5,
+        cut,
+        small,
+      }
+    },
+    { taps, tap: TAP },
+  )
+}
+
+function popReport(fit, at, kind, phone, taps) {
+  check(fit.kind === kind, `${at}: the pop-up is the ${kind} head start (${String(fit.kind)})`)
+  check(
+    phone ? fit.sheet && fit.onBottom : !fit.sheet && fit.centred,
+    `${at}: ${phone ? 'a sheet from the bottom' : 'a dialog in the middle'}`,
+  )
+  check(fit.inside, `${at}: it fits the screen`)
+  check(fit.foot, `${at}: its buttons are in view`)
+  check(fit.cut.length === 0, `${at}: nothing in it is cut off ${fit.cut.slice(0, 3).join('; ')}`)
+  if (taps) {
+    check(
+      fit.small.length === 0,
+      `${at}: each button, link and free time is ${String(TAP)}px or more each way ${fit.small.slice(0, 4).join('; ')}`,
+    )
+  }
+}
+
+/** A pop-up's shot: the screen as it is (not the whole page, see `shot`), after its measure. */
+async function popShot(page, name) {
+  if (!SHOTS) return
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+}
+
+/**
+ * Each head start's pop-up: Sam's call prep (Mine), Jo's email and Alex's free times as a teammate
+ * sees them (Everyone); then, as Alex, the free times to send, and in the 5 seconds of the hold.
+ */
+async function checkHeadStartLayout(browser, size, theme) {
+  const at = `head starts ${String(size.width)}x${String(size.height)} ${theme}`
+  const touch = size.width < 1024
+  const phone = size.width < 640
+  const name = `head-start-${String(size.width)}x${String(size.height)}-${theme}`
+  const page = await newPage(browser, size, theme)
+  const { sent } = serve(page)
+  await open(page)
+  const lines = await page.locator('[data-slot="head-start-line"]').count()
+  check(lines === 1, `${at}: Mine shows one head start line, the call prep (${String(lines)})`)
+  await openHead(page, 3)
+  popReport(await measurePop(page, touch), `${at}, the call prep`, 'call', phone, touch)
+  await popShot(page, `${name}-call`)
+  await closeHead(page)
+
+  await toView(page, 'Everyone')
+  await openHead(page, 6)
+  popReport(await measurePop(page, touch), `${at}, the email`, 'email', phone, touch)
+  await popShot(page, `${name}-email`)
+  await closeHead(page)
+  await openHead(page, 7)
+  popReport(await measurePop(page, touch), `${at}, a teammate's free times`, 'times', phone, touch)
+  const teammate = await page.getByRole('dialog').evaluate((box) => ({
+    radios: box.querySelectorAll('[role="radio"]').length,
+    send: [...box.querySelectorAll('button')].some((one) => one.textContent === 'Send the invite'),
+    why: box.querySelector('[data-slot="why-not"]')?.textContent ?? '',
+    does: box.querySelector('[data-slot="invite-does"]') !== null,
+  }))
+  check(
+    teammate.radios === 0 &&
+      !teammate.send &&
+      !teammate.does &&
+      teammate.why.startsWith('Only Alex can send it'),
+    `${at}: a teammate reads the times, and why only Alex can send it (${teammate.why})`,
+  )
+  await popShot(page, `${name}-times-teammate`)
+  await closeHead(page)
+  check(sent.length === 0, `${at}: opening them sends nothing (${sent.join(' | ')})`)
+  await page.close()
+
+  // Alex: the free times to send, then the hold's 5 seconds, and its Undo.
+  const own = await newPage(browser, size, theme)
+  const mine = serve(own, { alex: true })
+  await open(own)
+  await openHead(own, 7)
+  popReport(await measurePop(own, touch), `${at}, the free times to send`, 'times', phone, touch)
+  const does = await own
+    .getByRole('dialog')
+    .evaluate((box) => box.querySelector('[data-slot="invite-does"]')?.textContent ?? '')
+  check(
+    does.includes('Your Outlook sends the invite') && does.includes('logged in HubSpot'),
+    `${at}: the sender reads what Send the invite does (${does})`,
+  )
+  await popShot(own, `${name}-times`)
+  await own.getByRole('button', { name: 'Send the invite' }).click()
+  await own.locator('[data-slot="invite-hold"]').waitFor()
+  await own.waitForTimeout(500)
+  popReport(await measurePop(own, touch), `${at}, in the hold`, 'times', phone, touch)
+  await popShot(own, `${name}-hold`)
+  await own.getByRole('button', { name: 'Undo' }).click()
+  await own.getByRole('button', { name: 'Send the invite' }).waitFor()
+  await closeHead(own)
+  check(mine.sent.length === 0, `${at}: Undo, then Esc, sends nothing (${mine.sent.join(' | ')})`)
+  await own.close()
+}
+
+/**
+ * By keyboard alone: Jo's email copied from Everyone, as Sam; then Alex's free times, picked,
+ * held, undone, and sent.
+ */
+async function checkHeadStartKeys(browser, size) {
+  const at = `head start keys ${String(size.width)}`
+  const page = await newPage(browser, size, 'light', {
+    permissions: ['clipboard-read', 'clipboard-write'],
+  })
+  const { sent } = serve(page)
+  await open(page)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await tabUntil(page, () => document.activeElement?.matches('[data-action-tick]'))
+  const onSwitch = await tabUntil(
+    page,
+    () => document.activeElement?.getAttribute('role') === 'radio',
+    80,
+    true,
+  )
+  check(onSwitch, `${at}: Shift+Tab reaches Mine and Everyone`)
+  await page.keyboard.press('ArrowRight')
+  await page.locator('[data-action-row] [data-part="owner"]').first().waitFor()
+  await page.waitForTimeout(400)
+  const onEmail = await tabUntil(page, () =>
+    document.activeElement?.matches('[data-slot="head-start-line"][data-kind="email"]'),
+  )
+  check(onEmail, `${at}: Tab reaches the email's line`)
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').waitFor()
+  await settle(page)
+  const start = await focused(page)
+  check(
+    start.words === 'Copy the email',
+    `${at}: the focus starts on "Copy the email" (${String(start.words)})`,
+  )
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').getByText('Copied').waitFor()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  const email = fx.allActions().find((one) => one.id === fx.actionId(6))?.head_start?.email
+  check(
+    email !== undefined && copied === `Subject: ${email.subject}\n\n${email.body}`,
+    `${at}: Enter copies the subject and the email`,
+  )
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.waitForTimeout(300)
+  const back = await page.evaluate(
+    () =>
+      document.activeElement?.matches('[data-slot="head-start-line"][data-kind="email"]') === true,
+  )
+  check(back, `${at}: Esc closes it, and the focus is back on its line`)
+  check(sent.length === 0, `${at}: the email is never sent (${sent.join(' | ')})`)
+  await page.close()
+
+  // Alex: the arrows pick Mon 21 Dec, Send the invite, Undo; then Send the invite again.
+  const own = await newPage(browser, size, 'light')
+  const mine = serve(own, { alex: true })
+  await open(own)
+  await own.keyboard.press('Tab')
+  await own.keyboard.press('Enter')
+  const onTimes = await tabUntil(own, () =>
+    document.activeElement?.matches('[data-slot="head-start-line"][data-kind="times"]'),
+  )
+  check(onTimes, `${at}: Tab reaches the free times' line`)
+  await own.keyboard.press('Enter')
+  await own.getByRole('dialog').waitFor()
+  await settle(own)
+  const first = await focused(own)
+  check(
+    String(first.words).startsWith('Fri 18 Dec, 11:00 am'),
+    `${at}: the focus starts on the picked time (${String(first.words)})`,
+  )
+  await own.keyboard.press('ArrowDown')
+  await own.keyboard.press('Space')
+  const picked = await own.evaluate(
+    () =>
+      document
+        .querySelector('[role="dialog"] [role="radio"][aria-checked="true"]')
+        ?.textContent?.trim() ?? '',
+  )
+  check(picked.startsWith('Mon 21 Dec, 2:00 pm'), `${at}: the arrows and Space pick (${picked})`)
+  const onSend = await tabUntil(
+    own,
+    () => document.activeElement?.textContent?.trim() === 'Send the invite',
+    4,
+  )
+  check(onSend, `${at}: Tab reaches "Send the invite"`)
+  await own.keyboard.press('Enter')
+  await own.locator('[data-slot="invite-hold"]').waitFor()
+  const holding = await focused(own)
+  check(
+    holding.words === 'Undo',
+    `${at}: the hold puts the focus on Undo (${String(holding.words)})`,
+  )
+  await own.waitForTimeout(500)
+  await own.keyboard.press('Enter')
+  await own.getByRole('button', { name: 'Send the invite' }).waitFor()
+  const undone = await focused(own)
+  check(
+    undone.words === 'Send the invite',
+    `${at}: after Undo, the focus is back on "Send the invite" (${String(undone.words)})`,
+  )
+  await own.waitForTimeout(5_200)
+  check(mine.sent.length === 0, `${at}: Undo sends nothing (${mine.sent.join(' | ')})`)
+
+  await own.keyboard.press('Enter')
+  await own.locator('[data-slot="invite-hold"]').waitFor()
+  await own.getByRole('dialog').waitFor({ state: 'detached', timeout: 15_000 })
+  await own.waitForTimeout(600)
+  check(
+    mine.sent.join(' | ') === `POST /${fx.actionId(7)}/invite ${fx.FREE_TIMES[1].starts_at}`,
+    `${at}: after 5 seconds, one invite for Mon 21 Dec (${mine.sent.join(' | ')})`,
+  )
+  check((await rowThere(own, fx.actionId(7))) === 0, `${at}: the action is done, and leaves`)
+  const toast = await own.locator('[data-sonner-toast]').first().textContent()
+  check(
+    toast?.includes('Invite sent:') === true,
+    `${at}: a toast says the invite went (${String(toast)})`,
+  )
+  const landed = await focused(own)
+  check(
+    landed.what === 'tab' || landed.what === 'tick' || landed.what === 'row',
+    `${at}: the focus moves on (${landed.what}, ${String(landed.words)})`,
+  )
+  report(await measure(own, size.width < 1024), `${at} after`, size.width < 1024)
+  await own.close()
+}
+
 const browser = await chromium.launch()
 try {
-  // The first visit makes Vite gather the page's packages, and it may reload the page once.
-  {
-    const page = await newPage(browser, SIZES[4], 'light')
-    serve(page)
-    await open(page, '', 120_000)
-    await page.waitForTimeout(1_500)
-    await page.close()
-  }
   for (const theme of THEMES) {
     for (const size of SIZES) {
       await checkLayout(browser, size, theme)
@@ -634,9 +990,18 @@ try {
   for (const size of KEYBOARD_SIZES) {
     await checkKeyboard(browser, size)
   }
+  for (const theme of THEMES) {
+    for (const size of HEAD_SIZES) {
+      await checkHeadStartLayout(browser, size, theme)
+    }
+  }
+  for (const size of KEYBOARD_SIZES) {
+    await checkHeadStartKeys(browser, size)
+  }
 } finally {
   await browser.close()
   await server.close()
+  await source.close()
 }
 
 if (unanswered.size > 0) {

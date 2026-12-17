@@ -30,6 +30,18 @@ describe('the AI-made mark', () => {
     expect(mark()?.querySelector('svg')).toHaveClass('lucide-pen-line')
   })
 
+  it('names a teammate who made the edit, with the pen, and says nothing of them before it', () => {
+    const { rerender } = renderWithProviders(<AiMadeMark by="Sam Sample" />)
+    expect(mark()).toHaveAttribute('data-by', 'ai')
+    rerender(<AiMadeMark edited by="Sam Sample" />)
+    expect(mark()).toHaveTextContent(/^Edited by Sam Sample$/)
+    expect(mark()).toHaveAttribute('data-by', 'person')
+    expect(mark()?.querySelector('svg')).toHaveClass('lucide-pen-line')
+    // No name, or only spaces: it was the person's own edit.
+    rerender(<AiMadeMark edited by=" " />)
+    expect(mark()).toHaveTextContent(EDITED_BY_YOU)
+  })
+
   it('says only "Written by AI" where the page already says to check it', () => {
     renderWithProviders(<AiMadeMark brief />)
     expect(mark()).toHaveTextContent(new RegExp(`^${WRITTEN_BY_AI}$`))

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMoney,
+  centsOrNull,
+  centsToDecimal,
   chartNumber,
   compareMoney,
   formatMoney,
@@ -55,6 +57,46 @@ describe('parseMoney', () => {
 
   it('refuses an absurdly long number instead of building a huge BigInt', () => {
     expect(parseMoney('9'.repeat(60))).toBeNull()
+  })
+})
+
+describe('whole cents (Ops, Key projects, Status updates)', () => {
+  it('turns whole cents into a Decimal string in dollars, never a float', () => {
+    expect(centsToDecimal(125_050)).toBe('1250.50')
+    expect(centsToDecimal(262_000_000)).toBe('2620000.00')
+    expect(centsToDecimal(5)).toBe('0.05')
+    expect(centsToDecimal(0)).toBe('0.00')
+    expect(centsToDecimal(-5)).toBe('-0.05')
+    expect(centsToDecimal(-500_000)).toBe('-5000.00')
+    expect(centsToDecimal(-40_000_000)).toBe('-400000.00')
+    // Past what a float divided by 100 keeps exactly.
+    expect(centsToDecimal(9_007_199_254_740_991)).toBe('90071992547409.91')
+  })
+
+  it('rounds a part of a cent, which the server never sends, and says a non-number is not known', () => {
+    expect(centsToDecimal(10.4)).toBe('0.10')
+    expect(centsToDecimal(10.5)).toBe('0.11')
+    expect(centsToDecimal(-0.4)).toBe('0.00')
+    expect(centsToDecimal(Number.NaN)).toBe('')
+    expect(formatMoney(centsToDecimal(Number.POSITIVE_INFINITY), { currency: 'AUD' })).toBe(
+      MONEY_UNKNOWN,
+    )
+  })
+
+  it('reads back as the same amount, and writes as the app writes money', () => {
+    expect(parseMoney(centsToDecimal(125_050))).toBe(1_250_500_000n)
+    expect(formatMoney(centsToDecimal(125_000_000), { currency: 'AUD', decimals: 0 })).toBe(
+      'A$1,250,000',
+    )
+    expect(
+      formatMoney(centsToDecimal(420_000_000), { currency: 'AUD', compact: true, decimals: 0 }),
+    ).toBe('A$4.2M')
+  })
+
+  it('keeps a missing amount missing', () => {
+    expect(centsOrNull(null)).toBeNull()
+    expect(centsOrNull(undefined)).toBeNull()
+    expect(centsOrNull(150)).toBe('1.50')
   })
 })
 

@@ -5,11 +5,16 @@
  */
 import {
   Calendar,
+  CalendarCheck,
   CalendarClock,
+  CalendarPlus,
+  CircleAlert,
   CircleCheck,
   CloudOff,
   Eye,
   Hourglass,
+  Mail,
+  PhoneCall,
   Replace,
   SearchCheck,
   Unlink,
@@ -35,4 +40,16 @@ export const ACTION_ICONS = {
   notChecked: CloudOff,
   /** View only, as Finance's. */
   viewOnly: Eye,
+  /**
+   * A head start (AI task 9, T6-5), each with the meaning it already has in the app: an email (as
+   * Send the summary's), a call to prep (Companies' "Prep a call") and a meeting to book
+   * (Calendar's "Book a meeting"). AI's part is said with `AiMadeMark` in its pop-up.
+   */
+  email: Mail,
+  call: PhoneCall,
+  times: CalendarPlus,
+  /** The invite went from here and the action isn't ticked yet (Calendar's "Booked here"). */
+  booked: CalendarCheck,
+  /** Why an invite didn't go, in its box (Calendar's booking card's). */
+  refused: CircleAlert,
 } as const satisfies Record<string, LucideIcon>

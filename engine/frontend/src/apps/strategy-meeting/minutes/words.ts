@@ -83,11 +83,6 @@ export function notDiscussedWords(names: readonly string[]): string {
   return `Not discussed: ${joinAnd(more > 0 ? [...shown, `${formatNumber(more)} more`] : shown)}.`
 }
 
-/** Cents as the Decimal string `Money` and `formatMoney` read: 1920000000 gives "19200000". */
-export function moneyOf(cents: number): string {
-  return String(cents / 100)
-}
-
 /** "Up A$1M in the meeting." from the change, already in words. */
 export function bdChangeWords(direction: 'up' | 'down', amount: string): string {
   return `${direction === 'up' ? 'Up' : 'Down'} ${amount} in the meeting.`
@@ -186,6 +181,13 @@ export function taskLine(project: string, owner: string | null, due: string): st
   return `${project} · ${owner ?? NO_OWNER} · by ${due}`
 }
 
+/**
+ * An action ticked done on Actions before the minutes went: the send still makes its HubSpot task,
+ * then ticks it done, so HubSpot keeps the record (the server's `done`).
+ */
+export const DONE_ALREADY = 'Already done: the send makes its HubSpot task, then ticks it done.'
+export const DONE_ALREADY_SENT = 'Already done: its HubSpot task was made, then ticked done.'
+
 // --- The send ------------------------------------------------------------------------------------
 
 export const SEND_ALL = 'Send to HubSpot and the team'
@@ -252,6 +254,15 @@ export const NOBODY_GETS_IT = 'Nobody will get it'
 export const TICK_PEOPLE = 'Tick people under "An email to each person".'
 export const OWN_ACTIONS_FIRST = 'Their own actions first, then this summary.'
 export const NO_POINTS = 'Nothing was recorded.'
+/** The points Add to the minutes added from the transcript, apart from the summary's own. */
+export const ADDED_FROM_TRANSCRIPT = 'Added from the transcript'
+/** Under Edit's box: those points aren't in it, and Edit can't take one off. */
+export const ADDED_STAY =
+  'Points added from the transcript stay in the summary, after these. To take one off, use its Undo under AI recommends.'
+/** The summary went out while Edit was open: the server's 409 says the same in its own words. */
+export const SUMMARY_FIXED = "The summary was emailed to the team, so it can't change now."
+/** A summary point AI found, once the summary went out: Add to the minutes can't take it now. */
+export const POINT_TOO_LATE = "The summary was emailed to the team, so this can't join it now."
 
 /** "Goes to 7 people". */
 export function goesToWords(people: number): string {

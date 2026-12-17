@@ -355,6 +355,33 @@ async def more_facts(world: World) -> None:
 
 
 @pytest.mark.integration
+async def test_with_names_allowed_a_job_title_goes_without_an_email_or_a_phone(
+    world: World, claude: FakeClaude, names_on: None
+) -> None:
+    """A job title a person typed may hold an email or a phone: only the title goes to AI, as the
+    other tasks clean what they send (`strip_contacts`)."""
+    await key_list(world)
+    await more_facts(world)
+    await add(
+        world,
+        HubSpotContact(
+            hubspot_id="502",
+            hubspot_company_id="101",
+            name="Lee Sample",
+            job_title="Head of Property, lee@northwind.example or 0400 333 444",
+        ),
+        HubSpotDealContact(hubspot_deal_id="14", hubspot_contact_id="502"),
+    )
+    await set_settings(world, ai_strategy_list_check_enabled=True)
+    claude.answers[ListCheckAnswer] = judged({})
+    await run(world)
+    prompt = claude.asked[0]["prompt"]
+    assert "CFO" in prompt and "Head of Property" in prompt  # names may go, so titles do
+    assert "lee@northwind.example" not in prompt and "0400 333 444" not in prompt
+    assert "kate@northwind.example" not in prompt and "0400 111 222" not in prompt
+
+
+@pytest.mark.integration
 async def test_ai_judges_three_rules_and_its_words_are_checked(
     world: World, claude: FakeClaude
 ) -> None:

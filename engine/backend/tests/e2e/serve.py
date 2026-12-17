@@ -80,8 +80,9 @@ It is for clicking through the website (and for browser checks) without the real
   and none; the last meeting (within the past week), ended, with its copy of the list, two
   notes, a change to HubSpot and its minutes sent; its actions, open, late (due yesterday) and
   done, with their tasks in the fake HubSpot; and the texts written ahead: news on two projects
-  and the question on each "Talk about these first" card, with the question's switch on. Jo owns
-  two projects and the demo Admin (Pat in HubSpot) two. No Claude is asked.
+  and the question on each "Talk about these first" card, with the switches of the question and
+  of news that matters on. Jo owns two projects and the demo Admin (Pat in HubSpot) two. No Claude
+  is asked.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -2695,9 +2696,18 @@ STRATEGY_QUESTIONS = {
     "quiet": "Who has spoken to them since the last meeting?",
     "no_next_action": "What is the next step, and who owns it?",
 }
-STRATEGY_NEWS = {  # made up, with a reserved domain, so no link leads to a real site
-    "airline": ("Sample Airline plans a second campus.", "https://example.com/news/sample-airline"),
-    "legal": ("Sample Legal Partners joins with another firm.", "https://example.com/news/sample-legal"),
+# The news on two projects, in the news writer's own shape (kind, day, what, why, link, site), so
+# the panel and the meeting screen show it. Made up, with a reserved domain, so no link leads to a
+# real site. Each day is this many days before today.
+STRATEGY_NEWS = {
+    "airline": (
+        ("move", 6, "Sample Airline plans a second campus.", "Two sites can mean a new fit-out."),
+        ("hiring", 12, "Sample Airline is hiring 40 engineers.", "More staff need more desks."),
+    ),
+    "legal": (
+        ("new_leader", 9, "Sample Legal Partners names a new managing partner.",
+         "A new leader often reviews the office."),
+    ),
 }  # fmt: skip
 _CARD_TEXTS = frozenset({"company", "project", "status_update", "next_action"})
 
@@ -2754,11 +2764,13 @@ async def add_sample_strategy(session: Any, now: datetime) -> str:
     await session.execute(
         delete(Project).where(or_(Project.id.in_(ids), Project.hubspot_deal_id.in_(deal_ids)))
     )
-    # The question on each card shows only with its switch on: here it is, for the fake Claude.
-    switch = insert(Setting).values(key="ai_strategy_question_enabled", value=True)
-    await session.execute(
-        switch.on_conflict_do_update(index_elements=[Setting.key], set_={"value": True})
-    )
+    # The question on each card, and news that matters (Part 6), show only with their switches on:
+    # here they are, for the fake Claude.
+    for key in ("ai_strategy_question_enabled", "ai_strategy_news_enabled"):
+        switch = insert(Setting).values(key=key, value=True)
+        await session.execute(
+            switch.on_conflict_do_update(index_elements=[Setting.key], set_={"value": True})
+        )
     jo = await session.scalar(select(User).where(User.email == DASH_REP[0]))
     if jo is None:
         raise SystemExit(
@@ -3061,14 +3073,25 @@ async def add_sample_strategy(session: Any, now: datetime) -> str:
 
     # The texts written ahead: news on two projects, and the question on each card the list
     # picks now (by Key projects' own code, so each question is for the card's facts today).
-    for key, (line, url) in STRATEGY_NEWS.items():
+    for key, found in STRATEGY_NEWS.items():
+        url = f"https://example.com/news/sample-{key}"
         session.add(
             WrittenAhead(
                 kind="news",
                 subject=str(projects[key].id),
                 project_id=projects[key].id,
                 status="ready",
-                lines=[line],
+                lines=[
+                    {
+                        "kind": kind,
+                        "on": (today - timedelta(days=days)).isoformat(),
+                        "what": what,
+                        "why": why,
+                        "url": url,
+                        "site": "example.com",
+                    }
+                    for kind, days, what, why in found
+                ],
                 sources=[{"label": "Made-up news", "url": url}],
                 ai_written=True,
                 made_at=now - timedelta(hours=5),

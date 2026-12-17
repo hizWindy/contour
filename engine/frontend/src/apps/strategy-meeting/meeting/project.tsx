@@ -2,38 +2,56 @@
  * One project, as the room reads it (PLAN-V38 choices 24 and 34, the prototype's middle column):
  *
  * - **Where it is:** its section's mark and name, and its place ("BD this quarter · 2 of 19").
- * - **What it is:** the company at 36px, read across a meeting room, the deal's name under it,
- *   and why it's talked about first ("Talk first: Strategy by passed 12 days ago.").
+ * - **What it is:** the company at 36px, read across a meeting room, the deal's name and its
+ *   location under it ("Two floors · Melbourne"), and why it's talked about first ("Talk first:
+ *   Strategy by passed 12 days ago.").
  * - **Four large facts:** the value (36px too), the strategy date (BD) or the contract date (CR),
  *   the rating and the rep.
- * - **Under them:** on the left the status update, the next action and what earlier meetings left
- *   open; on the right the win plan. Part 6 writes the win plan, so until then its place says so.
+ * - **Under them:** on the left the status update, the next action, what changed since the last
+ *   meeting (as Key projects' panel says it, "Value went from A$3.8M to A$4.2M"), what earlier
+ *   meetings left open and the news that matters (T6-4); on the right AI's win plan (T6-1): who
+ *   decides, what to pitch and the main risk, each with its source, and what to ask in the
+ *   meeting. Both are written ahead and marked as AI's. With no win plan (none written, or AI's is
+ *   switched off) the left side takes the whole width: no gap, and no empty box for the room to
+ *   read. A project marked "In the news" whose items aren't here shows the mark alone.
  *
  * Read-only: what the room agrees goes in "What did we agree?" under it.
  */
 import { useId, type ReactNode } from 'react'
+import { AiMadeMark } from '@/components/ai-working/ai-made'
 import { Money } from '@/components/money'
-import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
+import { centsOrNull } from '@/lib/money'
 import { cn } from '@/lib/utils'
-import { ICONS, MARK_ICONS, SectionMark } from '../kit'
 import {
+  AskList,
+  ICONS,
+  MARK_ICONS,
+  NewsList,
+  SECTION_TONES,
+  SectionMark,
+  WinPlanLines,
+} from '../kit'
+import {
+  ASK_IN_THE_MEETING,
   CONTRACT_BY,
   dayWords,
   dueWords,
+  IN_THE_NEWS,
+  listChangeWords,
   NO_NEXT,
   NO_REP,
   NO_STATUS,
   NO_VALUE,
+  noChangesSince,
   NOT_SET,
+  SINCE_LAST_MEETING,
+  WIN_PLAN,
 } from '../kit/words'
 import type { MeetingItem } from './api'
-import { GROUP_TONES, nameOf } from './items'
-import { centsToMoney } from './cents'
+import { nameOf } from './items'
 import {
   NEXT_ACTION,
-  NO_WIN_PLAN,
-  NO_WIN_PLAN_LINE,
   NOT_READY,
   placeWords,
   RATING,
@@ -68,16 +86,50 @@ export interface ProjectCardProps {
   step: number
   steps: number
   today: string
+  /** The day of the meeting before this one, which "Since the last meeting" counts from: none yet. */
+  sinceOn: string | null
 }
 
-export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
+/** AI's win plan, beside the update: only one written (the server sends no other here). */
+function WinPlanSide({ plan }: { plan: NonNullable<MeetingItem['win_plan']> }) {
   const titleId = useId()
+  return (
+    <section
+      aria-labelledby={titleId}
+      data-slot="meeting-win-plan"
+      className="flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <h3 id={titleId} className="flex items-center gap-1.5 text-body font-semibold">
+          <ICONS.winPlan aria-hidden="true" className="size-4 shrink-0" />
+          {WIN_PLAN}
+        </h3>
+        {plan.ai_written ? <AiMadeMark brief /> : null}
+      </div>
+      <WinPlanLines lines={plan.lines} />
+      {plan.questions.length > 0 ? (
+        <div className="flex flex-col gap-1.5 border-t pt-3">
+          <h3 className="text-ui font-semibold">{ASK_IN_THE_MEETING}</h3>
+          <AskList questions={plan.questions} />
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+export function ProjectCard({ item, step, steps, today, sinceOn }: ProjectCardProps) {
+  const titleId = useId()
+  const newsId = useId()
   const bd = item.section.startsWith('bd')
-  const tone = GROUP_TONES[item.section]
   const company = item.company_name?.trim()
   const date = bd ? item.strategy_on : item.close_on
   const rep = bd ? item.owner_name : (item.cr_rep_name ?? item.owner_name)
-  const value = centsToMoney(item.amount_cents)
+  const value = centsOrNull(item.amount_cents)
+  // The deal's name when the company has the title, then where it is.
+  const where = [company ? item.deal_name : null, item.location].filter(Boolean).join(' · ')
+  const plan =
+    item.win_plan?.state === 'ready' && item.win_plan.lines.length > 0 ? item.win_plan : null
+  const news = item.news && item.news.items.length > 0 ? item.news : null
   return (
     <section
       aria-labelledby={titleId}
@@ -86,7 +138,7 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
     >
       <div className="flex flex-col gap-3">
         <p className="flex items-center gap-2 text-ui text-muted-foreground">
-          {tone ? <SectionMark tone={tone} /> : null}
+          <SectionMark tone={SECTION_TONES[item.section]} />
           <span>
             {SECTION_TITLES[item.section]} · {placeWords(step, steps)}
           </span>
@@ -101,8 +153,13 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
           >
             {nameOf(item)}
           </h2>
-          {company ? (
-            <p className="text-body text-pretty text-muted-foreground">{item.deal_name}</p>
+          {where ? (
+            <p
+              data-slot="meeting-project-where"
+              className="text-body text-pretty text-muted-foreground"
+            >
+              {where}
+            </p>
           ) : null}
         </div>
         {item.flags.length > 0 ? (
@@ -132,7 +189,12 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
         <Fact label={REP}>{rep ?? NO_REP}</Fact>
       </dl>
 
-      <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div
+        className={cn(
+          'grid items-start gap-6',
+          plan && '@3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]',
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">
             <h3 className="text-body font-semibold">{STATUS_UPDATE}</h3>
@@ -156,6 +218,30 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
               )
             ) : null}
           </div>
+          {sinceOn ? (
+            <div data-slot="meeting-since" className="flex flex-col gap-2 border-t pt-3">
+              <h3 className="text-ui font-semibold">{SINCE_LAST_MEETING}</h3>
+              {item.changes.length === 0 ? (
+                <p className="text-ui text-muted-foreground">{noChangesSince(sinceOn, today)}</p>
+              ) : (
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-ui marker:text-muted-foreground">
+                  {item.changes.map((change) => (
+                    <li key={`${change.kind}-${String(change.to_cents)}-${String(change.to_on)}`}>
+                      {listChangeWords(change, sinceOn, SECTION_TITLES, today)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+          {item.in_the_news && !news ? (
+            <p data-slot="meeting-news">
+              <Badge variant="outline">
+                <ICONS.inTheNews aria-hidden="true" />
+                {IN_THE_NEWS}
+              </Badge>
+            </p>
+          ) : null}
           {item.open_actions.length > 0 ? (
             <div className="flex flex-col gap-2 border-t pt-3">
               <h3 className="text-ui font-semibold">{STILL_OPEN}</h3>
@@ -178,14 +264,20 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
               </ul>
             </div>
           ) : null}
+          {news ? (
+            <section aria-labelledby={newsId} className="flex flex-col gap-2 border-t pt-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <h3 id={newsId} className="flex items-center gap-1.5 text-ui font-semibold">
+                  <ICONS.inTheNews aria-hidden="true" className="size-4 shrink-0" />
+                  {IN_THE_NEWS}
+                </h3>
+                {news.ai_written ? <AiMadeMark brief /> : null}
+              </div>
+              <NewsList items={news.items} today={today} />
+            </section>
+          ) : null}
         </div>
-        <EmptyState
-          headingLevel={3}
-          icon={ICONS.winPlan}
-          title={NO_WIN_PLAN}
-          description={NO_WIN_PLAN_LINE}
-          className="bg-background p-4"
-        />
+        {plan ? <WinPlanSide plan={plan} /> : null}
       </div>
     </section>
   )

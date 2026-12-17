@@ -1,6 +1,6 @@
 /**
  * A project's panel (PLAN-V38 T2-3, choice 16), at `?project=<id>`: at the side on a laptop and a
- * tablet (576px), and from the bottom on a phone (`panel-frame.tsx`).
+ * tablet (576px), beside the list, and from the bottom on a phone (the shared `PanelFrame`).
  *
  * - **Its top:** the group and the section with its colour mark, the company, the project and its
  *   place, the "Talk about it first" reasons (with AI's question when there is one) and four facts:
@@ -8,15 +8,17 @@
  *   Contract by.
  * - **Edit** for the Run tick, and for a rep on their own project (`edit.tsx`).
  * - **Two tabs.** Status: the update, the next action, what changed since the last meeting, the
- *   description and the reps, where each fact is from and its history. Win plan: Part 6's, a quiet
- *   line until then, never a gap.
+ *   news that matters (T6-4, only when there is some), the description and the reps, where each
+ *   fact is from and its history. Win plan: AI's win plan, or why there is none, then the handover
+ *   note on a project in Client relations (`win-plan.tsx`, T6-1 and T6-2). All written ahead: the
+ *   panel never asks AI.
  * - **Its foot:** "Open the deal page" (with the Deals tick) and "Open in HubSpot" (not for someone
  *   with no HubSpot user).
  * - **Every state:** what the list already has at once, the rest as a still skeleton after 200ms, a
  *   project that went off the list in plain words, and a failed read with Try again.
  */
 import { ExternalLink } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toApiProblem } from '@/api/client'
 import {
@@ -34,25 +36,32 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { TabIndicator } from '@/components/motion/tab-indicator'
 import { Money } from '@/components/money'
+import { PanelFrame } from '@/components/panel-frame'
 import { dealPageHref } from '@/components/next-step/steps'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatShortDate } from '@/lib/format'
+import { centsOrNull } from '@/lib/money'
 import { safeHref } from '@/lib/safe-href'
-import { ICONS, MARK_ICONS, SectionMark } from '../kit'
-import { dueWords, firstName } from '../kit/words'
+import { ICONS, MARK_ICONS, NewsList, SECTION_TONES, SectionMark } from '../kit'
+import {
+  dueWords,
+  firstName,
+  IN_THE_NEWS,
+  listChangeWords,
+  noChangesSince,
+  SINCE_LAST_MEETING,
+} from '../kit/words'
 import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
-import { centsOrNull, SECTION_TONES } from './model'
-import { PanelFrame } from './panel-frame'
+import { Part } from './panel-part'
 import {
   ABOUT,
   CHANGED_LINE,
   CHANGED_TITLE,
-  changeWords,
   CHECK_DRAFT,
   CONTRACT_BY,
   EDIT,
@@ -68,9 +77,6 @@ import {
   NO_DESCRIPTION,
   NO_NEXT_ACTION,
   NO_UPDATE_YET,
-  NO_WIN_PLAN,
-  NO_WIN_PLAN_LINE,
-  noChangesSince,
   NOT_IN_COPY,
   NOT_SET,
   OPEN_DEAL_PAGE,
@@ -82,7 +88,6 @@ import {
   RATING,
   ratingWords,
   repsWords,
-  SINCE_LAST_MEETING,
   STATUS,
   STATUS_UPDATE,
   STRATEGY_BY,
@@ -92,17 +97,8 @@ import {
   WHERE_FROM,
   WIN_PLAN,
 } from './panel-words'
+import { WinPlanTab } from './win-plan'
 import { askWords, NO_MEETING_YET } from './words'
-
-/** A part of the Status tab: its small heading, then its words. */
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-1.5">
-      <h3 className="text-caption font-semibold text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  )
-}
 
 /** Talk about it first: code's reasons, with where each is from, and AI's question. */
 function TalkFirst({ card }: { card: StrategyCard }) {
@@ -254,12 +250,20 @@ function StatusTab({
           <ul className="flex list-disc flex-col gap-1 pl-5 text-ui marker:text-muted-foreground">
             {project.changes.map((change) => (
               <li key={`${change.kind}-${String(change.to_cents)}-${String(change.to_on)}`}>
-                {changeWords(change, panel.since_on, sections, today)}
+                {listChangeWords(change, panel.since_on, sections, today)}
               </li>
             ))}
           </ul>
         )}
       </Part>
+
+      {panel.news && panel.news.items.length > 0 ? (
+        // The grid's "In the news" mark points here: the same icon and words.
+        <Part title={IN_THE_NEWS} icon={ICONS.inTheNews}>
+          <NewsList items={panel.news.items} today={today} full />
+          {panel.news.ai_written ? <AiMadeMark use /> : null}
+        </Part>
+      ) : null}
 
       <Part title={ABOUT}>
         <p
@@ -310,9 +314,11 @@ interface BodyProps {
   today: string
   canRun: boolean
   onTakenOff: () => void
+  /** Reads the panel again (the win plan's Try again). */
+  onRetry: () => void
 }
 
-function Body({ panel, sections, today, canRun, onTakenOff }: BodyProps) {
+function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps) {
   const [tab, setTab] = useState<PanelTab>('status')
   const [editing, setEditing] = useState(false)
   const [changed, setChanged] = useState(false)
@@ -407,11 +413,11 @@ function Body({ panel, sections, today, canRun, onTakenOff }: BodyProps) {
           <StatusTab panel={panel} sections={sections} today={today} />
         </TabsContent>
         <TabsContent value="win-plan" className="min-w-0">
-          <EmptyState
-            icon={ICONS.winPlan}
-            title={NO_WIN_PLAN}
-            description={NO_WIN_PLAN_LINE}
-            headingLevel={3}
+          <WinPlanTab
+            projectId={project.id}
+            plan={panel.win_plan}
+            handover={panel.handover}
+            onRetry={onRetry}
           />
         </TabsContent>
       </Tabs>
@@ -458,6 +464,8 @@ export interface ProjectPanelProps {
   list: StrategyProjects | undefined
   canRun: boolean
   onClose: () => void
+  /** Taken off the list: the panel closes, and its row goes once the list comes again. */
+  onTakenOff?: () => void
   /** Where the focus goes as it closes: the project's row. */
   returnFocus: () => HTMLElement | null
 }
@@ -468,6 +476,7 @@ export function ProjectPanel({
   list,
   canRun,
   onClose,
+  onTakenOff = onClose,
   returnFocus,
 }: ProjectPanelProps) {
   const read = useProjectPanel(projectId)
@@ -505,7 +514,8 @@ export function ProjectPanel({
       sections={sections}
       today={today}
       canRun={canRun}
-      onTakenOff={onClose}
+      onTakenOff={onTakenOff}
+      onRetry={() => void read.refetch()}
     />
   ) : gone ? (
     <EmptyState title={PROJECT_GONE} description={PROJECT_GONE_LINE} headingLevel={3} />
@@ -526,6 +536,11 @@ export function ProjectPanel({
       eyebrow={eyebrow}
       returnFocus={returnFocus}
       foot={panel ? <Foot project={panel.project} /> : null}
+      beside
+      slot="project-panel"
+      // A wider gap under its group, over the title; on a phone its parts stack 16px apart.
+      headClassName="gap-1.5"
+      sheetClassName="flex flex-col gap-4 pt-1"
     >
       {body}
     </PanelFrame>

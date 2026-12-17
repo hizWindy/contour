@@ -8,7 +8,8 @@ the strategy meeting. Actions come only from meetings, so there is no "Add actio
   the first meeting, and "5 of 7" from the last one).
 - **Each row:** the action, where it's from ("Northwind · from the 9 Dec meeting"), its owner,
   the date mark, its HubSpot task in words when it has none yet or it was deleted, "Looks done"
-  with its proof, and the newer action that replaces it.
+  with its proof, the newer action that replaces it, and AI task 9's head start (Part 6,
+  `head_start_view.py`), which the Due this week tile counts ("AI has a head start on 4.").
 
 The rules are code (`action_rules.py`). It reads Contour HQ's own tables and its copy of HubSpot:
 no AI and no HubSpot request when the page opens. A person may change their own actions, or
@@ -23,7 +24,7 @@ from typing import Final, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting import action_store, team_store
+from apps.strategy_meeting import action_store, head_start_view, team_store
 from apps.strategy_meeting.action_rules import (
     Group,
     Status,
@@ -51,6 +52,7 @@ from apps.strategy_meeting.action_rules import (
 )
 from apps.strategy_meeting.action_store import Fact, Row
 from apps.strategy_meeting.cycle import MELBOURNE, today_of
+from apps.strategy_meeting.head_start_view import HeadStartLook
 from apps.strategy_meeting.schemas import (
     StrategyActionMarkOut,
     StrategyActionOut,
@@ -58,6 +60,7 @@ from apps.strategy_meeting.schemas import (
     StrategyActionTabOut,
     StrategyActionTilesOut,
     StrategyActionView,
+    StrategyHeadStartOut,
     StrategyLateTileOut,
     StrategyLooksDoneOut,
     StrategyLooksDoneTileOut,
@@ -76,12 +79,19 @@ PAGE_WORDS: Final = (
 NO_TASK_OPEN: Final = (
     "Its HubSpot task is made when the minutes are sent. Until then, a tick stays in Contour HQ."
 )
-NO_TASK_DONE: Final = "Done in Contour HQ only: the minutes hadn't made its HubSpot task yet."
+# Done before its minutes went: the send makes its task, then ticks it done (PLAN-V38 FB item 7).
+NO_TASK_DONE: Final = "When the minutes are sent, its HubSpot task is made and ticked done."
+# Its minutes went, but couldn't make its task (its person has no HubSpot user, or no deal).
+NOT_MADE_OPEN: Final = (
+    "It has no HubSpot task: the minutes couldn't make one. A tick stays in Contour HQ."
+)
+NOT_MADE_DONE: Final = "Done in Contour HQ only: the minutes couldn't make its HubSpot task."
 GONE_OPEN: Final = (
     "Its HubSpot task isn't there any more: it may have been deleted in HubSpot. A tick stays "
     "in Contour HQ."
 )
 GONE_DONE: Final = "Done in Contour HQ only: its HubSpot task was deleted in HubSpot."
+GONE_CLOSED: Final = "Closed in Contour HQ only: its HubSpot task was deleted in HubSpot."
 EARLIEST: Final = datetime.min.replace(tzinfo=UTC)
 
 
@@ -92,6 +102,7 @@ class Viewer:
     user_id: uuid.UUID | None
     runs: bool  # the Run tick, and not a Viewer: anyone's actions
     may_own: bool  # a Strategy meeting tick, and not a Viewer: their own actions
+    head_starts: HeadStartLook | None = None  # None: rows show no head start (Part 6)
 
     def may_change(self, owner_id: uuid.UUID | None) -> bool:
         if self.runs:
@@ -105,12 +116,19 @@ def task_state(row: Row) -> StrategyTaskState:
     return "gone" if row.action.task_gone_at is not None else "sent"
 
 
-def task_words(state: StrategyTaskState, *, open_now: bool) -> str | None:
-    """What happens to its task, in plain words, when it isn't plain sent."""
+def task_words(state: StrategyTaskState, *, status: str, minutes_sent: bool) -> str | None:
+    """What happens to its task, in plain words, when it isn't plain sent. A closed action with
+    no task needs none: the minutes never make one for it."""
     if state == "none":
-        return NO_TASK_OPEN if open_now else NO_TASK_DONE
+        if status == "closed":
+            return None
+        if minutes_sent:
+            return NOT_MADE_OPEN if status == "open" else NOT_MADE_DONE
+        return NO_TASK_OPEN if status == "open" else NO_TASK_DONE
     if state == "gone":
-        return GONE_OPEN if open_now else GONE_DONE
+        if status == "open":
+            return GONE_OPEN
+        return GONE_CLOSED if status == "closed" else GONE_DONE
     return None
 
 
@@ -131,7 +149,14 @@ def _proof(row: Row) -> StrategyLooksDoneOut | None:
     return StrategyLooksDoneOut(proof=action.looks_done, found_at=action.looks_done_at)
 
 
-def row_out(row: Row, *, today: date, viewer: Viewer, replaced_by: Row | None) -> StrategyActionOut:
+def row_out(
+    row: Row,
+    *,
+    today: date,
+    viewer: Viewer,
+    replaced_by: Row | None,
+    head_start: StrategyHeadStartOut | None = None,
+) -> StrategyActionOut:
     """One action as its row shows it (see the module text)."""
     action = row.action
     status = cast(Status, action.status)  # the table's own check keeps it one of the three
@@ -168,10 +193,11 @@ def row_out(row: Row, *, today: date, viewer: Viewer, replaced_by: Row | None) -
         done_by=_person(action.done_by, row.done_by_name),
         on_time=on_time(status, action.due_on, done_on),
         task=state,
-        task_words=task_words(state, open_now=status == "open"),
+        task_words=task_words(state, status=status, minutes_sent=row.minutes_sent),
         looks_done=_proof(row),
         replaced_by=newer,
         can_change=viewer.may_change(action.owner_id),
+        head_start=head_start if status == "open" else None,
     )
 
 
@@ -182,6 +208,7 @@ def _outs(
     *,
     today: date,
     viewer: Viewer,
+    heads: Mapping[uuid.UUID, StrategyHeadStartOut],
 ) -> list[StrategyActionOut]:
     return [
         row_out(
@@ -189,10 +216,20 @@ def _outs(
             today=today,
             viewer=viewer,
             replaced_by=found.get(replaced[action_id]) if action_id in replaced else None,
+            head_start=heads.get(action_id),
         )
         for action_id in ids
         if action_id in found
     ]
+
+
+async def _heads(
+    session: AsyncSession, viewer: Viewer, ids: Sequence[uuid.UUID], now: datetime
+) -> dict[uuid.UUID, StrategyHeadStartOut]:
+    """The head starts these actions show now (Part 6): read from the table, never asked of AI."""
+    return await head_start_view.read(
+        session, viewer.head_starts, ids, now=now, viewer_id=viewer.user_id
+    )
 
 
 async def outs(
@@ -204,7 +241,11 @@ async def outs(
     wanted = list(dict.fromkeys(ids))
     newer = [replaced[action_id] for action_id in wanted if action_id in replaced]
     found = await action_store.rows(session, [*wanted, *newer])
-    return {out.id: out for out in _outs(wanted, found, replaced, today=today, viewer=viewer)}
+    heads = await _heads(session, viewer, wanted, now)
+    return {
+        out.id: out
+        for out in _outs(wanted, found, replaced, today=today, viewer=viewer, heads=heads)
+    }
 
 
 async def replacer_of(
@@ -270,6 +311,8 @@ async def page(
     newer = [replaced[action_id] for action_id in page_ids if action_id in replaced]
     found = await action_store.rows(session, [*page_ids, *newer, *(fact.id for fact in looks)])
     names = await _names(session, [fact.owner_id for fact in late])
+    heads = await _heads(session, viewer, [*page_ids, *(fact.id for fact in this_week)], now)
+    week_heads = sum(1 for fact in this_week if fact.id in heads)
 
     late_sorted = sorted(late, key=lambda fact: (fact.due_on, fact.id.hex))
     late_replaced = [fact for fact in late_sorted if fact.id in replaced]
@@ -305,7 +348,8 @@ async def page(
             count=len(this_week),
             due_tomorrow=due_tomorrow,
             tomorrow_on=tomorrow,
-            words=week_words(due_tomorrow, tomorrow),
+            words=week_words(due_tomorrow, tomorrow, week_heads),
+            head_starts=week_heads,
         ),
         looks_done=StrategyLooksDoneTileOut(
             count=len(looks),
@@ -345,7 +389,7 @@ async def page(
         everyone=sum(1 for fact in every if fact.status == "open"),
         tiles=tiles,
         tabs=tabs,
-        items=_outs(page_ids, found, replaced, today=today, viewer=viewer),
+        items=_outs(page_ids, found, replaced, today=today, viewer=viewer, heads=heads),
         total=len(in_tab),
         limit=limit,
         offset=offset,

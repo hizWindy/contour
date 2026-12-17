@@ -11,6 +11,10 @@
  *   `project_changed`: the list and the panel are read again, and the page says so.
  * - Every key starts with `strategy-meeting`, so a change reads the tab's counts (the Now tile, the
  *   menu and Home's card) again with it.
+ * - **Part 6's texts come with the panel** (T6-1, T6-2, T6-4): the win plan, the handover note and
+ *   the news, all written ahead, so opening a panel never asks AI. A handover note still being
+ *   written reads the panel again every few seconds until it is there. Its edit sends the version
+ *   last read: someone else's save meanwhile is 409 `handover_changed`.
  */
 import {
   keepPreviousData,
@@ -47,7 +51,15 @@ export type StrategyProjectAdd = Schemas['StrategyProjectAddIn']
 export type StrategyProjectMove = Schemas['StrategyProjectMoveIn']
 export type StrategyMeetingSettings = Schemas['StrategyMeetingSettingsOut']
 export type StrategyMeetingSettingsSave = Schemas['StrategyMeetingSettingsIn']
+export type StrategyMinutesPeople = Schemas['StrategyMinutesPeopleOut']
 export type StrategyGroupKey = StrategyProject['group']
+export type StrategyWinPlan = Schemas['StrategyWinPlanOut']
+export type StrategyWinPlanLine = Schemas['StrategyWinPlanLineOut']
+export type StrategyResearch = Schemas['StrategyResearchOut']
+export type StrategyHandover = Schemas['StrategyHandoverOut']
+export type StrategyHandoverSave = Schemas['StrategyHandoverIn']
+export type StrategyNews = Schemas['StrategyNewsOut']
+export type StrategyNewsItem = Schemas['StrategyNewsItemOut']
 
 export const projectsKeys = {
   all: [...strategyKeys.all, 'projects'] as const,
@@ -56,6 +68,7 @@ export const projectsKeys = {
   suggested: () => [...strategyKeys.all, 'projects', 'suggested'] as const,
   deals: (words: string) => [...strategyKeys.all, 'projects', 'deals', words] as const,
   settings: () => [...strategyKeys.all, 'settings'] as const,
+  minutesPeople: () => [...strategyKeys.all, 'settings', 'people'] as const,
 }
 
 export function projectsQueryOptions() {
@@ -84,11 +97,20 @@ export function useKeyProjects() {
   return useQuery(projectsQueryOptions())
 }
 
+/** A handover note being written (T6-2): the panel is read again this often until it is there. */
+export const HANDOVER_POLL_MS = 3000
+
+/** How soon to read a panel again: only while its handover note is being written. */
+export function handoverPollMs(panel: StrategyProjectPanel | undefined): number | false {
+  return panel?.handover?.state === 'writing' ? HANDOVER_POLL_MS : false
+}
+
 /** One project's panel. `id` null: none is open. */
 export function useProjectPanel(id: string | null) {
   return useQuery({
     ...projectPanelQueryOptions(id ?? ''),
     enabled: id !== null,
+    refetchInterval: (query) => handoverPollMs(query.state.data),
   })
 }
 
@@ -127,6 +149,19 @@ export function useMeetingSettings(enabled: boolean) {
     queryKey: projectsKeys.settings(),
     queryFn: async ({ signal }): Promise<StrategyMeetingSettings> =>
       unwrap(await api.GET('/strategy-meeting/settings', { signal })),
+    enabled,
+  })
+}
+
+/**
+ * Who can get the minutes, for Meeting settings' "Who also gets the minutes": every active account
+ * with a Contour address, by name. The Run tick reads it, a Viewer's too.
+ */
+export function useMinutesPeople(enabled: boolean) {
+  return useQuery({
+    queryKey: projectsKeys.minutesPeople(),
+    queryFn: async ({ signal }): Promise<StrategyMinutesPeople> =>
+      unwrap(await api.GET('/strategy-meeting/settings/people', { signal })),
     enabled,
   })
 }
@@ -222,6 +257,38 @@ export function useTakeOffProject() {
       ),
     onSettled: () => {
       projectsChanged(client)
+    },
+  })
+}
+
+export interface SaveHandoverInput {
+  /** The project's id. */
+  id: string
+  body: StrategyHandoverSave
+}
+
+/**
+ * Saves a person's edit of a handover note (T6-2), with the version last read. The panel shows the
+ * saved note at once. A failed save reads the panel again: someone else saved first (409
+ * `handover_changed`), it moved back to BD, or it went off the list.
+ */
+export function useSaveHandover() {
+  const client = useQueryClient()
+  return useMutation<StrategyHandover, ApiProblem, SaveHandoverInput>({
+    mutationFn: async ({ id, body }) =>
+      unwrap(
+        await api.PUT('/strategy-meeting/projects/{project_id}/handover', {
+          params: { path: { project_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: (saved, { id }) => {
+      client.setQueryData<StrategyProjectPanel>(projectsKeys.panel(id), (panel) =>
+        panel ? { ...panel, handover: saved } : panel,
+      )
+    },
+    onError: (_problem, { id }) => {
+      void client.invalidateQueries({ queryKey: projectsKeys.panel(id) })
     },
   })
 }

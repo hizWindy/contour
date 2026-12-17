@@ -1,19 +1,9 @@
 /**
- * How the meeting's lines read, for the agenda, the project and "So far": a section's colour mark,
- * and the name a project goes by on screen.
+ * How the meeting's lines read, for the agenda, the project and "So far": the name a project goes
+ * by on screen. A section's colour mark is the kit's (`SECTION_TONES`).
  */
-import type { SectionTone } from '../kit'
-import type { MeetingGroup, MeetingItem, MeetingNote } from './api'
+import type { MeetingItem, MeetingNote } from './api'
 import { LAST_ACTIONS } from './words'
-
-/** A section's colour mark; the two groups of their own have an icon instead. */
-export const GROUP_TONES: Partial<Record<MeetingGroup['key'], SectionTone>> = {
-  bd_now: 'now',
-  cr_now: 'now',
-  bd_next: 'next',
-  cr_next: 'next',
-  bd_focus: 'focus',
-}
 
 /** The project's name on screen: its company, or the deal's name when it has none. */
 export function nameOf(item: MeetingItem | null | undefined): string {

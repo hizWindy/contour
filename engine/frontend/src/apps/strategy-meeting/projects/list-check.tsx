@@ -34,6 +34,7 @@ import { Money } from '@/components/money'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { centsOrNull } from '@/lib/money'
 import { changeDetail } from '@/lib/problems'
 import { ICONS } from '../kit'
 import {
@@ -57,7 +58,6 @@ import {
   UNDO,
   withProject,
 } from './check-words'
-import { centsOrNull } from './model'
 import { PopUp } from './pop-up'
 
 /** A refusal in plain words: this pop-up's own where the server's would send the person away. */

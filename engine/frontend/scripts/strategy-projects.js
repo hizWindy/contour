@@ -1,5 +1,5 @@
 /**
- * Key projects in a browser (PLAN-V38 T2-2, T2-3 and T2-5's foot).
+ * Key projects in a browser (PLAN-V38 T2-2, T2-3 and T2-5's foot, and Part 6's texts in a panel).
  *
  *   node scripts/strategy-projects.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/strategy-projects.js   # and a screenshot of each size and theme
@@ -35,6 +35,13 @@
  *    phone, and the focus back on Review. **By keyboard:** "Why?", a project at risk's panel and
  *    back; Review, the first suggestion's button, Enter to add, Enter on Undo, Esc to Review. **A
  *    Viewer** with the Run tick reads the check, with no button that changes the list.
+ * 6. **Part 6's texts (T6-1, T6-2 and T6-4), at 390 and 1440px, light and dark:** the row's "In the
+ *    news" mark and the panel's "In the news" part, with the same icon; the Win plan tab's three
+ *    lines and questions; "No Research report yet" with Research's button; the handover note and
+ *    its Edit; nothing cut off and, on a phone, every control 44px tall or more; opening a panel
+ *    asks nothing of AI. **By keyboard:** a row, the Win plan tab by the arrow keys, Edit the
+ *    handover note, its first part, Save (sent once, with its version) and back to Edit; Edit
+ *    again and Esc, which keeps the panel; Esc, and the focus is back on the row.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere.
@@ -104,6 +111,7 @@ const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5311/'
 
 const NORTHWIND = fixtures.projectId(1)
 const SAMPLE_LEGAL = fixtures.projectId(2)
+const CONTOSO_MEDIA = fixtures.projectId(15)
 
 /** Someone with every tick: Run, and the Companies and Deals ticks. */
 const RUNS = {
@@ -214,18 +222,77 @@ const NOW = {
 const allOf = (list) =>
   list.groups.flatMap((group) => group.sections.flatMap((section) => section.projects))
 
+/** Part 6's texts' sizes: a phone and a laptop. */
+const TEXT_SIZES = SIZES.filter((size) => [390, 1440].includes(size.width))
+
 /**
- * A page's own fake server for this list and this person: what was sent, and the answers. `check`
- * answers the monthly check and its takes and undos (Part 6); without it they are 404.
+ * Part 6's texts in a panel, all written ahead (T6-1, T6-2, T6-4): Northwind's win plan and news;
+ * Contoso Media, in Client relations since 2 Dec, with its handover note and no Research report.
  */
-function fakeServer(list, me = RUNS, check = null) {
+function textsOf(project) {
+  if (project.id === NORTHWIND) {
+    return { win_plan: fixtures.winPlan(), news: fixtures.projectNews() }
+  }
+  if (project.id === CONTOSO_MEDIA) {
+    const research = {
+      company_name: 'Contoso Media',
+      city: 'Sydney',
+      domain: 'contoso.example.com',
+      hubspot_id: '4321',
+      report_id: null,
+      report_on: null,
+    }
+    return {
+      win_plan: fixtures.noWinPlan('no_report', { research }),
+      handover: fixtures.handoverNote(),
+    }
+  }
+  return {}
+}
+
+/** The list with Northwind in the news, as the server marks a project once its news is written. */
+function textsList() {
+  const list = fixtures.keyProjects()
+  return {
+    ...list,
+    groups: list.groups.map((group) => ({
+      ...group,
+      sections: group.sections.map((section) => ({
+        ...section,
+        projects: section.projects.map((project) =>
+          project.id === NORTHWIND ? { ...project, in_the_news: true } : project,
+        ),
+      })),
+    })),
+  }
+}
+
+/** Research's free check for a company with no report yet (`GET /companies/research/current`). */
+const NO_REPORT = {
+  report: null,
+  fresh: false,
+  running: null,
+  reuse_days: 30,
+  cost_usd: '0.38',
+  question: 'Research Contoso Media? About US$0.38.',
+}
+
+/**
+ * A page's own fake server for this list and this person: what was asked and sent, and the
+ * answers. `check` answers the monthly check and its takes and undos (Part 6); without it they are
+ * 404. `texts` adds Part 6's texts to a project's panel (`textsOf`), and answers a handover note's
+ * edit and Research's free check.
+ */
+function fakeServer(list, me = RUNS, check = null, texts = null) {
   const sent = []
+  const asked = []
   const answer = async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     const path = url.pathname.replace(/^\/api\/v1/, '')
     const method = request.method()
     const json = (body, status = 200) => route.fulfill({ status, json: body })
+    asked.push(`${method} ${path}`)
     if (method !== 'GET') sent.push({ method, path, search: url.search })
     if (path === '/auth/me') return json(me)
     if (path === '/strategy-meeting/now') return json({ ...NOW, can_run: me === RUNS })
@@ -268,17 +335,35 @@ function fakeServer(list, me = RUNS, check = null) {
       return json({ deals: fixtures.suggestedDeals().deals.slice(0, 3) })
     }
     if (path === '/strategy-meeting/settings') return json(fixtures.meetingSettings())
+    if (path === '/strategy-meeting/settings/people') return json(fixtures.minutesPeople())
     if (path === '/strategy-meeting/list-check' && method === 'GET' && check) {
       return json(check.read())
     }
     const move = /^\/strategy-meeting\/list-check\/([^/]+)\/(take|undo)$/.exec(path)
     const moved = move && method === 'POST' && check ? check.move(move[1], move[2]) : null
     if (moved) return json(moved)
+    if (texts && path === '/companies/research/current') return json(NO_REPORT)
+    const handover = /^\/strategy-meeting\/projects\/([^/]+)\/handover$/.exec(path)
+    if (texts && handover && method === 'PUT') {
+      // Saved as sent, one version up, and edited by this person.
+      const body = request.postDataJSON()
+      return json(
+        fixtures.handoverNote({
+          who: body.who,
+          promised: body.promised,
+          watch: body.watch,
+          edited: true,
+          edited_by: { id: me.user.id, name: me.user.name },
+          edited_at: '2026-12-21T01:00:00Z',
+          version: body.version + 1,
+        }),
+      )
+    }
     const one = /^\/strategy-meeting\/projects\/([^/]+)$/.exec(path)
     const project = one ? allOf(list).find((item) => item.id === one[1]) : undefined
     if (project && method === 'GET') {
       const card = list.cards.find((item) => item.project_id === project.id) ?? null
-      return json(fixtures.projectPanel(project, { card }))
+      return json(fixtures.projectPanel(project, { card, ...(texts ? texts(project) : {}) }))
     }
     return json(
       {
@@ -291,10 +376,10 @@ function fakeServer(list, me = RUNS, check = null) {
       404,
     )
   }
-  return { sent, answer }
+  return { sent, asked, answer }
 }
 
-async function newPage(browser, size, theme, list, me = RUNS, check = null) {
+async function newPage(browser, size, theme, list, me = RUNS, check = null, texts = null) {
   const touch = size.width < 1024
   const context = await browser.newContext({
     viewport: size,
@@ -317,7 +402,7 @@ async function newPage(browser, size, theme, list, me = RUNS, check = null) {
   }, theme === 'dark')
   await nameFocus(context)
   const page = await context.newPage()
-  const server = fakeServer(list, me, check)
+  const server = fakeServer(list, me, check, texts)
   await page.route('**/api/v1/**', server.answer)
   return { context, page, server }
 }
@@ -1227,6 +1312,227 @@ async function checkViewer(browser) {
   await context.close()
 }
 
+/** What a page asked that only AI could answer, or that would start a research: none. */
+const AI_ASK = /\/(ai|claude|research|win-plan|news)(\/|$)/
+
+/**
+ * A panel's tab, picked: a click on a laptop, a tap on touch. The content's still frames settle.
+ */
+async function pickTab(page, panel, name, touch) {
+  const tab = panel.getByRole('tab', { name })
+  if (touch) await tab.tap()
+  else await tab.click()
+  await panel.getByRole('tabpanel', { name }).waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+}
+
+/** Part 6's texts in a panel at one size and theme (T6-1, T6-2, T6-4). */
+async function checkTexts(browser, size, theme) {
+  const at = `${String(size.width)}px ${theme}, Part 6's texts`
+  const touch = size.width < 1024
+  const { context, page, server } = await newPage(
+    browser,
+    size,
+    theme,
+    textsList(),
+    RUNS,
+    null,
+    textsOf,
+  )
+  await open(page, `?project=${NORTHWIND}`)
+  const northwind = page.getByRole('dialog', { name: 'Northwind Traders' })
+  await northwind.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await page.waitForTimeout(600)
+
+  // The row's mark and the panel's part: the same words, the same icon.
+  const mark = page
+    .locator(`[data-row-id="${NORTHWIND}"] [data-slot="badge"]`)
+    .filter({ hasText: 'In the news' })
+  const news = northwind.locator('section[aria-label="In the news"]')
+  check(
+    (await mark.count()) === 1 && (await mark.locator('svg.lucide-newspaper').count()) === 1,
+    `${at}: Northwind's row is marked "In the news", with the newspaper`,
+  )
+  check(
+    (await news.count()) === 1 && (await news.locator('h3 svg.lucide-newspaper').count()) === 1,
+    `${at}: its panel's Status has "In the news", with the same newspaper`,
+  )
+  check(
+    (await news.locator('li').count()) === 2 &&
+      (await news.getByRole('link', { name: /^example\.com/ }).count()) === 1,
+    `${at}: two news items, each source a link`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, Status with news`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, Status with news`)
+
+  await pickTab(page, northwind, 'Win plan', touch)
+  const plan = northwind.locator('[data-slot="win-plan"]')
+  check(
+    (await plan.locator('dt').allTextContents()).join(', ') ===
+      'Who decides, What to pitch, Main risk',
+    `${at}: the win plan's three lines`,
+  )
+  check(
+    (await plan.getByRole('link', { name: /^Research report, 3 Dec/ }).count()) === 1 &&
+      (await plan.getByRole('link', { name: /^Call with their CFO on 2 Dec/ }).count()) === 1,
+    `${at}: the report's and the call's sources are links`,
+  )
+  check(
+    (await plan.locator('section[aria-label="Ask in the meeting"] li').count()) === 2,
+    `${at}: two questions to ask in the meeting`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, Win plan`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, Win plan`)
+  await shot(page, `key-projects-win-plan-${String(size.width)}-${theme}`, false)
+  // The panel's own read brings the texts: no read of their own, and nothing that asks AI.
+  const panelReads = server.asked.filter(
+    (one) => one === `GET /strategy-meeting/projects/${NORTHWIND}`,
+  ).length
+  const aiAsks = server.asked.filter((one) => AI_ASK.test(one))
+  check(
+    panelReads >= 1 && aiAsks.length === 0 && server.sent.length === 0,
+    `${at}: the panel's read brings it all, and nothing asks AI (${String(panelReads)} panel reads, ${String(server.sent.length)} sent, asked AI: ${aiAsks.join(', ') || 'nothing'})`,
+  )
+
+  // Contoso Media, in Client relations: no Research report yet, and its handover note.
+  await open(page, `?project=${CONTOSO_MEDIA}&tab=cr`)
+  const contoso = page.getByRole('dialog', { name: 'Contoso Media' })
+  await contoso.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await page.waitForTimeout(600)
+  await pickTab(page, contoso, 'Win plan', touch)
+  const research = contoso.getByRole('link', { name: 'Research this company' })
+  await research.waitFor({ timeout: 10_000 })
+  check(
+    (await contoso.getByRole('heading', { name: 'No Research report yet.' }).count()) === 1 &&
+      ((await research.getAttribute('href')) ?? '').startsWith('/research?company=Contoso+Media'),
+    `${at}: "No Research report yet." with Research's button`,
+  )
+  const note = contoso.locator('[data-slot="handover-note"]')
+  check(
+    ((await note.textContent()) ?? '').includes('Written by AI when Jo handed it to Sam on 2 Dec.'),
+    `${at}: the handover note says how and when it was written`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, handover note`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, handover note`)
+  await shot(page, `key-projects-handover-${String(size.width)}-${theme}`, false)
+
+  const edit = '[data-edit-handover]'
+  if (touch) await page.locator(edit).tap()
+  else await page.locator(edit).click()
+  const form = contoso.locator('[data-slot="edit-handover"]')
+  await form.waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+  check(
+    await focusIs(page, 'textarea', "Who's who"),
+    `${at}: Edit opens the note's three parts, with the focus on the first (${await focusedWords(page)})`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, editing the handover note`)
+  if (touch) {
+    checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, editing the handover note`)
+  }
+  await shot(page, `key-projects-handover-edit-${String(size.width)}-${theme}`, false)
+  await page.keyboard.press('Escape')
+  await form.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    (await contoso.count()) === 1 && (await focusIs(page, edit, 'Edit the handover note')),
+    `${at}: Esc puts the note back, the panel stays, and the focus is on Edit (${await focusedWords(page)})`,
+  )
+  check(server.sent.length === 0, `${at}: nothing was sent (${String(server.sent.length)})`)
+  await context.close()
+}
+
+/** Part 6's texts by keyboard alone, on a laptop: a row, the Win plan tab, and the handover note. */
+async function checkTextsKeys(browser) {
+  const at = "keyboard, 1440px, Part 6's texts"
+  const { context, page, server } = await newPage(
+    browser,
+    LAPTOP,
+    'light',
+    textsList(),
+    RUNS,
+    null,
+    textsOf,
+  )
+  await open(page, '?tab=cr')
+  const row = `[data-row-id="${CONTOSO_MEDIA}"] [data-part="project"] button`
+  check(await tabTo(page, row), `${at}: Tab reaches Contoso Media's row`)
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Contoso Media' })
+  await panel.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await pause(page, 600)
+
+  // The tabs move by the arrow keys, as every tab row does.
+  check(
+    await tabTo(page, '[role="dialog"] [role="tab"]', 'Status', 60),
+    `${at}: Tab reaches the panel's Status tab`,
+  )
+  await page.keyboard.press('ArrowRight')
+  await pause(page)
+  check(
+    (await panel.getByRole('tab', { name: 'Win plan' }).getAttribute('aria-selected')) === 'true' &&
+      (await focusIs(page, '[role="tab"]', 'Win plan')),
+    `${at}: the right arrow opens the Win plan tab (${await focusedWords(page)})`,
+  )
+  const edit = '[data-edit-handover]'
+  check(
+    await tabTo(page, edit, 'Edit the handover note', 20),
+    `${at}: Tab goes on through Research's button to "Edit the handover note"`,
+  )
+  await page.keyboard.press('Enter')
+  await pause(page)
+  check(
+    await focusIs(page, 'textarea', "Who's who"),
+    `${at}: Enter opens the note's parts, with the focus on "Who's who" (${await focusedWords(page)})`,
+  )
+  await page.keyboard.press('End')
+  await page.keyboard.type(' And their CFO.')
+  check(
+    await tabTo(page, '[data-slot="edit-handover"] button[type="submit"]', 'Save', 6),
+    `${at}: Tab goes through the other two parts to Save`,
+  )
+  await page.keyboard.press('Enter')
+  await panel.locator('[data-slot="edit-handover"]').waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  const puts = server.sent.filter(
+    (one) =>
+      one.method === 'PUT' && one.path === `/strategy-meeting/projects/${CONTOSO_MEDIA}/handover`,
+  )
+  check(puts.length === 1, `${at}: Save sends the note once (${String(puts.length)})`)
+  check(
+    ((await panel.locator('[data-slot="handover-note"]').textContent()) ?? '').includes(
+      'And their CFO.',
+    ) &&
+      (await panel.locator('[data-slot="handover-note"] [data-slot="ai-made"]').textContent()) ===
+        'Edited by you',
+    `${at}: the saved note shows, "Edited by you"`,
+  )
+  check(
+    await focusIs(page, edit, 'Edit the handover note'),
+    `${at}: after Save the focus is back on Edit (${await focusedWords(page)})`,
+  )
+
+  // Edit again, and Esc: the panel stays. Esc again: the focus is back on the row.
+  await page.keyboard.press('Enter')
+  await pause(page)
+  await page.keyboard.press('Escape')
+  await pause(page)
+  check(
+    (await panel.count()) === 1 &&
+      (await panel.locator('[data-slot="edit-handover"]').count()) === 0 &&
+      (await focusIs(page, edit, 'Edit the handover note')),
+    `${at}: Esc leaves the form, the panel stays, and the focus is back on Edit`,
+  )
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, row),
+    `${at}: Esc closes the panel and the focus goes back to the row (${await focusedWords(page)})`,
+  )
+  await context.close()
+}
+
 /** Runs one part, so a part that stops early fails on its own and the others still run. */
 async function part(name, run) {
   if (ONLY && !name.includes(ONLY)) return
@@ -1249,9 +1555,15 @@ try {
         checkPartSix(browser, size, theme),
       )
     }
+    for (const size of TEXT_SIZES) {
+      await part(`${String(size.width)}px ${theme}, Part 6's texts`, () =>
+        checkTexts(browser, size, theme),
+      )
+    }
   }
   await part('keyboard', () => checkKeyboard(browser))
   await part('keyboard, Part 6', () => checkPartSixKeys(browser))
+  await part("keyboard, Part 6's texts", () => checkTextsKeys(browser))
   await part('60 projects', () => checkSixty(browser))
   await part('Join tick', () => checkJoinAndExport(browser))
   await part('Viewer, Part 6', () => checkViewer(browser))

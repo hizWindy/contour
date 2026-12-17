@@ -12,6 +12,11 @@ export interface PageHeaderProps {
   meta?: ReactNode
   /** Buttons for the page, on the right. */
   actions?: ReactNode
+  /**
+   * More classes for the actions' box, like Reporting's one-line title row (`min-w-0 flex-1`), where
+   * the box takes the room the title leaves.
+   */
+  actionsClassName?: string
   /** The page's icon from the menu, in a tile beside the title. */
   icon?: LucideIcon
   /** The project's colour for that tile (DESIGN.md "Project colour"). Without it the tile is Stone. */
@@ -29,6 +34,7 @@ export function PageHeader({
   description,
   meta,
   actions,
+  actionsClassName,
   icon: Icon,
   tone,
   className,
@@ -63,7 +69,9 @@ export function PageHeader({
           ) : null}
         </div>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className={cn('flex flex-wrap items-center gap-2', actionsClassName)}>{actions}</div>
+      ) : null}
     </header>
   )
 }

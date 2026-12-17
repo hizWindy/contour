@@ -29,6 +29,8 @@
  *    on Home, and the Menu from the top bar on a page with its own bar. Inside each sheet open,
  *    nothing scrolls sideways and everything is at least 44px too.
  *
+ * Each page is measured once the splash, which plays each time the website opens, has gone.
+ *
  * Then, with a mouse, at 1440, 1280, 768 and 640px wide, it checks that no phone part shows on
  * the same four pages. Start's bar isn't one: it follows you under 1024px, on a tablet too.
  *
@@ -38,6 +40,11 @@
  * held back a moment, and each card is measured before and after; it prints how far "To be
  * developed", under a laptop's cards, moved); there is no box before it comes; and on the phone
  * its controls are at least 44px, in its sheet too.
+ *
+ * And Home's Strategy meeting card (PLAN-V38 T1-6's review), at 1440, 1280, 768 and 640px, in each
+ * phase of the meeting's week: where the week is comes a moment late, and the card is one size
+ * before and after, its lines fill their skeleton's room (a sentence that wraps past it is noted),
+ * and no other card moves.
  *
  * It prints what it measured, then "All checks passed." and code 0, or the failed checks and code
  * 1. With SHOTS, it also saves each page on the phone in light and dark, each sheet open, and Home
@@ -341,7 +348,16 @@ async function open(page, where, phone) {
   if (where.name === 'Start') {
     await page.getByRole('button', { name: 'Start run' }).waitFor()
   }
+  await splashGone(page)
   await page.waitForTimeout(SETTLE_MS)
+}
+
+/**
+ * The splash (`src/pwa/splash/`) plays over the page each time the website opens, and lifts away
+ * in about 2.4 seconds: until then no tap reaches the page, so nothing is measured before it goes.
+ */
+async function splashGone(page) {
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 30_000 })
 }
 
 async function newPage(browser, viewport, phone, dark = false) {
@@ -841,6 +857,110 @@ function homeParts(page) {
   )
 }
 
+/**
+ * Where the meeting's week is in each phase Home's Strategy meeting card has words for, on the
+ * tests' day (Thursday 19 Nov, 9 am in Melbourne): what each changes in the answer above.
+ */
+const NOW_PHASES = [
+  [
+    'the day before',
+    {
+      phase: 'day_before',
+      meeting_on: '2026-11-20',
+      meeting_at: '2026-11-19T22:00:00Z',
+      to_check: 2,
+    },
+  ],
+  [
+    'the day before, with none of mine',
+    { phase: 'day_before', meeting_on: '2026-11-20', meeting_at: '2026-11-19T22:00:00Z', mine: 0 },
+  ],
+  ['on the day', { phase: 'day', meeting_on: '2026-11-19', meeting_at: '2026-11-18T23:00:00Z' }],
+  ['after, until the minutes are sent', { phase: 'after', minutes_to_send: true }],
+  ['the rest of the week', {}],
+]
+
+/**
+ * Home's Strategy meeting card: how tall it is, the room its lines take under its title, and how
+ * many lines the row's sentence takes (1 while it loads).
+ */
+function strategyCard(page) {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-slot=card][aria-labelledby="home-strategy-meeting"]')
+    const head = card?.firstElementChild
+    const last = card?.lastElementChild
+    if (!card || !head || !last) return null
+    const sentence = card.querySelector('[data-slot="now-line"] .font-semibold')
+    const lineHeight = sentence ? Number.parseFloat(getComputedStyle(sentence).lineHeight) : 0
+    return {
+      height: card.getBoundingClientRect().height,
+      lines: last.getBoundingClientRect().bottom - head.getBoundingClientRect().bottom,
+      sentenceLines:
+        sentence && lineHeight > 0
+          ? Math.round(sentence.getBoundingClientRect().height / lineHeight)
+          : 1,
+    }
+  })
+}
+
+/**
+ * Home at `width`, in each phase: where the meeting's week is comes only when let go, and the
+ * Strategy meeting's card is measured with its skeleton and with its lines.
+ */
+async function strategyCardHolds(browser, width) {
+  for (const [phase, changes] of NOW_PHASES) {
+    const at = `Home at ${width.toString()}px, the Strategy meeting's card ${phase}`
+    const page = await newPage(browser, { width, height: WIDE_HEIGHT }, false)
+    let release = () => undefined
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    // The last route added is asked first.
+    await page.route('**/api/v1/strategy-meeting/now', async (route) => {
+      await held
+      const now = { ...ANSWERS['GET /strategy-meeting/now'], ...changes }
+      await route.fulfill({ status: 200, json: now })
+    })
+    await open(page, PAGES[0], false)
+    await page.locator('[aria-labelledby="home-strategy-meeting"] [role=status]').waitFor()
+    const before = { parts: await homeParts(page), card: await strategyCard(page) }
+    release()
+    await page.locator('[data-slot="now-line"]').waitFor()
+    await page.waitForTimeout(SETTLE_MS)
+    const after = { parts: await homeParts(page), card: await strategyCard(page) }
+    const sentence = (await page.locator('[data-slot="now-line"]').innerText()).replace(/\s+/g, ' ')
+    const was = before.card
+    const is = after.card
+    check(
+      was !== null && is !== null && Math.abs(is.height - was.height) <= 1,
+      `${at}: one size while it loads and with its lines (${was?.height.toFixed(1) ?? '?'}px tall, then ${is?.height.toFixed(1) ?? '?'}px: "${sentence}")`,
+    )
+    if (is !== null && is.sentenceLines > 1) {
+      // The room is two lines. A sentence that wraps takes more: no card moves while a taller
+      // card beside it sets the row's height (the check above), but it would if none did.
+      note(
+        `${at}: the sentence takes ${is.sentenceLines.toString()} lines here, so the lines are ${(is.lines - (was?.lines ?? 0)).toFixed(1)}px past their room`,
+      )
+    } else {
+      check(
+        was !== null && is !== null && Math.abs(is.lines - was.lines) <= 1,
+        `${at}: its lines fill their skeleton's room (${was?.lines.toFixed(1) ?? '?'}px, then ${is?.lines.toFixed(1) ?? '?'}px)`,
+      )
+    }
+    const moved = Object.entries(before.parts)
+      .filter(([title, box]) => {
+        const now = after.parts[title]
+        return !now || Math.abs(now.top - box.top) > 1 || Math.abs(now.height - box.height) > 1
+      })
+      .map(([title]) => title)
+    check(
+      moved.length === 0,
+      `${at}: no card on Home moves when it comes${moved.length > 0 ? `, but ${moved.join(', ')}` : ''}`,
+    )
+    await page.context().close()
+  }
+}
+
 /** Where "To be developed" starts, under a laptop's cards, or null on a phone. */
 function plannedTop(page) {
   return page.evaluate(() => {
@@ -883,6 +1003,7 @@ async function openHomeItems(browser, viewport, phone, who = {}) {
     .getByRole('link')
     .first()
     .waitFor()
+  await splashGone(page)
   await page.waitForTimeout(SETTLE_MS)
   const before = await homeParts(page)
   const plannedBefore = await plannedTop(page)
@@ -1138,6 +1259,11 @@ try {
   const ten = { items: TEN_ITEMS, label: ', 10 items,' }
   await openHomeItems(browser, PHONE, true, ten)
   await openHomeItems(browser, { width: 1440, height: WIDE_HEIGHT }, false, ten)
+
+  // 4. Home's Strategy meeting card: one size before and after its lines come (T1-6's review).
+  for (const width of WIDER) {
+    await strategyCardHolds(browser, width)
+  }
 } finally {
   await browser.close()
   await server.close()

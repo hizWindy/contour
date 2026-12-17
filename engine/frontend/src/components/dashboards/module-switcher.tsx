@@ -10,7 +10,10 @@
  * - **The star** picks the dashboard that opens first. It sits at the end of the row and works on
  *   the open dashboard: pressed, that one opens first; pressed again, Overview does. The tab that
  *   opens first carries a small filled star. No drag-and-drop.
- * - **On a phone** the row scrolls sideways, and the open tab is kept in view.
+ * - **When the tabs don't fit** (a phone, or many reports in one screen's title row), the row
+ *   scrolls sideways with no bar, and the open tab is kept in view, also when the row's room
+ *   changes (a button beside it shows, the window is resized). A tab reached by Tab comes whole
+ *   into view too.
  */
 import { Star } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -24,6 +27,15 @@ import { StatusIcon } from './status-pill'
 import { inSwitcherOrder } from './switcher'
 import type { DashModule } from './types'
 import { amberWords, OPEN_FIRST_HINT, OPENS_FIRST, OPENS_FIRST_HINT, REPORTING } from './words'
+
+/** Brings a tab whole into its row's view, when the row scrolls sideways. Only the row moves. */
+function intoRow(box: HTMLElement, tab: HTMLElement): void {
+  if (box.scrollWidth <= box.clientWidth) return
+  const outer = box.getBoundingClientRect()
+  const inner = tab.getBoundingClientRect()
+  if (inner.left < outer.left) box.scrollLeft -= outer.left - inner.left
+  else if (inner.right > outer.right) box.scrollLeft += inner.right - outer.right
+}
 
 export interface ModuleSwitcherProps {
   modules: readonly DashModule[]
@@ -47,25 +59,31 @@ export function ModuleSwitcher({
   className,
 }: ModuleSwitcherProps) {
   const row = useRef<HTMLElement>(null)
+  const shown = modules.length >= 2
 
-  // The open tab stays in view when the row scrolls sideways (a phone). Only the row scrolls, on
-  // the next frame, never the page (see Segmented).
+  // The open tab stays in view when the row scrolls sideways: as it opens, and when the row's room
+  // changes. Only the row scrolls, on the next frame, never the page (see Segmented).
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const box = row.current
-      const open = box?.querySelector<HTMLElement>('[aria-current=page]')
-      if (!box || !open || box.scrollWidth <= box.clientWidth) return
-      const outer = box.getBoundingClientRect()
-      const inner = open.getBoundingClientRect()
-      if (inner.left < outer.left) box.scrollLeft -= outer.left - inner.left
-      else if (inner.right > outer.right) box.scrollLeft += inner.right - outer.right
-    })
+    const box = row.current
+    if (!box) return
+    let frame = 0
+    const keep = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const open = box.querySelector<HTMLElement>('[aria-current=page]')
+        if (open) intoRow(box, open)
+      })
+    }
+    keep()
+    const room = new ResizeObserver(keep)
+    room.observe(box)
     return () => {
       cancelAnimationFrame(frame)
+      room.disconnect()
     }
-  }, [value])
+  }, [value, shown])
 
-  if (modules.length < 2) {
+  if (!shown) {
     return null
   }
   const ordered = inSwitcherOrder(modules)
@@ -77,6 +95,14 @@ export function ModuleSwitcher({
         ref={row}
         aria-label={REPORTING}
         className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // A tab reached by Tab comes whole into view: the browser stops at a tab partly in view.
+        // Never on a click, which would move the tab from under the pointer before it lands.
+        onFocus={(event) => {
+          const tab = event.target
+          if (row.current && tab instanceof HTMLElement && tab.matches(':focus-visible')) {
+            intoRow(row.current, tab)
+          }
+        }}
       >
         <ul className="flex gap-1">
           {ordered.map((module) => {

@@ -1,6 +1,6 @@
 /**
  * One card line's panel (PLAN-V35 T3-4, choices 21 to 24): a side panel beside the list on a
- * laptop, and a sheet from the bottom on a phone (Claims' `PanelShell`). The page keeps the open
+ * laptop, and a sheet from the bottom on a phone (the shared `PanelFrame`). The page keeps the open
  * line in the address (`?line=<id>`), so a link opens it.
  *
  * Top to bottom, what needs the reader first:
@@ -34,6 +34,7 @@ import {
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
+import { PanelFrame } from '@/components/panel-frame'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -52,7 +53,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatDate, formatMonthYear } from '@/lib/format'
 import { sizeWords } from '../claims/receipt'
 import { ReceiptPick } from '../claims/receipt-field'
-import { PanelShell } from '../claims/shell'
 import { useReadyReceipt } from '../claims/use-ready-receipt'
 import { AccountPicker } from './account-picker'
 import { keepNoteDraft, noteDraft } from './note-drafts'
@@ -147,7 +147,7 @@ export function LinePanel({
   const line = useCardLine(lineId, known)
   const shown = line.data && line.data.id === lineId ? line.data : null
   return (
-    <PanelShell
+    <PanelFrame
       open={lineId !== null}
       onClose={onClose}
       title={shown ? shown.description : LINE_TITLE}
@@ -188,7 +188,7 @@ export function LinePanel({
           </div>
         </Pending>
       )}
-    </PanelShell>
+    </PanelFrame>
   )
 }
 

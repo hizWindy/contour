@@ -9,12 +9,16 @@ import type {
   StrategyCard,
   StrategyDeal,
   StrategyGroupKey,
+  StrategyHandover,
   StrategyMeetingSettings,
+  StrategyMinutesPeople,
+  StrategyNews,
   StrategyProject,
   StrategyProjectPanel,
   StrategyProjects,
   StrategyRep,
   StrategySectionKey,
+  StrategyWinPlan,
 } from '@/api/hooks/strategy-projects'
 
 /** Monday 21 Dec 2026, the day before the meeting, in Melbourne. */
@@ -675,6 +679,162 @@ export function projectPanel(
   }
 }
 
+/** Northwind's Research report, as the win plan's sources and Research's button name it. */
+export const NORTHWIND_REPORT = 'c0000000-0000-4000-8000-000000000001'
+
+/**
+ * A win plan written by AI (T6-1): its three lines from the Research report, a call and the news,
+ * and two questions. Each test changes what it needs, like its `state` and `words`.
+ */
+export function winPlan(change: Partial<StrategyWinPlan> = {}): StrategyWinPlan {
+  return {
+    state: 'ready',
+    words: null,
+    lines: [
+      {
+        kind: 'who_decides',
+        label: 'Who decides',
+        text: 'Their CFO signs off, then the board approves the budget in February.',
+        source: 'Research report, 3 Dec',
+        source_kind: 'report',
+        source_url: null,
+      },
+      {
+        kind: 'what_to_pitch',
+        label: 'What to pitch',
+        text: 'A fit-out in two stages, so the second floor can wait for the board.',
+        source: 'Call with their CFO on 2 Dec',
+        source_kind: 'call',
+        source_url: 'https://app.hubspot.com/contacts/1234/record/0-48/5551',
+      },
+      {
+        kind: 'main_risk',
+        label: 'Main risk',
+        text: 'Another builder already did their Sydney office.',
+        source: 'News: example.com, 14 Dec',
+        source_kind: 'news',
+        source_url: 'https://example.com/northwind-docklands',
+      },
+    ],
+    questions: [
+      'Has the board set a date to approve the budget?',
+      'Who else are they talking to for the fit-out?',
+    ],
+    ai_written: true,
+    made_at: '2026-12-20T19:30:00Z',
+    research: {
+      company_name: 'Northwind Traders',
+      city: 'Melbourne',
+      domain: 'northwind.example.com',
+      hubspot_id: '1234',
+      report_id: NORTHWIND_REPORT,
+      report_on: '2026-12-03',
+    },
+    can_research: true,
+    ...change,
+  }
+}
+
+const NO_WIN_PLAN_WORDS: Record<Exclude<StrategyWinPlan['state'], 'ready'>, string> = {
+  no_report: 'No Research report yet.',
+  waiting: "AI writes the win plan each morning. This one isn't written yet.",
+  failed: "AI couldn't write the win plan this time. It tries again tomorrow morning.",
+  off: "The win plan isn't written by AI yet: it is switched off. An admin can switch it on in Admin, Settings.",
+  unavailable: "The Research report couldn't be read just now. Try again in a moment.",
+}
+
+/** No win plan, and why in the server's words, with the company to research (no report yet). */
+export function noWinPlan(
+  state: Exclude<StrategyWinPlan['state'], 'ready'>,
+  change: Partial<StrategyWinPlan> = {},
+): StrategyWinPlan {
+  const research = winPlan().research
+  return winPlan({
+    state,
+    words: NO_WIN_PLAN_WORDS[state],
+    lines: [],
+    questions: [],
+    ai_written: false,
+    made_at: null,
+    research: research ? { ...research, report_id: null, report_on: null } : null,
+    ...change,
+  })
+}
+
+/**
+ * A handover note (T6-2), written by AI when the project moved from BD to CR on 2 Dec. Each test
+ * changes what it needs: an edit, or who may edit. Being written: `handoverWriting()`.
+ */
+export function handoverNote(change: Partial<StrategyHandover> = {}): StrategyHandover {
+  return {
+    state: 'ready',
+    who: 'Their COO runs the move. Their office manager books the site visits.',
+    promised: "A test fit by 20 Jan, and the builders' prices before the board meets.",
+    watch: 'Their lease ends in June, so the dates are tight.',
+    line: 'Written by AI when Jo handed it to Sam on 2 Dec.',
+    ai_written: true,
+    ai_writing: false,
+    edited: false,
+    edited_by: null,
+    edited_at: null,
+    moved_on: '2026-12-02',
+    can_edit: true,
+    version: 3,
+    ...change,
+  }
+}
+
+/**
+ * A handover note being written, a few seconds after the move (T6-2): by AI (`ai_writing`), or as
+ * code's own draft from its history while AI's handover note is off. The server's words for each.
+ */
+export function handoverWriting(
+  byAi = true,
+  change: Partial<StrategyHandover> = {},
+): StrategyHandover {
+  return handoverNote({
+    state: 'writing',
+    who: '',
+    promised: '',
+    watch: '',
+    ai_written: false,
+    ai_writing: byAi,
+    line: byAi
+      ? 'AI is writing the handover note.'
+      : 'The handover note is being drafted from its history.',
+    ...change,
+  })
+}
+
+/** News that matters at a project's company (T6-4): two items, newest first. */
+export function projectNews(change: Partial<StrategyNews> = {}): StrategyNews {
+  return {
+    items: [
+      {
+        kind: 'lease',
+        kind_label: 'Lease',
+        what: 'Northwind Traders signed a lease for two floors in Docklands.',
+        why_it_matters: 'A new lease often comes with a fit-out.',
+        happened_on: '2026-12-14',
+        url: 'https://example.com/northwind-docklands',
+        site: 'example.com',
+      },
+      {
+        kind: 'hiring',
+        kind_label: 'Hiring',
+        what: 'Northwind Traders is hiring 40 people in Melbourne.',
+        why_it_matters: 'More people soon need more room.',
+        happened_on: '2026-12-09',
+        url: 'https://news.example.org/northwind-hiring',
+        site: 'news.example.org',
+      },
+    ],
+    searched_at: '2026-12-20T19:30:00Z',
+    ai_written: true,
+    ...change,
+  }
+}
+
 /** Set up Key projects' suggested list: open deals of A$2M or more. */
 export function suggestedDeals(): {
   min_value_cents: number
@@ -713,6 +873,22 @@ export function suggestedDeals(): {
 }
 
 /** The meeting's settings, as `GET /strategy-meeting/settings` gives them. */
+/** On the team, with a Contour address, but on no key project: only the team's list offers them. */
+export const PAT = { id: 'a0000000-0000-4000-8000-000000000009', name: 'Pat Sample' }
+
+/** Who can get the minutes (`GET /strategy-meeting/settings/people`): the team, by name. */
+export function minutesPeople(): StrategyMinutesPeople {
+  const team = [ALEX, JO, KIM, SAM].map((rep) => ({ id: rep.account_id ?? '', name: rep.name }))
+  return {
+    people: [...team, PAT]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((person) => ({
+        ...person,
+        email: `${person.name.toLowerCase().replace(' ', '.')}@example.test`,
+      })),
+  }
+}
+
 export function meetingSettings(
   change: Partial<StrategyMeetingSettings> = {},
 ): StrategyMeetingSettings {
