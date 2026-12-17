@@ -12,7 +12,8 @@
  * - **A number tile** (`figure`): the title turns into a quiet label and the number is big under
  *   it, as the Strategy meeting's tiles are ("Changed since 9 Dec", then "6 projects").
  * - **An icon** (`icon`) sits on the quiet Stone icon tile, as on Home's cards and page titles
- *   (DESIGN.md "Project colour").
+ *   (DESIGN.md "Project colour"), once the tile is 216px wide: a narrower tile, two across on a
+ *   phone, keeps its room for the number. The icon is decoration; the title says what it is.
  * - **An empty tile** shrinks to one quiet line (`TileLine`), in the serif voice.
  */
 import type { LucideIcon } from 'lucide-react'
@@ -86,7 +87,8 @@ export function Tile({
           {Icon ? (
             <span
               aria-hidden="true"
-              className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground"
+              // Only once the tile has room for it beside the title and the number (216px).
+              className="hidden size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground @min-[13.5rem]:flex"
             >
               <Icon className="size-5" />
             </span>

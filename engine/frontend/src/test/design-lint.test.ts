@@ -144,6 +144,34 @@ describe('design lint: every rule catches what it should', () => {
     })
   }
 
+  it('lets the Strategy meeting tab use glass only on its tile row and its two bars (PLAN-V38 choices 30 to 32)', () => {
+    const rulesOf = (path: string, line: string) => scanSource(path, line).map((v) => v.rule)
+
+    // The tile row's faint glass, and the bar's glass on the save bar and the meeting's top bar.
+    expect(
+      rulesOf('apps/strategy-meeting/kit/tile-row.tsx', 'className="glass-cards grid"'),
+    ).toEqual([])
+    expect(
+      rulesOf('apps/strategy-meeting/kit/save-bar.tsx', 'className="glass-bar sticky"'),
+    ).toEqual([])
+    expect(rulesOf('apps/strategy-meeting/kit/meeting-frame.tsx', 'className="glass-bar"')).toEqual(
+      [],
+    )
+    // Nothing else: not the list, its rows, the save bar's faint glass, or a page of the tab.
+    expect(rulesOf('apps/strategy-meeting/kit/project-row.tsx', 'className="glass-cards"')).toEqual(
+      ['glass-faint-only'],
+    )
+    expect(rulesOf('apps/strategy-meeting/kit/tile-row.tsx', 'className="glass-bar"')).toEqual([
+      'glass-floating-only',
+    ])
+    expect(rulesOf('apps/strategy-meeting/kit/save-bar.tsx', 'className="glass-cards"')).toEqual([
+      'glass-faint-only',
+    ])
+    expect(rulesOf('apps/strategy-meeting/key-projects.tsx', 'className="glass-bar"')).toEqual([
+      'glass-floating-only',
+    ])
+  })
+
   it('lets colours live in styles/tokens.css and nowhere else', () => {
     const hex = scanSource('styles/tokens.css', 'color: #233A56;')
     const other = scanSource('components/ui/button.tsx', 'color: #233A56;')
