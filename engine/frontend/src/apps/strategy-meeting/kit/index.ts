@@ -4,6 +4,7 @@
  *
  *   TileRow, QuickTile     the row of tiles on faint glass, and a tile with one big number
  *   ProjectSection         a section's header (its colour mark, count and total) and its fold
+ *   RollingMoney           an amount in A$ that rolls when a filter changes it
  *   ProjectList, ProjectRow, ProjectHeads
  *                          the projects: a card, two lines, or the seven columns, by the list's box
  *   SectionMark            a section's short colour bar
@@ -25,6 +26,7 @@ export {
   type ProjectRowData,
   type ProjectRowProps,
 } from './project-row'
+export { RollingMoney, type RollingMoneyProps } from './rolling-money'
 export { SaveBar, type SaveBarProps, type SaveBarSaved } from './save-bar'
 export { FOLD_MOTION_MAX, ProjectSection, type ProjectSectionProps } from './section'
 export { SectionMark, type SectionTone } from './section-mark'

@@ -2,13 +2,15 @@
  * A section of the list (PLAN-V38 choice 16): its header, then its projects, folded or open.
  *
  * - **The header** is one button: the fold's chevron, the section's colour mark (a short bar,
- *   choice 33), its name, its count ("7 projects") and its total, in A$ and table digits at the
- *   right. A screen reader hears all of it, then "expanded" or "collapsed".
+ *   choice 33), its name, its count ("7 projects", or "2 of 7 shown" while a filter hides some) and
+ *   its total, in A$ and table digits at the right. A screen reader hears all of it, then
+ *   "expanded" or "collapsed".
  * - **The total stays at its top.** On a phone the header stays in sight under the top bar while
  *   its cards scroll, so the total never leaves the screen with its section.
  * - **It folds smoothly** (choice 36): the projects open on the `smooth` spring and close on
  *   `snappy` (`SmoothHeight`), and the chevron turns. A section of more than 50 projects simply
  *   opens and closes, and so does every section with reduced motion.
+ * - **Its total rolls** when a filter changes it (choice 36, `RollingMoney`).
  *
  * Presentational: the page keeps whether it is open ("Focus follow-up projects" starts folded;
  * search, Mine and "Show only these" open every section again).
@@ -18,10 +20,10 @@ import { useId, type ReactNode } from 'react'
 import { SmoothHeight } from '@/components/motion/smooth-height'
 import { springs } from '@/components/motion/springs'
 import { useStill, useTransition } from '@/components/motion/use-still'
-import { Money } from '@/components/money'
 import { MARK_ICONS } from './icons'
+import { RollingMoney } from './rolling-money'
 import { SectionMark, type SectionTone } from './section-mark'
-import { projectsWords } from './words'
+import { projectsWords, shownOfWords } from './words'
 
 /** Past this many projects a section opens and closes at once (DESIGN.md "Motion"). */
 export const FOLD_MOTION_MAX = 50
@@ -33,6 +35,8 @@ export interface ProjectSectionProps {
   title: string
   /** How many projects it shows. */
   count: number
+  /** Its whole count, while a filter shows fewer: the count reads "2 of 7 shown". */
+  of?: number
   /** Their total value, a Decimal string in Australian dollars. */
   total: string
   open: boolean
@@ -47,6 +51,7 @@ export function ProjectSection({
   tone,
   title,
   count,
+  of,
   total,
   open,
   onOpenChange,
@@ -101,16 +106,11 @@ export function ProjectSection({
           <span className="min-w-0 flex-1 text-pretty">
             <span className="text-body font-semibold text-foreground">{title}</span>{' '}
             <span className="ml-2 text-caption whitespace-nowrap text-muted-foreground">
-              {projectsWords(count)}
+              {of === undefined ? projectsWords(count) : shownOfWords(count, of)}
             </span>
           </span>
-          <Money
-            value={total}
-            currency="AUD"
-            compact
-            decimals={0}
-            className="shrink-0 text-ui font-semibold text-foreground"
-          />
+          {/* A space, so a screen reader says "7 projects A$5.1M", not "projectsA$5.1M". */}{' '}
+          <RollingMoney value={total} className="shrink-0 text-ui font-semibold text-foreground" />
         </button>
       </Heading>
       {moves ? <SmoothHeight>{body}</SmoothHeight> : body}
