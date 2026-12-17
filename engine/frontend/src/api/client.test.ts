@@ -395,6 +395,8 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     // tick writes one, so it keeps the normal limit.
     expect(at('/strategy-meeting/actions/bulk', { method: 'POST' })).toBe(TIME_LIMITS.long)
     expect(at('/strategy-meeting/actions/a1/done', { method: 'POST' })).toBe(TIME_LIMITS.normal)
+    // A head start's Send the invite books through Calendar, then ticks (PLAN-V38 T6-5).
+    expect(at('/strategy-meeting/actions/a1/invite', { method: 'POST' })).toBe(TIME_LIMITS.long)
     // The minutes' send and a transcript's read (PLAN-V38 T4-5 and T4-6); the rest is normal.
     expect(at('/strategy-meeting/meetings/m1/send', { method: 'POST' })).toBe(TIME_LIMITS.long)
     expect(at('/strategy-meeting/meetings/m1/transcript', { method: 'POST' })).toBe(

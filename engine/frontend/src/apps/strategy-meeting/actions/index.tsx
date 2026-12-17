@@ -9,7 +9,10 @@
  *   closed since the older of the last two meetings). The view and the tab are in the address.
  * - **Each row** (`row.tsx`): the tick, with Undo; the action, where it is from, its owner
  *   (Everyone) and its date mark; and its lines (a newer action replaces it, AI's proof that it
- *   looks done, its HubSpot task when it isn't made or was deleted).
+ *   looks done, its head start, its HubSpot task when it isn't made or was deleted).
+ * - **A head start** (T6-5, AI task 9) opens its pop-up (`head-start.tsx`): an email to copy, call
+ *   prep, or free times whose "Send the invite" books the meeting and ticks the action, so its row
+ *   leaves as a tick's does, and the focus moves on to the next row.
  * - **A tick, Mark done and Close this one** happen at once, with Undo in the toast
  *   (`use-changes.ts`), and the row leaves its list with the motion kit (still under reduced
  *   motion). The focus moves on to the next row, or to the tabs when none is left.
@@ -26,8 +29,9 @@
  * Strategy meeting.".
  */
 import { useQueryClient, useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
+import { toast } from 'sonner'
 import { useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
@@ -41,8 +45,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { TileRow } from '../kit'
 import { ACTIONS, STRATEGY_MEETING, STRATEGY_TICKS, TAB_ICONS } from '../names'
+import { putRow, takeOut } from './cache'
+import type { Invited } from './changes'
 import { ConfirmMany } from './confirm'
 import { rowGrid } from './grid'
+import { HeadStartPopUp } from './head-start'
 import { readTab, readView, writePlace } from './params'
 import { ACTION_ICONS } from './icons'
 import {
@@ -65,6 +72,7 @@ import {
   EVERYONE,
   firstOf,
   HIDE_THIS,
+  inviteSent,
   LATE,
   leftTitle,
   LOAD_FAILED,
@@ -99,12 +107,24 @@ function focusRow(row: HTMLElement): void {
 }
 
 /** The tab that is open: where the focus lands when no row is left to move on to. */
-function focusTab(): boolean {
-  const tab = document.querySelector<HTMLElement>(
+function openTab(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
     '[data-actions-tabs] [role="tab"][aria-selected="true"]',
   )
+}
+
+function focusTab(): boolean {
+  const tab = openTab()
   tab?.focus({ preventScroll: true })
   return tab !== null
+}
+
+/** The row to move on to when this one goes: the next, or the one before after the last. */
+function nextTo(id: string): HTMLElement | null {
+  const rows = liveRows()
+  const index = rows.findIndex((row) => row.dataset.actionRow === id)
+  if (index < 0) return null
+  return rows[index + 1] ?? rows[index - 1] ?? null
 }
 
 /**
@@ -112,11 +132,9 @@ function focusTab(): boolean {
  * moves on to the next row, the one before after the last, or the tabs when none is left.
  */
 function moveOnFrom(id: string): void {
-  const rows = liveRows()
-  const index = rows.findIndex((row) => row.dataset.actionRow === id)
-  const row = rows[index]
+  const row = liveRows().find((one) => one.dataset.actionRow === id)
   if (!row?.contains(document.activeElement)) return
-  const next = rows[index + 1] ?? rows[index - 1]
+  const next = nextTo(id)
   if (next) focusRow(next)
   else focusTab()
 }
@@ -276,6 +294,11 @@ function Actions() {
   const [left, setLeft] = useState<readonly LeftAsItWas[]>([])
   const [ask, setAsk] = useState<ManyAsk | null>(null)
   const known = useOpenActions(view, ask !== null)
+  // The head start shown, kept while its pop-up closes, and where the focus goes after it when
+  // its line is gone (its row left, or says it is booked).
+  const [headStart, setHeadStart] = useState<Action | null>(null)
+  const [headOpen, setHeadOpen] = useState(false)
+  const focusAfter = useRef<HTMLElement | null>(null)
   const changes = useActionChanges({
     changed: (ids) => {
       setRecent((now) => new Set([...now, ...ids]))
@@ -325,7 +348,32 @@ function Actions() {
       focusOwnTick(action.id)
       changes.notYet(action)
     },
+    onHeadStart: (action) => {
+      focusAfter.current = null
+      setHeadStart(action)
+      setHeadOpen(true)
+    },
   }
+
+  // Send the invite's answer. Ticked (or done already): the row leaves every list, as a tick's
+  // does, and the focus goes on to the next row. Booked but not ticked: the row stays, and says so.
+  // Every list is read again after (`use-invite.ts`). No Undo: the invite went.
+  const invited = (action: Action, answer: Invited): void => {
+    if (answer.where === null) {
+      focusAfter.current = liveRows().find((row) => row.dataset.actionRow === action.id) ?? null
+      putRow(client, answer.action)
+      toast.warning(inviteSent(action.what), { description: answer.words })
+    } else {
+      focusAfter.current = nextTo(action.id)
+      takeOut(client, [action.id])
+      toast(inviteSent(action.what), { description: answer.words })
+    }
+    setHeadOpen(false)
+  }
+  // While open, the list's own copy, so a read after a refusal shows the times that are left.
+  // While it closes, the copy it opened with, so nothing in it changes as it fades.
+  const listed = headStart ? data?.items.find((one) => one.id === headStart.id) : undefined
+  const shownHead = headOpen && listed?.head_start ? listed : headStart
 
   const header = (
     <PageHeader
@@ -443,6 +491,25 @@ function Actions() {
         }}
         focusAfter={focusTab}
       />
+      {shownHead ? (
+        <HeadStartPopUp
+          action={shownHead}
+          today={data?.today ?? shownHead.due_on}
+          open={headOpen}
+          onClose={() => {
+            setHeadOpen(false)
+          }}
+          onInvited={invited}
+          returnFocus={() => {
+            const row = focusAfter.current
+            focusAfter.current = null
+            if (row?.isConnected && row.closest('[inert]') === null) {
+              return row.querySelector<HTMLElement>('[data-action-tick]') ?? row
+            }
+            return openTab()
+          }}
+        />
+      ) : null}
     </>
   )
 }

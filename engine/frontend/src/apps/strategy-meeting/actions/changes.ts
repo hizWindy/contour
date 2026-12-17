@@ -1,8 +1,9 @@
 /**
  * Actions' changes (PLAN-V38 T5-3, choice 29), each a call to the server: a tick (`done`), its
- * Undo (`reopen`), Close this one (`close`), Not yet (`not-yet`), and several at once (`bulk`:
- * "Mark 2 done", "Close both", and their Undo). Each answers with where it was made (in HubSpot
- * too, in Contour HQ only, or nowhere because it was so already) and the words to say.
+ * Undo (`reopen`), Close this one (`close`), Not yet (`not-yet`), several at once (`bulk`:
+ * "Mark 2 done", "Close both", and their Undo) and a head start's Send the invite (`invite`,
+ * T6-5). Each answers with where it was made (in HubSpot too, in Contour HQ only, or nowhere
+ * because it was so already) and the words to say.
  *
  * Who may: a Strategy meeting tick, never a Viewer, and only your own action unless you have Run.
  * The server says no in plain words otherwise (`not_your_action`, `viewer_read_only`), and while
@@ -18,6 +19,7 @@ import { manyWords, type OneChange } from './words'
 export type Changed = Schemas['StrategyActionChangeOut']
 export type ManyChanged = Schemas['StrategyActionsChangeOut']
 export type ManyItem = Schemas['StrategyActionChangeItemOut']
+export type Invited = Schemas['StrategyInviteOut']
 
 /** The most actions one request changes: the server's own most. */
 export const MANY_MAX = 25
@@ -36,6 +38,20 @@ export async function changeOne(id: string, change: OneChange | 'not-yet'): Prom
     case 'not-yet':
       return unwrap(await api.POST('/strategy-meeting/actions/{action_id}/not-yet', at(id)))
   }
+}
+
+/**
+ * A head start's Send the invite (T6-5): one of its free times, booked through Calendar in the
+ * owner's own Outlook, then the action ticked. `starts_at` goes back as the server sent it. The
+ * server books one meeting an action, so sending it again books nothing new.
+ */
+export async function sendInvite(id: string, startsAt: string): Promise<Invited> {
+  return unwrap(
+    await api.POST('/strategy-meeting/actions/{action_id}/invite', {
+      ...at(id),
+      body: { starts_at: startsAt },
+    }),
+  )
 }
 
 /**

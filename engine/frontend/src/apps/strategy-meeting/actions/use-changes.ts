@@ -64,11 +64,13 @@ export interface ChangesSeen {
 /** Changes on their way, by query client: the lists are read again once none is left. */
 const onTheirWay = new WeakMap<QueryClient, number>()
 
-function begin(client: QueryClient): void {
+/** A change is on its way (a head start's invite too, `use-invite.ts`). */
+export function begin(client: QueryClient): void {
   onTheirWay.set(client, (onTheirWay.get(client) ?? 0) + 1)
 }
 
-function end(client: QueryClient): void {
+/** A change is answered: once none is left, every list is read again. */
+export function end(client: QueryClient): void {
   const left = Math.max(0, (onTheirWay.get(client) ?? 1) - 1)
   onTheirWay.set(client, left)
   if (left === 0) readAgain(client)
