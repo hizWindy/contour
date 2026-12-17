@@ -2,10 +2,11 @@
 saving them.
 
 - **Edit** (`edit`): "Keep the old one" and "Use the draft" (the choice), the rep's own words,
-  their next action (what, by when and who on the team), "Don't fill" and "Fill it" on AI's
-  fills, and the deal's own fields: the place on the list (with "Take it off the list"), strategy
-  by, contract by and rating. Nothing goes to HubSpot: the changes wait for the save. A card with
-  no draft saved yet gets one first (code's own).
+  their next action (what, by when and who on the team) or none (`no_next_action`, T3-5: a save
+  then keeps none, never the draft's), "Don't fill" and "Fill it" on AI's fills, and the deal's
+  own fields: the place on the list (with "Take it off the list"), strategy by, contract by and
+  rating. Nothing goes to HubSpot: the changes wait for the save. A card with no draft saved yet
+  gets one first (code's own).
 - **Preview** (`preview`), when Save is pressed: for each update, what the save would change and
   where (`updates.pending`). The HubSpot part goes to the core's replace writer
   (`core/hubspot/fills.py`, choice 12) as a preview: HubSpot's value now for each field (the old
@@ -20,6 +21,8 @@ saving them.
 - **Who may** (choice 3): a rep changes and saves only their own projects, the Run tick anyone's,
   and a Viewer nothing (the routes' guard). Each change is checked against the version the page
   had, so a change made since is never overwritten.
+- **A save a stopped backend left** "saving" for `STUCK_AFTER` may start again (`stuck`). An Edit
+  of it puts it back to a draft that waits to be saved, so it never stays "saving".
 
 The project's own fields kept in Contour HQ (its place on the list, Take it off the list, the
 strategy date and the rating) go through Key projects' own path (`project_edit.apply`): the same
@@ -65,6 +68,7 @@ from apps.strategy_meeting.updates import (
     LABELS,
     LIST_FIELDS,
     LIST_IN_HUBSPOT,
+    NO_ACTION,
     Board,
     Change,
     Pending,
@@ -293,6 +297,8 @@ async def edit(
         if body.choice == "own" and not row.own_text:
             raise invalid("Write the update first.")
         row.choice = body.choice
+    if body.no_next_action and "next_action" in sent:
+        raise invalid("Choose a next action or no next action, not both.")
     if "next_action" in sent:
         action = body.next_action
         owner = action.owner_id if action is not None else None
@@ -301,6 +307,8 @@ async def edit(
         row.next_action = action.what.strip() if action is not None else None
         row.next_action_on = action.due_on if action is not None else None
         row.next_action_owner_id = action.owner_id if action is not None else None
+    if body.no_next_action:  # a save keeps none, and never the draft's
+        row.next_action, row.next_action_on, row.next_action_owner_id = NO_ACTION, None, None
     for fill in body.fills:
         if not await update_store.set_fill(session, row.id, fill.field, fill.fill, now):
             raise invalid(f"There's no suggested value for {LABELS[fill.field]} to fill.")
@@ -308,8 +316,10 @@ async def edit(
         await update_store.drop_field(session, row.id, field)
     if body.fields is not None:
         await _put_fields(session, settings, board, row, body.fields, now)
-    if row.state in ("saved", "not_saved"):
-        row.state, row.error = "draft", None  # changed after a save: it waits to be saved again
+    if row.state in ("saved", "not_saved") or stuck(row, now):
+        # Changed after a save, or after a save a stopped backend left: it waits to be saved
+        # again. Read before the clock below moves, so a stuck save never stays "saving".
+        row.state, row.error = "draft", None
     row.version += 1
     row.updated_at = now
     await session.commit()

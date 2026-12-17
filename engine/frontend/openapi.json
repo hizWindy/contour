@@ -47004,7 +47004,19 @@
                 "type": "null"
               }
             ],
-            "description": "The rep's own. Sent as null: back to the draft's"
+            "description": "The rep's own. To keep the one there now, send now.action. Sent as null: back to the draft's"
+          },
+          "no_next_action": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "true: no next action. A save keeps none and never the draft's; one there now is emptied (a HubSpot field can't be). Not with next_action. false: as next_action says",
+            "title": "No Next Action"
           },
           "own_text": {
             "anyOf": [
@@ -47240,6 +47252,17 @@
       "StrategyUpdateNowOut": {
         "description": "The status update as it stands, under the draft (\"In HubSpot now, updated 10 Dec\").",
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyUpdateNextActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same next action in parts. Send it back as Edit's next_action to keep it as it is (T3-5). Its day and owner are the last save's; one changed in HubSpot since has its words only. null: none, or one too long to keep here (HubSpot keeps it)"
+          },
           "next_action": {
             "anyOf": [
               {
@@ -47420,7 +47443,12 @@
                 "type": "null"
               }
             ],
-            "description": "The rep's own next action. null: the draft's"
+            "description": "The rep's own next action. null: the draft's, or none (no_next_action)"
+          },
+          "no_next_action": {
+            "description": "The rep chose no next action in Edit: a save keeps none, never the draft's",
+            "title": "No Next Action",
+            "type": "boolean"
           },
           "now": {
             "$ref": "#/components/schemas/StrategyUpdateNowOut"

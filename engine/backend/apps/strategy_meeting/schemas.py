@@ -26,7 +26,7 @@ from apps.strategy_meeting.action_rules import (
 )
 from apps.strategy_meeting.cycle import Phase
 from apps.strategy_meeting.rules import ChangeKind, DateKind, GroupKey, ReasonKind, SectionKey
-from core.api.models import INT32_MAX, OutModel, SafeText
+from core.api.models import INT32_MAX, OutModel, SafeText, optional_in_types
 from core.config import CLOCK_PATTERN, MeetingDay, MeetingEvery, VoiceTool
 
 MINUTES_TO_MAX: Final = 20  # the email sender's limit for one email
@@ -563,8 +563,15 @@ class StrategyUpdateDraftOut(OutModel):
 class StrategyUpdateNowOut(OutModel):
     """The status update as it stands, under the draft ("In HubSpot now, updated 10 Dec")."""
 
+    model_config = ConfigDict(json_schema_extra=optional_in_types("action"))
+
     text: str | None = Field(description="The status as it stands. null: never updated")
     next_action: str | None = Field(description="The next action as it stands, in words")
+    action: StrategyUpdateNextActionOut | None = Field(
+        description="The same next action in parts. Send it back as Edit's next_action to keep "
+        "it as it is (T3-5). Its day and owner are the last save's; one changed in HubSpot since "
+        "has its words only. null: none, or one too long to keep here (HubSpot keeps it)"
+    )
     saved_at: datetime | None = Field(description="When it was last saved from Contour HQ")
     where: SavedWhere = Field(
         description="hubspot: the status lives in a HubSpot field (the field map). contour: it "
@@ -593,6 +600,8 @@ class StrategyUpdateFieldOut(OutModel):
 
 class StrategyUpdateOut(OutModel):
     """One card of Status updates: a key project's update for the next meeting."""
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("no_next_action"))
 
     project_id: uuid.UUID
     update_id: uuid.UUID | None = Field(description="null: no draft saved yet (code's, shown live)")
@@ -627,7 +636,10 @@ class StrategyUpdateOut(OutModel):
     draft: StrategyUpdateDraftOut
     own_text: str | None = Field(description="The rep's own words, from Edit")
     next_action: StrategyUpdateNextActionOut | None = Field(
-        description="The rep's own next action. null: the draft's"
+        description="The rep's own next action. null: the draft's, or none (no_next_action)"
+    )
+    no_next_action: bool = Field(
+        description="The rep chose no next action in Edit: a save keeps none, never the draft's"
     )
     now: StrategyUpdateNowOut
     fields: list[StrategyUpdateFieldOut] = Field(
@@ -802,7 +814,15 @@ class StrategyUpdateEditIn(BaseModel):
     choice: UpdateChoice | None = None
     own_text: str | None = Field(None, min_length=1, max_length=STATUS_TEXT_MAX)
     next_action: StrategyNextActionIn | None = Field(
-        None, description="The rep's own. Sent as null: back to the draft's"
+        None,
+        description="The rep's own. To keep the one there now, send now.action. Sent as null: "
+        "back to the draft's",
+    )
+    no_next_action: StrictBool | None = Field(
+        None,
+        description="true: no next action. A save keeps none and never the draft's; one there "
+        "now is emptied (a HubSpot field can't be). Not with next_action. false: as next_action "
+        "says",
     )
     fills: list[StrategyFillIn] = Field(default_factory=list, max_length=3)
     fields: StrategyDealFieldsIn | None = None

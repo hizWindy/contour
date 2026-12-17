@@ -27783,8 +27783,13 @@ export interface components {
             fields?: components["schemas"]["StrategyDealFieldsIn"] | null;
             /** Fills */
             fills?: components["schemas"]["StrategyFillIn"][];
-            /** @description The rep's own. Sent as null: back to the draft's */
+            /** @description The rep's own. To keep the one there now, send now.action. Sent as null: back to the draft's */
             next_action?: components["schemas"]["StrategyNextActionIn"] | null;
+            /**
+             * No Next Action
+             * @description true: no next action. A save keeps none and never the draft's; one there now is emptied (a HubSpot field can't be). Not with next_action. false: as next_action says
+             */
+            no_next_action?: boolean | null;
             /** Own Text */
             own_text?: string | null;
             /**
@@ -27889,6 +27894,8 @@ export interface components {
          * @description The status update as it stands, under the draft ("In HubSpot now, updated 10 Dec").
          */
         StrategyUpdateNowOut: {
+            /** @description The same next action in parts. Send it back as Edit's next_action to keep it as it is (T3-5). Its day and owner are the last save's; one changed in HubSpot since has its words only. null: none, or one too long to keep here (HubSpot keeps it) */
+            action?: components["schemas"]["StrategyUpdateNextActionOut"] | null;
             /**
              * Next Action
              * @description The next action as it stands, in words
@@ -27974,8 +27981,13 @@ export interface components {
             group: "bd" | "cr";
             /** Hubspot Url */
             hubspot_url: string | null;
-            /** @description The rep's own next action. null: the draft's */
+            /** @description The rep's own next action. null: the draft's, or none (no_next_action) */
             next_action: components["schemas"]["StrategyUpdateNextActionOut"] | null;
+            /**
+             * No Next Action
+             * @description The rep chose no next action in Edit: a save keeps none, never the draft's
+             */
+            no_next_action?: boolean;
             now: components["schemas"]["StrategyUpdateNowOut"];
             /**
              * Own Text
