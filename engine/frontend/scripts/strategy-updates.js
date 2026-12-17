@@ -25,9 +25,13 @@
  *    second Enter sends nothing more. Then the same button says the other word, with the focus
  *    still on it. On a phone, "Keep the old one" confirms at once: Undo takes the focus, and Esc
  *    saves nothing (PLAN-V38 T3-5);
- * 6. at 1440, by keyboard alone: Tab to Edit, a change, Tab to "Save changes", the focus back on
- *    Edit; then the save bar's button, Esc to undo, the save, and "Saved to HubSpot at 4:12 pm"
- *    with the focus on "See key projects".
+ * 6. at 1440, by keyboard alone: Tab to Edit, a change, Space on "No next action" turning the
+ *    next action's three boxes off and on again, Tab to "Save changes", the focus back on Edit;
+ *    then the save bar's button, Esc to undo, the save, and "Saved to HubSpot at 4:12 pm" with the
+ *    focus on "See key projects";
+ * 7. at each size, in light and dark: each draft card's section colour mark, a 4 by 16px bar
+ *    beside its section's title, at least 3:1 against the card, and the one on the team's rows
+ *    (PLAN-V38 choice 33).
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, the dev server's own `/api` proxy points
@@ -280,11 +284,20 @@ function measure(page, root, taps) {
           const scrolls = own === 'auto' || own === 'scroll'
           cut.push(`${named(element)} ${scrolls ? 'scrolls sideways' : 'is cut off'}`)
         }
-        const control = element.matches(
-          'button, input, select, textarea, [role=tab], [role=combobox], a[data-slot=button]',
-        )
-        if (taps && control && (rect.height < tap - 0.5 || rect.width < tap - 0.5)) {
-          small.push(`${named(element)} is ${Math.round(rect.width)}x${Math.round(rect.height)}`)
+        // A tap can't reach a part with no pointer events, like the hidden copy of a tick box a
+        // form keeps for itself.
+        const control =
+          element.matches(
+            'button, input, select, textarea, [role=tab], [role=combobox], a[data-slot=button]',
+          ) && getComputedStyle(element).pointerEvents !== 'none'
+        // A tick box is small to look at, with a 44px place to tap around it (its ::after).
+        const tick = element.matches('[role=checkbox]')
+          ? getComputedStyle(element, '::after')
+          : null
+        const tall = (tick && parseFloat(tick.height)) || rect.height
+        const wide = (tick && parseFloat(tick.width)) || rect.width
+        if (taps && control && (tall < tap - 0.5 || wide < tap - 0.5)) {
+          small.push(`${named(element)} is ${Math.round(wide)}x${Math.round(tall)}`)
         }
       }
       return {
@@ -321,6 +334,80 @@ async function shot(page, name, whole = true) {
     await page.waitForTimeout(100)
   }
   await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+}
+
+/**
+ * Each section colour mark inside these parts (a draft card, or a person's row on the team): its
+ * tone, its size, and its contrast with what is behind it. A colour is read through a canvas, so
+ * any way the browser writes it counts, and the see-through layers behind the mark (like the
+ * team's tinted list over its card) are painted on in order, as the screen shows them.
+ */
+function sectionMarks(page, parts) {
+  return page.evaluate((parts) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const paint = canvas.getContext('2d', { willReadFrequently: true })
+    const pixel = () => [...paint.getImageData(0, 0, 1, 1).data]
+    const layer = (color) => {
+      paint.fillStyle = color
+      paint.fillRect(0, 0, 1, 1)
+    }
+    // The layers behind an element, from its own up to the first that hides what is under it.
+    const behind = (element) => {
+      const layers = []
+      for (let at = element; at; at = at.parentElement) {
+        const color = getComputedStyle(at).backgroundColor
+        layers.push(color)
+        paint.clearRect(0, 0, 1, 1)
+        layer(color)
+        if (pixel()[3] === 255) break
+      }
+      paint.clearRect(0, 0, 1, 1)
+      for (const color of layers.reverse()) layer(color)
+      return pixel().slice(0, 3)
+    }
+    const own = (element) => {
+      paint.clearRect(0, 0, 1, 1)
+      layer(getComputedStyle(element).backgroundColor)
+      return pixel().slice(0, 3)
+    }
+    const light = (rgb) =>
+      rgb
+        .map((value) => {
+          const part = value / 255
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+        })
+        .reduce((sum, part, at) => sum + part * [0.2126, 0.7152, 0.0722][at], 0)
+    return [...document.querySelectorAll(parts)].map((part) => {
+      const mark = part.querySelector('[data-slot=section-mark]')
+      if (!mark?.parentElement) return null
+      const box = mark.getBoundingClientRect()
+      const a = light(own(mark))
+      const b = light(behind(mark.parentElement))
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      return {
+        tone: mark.getAttribute('data-tone'),
+        title: mark.parentElement.textContent?.trim() ?? '',
+        size: `${String(Math.round(box.width))}x${String(Math.round(box.height))}`,
+        ratio: Math.round(ratio * 100) / 100,
+      }
+    })
+  }, parts)
+}
+
+function checkMarks(at, marks, tones) {
+  check(
+    marks.length === tones.length && marks.every((mark, index) => mark?.tone === tones[index]),
+    `${at}: each one has its section's colour mark (${JSON.stringify(marks.map((mark) => mark?.tone))})`,
+  )
+  for (const mark of marks) {
+    if (!mark) continue
+    check(
+      mark.size === '4x16' && mark.ratio >= 3 && mark.title.length > 0,
+      `${at}: the ${String(mark.tone)} mark is a 4 by 16px bar beside "${mark.title.slice(0, 40)}", ${String(mark.ratio)}:1 against it`,
+    )
+  }
 }
 
 /** Where each draft card is, and each tile. */
@@ -392,6 +479,10 @@ async function checkLaptop(browser, size, theme) {
     )
   }
   report(`${at}, your updates`, await measure(page, '#page', false), false)
+  checkMarks(`${at}, the drafts`, await sectionMarks(page, '[data-slot=draft-card]'), [
+    'now',
+    'next',
+  ])
   await shot(page, `updates-${String(size.width)}-${theme}`)
 
   // The save bar stays under the top bar while the page scrolls under it.
@@ -434,6 +525,9 @@ async function checkLaptop(browser, size, theme) {
   await page.getByRole('button', { name: "Show Jo's projects" }).click()
   await page.getByText('Wide World Importers').waitFor()
   report(`${at}, the team`, await measure(page, '#page', false), false)
+  checkMarks(`${at}, Jo's projects`, await sectionMarks(page, `[data-person="${fx.JO.id}"]`), [
+    'focus',
+  ])
   await shot(page, `updates-${String(size.width)}-${theme}-team`)
   await page.close()
 }
@@ -450,6 +544,7 @@ async function checkPhone(browser, theme) {
     `${at}: the save bar is pinned at the bottom (${JSON.stringify(bar)})`,
   )
   report(`${at}, the first draft`, await measure(page, '#page', true), true)
+  checkMarks(`${at}, the draft`, await sectionMarks(page, '[data-slot=draft-card]'), ['now'])
   report(`${at}, the save bar`, await measure(page, '[data-slot=save-bar]', true), true)
   // The card ends with its next action right over its buttons, with no blank room between.
   const room = await page.evaluate(() => {
@@ -537,6 +632,9 @@ async function checkPhone(browser, theme) {
   await page.getByRole('button', { name: "Show Jo's projects" }).tap()
   await page.getByText('Wide World Importers').waitFor()
   report(`${at}, the team`, await measure(page, '#page', true), true)
+  checkMarks(`${at}, Jo's projects`, await sectionMarks(page, `[data-person="${fx.JO.id}"]`), [
+    'focus',
+  ])
   await shot(page, `updates-390-${theme}-team`)
   await page.close()
 }
@@ -661,6 +759,25 @@ async function checkKeyboard(browser) {
   )
   await page.keyboard.press('End')
   await page.keyboard.type(' Their board meets on 4 Feb.')
+  // "No next action" by keyboard: Space turns the next action's three boxes off, and on again.
+  const tick = dialog.getByRole('checkbox', { name: 'No next action' })
+  const what = dialog.getByRole('textbox', { name: 'What' })
+  let reached = false
+  for (let step = 0; step < 30 && !reached; step += 1) {
+    await page.keyboard.press('Tab')
+    reached = await tick.evaluate((box) => box === document.activeElement)
+  }
+  check(reached, `${at}: Tab reaches "No next action"`)
+  await page.keyboard.press('Space')
+  check(
+    (await tick.getAttribute('aria-checked')) === 'true' && (await what.isDisabled()),
+    `${at}: Space picks "No next action", and turns the next action's boxes off`,
+  )
+  await page.keyboard.press('Space')
+  check(
+    (await tick.getAttribute('aria-checked')) === 'false' && !(await what.isDisabled()),
+    `${at}: Space again unpicks it, and the boxes are on again`,
+  )
   check(await tabTo(page, 'Save changes'), `${at}: Tab reaches "Save changes" through the fields`)
   await page.keyboard.press('Enter')
   await dialog.waitFor({ state: 'hidden' })
