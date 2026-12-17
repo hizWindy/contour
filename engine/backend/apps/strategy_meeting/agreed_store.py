@@ -1,0 +1,174 @@
+"""What a meeting agrees, in the tables (PLAN-V38 Part 4, choices 25 and 26): the actions it makes
+(`strategy_meeting.actions`) and the HubSpot changes it agrees (`agreed_changes`).
+
+Part 5 owns the actions' lists, the tick and Undo (`action_store.py`). The meeting makes its
+actions here, reads the open ones it shows ("Last meeting's actions", a project's open actions
+and the late ones), and sets an action's HubSpot task once the minutes send it.
+"""
+
+import uuid
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Final
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.strategy_meeting.tables import Action, AgreedChange
+
+OPEN_MAX = 20  # a project's open actions the meeting shows at most
+MELBOURNE_ZONE: Final = "Australia/Melbourne"  # the day an action was done on, as Contour's
+
+
+async def of_meeting(session: AsyncSession, meeting_id: uuid.UUID) -> list[Action]:
+    """The actions a meeting agreed, in the order they were added."""
+    rows = await session.scalars(
+        select(Action).where(Action.meeting_id == meeting_id).order_by(Action.created_at, Action.id)
+    )
+    return list(rows)
+
+
+async def get_action(
+    session: AsyncSession, meeting_id: uuid.UUID, action_id: uuid.UUID
+) -> Action | None:
+    """One of the meeting's own actions."""
+    found = await session.get(Action, action_id)
+    return found if found is not None and found.meeting_id == meeting_id else None
+
+
+async def open_on(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID], *, before: uuid.UUID | None = None
+) -> dict[uuid.UUID, list[Action]]:
+    """The open actions on these projects, soonest due first, from every meeting but `before`
+    (the meeting being run)."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    query = select(Action).where(Action.project_id.in_(wanted), Action.status == "open")
+    if before is not None:
+        query = query.where(Action.meeting_id != before)
+    rows = await session.scalars(query.order_by(Action.due_on, Action.created_at, Action.id))
+    found: defaultdict[uuid.UUID, list[Action]] = defaultdict(list)
+    for row in rows:
+        if row.project_id is not None and len(found[row.project_id]) < OPEN_MAX:
+            found[row.project_id].append(row)
+    return dict(found)
+
+
+async def late_since(
+    session: AsyncSession, project_ids: Iterable[uuid.UUID], today: date
+) -> dict[uuid.UUID, date]:
+    """Each project's oldest late action: open, and due before `today`."""
+    wanted = list(project_ids)
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(Action.project_id, func.min(Action.due_on))
+        .where(Action.project_id.in_(wanted), Action.status == "open", Action.due_on < today)
+        .group_by(Action.project_id)
+    )
+    return {project_id: due for project_id, due in rows.all() if project_id is not None}
+
+
+@dataclass(frozen=True)
+class Counted:
+    """A meeting's actions: how many it agreed, how many are done, and how many were done by
+    their day (Melbourne's)."""
+
+    total: int
+    done: int
+    on_time: int
+
+
+async def counts(
+    session: AsyncSession, meeting_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, Counted]:
+    """How many actions each meeting agreed, done, and done on time."""
+    if not meeting_ids:
+        return {}
+    done_on = func.date(func.timezone(MELBOURNE_ZONE, Action.done_at))
+    rows = await session.execute(
+        select(
+            Action.meeting_id,
+            func.count(),
+            func.count().filter(Action.status == "done"),
+            func.count().filter(Action.status == "done", done_on <= Action.due_on),
+        )
+        .where(Action.meeting_id.in_(list(meeting_ids)))
+        .group_by(Action.meeting_id)
+    )
+    return {
+        meeting_id: Counted(int(total), int(done), int(on_time))
+        for meeting_id, total, done, on_time in rows.all()
+    }
+
+
+async def remove_action(session: AsyncSession, action: Action) -> None:
+    """Takes back an action agreed by mistake, before it went to HubSpot, with the changes that
+    point at it."""
+    await session.execute(delete(AgreedChange).where(AgreedChange.action_id == action.id))
+    await session.execute(delete(Action).where(Action.id == action.id))
+
+
+# --- The agreed changes ----------------------------------------------------------------------
+
+
+async def changes_of(session: AsyncSession, meeting_id: uuid.UUID) -> list[AgreedChange]:
+    """The changes a meeting agreed, in the order they were added."""
+    rows = await session.scalars(
+        select(AgreedChange)
+        .where(AgreedChange.meeting_id == meeting_id)
+        .order_by(AgreedChange.created_at, AgreedChange.id)
+    )
+    return list(rows)
+
+
+async def changes_of_many(
+    session: AsyncSession, meeting_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[AgreedChange]]:
+    """The changes each of these meetings agreed, in the order they were added."""
+    if not meeting_ids:
+        return {}
+    rows = await session.scalars(
+        select(AgreedChange)
+        .where(AgreedChange.meeting_id.in_(list(meeting_ids)))
+        .order_by(AgreedChange.created_at, AgreedChange.id)
+    )
+    found: defaultdict[uuid.UUID, list[AgreedChange]] = defaultdict(list)
+    for row in rows:
+        found[row.meeting_id].append(row)
+    return dict(found)
+
+
+async def get_change(
+    session: AsyncSession, meeting_id: uuid.UUID, change_id: uuid.UUID
+) -> AgreedChange | None:
+    found = await session.get(AgreedChange, change_id)
+    return found if found is not None and found.meeting_id == meeting_id else None
+
+
+async def remove_change(session: AsyncSession, change: AgreedChange) -> None:
+    await session.execute(delete(AgreedChange).where(AgreedChange.id == change.id))
+
+
+async def actions_by_id(
+    session: AsyncSession, action_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Action]:
+    wanted = list(dict.fromkeys(action_ids))
+    if not wanted:
+        return {}
+    rows = await session.scalars(select(Action).where(Action.id.in_(wanted)))
+    return {row.id: row for row in rows}
+
+
+async def replaced(
+    session: AsyncSession, action_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Action]:
+    """The older actions these newer ones replace, by the newer one's id."""
+    wanted = list(dict.fromkeys(action_ids))
+    if not wanted:
+        return {}
+    rows = await session.scalars(select(Action).where(Action.replaced_by_id.in_(wanted)))
+    return {row.replaced_by_id: row for row in rows if row.replaced_by_id is not None}
