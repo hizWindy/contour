@@ -203,8 +203,9 @@ function adminTicksNote(role: string, self: boolean): string | null {
 }
 
 /**
- * A toggle while its change saves: dimmed and marked as off, but still able to hold the keyboard's
- * focus (a `disabled` one drops it to the top of the page). A press meanwhile is ignored.
+ * A tick, switch, list or Save that can't act now (a change saves, or Save has nothing to save):
+ * dimmed and marked as off, but still able to hold the keyboard's focus (a `disabled` one drops it
+ * to the top of the page). A press meanwhile is ignored.
  */
 const WAITS = 'aria-disabled:opacity-50'
 
@@ -412,7 +413,14 @@ function UsernameField({ id, person }: { id: string; person: Person }) {
               setError(null)
             }}
           />
-          <Button type="submit" variant="outline" size="sm" disabled={!changed || change.isPending}>
+          {/* Not `disabled`: the focus stays on Save while it saves, and after. */}
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className={WAITS}
+            aria-disabled={!changed || change.isPending || undefined}
+          >
             Save
           </Button>
         </div>
@@ -452,6 +460,8 @@ function EditPerson({
   const [resetResult, setResetResult] = useState<string | null>(null)
   const [positionDraft, setPositionDraft] = useState(person.position ?? '')
   const [positionError, setPositionError] = useState<string | null>(null)
+  // The role list's own open state, so it stays shut while a change saves.
+  const [roleOpen, setRoleOpen] = useState(false)
 
   const handleOpenChange = (nextOpen: boolean): void => {
     setOpen(nextOpen)
@@ -459,6 +469,7 @@ function EditPerson({
       setPositionDraft(person.position ?? '')
       setPositionError(null)
     } else {
+      setRoleOpen(false)
       setTypedPassword('')
       setPasswordError(null)
       setSignOut(false)
@@ -605,10 +616,19 @@ function EditPerson({
               </>
             ) : (
               <>
+                {/* While a change saves, the list waits (`WAITS`) but is never disabled, so the
+                    focus stays on it. It doesn't open meanwhile, and a pick (a typed first letter
+                    picks too) sends nothing. */}
                 <Select
                   value={person.role}
-                  disabled={self || change.isPending}
+                  disabled={self}
+                  open={roleOpen}
+                  onOpenChange={(next) => {
+                    if (next && change.isPending) return
+                    setRoleOpen(next)
+                  }}
                   onValueChange={(value) => {
+                    if (change.isPending) return
                     const nextRole = value as AssignableRole
                     const features = [...DEFAULT_FEATURES_BY_ROLE[nextRole]]
                     patch(
@@ -617,7 +637,11 @@ function EditPerson({
                     )
                   }}
                 >
-                  <SelectTrigger id={`${id}-role`} className="w-full">
+                  <SelectTrigger
+                    id={`${id}-role`}
+                    className={cn('w-full', WAITS)}
+                    aria-disabled={change.isPending || undefined}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -657,11 +681,13 @@ function EditPerson({
                     setPositionError(null)
                   }}
                 />
+                {/* Not `disabled`: the focus stays on Save while it saves, and after. */}
                 <Button
                   type="submit"
                   variant="outline"
                   size="sm"
-                  disabled={!positionChanged || change.isPending}
+                  className={WAITS}
+                  aria-disabled={!positionChanged || change.isPending || undefined}
                 >
                   Save
                 </Button>

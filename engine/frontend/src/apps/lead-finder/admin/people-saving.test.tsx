@@ -1,8 +1,8 @@
 /**
  * Edit person while a change saves (PLAN-V38's review of PLAN-V35's ticks), at a laptop's width
- * (1440 px) and a phone's (390 px). The tick or switch that was pressed keeps the keyboard's focus
- * (a disabled one dropped it to the top of the page), waits dimmed and marked as off, and a second
- * press meanwhile sends nothing. Made-up names only.
+ * (1440 px) and a phone's (390 px). The tick, switch, role list or Save that was pressed keeps the
+ * keyboard's focus (a disabled one dropped it to the top of the page), waits dimmed and marked as
+ * off, and a second press meanwhile sends nothing. Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -156,4 +156,89 @@ describe.each([
     })
     expect(toggle()).toHaveFocus()
   })
+
+  it('the role list keeps the focus while it saves, and stays shut until it is in', async () => {
+    width()
+    const { calls, release } = serveSlowly()
+    const { user } = renderWithProviders(<AdminPeopleTab />)
+    await user.click(await screen.findByRole('button', { name: 'Edit Jo Sample' }))
+    const sheet = await screen.findByRole('dialog')
+    const role = (): HTMLElement => within(sheet).getByRole('combobox', { name: 'Role' })
+
+    await user.click(role())
+    await user.click(await screen.findByRole('option', { name: 'Viewer' }))
+    await waitFor(() => {
+      expect(patches(calls)).toHaveLength(1)
+    })
+    expect(patches(calls)[0]).toMatchObject({ role: 'viewer' })
+    expect(role()).toHaveAttribute('aria-disabled', 'true')
+    expect(role()).toBeEnabled()
+    expect(role()).toHaveFocus()
+    // Meanwhile the list doesn't open, and a typed first letter (Admin's) picks nothing.
+    await user.keyboard('{ArrowDown}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await user.keyboard('a')
+    expect(patches(calls)).toHaveLength(1)
+
+    release()
+    expect(await screen.findByText('Jo Sample is Viewer now.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(role()).toHaveTextContent('Viewer')
+    })
+    expect(role()).not.toHaveAttribute('aria-disabled')
+    expect(role()).toHaveFocus()
+    // Once it's in, the same key opens the list.
+    await user.keyboard('{ArrowDown}')
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'Username',
+      'jo.sample',
+      { username: 'jo.sample' },
+      'Jo Sample signs in as jo.sample now. Tell them.',
+    ],
+    [
+      'Position',
+      'Sales Director',
+      { position: 'Sales Director' },
+      "Jo Sample's position is Sales Director.",
+    ],
+  ])(
+    'the Save by %s keeps the focus while it saves, and after',
+    async (label, typed, body, done) => {
+      width()
+      const { calls, release } = serveSlowly()
+      const { user } = renderWithProviders(<AdminPeopleTab />)
+      await user.click(await screen.findByRole('button', { name: 'Edit Jo Sample' }))
+      const sheet = await screen.findByRole('dialog')
+      const field = within(sheet).getByLabelText(label)
+      const form = field.closest('form')
+      if (!form) throw new Error(`${label} has no form`)
+      const save = (): HTMLElement => within(form).getByRole('button', { name: 'Save' })
+
+      // Nothing to save yet: marked as off, and a press sends nothing.
+      expect(save()).toHaveAttribute('aria-disabled', 'true')
+      await user.click(save())
+      expect(patches(calls)).toEqual([])
+
+      await user.type(field, typed)
+      expect(save()).not.toHaveAttribute('aria-disabled')
+      await user.click(save())
+      await waitFor(() => {
+        expect(patches(calls)).toEqual([body])
+      })
+      expect(save()).toHaveAttribute('aria-disabled', 'true')
+      expect(save()).toBeEnabled()
+      expect(save()).toHaveFocus()
+      await user.click(save())
+      expect(patches(calls)).toHaveLength(1)
+
+      release()
+      expect(await screen.findByText(done)).toBeInTheDocument()
+      expect(save()).toBeEnabled()
+      expect(save()).toHaveFocus()
+    },
+  )
 })
