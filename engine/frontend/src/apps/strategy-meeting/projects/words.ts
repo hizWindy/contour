@@ -124,7 +124,8 @@ export function filterLine(shown: number, total: number): string {
 /** A row's marks. */
 export const NEW = 'New'
 export const TALK_FIRST_MARK = 'Talk first'
-export const IN_THE_NEWS = 'In the news'
+/** The same words as the part it points to, in the panel and on the meeting screen. */
+export { IN_THE_NEWS } from '../kit/words'
 export const DATE_PASSED = 'Date passed'
 
 /** "Value +A$400K". */

@@ -41,6 +41,21 @@ export const MENU_HIDDEN = 'The menu is hidden so the list fills a shared screen
 export const AGENDA = 'Agenda'
 export const SO_FAR = 'So far'
 
+/**
+ * Part 6's texts, on a project's panel and on the meeting screen (T6-1, T6-4): the win plan's
+ * names and news that matters. The grid's "In the news" mark says the same words as the part it
+ * points to.
+ */
+export const WIN_PLAN = 'Win plan'
+export const ASK_IN_THE_MEETING = 'Ask in the meeting'
+export const IN_THE_NEWS = 'In the news'
+export const WHY_IT_MATTERS = 'Why it matters'
+
+/** A news item's kind and day: "Lease · 14 Dec". */
+export function newsWhenWords(kind: string, day: string, today: string): string {
+  return `${kind} · ${formatShortDate(day, today)}`
+}
+
 /** "7 projects", "1 project". */
 export function projectsWords(count: number): string {
   return pluralise(count, 'project')
