@@ -189,7 +189,8 @@ async def test_the_day_before_shows_each_person_their_updates_and_the_team(
         0,
     )
 
-    assert shown(await todays(world, people["jo"])) == [  # Today's order: the soonest due first
+    jos = await todays(world, people["jo"])
+    assert shown(jos) == [  # Today's order: the soonest due first
         ("1 late action", "Was due Thu 10 Dec.", None),
         (
             "Update your key projects for tomorrow's strategy meeting",
@@ -197,6 +198,7 @@ async def test_the_day_before_shows_each_person_their_updates_and_the_team(
             "Update now",
         ),
     ]
+    assert jos[1].count is None  # a verb title takes no number in front; the line says how many
     assert await todays(world, people["sam"]) == []  # all ready
     assert await todays(world, people["kim"]) == []
     assert shown(await todays(world, people["chair"])) == [

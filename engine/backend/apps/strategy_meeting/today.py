@@ -78,7 +78,8 @@ async def today_items(session: AsyncSession, ask: TodayAsk) -> Sequence[TodayIte
                 line=f"{count_words(len(waiting), WAITING_ONE, WAITING_MANY)} ready yet.",
                 due_at=week.meeting_at,
                 weight=REMINDER_WEIGHT,
-                count=len(waiting),
+                # No count: the title is a verb, so Today would read "2 Update your…". The line
+                # already says how many aren't ready.
                 button="Update now",
                 needs=(JOIN, RUN),
             )
