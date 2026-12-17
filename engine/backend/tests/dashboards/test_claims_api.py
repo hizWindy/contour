@@ -274,6 +274,7 @@ async def test_the_overview_shows_the_claims_card_only_with_its_tick(
         "claims",
         "card_coding",
         "ops",
+        "strategy",
     ]
     assert "claims" in [card["module"] for card in everything["kpis"]]
     links_of = {card["module"]: card["link"] for card in everything["kpis"]}

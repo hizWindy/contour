@@ -427,11 +427,23 @@ describe('Needs you today on a phone', () => {
 })
 
 describe('the quick actions on a phone', () => {
-  it('are Speak, Find a company, Start a run and New claim, in that order, with their names under them', () => {
+  it('are Speak, Your updates, Find a company, Start a run and New claim, in that order, with their names under them', () => {
     stubBackend()
     renderHome()
-    expect(actionNames()).toEqual(['Speak', 'Find a company', 'Start a run', 'New claim'])
-    // New claim opens My claims with the form open (PLAN-V35 T2-4), and four sit in one row.
+    expect(actionNames()).toEqual([
+      'Speak',
+      'Your updates',
+      'Find a company',
+      'Start a run',
+      'New claim',
+    ])
+    // Your updates opens Status updates (PLAN-V38 T7-2, choice 41).
+    expect(within(quickActions()).getByRole('link', { name: 'Your updates' })).toHaveAttribute(
+      'href',
+      '/strategy-meeting/updates',
+    )
+    // New claim opens My claims with the form open (PLAN-V35 T2-4). Four sit in a row, and the
+    // fifth under them (how it sits is TBC at Al-khair's look).
     expect(within(quickActions()).getByRole('link', { name: 'New claim' })).toHaveAttribute(
       'href',
       '/finance/claims?new=1',

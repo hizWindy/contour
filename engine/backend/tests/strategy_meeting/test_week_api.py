@@ -171,6 +171,7 @@ async def test_the_day_before_shows_each_person_their_updates_and_the_team(
         "meeting_open": False,
         "projects": 3,  # never the one taken off
         "ready": 2,  # Sam's (updated since) and Kim's (nothing new since)
+        "quarter_cents": 0,  # no deal here has a value (test_report_api.py adds one up)
         "people": 3,
         "people_ready": 2,
         "mine": 1,

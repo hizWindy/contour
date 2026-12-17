@@ -3,6 +3,9 @@
 Part 1 lists every table, because the tab lists every table there is. The list, its history,
 the updates, the meetings and what they agreed are changed on the Strategy meeting tab, so their
 history stays. No column here holds a contact detail, and the facts' hash isn't listed.
+
+Part 7 (T7-2) adds, like Ops: each table with a page of its own links to it (`screen`), and the
+ids that tie a meeting's list, an action, a finding and a piece written ahead to their project.
 """
 
 from typing import Final
@@ -11,6 +14,10 @@ from core.data.spec import DataColumn, DataTable
 
 C = DataColumn
 GROUP = "Strategy meeting"
+KEY_PROJECTS: Final = "/strategy-meeting"
+UPDATES: Final = "/strategy-meeting/updates"
+MINUTES: Final = "/strategy-meeting/minutes"
+ACTIONS: Final = "/strategy-meeting/actions"
 
 DATA_TABLES: Final = (
     DataTable(
@@ -35,6 +42,8 @@ DATA_TABLES: Final = (
         ),
         search=("deal_name", "company_name", "group_key"),
         newest="added_at",
+        screen=KEY_PROJECTS,
+        screen_label="Key projects",
     ),
     DataTable(
         "strategy_meeting.project_changes",
@@ -51,6 +60,8 @@ DATA_TABLES: Final = (
         ),
         search=("field", "via", "to_value"),
         newest="changed_at",
+        screen=KEY_PROJECTS,
+        screen_label="Key projects",
     ),
     DataTable(
         "strategy_meeting.updates",
@@ -76,6 +87,8 @@ DATA_TABLES: Final = (
         ),
         search=("state", "saved_text", "saved_next_action"),
         newest="created_at",
+        screen=UPDATES,
+        screen_label="Status updates",
     ),
     DataTable(
         "strategy_meeting.update_fields",
@@ -131,6 +144,8 @@ DATA_TABLES: Final = (
         ),
         search=("state", "summary"),
         newest="started_at",
+        screen=MINUTES,
+        screen_label="Minutes",
     ),
     DataTable(
         "strategy_meeting.meeting_projects",
@@ -139,6 +154,8 @@ DATA_TABLES: Final = (
         (
             C("created_at", "Copied"),
             C("meeting_id", "Meeting (id)"),
+            C("project_id", "Project (id)"),
+            C("hubspot_deal_id", "HubSpot deal (id)"),
             C("deal_name", "Deal"),
             C("company_name", "Company"),
             C("section", "Section"),
@@ -149,6 +166,7 @@ DATA_TABLES: Final = (
             C("rating", "Rating"),
             C("status_text", "Status"),
             C("next_action", "Next action"),
+            C("next_action_on", "Next action by"),
             C("owner_name", "BD rep"),
             C("cr_rep_name", "Client relations rep"),
             C("ready", "Ready"),
@@ -189,12 +207,17 @@ DATA_TABLES: Final = (
             C("done_by", "Done by (id)"),
             C("meeting_id", "Meeting (id)"),
             C("project_id", "Project (id)"),
+            C("hubspot_deal_id", "HubSpot deal (id)"),
+            C("replaced_by_id", "Replaced by (id)"),
+            C("created_by", "Added by (id)"),
             C("hubspot_task_id", "HubSpot task (id)"),
             C("looks_done", "Looks done"),
             C("updated_at", "Changed"),
         ),
         search=("what", "status"),
         newest="created_at",
+        screen=ACTIONS,
+        screen_label="Actions",
     ),
     DataTable(
         "strategy_meeting.agreed_changes",
@@ -238,6 +261,8 @@ DATA_TABLES: Final = (
         (
             C("created_at", "Found"),
             C("meeting_id", "Meeting (id)"),
+            C("project_id", "Project (id)"),
+            C("action_id", "Action (id)"),
             C("source", "From"),
             C("kind", "Kind"),
             C("recommend_kind", "Recommends"),
@@ -247,6 +272,7 @@ DATA_TABLES: Final = (
             C("said_by", "Said by"),
             C("state", "State"),
             C("decided_at", "Decided"),
+            C("decided_by", "Decided by (id)"),
         ),
         search=("what", "kind", "state"),
         newest="created_at",
@@ -259,9 +285,13 @@ DATA_TABLES: Final = (
             C("created_at", "Started"),
             C("kind", "Kind"),
             C("subject", "About"),
+            C("project_id", "Project (id)"),
+            C("action_id", "Action (id)"),
             C("status", "Status"),
             C("ai_written", "By AI"),
             C("edited_text", "Edited"),
+            C("edited_by", "Edited by (id)"),
+            C("edited_at", "Edited at"),
             C("error", "Error"),
             C("cost_usd", "AI cost (US$)"),
             C("made_at", "Written"),

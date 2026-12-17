@@ -24,6 +24,8 @@ pre-reads, and the leads the Lead Finder sent to HubSpot.
 
 Claims' facts (PLAN-V35 T2-5, `claims_facts`) are Finance's, through the same hook: no HubSpot.
 So are Card coding's (PLAN-V35 T3-5, `card_facts`): counts and whole cents, never a line's words.
+The Strategy meeting report's (PLAN-V38 T7-1, `strategy_facts`) are that project's, through the
+same hook, as its Key projects page counts them.
 
 The Sales pipeline's facts (T4-2, `sales_facts`) are our copy's alone: the deals of the Sales and
 Whales Pipelines (`store.sales_deals`), every open one and those won or lost in the last 200 days
@@ -68,6 +70,7 @@ from core.dashboard_facts import (
     JobFacts,
     PreRead,
     SentLead,
+    StrategyFacts,
 )
 from core.hubspot.owners import team_owners
 
@@ -255,4 +258,17 @@ async def job_facts(
         hook = spec.dashboard_facts
         if hook is not None and hook.jobs is not None:
             return await hook.jobs(session, now)
+    return None
+
+
+async def strategy_facts(
+    session: AsyncSession, specs: Sequence[AppSpec], settings: Settings, now: datetime
+) -> StrategyFacts | None:
+    """How the key projects and their meetings stand today, from the project that keeps them
+    (the Strategy meeting, through core's hook: PLAN-V38 T7-1). None when no loaded project
+    does."""
+    for spec in specs:
+        hook = spec.dashboard_facts
+        if hook is not None and hook.strategy is not None:
+            return await hook.strategy(session, settings, now)
     return None

@@ -1,5 +1,6 @@
 """Tells the core about the Strategy meeting (PLAN-V38): its name, routes, schema, tables, its ten
-AI task rows, its HubSpot permissions, its Data tab tables and its Today items.
+AI task rows, its HubSpot permissions, its Data tab tables, its Today items, its facts for
+Reporting and its lines on a person's Activity page.
 
 The tab runs the weekly key projects meeting, from the list to the minutes. It reads Contour HQ's
 copy of HubSpot, and writes to HubSpot only through the core's writers, after a person confirms:
@@ -26,7 +27,9 @@ from apps.strategy_meeting import (
     honest,
     total_after,
 )
+from apps.strategy_meeting.activity import ACTIVITY
 from apps.strategy_meeting.ai_tasks import SPEND_KINDS, TASKS
+from apps.strategy_meeting.dashboard_facts import DASHBOARD_FACTS
 from apps.strategy_meeting.data_tables import DATA_TABLES
 from apps.strategy_meeting.jobs import JOBS
 from apps.strategy_meeting.synced import after_copy
@@ -88,4 +91,7 @@ APP = AppSpec(
     jobs=(*JOBS, *honest.JOBS, *check_job.JOBS),
     on_shutdown=stop_work,  # the jobs and the realistic total's writing stop with the backend
     hubspot_synced=after_copy,  # after each HubSpot copy: names, and the question to ask (Part 2)
+    # Reporting's Strategy meeting report (Part 7), and a person's Activity page in Admin.
+    dashboard_facts=DASHBOARD_FACTS,
+    activity=ACTIVITY,
 )

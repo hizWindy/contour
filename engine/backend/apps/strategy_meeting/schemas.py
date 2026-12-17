@@ -124,6 +124,11 @@ class StrategyNowOut(OutModel):
     meeting_open: bool = Field(description="A meeting is open now: Start was pressed")
     projects: int = Field(ge=0, description="Projects on the list")
     ready: int = Field(ge=0, description="Of those, the ready ones")
+    quarter_cents: int = Field(
+        ge=0,
+        description="This quarter's total of the key projects, BD and Client relations together, "
+        "in whole cents: Key projects' This quarter tile (PLAN-V38 T7-2)",
+    )
     people: int = Field(ge=0, description="People who own a project on the list")
     people_ready: int = Field(ge=0, description="Of those, the ones whose projects are all ready")
     mine: int = Field(ge=0, description="My projects on the list")

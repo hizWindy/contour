@@ -25,8 +25,8 @@ export const OLD_DASHBOARDS_PATH = '/dashboards'
 /**
  * The modules this website has built a page for (`views.tsx` holds the pages), in the switcher's
  * order. A module drops in as one more key here and one more entry there: Claims came with
- * PLAN-V35 T2-5, Card coding with T3-5 and Ops with T4-4. Any other key shows "not built yet",
- * and is never asked for.
+ * PLAN-V35 T2-5, Card coding with T3-5, Ops with T4-4 and the Strategy meeting with PLAN-V38
+ * T7-1. Any other key shows "not built yet", and is never asked for.
  */
 export const BUILT_MODULES: readonly string[] = [
   'overview',
@@ -35,6 +35,7 @@ export const BUILT_MODULES: readonly string[] = [
   'claims',
   'card_coding',
   'ops',
+  'strategy',
 ]
 
 export function isBuilt(key: string): boolean {
@@ -70,11 +71,12 @@ export function writeScope(search: URLSearchParams, scope: DashboardScope): URLS
 
 /**
  * The modules that count the whole team only (PLAN-V35 T4-4: Ops' jobs have a project manager, not
- * a HubSpot owner; T3-5: a card line has no owner at all). The server refuses Just me for them (`scope_not_offered`), so the page and its
- * prefetch ask for the whole team, whatever the address says. The address keeps its scope, so the
- * next report still opens on Just me.
+ * a HubSpot owner; T3-5: a card line has no owner at all; PLAN-V38 T7-1: the Strategy meeting's
+ * key projects and meetings are the team's). The server refuses Just me for them
+ * (`scope_not_offered`), so the page and its prefetch ask for the whole team, whatever the address
+ * says. The address keeps its scope, so the next report still opens on Just me.
  */
-const TEAM_ONLY: readonly string[] = ['ops', 'card_coding']
+const TEAM_ONLY: readonly string[] = ['ops', 'card_coding', 'strategy']
 
 /** Whose numbers a module is asked for: the address's, or the whole team for a team-only one. */
 export function scopeFor(key: string, scope: DashboardScope): DashboardScope {
@@ -95,6 +97,7 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   claims: 'Claims',
   card_coding: 'Card coding',
   ops: 'Ops',
+  strategy: 'Strategy meeting',
 }
 
 /** "BD pipeline", or "Report" for a key this website doesn't know: each module is a report. */

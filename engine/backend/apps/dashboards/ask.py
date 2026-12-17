@@ -199,6 +199,31 @@ NUMBERS: Final[tuple[Question, ...]] = (
     _number(
         "ops", "handovers_month", "How many handovers are there this month?", "handovers this month"
     ),
+    # PLAN-V38 T7-1: the Strategy meeting report's cards.
+    _number(
+        "strategy",
+        "quarter_total",
+        "What are the key projects worth this quarter?",
+        "key projects this quarter",
+    ),
+    _number(
+        "strategy",
+        "dates_slipped",
+        "How many key project dates slipped since the last meeting?",
+        "dates slipped",
+    ),
+    _number(
+        "strategy",
+        "actions_on_time",
+        "How many meeting actions were done on time?",
+        "actions done on time",
+    ),
+    _number(
+        "strategy",
+        "updates_ready",
+        "How many updates were ready at the last meeting?",
+        "updates ready",
+    ),
 )
 
 

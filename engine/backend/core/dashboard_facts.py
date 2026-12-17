@@ -56,6 +56,16 @@ its source, its sign and its industry, each as the project's own id and the word
 project gives the words, so Reporting never reads another project's rules. A lead nothing found (a
 typed name, the watchlist) has a source of its own in words and no sign. Ids, times and those
 words only: never a company's name.
+
+And one for the Strategy meeting report (PLAN-V38 T7-1, choice 40): `strategy` is called with
+(session, settings, now) and gives how the key projects and their meetings stand today
+(`StrategyFacts`): this quarter's total as Key projects totals it, each section's total, each
+project on the list with what the project's own rules say about it (its section, the date that
+places it, whether that date slipped since the last meeting), and the last 4 meetings that ended,
+each with how many of its projects were ready and how many of its actions were done on time. Like
+a job, a key project carries names: its deal's and company's, as Key projects shows them, and who
+updates it (staff). A late action carries its project's and its owner's names, never its own
+words. Never an email address, a phone number or a status update's text.
 """
 
 import uuid
@@ -65,6 +75,8 @@ from datetime import date, datetime
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.config import Settings
 
 
 @dataclass(frozen=True)
@@ -277,6 +289,82 @@ class WeeklyReportsReader(Protocol):
 
 
 @dataclass(frozen=True)
+class KeyProjectFact:
+    """A project on the Key projects list now, with what its project's own rules say about it
+    (PLAN-V38 T7-1)."""
+
+    id: str  # the project's own id
+    deal_name: str
+    company_name: str | None
+    section: str  # bd_now, bd_next, bd_focus, cr_now or cr_next
+    amount_cents: int | None  # none: no value, or one that can't be read
+    date_on: date | None  # the date that places it: BD's strategy date, else the close date
+    slipped_from: date | None  # that date on the last meeting's list, when it is later now
+    left_quarter: bool  # it was in this quarter on the last meeting's list, and isn't now
+    owner_name: str | None  # who to ask: the BD rep, or for CR the Client relations rep
+
+
+@dataclass(frozen=True)
+class KeySectionFact:
+    """A section of the list now, with its total: the sum of its projects."""
+
+    key: str  # bd_now, bd_next, bd_focus, cr_now or cr_next
+    name: str  # its words on screen, like "To contract this quarter"
+    count: int
+    total_cents: int
+    no_value: int  # projects with no value, left out of the total
+
+
+@dataclass(frozen=True)
+class StrategyMeetingFact:
+    """A strategy meeting that ended: its copy of the list, and the actions agreed at it."""
+
+    id: str
+    meeting_on: date
+    projects: int  # on its copy of the list
+    ready: int  # of those, the ones ready when it started
+    actions_judged: int  # done, or open and past their day (the Actions page's own rule)
+    actions_on_time: int  # of those, done by their day
+
+
+@dataclass(frozen=True)
+class LateActionFact:
+    """An action agreed at one of those meetings, open and past its day."""
+
+    id: str
+    meeting_on: date
+    due_on: date
+    deal_name: str | None  # its project's, when it has one
+    company_name: str | None
+    owner_name: str | None
+
+
+@dataclass(frozen=True)
+class StrategyFacts:
+    """How the key projects and their meetings stand on `today` (a Melbourne day)."""
+
+    today: date
+    quarter_words: str  # this quarter by its months, like "Oct to Dec 2026"
+    quarter_count: int  # this quarter's projects, BD and Client relations together
+    quarter_cents: int  # their total, as Key projects totals it
+    quarter_no_value: int  # of those, the ones with no value, left out of the total
+    quarter_change_cents: int | None  # since the last meeting; none: none yet, or another quarter
+    sections: tuple[KeySectionFact, ...] = ()  # in the list's order
+    projects: tuple[KeyProjectFact, ...] = ()
+    meetings: tuple[StrategyMeetingFact, ...] = ()  # the last 4 that ended, the newest first
+    late_actions: tuple[LateActionFact, ...] = ()  # from those meetings, the latest first
+
+
+class StrategyReader(Protocol):
+    """(session, settings, now): how the key projects and their meetings stand today. It only
+    reads, and asks neither AI nor HubSpot."""
+
+    def __call__(
+        self, session: AsyncSession, settings: Settings, now: datetime, /
+    ) -> Awaitable[StrategyFacts]: ...
+
+
+@dataclass(frozen=True)
 class DashboardFacts:
     """The hook (see the module text). `app` is the project that gives these records."""
 
@@ -289,3 +377,4 @@ class DashboardFacts:
     card: CardReader | None = None  # PLAN-V35 T3-5
     weekly_reports: WeeklyReportsReader | None = None  # PLAN-V35 T5-2
     found_leads: FactsReader[FoundLead] | None = None  # PLAN-V35 T5-6
+    strategy: StrategyReader | None = None  # PLAN-V38 T7-1
