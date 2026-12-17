@@ -29,6 +29,8 @@
  *    on Home, and the Menu from the top bar on a page with its own bar. Inside each sheet open,
  *    nothing scrolls sideways and everything is at least 44px too.
  *
+ * Each page is measured once the splash, which plays each time the website opens, has gone.
+ *
  * Then, with a mouse, at 1440, 1280, 768 and 640px wide, it checks that no phone part shows on
  * the same four pages. Start's bar isn't one: it follows you under 1024px, on a tablet too.
  *
@@ -344,7 +346,16 @@ async function open(page, where, phone) {
   if (where.name === 'Start') {
     await page.getByRole('button', { name: 'Start run' }).waitFor()
   }
+  await splashGone(page)
   await page.waitForTimeout(SETTLE_MS)
+}
+
+/**
+ * The splash (`src/pwa/splash/`) plays over the page each time the website opens, and lifts away
+ * in about 2.4 seconds: until then no tap reaches the page, so nothing is measured before it goes.
+ */
+async function splashGone(page) {
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 30_000 })
 }
 
 async function newPage(browser, viewport, phone, dark = false) {
@@ -990,6 +1001,7 @@ async function openHomeItems(browser, viewport, phone, who = {}) {
     .getByRole('link')
     .first()
     .waitFor()
+  await splashGone(page)
   await page.waitForTimeout(SETTLE_MS)
   const before = await homeParts(page)
   const plannedBefore = await plannedTop(page)

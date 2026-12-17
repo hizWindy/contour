@@ -14,7 +14,8 @@
  *    tick's words whole (none cut off), no sideways scroll in the panel, and a tick turned on with
  *    Space sends that tick;
  * 3. Add a person with Calendar only, with the keyboard alone (Tab, Enter, Space, arrows and
- *    typing): the new person is sent with the one tick, and the list then says "Calendar";
+ *    typing): the new person is sent with the one tick and an invite (the way the form starts on,
+ *    PLAN-V37), "Invite sent to …" shows, and the list then says "Calendar";
  * 4. on the phone, every tick's row is at least 44px tall.
  *
  * It prints each check, then "All checks passed." and code 0, or the failed checks and code 1.
@@ -140,9 +141,36 @@ function fakeServer() {
     if (path === '/people' && request.method() === 'POST') {
       const body = request.postDataJSON()
       state.sent.push({ method: 'POST', body })
-      const made = person('dddddddd-2222-3333-4444-555555555555', body.name, body)
+      // As the server answers (PLAN-V37): an invite by email, or a password to send yourself.
+      const fields = { ...body }
+      for (const sentOnly of ['invite', 'no_hubspot_user', 'password', 'days']) {
+        delete fields[sentOnly]
+      }
+      const sentAt = new Date().toISOString()
+      const endsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      const invite = body.invite
+        ? { sent_at: sentAt, ends_at: endsAt, ended: false, email_failed: false, can_copy: true }
+        : null
+      const made = person('dddddddd-2222-3333-4444-555555555555', body.name, { ...fields, invite })
       state.people = [...state.people, made]
-      return json({ ...made, starting_password: 'amber cedar pine 42' }, 201)
+      if (!body.invite) return json({ ...made, starting_password: 'amber cedar pine 42' }, 201)
+      return json(
+        {
+          ...made,
+          starting_password: null,
+          invite_sent: {
+            to: made.email,
+            emailed: true,
+            email_error: null,
+            ends_at: endsAt,
+            link: `${base}join#a-made-up-link`,
+            new_link: true,
+            // Not a Contour address, so the box asks to check it (PLAN-V37 choice 4).
+            outside: true,
+          },
+        },
+        201,
+      )
     }
     const one = /^\/people\/([^/]+)$/.exec(path)
     if (one && request.method() === 'PATCH') {
@@ -407,7 +435,8 @@ async function checkPage(browser, size, kind, touch) {
   reached = reached && (await tabTo(page, 'checkbox', 'Book meetings in Outlook'))
   await page.keyboard.press('Space')
   await shot(page, `people-${kind}-add`)
-  reached = reached && (await tabTo(page, 'button', 'Add the person'))
+  // The form starts on "Send an invite" (PLAN-V37), so its button says so.
+  reached = reached && (await tabTo(page, 'button', 'Add and send the invite'))
   check(reached, `${kind}, Add a person: Tab reaches every field, tick and the button`)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(800)
@@ -416,8 +445,14 @@ async function checkPage(browser, size, kind, touch) {
     post?.body.name === 'Pat Sample' &&
       post.body.email === 'pat@example.test' &&
       post.body.no_hubspot_user === true &&
+      post.body.invite === true &&
       JSON.stringify(post.body.features) === JSON.stringify(['calendar.book']),
-    `${kind}, Add a person: sent Pat Sample with Calendar only (${JSON.stringify(post?.body.features)})`,
+    `${kind}, Add a person: sent Pat Sample with Calendar only and an invite (${JSON.stringify(post?.body.features)})`,
+  )
+  const said = page.getByText('Invite sent to pat@example.test.')
+  check(
+    (await said.count()) === 1 && (await said.isVisible()),
+    `${kind}, Add a person: says "Invite sent to pat@example.test."`,
   )
   check(await tabTo(page, 'button', 'Done', 20), `${kind}, Add a person: Tab reaches "Done"`)
   await page.keyboard.press('Enter')
