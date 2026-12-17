@@ -8,12 +8,14 @@ test database with the fake HubSpot:
   a Viewer gets 403;
 - a HubSpot failure leaves the update "not saved", with Try again, and nothing written twice;
 - "Keep the old one" keeps the status, and the rep's other changes still save (T3-5);
+- an Edit frees a save a stopped backend left "saving" (T3-5);
 - a save that stays in Contour HQ never says HubSpot;
 - the team tab, the tiles and the side menu's count.
 
 The team and its projects are in `status_world.py`. Made-up names only.
 """
 
+from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -21,17 +23,18 @@ import pytest
 from sqlalchemy import select
 
 from apps.strategy_meeting import drafts, saving
-from apps.strategy_meeting.tables import Project, ProjectChange
+from apps.strategy_meeting.tables import Project, ProjectChange, Update
 from core.hubspot.client import HubSpotWriteUncertain
 from core.hubspot.models import HubSpotWrite
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
-from tests.strategy_meeting.helpers import API, as_person
+from tests.strategy_meeting.helpers import API, add, as_person
 from tests.strategy_meeting.status_world import (
     AMOUNT,
     CLOSE,
     MONDAY_SEVEN,
     NOTES,
+    TUESDAY,
     FakeClaude,
     Team,
     a_hubspot,
@@ -277,6 +280,36 @@ async def test_keeping_the_old_one_still_saves_the_reps_other_changes(world: Wor
     async with world.factory() as db:
         southwind = await db.get(Project, team.projects["10"].id)
     assert southwind is not None and southwind.rating == 4
+
+
+async def test_an_edit_frees_a_save_a_stopped_backend_left(world: World) -> None:
+    """A card left "saving" for more than 5 minutes (the backend stopped part way, T3-5): an Edit
+    makes it a draft again, and it saves at once, not 5 minutes after the Edit."""
+    team = await a_team(world)
+    use_settings(world, strategy_meeting_field_status=None)  # kept in Contour HQ: no HubSpot
+    await add(
+        world,
+        Update(
+            project_id=team.projects["9"].id,
+            meeting_on=TUESDAY,
+            owner_id=team.people["jo"].id,
+            state="saving",
+            code_text="No update yet.",
+            updated_at=world.clock.now - saving.STUCK_AFTER - timedelta(minutes=1),
+        ),
+    )
+    async with as_person(world, "jo.sample") as jo:
+        shown = card(await page(jo), "9")
+        assert shown["state"] == "saving"
+        changed = await edit(jo, team, "9", shown["version"], fields={"rating": 4})
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["state"] == "draft"  # waits to be saved, and isn't "saving"
+        checked = await preview(jo, team, ("9", changed.json()["version"]))
+        (item,) = checked.json()["items"]
+        assert item["problem"] is None
+        saved = await save(jo, checked.json())
+    (result,) = saved.json()["items"]
+    assert (result["saved"], result["problem"], result["card"]["state"]) == (True, None, "saved")
 
 
 # --- Who may change what -------------------------------------------------------------------------

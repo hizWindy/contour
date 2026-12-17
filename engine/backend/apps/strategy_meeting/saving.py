@@ -20,6 +20,8 @@ saving them.
 - **Who may** (choice 3): a rep changes and saves only their own projects, the Run tick anyone's,
   and a Viewer nothing (the routes' guard). Each change is checked against the version the page
   had, so a change made since is never overwritten.
+- **A save a stopped backend left** "saving" for `STUCK_AFTER` may start again (`stuck`). An Edit
+  of it puts it back to a draft that waits to be saved, so it never stays "saving".
 
 The project's own fields kept in Contour HQ are saved on its row, each with a line in the list's
 history (`via` update). No database connection waits on HubSpot. Log lines hold ids, states and
@@ -298,8 +300,10 @@ async def edit(
         await update_store.drop_field(session, row.id, field)
     if body.fields is not None:
         await _put_fields(session, settings, board, row, body.fields, now)
-    if row.state in ("saved", "not_saved"):
-        row.state, row.error = "draft", None  # changed after a save: it waits to be saved again
+    if row.state in ("saved", "not_saved") or stuck(row, now):
+        # Changed after a save, or after a save a stopped backend left: it waits to be saved
+        # again. Read before the clock below moves, so a stuck save never stays "saving".
+        row.state, row.error = "draft", None
     row.version += 1
     row.updated_at = now
     await session.commit()
