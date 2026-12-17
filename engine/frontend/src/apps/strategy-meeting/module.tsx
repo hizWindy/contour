@@ -20,7 +20,7 @@
  *   and `actions/` (Part 5).
  * - **No colour of its own:** its icon tiles are Stone, like Reporting's (choice 35).
  * - **The first visit** gets this file and its names only (`test/first-visit.test.ts`). The pages,
- *   the kit, the menu's count and their reads all load late.
+ *   the kit, the menu's count, Home's card and their reads all load late.
  * - **Its pages' first reads are free** (Contour HQ's own tables, choice 21), so while someone is on
  *   one page, the others are fetched quietly (`warm`).
  */
@@ -88,6 +88,23 @@ export const STRATEGY_MEETING_MODULE: AppModule = {
   icon: TAB_ICONS.tab,
   description: STRATEGY_MEETING_DESCRIPTION,
   warm: true,
+  // The next meeting and the Now line (T1-5, choice 41). It comes late, after the other cards, so
+  // its coming moves none of them, and its code loads late too.
+  homeCards: [
+    {
+      id: 'strategy-meeting',
+      component: late(async () => (await import('./home-card')).StrategyHomeCard),
+      late: true,
+    },
+  ],
+  // Home's card asks where the meeting's week is: it starts while Home's code downloads.
+  prefetchSummary: (client) => {
+    void import('./now-prefetch')
+      .then(({ prefetchNow }) => {
+        prefetchNow(client)
+      })
+      .catch(() => undefined)
+  },
   pages: [
     {
       to: STRATEGY_MEETING_PATH,

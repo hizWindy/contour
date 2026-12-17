@@ -41,6 +41,7 @@ import { preReadHref } from '@/apps/companies/meetings/params'
 import { dayText } from '@/apps/companies/meetings/words'
 import { needsLookTail, toConfirmTail, toConfirmWords } from '@/apps/companies/words'
 import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
+import { TAB_ICONS } from '@/apps/strategy-meeting/names'
 import { formatDate, formatNumber, formatTime, pluralise } from '@/lib/format'
 import { NEEDS_YOU_COUNT } from './needs-you-shape'
 import { TODAY_PATH } from './paths'
@@ -87,6 +88,13 @@ export const ITEM_ICONS: Readonly<Record<string, LucideIcon | undefined>> = {
   meeting_follow_up: ClipboardCheck,
   // The card statement to code or export (PLAN-V35 T3-5): Card coding's own icon.
   card_statement: CreditCard,
+  // The Strategy meeting's four (PLAN-V38 T1-5, choice 21), with choice 35's icons: the reminder
+  // the day before and my late actions take their page's, the minutes to send Minutes', and the
+  // meeting on the day the tab's own, as its title names the tab.
+  strategy_updates: TAB_ICONS.statusUpdates,
+  strategy_meeting: TAB_ICONS.tab,
+  strategy_minutes: TAB_ICONS.minutes,
+  strategy_late_actions: TAB_ICONS.actions,
 }
 
 /**
