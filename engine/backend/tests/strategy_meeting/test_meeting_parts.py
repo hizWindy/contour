@@ -15,6 +15,7 @@ from apps.strategy_meeting import meeting_words as words
 from apps.strategy_meeting import minutes, notes, send, transcript
 from apps.strategy_meeting.minutes_email import Counts, EmailAction, build
 from core.claude.forms import form_size
+from core.prefs.service import TEXT
 
 TODAY = date(2026, 12, 15)  # a Tuesday
 NOW = datetime(2026, 12, 14, 22, 30, tzinfo=UTC)  # 9:30 am that day, in Melbourne
@@ -166,6 +167,28 @@ def test_someone_who_missed_it_gets_the_summary_and_names_can_be_left_out() -> N
     text = counted.text  # type: ignore[attr-defined]
     assert "Northwind" not in text and "February" not in text
     assert "14 of 18 projects discussed." in text
+
+
+def test_with_names_off_an_actions_own_words_still_go_and_the_setting_says_so() -> None:
+    email = build(
+        name="Jo Sample",
+        to="jo.sample@contourinteriors.com.au",
+        meeting_on=TODAY,
+        sent_on=TODAY,
+        came=True,
+        actions=[
+            EmailAction("Send Northwind the test fit", "Northwind fit-out", date(2026, 12, 18))
+        ],
+        summary=["Northwind fit-out moves to February."],
+        counts=Counts(projects=18, discussed=14, actions=7, changes=3),
+        names_on=False,
+        link="https://hq.example/strategy-meeting/actions",
+        site="https://hq.example",
+    )
+    assert "Send Northwind the test fit · by Fri 18 Dec" in email.text  # as it was written
+    assert "Northwind fit-out" not in email.text
+    _, words = TEXT["strategy_meeting_project_names_in_emails"]
+    assert words.endswith("An action's own words still go as written, so they may name a project.")
 
 
 # --- Reading a transcript ------------------------------------------------------------------------

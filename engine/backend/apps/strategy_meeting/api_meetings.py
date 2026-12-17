@@ -397,8 +397,10 @@ async def strategy_meeting_minutes(meeting_id: MeetingId, ask: AskDep) -> Strate
     summary="Edit the summary",
     description=(
         "The summary as the chair edited it, a point a line (email addresses and phone numbers "
-        "cut out). `text` null: Back to the AI's summary. Every email uses the edited words. "
-        "409 `meeting_not_ended` while it is open, 422 `minutes_summary_blank`. "
+        "cut out). `text` null: Back to the AI's summary. The points added from the transcript "
+        "(`summary.added`) stay apart: a line that is one of them isn't kept as the chair's. "
+        "Every email uses these words. 409 `meeting_not_ended` while it is open, 409 "
+        "`minutes_summary_sent` once Send the summary sent it, 422 `minutes_summary_blank`. "
         + NOT_FOUND
         + RUN_ONLY
     ),
@@ -465,7 +467,8 @@ async def send_strategy_meeting_minutes(
         "Add to the minutes: an action or a change joins What goes out, and anything else joins "
         "the summary. Put it first next week: the project is on next week's Talk about these "
         "first. With the chair's own edits; an action needs an owner on the team. Adding twice "
-        "adds once. 422 `finding_project_needed` when AI couldn't tell the project. 404 "
+        "adds once. 422 `finding_project_needed` when AI couldn't tell the project. 409 "
+        "`minutes_summary_sent` for a point once the summary went out. 404 "
         "`meeting_item_not_found`. " + NOT_FOUND + RUN_ONLY
     ),
     dependencies=[RUN_WRITE],
@@ -483,9 +486,8 @@ async def add_strategy_meeting_finding(
     summary="Undo what was added",
     description=(
         "Undo: what Add did is taken back while it hasn't been sent, and a Not now is shown "
-        "again. 409 `meeting_part_sent` once it was sent. 404 `meeting_item_not_found`. "
-        + NOT_FOUND
-        + RUN_ONLY
+        "again. 409 `meeting_part_sent` once it was sent, and `minutes_summary_sent` for a "
+        "point once the summary went out. 404 `meeting_item_not_found`. " + NOT_FOUND + RUN_ONLY
     ),
     dependencies=[RUN_WRITE],
 )

@@ -12,6 +12,8 @@ fake HubSpot and the log email sender, on the test database.
 - Send the summary sends the emails only.
 - An action ticked done before the minutes go gets its task made, then ticked done, in the same
   send.
+- The minutes count as sent once every part for HubSpot went, by one send or several: Send the
+  summary alone, or a part that failed, leaves "Minutes ready to send".
 
 Made-up people and deals only (Northwind, Jo Sample).
 """
@@ -308,3 +310,30 @@ async def test_an_action_ticked_done_before_the_minutes_go_is_made_and_ticked_do
     kept = {row.what: row for row in await all_rows(world, Action)}
     assert kept["Send Northwind the revised plan"].hubspot_task_id == done.id
     assert kept["Send Northwind the revised plan"].status == "done"
+
+
+async def test_the_minutes_count_as_sent_once_every_part_for_hubspot_went(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    one, minutes = await ended(world, week)
+
+    async def sent() -> tuple[bool, bool, bool]:
+        """The minutes sent, the summary sent, and "Minutes ready to send" on the Now tile."""
+        shown = await ok(world, "chair", "GET", f"{one}/minutes")
+        now = await ok(world, "chair", "GET", f"{API}/now")
+        return (
+            shown["minutes_sent_at"] is not None,
+            shown["summary_sent_at"] is not None,
+            now["minutes_to_send"],
+        )
+
+    await ok(world, "chair", "POST", f"{one}/send", json={"keys": keys(minutes, "emails")})
+    assert await sent() == (False, True, True)  # Send the summary alone: the minutes wait
+    hubspot.fail["create_tasks"] = [HubSpotUnavailable("HubSpot isn't answering", "Try again.")]
+    hubspot_parts = keys(minutes, "tasks", "changes", "notes")
+    first = await ok(world, "chair", "POST", f"{one}/send", json={"keys": hubspot_parts})
+    [failed] = first["failed"]
+    assert await sent() == (False, True, True)  # a part for HubSpot didn't go
+    await ok(world, "chair", "POST", f"{one}/send", json={"keys": [failed["key"]]})
+    assert await sent() == (True, True, False)  # its Try again went: the minutes are sent

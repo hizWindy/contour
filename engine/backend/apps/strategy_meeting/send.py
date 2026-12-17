@@ -28,6 +28,15 @@ is planned afresh, so it never shows as sent while HubSpot keeps the old value. 
 the click 5 seconds with Undo, so an Undo sends nothing (choice 27). The words after: "Sent: 6
 tasks, 3 changes and a note on 14 deals in HubSpot, and 7 emails to the team."
 
+**The minutes are sent** (`minutes_sent`, the one place that says so) once every part for HubSpot
+that can go went: each task, change and note without a problem, by one send or several. The
+emails don't count, so "Send the summary" alone leaves the minutes waiting. `_settle` keeps that
+moment in `meetings.minutes_sent_at`: "Minutes ready to send" (the Now tile and Today) shows until
+then, and the head start on each action (AI task 9, T6-5) starts from it. **The summary** counts
+as sent once its emails went (`summary_sent_at`), and can't change after (`summary_sent`). The
+points Add to the minutes added from the transcript (`added_points`) follow its own points, apart
+from the chair's edit.
+
 The log holds ids, keys and counts: never an address (the sender masks it), a note's words or a
 field's value.
 """
@@ -35,11 +44,11 @@ field's value.
 import hashlib
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -177,6 +186,15 @@ def person_not_found() -> Problem:
     )
 
 
+def summary_sent() -> Problem:
+    return Problem(
+        409,
+        "The summary went out already",
+        "It was emailed to the team, so it can't change now.",
+        code="minutes_summary_sent",
+    )
+
+
 # --- What goes out -----------------------------------------------------------------------------
 
 
@@ -221,12 +239,41 @@ class Plan:
         return {part.key: part for part in self.parts}
 
 
-def summary_of(meeting: Meeting) -> tuple[list[str], Literal["ai", "code", "you"]]:
+def summary_of(
+    meeting: Meeting, added: Sequence[str] = ()
+) -> tuple[list[str], Literal["ai", "code", "you"]]:
     """The summary's points, one a line, and who wrote them: edited by a person, AI's, or code's
-    own when AI didn't write it (`ai_note` says why)."""
+    own when AI didn't write it (`ai_note` says why). The points added from the transcript
+    (`added`, `added_points`) follow, apart from the chair's own edit."""
     if meeting.summary is not None:
-        return _points(meeting.summary), "you"
-    return _points(meeting.ai_summary or ""), "code" if meeting.ai_note else "ai"
+        own = _points(meeting.summary)
+        by: Literal["ai", "code", "you"] = "you"
+    else:
+        own = _points(meeting.ai_summary or "")
+        by = "code" if meeting.ai_note else "ai"
+    return [*own, *(point for point in added if point not in own)], by
+
+
+def added_points(findings: Sequence[Finding], entries: Mapping[str, Any]) -> list[str]:
+    """The points Add to the minutes added from the transcript (a recommendation of kind
+    "other"), in the findings' order, from what the transcript's row keeps for each (`entries`).
+    They follow the summary, apart from the chair's own edit: Edit and "Back to the AI's
+    summary" leave them, and the finding's Undo takes one off."""
+    found: list[str] = []
+    for finding in findings:
+        if finding.state != "added" or finding.recommend_kind != "other":
+            continue
+        entry = entries.get(str(finding.id))
+        point = entry.get("point") if isinstance(entry, Mapping) else None
+        if isinstance(point, str) and point and point not in found:
+            found.append(point)
+    return found
+
+
+async def added_of(session: AsyncSession, meeting_id: uuid.UUID) -> list[str]:
+    """One meeting's points added from the transcript (`added_points`)."""
+    findings = await finding_store.of_meeting(session, meeting_id)
+    return added_points(findings, await note_store.transcript_entries(session, meeting_id))
 
 
 def _points(text: str) -> list[str]:
@@ -314,6 +361,7 @@ async def plan(ask: Ask, meeting: Meeting) -> Plan:
     )
     notes = await note_store.of_meeting(session, meeting.id)
     findings = await finding_store.of_meeting(session, meeting.id)
+    entries = await note_store.transcript_entries(session, meeting.id)
     sends = await send_store.of_meeting(session, meeting.id)
     open_actions = [action for action in actions if action.status == "open"]
     task_actions = [action for action in actions if action.status in TASK_STATUSES]
@@ -335,7 +383,7 @@ async def plan(ask: Ask, meeting: Meeting) -> Plan:
     )
     hubspot_users = await meeting_store.hubspot_users(session, [*accounts, meeting.chair_id])
     discussed = sum(1 for copy in copies if copy.discussed_at is not None)
-    summary, _ = summary_of(meeting)
+    summary, _ = summary_of(meeting, added_points(findings, entries))
     counts = Counts(len(copies), discussed, len(actions), len(changes))
     found = Plan(
         meeting=meeting,
@@ -673,7 +721,7 @@ async def send(ask: Ask, meeting_id: uuid.UUID, keys: Sequence[str]) -> Sent:
                 sent[part.group] += 1
             elif error != "":
                 failed.append(StrategyPartFailedOut(key=part.key, words=error))
-    await _settle(ask, meeting.id, chosen, failed)
+    await _settle(ask, meeting.id, chosen)
     log.info(
         "strategy_minutes_sent",
         extra={
@@ -746,14 +794,26 @@ async def _send_one(sender: Sender, part: Part) -> str | None:
     return error
 
 
-async def _settle(
-    ask: Ask, meeting_id: uuid.UUID, chosen: Sequence[Part], failed: Sequence[StrategyPartFailedOut]
-) -> None:
-    """When the minutes and the summary count as sent."""
+def minutes_sent(found: Plan) -> bool:
+    """The one place that says the minutes are sent: every part for HubSpot that can go (each
+    task, change and note without a problem) went, whichever send took it. The emails don't
+    count: "Send the summary" sends only them. See the module text."""
+    return all(
+        (row := found.sends.get(part.key)) is not None and row.state == "sent"
+        for part in found.parts
+        if part.group != "emails" and part.problem is None
+    )
+
+
+async def _settle(ask: Ask, meeting_id: uuid.UUID, chosen: Sequence[Part]) -> None:
+    """When the minutes and the summary count as sent: the minutes once every part for HubSpot
+    went (`minutes_sent`, read afresh, so a send running beside this one counts too); the summary
+    once each email chosen went."""
     meeting = await get_meeting(ask, meeting_id, lock=True)
-    sends = await send_store.of_meeting(ask.session, meeting.id)
-    if not failed:
-        meeting.minutes_sent_at = meeting.minutes_sent_at or ask.now
+    found = await plan(ask, meeting)
+    sends = found.sends
+    if meeting.minutes_sent_at is None and minutes_sent(found):
+        meeting.minutes_sent_at = ask.now
     emails = [part for part in chosen if part.group == "emails"]
     if emails and all(sends.get(part.key) and sends[part.key].state == "sent" for part in emails):
         meeting.summary_sent_at = ask.now

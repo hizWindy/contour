@@ -93,6 +93,15 @@ async def transcript_row(
     return found
 
 
+async def transcript_entries(
+    session: AsyncSession, meeting_id: uuid.UUID
+) -> dict[str, dict[str, Any]]:
+    """What the transcript's row keeps for each finding, by the finding's id."""
+    row = await transcript_row(session, meeting_id)
+    found = (row.ai_result or {}).get("findings", {}) if row is not None else {}
+    return {key: value for key, value in found.items() if isinstance(value, dict)}
+
+
 async def save_transcript_row(
     session: AsyncSession,
     *,

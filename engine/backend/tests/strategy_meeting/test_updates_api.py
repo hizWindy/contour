@@ -11,7 +11,8 @@ test database with the fake HubSpot:
 - the team tab, the tiles and the side menu's count;
 - each card and team row in its section on Key projects, as the grid has it;
 - a move or a take off through Key projects' own path: its rules, and history lines that say they
-  came from the update.
+  came from the update;
+- the deal's "Strategy meeting" field never refuses a move, and Admin can't set it.
 
 The team and its projects are in `status_world.py`. Made-up names only.
 """
@@ -26,8 +27,10 @@ from sqlalchemy import select
 
 from apps.strategy_meeting import drafts, saving
 from apps.strategy_meeting.tables import Project, ProjectChange
+from core.config import EDITABLE_KEYS
 from core.hubspot.client import HubSpotWriteUncertain
 from core.hubspot.models import HubSpotDeal, HubSpotWrite
+from core.prefs.service import TEXT
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.strategy_meeting.helpers import API, as_person
@@ -444,3 +447,25 @@ async def test_a_move_goes_through_key_projects_own_path_and_rules(world: World)
         ("group", "hand", southwind.id, "bd", "cr", None),
         ("group", "update", northwind.id, "bd", "cr", update_id),
     ]
+
+
+async def test_the_deals_strategy_meeting_field_never_refuses_a_move(world: World) -> None:
+    team = await a_team(world)
+    a_hubspot(world)
+    use_settings(  # named in engine/.env: Key projects doesn't follow it, so nothing reads it
+        world, strategy_meeting_field_status=None, strategy_meeting_field_list="strategy_meeting"
+    )
+    async with as_person(world, "jo.sample") as jo:
+        moved = await edit(jo, team, "10", 0, fields={"group": "cr"})
+        assert moved.status_code == 200, moved.text
+        checked = await preview(jo, team, ("10", moved.json()["version"]))
+        (item,) = checked.json()["items"]
+        assert item["problem"] is None
+        assert (await save(jo, checked.json())).json()["items"][0]["saved"] is True
+        places = {place["field"]: place["where"] for place in (await page(jo))["places"]}
+    assert places["list"] == "contour"
+    async with world.factory() as db:
+        southwind = await db.get(Project, team.projects["10"].id)
+    assert southwind is not None and southwind.group_key == "cr"
+    assert "strategy_meeting_field_list" not in EDITABLE_KEYS  # not in Admin
+    assert "strategy_meeting_field_list" not in TEXT

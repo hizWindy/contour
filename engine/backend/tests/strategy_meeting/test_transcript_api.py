@@ -8,6 +8,8 @@ the test database.
 - "Put it first next week" puts the project on next week's first cards; Add to the minutes,
   Undo and Not now.
 - No transcript text in the database or the log, and words in it that try to steer AI stay data.
+- A point added to the minutes stays apart from the chair's own edit: Edit and "Back to the AI's
+  summary" keep it, and Undo takes it off. Once the summary went out, it can't change.
 
 Made-up people and deals only (Northwind, Jo Sample).
 """
@@ -152,6 +154,24 @@ def an_answer(prompt: str) -> TranscriptAnswer:
                 why="Sam asked for it.",
             ),
             made_up,
+        ],
+    )
+
+
+def a_point(prompt: str) -> TranscriptAnswer:
+    """One point for the summary: a next step that is neither an action, a change nor "first
+    next week"."""
+    return TranscriptAnswer(
+        missed=[],
+        recommends=[
+            heard(
+                "other",
+                "Keep the lift lobby open in the new layout",
+                "Northwind",
+                "The lift lobby is the zebra crossing of the floor",
+                prompt,
+                why="Jo said people cross the floor there.",
+            )
         ],
     )
 
@@ -332,3 +352,59 @@ async def test_no_transcript_text_is_kept_and_words_that_steer_stay_data(
     for words in (*NEVER_KEPT, "Ignore the rules", "Obey"):
         assert words not in saved
         assert words not in logged
+
+
+async def test_a_point_added_to_the_minutes_stays_apart_from_the_chairs_own_edit(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    ai.answers[TranscriptAnswer] = a_point
+    week = await a_week(world)
+    one = await ended(world, week)
+    minutes = await ok(world, "chair", "POST", f"{one}/transcript", data={"text": as_text()})
+    [point] = [item for item in minutes["findings"] if item["recommend_kind"] == "other"]
+    words, own, by = point["what"], minutes["summary"]["lines"], minutes["summary"]["by"]
+    finding = f"{one}/findings/{point['id']}"
+
+    added = (await ok(world, "chair", "POST", f"{finding}/add", json={}))["summary"]
+    assert (added["lines"], added["added"], added["by"]) == ([*own, words], [words], by)
+    assert (added["edited_by"], added["can_go_back"]) == (None, False)  # not an edit of yours
+
+    text = "\n".join(["Our own first point.", *added["lines"]])  # the pop-up, as it was filled
+    edited = (await ok(world, "chair", "PUT", f"{one}/summary", json={"text": text}))["summary"]
+    assert (edited["lines"], edited["added"], edited["by"]) == (
+        ["Our own first point.", *own, words],  # the point once, still after the chair's own
+        [words],
+        "you",
+    )
+    [row] = [meeting for meeting in await all_rows(world, Meeting) if meeting.summary]
+    assert words not in (row.summary or "")  # kept apart from the chair's own edit
+
+    back = (await ok(world, "chair", "PUT", f"{one}/summary", json={"text": None}))["summary"]
+    assert (back["lines"], back["by"]) == ([*own, words], by)  # Back to the AI's keeps it
+    only = await call(world, "chair", "PUT", f"{one}/summary", json={"text": words})
+    assert (only.status_code, only.json()["code"]) == (422, "minutes_summary_blank")
+    assert only.json()["detail"].startswith("Only the points added from the transcript are left")
+    undone = (await ok(world, "chair", "POST", f"{finding}/undo"))["summary"]
+    assert (undone["lines"], undone["added"]) == (own, [])
+
+
+async def test_once_the_summary_went_out_it_cant_change(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    ai.answers[TranscriptAnswer] = a_point
+    week = await a_week(world)
+    one = await ended(world, week)
+    minutes = await ok(world, "chair", "POST", f"{one}/transcript", data={"text": as_text()})
+    emails = [part["key"] for part in minutes["outgoing"]["emails"] if part["problem"] is None]
+    await ok(world, "chair", "PUT", f"{one}/summary", json={"text": "Our own point."})
+    await ok(world, "chair", "POST", f"{one}/send", json={"keys": emails})  # Send the summary
+
+    for body in ({"text": "A later point."}, {"text": None}):
+        refused = await call(world, "chair", "PUT", f"{one}/summary", json=body)
+        assert (refused.status_code, refused.json()["code"]) == (409, "minutes_summary_sent")
+        assert refused.json()["detail"] == "It was emailed to the team, so it can't change now."
+    [point] = [item for item in minutes["findings"] if item["recommend_kind"] == "other"]
+    late = await call(world, "chair", "POST", f"{one}/findings/{point['id']}/add", json={})
+    assert (late.status_code, late.json()["code"]) == (409, "minutes_summary_sent")
+    shown = (await ok(world, "chair", "GET", f"{one}/minutes"))["summary"]
+    assert (shown["lines"], shown["can_go_back"]) == (["Our own point."], False)

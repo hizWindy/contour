@@ -18,8 +18,9 @@ a time, on a shared screen.
 - **On screen:** the step ("2 of 19"), when it started ("Started 9:00 am"), "4 of 18 discussed ·
   3 actions", and "So far": the actions and HubSpot changes agreed, and this quarter's totals
   now and at the start.
-- **Who came** starts as the chair and the people who own a project on the list; the chair
-  changes it on the minutes (`PUT /came`).
+- **Who came** starts as the chair and the people on the team (`team`: either tick, and not a
+  Viewer) who own a project on the list; the chair changes it on the minutes (`PUT /came`), by
+  the same rule.
 
 Start and the screen read Contour HQ's own tables and its copy of HubSpot: no AI, no HubSpot.
 """
@@ -288,13 +289,15 @@ async def start(ask: Ask) -> Meeting:
         quiet_weeks=settings.strategy_meeting_quiet_weeks,
     )
     chair_ids = [ask.user_id] if ask.user_id is not None else []
+    on_team = {member.id for member in await team(session)}  # as Who came allows (`set_came`)
+    came_first = [*chair_ids, *sorted(came & on_team, key=str)]
     meeting = Meeting(
         id=uuid.uuid4(),
         meeting_on=today,
         chair_id=ask.user_id,
         state="open",
         started_at=now,
-        came=[str(person) for person in dict.fromkeys([*chair_ids, *sorted(came, key=str)])],
+        came=[str(person) for person in dict.fromkeys(came_first)],
         created_at=now,
         updated_at=now,
     )

@@ -97,7 +97,9 @@ MAPPED: Final[dict[str, fields.TabField]] = {
     "strategy_on": "strategy_date",
     "rating": "rating",
 }
-LIST_FIELDS: Final[tuple[fields.TabField, ...]] = ("list", "group", "focus")
+# The list's place in HubSpot: its group and Focus follow-up, when the field map names them. The
+# deal's "Strategy meeting" field isn't one: Key projects doesn't follow it yet (choice 8, TBC).
+LIST_FIELDS: Final[tuple[fields.TabField, ...]] = ("group", "focus")
 
 # Plain words (PLAN-V15 "Words for errors").
 LIST_IN_HUBSPOT: Final = (

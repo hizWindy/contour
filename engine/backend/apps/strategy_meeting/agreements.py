@@ -322,9 +322,10 @@ async def add_deal_change(
     field: str,
     to_value: str | None,
     note_id: uuid.UUID | None = None,
-) -> AgreedChange:
+) -> AgreedChange | None:
     """A change to one of the deal's four fields. A change of the same field not sent yet takes
-    the new value."""
+    the new value; changed back to the value it had, that change is dropped instead (None), so
+    the minutes never show "30 Jun to 30 Jun"."""
     if field not in CHANGE_FIELDS:
         raise bad_value(field)
     plain = plain_value(field, to_value)
@@ -337,6 +338,9 @@ async def add_deal_change(
     for earlier in changes:
         same = earlier.kind == "deal" and earlier.field == field
         if same and earlier.project_id == copy.project_id and f"change:{earlier.id}" not in gone:
+            if plain == earlier.from_value:  # changed back: nothing is left to change
+                await agreed_store.remove_change(ask.session, earlier)
+                return None
             earlier.to_value = plain
             earlier.note_id = note_id or earlier.note_id
             return earlier

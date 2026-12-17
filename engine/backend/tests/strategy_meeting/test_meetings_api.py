@@ -11,6 +11,9 @@ on the test database, with the fake AI and the fake HubSpot.
 - End keeps the list as it stood when the meeting started, and sends nothing.
 - Each project shows where it is, its news and what changed since the meeting before, by Key
   projects' own code, and the meeting's read says which voice Talk uses.
+- Who came starts with the team only: an owner's account without a tick, or a Viewer, isn't in
+  it, and gets no email.
+- A change changed back to the value it had is dropped, never kept as "29 Jan to 29 Jan".
 
 Made-up people and deals only (Northwind, Jo Sample).
 """
@@ -20,14 +23,14 @@ from datetime import date
 
 import pytest
 
-from apps.strategy_meeting.tables import MeetingProject, Project, WrittenAhead
+from apps.strategy_meeting.tables import AgreedChange, MeetingProject, Project, WrittenAhead
 from core.email.sender import log_sender
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotWrite
 from core.prefs.models import Setting
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.dashboards.ai_fakes import FakeClaude
-from tests.strategy_meeting.helpers import as_person
+from tests.strategy_meeting.helpers import JOIN, as_person, person
 from tests.strategy_meeting.meeting_world import (
     MEETINGS,
     a_hubspot,
@@ -312,3 +315,34 @@ async def test_with_no_meeting_before_nothing_shows_as_changed(
     meeting = await started(world)
     assert [(item["new"], item["changes"]) for item in meeting["items"]] == [(False, [])] * 3
     assert meeting["voice_tool"] == "browser_model"  # the service waits for its OK (PLAN-V18)
+
+
+async def test_who_came_starts_with_the_team_only(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    await a_week(world)
+    await person(world, "lee.sample", [], owner="301", name="Lee Sample")  # Jo's deals, no tick
+    await person(world, "val.viewer", [JOIN], role="viewer", owner="302", name="Val Viewer")
+    meeting = await started(world)
+    team = {"Cam Chair", "Jo Sample", "Sam Sample"}
+    assert {person["name"] for person in meeting["came"]} == team
+    minutes = await ok(world, "chair", "POST", f"{MEETINGS}/{meeting['id']}/end")
+    assert {part["person"]["name"] for part in minutes["outgoing"]["emails"]} == team
+
+
+async def test_a_change_changed_back_is_dropped(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    meeting = await started(world)
+    changes = f"{MEETINGS}/{meeting['id']}/changes"
+    close = {"kind": "deal", "project_id": week.project("northwind"), "field": "close_date"}
+    moved = await ok(world, "chair", "POST", changes, json={**close, "to_value": "2027-02-26"})
+    assert [(c["from_value"], c["to_value"]) for c in moved["changes"]] == [
+        ("Fri 29 Jan 2027", "Fri 26 Feb 2027")
+    ]
+    back = await ok(world, "chair", "POST", changes, json={**close, "to_value": "2027-01-29"})
+    assert (back["changes"], back["so_far"]["changes"]) == ([], 0)
+    assert await all_rows(world, AgreedChange) == []
+    again = await call(world, "chair", "POST", changes, json={**close, "to_value": "2027-01-29"})
+    assert (again.status_code, again.json()["code"]) == (422, "meeting_no_change")

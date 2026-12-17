@@ -1523,7 +1523,14 @@ class StrategySummaryOut(OutModel):
     note: str | None = Field(description="Why AI didn't write it, in plain words")
     edited_by: StrategyPersonOut | None
     edited_at: datetime | None
-    can_go_back: bool = Field(description='Edited, so "Back to the AI\'s summary" works')
+    can_go_back: bool = Field(
+        description='Edited, and the summary not sent yet, so "Back to the AI\'s summary" works'
+    )
+    added: list[str] = Field(
+        description="The points Add to the minutes added from the transcript. They follow the "
+        "summary's own points in `lines`, apart from them: Edit and Back to the AI's summary leave "
+        "them, and the finding's Undo takes one off"
+    )
 
 
 class StrategyOutTaskOut(OutModel):
