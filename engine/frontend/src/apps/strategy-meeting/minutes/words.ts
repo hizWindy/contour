@@ -83,11 +83,6 @@ export function notDiscussedWords(names: readonly string[]): string {
   return `Not discussed: ${joinAnd(more > 0 ? [...shown, `${formatNumber(more)} more`] : shown)}.`
 }
 
-/** Cents as the Decimal string `Money` and `formatMoney` read: 1920000000 gives "19200000". */
-export function moneyOf(cents: number): string {
-  return String(cents / 100)
-}
-
 /** "Up A$1M in the meeting." from the change, already in words. */
 export function bdChangeWords(direction: 'up' | 'down', amount: string): string {
   return `${direction === 'up' ? 'Up' : 'Down'} ${amount} in the meeting.`

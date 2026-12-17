@@ -19,7 +19,7 @@
  */
 import type { StrategyNow } from '@/api/hooks/strategy-meeting'
 import { formatTime, melbourneDate, pluralise } from '@/lib/format'
-import { formatMoney, moneyToString } from '@/lib/money'
+import { centsToDecimal, formatMoney } from '@/lib/money'
 import { dayWords, readyWords } from './kit/words'
 import { ACTIONS_PATH, MINUTES_PATH, STRATEGY_MEETING_PATH, UPDATES_PATH } from './names'
 
@@ -104,10 +104,10 @@ export function keyProjectsReady(now: StrategyNow): string {
 
 /**
  * "A$3.3M": this quarter's key projects, BD and CR, from whole cents, as Key projects' tile adds
- * them up (Part 7). Exact: never through a floating point number.
+ * them up (Part 7), with the app's one cents helper: exact, never through a floating point number.
  */
 export function quarterMoney(cents: number): string {
-  return formatMoney(moneyToString(BigInt(Math.round(cents)) * 10_000n), {
+  return formatMoney(centsToDecimal(cents), {
     currency: 'AUD',
     compact: true,
     decimals: 0,

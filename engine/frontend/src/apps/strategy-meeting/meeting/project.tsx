@@ -15,6 +15,7 @@ import { useId, type ReactNode } from 'react'
 import { Money } from '@/components/money'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
+import { centsOrNull } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { ICONS, MARK_ICONS, SectionMark } from '../kit'
 import {
@@ -29,7 +30,6 @@ import {
 } from '../kit/words'
 import type { MeetingItem } from './api'
 import { GROUP_TONES, nameOf } from './items'
-import { centsToMoney } from './cents'
 import {
   NEXT_ACTION,
   NO_WIN_PLAN,
@@ -77,7 +77,7 @@ export function ProjectCard({ item, step, steps, today }: ProjectCardProps) {
   const company = item.company_name?.trim()
   const date = bd ? item.strategy_on : item.close_on
   const rep = bd ? item.owner_name : (item.cr_rep_name ?? item.owner_name)
-  const value = centsToMoney(item.amount_cents)
+  const value = centsOrNull(item.amount_cents)
   return (
     <section
       aria-labelledby={titleId}
