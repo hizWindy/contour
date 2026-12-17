@@ -5448,6 +5448,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/strategy-meeting/list-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Keep the list right
+         * @description The newest monthly check: the five rules (code checks the value and the timing, AI the other three while AI task 7 is on), and its suggestions, adds the biggest first, then drops the surest first, 10 of each at most. Each has its reason (AI's, checked, else code's), its rules, and `done` once the list says so. Names, values and places are read again as it opens. No AI request. 404 `no_list_check` before the first check. 403 `feature_not_allowed` without the Run tick.
+         */
+        get: operations["strategy_list_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/list-check/{hubspot_deal_id}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a suggestion
+         * @description Add puts the deal on the list in its group (no version needed); Drop takes its project off, with the version last read. The list's history says the monthly check did it. Nothing is written to HubSpot. 409 `already_on_list`, 409 `already_off_list`, 409 `list_full`, 409 `project_changed`, 404 `deal_not_found` when the deal isn't open any more, 422 `version_needed`. 404 `no_list_check` before the first check, 404 `not_suggested` for a deal that isn't one of its suggestions. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.
+         */
+        post: operations["strategy_list_check_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/list-check/{hubspot_deal_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a suggestion
+         * @description Takes one done suggestion back, with the project's version last read: an add's project comes off the list, a drop's goes back on as it was (its deal may have closed since). The list's history says the monthly check did it. 409 `nothing_to_undo` when it isn't done, 409 `project_changed`, 409 `list_full`, 422 `version_needed`. 404 `no_list_check` before the first check, 404 `not_suggested` for a deal that isn't one of its suggestions. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.
+         */
+        post: operations["strategy_list_check_undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/strategy-meeting/meetings": {
         parameters: {
             query?: never;
@@ -25054,6 +25114,27 @@ export interface components {
             words: string;
         };
         /**
+         * StrategyAtRiskOut
+         * @description A project the realistic total counts as most at risk, with code's sign.
+         */
+        StrategyAtRiskOut: {
+            /** Company Name */
+            company_name: string | null;
+            /** Deal Name */
+            deal_name: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Words
+             * @example date moved 2 times
+             * @example quiet for 20 days
+             */
+            words: string;
+        };
+        /**
          * StrategyCameIn
          * @description Who came, by account.
          */
@@ -25522,6 +25603,236 @@ export interface components {
              * @example Jo: 2 from 9 Dec. Newer actions replace both.
              */
             words: string;
+        };
+        /**
+         * StrategyListCheckDoIn
+         * @description Take a suggestion, or undo it, with the project's version last read.
+         */
+        StrategyListCheckDoIn: {
+            /**
+             * Version
+             * @description The project's version last read. Needed to take a project off, to undo an add, and to put a project back
+             */
+            version?: number | null;
+        };
+        /**
+         * StrategyListCheckOut
+         * @description The newest monthly check (Keep the list right), for the Run tick. Nothing joins or leaves
+         *     the list until a person clicks Take or Undo.
+         */
+        StrategyListCheckOut: {
+            /**
+             * Ai
+             * @description AI judged its three rules. false: code's two only
+             */
+            ai: boolean;
+            /**
+             * Ai Note
+             * @description Why AI's part isn't there, in plain words, when AI was switched on
+             */
+            ai_note: string | null;
+            /**
+             * Checked On
+             * Format: date
+             * @description The day it was checked, in Melbourne
+             */
+            checked_on: string;
+            /**
+             * Deals Checked
+             * @description Open deals and projects code looked at
+             */
+            deals_checked: number;
+            /**
+             * Rules
+             * @description The five rules, in the sheet's order
+             */
+            rules: components["schemas"]["StrategyListRuleOut"][];
+            /**
+             * Suggestions
+             * @description Adds, the biggest first, then drops, the surest first. 10 of each at most
+             */
+            suggestions: components["schemas"]["StrategyListSuggestionOut"][];
+            /**
+             * To Add
+             * @description Adds not done yet
+             */
+            to_add: number;
+            /**
+             * To Drop
+             * @description Drops not done yet
+             */
+            to_drop: number;
+            /**
+             * Words
+             * @example 2 to add, 1 to drop
+             * @example All done
+             */
+            words: string;
+        };
+        /**
+         * StrategyListCheckTileOut
+         * @description The fourth tile of Key projects: what is still to do from the newest monthly check.
+         */
+        StrategyListCheckTileOut: {
+            /**
+             * Ai
+             * @description AI judged its three rules
+             */
+            ai: boolean;
+            /**
+             * Checked On
+             * Format: date
+             */
+            checked_on: string;
+            /** To Add */
+            to_add: number;
+            /** To Drop */
+            to_drop: number;
+            /**
+             * Words
+             * @example 2 to add, 1 to drop
+             * @example All done
+             */
+            words: string;
+        };
+        /**
+         * StrategyListRuleOut
+         * @description One of the five key project rules, and who checks it: code (the value and the timing) or
+         *     AI (the other three).
+         */
+        StrategyListRuleOut: {
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "code" | "ai";
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "value" | "fit" | "timing" | "connection" | "growth";
+            /**
+             * Name
+             * @example A$2M or more
+             * @example a good connection
+             */
+            name: string;
+        };
+        /**
+         * StrategyListSuggestionOut
+         * @description One suggestion of the monthly check: a deal to add, or a project to take off. Its names,
+         *     value and place are read again as it opens; its reason is the check's.
+         */
+        StrategyListSuggestionOut: {
+            /**
+             * Ai Written
+             * @description AI wrote `why`: show AiMadeMark
+             */
+            ai_written: boolean;
+            /**
+             * Amount Cents
+             * @description Its value now. null: none
+             */
+            amount_cents: number | null;
+            /** Company Name */
+            company_name: string | null;
+            /**
+             * Deal Name
+             * @description The project
+             */
+            deal_name: string;
+            /**
+             * Done
+             * @description An add whose deal is on the list now, or a drop whose project is off it: Undo puts it back
+             */
+            done: boolean;
+            /**
+             * Group
+             * @description Its group, or the one it would join (a guess, TBC)
+             * @enum {string}
+             */
+            group: "bd" | "cr";
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /**
+             * Kind
+             * @description add: put it on the list. drop: take it off
+             * @enum {string}
+             */
+            kind: "add" | "drop";
+            /**
+             * Location
+             * @description The company's city in HubSpot
+             */
+            location: string | null;
+            /** Met */
+            met: number;
+            /**
+             * Project Id
+             * @description Its project. null: never on the list
+             */
+            project_id: string | null;
+            /**
+             * Quarter
+             * @description Its section's quarter, for the button: Add to this quarter, or Add to next quarter. null: Focus follow-up
+             */
+            quarter: ("this" | "next") | null;
+            /**
+             * Rules
+             * @description The five rules, in the sheet's order
+             */
+            rules: components["schemas"]["StrategyListVerdictOut"][];
+            /**
+             * Rules Words
+             * @example Meets 4 of 5: no warm connection yet.
+             */
+            rules_words: string;
+            /**
+             * Section
+             * @description Where it sits now, or would sit once added
+             * @enum {string}
+             */
+            section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+            /**
+             * Version
+             * @description Its project's version now: send it back to take a project off, and to undo an add. null: never on the list
+             */
+            version: number | null;
+            /**
+             * Why
+             * @description One sentence: AI's reason when it passed our checks, else code's
+             * @example Their lease ends in 2027, and they hired 80 people this year.
+             */
+            why: string;
+        };
+        /**
+         * StrategyListVerdictOut
+         * @description One rule for one deal.
+         */
+        StrategyListVerdictOut: {
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "code" | "ai";
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "value" | "fit" | "timing" | "connection" | "growth";
+            /**
+             * Verdict
+             * @description met, not_met, or unknown (not known, or not checked)
+             * @enum {string}
+             */
+            verdict: "met" | "not_met" | "unknown";
+            /**
+             * Words
+             * @description Why it isn't met, or why it isn't known. null: met, or no words
+             * @example no warm connection yet
+             * @example under A$2M
+             */
+            words: string | null;
         };
         /**
          * StrategyLooksDoneOut
@@ -26889,6 +27200,8 @@ export interface components {
              * @description BD, then CR
              */
             groups: components["schemas"]["StrategyGroupOut"][];
+            /** @description The monthly check's tile (Keep the list right), for the Run tick. null: no check yet, or not the Run tick: the row has three tiles */
+            list_check: components["schemas"]["StrategyListCheckTileOut"] | null;
             /**
              * Meeting At
              * Format: date-time
@@ -26908,6 +27221,8 @@ export interface components {
             next_quarter: components["schemas"]["StrategyQuarterOut"];
             /** @description null: no full copy yet */
             not_shown: components["schemas"]["StrategyNotShownOut"] | null;
+            /** @description This quarter's likely range and its Why?. null: AI's realistic total is switched off: nothing shows, and no gap */
+            realistic_total: components["schemas"]["StrategyRealisticTotalOut"] | null;
             this_quarter: components["schemas"]["StrategyQuarterOut"];
             /**
              * Today
@@ -27040,6 +27355,49 @@ export interface components {
              * @example Oct to Dec 2026
              */
             words: string;
+        };
+        /**
+         * StrategyRealisticTotalOut
+         * @description This quarter's likely range (AI task 10): code's maths, from how often dates slipped
+         *     between past meetings, and the lines under its Why?. Money in whole cents.
+         */
+        StrategyRealisticTotalOut: {
+            /**
+             * Ai Written
+             * @description AI wrote `why`: show AiMadeMark
+             */
+            ai_written: boolean;
+            /**
+             * At Risk
+             * @description Code's 3 at most, the riskiest first
+             */
+            at_risk: components["schemas"]["StrategyAtRiskOut"][];
+            /**
+             * High Cents
+             * @description Its high end, never more than the total
+             */
+            high_cents: number | null;
+            /**
+             * Low Cents
+             * @description The likely range's low end. null: before 12 meetings, with too little to learn from, or no value this quarter
+             */
+            low_cents: number | null;
+            /**
+             * Meetings
+             * @description Meetings that ended, that it learns from: 26 at most
+             */
+            meetings: number;
+            /**
+             * Meetings Needed
+             * @description It shows after this many
+             * @example 12
+             */
+            meetings_needed: number;
+            /**
+             * Why
+             * @description The lines under Why?: AI's, checked, else code's own. Empty without a range
+             */
+            why: string[];
         };
         /** StrategyReasonOut */
         StrategyReasonOut: {
@@ -69080,6 +69438,377 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyActionChangeOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_list_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyListCheckOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_list_check_take: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The suggestion's HubSpot deal */
+                hubspot_deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyListCheckDoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectStateOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_list_check_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The suggestion's HubSpot deal */
+                hubspot_deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyListCheckDoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectStateOut"];
                 };
             };
             /** @description The request can't be understood */

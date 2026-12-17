@@ -1,6 +1,7 @@
 """The meetings' tables (`strategy_meeting.meetings` and `meeting_projects`). Part 1 reads them for
 the meeting's week; Part 2 reads the copies for what changed and the moved dates; Part 4 adds
-Start, the steps, End and the minutes.
+Start, the steps, End and the minutes; Part 6 reads the last meetings' copies for the realistic
+total (`recent_copies`).
 
 Part 4 also reads here what the meeting's copy of the list needs from tables other parts own,
 read only: HubSpot's owners' names. (Each project's last saved update is Part 3's
@@ -13,6 +14,7 @@ field the field map keeps in Contour HQ (`save_kept`), and "Put it first next we
 
 import uuid
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -253,3 +255,44 @@ async def hubspot_users(
         )
     )
     return {user_id: owner_id for user_id, owner_id in rows.all() if owner_id}
+
+
+# --- Part 6: the realistic total (T6-6) ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CopyLine:
+    """One project in a meeting's copy, as the realistic total reads it."""
+
+    deal_id: str
+    section: str
+    strategy_on: date | None
+    close_on: date | None
+
+
+async def recent_copies(session: AsyncSession, most: int) -> list[tuple[date, list[CopyLine]]]:
+    """The last `most` meetings that ended, each with its day and its copy of the list, oldest
+    first."""
+    meetings = (
+        await session.execute(
+            select(Meeting.id, Meeting.meeting_on)
+            .where(Meeting.state == "ended")
+            .order_by(Meeting.meeting_on.desc(), Meeting.ended_at.desc(), Meeting.id)
+            .limit(most)
+        )
+    ).all()
+    if not meetings:
+        return []
+    rows = await session.execute(
+        select(
+            MeetingProject.meeting_id,
+            MeetingProject.hubspot_deal_id,
+            MeetingProject.section,
+            MeetingProject.strategy_on,
+            MeetingProject.close_on,
+        ).where(MeetingProject.meeting_id.in_([meeting_id for meeting_id, _ in meetings]))
+    )
+    lines: dict[uuid.UUID, list[CopyLine]] = {meeting_id: [] for meeting_id, _ in meetings}
+    for meeting_id, deal_id, section, strategy_on, close_on in rows.all():
+        lines[meeting_id].append(CopyLine(deal_id, section, strategy_on, close_on))
+    return [(meeting_on, lines[meeting_id]) for meeting_id, meeting_on in reversed(meetings)]

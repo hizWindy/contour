@@ -17,7 +17,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, File, Form, Path, Request, UploadFile
 
-from apps.strategy_meeting import agreements, minutes, notes, send, transcript
+from apps.strategy_meeting import agreements, minutes, notes, send, total_after, transcript
 from apps.strategy_meeting import meeting as meetings
 from apps.strategy_meeting.api import READ, RUN_WRITE, runs
 from apps.strategy_meeting.meeting_context import Ask, get_meeting
@@ -354,6 +354,7 @@ async def remove_strategy_meeting_change(
 )
 async def end_strategy_meeting(meeting_id: MeetingId, ask: AskDep) -> StrategyMinutesOut:
     meeting = await minutes.end(ask, meeting_id)
+    total_after.after_meeting(ask.app, ask.settings, ask.now)  # Part 6: the total's Why?
     return await minutes.minutes_out(ask, meeting)
 
 

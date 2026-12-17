@@ -237,6 +237,10 @@ ROUTES = [
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/findings/{{finding_id}}/add"),
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/findings/{{finding_id}}/undo"),
     ("POST", f"{API}/strategy-meeting/meetings/{{meeting_id}}/findings/{{finding_id}}/not-now"),
+    # Keep the list right (PLAN-V38 T6-3)
+    ("GET", f"{API}/strategy-meeting/list-check"),
+    ("POST", f"{API}/strategy-meeting/list-check/{{hubspot_deal_id}}/take"),
+    ("POST", f"{API}/strategy-meeting/list-check/{{hubspot_deal_id}}/undo"),
     # Ops (PLAN-V35 Part 4)
     ("GET", f"{API}/ops/stages"),
     ("GET", f"{API}/ops/managers"),

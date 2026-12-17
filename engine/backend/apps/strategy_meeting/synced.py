@@ -5,6 +5,8 @@ Part 2), in the jobs lane, whoever started the copy:
    row reads right if its deal later leaves the copy (no history, no new version).
 2. AI task 2 writes the question to ask on each "Talk about these first" card whose facts changed
    (`flags.py`). With its switch off, nothing is asked.
+3. AI task 10 writes the lines under the realistic total's "Why?" when its facts changed
+   (`total.py`, Part 6). With its switch off, nothing is read or asked.
 
 A later part adds its own step here. A step that fails is logged and never stops the copy.
 """
@@ -14,7 +16,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting import flags, project_store
+from apps.strategy_meeting import flags, project_store, total
 from apps.strategy_meeting.project_list import NOBODY, read_list
 from core import work
 from core.claude.client import get_claude
@@ -40,6 +42,9 @@ async def after_copy(
         written = await flags.write_questions(
             session, settings, claude or get_claude, moment, listing.week.today, listing.questions
         )
+        summed = await total.write_total(
+            session, settings, claude or get_claude, moment, listing.total_facts
+        )
         log.info(
             "strategy_meeting_after_copy",
             extra={
@@ -48,5 +53,8 @@ async def after_copy(
                 "asked": written.asked,
                 "kept": written.kept,
                 "gate": written.gate,
+                "total_asked": summed.asked,
+                "total_kept": summed.kept,
+                "total_gate": summed.gate,
             },
         )

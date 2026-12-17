@@ -40879,6 +40879,47 @@
         "title": "StrategyAlreadyOpenOut",
         "type": "object"
       },
+      "StrategyAtRiskOut": {
+        "description": "A project the realistic total counts as most at risk, with code's sign.",
+        "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "words": {
+            "examples": [
+              "date moved 2 times",
+              "quiet for 20 days"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "company_name",
+          "deal_name",
+          "words"
+        ],
+        "title": "StrategyAtRiskOut",
+        "type": "object"
+      },
       "StrategyCameIn": {
         "additionalProperties": false,
         "description": "Who came, by account.",
@@ -42174,6 +42215,430 @@
           "button"
         ],
         "title": "StrategyLateTileOut",
+        "type": "object"
+      },
+      "StrategyListCheckDoIn": {
+        "additionalProperties": false,
+        "description": "Take a suggestion, or undo it, with the project's version last read.",
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's version last read. Needed to take a project off, to undo an add, and to put a project back",
+            "title": "Version"
+          }
+        },
+        "title": "StrategyListCheckDoIn",
+        "type": "object"
+      },
+      "StrategyListCheckOut": {
+        "description": "The newest monthly check (Keep the list right), for the Run tick. Nothing joins or leaves\nthe list until a person clicks Take or Undo.",
+        "properties": {
+          "ai": {
+            "description": "AI judged its three rules. false: code's two only",
+            "title": "Ai",
+            "type": "boolean"
+          },
+          "ai_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why AI's part isn't there, in plain words, when AI was switched on",
+            "title": "Ai Note"
+          },
+          "checked_on": {
+            "description": "The day it was checked, in Melbourne",
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "deals_checked": {
+            "description": "Open deals and projects code looked at",
+            "minimum": 0.0,
+            "title": "Deals Checked",
+            "type": "integer"
+          },
+          "rules": {
+            "description": "The five rules, in the sheet's order",
+            "items": {
+              "$ref": "#/components/schemas/StrategyListRuleOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "suggestions": {
+            "description": "Adds, the biggest first, then drops, the surest first. 10 of each at most",
+            "items": {
+              "$ref": "#/components/schemas/StrategyListSuggestionOut"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "to_add": {
+            "description": "Adds not done yet",
+            "minimum": 0.0,
+            "title": "To Add",
+            "type": "integer"
+          },
+          "to_drop": {
+            "description": "Drops not done yet",
+            "minimum": 0.0,
+            "title": "To Drop",
+            "type": "integer"
+          },
+          "words": {
+            "examples": [
+              "2 to add, 1 to drop",
+              "All done"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_on",
+          "ai",
+          "ai_note",
+          "rules",
+          "deals_checked",
+          "to_add",
+          "to_drop",
+          "words",
+          "suggestions"
+        ],
+        "title": "StrategyListCheckOut",
+        "type": "object"
+      },
+      "StrategyListCheckTileOut": {
+        "description": "The fourth tile of Key projects: what is still to do from the newest monthly check.",
+        "properties": {
+          "ai": {
+            "description": "AI judged its three rules",
+            "title": "Ai",
+            "type": "boolean"
+          },
+          "checked_on": {
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "to_add": {
+            "minimum": 0.0,
+            "title": "To Add",
+            "type": "integer"
+          },
+          "to_drop": {
+            "minimum": 0.0,
+            "title": "To Drop",
+            "type": "integer"
+          },
+          "words": {
+            "examples": [
+              "2 to add, 1 to drop",
+              "All done"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_on",
+          "to_add",
+          "to_drop",
+          "words",
+          "ai"
+        ],
+        "title": "StrategyListCheckTileOut",
+        "type": "object"
+      },
+      "StrategyListRuleOut": {
+        "description": "One of the five key project rules, and who checks it: code (the value and the timing) or\nAI (the other three).",
+        "properties": {
+          "by": {
+            "enum": [
+              "code",
+              "ai"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "key": {
+            "enum": [
+              "value",
+              "fit",
+              "timing",
+              "connection",
+              "growth"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "A$2M or more",
+              "a good connection"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "by"
+        ],
+        "title": "StrategyListRuleOut",
+        "type": "object"
+      },
+      "StrategyListSuggestionOut": {
+        "description": "One suggestion of the monthly check: a deal to add, or a project to take off. Its names,\nvalue and place are read again as it opens; its reason is the check's.",
+        "properties": {
+          "ai_written": {
+            "description": "AI wrote `why`: show AiMadeMark",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its value now. null: none",
+            "title": "Amount Cents"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "description": "The project",
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "done": {
+            "description": "An add whose deal is on the list now, or a drop whose project is off it: Undo puts it back",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "group": {
+            "description": "Its group, or the one it would join (a guess, TBC)",
+            "enum": [
+              "bd",
+              "cr"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "add: put it on the list. drop: take it off",
+            "enum": [
+              "add",
+              "drop"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's city in HubSpot",
+            "title": "Location"
+          },
+          "met": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Met",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its project. null: never on the list",
+            "title": "Project Id"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "enum": [
+                  "this",
+                  "next"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its section's quarter, for the button: Add to this quarter, or Add to next quarter. null: Focus follow-up",
+            "title": "Quarter"
+          },
+          "rules": {
+            "description": "The five rules, in the sheet's order",
+            "items": {
+              "$ref": "#/components/schemas/StrategyListVerdictOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "rules_words": {
+            "examples": [
+              "Meets 4 of 5: no warm connection yet."
+            ],
+            "title": "Rules Words",
+            "type": "string"
+          },
+          "section": {
+            "description": "Where it sits now, or would sit once added",
+            "enum": [
+              "bd_now",
+              "bd_next",
+              "bd_focus",
+              "cr_now",
+              "cr_next"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its project's version now: send it back to take a project off, and to undo an add. null: never on the list",
+            "title": "Version"
+          },
+          "why": {
+            "description": "One sentence: AI's reason when it passed our checks, else code's",
+            "examples": [
+              "Their lease ends in 2027, and they hired 80 people this year."
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hubspot_deal_id",
+          "project_id",
+          "version",
+          "kind",
+          "deal_name",
+          "company_name",
+          "location",
+          "amount_cents",
+          "group",
+          "section",
+          "quarter",
+          "why",
+          "ai_written",
+          "rules",
+          "met",
+          "rules_words",
+          "done"
+        ],
+        "title": "StrategyListSuggestionOut",
+        "type": "object"
+      },
+      "StrategyListVerdictOut": {
+        "description": "One rule for one deal.",
+        "properties": {
+          "by": {
+            "enum": [
+              "code",
+              "ai"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "rule": {
+            "enum": [
+              "value",
+              "fit",
+              "timing",
+              "connection",
+              "growth"
+            ],
+            "title": "Rule",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "met, not_met, or unknown (not known, or not checked)",
+            "enum": [
+              "met",
+              "not_met",
+              "unknown"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it isn't met, or why it isn't known. null: met, or no words",
+            "examples": [
+              "no warm connection yet",
+              "under A$2M"
+            ],
+            "title": "Words"
+          }
+        },
+        "required": [
+          "rule",
+          "verdict",
+          "words",
+          "by"
+        ],
+        "title": "StrategyListVerdictOut",
         "type": "object"
       },
       "StrategyLooksDoneOut": {
@@ -45176,6 +45641,17 @@
             "title": "Groups",
             "type": "array"
           },
+          "list_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyListCheckTileOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The monthly check's tile (Keep the list right), for the Run tick. null: no check yet, or not the Run tick: the row has three tiles"
+          },
           "meeting_at": {
             "format": "date-time",
             "title": "Meeting At",
@@ -45207,6 +45683,17 @@
             ],
             "description": "null: no full copy yet"
           },
+          "realistic_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyRealisticTotalOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This quarter's likely range and its Why?. null: AI's realistic total is switched off: nothing shows, and no gap"
+          },
           "this_quarter": {
             "$ref": "#/components/schemas/StrategyQuarterOut"
           },
@@ -45229,7 +45716,9 @@
           "copied_at",
           "not_shown",
           "can_run",
-          "moved_times"
+          "moved_times",
+          "list_check",
+          "realistic_total"
         ],
         "title": "StrategyProjectsOut",
         "type": "object"
@@ -45554,6 +46043,82 @@
           "change_cents"
         ],
         "title": "StrategyQuarterOut",
+        "type": "object"
+      },
+      "StrategyRealisticTotalOut": {
+        "description": "This quarter's likely range (AI task 10): code's maths, from how often dates slipped\nbetween past meetings, and the lines under its Why?. Money in whole cents.",
+        "properties": {
+          "ai_written": {
+            "description": "AI wrote `why`: show AiMadeMark",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "at_risk": {
+            "description": "Code's 3 at most, the riskiest first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyAtRiskOut"
+            },
+            "title": "At Risk",
+            "type": "array"
+          },
+          "high_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its high end, never more than the total",
+            "title": "High Cents"
+          },
+          "low_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The likely range's low end. null: before 12 meetings, with too little to learn from, or no value this quarter",
+            "title": "Low Cents"
+          },
+          "meetings": {
+            "description": "Meetings that ended, that it learns from: 26 at most",
+            "minimum": 0.0,
+            "title": "Meetings",
+            "type": "integer"
+          },
+          "meetings_needed": {
+            "description": "It shows after this many",
+            "examples": [
+              12
+            ],
+            "minimum": 1.0,
+            "title": "Meetings Needed",
+            "type": "integer"
+          },
+          "why": {
+            "description": "The lines under Why?: AI's, checked, else code's own. Empty without a range",
+            "items": {
+              "type": "string"
+            },
+            "title": "Why",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meetings",
+          "meetings_needed",
+          "low_cents",
+          "high_cents",
+          "why",
+          "ai_written",
+          "at_risk"
+        ],
+        "title": "StrategyRealisticTotalOut",
         "type": "object"
       },
       "StrategyReasonOut": {
@@ -105340,6 +105905,467 @@
           }
         ],
         "summary": "Undo: open an action again",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/list-check": {
+      "get": {
+        "description": "The newest monthly check: the five rules (code checks the value and the timing, AI the other three while AI task 7 is on), and its suggestions, adds the biggest first, then drops the surest first, 10 of each at most. Each has its reason (AI's, checked, else code's), its rules, and `done` once the list says so. Names, values and places are read again as it opens. No AI request. 404 `no_list_check` before the first check. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_list_check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyListCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Keep the list right",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/list-check/{hubspot_deal_id}/take": {
+      "post": {
+        "description": "Add puts the deal on the list in its group (no version needed); Drop takes its project off, with the version last read. The list's history says the monthly check did it. Nothing is written to HubSpot. 409 `already_on_list`, 409 `already_off_list`, 409 `list_full`, 409 `project_changed`, 404 `deal_not_found` when the deal isn't open any more, 422 `version_needed`. 404 `no_list_check` before the first check, 404 `not_suggested` for a deal that isn't one of its suggestions. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_list_check_take",
+        "parameters": [
+          {
+            "description": "The suggestion's HubSpot deal",
+            "in": "path",
+            "name": "hubspot_deal_id",
+            "required": true,
+            "schema": {
+              "description": "The suggestion's HubSpot deal",
+              "maxLength": 32,
+              "pattern": "^[0-9A-Za-z_-]{1,32}$",
+              "title": "Hubspot Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyListCheckDoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Take a suggestion",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/list-check/{hubspot_deal_id}/undo": {
+      "post": {
+        "description": "Takes one done suggestion back, with the project's version last read: an add's project comes off the list, a drop's goes back on as it was (its deal may have closed since). The list's history says the monthly check did it. 409 `nothing_to_undo` when it isn't done, 409 `project_changed`, 409 `list_full`, 422 `version_needed`. 404 `no_list_check` before the first check, 404 `not_suggested` for a deal that isn't one of its suggestions. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.",
+        "operationId": "strategy_list_check_undo",
+        "parameters": [
+          {
+            "description": "The suggestion's HubSpot deal",
+            "in": "path",
+            "name": "hubspot_deal_id",
+            "required": true,
+            "schema": {
+              "description": "The suggestion's HubSpot deal",
+              "maxLength": 32,
+              "pattern": "^[0-9A-Za-z_-]{1,32}$",
+              "title": "Hubspot Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyListCheckDoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo a suggestion",
         "tags": [
           "Strategy meeting"
         ]
