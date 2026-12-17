@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 12 of 38 (T1-1 to T1-5, T3-1 to T3-4 and T5-1 to T5-3; their checks run, and Parts 2 and 4 are being built in lanes at once). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 17 of 38 (T1-1 to T1-5, T2-1 to T2-5, T3-1 to T3-4 and T5-1 to T5-3; their checks run, and Part 4 is being built in a lane). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -510,21 +510,21 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 
 ## Part 2: Key projects
 
-- [ ] **T2-1. The list and its rules.** (New `apps/strategy_meeting/rules.py`, `project_store.py`, `api_projects.py`, `schemas.py`.) Choices 8 to 14.
+- [x] **T2-1. The list and its rules.** (New `apps/strategy_meeting/rules.py`, `project_store.py`, `api_projects.py`, `schemas.py`.) Choices 8 to 14.
   - Add, move and drop a project. Sections, quarters, totals and subtotals. What changed. The flags. The count of deals not shown. The suggested first list.
   - **Done when:** tests with a table of cases cover each section rule (a past date, no date, a date after next quarter, Focus follow-up); every total equals the sum of its rows; a dropped project keeps its history; a value typed as text never breaks a total; only the Run tick adds; a rep moves or takes off only their own project; and the contract is made again.
-- [ ] **T2-2. The grid.** (F `apps/strategy-meeting/projects/`.) Choices 15, 16 and 18.
+- [x] **T2-2. The grid.** (F `apps/strategy-meeting/projects/`.) Choices 15, 16 and 18.
   - The tiles, "Talk about these first", the two tabs, the sections, the seven columns, search, Mine, "Show only these" with its "Showing 6 of 18" line, "Up to date", Sync with HubSpot and the page's last line.
   - A phone's cards and a tablet's two-line rows.
   - **Done when:** the website tests cover each tile state, the filters, a folded section, an empty list and HubSpot down, at 390, 768 and 1440px, by keyboard alone. Built, waiting for a look.
-- [ ] **T2-3. The panel and the list's pop-up.** (F `apps/strategy-meeting/projects/panel.tsx`, `set-up.tsx`.) Choices 8, 9 and 16.
+- [x] **T2-3. The panel and the list's pop-up.** (F `apps/strategy-meeting/projects/panel.tsx`, `set-up.tsx`.) Choices 8, 9 and 16.
   - The panel: its top, the Status tab, and "Open the deal page" and "Open in HubSpot" at its foot. Edit, for the Run tick: group, Focus follow-up and rating.
   - "Set up Key projects", "Add to Key projects" and the "Meeting settings" pop-up (choice 6).
   - **Done when:** the website tests cover the panel on a laptop and as a bottom sheet, the first visit's suggested list, a person without the Run tick seeing no Edit and no Meeting settings, and the pop-up saving the meeting's settings. Built, waiting for a look.
-- [ ] **T2-4. AI task 2: the question to ask.** (New `apps/strategy_meeting/flags.py` and `flag_words.md`, `ai_tasks.py`, `core/ai_notes.py`.) Choices 14 and 43.
+- [x] **T2-4. AI task 2: the question to ask.** (New `apps/strategy_meeting/flags.py` and `flag_words.md`, `ai_tasks.py`, `core/ai_notes.py`.) Choices 14 and 43.
   - Written ahead after each HubSpot copy, only for cards that changed. Its switch and day cap.
   - **Done when:** tests with the fake AI show the card has code's reason with the switch off; AI's question with it on; a line with a number we don't have is thrown out; and opening the page makes no AI request.
-- [ ] **T2-5. Export to Excel.** (New `apps/strategy_meeting/export.py`; F the foot of the list.) Choice 17.
+- [x] **T2-5. Export to Excel.** (New `apps/strategy_meeting/export.py`; F the foot of the list.) Choice 17.
   - **Done when:** tests show the 14 columns, each section's total, a cell that starts with `=` written as plain text, and 403 without a tick.
 - [ ] **T2-6. The check of Part 2.** The `review-agent` runs `flow-trace` from a HubSpot copy to the grid and the export, `security-check` on who sees and changes the list, and `user-sim` on Key projects.
   - **Done when:** the findings are fixed or in the Log.
