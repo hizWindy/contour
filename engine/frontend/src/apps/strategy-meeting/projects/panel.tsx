@@ -459,6 +459,8 @@ export interface ProjectPanelProps {
   list: StrategyProjects | undefined
   canRun: boolean
   onClose: () => void
+  /** Taken off the list: the panel closes, and its row goes once the list comes again. */
+  onTakenOff?: () => void
   /** Where the focus goes as it closes: the project's row. */
   returnFocus: () => HTMLElement | null
 }
@@ -469,6 +471,7 @@ export function ProjectPanel({
   list,
   canRun,
   onClose,
+  onTakenOff = onClose,
   returnFocus,
 }: ProjectPanelProps) {
   const read = useProjectPanel(projectId)
@@ -506,7 +509,7 @@ export function ProjectPanel({
       sections={sections}
       today={today}
       canRun={canRun}
-      onTakenOff={onClose}
+      onTakenOff={onTakenOff}
     />
   ) : gone ? (
     <EmptyState title={PROJECT_GONE} description={PROJECT_GONE_LINE} headingLevel={3} />

@@ -357,4 +357,76 @@ describe('by keyboard alone', () => {
     // Many key presses: slow on a busy computer.
     30_000,
   )
+
+  // PLAN-V38's review: the button that opened Add went with Set up, and Set up's own goes once
+  // the list has projects. The focus never drops to the top of the page.
+  it.each([390, 1440])(
+    'gives the focus back to Set up after "Add instead" closes, at %ipx',
+    async (width) => {
+      const { user } = show({
+        width,
+        list: emptyList(),
+        more: {
+          [`${LIST_PATH}/suggested`]: { min_value_cents: 200_000_000, more: false, deals: [] },
+        },
+      })
+      const setUp = await screen.findByRole('button', { name: 'Set up Key projects' })
+      await tabTo(user, setUp)
+      await user.keyboard('{Enter}')
+      const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+      const instead = await within(dialog).findByRole('button', { name: 'Add to Key projects' })
+      await tabTo(user, instead)
+      await user.keyboard('{Enter}')
+      const add = await screen.findByRole('dialog', { name: 'Add to Key projects' })
+      await waitFor(() => {
+        expect(within(add).getByRole('searchbox', { name: 'Search open deals' })).toHaveFocus()
+      })
+      await user.keyboard('{Escape}')
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      // Its own button went with Set up: the focus goes back to the page's Set up.
+      await waitFor(() => {
+        expect(setUp).toHaveFocus()
+      })
+    },
+    30_000,
+  )
+
+  it.each([390, 1440])(
+    'gives the focus to the list once Set up has put its deals on it, at %ipx',
+    async (width) => {
+      let added = false
+      const { user } = show({
+        width,
+        list: emptyList(),
+        more: {
+          [LIST_PATH]: (call: Call) =>
+            call.method === 'GET' ? Response.json(added ? keyProjects() : emptyList()) : undefined,
+          [SET_UP]: () => {
+            added = true
+            return Response.json({ added: 3, already: 0, not_found: [] })
+          },
+        },
+      })
+      const setUp = await screen.findByRole('button', { name: 'Set up Key projects' })
+      await tabTo(user, setUp)
+      await user.keyboard('{Enter}')
+      const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+      await within(dialog).findByRole('list', { name: 'Suggested deals' })
+      const send = within(dialog).getByRole('button', { name: /^Add \d+ to Key projects$/ })
+      await tabTo(user, send)
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      // "Set up Key projects" went with the first visit's page: the list's open tab has it.
+      const tab = await screen.findByRole('tab', { name: /^Business development/ })
+      await waitFor(() => {
+        expect(tab).toHaveFocus()
+      })
+      expect(setUp).not.toBeInTheDocument()
+    },
+    30_000,
+  )
 })

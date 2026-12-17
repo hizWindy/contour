@@ -21,7 +21,7 @@
  * Strategy meeting.".
  */
 import { TriangleAlert } from 'lucide-react'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
   useKeyProjects,
@@ -48,6 +48,7 @@ import {
   STRATEGY_TICKS,
   TAB_ICONS,
 } from '../names'
+import { firstUsable, listPlace, makeFocusKeeper, placesAround } from './focus-keeper'
 import { HeaderActions } from './header'
 import { KeyProjectList } from './list'
 import { copyIsStale, findProject, NO_FILTERS, STARTS_FOLDED, type Filters } from './model'
@@ -158,6 +159,13 @@ function KeyProjects() {
   const opener = useRef<HTMLElement | null>(null)
   const [lastOpen, setLastOpen] = useState<string | null>(openId)
   if (openId && openId !== lastOpen) setLastOpen(openId)
+  // Where the focus goes when what had it goes: a row taken off, or Set up's button once the list
+  // has projects. Each time the list comes again, a focus lost with them is put back.
+  const [keeper] = useState(makeFocusKeeper)
+  const setUpButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    keeper.settle()
+  }, [keeper, list])
 
   const openPopUp = (name: PopUpName): void => {
     setSeen((all) => new Set(all).add(name))
@@ -200,12 +208,33 @@ function KeyProjects() {
     setParams(next, { replace: true, preventScrollReset: true })
   }
 
+  /** Taken off the list: its row goes once the list comes again, so the focus moves on from it. */
+  const takenOff = (): void => {
+    const around = openId ? placesAround(openId) : []
+    keeper.hold('take-off', () => [...around, listPlace(), setUpButton.current])
+    opener.current = null
+    closeProject()
+  }
+
   const returnFocus = (): HTMLElement | null => {
     const before = opener.current
     if (before?.isConnected) return before
+    const movedOn = keeper.place('take-off')
+    if (movedOn) return movedOn
     return lastOpen
       ? document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(lastOpen)}"] button`)
       : null
+  }
+
+  /**
+   * Where a pop-up gives the focus when the button that opened it has gone, as Set up's "Add to
+   * Key projects" has once Set up closes: the list, or Set up on the first visit.
+   */
+  const popUpPlaces = (): (HTMLElement | null)[] => [listPlace(), setUpButton.current]
+  const popUpReturn = (): HTMLElement | null => firstUsable(popUpPlaces())
+  const popUpClosed = (): void => {
+    // Once its deals are on the list, the first visit's Set up goes, and the list takes the focus.
+    keeper.hold('pop-up', popUpPlaces)
   }
 
   const stale = list ? copyIsStale(list.copied_at, STALE_AFTER_HOURS) : false
@@ -277,6 +306,7 @@ function KeyProjects() {
             action={
               canRun ? (
                 <Button
+                  ref={setUpButton}
                   type="button"
                   onClick={() => {
                     openPopUp('set-up')
@@ -333,6 +363,7 @@ function KeyProjects() {
         list={list}
         canRun={canRun}
         onClose={closeProject}
+        onTakenOff={takenOff}
         returnFocus={returnFocus}
       />
 
@@ -342,21 +373,25 @@ function KeyProjects() {
             <SetUpKeyProjects
               open={popUp === 'set-up'}
               onOpenChange={(open) => {
+                if (!open) popUpClosed()
                 setPopUp(open ? 'set-up' : null)
               }}
               today={list.today}
               onAddInstead={() => {
                 openPopUp('add')
               }}
+              returnFocus={popUpReturn}
             />
           ) : null}
           {seen.has('add') ? (
             <AddToKeyProjects
               open={popUp === 'add'}
               onOpenChange={(open) => {
+                if (!open) popUpClosed()
                 setPopUp(open ? 'add' : null)
               }}
               today={list.today}
+              returnFocus={popUpReturn}
             />
           ) : null}
           {seen.has('settings') ? (

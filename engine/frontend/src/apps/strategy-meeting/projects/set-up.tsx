@@ -123,9 +123,17 @@ export interface SetUpProps {
   today: string
   /** With no suggestion left: Add to Key projects instead. */
   onAddInstead: () => void
+  /** Where the focus goes as it closes, if "Set up Key projects" has gone. */
+  returnFocus?: () => HTMLElement | null
 }
 
-export function SetUpKeyProjects({ open, onOpenChange, today, onAddInstead }: SetUpProps) {
+export function SetUpKeyProjects({
+  open,
+  onOpenChange,
+  today,
+  onAddInstead,
+  returnFocus,
+}: SetUpProps) {
   const suggested = useSuggestedDeals(open)
   const setUp = useSetUpProjects()
   // What the person changed; the rest is as suggested.
@@ -290,6 +298,7 @@ export function SetUpKeyProjects({ open, onOpenChange, today, onAddInstead }: Se
       description={suggested.data ? setUpLine(suggested.data.min_value_cents) : undefined}
       slot="set-up-key-projects"
       wide
+      returnFocus={returnFocus}
     >
       {body}
     </PopUp>
@@ -361,9 +370,14 @@ export interface AddProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   today: string
+  /**
+   * Where the focus goes as it closes, if the button that opened it has gone: opened from Set up
+   * ("Add instead"), that button closed with Set up.
+   */
+  returnFocus?: () => HTMLElement | null
 }
 
-export function AddToKeyProjects({ open, onOpenChange, today }: AddProps) {
+export function AddToKeyProjects({ open, onOpenChange, today, returnFocus }: AddProps) {
   const [typed, setTyped] = useState('')
   const words = useDebounced(typed.trim(), 250)
   const deals = useDealsToAdd(words, open)
@@ -381,6 +395,7 @@ export function AddToKeyProjects({ open, onOpenChange, today }: AddProps) {
       initialFocus={search}
       slot="add-to-key-projects"
       wide
+      returnFocus={returnFocus}
     >
       <div className="flex flex-col gap-4">
         <Input
