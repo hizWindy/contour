@@ -64,7 +64,8 @@ CASES: dict[str, Case] = {
         "site": "https://hq.example.com",
         "can_reply": True,
     },
-    # A one-word name with a letter outside ASCII, and someone whose name gives no tile.
+    # A one-word name with a letter outside ASCII, and someone whose first word starts with a
+    # bracket, so the tile has one letter, from the word after it.
     "odd": {
         "name": "Zoë",
         "added_by": "(Platform admin)",
@@ -75,6 +76,17 @@ CASES: dict[str, Case] = {
         "site": "https://contour.example.test",
         "can_reply": False,
     },
+    # Someone whose name has no word that starts with a letter or a number, so there is no tile.
+    "no_tile": {
+        "name": "Sam Sample",
+        "added_by": "(IT)",
+        "link": "https://hq.example.com/welcome#yet-another-made-up-code",
+        "login": "sam.sample",
+        "to": "sam.sample@contourinteriors.com.au",
+        "ends_at": datetime(2027, 1, 1, 0, 0, tzinfo=UTC),
+        "site": "https://hq.example.com",
+        "can_reply": True,
+    },
 }
 
 SUBJECTS = {
@@ -82,6 +94,7 @@ SUBJECTS = {
     "nobody": "You were added to Contour HQ",
     "escaped": "Pat & <i>Co</i> added you to Contour HQ",
     "odd": "(Platform admin) added you to Contour HQ",
+    "no_tile": "(IT) added you to Contour HQ",
 }
 
 
