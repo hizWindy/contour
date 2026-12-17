@@ -268,6 +268,7 @@ function fakeServer(list, me = RUNS, check = null) {
       return json({ deals: fixtures.suggestedDeals().deals.slice(0, 3) })
     }
     if (path === '/strategy-meeting/settings') return json(fixtures.meetingSettings())
+    if (path === '/strategy-meeting/settings/people') return json(fixtures.minutesPeople())
     if (path === '/strategy-meeting/list-check' && method === 'GET' && check) {
       return json(check.read())
     }

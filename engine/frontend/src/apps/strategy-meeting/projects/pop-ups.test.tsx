@@ -14,7 +14,7 @@ import type { Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { asWidth } from '@/test/screen'
 import { strategyPerson as person } from '../now-fixtures'
-import { ALEX, emptyList, KIM, keyProjects, meetingSettings } from './fixtures'
+import { ALEX, emptyList, KIM, keyProjects, meetingSettings, PAT } from './fixtures'
 import KeyProjectsPage from './index'
 import { API, changes, LIST_PATH, problem, serveProjects, type ServeOptions } from './test-server'
 
@@ -286,6 +286,54 @@ describe('Meeting settings', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Meeting settings' })).toBeNull()
     })
+  })
+
+  it('offers the whole team for the minutes, not only the people on the key projects', async () => {
+    const { user, calls } = show()
+    await user.click(await screen.findByRole('button', { name: 'Meeting settings' }))
+    const form = await within(
+      await screen.findByRole('dialog', { name: 'Meeting settings' }),
+    ).findByRole('form', { name: 'Meeting settings' })
+    expect(calls.some((call) => call.path === `${SETTINGS}/people`)).toBe(true)
+    await user.click(within(form).getByRole('combobox', { name: 'Add a person' }))
+    // Kim gets them already; Pat is on no key project, and the team's list offers them too.
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Alex Sample',
+      'Jo Sample',
+      PAT.name,
+      'Sam Sample',
+    ])
+    await user.click(screen.getByRole('option', { name: PAT.name }))
+    expect(
+      within(form).getByRole('button', { name: `Take ${PAT.name} off the minutes` }),
+    ).toBeInTheDocument()
+    await user.click(within(form).getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => {
+      expect(changes(calls)).toEqual([
+        expect.objectContaining({
+          method: 'PUT',
+          path: SETTINGS,
+          body: expect.objectContaining({ minutes_to: [KIM.account_id, PAT.id] }) as unknown,
+        }),
+      ])
+    })
+  })
+
+  it('offers the people on the key projects when the team’s list can’t be read', async () => {
+    const { user } = show({
+      more: {
+        [`${SETTINGS}/people`]: () =>
+          problem(403, 'feature_not_allowed', "You don't have access", 'Ask the Platform admin.'),
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Meeting settings' }))
+    const form = await within(
+      await screen.findByRole('dialog', { name: 'Meeting settings' }),
+    ).findByRole('form', { name: 'Meeting settings' })
+    await user.click(within(form).getByRole('combobox', { name: 'Add a person' }))
+    const offered = (await screen.findAllByRole('option')).map((option) => option.textContent)
+    expect(offered).toContain(ALEX.name)
+    expect(offered).not.toContain(PAT.name)
   })
 
   it("says why the settings weren't saved, and keeps what was picked", async () => {

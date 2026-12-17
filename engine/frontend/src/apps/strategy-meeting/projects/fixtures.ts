@@ -10,6 +10,7 @@ import type {
   StrategyDeal,
   StrategyGroupKey,
   StrategyMeetingSettings,
+  StrategyMinutesPeople,
   StrategyProject,
   StrategyProjectPanel,
   StrategyProjects,
@@ -713,6 +714,22 @@ export function suggestedDeals(): {
 }
 
 /** The meeting's settings, as `GET /strategy-meeting/settings` gives them. */
+/** On the team, with a Contour address, but on no key project: only the team's list offers them. */
+export const PAT = { id: 'a0000000-0000-4000-8000-000000000009', name: 'Pat Sample' }
+
+/** Who can get the minutes (`GET /strategy-meeting/settings/people`): the team, by name. */
+export function minutesPeople(): StrategyMinutesPeople {
+  const team = [ALEX, JO, KIM, SAM].map((rep) => ({ id: rep.account_id ?? '', name: rep.name }))
+  return {
+    people: [...team, PAT]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((person) => ({
+        ...person,
+        email: `${person.name.toLowerCase().replace(' ', '.')}@example.test`,
+      })),
+  }
+}
+
 export function meetingSettings(
   change: Partial<StrategyMeetingSettings> = {},
 ): StrategyMeetingSettings {
