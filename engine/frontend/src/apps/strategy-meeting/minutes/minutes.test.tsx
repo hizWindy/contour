@@ -161,9 +161,8 @@ describe('Minutes on a laptop', () => {
     await user.click(mainButton())
     const undo = screen.getByRole('button', { name: 'Undo' })
     expect(undo).toHaveFocus()
-    expect(
-      screen.getAllByText('Sending in 5 s. Nothing has been sent yet.').length,
-    ).toBeGreaterThan(0)
+    // Short in the header, beside Undo: the line under What goes out says the rest.
+    expect(screen.getAllByText('Sending in 5 s.').length).toBeGreaterThan(0)
     await waitOut(600)
     await user.click(undo)
     await waitOut(6000)

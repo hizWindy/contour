@@ -205,6 +205,15 @@ export function sendingIn(seconds: number): string {
 }
 
 /**
+ * The hold's short line, in the header beside Undo: "Sending in 5 s.", as Results' bulk add says
+ * it. The long one would push the header onto two lines on a 1366px laptop; the line under What
+ * goes out already says nothing leaves for 5 seconds.
+ */
+export function sendingSoon(seconds: number): string {
+  return `Sending in ${formatNumber(seconds)} s.`
+}
+
+/**
  * What the send would do, under the parts: "Sends 6 tasks, 3 changes and a note on 14 deals in
  * HubSpot, and 7 emails to the team. Nothing leaves for 5 seconds: Undo stops it."
  */

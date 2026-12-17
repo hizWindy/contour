@@ -20,7 +20,7 @@ import { HOLD_MS } from '@/lib/hold'
 import { cn } from '@/lib/utils'
 import { ICONS } from '../kit/icons'
 import type { MinutesSend, SendKind } from './use-send'
-import { SENDING, SENDING_NOW, sendingIn, UNDONE } from './words'
+import { SENDING, SENDING_NOW, sendingIn, sendingSoon, UNDONE } from './words'
 
 /**
  * The focus during a hold: Undo takes it as the hold starts, and the button that started it gets
@@ -38,31 +38,45 @@ function useHoldFocus(holding: boolean, sending: boolean) {
   return { undoRef, triggerRef }
 }
 
-/**
- * The hold's countdown and its Undo, in the place of the button that started it. In the header
- * and in a card they sit side by side, no taller than that button, so nothing under them moves;
- * in a narrow place Undo goes under the words. In the phone's bar (`wide`) Undo is the bar's width.
- */
+/** Where a hold shows: the page's header, the phone's bar at the bottom, or inside a card. */
+type HoldPlace = 'header' | 'bar' | 'card'
+
+const HOLD_PLACES: Record<
+  HoldPlace,
+  { box: string; words: string; say: (seconds: number) => string }
+> = {
+  // One short line beside Undo, no wider or taller than the button it replaced: the header stays
+  // on its lines, and nothing under it moves.
+  header: {
+    box: 'flex max-w-full items-center gap-3',
+    words: 'whitespace-nowrap [&_[data-slot=minutes-countdown]]:gap-1',
+    say: sendingSoon,
+  },
+  // The bar's whole width, with Undo under the words.
+  bar: { box: 'flex w-full flex-col gap-2 [&>button]:w-full', words: '', say: sendingIn },
+  // Beside Undo where there is room, and Undo under the words where there isn't.
+  card: {
+    box: 'flex max-w-full flex-wrap items-center gap-x-3 gap-y-2',
+    words: 'min-w-0 flex-[1_1_12rem]',
+    say: sendingIn,
+  },
+}
+
+/** The hold's countdown and its Undo, in the place of the button that started it. */
 function Holding({
   ctl,
   undoRef,
-  wide,
+  place,
 }: {
   ctl: MinutesSend
   undoRef: Ref<HTMLButtonElement>
-  wide: boolean
+  place: HoldPlace
 }) {
+  const { box, words, say } = HOLD_PLACES[place]
   return (
-    <div
-      data-slot="minutes-hold"
-      className={cn(
-        wide
-          ? 'flex w-full flex-col gap-2 [&>button]:w-full'
-          : 'flex max-w-full flex-wrap items-center gap-x-3 gap-y-2',
-      )}
-    >
-      <span className={cn('text-caption text-foreground', !wide && 'min-w-0 flex-[1_1_16rem]')}>
-        <Countdown ms={HOLD_MS} words={sendingIn} slot="minutes-countdown" />
+    <div data-slot="minutes-hold" data-place={place} className={box}>
+      <span className={cn('text-caption text-foreground', words)}>
+        <Countdown ms={HOLD_MS} words={say} slot="minutes-countdown" />
       </span>
       <HoldUndo ref={undoRef} onUndo={ctl.undo} />
     </div>
@@ -85,7 +99,7 @@ export function MainSend({
   const holding = ctl.holding === 'all'
   const sending = ctl.sending === 'all'
   const { undoRef, triggerRef } = useHoldFocus(holding, sending)
-  if (holding) return <Holding ctl={ctl} undoRef={undoRef} wide={wide} />
+  if (holding) return <Holding ctl={ctl} undoRef={undoRef} place={wide ? 'bar' : 'header'} />
   return (
     <Button
       ref={triggerRef}
@@ -117,7 +131,7 @@ export function SummarySend({
   const holding = ctl.holding === 'summary'
   const sending = ctl.sending === 'summary'
   const { undoRef, triggerRef } = useHoldFocus(holding, sending)
-  if (holding) return <Holding ctl={ctl} undoRef={undoRef} wide={false} />
+  if (holding) return <Holding ctl={ctl} undoRef={undoRef} place="card" />
   return (
     <Button
       ref={triggerRef}
@@ -153,7 +167,7 @@ export function RetrySend({
   const holding = ctl.holding === kind
   const sending = ctl.sending === kind
   const { undoRef, triggerRef } = useHoldFocus(holding, sending)
-  if (holding) return <Holding ctl={ctl} undoRef={undoRef} wide={false} />
+  if (holding) return <Holding ctl={ctl} undoRef={undoRef} place="card" />
   return (
     <Button
       ref={triggerRef}
