@@ -7,6 +7,8 @@ The project's own guard refuses anyone with neither of its two ticks, by the tab
 - `GET /settings`: Meeting settings, for either tick. It says where the status update is saved.
 - `PUT /settings`: the meeting's own settings, and nothing else, for the Run tick. A Viewer with
   the tick changes nothing (403 `viewer_read_only`).
+- `GET /settings/people`: who can get the minutes, to pick from, for the Run tick (a Viewer with
+  it reads).
 
 A route checks the request and calls a service (`now.py`, `meeting_settings.py`).
 """
@@ -20,6 +22,7 @@ from apps.strategy_meeting.now import JOIN, RUN, now_for
 from apps.strategy_meeting.schemas import (
     StrategyMeetingSettingsIn,
     StrategyMeetingSettingsOut,
+    StrategyMinutesPeopleOut,
     StrategyNowOut,
 )
 from core.api.access import SignedInDep, can_feature, need
@@ -31,6 +34,7 @@ from core.auth.sessions import AuthContext
 router = APIRouter()
 
 READ = Depends(need(JOIN, RUN))
+RUN_READ = Depends(need(RUN))
 RUN_WRITE = Depends(need(RUN, write=True))
 
 NO_TICK: Final = "403 `feature_not_allowed` without either Strategy meeting tick."
@@ -98,3 +102,21 @@ async def save_strategy_meeting_settings(
     body: StrategyMeetingSettingsIn, db: SessionDep, settings: SettingsDep, now: NowDep
 ) -> StrategyMeetingSettingsOut:
     return await meeting_settings.save(db, settings, body, now)
+
+
+@router.get(
+    "/settings/people",
+    response_model=StrategyMinutesPeopleOut,
+    summary="Who can get the minutes",
+    description=(
+        "Who also gets the minutes, to pick from in Meeting settings: every active account with "
+        "a Contour address, by name, with that address and nothing else about them. Pick them "
+        "by `id` in `PUT /settings`. A Viewer with the Run tick reads it. 403 "
+        "`feature_not_allowed` without the Run tick."
+    ),
+    dependencies=[RUN_READ],
+)
+async def strategy_meeting_minutes_people(
+    db: SessionDep, settings: SettingsDep
+) -> StrategyMinutesPeopleOut:
+    return await meeting_settings.people(db, settings)

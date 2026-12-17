@@ -90,16 +90,20 @@ function unitWords(unit: Unit, value: number): string {
   return countWords(value)
 }
 
-/** A period that starts with a month's name keeps its capital: "November 2026". */
+/**
+ * A period that starts with a month's name keeps its capital: "November 2026", or a quarter's
+ * short months, "Oct to Dec 2026" (the Strategy meeting report, PLAN-V38 T7-1).
+ */
 const MONTH_FIRST =
   /^(January|February|March|April|May|June|July|August|September|October|November|December)\b/
+const SHORT_MONTH_FIRST = /^(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/
 
 /** "First meetings with new leads, last 30 days." */
 export function meaningOf(kpi: Pick<DashboardKpi, 'meaning' | 'period'>): string {
   const meaning = kpi.meaning.trim().replace(/[.]$/, '')
   const period = kpi.period?.trim()
   if (!period) return `${meaning}.`
-  if (MONTH_FIRST.test(period)) return `${meaning}, ${period}.`
+  if (MONTH_FIRST.test(period) || SHORT_MONTH_FIRST.test(period)) return `${meaning}, ${period}.`
   return `${meaning}, ${period.charAt(0).toLowerCase()}${period.slice(1)}.`
 }
 
@@ -284,6 +288,20 @@ export function linkBarsOf(chart: DashboardBars): BarRow[] {
     key: bar.key,
     label: bar.label,
     value: { kind: 'count', value: numberOf(bar.value), display: bar.value_text },
+    marker: null,
+    href: appPath(bar.link),
+  }))
+}
+
+/**
+ * Money bars that each open a page (PLAN-V38 T7-1: the Strategy meeting report's key projects by
+ * section, each opening Key projects), in the server's order: the list's own.
+ */
+export function moneyLinkBarsOf(chart: DashboardBars): BarRow[] {
+  return chart.bars.map((bar) => ({
+    key: bar.key,
+    label: bar.label,
+    value: { kind: 'money', value: bar.value },
     marker: null,
     href: appPath(bar.link),
   }))

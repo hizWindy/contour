@@ -5,7 +5,8 @@ Today's items all read it from here, so they always agree.
   the last one that ended, and where today is (`cycle.py`).
 - **The list's standing** (`read_standing`): each project on the list, who owns its update, and
   whether it is ready (`rules.py`).
-- **Now** (`now_for`): the counts for one person.
+- **Now** (`now_for`): the counts for one person, and this quarter's total for Home's card
+  (`quarter.py`, PLAN-V38 T7-2).
 
 Fixed rules: Contour HQ's own tables and its copy of HubSpot only. No AI and no HubSpot request,
 because Home and Today open often. It never writes.
@@ -24,6 +25,7 @@ from apps.strategy_meeting import (
     fields,
     meeting_store,
     project_store,
+    quarter,
     team_store,
     update_store,
 )
@@ -191,6 +193,7 @@ async def now_for(
         meeting_open=week.open is not None,
         projects=len(standing),
         ready=sum(1 for item in standing if item.ready),
+        quarter_cents=await quarter.quarter_cents(session, settings, week.today),
         people=people,
         people_ready=people_ready,
         mine=len(mine),

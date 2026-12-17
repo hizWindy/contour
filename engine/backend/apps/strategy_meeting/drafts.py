@@ -4,7 +4,15 @@ reads what was saved, so opening Status updates never asks Claude.
 
 - **Which projects** (`draft_all`): each project on the list that isn't ready for the next
   meeting (`rules.is_ready`), one after the other. A ready one needs nothing. One the rep has
-  touched, or that AI drafted already, is left alone, so two starts draft each project once.
+  touched, or that AI has drafted or is drafting now (`drafted`), is left alone.
+- **Asked once, written only to an untouched draft** (PLAN-V38 T3-5): code's draft is saved with
+  the update locked and checked again. Before Claude is asked, the update is claimed in one
+  statement (`update_store.claim_for_ai`), so two starts at once ask once and pay once. After the
+  answer the update is read again, locked, and AI's draft is written only if nobody has touched
+  it since the claim: the same version, still a draft, still this start's claim. A rep who saves
+  or edits while Claude answers keeps what they did, and AI's words are dropped. A start that
+  ends without AI's draft lets its claim go, so a later start may try again. A claim older than
+  `CLAIM_FOR` was left by a stopped backend, and may be taken again.
 - **What is read** (`gather`): the project's company's calls (a call note sent from Contour HQ is
   in the copy at once) and meetings in Contour HQ's copy of HubSpot, since its last saved update
   and at most `LOOK_BACK_DAYS` back, newest first: at most `MOST_CALLS` calls and
@@ -107,6 +115,9 @@ STATUS_LINE_CHARS: Final = 400
 NEXT_ACTION_DAYS: Final = 120  # a next action's day is ahead, and at most this far
 FILL_DAYS: Final = 5 * 366  # a filled date is ahead, and at most about five years
 FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
+# A claim older than this was left by a stopped backend: longer than a draft's two requests at
+# their longest time limit (600 seconds each), with room to wait for a place to ask (TBC).
+CLAIM_FOR: Final = timedelta(minutes=30)
 
 # What a draft says when AI's text isn't there (PLAN-V15 "Words for errors": no setting's name).
 NOTHING_NEW: Final = (
@@ -652,6 +663,15 @@ def touched(row: Update, rows: Sequence[UpdateField]) -> bool:
     )
 
 
+def drafted(row: Update, now: datetime) -> bool:
+    """Whether AI's draft is there, or another start is writing it now: its claim
+    (`update_store.claim_for_ai`) is younger than `CLAIM_FOR`. An older claim was left by a
+    stopped backend."""
+    if row.ai_made_at is None:
+        return False
+    return row.ai_text is not None or row.ai_made_at >= now - CLAIM_FOR
+
+
 def owner_of(
     standing: Standing, deal_owner_id: str | None, linked: Mapping[str, frozenset[uuid.UUID]]
 ) -> uuid.UUID | None:
@@ -669,7 +689,7 @@ class Drafted:
     waiting: int = 0  # projects not ready for the meeting
     drafted: int = 0  # drafts this start wrote, AI's or code's
     by_ai: int = 0
-    left: int = 0  # touched by a rep, or drafted already
+    left: int = 0  # touched by a rep, or drafted (or being drafted) by another start
 
     def log_extra(self) -> dict[str, int]:
         return {
@@ -691,6 +711,18 @@ class _NoAI(Exception):
         self.words = words
         self.code = code
         self.stop = stop  # AI can't be reached: the next projects don't ask either
+
+
+@dataclass
+class _Claim:
+    """The update one start drafts: the version it checked, and when it claimed it for AI's words
+    (None: not claimed)."""
+
+    update_id: uuid.UUID
+    project_id: uuid.UUID
+    meeting_on: date
+    version: int
+    at: datetime | None = None
 
 
 class DraftWriter:
@@ -757,62 +789,91 @@ class DraftWriter:
         now: datetime,
     ) -> bool | None:
         """One project's draft. True: AI's, False: code's only, None: left alone."""
-        project_id = item.project.id
         async with self.sessions() as session:
-            rows = await update_store.of_meeting(session, [project_id], meeting_on)
-            row = rows.get(project_id)
-            if row is not None:
-                kept = (await update_store.fields_of(session, [row.id])).get(row.id, [])
-                if touched(row, kept) or row.ai_made_at is not None:
-                    return None
-            gathered = await gather(session, self.settings, item, last, now)
-            code_text = code_draft(gathered)
-            if row is None:
-                await update_store.add_draft(
-                    session,
-                    project_id=project_id,
-                    meeting_on=meeting_on,
-                    owner_id=owner,
-                    code_text=code_text,
-                )
-            else:
-                row.code_text, row.updated_at = code_text, datetime.now(UTC)
-            await session.commit()
-            row = (await update_store.of_meeting(session, [project_id], meeting_on))[project_id]
-            update_id = row.id
+            found = await self._code_draft(
+                session, item, last, owner=owner, meeting_on=meeting_on, now=now
+            )
+            if found is None:
+                return None
+            claim, gathered = found
             try:
-                await self._ai(session, row, gathered, today=today, meeting_on=meeting_on)
+                wrote = await self._ai(session, claim, gathered, today=today, meeting_on=meeting_on)
             except _NoAI as error:
                 if error.stop:
                     self._ai_off = error
-                await self._note(session, update_id, error)
+                await self._note(session, claim, error)
                 return False
             except Exception:
-                log.exception("strategy_draft_failed", extra={"update_id": str(update_id)})
-                await self._note(session, update_id, _NoAI(AI_FAILED, code="server"))
+                log.exception("strategy_draft_failed", extra={"update_id": str(claim.update_id)})
+                await self._note(session, claim, _NoAI(AI_FAILED, code="server"))
                 return False
-            return True
+            return True if wrote else None
 
-    async def _note(self, session: AsyncSession, update_id: uuid.UUID, error: _NoAI) -> None:
+    async def _left_alone(self, session: AsyncSession, row: Update) -> bool:
+        """The rep has touched it, or AI has drafted it or is drafting it now."""
+        kept = (await update_store.fields_of(session, [row.id])).get(row.id, [])
+        return touched(row, kept) or drafted(row, datetime.now(UTC))
+
+    async def _code_draft(
+        self,
+        session: AsyncSession,
+        item: OnList,
+        last: Update | None,
+        *,
+        owner: uuid.UUID | None,
+        meeting_on: date,
+        now: datetime,
+    ) -> tuple[_Claim, Gathered] | None:
+        """Code's own draft, saved on the project's update for the meeting (made when it has
+        none), with the update locked and checked again. None: it is left alone."""
+        project_id = item.project.id
+        rows = await update_store.of_meeting(session, [project_id], meeting_on)
+        if project_id in rows and await self._left_alone(session, rows[project_id]):
+            return None  # its calls and meetings needn't be read
+        gathered = await gather(session, self.settings, item, last, now)
+        code_text = code_draft(gathered)
+        await update_store.add_draft(
+            session,
+            project_id=project_id,
+            meeting_on=meeting_on,
+            owner_id=owner,
+            code_text=code_text,
+        )
+        row = await update_store.locked(session, project_id, meeting_on)
+        if row is None or await self._left_alone(session, row):
+            await session.rollback()
+            return None
+        row.code_text, row.updated_at = code_text, datetime.now(UTC)
+        claim = _Claim(row.id, project_id, meeting_on, row.version)
+        await session.commit()
+        return claim, gathered
+
+    async def _note(self, session: AsyncSession, claim: _Claim, error: _NoAI) -> None:
+        """Why AI's draft isn't there, in plain words. A claim this start holds is let go, so a
+        later start may try again."""
         await session.rollback()  # a failed statement leaves the transaction unusable
-        row = await update_store.by_id(session, update_id)
-        if row is not None:
+        row = await update_store.locked(session, claim.project_id, claim.meeting_on)
+        if row is not None and row.id == claim.update_id:
             row.ai_note, row.updated_at = error.words, datetime.now(UTC)
-            await session.commit()
+            if claim.at is not None and row.ai_made_at == claim.at and row.ai_text is None:
+                row.ai_made_at = None
+        await session.commit()
         log.info(
-            "strategy_draft_without_ai", extra={"update_id": str(update_id), "code": error.code}
+            "strategy_draft_without_ai",
+            extra={"update_id": str(claim.update_id), "code": error.code},
         )
 
     async def _ai(
         self,
         session: AsyncSession,
-        row: Update,
+        claim: _Claim,
         gathered: Gathered,
         *,
         today: date,
         meeting_on: date,
-    ) -> None:
-        """AI's draft for one update, checked and saved. Raises `_NoAI` when there is none."""
+    ) -> bool:
+        """AI's draft for one update, checked and saved. Raises `_NoAI` when there is none. False:
+        another start took it, or a rep touched it since it was checked: it stays as it is."""
         if self._ai_off is not None:
             raise self._ai_off
         gate = await may_ask(session, self.settings, HELPER)
@@ -826,8 +887,20 @@ class DraftWriter:
             today=today,
             meeting_on=meeting_on,
         )
-        update_id = row.id
-        await session.commit()  # nothing is held while Claude answers
+        update_id = claim.update_id
+        claimed_at = datetime.now(UTC)
+        taken = await update_store.claim_for_ai(
+            session,
+            update_id,
+            version=claim.version,
+            at=claimed_at,
+            stale_before=claimed_at - CLAIM_FOR,
+        )
+        await session.commit()  # the claim is saved, and nothing is held while Claude answers
+        if not taken:
+            log.info("strategy_draft_taken", extra={"update_id": str(update_id)})
+            return False
+        claim.at = claimed_at
         task = ai_task_settings(self.settings, TASK)
         budget = Budget(cap_usd=gate.left_usd, max_searches=0)
         try:
@@ -863,30 +936,47 @@ class DraftWriter:
         checked = check_answer(reply.parsed, request)
         if not checked.text:
             raise _NoAI(NOTHING_KEPT, code="nothing_kept")
-        fresh = await update_store.by_id(session, update_id)
-        if fresh is None:
-            return
-        fresh.ai_text = checked.text
-        fresh.ai_next_action = checked.next_action
-        fresh.ai_next_action_on = checked.next_action_on
-        fresh.ai_sources = [checked.source.as_json()] if checked.source is not None else []
-        fresh.ai_note = None
-        fresh.ai_made_at = datetime.now(UTC)
-        fresh.updated_at = fresh.ai_made_at
-        fresh.version += 1  # a page opened before sees that it changed
+        return await self._write(session, claim, checked)
+
+    async def _write(self, session: AsyncSession, claim: _Claim, checked: Checked) -> bool:
+        """AI's draft, written only to an update nobody has touched since the claim: read again
+        and locked, it is still at the claimed version, still a draft and still this start's
+        claim. Else AI's words and fills are dropped, and the claim is let go. False: dropped."""
+        row = await update_store.locked(session, claim.project_id, claim.meeting_on)
+        if row is None or row.id != claim.update_id:
+            await session.rollback()
+            log.info("strategy_draft_dropped", extra={"update_id": str(claim.update_id)})
+            return False
+        kept = (await update_store.fields_of(session, [row.id])).get(row.id, [])
+        ours = row.ai_made_at == claim.at and row.ai_text is None
+        if not ours or row.version != claim.version or touched(row, kept):
+            if ours:
+                row.ai_made_at = None  # the claim is let go
+            await session.commit()
+            log.info("strategy_draft_dropped", extra={"update_id": str(row.id)})
+            return False
+        row.ai_text = checked.text
+        row.ai_next_action = checked.next_action
+        row.ai_next_action_on = checked.next_action_on
+        row.ai_sources = [checked.source.as_json()] if checked.source is not None else []
+        row.ai_note = None
+        row.ai_made_at = datetime.now(UTC)
+        row.updated_at = row.ai_made_at
+        row.version += 1  # a page opened before sees that it changed
         for fill in checked.fills:
             await update_store.add_suggestion(
-                session, update_id, fill.field, fill.value, old_text=None, why=fill.why
+                session, row.id, fill.field, fill.value, old_text=None, why=fill.why
             )
         await session.commit()
         log.info(
             "strategy_draft_written",
             extra={
-                "update_id": str(update_id),
+                "update_id": str(row.id),
                 "dropped": checked.dropped,
                 "fills": len(checked.fills),
             },
         )
+        return True
 
     async def _ask(
         self,

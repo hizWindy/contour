@@ -10,6 +10,12 @@ It costs nothing while AI's drafts are switched off: each draft is code's own th
 works it shows in the top bar's Running list to anyone with a Strategy meeting tick, and links to
 Status updates (PLAN-V36 T5-1).
 
+**One start at a time** (PLAN-V38 T3-5): the "still running" check and the task's start are one
+step, under a lock, as the account scan's are (PLAN-V29 T4-4). So two presses of Run now at once,
+or Run now as the schedule fires, start one job, and the second says it is still running. Each
+draft is also claimed in the database before Claude is asked (`drafts.py`), so it is paid for
+once.
+
 Log lines hold counts and reasons only: never a name.
 """
 
@@ -73,6 +79,15 @@ def _running(app: FastAPI, key: str) -> bool:
     return task is not None and not task.done()
 
 
+def _starting(app: FastAPI) -> asyncio.Lock:
+    """Held from the "still running" check to the task's start, so two starts take turns."""
+    lock: asyncio.Lock | None = getattr(app.state, "strategy_meeting_starting", None)
+    if lock is None:
+        lock = asyncio.Lock()
+        app.state.strategy_meeting_starting = lock
+    return lock
+
+
 async def _settings(app: FastAPI) -> Settings:
     async with sessions_of(app)() as session:
         return await effective_settings(session)
@@ -94,22 +109,24 @@ async def _waiting(app: FastAPI, settings: Settings, context: JobContext) -> tup
 
 
 async def start_drafts_job(context: JobContext) -> JobResult:
-    """Starts the drafts in the background and answers at once (see the module text)."""
+    """Starts the drafts in the background and answers at once (see the module text). A second
+    start while one runs, or while one is starting, starts nothing."""
     app = context.app
-    if _running(app, DRAFTS_JOB):
-        raise JobSkipped(STILL_RUNNING)
-    settings = await _settings(app)
-    listed, waiting, week = await _waiting(app, settings, context)
-    if not context.by_hand and week.today != day_before(week.meeting_on):
-        raise JobSkipped(NOT_THE_DAY)
-    if not listed:
-        raise JobSkipped(NO_PROJECTS)
-    if not waiting:
-        raise JobSkipped(ALL_READY)
-    configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
-    _state(app)[DRAFTS_JOB] = asyncio.create_task(
-        draft_all(app, settings, now=context.now), name="strategy-meeting-drafts"
-    )
+    async with _starting(app):
+        if _running(app, DRAFTS_JOB):
+            raise JobSkipped(STILL_RUNNING)
+        settings = await _settings(app)
+        listed, waiting, week = await _waiting(app, settings, context)
+        if not context.by_hand and week.today != day_before(week.meeting_on):
+            raise JobSkipped(NOT_THE_DAY)
+        if not listed:
+            raise JobSkipped(NO_PROJECTS)
+        if not waiting:
+            raise JobSkipped(ALL_READY)
+        configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
+        _state(app)[DRAFTS_JOB] = asyncio.create_task(
+            draft_all(app, settings, now=context.now), name="strategy-meeting-drafts"
+        )
     log.info("strategy_drafts_started", extra={"waiting": waiting, "by_hand": context.by_hand})
     return JobResult(ref=f"strategy-drafts:{week.meeting_on.isoformat()}")
 

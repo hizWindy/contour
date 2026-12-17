@@ -1,8 +1,9 @@
-"""The one start for every move from BD to CR (PLAN-V38 T6-2): a move by hand
-(`project_edit.move`), a status update's move (`saving`) and a move made in HubSpot that the copy
-brings in (`project_edit.follow_hubspot`) each call `moved` in the move's own transaction. It saves
-the project's handover note as being written, and the writer (`handover.py`) writes it after the
-commit. It sits apart from the writer, so the code that moves a project needs nothing else.
+"""The one start for every move from BD to CR (PLAN-V38 T6-2): Key projects' one path
+(`project_edit.apply`, for a move by hand and a status update's save) and a move made in HubSpot
+that the copy brings in (`project_edit.follow_hubspot`) each call `moved` in the move's own
+transaction. It saves the project's handover note as being written, and the writer
+(`handover.py`) writes it after the commit. It sits apart from the writer, so the code that moves
+a project needs nothing else.
 """
 
 import logging

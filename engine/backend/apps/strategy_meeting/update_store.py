@@ -12,11 +12,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting.tables import ProjectChange, Update, UpdateField
+from apps.strategy_meeting.tables import Update, UpdateField
 
 # An update a rep still has to check: a draft, or one HubSpot didn't take (Try again). Key
 # projects' rows read it ("Your update: draft ready"); the Now tile counts with `now.to_check_of`.
@@ -171,6 +171,35 @@ async def add_draft(
     return made is not None
 
 
+async def claim_for_ai(
+    session: AsyncSession,
+    update_id: uuid.UUID,
+    *,
+    version: int,
+    at: datetime,
+    stale_before: datetime,
+) -> bool:
+    """Takes a draft for AI's words before Claude is asked, in one statement, so two starts at once
+    ask once and pay once. It takes only a draft still at `version` (nobody has touched it since
+    it was checked) with no AI words, that no other start holds: `ai_made_at` is empty, or a
+    claim from before `stale_before` that a stopped backend left. The claim is `ai_made_at`, while
+    `ai_text` stays empty. True when this call took it. The caller commits."""
+    taken = await session.scalar(
+        update(Update)
+        .where(
+            Update.id == update_id,
+            Update.version == version,
+            Update.state == "draft",
+            Update.ai_text.is_(None),
+            or_(Update.ai_made_at.is_(None), Update.ai_made_at < stale_before),
+        )
+        .values(ai_made_at=at)
+        .returning(Update.id)
+        .execution_options(synchronize_session=False)
+    )
+    return taken is not None
+
+
 async def put_field(
     session: AsyncSession,
     update_id: uuid.UUID,
@@ -255,32 +284,6 @@ async def drop_field(session: AsyncSession, update_id: uuid.UUID, field: str) ->
             UpdateField.update_id == update_id,
             UpdateField.field == field,
             UpdateField.source == "rep",
-        )
-    )
-
-
-def log_project_change(
-    session: AsyncSession,
-    *,
-    project_id: uuid.UUID,
-    field: str,
-    from_value: str | None,
-    to_value: str | None,
-    by: uuid.UUID | None,
-    update_id: uuid.UUID,
-    at: datetime,
-) -> None:
-    """One line of the list's history, made by saving a status update (`via` update)."""
-    session.add(
-        ProjectChange(
-            project_id=project_id,
-            changed_by=by,
-            changed_at=at,
-            field=field,
-            from_value=from_value,
-            to_value=to_value,
-            via="update",
-            update_id=update_id,
         )
     )
 

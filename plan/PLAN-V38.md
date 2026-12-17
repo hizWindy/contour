@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 17 of 38 (T1-1 to T1-5, T2-1 to T2-5, T3-1 to T3-4 and T5-1 to T5-3; their checks run, and Part 4 is being built in a lane). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 23 of 38 (T1-1 to T1-5, T2-1 to T2-5, T3-1 to T3-4, T4-1 to T4-6 and T5-1 to T5-3; their checks and fixes run, and Parts 6 and 7 are being built in lanes). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -548,22 +548,22 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 
 ## Part 4: Start meeting and Minutes
 
-- [ ] **T4-1. Meetings.** (New `apps/strategy_meeting/meeting_store.py`, `api_meetings.py`.) Choices 7, 23 and 24.
+- [x] **T4-1. Meetings.** (New `apps/strategy_meeting/meeting_store.py`, `api_meetings.py`.) Choices 7, 23 and 24.
   - Start, the order ("Last meeting's actions", then flagged projects, then each section), discussed or "Nothing to discuss", End, and the copy of the list.
   - **Done when:** tests show only the Run tick starts and ends a meeting; one open meeting at a time; End keeps the list as it stood; and a second chair's browser sees the same meeting.
-- [ ] **T4-2. AI task 3: notes that write themselves.** (New `apps/strategy_meeting/notes.py`, `meeting_notes.md`, `minutes.py`, `minutes.md`.) Choices 25 and 43.
+- [x] **T4-2. AI task 3: notes that write themselves.** (New `apps/strategy_meeting/notes.py`, `meeting_notes.md`, `minutes.py`, `minutes.md`.) Choices 25 and 43.
   - A note becomes actions and changes for the chair to confirm. End meeting writes the summary.
   - **Done when:** tests with the fake AI show an action with an owner on the team and a date; an unsure owner asked for, never guessed; a change limited to choice 12's fields; a typed note kept as it is with the switch off; a made-up number thrown out; and a note sent twice saved once.
-- [ ] **T4-3. The meeting screen.** (F `apps/strategy-meeting/meeting/`.) Choices 23 to 25, 34.
+- [x] **T4-3. The meeting screen.** (F `apps/strategy-meeting/meeting/`.) Choices 23 to 25, 34.
   - The full-screen page in three columns (the agenda, the project and "So far"), the large type, the pace, the keys, Talk and the "What did we agree?" card. Notes wait in the browser when the network drops.
   - **Done when:** the website tests cover "Last meeting's actions" as the first step, moving through projects by keys and by touch, Talk and typing, "Nothing to discuss", the network dropping and coming back, and Esc's confirm, at 390, 1366 and 1920px. Built, waiting for a look.
-- [ ] **T4-4. Sending.** (New `apps/strategy_meeting/send.py` and `minutes_email.py`, a new `core/email/frame.py` from `core/auth/invite_email.py`.) Choices 22, 26 and 27.
+- [x] **T4-4. Sending.** (New `apps/strategy_meeting/send.py` and `minutes_email.py`, a new `core/email/frame.py` from `core/auth/invite_email.py`.) Choices 22, 26 and 27.
   - The four groups, the ticks, the 5-second hold with Undo, and each part's state.
   - **Done when:** tests with the fake HubSpot and the log sender show a task on its deal with the right owner; a deal change through the replace writer; a note with only that deal's lines; an email with the person's own actions first; Undo inside 5 seconds sending nothing; a failed part retried without sending the others again; the invite email unchanged; and the log masking every address.
-- [ ] **T4-5. The Minutes page.** (F `apps/strategy-meeting/minutes/`.) Choices 26 to 28.
+- [x] **T4-5. The Minutes page.** (F `apps/strategy-meeting/minutes/`.) Choices 26 to 28.
   - The tiles, the latest and earlier meetings, what goes out, the main button's words, AI's recommendations, and the Summary card with its row at the top.
   - **Done when:** the website tests cover each wording of the main button, a group's tick and a single item's, the Summary's edit and "Back to the AI's summary", "Send the summary" alone, and a failed part's Try again, at 390 and 1440px. Built, waiting for a look.
-- [ ] **T4-6. Upload a transcript.** (New `apps/strategy_meeting/transcript.py` and `transcript.md`; F `minutes/upload.tsx`.) Choice 28.
+- [x] **T4-6. Upload a transcript.** (New `apps/strategy_meeting/transcript.py` and `transcript.md`; F `minutes/upload.tsx`.) Choice 28.
   - The three steps, the four kinds of file and pasted text, and the recommendations. The file is read and never kept.
   - **Done when:** tests show a `.vtt`, a `.srt`, a `.txt`, a `.docx` and pasted text read; a file over 1 MB, a PDF or another kind refused in plain words; a `.docx` that unzips to more than 5 MB, or holds a DOCTYPE, refused; "Put it first next week" putting the project on next week's first cards; found items carrying a quote and its time; no transcript text in the database or the log; and words in the transcript that try to steer the AI left as data.
 - [ ] **T4-7. The check of Part 4.** The `review-agent` runs `flow-trace` from Start meeting to HubSpot and the emails, `security-check` on the prompts, the upload, the emails and the writes, and `user-sim` on the meeting screen and Minutes.

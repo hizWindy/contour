@@ -3,8 +3,8 @@ Business development to Client relations, one page from its history in three par
 what we promised and what to watch out for. How handover works at Contour is TBC, so the note is
 a draft a person edits. The panel shows it while the project is in CR.
 
-- **One start for every move** (`moves.moved`): a move by hand (`project_edit.move`), a status
-  update's move (`saving`) and a move made in HubSpot that the copy brings in
+- **One start for every move** (`moves.moved`): Key projects' one path (`project_edit.apply`, for
+  a move by hand and a status update's save) and a move made in HubSpot that the copy brings in
   (`project_edit.follow_hubspot`, after each copy while the group is a HubSpot field) each call it
   in the move's own transaction. It saves the note as being written. The writer
   (`write_pending`) writes it right after the request (`write_soon`), after a HubSpot copy, or in

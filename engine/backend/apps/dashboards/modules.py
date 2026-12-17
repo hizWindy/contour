@@ -1,14 +1,16 @@
 """The Dashboards' modules (PLAN-V30 choices 1, 2 and 18 to 20): each one's tick, title, question,
 place, scopes, and how it is counted.
 
-- **The order:** Overview first, then BD pipeline, Sales pipeline, Claims, Card coding and Ops
-  (`ORDER`, choice 2).
+- **The order:** Overview first, then BD pipeline, Sales pipeline, Claims, Card coding, Ops and
+  the Strategy meeting (`ORDER`, choice 2).
 - **Only built modules are listed** (`MODULES`): Overview (T4-3), BD pipeline (T4-1), Sales
   pipeline (T4-2), Claims (PLAN-V35 T2-5), Card coding (PLAN-V35 T3-5, `card_coding.py`: counted
-  from what Finance says about its card lines through core's hook) and Ops (PLAN-V35 T4-4,
-  `ops.py`: counted from what Ops says about its jobs through core's hook).
-- **Claims, Card coding and Ops** have the whole team only (`scopes`): Just me leaves them out
-  of the Overview, and their own pages answer 409 `scope_not_offered` for it.
+  from what Finance says about its card lines through core's hook), Ops (PLAN-V35 T4-4,
+  `ops.py`: counted from what Ops says about its jobs through core's hook) and the Strategy
+  meeting (PLAN-V38 T7-1, `strategy.py`: counted from what that project says about its key
+  projects and meetings through core's hook).
+- **Claims, Card coding, Ops and the Strategy meeting** have the whole team only (`scopes`): Just
+  me leaves them out of the Overview, and their own pages answer 409 `scope_not_offered` for it.
 - **Building one** (`ModuleSpec.build`, with a `BuildContext`): the module reads its facts, the
   read ends (no database connection is held while counting), and the numbers are counted in a
   thread. The answer is the same for everyone in a scope, so it is kept for 5 minutes
@@ -31,7 +33,7 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import bd, card_coding, claims, gather, ops, overview, sales
+from apps.dashboards import bd, card_coding, claims, gather, ops, overview, sales, strategy
 from apps.dashboards.facts import BigMove, Who, me_who, team_who, whole_team
 from apps.dashboards.schemas import DashboardOut, ModuleKey, Scope
 from core.apps import AppSpec
@@ -47,6 +49,7 @@ ORDER: Final[tuple[ModuleKey, ...]] = (
     "claims",
     "card_coding",
     "ops",
+    "strategy",
 )
 
 
@@ -132,6 +135,16 @@ async def build_ops(context: BuildContext) -> DashboardOut:
     return await asyncio.to_thread(ops.build, facts, context.scope, context.settings, context.now)
 
 
+async def build_strategy(context: BuildContext) -> DashboardOut:
+    """The Strategy meeting report (`strategy.py`, PLAN-V38 T7-1): the key projects and their
+    meetings, through core's hook."""
+    facts = await gather.strategy_facts(
+        context.session, context.specs, context.settings, context.now
+    )
+    await context.session.rollback()  # the read is over: no connection is held while counting
+    return await asyncio.to_thread(strategy.build, facts, context.scope, context.now)
+
+
 # The modules the Overview may gather, by key, for a card that couldn't be counted.
 TITLES: Final[dict[ModuleKey, str]] = {
     "bd": bd.TITLE,
@@ -139,6 +152,7 @@ TITLES: Final[dict[ModuleKey, str]] = {
     "claims": claims.TITLE,
     "card_coding": card_coding.TITLE,
     "ops": ops.TITLE,
+    "strategy": strategy.TITLE,
 }
 
 
@@ -239,6 +253,24 @@ OPS: Final = ModuleSpec(
     hidden=True,
 )
 
+STRATEGY: Final = ModuleSpec(
+    key="strategy",
+    title=strategy.TITLE,
+    question=strategy.QUESTION,
+    feature="dashboards.strategy",
+    scopes=strategy.SCOPES,  # the whole team only (TBC: Just me would be the account's projects)
+    # Where a project sits (its group, Focus follow-up and strategy date, by the field map), and
+    # who to ask about a Client relations project.
+    settings_used=(
+        "strategy_meeting_field_group",
+        "strategy_meeting_field_focus",
+        "strategy_meeting_field_strategy_date",
+        "strategy_meeting_field_cr_rep",
+    ),
+    build=build_strategy,
+    hidden=True,
+)
+
 OVERVIEW: Final = ModuleSpec(
     key="overview",
     title=overview.TITLE,
@@ -251,11 +283,20 @@ OVERVIEW: Final = ModuleSpec(
 )
 
 # The built modules, in any order: `ordered` puts them in `ORDER`.
-MODULES: Final[tuple[ModuleSpec, ...]] = (OVERVIEW, BD, SALES, CLAIMS, CARD_CODING, OPS)
+MODULES: Final[tuple[ModuleSpec, ...]] = (
+    OVERVIEW,
+    BD,
+    SALES,
+    CLAIMS,
+    CARD_CODING,
+    OPS,
+    STRATEGY,
+)
 
 
 def ordered(modules: Sequence[ModuleSpec]) -> list[ModuleSpec]:
-    """Overview first, then BD pipeline, Sales pipeline, Claims, Card coding and Ops."""
+    """Overview first, then BD pipeline, Sales pipeline, Claims, Card coding, Ops and the Strategy
+    meeting."""
     return sorted(modules, key=lambda module: ORDER.index(module.key))
 
 

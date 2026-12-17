@@ -1,7 +1,9 @@
 """The AI text written ahead (`strategy_meeting.written_ahead`, choices 14 and 43): one row a kind
 and subject. Part 2 writes the question to ask (`flags.py`) and reads whether a project has news.
 Part 6 writes the win plan (`win_plan.py`), the handover note (`handover.py`) and the news
-(`news.py`). A page only reads these rows: it never asks Claude.
+(`news.py`), one row a project each, and adds one row a period: the monthly check
+(`list_check.py`, a month) and the realistic total's "Why?" (`total.py`, a quarter). A page only
+reads these rows: it never asks Claude.
 """
 
 import uuid
@@ -74,3 +76,27 @@ async def drafting(session: AsyncSession, kind: str, *, most: int) -> list[Writt
         .with_for_update(skip_locked=True)
     )
     return list(rows)
+
+
+# --- Part 6: one row a period, like the monthly check and the realistic total ------------------
+
+
+async def by_subject(
+    session: AsyncSession, kind: str, subject: str, *, lock: bool = False
+) -> WrittenAhead | None:
+    """The row of this kind about this subject, like a month or a quarter. `lock`: held until the
+    commit, for a change."""
+    query = select(WrittenAhead).where(WrittenAhead.kind == kind, WrittenAhead.subject == subject)
+    found: WrittenAhead | None = await session.scalar(query.with_for_update() if lock else query)
+    return found
+
+
+async def newest_ready(session: AsyncSession, kind: str) -> WrittenAhead | None:
+    """The newest ready row of this kind, by when it was written."""
+    found: WrittenAhead | None = await session.scalar(
+        select(WrittenAhead)
+        .where(WrittenAhead.kind == kind, WrittenAhead.status == "ready")
+        .order_by(WrittenAhead.made_at.desc().nulls_last(), WrittenAhead.id)
+        .limit(1)
+    )
+    return found

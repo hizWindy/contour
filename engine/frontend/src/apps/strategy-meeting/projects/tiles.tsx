@@ -1,20 +1,27 @@
 /**
  * Key projects' tiles beside Now (PLAN-V38 choice 15), in the prototype's order, on the kit's row
- * of faint glass (`TileRow`). Part 6 adds the monthly check as a fourth; until then the row has
+ * of faint glass (`TileRow`). The monthly check (Part 6) is a fourth; without one the row has
  * three, with no gap.
  *
  * - **This quarter, BD and CR:** the total (it rolls, `RollingMoney`), then "9 projects" and the
  *   change since the last meeting ("+A$2.62M since 9 Dec"). Projects with no value are counted out
- *   loud, as they add nothing to the total.
+ *   loud, as they add nothing to the total. Part 6 adds the likely range and its "Why?" at the
+ *   tile's foot (`likely.tsx`), only while there is one.
  * - **Changed since the last meeting:** "6 projects", the server's line ("2 new, 2 values up and 2
  *   dates moved."), and "Show only these", which then says "Show all projects". Before the first
  *   meeting: "No meeting yet", and no button.
+ * - **The monthly check** (T6-3): what is still to do ("2 to add, 1 to drop", or "All done"), when
+ *   it checked, and "Review", which opens "Keep the list right" (`list-check.tsx`). Only for the
+ *   Run tick, a Viewer's too, and only once a check is saved: the server sends it then.
  */
+import type { StrategyListCheckTile } from '@/api/hooks/strategy-check'
 import type { StrategyProjects } from '@/api/hooks/strategy-projects'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ICONS, QuickTile, RollingMoney } from '../kit'
 import { projectsWords } from '../kit/words'
+import { CHECK_TITLE, checkTileLine, REVIEW } from './check-words'
+import { LikelyRange } from './likely'
 import { centsToDecimal } from './model'
 import {
   CHANGES_AFTER_FIRST,
@@ -28,7 +35,13 @@ import {
   SHOW_ONLY_THESE,
 } from './words'
 
-export function QuarterTile({ list }: { list: StrategyProjects }) {
+export interface QuarterTileProps {
+  list: StrategyProjects
+  /** Opens a project's panel: the likely range's projects most at risk. */
+  onOpenProject?: (projectId: string) => void
+}
+
+export function QuarterTile({ list, onOpenProject }: QuarterTileProps) {
   const quarter = list.this_quarter
   const since = list.changes?.since_on ?? null
   const change = quarter.change_cents
@@ -51,6 +64,41 @@ export function QuarterTile({ list }: { list: StrategyProjects }) {
             </Badge>
           ) : null}
         </span>
+      }
+    >
+      <LikelyRange total={list.realistic_total} onOpenProject={onOpenProject} />
+    </QuickTile>
+  )
+}
+
+export interface CheckTileProps {
+  check: StrategyListCheckTile
+  today: string
+  onReview: () => void
+  /** The pointer or the focus is on Review: the pop-up's code and its check can start to load. */
+  onReviewNear?: () => void
+}
+
+export function CheckTile({ check, today, onReview, onReviewNear }: CheckTileProps) {
+  return (
+    <QuickTile
+      name="list-check"
+      title={CHECK_TITLE}
+      figure={check.words}
+      line={checkTileLine(check.checked_on, today)}
+      action={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="touch:h-11"
+          data-slot="list-check-button"
+          onClick={onReview}
+          onPointerEnter={onReviewNear}
+          onFocus={onReviewNear}
+        >
+          {REVIEW}
+        </Button>
       }
     />
   )

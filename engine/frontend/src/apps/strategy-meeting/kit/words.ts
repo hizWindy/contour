@@ -30,6 +30,8 @@ export const LATE = 'Late'
 
 /** The save bar's progress line. */
 export const YOUR_PROJECTS = 'Your projects'
+/** This quarter's key projects, as Key projects' tile and Home's card name them. */
+export const QUARTER_TITLE = 'This quarter, BD and CR'
 export const SAVE_YOUR_UPDATES = 'Save your updates'
 
 /** The meeting screen's frame (the prototype's "in the meeting" frame). Its way back is the

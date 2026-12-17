@@ -10,21 +10,29 @@ when and from where.
   change made since is a 409, never written over. Moving a project to CR ends Focus follow-up,
   which is for BD only. A field the field map keeps in HubSpot is changed there, or with a status
   update (Part 3), not here.
+- **One path** (`apply`): a status update's save moves a project or takes it off through the same
+  rules and history as Key projects' Move and Take off, its lines saying they came from the
+  update (`via` update, with the update's id).
 - **The suggested first list** (choice 9): open deals of the rule's value or more that aren't on
   the list, the biggest first. Rules only, no AI.
+- **The monthly check** (Part 6, `list_check.py`) adds and takes off through these same changes,
+  with its own name in the history ("the monthly check"), and its Undo puts a project it took off
+  back as it was (`put_back`).
 - **A group kept in HubSpot** (Part 6): while the field map keeps the group in HubSpot, each
   project follows the group the copy has after each HubSpot copy (`follow_hubspot`), with a line
-  in the history. A move from BD to CR, made here, by a status update or in HubSpot, starts the
-  project's handover note (`moves.moved`).
+  in the history. A move from BD to CR starts the project's handover note (`moves.moved`) from
+  two places only: the one path (`apply`: Key projects' Move and a status update's save) and
+  `follow_hubspot`. A field kept in HubSpot never moves through `apply`, so a move starts it once.
 
 No change here writes to HubSpot.
 """
 
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -203,9 +211,14 @@ async def _put_on(
 
 
 async def add(
-    session: AsyncSession, body: StrategyProjectAddIn, *, by: uuid.UUID | None, now: datetime
+    session: AsyncSession,
+    body: StrategyProjectAddIn,
+    *,
+    by: uuid.UUID | None,
+    now: datetime,
+    via: str = "hand",
 ) -> StrategyProjectStateOut:
-    """Adds one deal to the list ("Add to Key projects")."""
+    """Adds one deal to the list ("Add to Key projects", or the monthly check's Add)."""
     found = await deal_store.open_deal(session, body.hubspot_deal_id)
     if found is None:
         raise deal_not_found()
@@ -214,7 +227,7 @@ async def add(
     if await project_store.count_on_list(session) >= LIST_MAX:
         raise list_full()
     try:
-        project = await _put_on(session, found, body.group, body.focus, by=by, via="hand", now=now)
+        project = await _put_on(session, found, body.group, body.focus, by=by, via=via, now=now)
         await session.commit()
     except IntegrityError as error:  # another click added it first
         await session.rollback()
@@ -286,6 +299,109 @@ _MOVED_FIELDS: Final[dict[str, TabField]] = {
     "rating": "rating",
     "strategy_on": "strategy_date",
 }
+MoveField = Literal["group", "focus", "rating", "strategy_on"]
+_MOVE_FIELDS: Final[tuple[MoveField, ...]] = ("group", "focus", "rating", "strategy_on")
+
+
+@dataclass(frozen=True)
+class Move:
+    """A change to a project's place on the list, from Key projects or a status update. Only the
+    fields in `given` change, and one given as None is emptied (a rating or a strategy date).
+    `take_off`: it leaves the list."""
+
+    given: frozenset[MoveField] = frozenset()
+    group: GroupKey | None = None
+    focus: bool | None = None
+    rating: int | None = None
+    strategy_on: date | None = None
+    take_off: bool = False
+
+
+@dataclass(frozen=True)
+class _After:
+    group: GroupKey
+    focus: bool
+    rating: int | None
+    strategy_on: date | None
+
+
+def _after(settings: Settings, project: Project, wanted: Move) -> _After:
+    """The project as the move leaves it, by the list's rules (see the module text)."""
+    for name in wanted.given:
+        if fields.place(settings, _MOVED_FIELDS[name]).hubspot is not None:
+            raise field_in_hubspot(_MOVED_FIELDS[name])
+    group: GroupKey = (
+        wanted.group
+        if "group" in wanted.given and wanted.group
+        else ("cr" if project.group_key == "cr" else "bd")
+    )
+    focus = bool(wanted.focus) if "focus" in wanted.given else project.focus
+    if group == "cr" and "focus" in wanted.given and focus:
+        raise focus_bd_only()
+    return _After(
+        group=group,
+        focus=focus and group == "bd",  # a move to CR ends Focus follow-up
+        rating=wanted.rating if "rating" in wanted.given else project.rating,
+        strategy_on=wanted.strategy_on if "strategy_on" in wanted.given else project.strategy_on,
+    )
+
+
+def check(settings: Settings, project: Project, wanted: Move) -> None:
+    """Whether the list's rules allow the move, before anything is written. Raises as `apply`
+    does."""
+    _after(settings, project, wanted)
+
+
+async def apply(
+    session: AsyncSession,
+    settings: Settings,
+    project: Project,
+    wanted: Move,
+    *,
+    by: uuid.UUID | None,
+    now: datetime,
+    via: str = "hand",
+    update_id: uuid.UUID | None = None,
+) -> bool:
+    """The one path for a move or a take off: Key projects' Move and Take off, a status
+    update's save (`via` update, with its `update_id`) and the monthly check's drop (`via`
+    list_check, T6-3). Changes the held project's row, with a line in the list's history for each
+    change. A move from BD to CR starts the project's handover note in this same transaction
+    (`moves.moved`, Part 6). Raises 409 `field_in_hubspot` for a field the field map keeps in
+    HubSpot, and 422 `focus_bd_only` for Focus follow-up on a CR project, before anything is
+    written. Returns whether anything changed: then the version moves once. The caller holds the
+    row and commits."""
+    after = _after(settings, project, wanted)
+    group_before = project.group_key
+
+    def note(field: str, before: str | None, to: str | None) -> None:
+        project_store.note(
+            session, project.id, field, before, to, by=by, via=via, at=now, update_id=update_id
+        )
+
+    changed = False
+    if after.group != project.group_key:
+        note("group", project.group_key, after.group)
+        project.group_key, changed = after.group, True
+    if after.focus != project.focus:
+        note("focus", _flag(project.focus), _flag(after.focus))
+        project.focus, changed = after.focus, True
+    if after.rating != project.rating:
+        note("rating", _number(project.rating), _number(after.rating))
+        project.rating, changed = after.rating, True
+    if after.strategy_on != project.strategy_on:
+        note("strategy_on", _day(project.strategy_on), _day(after.strategy_on))
+        project.strategy_on, changed = after.strategy_on, True
+    if wanted.take_off and project.removed_at is None:
+        note("taken_off", project.group_key, None)
+        project.removed_at, project.removed_by, changed = now, by, True
+    if changed:
+        project.version += 1
+        project.updated_at = now
+    await moves.moved(
+        session, project.id, before=group_before, after=project.group_key, by=by, via=via, now=now
+    )
+    return changed
 
 
 async def move(
@@ -302,72 +418,19 @@ async def move(
     for name in sent:
         if fields.place(settings, _MOVED_FIELDS[name]).hubspot is not None:
             raise field_in_hubspot(_MOVED_FIELDS[name])
+    wanted = Move(
+        given=frozenset(name for name in _MOVE_FIELDS if name in sent),
+        group=body.group,
+        focus=body.focus,
+        rating=body.rating,
+        strategy_on=body.strategy_on,
+    )
     try:
         project = await _to_change(session, settings, now, project_id, body.version, person)
-        group: GroupKey = (
-            body.group
-            if "group" in sent and body.group
-            else ("cr" if project.group_key == "cr" else "bd")
-        )
-        focus = bool(body.focus) if "focus" in sent else project.focus
-        if group == "cr" and "focus" in sent and focus:
-            raise focus_bd_only()
-        focus = focus and group == "bd"  # a move to CR ends Focus follow-up
-        rating = body.rating if "rating" in sent else project.rating
-        strategy_on = body.strategy_on if "strategy_on" in sent else project.strategy_on
-        by, at = person.user_id, now
-        changed = False
-        before = project.group_key
-        if group != project.group_key:
-            project_store.note(
-                session, project.id, "group", project.group_key, group, by=by, via="hand", at=at
-            )
-            project.group_key, changed = group, True
-        if focus != project.focus:
-            project_store.note(
-                session,
-                project.id,
-                "focus",
-                _flag(project.focus),
-                _flag(focus),
-                by=by,
-                via="hand",
-                at=at,
-            )
-            project.focus, changed = focus, True
-        if rating != project.rating:
-            project_store.note(
-                session,
-                project.id,
-                "rating",
-                _number(project.rating),
-                _number(rating),
-                by=by,
-                via="hand",
-                at=at,
-            )
-            project.rating, changed = rating, True
-        if strategy_on != project.strategy_on:
-            project_store.note(
-                session,
-                project.id,
-                "strategy_on",
-                _day(project.strategy_on),
-                _day(strategy_on),
-                by=by,
-                via="hand",
-                at=at,
-            )
-            project.strategy_on, changed = strategy_on, True
-        if not changed:
+        if not await apply(session, settings, project, wanted, by=person.user_id, now=now):
             unchanged = state_of(project)
             await session.rollback()  # lets the row go
             return unchanged
-        project.version += 1
-        project.updated_at = now
-        await moves.moved(
-            session, project.id, before=before, after=group, by=by, via="hand", now=at
-        )
         await session.commit()
         log.info("key_project_moved", extra={"project_id": str(project.id)})
         return state_of(project)
@@ -383,29 +446,66 @@ async def take_off(
     project_id: uuid.UUID,
     version: int,
     person: Person,
+    *,
+    via: str = "hand",
 ) -> StrategyProjectStateOut:
     """Takes a project off the list. The row stays, with its updates, copies and history, and
     adding the deal again brings it back."""
     try:
         project = await _to_change(session, settings, now, project_id, version, person)
-        project.removed_at, project.removed_by = now, person.user_id
-        project.version += 1
-        project.updated_at = now
-        project_store.note(
-            session,
-            project.id,
-            "taken_off",
-            project.group_key,
-            None,
-            by=person.user_id,
-            via="hand",
-            at=now,
+        await apply(
+            session, settings, project, Move(take_off=True), by=person.user_id, now=now, via=via
         )
         await session.commit()
     except BaseException:
         await session.rollback()
         raise
     log.info("key_project_taken_off", extra={"project_id": str(project.id)})
+    return state_of(project)
+
+
+async def put_back(
+    session: AsyncSession,
+    now: datetime,
+    project_id: uuid.UUID,
+    version: int,
+    person: Person,
+    *,
+    via: str,
+) -> StrategyProjectStateOut:
+    """Puts a project that was taken off back on the list as it was: its group, Focus follow-up,
+    rating and strategy date (the monthly check's Undo). Its deal may have closed since, so it
+    needn't be open. The Run tick's only."""
+    try:
+        project = await project_store.by_id(session, project_id, lock=True)
+        if project is None:
+            raise project_not_found()
+        if not person.runs or person.read_only:
+            raise not_your_project()
+        if project.removed_at is None:
+            raise already_on_list()
+        if version != project.version:
+            raise project_changed()
+        if await project_store.count_on_list(session) >= LIST_MAX:
+            raise list_full()
+        project.removed_at, project.removed_by = None, None
+        project.version += 1
+        project.updated_at = now
+        project_store.note(
+            session,
+            project.id,
+            "added",
+            None,
+            project.group_key,
+            by=person.user_id,
+            via=via,
+            at=now,
+        )
+        await session.commit()
+    except BaseException:
+        await session.rollback()
+        raise
+    log.info("key_project_put_back", extra={"project_id": str(project.id)})
     return state_of(project)
 
 

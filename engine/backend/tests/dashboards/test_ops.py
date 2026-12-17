@@ -569,7 +569,7 @@ def test_with_no_project_that_keeps_jobs_the_report_says_so() -> None:
     assert dashboard.counted_at == NOW
 
 
-def test_the_report_is_whole_team_only_and_last_in_the_menu() -> None:
+def test_the_report_is_whole_team_only_and_sits_after_card_coding() -> None:
     dashboard = build()
     assert (dashboard.key, dashboard.title, dashboard.scope, dashboard.scopes) == (
         "ops",
@@ -584,6 +584,7 @@ def test_the_report_is_whole_team_only_and_last_in_the_menu() -> None:
         "claims",
         "card_coding",
         "ops",
+        "strategy",  # PLAN-V38 T7-1
     ]
     assert (OPS.feature, OPS.scopes, OPS.hidden) == ("dashboards.ops", ("team",), True)
     assert OPS.settings_used == ("ops_variation_waiting_days",)

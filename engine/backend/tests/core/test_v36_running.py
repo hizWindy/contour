@@ -73,6 +73,7 @@ TICKS: dict[str, set[str]] = {
     "Leads that worked: the month's count": REPORTING,
     "Strategy meeting: status update drafts": STRATEGY_MEETING,
     "Strategy meeting: keep Actions honest": STRATEGY_MEETING,
+    "Strategy meeting: keep the list right": {"strategy_meeting.run"},  # PLAN-V38 T6-3
     "Strategy meeting: news and win plans": STRATEGY_MEETING,
     "Old sign-in records": set(),
 }
@@ -127,7 +128,7 @@ OPENS: dict[str, set[str]] = {
     "/ops/jobs": {"ops.jobs"},
     "/reporting": REPORTING,
     "/reporting/bd": {"dashboards.bd"},
-    "/strategy-meeting": STRATEGY_MEETING,
+    "/strategy-meeting": STRATEGY_MEETING,  # Key projects
     "/strategy-meeting/updates": STRATEGY_MEETING,
     "/strategy-meeting/actions": STRATEGY_MEETING,
 }

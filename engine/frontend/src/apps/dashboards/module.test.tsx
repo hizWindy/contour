@@ -20,6 +20,7 @@ import { asked, dashboardServer, meAs } from './fake-server'
 import { BD_MODULE, listOf, OVERVIEW_MODULE, SALES_MODULE } from './fixtures'
 import { REPORTING } from './module'
 import { BUILT_MODULES, isBuilt, openingOf } from './params'
+import { STRATEGY_MODULE } from './strategy-fixtures'
 import { VIEWS } from './views'
 
 const LAZY = 5000
@@ -98,14 +99,23 @@ describe('Reporting in the website', () => {
 
   it('has a page for each module it calls built, in the switcher’s order, and asks for no other', () => {
     expect(Object.keys(VIEWS)).toEqual([...BUILT_MODULES])
-    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales', 'claims', 'card_coding', 'ops'])
+    expect(BUILT_MODULES).toEqual([
+      'overview',
+      'bd',
+      'sales',
+      'claims',
+      'card_coding',
+      'ops',
+      'strategy',
+    ])
     // The first three offer Whole team and Just me, so their loading shape keeps the switch's
-    // room. Claims is for the whole team only (PLAN-V35 T2-5), and so are Card coding (T3-5) and
-    // Ops (T4-4): no switch, and no room for one.
+    // room. Claims is for the whole team only (PLAN-V35 T2-5), and so are Card coding (T3-5), Ops
+    // (T4-4) and the Strategy meeting (PLAN-V38 T7-1): no switch, and no room for one.
     expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([
       true,
       true,
       true,
+      false,
       false,
       false,
       false,
@@ -299,6 +309,20 @@ describe('Home (PLAN-V31 T3-2, choice 25)', () => {
       ['/reporting/sales', 'Sales pipeline, Won this quarter: A$900K, Watch'],
     ])
     expect(within(card).getAllByRole('listitem')[1]?.querySelector('svg')).not.toBeNull()
+  })
+
+  it('shows the Strategy meeting’s line with this quarter’s total, to someone with its tick', async () => {
+    asLaptop()
+    dashboardServer({
+      me: meAs('staff', ['dashboards.strategy']),
+      list: listOf([STRATEGY_MODULE]),
+    })
+    renderAt('/')
+    const card = await reportingCard()
+    // PLAN-V38 T7-1: the report's headline is this quarter's total of the key projects.
+    expect(await linesOf(card)).toEqual([
+      ['/reporting/strategy', 'Strategy meeting, This quarter, BD and CR: A$3.3M, Needs you'],
+    ])
   })
 
   it('shows no number on a line whose headline couldn’t be counted just now', async () => {

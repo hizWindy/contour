@@ -109,6 +109,8 @@ const WEEK = {
   my_actions_this_week: 3,
   can_run: true,
   ready_words: 'Ready means updated, or nothing new since the last update.',
+  // This quarter's key projects, BD and CR: A$3.3M (Part 7).
+  quarter_cents: 330_000_000,
 }
 
 /**

@@ -24,10 +24,11 @@ from apps.strategy_meeting.action_rules import (
     View,
     Where,
 )
+from apps.strategy_meeting.check_rules import RuleBy, RuleKey, SuggestKind, Verdict
 from apps.strategy_meeting.cycle import Phase
 from apps.strategy_meeting.rules import ChangeKind, DateKind, GroupKey, ReasonKind, SectionKey
 from core.api.models import INT32_MAX, OutModel, SafeText, optional_in_types
-from core.config import CLOCK_PATTERN, MeetingDay, MeetingEvery
+from core.config import CLOCK_PATTERN, MeetingDay, MeetingEvery, VoiceTool
 
 MINUTES_TO_MAX: Final = 20  # the email sender's limit for one email
 
@@ -63,6 +64,25 @@ class StrategyMeetingSettingsOut(OutModel):
     )
     can_change: bool = Field(
         description="Whether I may change these: the Run tick, and not a Viewer"
+    )
+
+
+class StrategyMinutesPersonOut(OutModel):
+    """Someone who can get the minutes: an active account with a Contour address."""
+
+    id: uuid.UUID = Field(description="Pick them by this in `minutes_to`")
+    name: str
+    email: str = Field(
+        description="Their Contour address: the one Meeting settings saves",
+        examples=["jo.sample@example.test"],
+    )
+
+
+class StrategyMinutesPeopleOut(OutModel):
+    """Who can get the minutes: Meeting settings' "Who also gets the minutes" to pick from."""
+
+    people: list[StrategyMinutesPersonOut] = Field(
+        description="Every active account with a Contour address, by name"
     )
 
 
@@ -104,6 +124,11 @@ class StrategyNowOut(OutModel):
     meeting_open: bool = Field(description="A meeting is open now: Start was pressed")
     projects: int = Field(ge=0, description="Projects on the list")
     ready: int = Field(ge=0, description="Of those, the ready ones")
+    quarter_cents: int = Field(
+        ge=0,
+        description="This quarter's total of the key projects, BD and Client relations together, "
+        "in whole cents: Key projects' This quarter tile (PLAN-V38 T7-2)",
+    )
     people: int = Field(ge=0, description="People who own a project on the list")
     people_ready: int = Field(ge=0, description="Of those, the ones whose projects are all ready")
     mine: int = Field(ge=0, description="My projects on the list")
@@ -354,6 +379,15 @@ class StrategyProjectsOut(OutModel):
     not_shown: StrategyNotShownOut | None = Field(description="null: no full copy yet")
     can_run: bool = Field(description="The Run tick, and not a Viewer: Add, Set up, Edit")
     moved_times: int = Field(ge=2, description="The rule's number for Moved")
+    # Part 6 (lane L): the monthly check's tile and the realistic total, defined under its heading.
+    list_check: "StrategyListCheckTileOut | None" = Field(
+        description="The monthly check's tile (Keep the list right), for the Run tick. null: no "
+        "check yet, or not the Run tick: the row has three tiles"
+    )
+    realistic_total: "StrategyRealisticTotalOut | None" = Field(
+        description="This quarter's likely range and its Why?. null: AI's realistic total is "
+        "switched off: nothing shows, and no gap"
+    )
 
 
 class StrategySourceOut(OutModel):
@@ -687,8 +721,15 @@ class StrategyUpdateDraftOut(OutModel):
 class StrategyUpdateNowOut(OutModel):
     """The status update as it stands, under the draft ("In HubSpot now, updated 10 Dec")."""
 
+    model_config = ConfigDict(json_schema_extra=optional_in_types("action"))
+
     text: str | None = Field(description="The status as it stands. null: never updated")
     next_action: str | None = Field(description="The next action as it stands, in words")
+    action: StrategyUpdateNextActionOut | None = Field(
+        description="The same next action in parts. Send it back as Edit's next_action to keep "
+        "it as it is (T3-5). Its day and owner are the last save's; one changed in HubSpot since "
+        "has its words only. null: none, or one too long to keep here (HubSpot keeps it)"
+    )
     saved_at: datetime | None = Field(description="When it was last saved from Contour HQ")
     where: SavedWhere = Field(
         description="hubspot: the status lives in a HubSpot field (the field map). contour: it "
@@ -718,6 +759,8 @@ class StrategyUpdateFieldOut(OutModel):
 class StrategyUpdateOut(OutModel):
     """One card of Status updates: a key project's update for the next meeting."""
 
+    model_config = ConfigDict(json_schema_extra=optional_in_types("no_next_action"))
+
     project_id: uuid.UUID
     update_id: uuid.UUID | None = Field(description="null: no draft saved yet (code's, shown live)")
     version: int = Field(ge=0, description="Send it back with a change. 0: no draft saved yet")
@@ -726,6 +769,9 @@ class StrategyUpdateOut(OutModel):
     company_name: str | None
     hubspot_url: str | None
     group: Literal["bd", "cr"]
+    section: SectionKey = Field(
+        description="Its section on Key projects, as the grid has it: the card's colour mark"
+    )
     focus: bool = Field(description="Focus follow-up (BD only)")
     amount_cents: int | None = Field(description="The deal's amount in whole cents, from HubSpot")
     close_on: date | None = Field(description="Contract by: HubSpot's close date")
@@ -748,7 +794,10 @@ class StrategyUpdateOut(OutModel):
     draft: StrategyUpdateDraftOut
     own_text: str | None = Field(description="The rep's own words, from Edit")
     next_action: StrategyUpdateNextActionOut | None = Field(
-        description="The rep's own next action. null: the draft's"
+        description="The rep's own next action. null: the draft's, or none (no_next_action)"
+    )
+    no_next_action: bool = Field(
+        description="The rep chose no next action in Edit: a save keeps none, never the draft's"
     )
     now: StrategyUpdateNowOut
     fields: list[StrategyUpdateFieldOut] = Field(
@@ -835,6 +884,9 @@ class StrategyTeamProjectOut(OutModel):
     deal_name: str
     company_name: str | None
     group: Literal["bd", "cr"]
+    section: SectionKey = Field(
+        description="Its section on Key projects, as the grid has it: the row's colour mark"
+    )
     focus: bool
     status: str | None = Field(description="The status as it stands")
     saved_at: datetime | None = Field(description="Its last update")
@@ -920,7 +972,15 @@ class StrategyUpdateEditIn(BaseModel):
     choice: UpdateChoice | None = None
     own_text: str | None = Field(None, min_length=1, max_length=STATUS_TEXT_MAX)
     next_action: StrategyNextActionIn | None = Field(
-        None, description="The rep's own. Sent as null: back to the draft's"
+        None,
+        description="The rep's own. To keep the one there now, send now.action. Sent as null: "
+        "back to the draft's",
+    )
+    no_next_action: StrictBool | None = Field(
+        None,
+        description="true: no next action. A save keeps none and never the draft's; one there "
+        "now is emptied (a HubSpot field can't be). Not with next_action. false: as next_action "
+        "says",
     )
     fills: list[StrategyFillIn] = Field(default_factory=list, max_length=3)
     fields: StrategyDealFieldsIn | None = None
@@ -1337,6 +1397,10 @@ class StrategyMeetingItemOut(OutModel):
     deal_name: str
     company_name: str | None
     hubspot_deal_id: str
+    location: str | None = Field(
+        description="As Key projects has it now: the mapped location field, else the company's "
+        "city (TBC)"
+    )
     amount_cents: int | None = Field(description="Its value in whole cents (A$)")
     close_on: date | None = Field(description="Contract by")
     strategy_on: date | None = Field(description="Strategy by")
@@ -1357,6 +1421,16 @@ class StrategyMeetingItemOut(OutModel):
     nothing_to_discuss: bool
     open_actions: list[StrategyMeetingActionOut] = Field(
         description="Its open actions from earlier meetings, soonest due first"
+    )
+    in_the_news: bool = Field(description="News that matters is written for it (Part 6)")
+    new: bool = Field(description="Not on the list of the meeting before this one")
+    value_change_cents: int | None = Field(
+        description="The value's change since the meeting before this one, when known then and "
+        "on this meeting's copy"
+    )
+    changes: list[StrategyChangeOut] = Field(
+        description="Since the meeting before this one, as Key projects counts them: this "
+        "meeting's copy of the list against that meeting's. Empty: none, or no meeting before"
     )
     # Part 6: the win plan's lines and news that matters, written ahead (no AI when it opens).
     # Optional in the website's types only, so its test data written before them still type-checks.
@@ -1513,6 +1587,12 @@ class StrategyMeetingOut(OutModel):
     version: int
     can_run: bool = Field(description="I may move it on, take notes and end it: the Run tick")
     ai_on: bool = Field(description="AI reads the notes now. Off: a typed note is kept as it is")
+    voice_tool: VoiceTool = Field(
+        description="Which voice to text tool Talk uses: the same setting as Log call's mic, here "
+        "for the Strategy meeting ticks. browser_service (the browser's own speech service), "
+        "browser_model (a free model on the device) or typing (no mic). browser_service comes "
+        "only once the server allows it: until then it comes as browser_model"
+    )
     came: list[StrategyPersonOut]
     team: list[StrategyPersonOut] = Field(description="Who an action can go to")
     last: StrategyLastActionsOut
@@ -1633,7 +1713,14 @@ class StrategySummaryOut(OutModel):
     note: str | None = Field(description="Why AI didn't write it, in plain words")
     edited_by: StrategyPersonOut | None
     edited_at: datetime | None
-    can_go_back: bool = Field(description='Edited, so "Back to the AI\'s summary" works')
+    can_go_back: bool = Field(
+        description='Edited, and the summary not sent yet, so "Back to the AI\'s summary" works'
+    )
+    added: list[str] = Field(
+        description="The points Add to the minutes added from the transcript. They follow the "
+        "summary's own points in `lines`, apart from them: Edit and Back to the AI's summary leave "
+        "them, and the finding's Undo takes one off"
+    )
 
 
 class StrategyOutTaskOut(OutModel):
@@ -1647,6 +1734,10 @@ class StrategyOutTaskOut(OutModel):
     owner: StrategyPersonOut | None
     due_on: date
     tag: str | None = Field(examples=["From the transcript · 09:24", "AI recommended"])
+    done: bool = Field(
+        description="Ticked done before the minutes went: its task is made, then ticked done in "
+        "HubSpot in the same send, so HubSpot keeps the record"
+    )
     state: StrategyPartState
     error: str | None = Field(description="Why it didn't send, in plain words: Try again")
     problem: str | None = Field(description="Why it can't be sent now, in plain words")
@@ -1840,3 +1931,135 @@ class StrategyFindingAddIn(BaseModel):
     owner_id: uuid.UUID | None = None
     due_on: date | None = None
     to_value: SafeText | None = Field(None, min_length=1, max_length=100)
+
+
+# --- Part 6: keep the list right (T6-3) and the realistic total (T6-6), lane L -------------------
+
+
+class StrategyListRuleOut(OutModel):
+    """One of the five key project rules, and who checks it: code (the value and the timing) or
+    AI (the other three)."""
+
+    key: RuleKey
+    name: str = Field(examples=["A$2M or more", "a good connection"])
+    by: RuleBy
+
+
+class StrategyListVerdictOut(OutModel):
+    """One rule for one deal."""
+
+    rule: RuleKey
+    verdict: Verdict = Field(description="met, not_met, or unknown (not known, or not checked)")
+    words: str | None = Field(
+        description="Why it isn't met, or why it isn't known. null: met, or no words",
+        examples=["no warm connection yet", "under A$2M"],
+    )
+    by: RuleBy
+
+
+class StrategyListSuggestionOut(OutModel):
+    """One suggestion of the monthly check: a deal to add, or a project to take off. Its names,
+    value and place are read again as it opens; its reason is the check's."""
+
+    hubspot_deal_id: str
+    project_id: uuid.UUID | None = Field(description="Its project. null: never on the list")
+    version: int | None = Field(
+        description="Its project's version now: send it back to take a project off, and to undo "
+        "an add. null: never on the list"
+    )
+    kind: SuggestKind = Field(description="add: put it on the list. drop: take it off")
+    deal_name: str = Field(description="The project")
+    company_name: str | None
+    location: str | None = Field(description="The company's city in HubSpot")
+    amount_cents: int | None = Field(description="Its value now. null: none")
+    group: GroupKey = Field(description="Its group, or the one it would join (a guess, TBC)")
+    section: SectionKey = Field(description="Where it sits now, or would sit once added")
+    quarter: Literal["this", "next"] | None = Field(
+        description="Its section's quarter, for the button: Add to this quarter, or Add to next "
+        "quarter. null: Focus follow-up"
+    )
+    why: str = Field(
+        description="One sentence: AI's reason when it passed our checks, else code's",
+        examples=["Their lease ends in 2027, and they hired 80 people this year."],
+    )
+    ai_written: bool = Field(description="AI wrote `why`: show AiMadeMark")
+    rules: list[StrategyListVerdictOut] = Field(description="The five rules, in the sheet's order")
+    met: int = Field(ge=0, le=5)
+    rules_words: str = Field(examples=["Meets 4 of 5: no warm connection yet."])
+    done: bool = Field(
+        description="An add whose deal is on the list now, or a drop whose project is off it: "
+        "Undo puts it back"
+    )
+
+
+class StrategyListCheckOut(OutModel):
+    """The newest monthly check (Keep the list right), for the Run tick. Nothing joins or leaves
+    the list until a person clicks Take or Undo."""
+
+    checked_on: date = Field(description="The day it was checked, in Melbourne")
+    ai: bool = Field(description="AI judged its three rules. false: code's two only")
+    ai_note: str | None = Field(
+        description="Why AI's part isn't there, in plain words, when AI was switched on"
+    )
+    rules: list[StrategyListRuleOut] = Field(description="The five rules, in the sheet's order")
+    deals_checked: int = Field(ge=0, description="Open deals and projects code looked at")
+    to_add: int = Field(ge=0, description="Adds not done yet")
+    to_drop: int = Field(ge=0, description="Drops not done yet")
+    words: str = Field(examples=["2 to add, 1 to drop", "All done"])
+    suggestions: list[StrategyListSuggestionOut] = Field(
+        description="Adds, the biggest first, then drops, the surest first. 10 of each at most"
+    )
+
+
+class StrategyListCheckTileOut(OutModel):
+    """The fourth tile of Key projects: what is still to do from the newest monthly check."""
+
+    checked_on: date
+    to_add: int = Field(ge=0)
+    to_drop: int = Field(ge=0)
+    words: str = Field(examples=["2 to add, 1 to drop", "All done"])
+    ai: bool = Field(description="AI judged its three rules")
+
+
+class StrategyListCheckDoIn(BaseModel):
+    """Take a suggestion, or undo it, with the project's version last read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int | None = Field(
+        None,
+        ge=1,
+        le=INT32_MAX,
+        description="The project's version last read. Needed to take a project off, to undo an "
+        "add, and to put a project back",
+    )
+
+
+class StrategyAtRiskOut(OutModel):
+    """A project the realistic total counts as most at risk, with code's sign."""
+
+    project_id: uuid.UUID
+    company_name: str | None
+    deal_name: str
+    words: str = Field(examples=["date moved 2 times", "quiet for 20 days"])
+
+
+class StrategyRealisticTotalOut(OutModel):
+    """This quarter's likely range (AI task 10): code's maths, from how often dates slipped
+    between past meetings, and the lines under its Why?. Money in whole cents."""
+
+    meetings: int = Field(ge=0, description="Meetings that ended, that it learns from: 26 at most")
+    meetings_needed: int = Field(ge=1, examples=[12], description="It shows after this many")
+    low_cents: int | None = Field(
+        description="The likely range's low end. null: before 12 meetings, with too little to "
+        "learn from, or no value this quarter"
+    )
+    high_cents: int | None = Field(description="Its high end, never more than the total")
+    why: list[str] = Field(
+        description="The lines under Why?: AI's, checked, else code's own. Empty without a range"
+    )
+    ai_written: bool = Field(description="AI wrote `why`: show AiMadeMark")
+    at_risk: list[StrategyAtRiskOut] = Field(description="Code's 3 at most, the riskiest first")
+
+
+StrategyProjectsOut.model_rebuild()

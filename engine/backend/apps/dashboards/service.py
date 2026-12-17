@@ -13,8 +13,9 @@
   who can open Jobs (`ops.for_reader`: the Ops tick), the links into Finance's claims only for
   an approver (`claims.for_reader`: the Approve claims tick), the links into Finance's Card
   coding page only for someone who codes the card (`card_coding.for_reader`: the "Code the card
-  statement" tick), and their own bar marked on the BD reps chart (`marked_for`: their
-  account's HubSpot user; no owner id is sent for it).
+  statement" tick), the links into the Strategy meeting tab only for someone who can open it
+  (`strategy.for_reader`: either of its ticks, PLAN-V38 T7-1), and their own bar marked on the BD
+  reps chart (`marked_for`: their account's HubSpot user; no owner id is sent for it).
 - **The Overview** (`counted`) gathers the other modules this person may see, each through the
   same memory, so its own memory is kept for each set of modules, with their settings. Its big
   move (choice 15) is a lead's only with that project's tick (`projects_of`, as Today has them),
@@ -38,7 +39,7 @@ from typing import Final, cast, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import actions, card_coding, claims, notes, ops
+from apps.dashboards import actions, card_coding, claims, notes, ops, strategy
 from apps.dashboards.bd import REPS_KEY
 from apps.dashboards.cache import DashboardCache
 from apps.dashboards.modules import (
@@ -385,6 +386,9 @@ async def read_dashboard(
     )
     fitted = claims.for_reader(fitted, opens=can_feature(access.auth, claims.APPROVE_TICK))
     fitted = card_coding.for_reader(fitted, opens=can_feature(access.auth, card_coding.CODE_TICK))
+    fitted = strategy.for_reader(
+        fitted, opens=any(can_feature(access.auth, tick) for tick in strategy.TICKS)
+    )
     mine = marked_for(fitted, my_owner(access))
     # This week's saved note, read after the 5-minute memory and the person's own buttons.
     return await notes.with_note(mine, session=session, scope=scope, now=now, visible=seen)

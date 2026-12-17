@@ -191,7 +191,7 @@ describe('the Strategy meeting group', () => {
 
   it('holds the field map, the rules and each AI task’s switch and cap', () => {
     const fields = ['status', 'next_action', 'cr_rep', 'group', 'focus', 'rating']
-    for (const field of [...fields, 'strategy_date', 'list', 'description', 'location']) {
+    for (const field of [...fields, 'strategy_date', 'description', 'location']) {
       expect(groupOf(`strategy_meeting_field_${field}`), field).toBe('strategy_meeting')
     }
     for (const rule of ['min_value_aud', 'first_cards', 'quiet_weeks', 'moved_times']) {
@@ -232,7 +232,8 @@ describe('the Strategy meeting group', () => {
 
   it('says what a blank field means', () => {
     expect(blankWordsOf('strategy_meeting_field_status')).toBe('Kept in Contour HQ')
-    expect(blankWordsOf('strategy_meeting_field_list')).toBe('Kept in Contour HQ')
+    // The list field waits for S2, so it isn't one of Admin's fields (PLAN-V38 choice 8).
+    expect(blankWordsOf('strategy_meeting_field_list')).toBeNull()
     expect(blankWordsOf('strategy_meeting_field_location')).toBe('Not shown')
     expect(blankWordsOf('bd_team_name')).toBeNull()
   })

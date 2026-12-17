@@ -171,6 +171,7 @@ async def test_the_day_before_shows_each_person_their_updates_and_the_team(
         "meeting_open": False,
         "projects": 3,  # never the one taken off
         "ready": 2,  # Sam's (updated since) and Kim's (nothing new since)
+        "quarter_cents": 0,  # no deal here has a value (test_report_api.py adds one up)
         "people": 3,
         "people_ready": 2,
         "mine": 1,
@@ -199,6 +200,7 @@ async def test_the_day_before_shows_each_person_their_updates_and_the_team(
         ),
     ]
     assert jos[1].count is None  # a verb title takes no number in front; the line says how many
+    assert jos[1].link == "/strategy-meeting/updates"  # "Update now" opens Status updates
     assert await todays(world, people["sam"]) == []  # all ready
     assert await todays(world, people["kim"]) == []
     assert shown(await todays(world, people["chair"])) == [

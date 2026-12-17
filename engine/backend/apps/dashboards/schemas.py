@@ -27,6 +27,10 @@ list in Ops that the number counts, with the same filter), three row kinds (`han
 done, for each job). Hand over to Ops now opens the deal's job in Ops, so it has no `reminder`.
 
 PLAN-V35 T5-4 (What changed) only added a dashboard's `note`, in the same way.
+
+PLAN-V38 T7-1 (the Strategy meeting report) only added: the module `strategy` and two row kinds
+(`slipped_project` and `late_action`). Its cards', bars' and rows' links open the Strategy
+meeting tab, and only for a reader who can open it.
 """
 
 import uuid
@@ -39,8 +43,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 
 # The built modules (PLAN-V30 choice 2). Claims and Ops joined with PLAN-V35's Parts 2 and 4; Card
-# coding joins with its Part 3.
-ModuleKey = Literal["overview", "bd", "sales", "claims", "card_coding", "ops"]
+# coding joins with its Part 3; the Strategy meeting with PLAN-V38's Part 7.
+ModuleKey = Literal["overview", "bd", "sales", "claims", "card_coding", "ops", "strategy"]
 # Whole team, or just me (choice 23).
 Scope = Literal["team", "me"]
 # A KPI's status (choice 4). Amber only for behind and needs_you.
@@ -85,6 +89,8 @@ RowKind = Literal[
     "handover_due",
     "late_job",
     "variation_waiting",
+    "slipped_project",
+    "late_action",
 ]
 TaskKind = Literal["call", "email", "todo"]
 # The Sales pipeline's open deals, by how far on their stage is (T4-2, `stages.py`).
@@ -402,7 +408,12 @@ class RowOut(OutModel):
             "open job that is late. variation_waiting: a variation still waits for the client. "
             "card_month: on Card coding, a card statement month that isn't fully exported; "
             "`company` holds its name and, as `link`, Finance's Card coding page on that month. "
-            "No button, and only for someone with Finance's Code the card statement tick"
+            "No button, and only for someone with Finance's Code the card statement tick. The "
+            "Strategy meeting report's rows (PLAN-V38 T7-1), each with no button: "
+            "slipped_project: a key project whose date moved later since the last meeting "
+            "(`company` holds the project's name and, as `link`, its panel on Key projects). "
+            "late_action: an action from one of the last 4 meetings, open and past its day "
+            "(`company` holds its project's name and, as `link`, everyone's Actions)"
         )
     )
     company: CompanyRef
@@ -504,7 +515,10 @@ class BarOut(OutModel):
         ),
     )
 
-    key: str = Field(description="A HubSpot owner's id, a week's last day, or a job stage's key")
+    key: str = Field(
+        description="A HubSpot owner's id, a week's last day, a job stage's key, a key projects "
+        "section's key, or a key project's id"
+    )
     label: str = Field(examples=["Jo Sample"])
     value: Decimal
     value_text: str

@@ -10,6 +10,10 @@
  * - **AI's fill of an empty field,** with its source and "Don't fill" or "Fill it", and the
  *   person's own changes from Edit.
  * - **Its foot:** the next action, Edit and "Keep the old one" (or "Use the draft").
+ * - **A quick change keeps the keyboard's focus** ("Don't fill", "Fill it", "Keep the old one",
+ *   "Use the draft"): while it is on its way, its button is marked as off and a press does
+ *   nothing, but it is never `disabled`, which would drop the focus to the page itself. Once the
+ *   card comes back, the same button says its other word (PLAN-V38 T3-5).
  *
  * A Viewer, or someone else's card, has no buttons. On a phone it is the one draft on screen
  * ("Draft 1 of 2"), with Edit and Keep the old one full width: its Save is the bar's.
@@ -49,6 +53,9 @@ import {
 
 type Fillable = 'close_date' | 'strategy_on' | 'amount'
 const FILLABLE = new Set<StrategyUpdateField['field']>(['close_date', 'strategy_on', 'amount'])
+
+/** A quick change's button while a change waits: dimmed, as `disabled` would be. */
+const WAITS = 'aria-disabled:opacity-50'
 
 export interface DraftStep {
   /** "Draft 1 of 2": its place among the drafts this visit started with. */
@@ -174,10 +181,12 @@ function Fills({
               type="button"
               variant="link"
               size="sm"
-              disabled={disabled}
+              // Marked as off, never `disabled`, so it keeps the focus (see the top of the file).
+              aria-disabled={disabled || undefined}
               aria-label={`${field.fill ? DONT_FILL : FILL_IT}: ${field.label}`}
-              className="h-auto px-0 py-0.5 touch:min-h-11 touch:min-w-11"
+              className={cn('h-auto px-0 py-0.5 touch:min-h-11 touch:min-w-11', WAITS)}
               onClick={() => {
+                if (disabled) return
                 onFill(field.field as Fillable, !field.fill)
               }}
             >
@@ -203,6 +212,7 @@ export function DraftCard({
 }: DraftCardProps) {
   const titleId = useId()
   const changes = changesWords(card.fields, today)
+  const kept = card.choice === 'keep_old'
   const canKeep = Boolean(card.now.text)
   const shownProblem = problem ?? (card.state === 'not_saved' ? card.error : null)
   const waits = busy || card.state === 'saving'
@@ -324,31 +334,22 @@ export function DraftCard({
               <UPDATE_ICONS.edited aria-hidden="true" />
               {EDIT}
             </Button>
-            {card.choice === 'keep_old' ? (
+            {kept || canKeep ? (
+              // One button whose words swap, so the focus stays on it: "Keep the old one"
+              // becomes "Use the draft". Marked as off, never `disabled` (see the top of the file).
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={waits}
+                aria-disabled={waits || undefined}
                 aria-describedby={titleId}
+                className={WAITS}
                 onClick={() => {
-                  onChoice('draft')
+                  if (waits) return
+                  onChoice(kept ? 'draft' : 'keep_old')
                 }}
               >
-                {USE_THE_DRAFT}
-              </Button>
-            ) : canKeep ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={waits}
-                aria-describedby={titleId}
-                onClick={() => {
-                  onChoice('keep_old')
-                }}
-              >
-                {KEEP_THE_OLD_ONE}
+                {kept ? USE_THE_DRAFT : KEEP_THE_OLD_ONE}
               </Button>
             ) : null}
           </div>
