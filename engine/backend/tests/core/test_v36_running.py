@@ -47,6 +47,7 @@ LEAD_FINDER: set[str] = set(APP_FEATURES["lead_finder"])
 COMPANIES: set[str] = {"companies.companies"}
 CALL_LOGS: set[str] = {"companies.call_logs"}
 REPORTING: set[str] = set(DASHBOARD_FEATURES)
+STRATEGY_MEETING: set[str] = {"strategy_meeting.join", "strategy_meeting.run"}
 CITY_JOBS = {f"Find new leads: {city_words(city)}" for city, _ in CITY_DAYS}
 
 # Choice 18, job by job: who sees each one run. An empty set is the Platform admin only.
@@ -70,6 +71,7 @@ TICKS: dict[str, set[str]] = {
     "Ops: jobs from won deals": {"ops.jobs"},
     "What changed: the notes under each report": REPORTING,
     "Leads that worked: the month's count": REPORTING,
+    "Strategy meeting: status update drafts": STRATEGY_MEETING,
     "Old sign-in records": set(),
 }
 
@@ -123,6 +125,7 @@ OPENS: dict[str, set[str]] = {
     "/ops/jobs": {"ops.jobs"},
     "/reporting": REPORTING,
     "/reporting/bd": {"dashboards.bd"},
+    "/strategy-meeting/updates": STRATEGY_MEETING,
 }
 
 

@@ -298,13 +298,15 @@ def test_the_job_runs_daily_at_7_in_melbourne_and_starts_switched_off() -> None:
 def test_a_save_shows_at_once_until_hubspot_changes_the_deal_again() -> None:
     """With the status in a field the copy reads, a save is shown until the next copy brings a
     newer change from HubSpot."""
-    settings = Settings(_env_file=None, strategy_meeting_field_status="hs_next_step")
+    # One of Contour's own deal fields (`deal_custom`): the field map refuses the deal's own
+    # fields, like its next step (T1-6).
+    settings = Settings(_env_file=None, strategy_meeting_field_status="deal_overview")
     saved = Update(saved_text="Test fit sent.", saved_at=datetime(2026, 12, 14, 2, 0, tzinfo=UTC))
     copy = HubSpotDeal(
         hubspot_deal_id="9",
         hubspot_company_id="101",
         name="Northwind fit-out",
-        next_step="Layout agreed.",
+        custom_fields={"deal_overview": "Layout agreed."},
         hubspot_updated_at=datetime(2026, 12, 12, 2, 0, tzinfo=UTC),
     )
     assert deal_values.status_now(settings, copy, saved) == "Test fit sent."
