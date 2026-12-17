@@ -17,7 +17,7 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 - **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S1). Parts 1 to 7: 0 of 38. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 0 of 38. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -463,7 +463,7 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the cloud session).
+- [x] **S0. The branch and the computer** (the cloud session). Done on 17 Dec 2026 (see the Log).
   - `plan-v38` is on GitHub with this plan: `git fetch origin`, `git switch plan-v38`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
@@ -697,3 +697,8 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **What didn't change:** the date sets the quarter, the list is Contour HQ's own until HubSpot has a field for it, a transcript isn't kept, the field map stays with the Platform admin, and the screens say "AI". The table in "The prototype" gives each reason.
   - **The names were checked, by count only,** against the laptop's HubSpot copy: its companies, deals, owners and users. None of the prototype's 20 companies or 19 people matched one. The laptop's copy holds no contacts, so the people couldn't be checked against contacts. To leave no doubt, every person's surname in the repo's copy is "Sample", and one company has a new made-up name.
   - **`.gitignore`** now tracks `design/prototypes/`.
+- 17 Dec 2026, **S0, the cloud session** (Al-khair: "implement v38 cleanly then after that merge it in the main rbanch and then push it in the github." So, as for PLAN-V31 to PLAN-V37, the build is joined into `master` and pushed on his word, which deploys it. Paid checks, HubSpot writes, real emails and live settings still wait for the laptop.)
+  - **The branch:** the cloud session's own branch, `claude/sweet-carson-vp4hlm`, was moved to `plan-v38` (`bc59dec`) by a fast-forward, and is the join branch. Each lane works in its own worktree and branch, joined as merge commits. Both `plan-v38` and the session's branch are pushed after each joined part.
+  - **The computer:** 4 CPUs and 15 GB. The database is the computer's PostgreSQL 16 with pgvector 0.6.0 (apt), on port 5433. `engine/.env` holds the `POSTGRES_*` lines only. Python is uv's 3.12.13 (`uv python install 3.12`, then `uv sync --frozen --python 3.12.13`), as for PLAN-V37. No Contour key is in the environment.
+  - **The newest migration** is still `0053_v37_people`, so this plan's stays `0054_v38_strategy_meeting`.
+  - **The baseline** (`plan-v38` at `bc59dec`, the same code as `master` at `2f4007fa`): the fast backend tests, 6,413 passed and 45 skipped, in 5 min 33 s; the website, 7,032 passed in 398 files, in 6 min 16 s.

@@ -5308,6 +5308,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/strategy-meeting/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the meeting's week is for me
+         * @description The Now tile and Home's card: the next meeting and when it starts, where today is (the day before, the day, after until the minutes are sent, or otherwise), how many projects and people are ready, my projects and the updates I have to check, the minutes waiting (Run tick only) and my actions this week. Counts only, from Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_meeting_now"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The meeting's settings
+         * @description The day, the time (Melbourne's), how often, the reminder the day before, and who also gets the minutes, by name. Also where the status update is saved, in words: the field map is changed by the Platform admin in Admin → Settings, never here. `can_change` says whether I may save them. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_meeting_settings"];
+        /**
+         * Save the meeting's settings
+         * @description Saves the meeting's own settings, all or none, and nothing else: every field is sent each time. Who also gets the minutes is picked by account, and each must have a Contour address. Every two weeks counts from `first_meeting_on`, or the next meeting. 422 `meeting_settings_invalid` in plain words. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Run tick.
+         */
+        put: operations["save_strategy_meeting_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/today/items": {
         parameters: {
             query?: never;
@@ -18214,7 +18258,7 @@ export interface components {
              * Features
              * @description Ticks for this account. Left out: the role's starting ticks, or the Call logs tick only for No HubSpot user.
              */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "strategy_meeting.join" | "strategy_meeting.run" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "dashboards.strategy" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
             /**
              * Hubspot Owner Id
              * @description Their HubSpot user: an active owner's id from GET /hubspot/owners. A new person needs this or `no_hubspot_user` (422 `hubspot_choice_missing` for neither)
@@ -18354,7 +18398,7 @@ export interface components {
              */
             days?: number | null;
             /** Features */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "strategy_meeting.join" | "strategy_meeting.run" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "dashboards.strategy" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
             /**
              * Live Voice
              * @description Live voice (paid by the minute) for this person (PLAN-V28 choice 16): true or false. It works only while the server has live voice on, and with the Call logs or the Meetings tick. A change applies to their next talk
@@ -23708,6 +23752,205 @@ export interface components {
             /** Web Searches */
             web_searches: number;
         };
+        /**
+         * StrategyMeetingSettingsIn
+         * @description The meeting's own settings, and nothing else (choice 6). Every field is sent each time.
+         */
+        StrategyMeetingSettingsIn: {
+            /**
+             * Day
+             * @enum {string}
+             */
+            day: "monday" | "tuesday" | "wednesday" | "thursday" | "friday";
+            /**
+             * Every
+             * @enum {string}
+             */
+            every: "weekly" | "every_two_weeks";
+            /**
+             * First Meeting On
+             * @description Every two weeks only: the day of the next meeting, which the weeks count from. It must fall on `day`, today or later. null: the next one on the calendar
+             */
+            first_meeting_on?: string | null;
+            /**
+             * Minutes To
+             * @description Who also gets the minutes: accounts on the team, picked by name
+             */
+            minutes_to: string[];
+            /** Remind */
+            remind: boolean;
+            /**
+             * Time
+             * @example 09:00
+             */
+            time: string;
+        };
+        /**
+         * StrategyMeetingSettingsOut
+         * @description The meeting's own settings, as Meeting settings shows them, and where the status update is
+         *     saved (read only: the field map is the Platform admin's).
+         */
+        StrategyMeetingSettingsOut: {
+            /**
+             * Can Change
+             * @description Whether I may change these: the Run tick, and not a Viewer
+             */
+            can_change: boolean;
+            /**
+             * Day
+             * @description The meeting's day, in Melbourne
+             * @enum {string}
+             */
+            day: "monday" | "tuesday" | "wednesday" | "thursday" | "friday";
+            /**
+             * Every
+             * @description weekly, or every_two_weeks
+             * @enum {string}
+             */
+            every: "weekly" | "every_two_weeks";
+            /**
+             * Minutes To
+             * @description Who also gets the minutes, by name. A person whose account is gone is left out
+             */
+            minutes_to: components["schemas"]["StrategyPersonOut"][];
+            /**
+             * Next Meeting At
+             * Format: date-time
+             * @description When it starts, in UTC
+             */
+            next_meeting_at: string;
+            /**
+             * Next Meeting On
+             * Format: date
+             * @description The next meeting's day by these settings
+             */
+            next_meeting_on: string;
+            /**
+             * Remind
+             * @description Remind everyone the day before, on Today
+             */
+            remind: boolean;
+            /**
+             * Saved To
+             * @description Where the status update is saved, in words. Read only: the field map is changed in Admin → Settings
+             * @example The status update is saved to HubSpot's Sales Meeting Notes.
+             */
+            saved_to: string;
+            /**
+             * Time
+             * @description Its start, 24-hour, in Melbourne
+             * @example 09:00
+             */
+            time: string;
+            /**
+             * Time Zone
+             * @description Always Melbourne's
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+        };
+        /**
+         * StrategyNowOut
+         * @description Where the meeting's week is for me, for the Now tile and Home's card. Counts only, from
+         *     Contour HQ's own tables and its copy of HubSpot: no AI, no HubSpot request.
+         */
+        StrategyNowOut: {
+            /**
+             * Can Run
+             * @description I may start the meeting: the Run tick, and not a Viewer
+             */
+            can_run: boolean;
+            /**
+             * Meeting At
+             * Format: date-time
+             * @description When it starts by the settings, in UTC
+             */
+            meeting_at: string;
+            /**
+             * Meeting On
+             * Format: date
+             * @description The meeting the week is heading to: its day
+             */
+            meeting_on: string;
+            /**
+             * Meeting Open
+             * @description A meeting is open now: Start was pressed
+             */
+            meeting_open: boolean;
+            /**
+             * Mine
+             * @description My projects on the list
+             */
+            mine: number;
+            /**
+             * Mine Ready
+             * @description Of those, the ready ones
+             */
+            mine_ready: number;
+            /**
+             * Minutes To Send
+             * @description The last meeting ended and its minutes aren't sent. Always false without the Run tick
+             */
+            minutes_to_send: boolean;
+            /**
+             * My Actions This Week
+             * @description My open actions due this week, Monday to Sunday
+             */
+            my_actions_this_week: number;
+            /**
+             * People
+             * @description People who own a project on the list
+             */
+            people: number;
+            /**
+             * People Ready
+             * @description Of those, the ones whose projects are all ready
+             */
+            people_ready: number;
+            /**
+             * Phase
+             * @description day_before: tomorrow is a meeting day. day: a meeting is open, or today is a meeting day and its meeting hasn't ended. after: the last meeting's minutes wait to be sent (for the Run tick only). otherwise: my actions this week
+             * @enum {string}
+             */
+            phase: "day_before" | "day" | "after" | "otherwise";
+            /**
+             * Projects
+             * @description Projects on the list
+             */
+            projects: number;
+            /**
+             * Ready
+             * @description Of those, the ready ones
+             */
+            ready: number;
+            /**
+             * Ready Words
+             * @description What ready means, for the page
+             * @example Ready means updated, or nothing new since the last update.
+             */
+            ready_words: string;
+            /**
+             * To Check
+             * @description My updates for this meeting that wait for my check (drafts)
+             */
+            to_check: number;
+        };
+        /**
+         * StrategyPersonOut
+         * @description An account, by name: never an email address.
+         */
+        StrategyPersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
+        };
         /** StyleMineIn */
         StyleMineIn: {
             /**
@@ -26984,7 +27227,7 @@ export interface components {
             contact_id?: string | null;
             /**
              * Deal Id
-             * @description An activity's deal in HubSpot, or the deal whose fields are filled
+             * @description An activity's deal in HubSpot, or the deal whose fields are filled or changed
              */
             deal_id?: string | null;
             /** Domain */
@@ -26993,11 +27236,11 @@ export interface components {
             fields: components["schemas"]["FieldChange"][];
             /**
              * Kind
-             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34)
+             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34). deal_replace: a deal's fields changed from the Strategy meeting, for a named list only, never its stage (PLAN-V38)
              * @default company
              * @enum {string}
              */
-            kind: "company" | "activity" | "task" | "deal" | "contact";
+            kind: "company" | "activity" | "task" | "deal" | "contact" | "deal_replace";
             /** List Id */
             list_id: string | null;
             /** List Name */
@@ -63910,6 +64153,367 @@ export interface operations {
                 };
             };
             /** @description Arealytics isn't connected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_meeting_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyNowOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_meeting_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyMeetingSettingsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    save_strategy_meeting_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyMeetingSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyMeetingSettingsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
             409: {
                 headers: {
                     [name: string]: unknown;

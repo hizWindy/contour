@@ -38,7 +38,7 @@ import unicodedata
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any, Literal, get_args, get_origin
+from typing import Any, Final, Literal, get_args, get_origin
 
 from annotated_types import MaxLen
 from pydantic import ValidationError
@@ -51,6 +51,7 @@ from core.claude.daily import whole_cents
 from core.config import (
     CEILINGS,
     EDITABLE_KEYS,
+    STRATEGY_FIELDS,
     Settings,
     clamp_to_ceilings,
     field_bounds,
@@ -973,6 +974,192 @@ TEXT: dict[str, tuple[str, str]] = {
         "No concurrency setting can be set above this. " + ENV_ONLY_NOTE + " TBC with Levi.",
     ),
 }
+
+# --- The Strategy meeting (PLAN-V38 T1-3) ----------------------------------------------------
+
+_MEETING_TEXT: Final[dict[str, tuple[str, str]]] = {
+    "strategy_meeting_day": (
+        "Strategy meeting: day",
+        "The day of the weekly strategy meeting, Monday to Friday. Tuesday to start. It drives the "
+        "reminders, the drafts and Today; a meeting starts only when someone presses Start "
+        "meeting. Whoever runs the meeting can change it in Meeting settings.",
+    ),
+    "strategy_meeting_time": (
+        "Strategy meeting: time",
+        "When the meeting starts, in Melbourne's time zone, as a 24-hour time like 09:00. 9:00 am "
+        "to start.",
+    ),
+    "strategy_meeting_every": (
+        "Strategy meeting: how often",
+        "Weekly, or every two weeks. Weekly to start.",
+    ),
+    "strategy_meeting_count_from": (
+        "Strategy meeting: the week two-weekly meetings count from",
+        "Every two weeks, the meetings fall in this day's week, and every second week from it. "
+        "Empty: from this week. Meeting settings sets it when every two weeks is picked.",
+    ),
+    "strategy_meeting_remind": (
+        "Strategy meeting: remind everyone the day before",
+        "On: the day before the meeting, Today asks anyone with a key project that isn't ready to "
+        "update it. Off: no reminder on Today.",
+    ),
+    "strategy_meeting_minutes_to": (
+        "Strategy meeting: who also gets the minutes",
+        "People on the team who get the minutes too, by their Contour address. The minutes go "
+        "to Contour addresses only. Whoever runs the meeting picks them by name in Meeting "
+        "settings.",
+    ),
+    "strategy_meeting_min_value_aud": (
+        "Strategy meeting: the value a key project starts at (A$)",
+        "Set up Key projects suggests open deals of this value or more, and the monthly check "
+        "uses it too. A$2,000,000 to start, TBC with Levi.",
+    ),
+    "strategy_meeting_first_cards": (
+        "Strategy meeting: how many to talk about first",
+        "The most cards in Talk about these first: a date that passed, a date that moved, weeks "
+        "with no activity, no next action, or a late action. 4 to start, TBC with Levi.",
+    ),
+    "strategy_meeting_quiet_weeks": (
+        "Strategy meeting: weeks with no activity before a card",
+        "A key project with no activity for this many weeks goes on Talk about these first. 3 to "
+        "start, TBC with Levi.",
+    ),
+    "strategy_meeting_moved_times": (
+        "Strategy meeting: times a date moves before a card",
+        "A key project whose date moved this many times goes on Talk about these first. 2 to "
+        "start, TBC with Levi.",
+    ),
+    "strategy_meeting_project_names_in_emails": (
+        "Strategy meeting: project names in emails",
+        "On: the minutes and the reminders name the projects, as the team email does. Off: they "
+        "give counts and a link to the page instead.",
+    ),
+}
+
+# The field map (PLAN-V38 choice 5): each of the tab's fields, as its label names it.
+_FIELD_LABELS: Final[dict[str, str]] = {
+    "status": "Status update",
+    "next_action": "Next action",
+    "cr_rep": "Client relations rep",
+    "group": "Group (BD or CR)",
+    "focus": "Focus follow-up",
+    "rating": "Rating",
+    "strategy_date": "Strategy date",
+    "list": "On the list (the deal's Strategy meeting field)",
+    "description": "Description (read only)",
+    "location": "Location (read only)",
+}
+_READ_ONLY_FIELDS: Final = frozenset({"description", "location"})
+_FIELD_MAP_WORDS: Final = (
+    "The internal name of the HubSpot deal field that holds it, like sales_meeting_notes. "
+    "Empty: it is kept in Contour HQ, and the tab works the same. Never the deal's stage or "
+    "pipeline, and never one HubSpot field for two of the tab's fields."
+)
+_READ_ONLY_FIELD_WORDS: Final = (
+    "The internal name of the HubSpot deal field that holds it. Read only: Contour HQ never "
+    "writes it. Empty: the tab shows nothing for it."
+)
+
+# The ten AI tasks (choice 43): (the name, what AI does, about what it costs, all estimates).
+_STRATEGY_AI: Final[dict[str, tuple[str, str, str]]] = {
+    "strategy_drafts": (
+        "Status update drafts",
+        "drafts each key project's status update and next action the day before the meeting, "
+        "from its calls, call notes and meetings in Contour HQ. Off: the page shows code's own "
+        "draft, last week's update and what changed since",
+        "About 2 US cents a project.",
+    ),
+    "strategy_question": (
+        "The question to ask",
+        "writes the question to ask on each Talk about these first card, after each HubSpot copy. "
+        "Off: the card shows code's reason only",
+        "Under 1 US cent a card.",
+    ),
+    "strategy_notes": (
+        "Meeting notes",
+        "turns what is said in the meeting into actions and HubSpot changes for the chair to "
+        "confirm, writes the minutes' summary, and reads an uploaded transcript. Off: notes are "
+        "kept as typed, and the chair adds each action by hand",
+        "About 1 to 2 US cents a note, 5 for the minutes and 10 to 30 for a transcript.",
+    ),
+    "strategy_win_plan": (
+        "The win plan",
+        "writes three lines on who decides, what to pitch and the main risk, and questions to "
+        "ask, from the company's Research report, call notes and news. Off: no win plan",
+        "About 2 US cents a project.",
+    ),
+    "strategy_honest": (
+        "Keep Actions honest",
+        "each morning, matches HubSpot meetings, call logs and deal changes to open actions, and "
+        "marks one Looks done with its proof. A person always confirms. Off: no Looks done",
+        "About 1 US cent a morning.",
+    ),
+    "strategy_news": (
+        "News that matters",
+        "each week, searches the web for a lease, a move, hiring, funding or a new leader at each "
+        "key project's company, with its source. Off: no news. It searches the web, so it has "
+        "the lowest limit",
+        "About 5 to 10 US cents a project.",
+    ),
+    "strategy_list_check": (
+        "Keep the list right",
+        "each month, checks deals against the list's rules and suggests what to add or drop. "
+        "Nothing joins or leaves the list without a click. Off: no suggestions",
+        "About 10 US cents a month.",
+    ),
+    "strategy_handover": (
+        "The handover note",
+        "when a project moves from BD to CR, drafts a handover note from its history for a "
+        "person to edit. Off: no draft",
+        "About 3 US cents a note.",
+    ),
+    "strategy_head_start": (
+        "A head start",
+        "once the minutes are sent, drafts an email, readies call prep or finds free times for "
+        "each action. Contour HQ never sends the email. Off: no head start",
+        "About 1 US cent an action.",
+    ),
+    "strategy_total": (
+        "The realistic total",
+        "explains the likely range beside the quarter's total, which code works out from how "
+        "often dates slipped, after 12 meetings. Off: the range without its Why",
+        "About 1 US cent a week.",
+    ),
+}
+
+
+def _strategy_meeting_text() -> dict[str, tuple[str, str]]:
+    """The Strategy meeting's settings words: its own, the field map and its ten AI tasks."""
+    words = dict(_MEETING_TEXT)
+    for field, label in _FIELD_LABELS.items():
+        words[STRATEGY_FIELDS[field]] = (
+            f"Strategy meeting field: {label}",
+            _READ_ONLY_FIELD_WORDS if field in _READ_ONLY_FIELDS else _FIELD_MAP_WORDS,
+        )
+    for task, (name, does, cost) in _STRATEGY_AI.items():
+        words[f"ai_{task}_enabled"] = (
+            f"AI: {name}",
+            f"AI {does}. {cost} Estimates, TBC. Off until an admin switches it on.",
+        )
+        words[f"ai_{task}_cap_usd"] = (
+            f"{name}: AI limit for one day (US$)",
+            "The most it may cost in one day, from midnight in Melbourne, inside the cap for one "
+            "day. At the limit, the page shows code's own words until tomorrow. TBC.",
+        )
+        words[f"model_{task}"] = (
+            f"{name}: model",
+            "The Claude model it uses. Empty: the call notes' model.",
+        )
+        words[f"effort_{task}"] = (
+            f"{name}: effort",
+            "How hard Claude thinks. Higher costs more and takes longer.",
+        )
+        words[f"think_first_{task}"] = (f"{name}: Think first", THINK_FIRST_WORDS)
+        words[f"max_tokens_{task}"] = (f"{name}: output limit", OUTPUT_LIMIT_WORDS)
+    return words
+
+
+TEXT |= _strategy_meeting_text()
 
 
 # --- Kinds of setting ----------------------------------------------------------------------

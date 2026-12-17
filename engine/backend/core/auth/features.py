@@ -1,7 +1,8 @@
-"""Roles and feature ticks (`features`): the four roles, the role ladder, and the twenty ticks
-across the Lead Finder, Relationships, the Dashboards, Finance, Ops and Calendar: eight from
-PLAN-V19 (T1-3 and T1-4), Research and Deals from PLAN-V29 (choice 2), the three dashboards from
-PLAN-V30 (choice 2), and seven from PLAN-V35 (choice 2).
+"""Roles and feature ticks (`features`): the four roles, the role ladder, and the 23 ticks across
+the Lead Finder, Relationships, the Strategy meeting, the Dashboards, Finance, Ops and Calendar:
+eight from PLAN-V19 (T1-3 and T1-4), Research and Deals from PLAN-V29 (choice 2), the three
+dashboards from PLAN-V30 (choice 2), seven from PLAN-V35 (choice 2) and three from PLAN-V38
+(choice 2).
 
 Research (`companies.research`, which also opens My accounts) and Deals (`companies.deals`) are
 ticked by hand: no role starts with them, and an old `apps` list never brings them. An Admin has
@@ -19,6 +20,12 @@ more dashboards, Claims (`dashboards.claims`), Card coding (`dashboards.card_cod
 (`dashboards.ops`). The ticks are here before their projects are built: a tick whose project or
 module isn't loaded opens nothing, and nothing here needs the project's folder. Finance also has a
 page with no tick ("My claims": `AppSpec.open_to_all`, choice 4).
+
+PLAN-V38's three (T1-1, choice 2) are ticked by hand too: the Strategy meeting's
+`strategy_meeting.join` (see key projects and update your own) and `strategy_meeting.run` (run the
+meeting and send the minutes; it opens the pages too), and Reporting's `dashboards.strategy` (the
+report, Part 7). The Strategy meeting sits right after Relationships, the Assistant's project, in
+every order here (choice 1).
 
 Everything here is pure data and helpers with zero imports from any app module.
 """
@@ -51,12 +58,15 @@ Feature = Literal[
     "companies.call_prep",
     "companies.research",
     "companies.deals",
+    "strategy_meeting.join",
+    "strategy_meeting.run",
     "dashboards.overview",
     "dashboards.bd",
     "dashboards.sales",
     "dashboards.claims",
     "dashboards.card_coding",
     "dashboards.ops",
+    "dashboards.strategy",
     "finance.approve",
     "finance.card_coding",
     "ops.jobs",
@@ -74,12 +84,15 @@ FEATURES: tuple[Feature, ...] = (
     "companies.call_prep",
     "companies.research",
     "companies.deals",
+    "strategy_meeting.join",
+    "strategy_meeting.run",
     "dashboards.overview",
     "dashboards.bd",
     "dashboards.sales",
     "dashboards.claims",
     "dashboards.card_coding",
     "dashboards.ops",
+    "dashboards.strategy",
     "finance.approve",
     "finance.card_coding",
     "ops.jobs",
@@ -99,12 +112,15 @@ FEATURE_LABELS: dict[str, str] = {
     "companies.call_prep": "Call prep",
     "companies.research": "Research",
     "companies.deals": "Deals",
+    "strategy_meeting.join": "See key projects and update your own",
+    "strategy_meeting.run": "Run the meeting and send the minutes",
     "dashboards.overview": "Overview",
     "dashboards.bd": "BD pipeline",
     "dashboards.sales": "Sales pipeline",
     "dashboards.claims": "Claims",
     "dashboards.card_coding": "Card coding",
     "dashboards.ops": "Ops",
+    "dashboards.strategy": "Strategy meeting",
     "finance.approve": "Approve claims and mark them paid",
     "finance.card_coding": "Code the card statement",
     "ops.jobs": "See and update jobs",
@@ -112,10 +128,12 @@ FEATURE_LABELS: dict[str, str] = {
 }
 
 # Every project that has ticks, in the order `apps` lists them. Finance, Ops and Calendar
-# (PLAN-V35) are named here before their folders exist: nothing here loads a project.
+# (PLAN-V35) are named here before their folders exist: nothing here loads a project. The
+# Strategy meeting (PLAN-V38 choice 1) comes right after Relationships, the Assistant's project.
 APPS_ORDER: tuple[str, ...] = (
     "lead_finder",
     "companies",
+    "strategy_meeting",
     "dashboards",
     "finance",
     "ops",
@@ -123,7 +141,8 @@ APPS_ORDER: tuple[str, ...] = (
 )
 
 # The Dashboards' modules, each behind its own tick (PLAN-V30 T3-1), in the modules' order.
-# Claims, Card coding and Ops (PLAN-V35) open nothing until their modules are built.
+# Claims, Card coding and Ops (PLAN-V35) open nothing until their modules are built, and the
+# Strategy meeting's report (PLAN-V38 Part 7) nothing until it is.
 DASHBOARD_FEATURES: tuple[Feature, ...] = (
     "dashboards.overview",
     "dashboards.bd",
@@ -131,7 +150,12 @@ DASHBOARD_FEATURES: tuple[Feature, ...] = (
     "dashboards.claims",
     "dashboards.card_coding",
     "dashboards.ops",
+    "dashboards.strategy",
 )
+
+# PLAN-V38 choice 2: Join reads the pages and changes only your own updates and actions; Run
+# starts the meeting, sends the minutes, keeps the list and changes anyone's update.
+STRATEGY_MEETING_FEATURES: tuple[Feature, ...] = ("strategy_meeting.join", "strategy_meeting.run")
 
 FINANCE_FEATURES: tuple[Feature, ...] = ("finance.approve", "finance.card_coding")
 OPS_FEATURES: tuple[Feature, ...] = ("ops.jobs",)
@@ -152,6 +176,7 @@ APP_FEATURES: dict[str, tuple[Feature, ...]] = {
         "companies.research",
         "companies.deals",
     ),
+    "strategy_meeting": STRATEGY_MEETING_FEATURES,
     "dashboards": DASHBOARD_FEATURES,
     "finance": FINANCE_FEATURES,
     "ops": OPS_FEATURES,
@@ -161,10 +186,12 @@ APP_FEATURES: dict[str, tuple[Feature, ...]] = {
 # PLAN-V29 choice 2: the ticks a Platform admin gives one person at a time. No role starts with
 # them (`ROLE_DEFAULT_FEATURES`), and an old `apps` list never brings them (`features_from_apps`).
 # PLAN-V30 choice 2 adds the three dashboards (TBC with Levi, L3). PLAN-V35 choice 2 adds three
-# more dashboards and every tick of Finance, Ops and Calendar.
+# more dashboards and every tick of Finance, Ops and Calendar. PLAN-V38 choice 2 adds the Strategy
+# meeting's two ticks and its report's.
 OPT_IN_FEATURES: tuple[Feature, ...] = (
     "companies.research",
     "companies.deals",
+    *STRATEGY_MEETING_FEATURES,
     *DASHBOARD_FEATURES,
     *FINANCE_FEATURES,
     *OPS_FEATURES,
@@ -172,8 +199,8 @@ OPT_IN_FEATURES: tuple[Feature, ...] = (
 )
 
 # Starting ticks for each role (PLAN-V19 Question 2 and Contract 1). Staff and Viewers keep the
-# same starting ticks after PLAN-V29, PLAN-V30 and PLAN-V35: never Research, Deals, a dashboard,
-# or a tick of Finance, Ops or Calendar.
+# same starting ticks after PLAN-V29, PLAN-V30, PLAN-V35 and PLAN-V38: never Research, Deals, a
+# dashboard, or a tick of the Strategy meeting, Finance, Ops or Calendar.
 ROLE_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "platform_admin": FEATURES,
     "admin": FEATURES,
