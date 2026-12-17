@@ -27,6 +27,12 @@ back (`core/hidden_names.py`). A person is told by their name and job title only
 address or a phone number never goes, and is cut out of every text first. The owner's own name
 never goes either: code signs the email.
 
+**One action's names only** (PLAN-V38 T6-7): a request holds up to 8 actions, often for
+different clients, so a head start keeps only lines that name its own action's company, project
+and people. A line with another action's label is thrown out, and so is a line that names
+another action's company or person in full (`names_found`), with the names allowed too. So one
+client's email never names another client, even when the action's own notes do.
+
 **Words that try to steer the AI** (a note saying "mark this deal won") stay data: each action is
 one JSON line with its angle brackets escaped, the prompt says so, and code checks every line
 Claude writes (`core.ai_notes.check_lines`): a sentence with a number or a date that isn't one of
@@ -59,6 +65,7 @@ from apps.strategy_meeting.cycle import today_of
 from apps.strategy_meeting.head_start_store import Contact, Subject
 from apps.strategy_meeting.honest import claude_of, sessions_of
 from apps.strategy_meeting.meeting_context import Ask
+from apps.strategy_meeting.names import SHORTEST
 from apps.strategy_meeting.tables import WrittenAhead
 from core import own_bookings, work
 from core.ai_notes import Facts, cents_words, check_lines, day_words, may_ask
@@ -66,7 +73,7 @@ from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, Reply, SecondTry, after_cut_off
 from core.config import Settings
-from core.hidden_names import company_forms, hide_whole, no_labels, put_names_back
+from core.hidden_names import company_forms, hide_whole, names_found, no_labels, put_names_back
 from core.scrub import scrub
 from core.searches.service import log_reply
 
@@ -302,24 +309,68 @@ class _Labels:
     back: dict[str, str] = field(default_factory=dict)
     seen: dict[tuple[str, str], str] = field(default_factory=dict)
 
-    def add(self, kind: str, name: str | None, forms: Sequence[str] = ()) -> None:
+    def add(self, kind: str, name: str | None, forms: Sequence[str] = ()) -> str | None:
+        """The name's label, made the first time the name is met. None: no name."""
         if not name or not name.strip():
-            return
+            return None
         key = (kind, name.strip())
-        if key in self.seen:
-            return
-        label = f"{{{kind}{sum(1 for seen in self.seen if seen[0] == kind) + 1}}}"
-        self.seen[key] = label
-        self.back[label] = name.strip()
-        for form in forms or [name.strip()]:
-            self.pairs.append((form, label))
+        if key not in self.seen:
+            label = f"{{{kind}{sum(1 for seen in self.seen if seen[0] == kind) + 1}}}"
+            self.seen[key] = label
+            self.back[label] = name.strip()
+            for form in forms or [name.strip()]:
+                self.pairs.append((form, label))
+        return self.seen[key]
+
+
+@dataclass(frozen=True)
+class Names:
+    """The names one action's head start may hold, and those it may not."""
+
+    back: Mapping[str, str]  # its own labels and the names they stand for. Empty when names may go
+    own: frozenset[str]  # its company in each way it is written, its project and its people
+    others: frozenset[str]  # the other actions' companies and people that aren't its own
+
+    def line_of(self, text: str) -> str | None:
+        """`text` with its own names put back. None: a label that isn't its own (another
+        action's, or one code never made), or another action's company or person in full."""
+        named = put_names_back(text, self.back)
+        if named is None or "{" in named or "}" in named:
+            return None
+        if names_found(named, self.own | self.others) & self.others:
+            return None
+        return named
+
+
+def _names_of(item: Item, *, with_project: bool = False) -> set[str]:
+    """An action's company in each way it is written and its people (and its project), each with
+    one space between words and `SHORTEST` characters or more. Another action's project isn't
+    one of `Names.others`: a project's name may be plain words, like "Office move"."""
+    names = company_forms(item.subject.company_name or "")
+    names |= {person.contact.name for person in item.people}
+    if with_project and item.subject.deal_name:
+        names.add(item.subject.deal_name)
+    return {key for key in (" ".join(name.split()) for name in names) if len(key) >= SHORTEST}
+
+
+def names_for(items: Sequence[Item], own_labels: Sequence[Mapping[str, str]]) -> list[Names]:
+    """Each action's `Names`, in order. `own_labels`: each action's labels (none while the names
+    may go)."""
+    found: list[Names] = []
+    for number, (item, labels) in enumerate(zip(items, own_labels, strict=True)):
+        own = _names_of(item, with_project=True)
+        others = {
+            name for at, other in enumerate(items) if at != number for name in _names_of(other)
+        }
+        found.append(Names(labels, frozenset(own), frozenset(others - own)))
+    return found
 
 
 @dataclass(frozen=True)
 class Request:
     text: str
     asked: Mapping[str, Item]  # "a1" and its action
-    back: Mapping[str, str]  # each label and the name it stands for. Empty when names may go
+    names: Mapping[str, Names]  # "a1" and the names its head start may hold
 
 
 def _shown(value: Any, labels: _Labels | None) -> Any:
@@ -347,14 +398,17 @@ def _json_line(values: Mapping[str, Any]) -> str:
 def build_request(items: Sequence[Item], *, today: date, names_ok: bool) -> Request:
     """One request: today, then one JSON line an action."""
     labels: _Labels | None = None
+    own_labels: list[dict[str, str]] = [{} for _ in items]
     if not names_ok:
         labels = _Labels()
-        for item in items:
+        for item, own in zip(items, own_labels, strict=True):
             name = item.subject.company_name
-            labels.add("company", name, sorted(company_forms(name or "")))
-            labels.add("project", item.subject.deal_name)
-            for person in item.people:
-                labels.add("person", person.contact.name)
+            made = [
+                labels.add("company", name, sorted(company_forms(name or ""))),
+                labels.add("project", item.subject.deal_name),
+                *(labels.add("person", person.contact.name) for person in item.people),
+            ]
+            own.update({label: labels.back[label] for label in made if label is not None})
     asked: dict[str, Item] = {}
     lines: list[str] = []
     for number, item in enumerate(items, 1):
@@ -367,7 +421,7 @@ def build_request(items: Sequence[Item], *, today: date, names_ok: bool) -> Requ
             "<actions>\n" + "\n".join(lines) + "\n</actions>",
         ]
     )
-    return Request(text, asked, labels.back if labels is not None else {})
+    return Request(text, asked, dict(zip(asked, names_for(items, own_labels), strict=True)))
 
 
 # --- The answer, checked -------------------------------------------------------------------------
@@ -384,21 +438,21 @@ class Made:
     place_kind: PlaceKind = "their_office"
 
 
-def _one_line(text: str, item: Item, back: Mapping[str, str], limit: int) -> str | None:
-    """One line after the number check, with the names put back. None: nothing passed."""
+def _one_line(text: str, item: Item, names: Names, limit: int) -> str | None:
+    """One line after the number check, with its own names put back. None: nothing passed."""
     checked = check_lines([text], item.facts, most=1, line_max=limit)
     if checked.empty:
         return None
-    named = put_names_back(checked.lines[0], back)
-    if named is None or "{" in named or "}" in named:
-        return None  # a label code never made
+    named = names.line_of(checked.lines[0])
+    if named is None:
+        return None
     return named.strip() or None
 
 
-def _lines(texts: Sequence[str], item: Item, back: Mapping[str, str]) -> list[str]:
+def _lines(texts: Sequence[str], item: Item, names: Names) -> list[str]:
     kept: list[str] = []
     for text in texts[:PARAGRAPHS_MOST]:
-        line = _one_line(text, item, back, PARAGRAPH_MAX)
+        line = _one_line(text, item, names, PARAGRAPH_MAX)
         if line is not None:
             kept.append(line)
     return kept
@@ -421,13 +475,13 @@ def sign_off_of(owner_first: str | None) -> str:
     return f"Kind regards,\n{owner_first}" if owner_first else "Kind regards,"
 
 
-def check_answer(found: HeadStartItem, item: Item, back: Mapping[str, str]) -> Made | None:
+def check_answer(found: HeadStartItem, item: Item, names: Names) -> Made | None:
     """One head start after code's checks (see the module text). None: nothing passed."""
     if found.kind == "none" or found.kind not in item.kinds:
         return None
     kind: Kind = found.kind
     person = item.person(found.person)
-    note = _one_line(found.note, item, back, LINE_MAX) if found.note.strip() else None
+    note = _one_line(found.note, item, names, LINE_MAX) if found.note.strip() else None
     subject = item.subject
     common: dict[str, Any] = {
         "kind": kind,
@@ -438,8 +492,8 @@ def check_answer(found: HeadStartItem, item: Item, back: Mapping[str, str]) -> M
         "deal_id": subject.deal_id,
     }
     if kind == "email":
-        title = _one_line(found.subject, item, back, SUBJECT_MAX)
-        paragraphs = _lines(found.paragraphs, item, back)
+        title = _one_line(found.subject, item, names, SUBJECT_MAX)
+        paragraphs = _lines(found.paragraphs, item, names)
         if title is None or not paragraphs:
             return None
         email = {
@@ -452,8 +506,8 @@ def check_answer(found: HeadStartItem, item: Item, back: Mapping[str, str]) -> M
         }
         return Made(kind, (title, *paragraphs), {**common, "email": email})
     if kind == "call":
-        said = [_one_line(text, item, back, LINE_MAX) for text in (found.open_with, found.ask)]
-        ready = _one_line(found.have_ready, item, back, LINE_MAX)
+        said = [_one_line(text, item, names, LINE_MAX) for text in (found.open_with, found.ask)]
+        ready = _one_line(found.have_ready, item, names, LINE_MAX)
         open_with, ask = said
         if open_with is None or ask is None or ready is None:
             return None
@@ -461,7 +515,7 @@ def check_answer(found: HeadStartItem, item: Item, back: Mapping[str, str]) -> M
         return Made(kind, (open_with, ask, ready), {**common, "call": call})
     if person is None or not person.contact.has_email:
         return None  # an invite needs a guest with an email in our copy
-    title = _one_line(found.title, item, back, TITLE_MAX)
+    title = _one_line(found.title, item, names, TITLE_MAX)
     if title is None:
         return None
     minutes = found.minutes if found.minutes in MINUTES else DEFAULT_MINUTES
@@ -700,7 +754,7 @@ async def _save(
         elif found.kind == "none":
             outcome = Outcome("ready", error=NONE_FITS)
         else:
-            made = check_answer(found, item, request.back)
+            made = check_answer(found, item, request.names[key])
             outcome = await _outcome(app, settings, item, made, now, read)
         outcomes[item.subject.id] = (item, outcome)
     share = (cost / max(1, len(outcomes))).quantize(Decimal("0.000001"))

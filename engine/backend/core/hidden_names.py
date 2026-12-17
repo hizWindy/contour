@@ -11,12 +11,14 @@ what Claude wrote. These are the pure parts every project shares:
 - `no_labels`: a person's own curly brackets made round, so every label Claude sees is code's.
 - `put_names_back`: each label code made turned back into its name. A label code never made
   (Claude made one up) throws the line out.
+- `names_found`: the whole names a text holds, found the way `hide_whole` finds them, so a line
+  that names someone else's company or person can be thrown out (PLAN-V38 T6-7).
 
 Its limits (TBC): a first name on its own, or a name typed in another case, goes as typed.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Final
 
 SUFFIXES: Final = re.compile(
@@ -61,15 +63,32 @@ def hide_whole(text: str, pairs: Sequence[tuple[str, str]]) -> str:
         key = " ".join(name.split())
         if key:
             labels.setdefault(key, label)
-    if not labels:
+    pattern = _whole_names(labels)
+    if pattern is None:
         return text
-    names = sorted(labels, key=len, reverse=True)
-    whole = "|".join(r"\s+".join(re.escape(word) for word in name.split()) for name in names)
-    return re.sub(
-        rf"(?<!\w)(?:{whole})(?!\w)",
-        lambda found: labels[" ".join(found.group(0).split())],
-        text,
+    return pattern.sub(lambda found: labels[" ".join(found.group(0).split())], text)
+
+
+def names_found(text: str, names: Iterable[str]) -> set[str]:
+    """The names of `names` that `text` holds whole, found the way `hide_whole` finds them: as
+    written, in one pass, the longest first. So a name inside a longer one that is also in
+    `names` isn't found on its own: in "Northwind Logistics" only "Northwind Logistics" is found,
+    not "Northwind". Each name comes back as it is in `names`, with one space between words."""
+    pattern = _whole_names(names)
+    if pattern is None:
+        return set()
+    return {" ".join(found.group(0).split()) for found in pattern.finditer(text)}
+
+
+def _whole_names(names: Iterable[str]) -> re.Pattern[str] | None:
+    """One pattern for each whole name, as it is written, the longest first. None: no name."""
+    keys = sorted(
+        {" ".join(name.split()) for name in names} - {""}, key=lambda key: (-len(key), key)
     )
+    if not keys:
+        return None
+    whole = "|".join(r"\s+".join(re.escape(word) for word in key.split()) for key in keys)
+    return re.compile(rf"(?<!\w)(?:{whole})(?!\w)")
 
 
 def no_labels(text: str) -> str:
