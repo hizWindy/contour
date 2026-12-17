@@ -188,6 +188,14 @@ ROUTES = [
     ("GET", f"{API}/strategy-meeting/now"),
     ("GET", f"{API}/strategy-meeting/settings"),
     ("PUT", f"{API}/strategy-meeting/settings"),
+    # The Strategy meeting (PLAN-V38 Part 5): Actions, the tick and its Undo, and the task check
+    ("GET", f"{API}/strategy-meeting/actions"),
+    ("POST", f"{API}/strategy-meeting/actions/check"),
+    ("POST", f"{API}/strategy-meeting/actions/bulk"),
+    ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/done"),
+    ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/reopen"),
+    ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/close"),
+    ("POST", f"{API}/strategy-meeting/actions/{{action_id}}/not-yet"),
     # Ops (PLAN-V35 Part 4)
     ("GET", f"{API}/ops/stages"),
     ("GET", f"{API}/ops/managers"),
