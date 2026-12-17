@@ -1,0 +1,203 @@
+/**
+ * Where the meeting's week is for the person looking, in words (PLAN-V38 choices 15 and 41), from
+ * `GET /strategy-meeting/now`: the Now tile on Key projects, the tiles on Status updates and
+ * Actions, Home's card and the menu's count all say the same. Plain data, no screen, so each case
+ * is tested on its own (`now-words.test.ts`).
+ *
+ * - **The day before:** "Your updates for tomorrow · 2 to check", then "Team: 4 of 6 ready.", with
+ *   "Update now". Someone with no project on the list gets the meeting's own line.
+ * - **On the day:** "Strategy meeting today, 9:00 am · 12 of 18 ready". "Start meeting" comes with
+ *   Part 4, which starts it.
+ * - **After, until sent** (the Run tick only): "Minutes ready to send".
+ * - **Otherwise:** "3 actions are yours this week".
+ *
+ * The meeting's time is Melbourne's, as every time in the app is and as Today's item says it.
+ * Counts only, from Contour HQ's own tables: nothing here asks AI or HubSpot.
+ */
+import type { StrategyNow } from '@/api/hooks/strategy-meeting'
+import { formatTime, melbourneDate, pluralise } from '@/lib/format'
+import { dayWords, readyWords } from './kit/words'
+import { ACTIONS_PATH, MINUTES_PATH, STRATEGY_MEETING_PATH, UPDATES_PATH } from './names'
+
+export const NEXT_MEETING = 'Next meeting'
+export const ON_NOW = 'On now'
+export const NO_KEY_PROJECTS = 'No key projects yet'
+export const UPDATE_NOW = 'Update now'
+export const OPEN_STATUS_UPDATES = 'Open Status updates'
+export const OPEN_MINUTES = 'Open Minutes'
+export const OPEN_ACTIONS = 'Open Actions'
+export const YOURS_THIS_WEEK = 'Yours this week'
+export const NOW_FAILED = "Where the meeting's week is couldn't be loaded right now."
+export const LOADING_NOW = "Loading where the meeting's week is."
+
+/** The day after `day` (YYYY-MM-DD), as the API writes a day. */
+export function nextDay(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  if (year === undefined || month === undefined || date === undefined) return ''
+  return new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10)
+}
+
+type When = 'open' | 'today' | 'tomorrow' | 'later'
+
+function whenOf(now: StrategyNow, today: string): When {
+  if (now.meeting_open) return 'open'
+  if (now.meeting_on === today) return 'today'
+  if (now.meeting_on === nextDay(today)) return 'tomorrow'
+  return 'later'
+}
+
+/**
+ * When the next meeting is, for Home's card: "On now", "Today, 9:00 am", "Tomorrow, 9:00 am" or
+ * "Tue 22 Dec, 9:00 am". `today` is Melbourne's day.
+ */
+export function meetingWhen(now: StrategyNow, today: string = melbourneDate()): string {
+  const time = formatTime(now.meeting_at)
+  switch (whenOf(now, today)) {
+    case 'open':
+      return ON_NOW
+    case 'today':
+      return `Today, ${time}`
+    case 'tomorrow':
+      return `Tomorrow, ${time}`
+    case 'later':
+      return `${dayWords(now.meeting_on, today)}, ${time}`
+  }
+}
+
+/**
+ * The meeting as a tile names it: "Strategy meeting now", "Strategy meeting today, 9:00 am",
+ * "Strategy meeting tomorrow, 9:00 am" or "Strategy meeting on Tue 22 Dec, 9:00 am".
+ */
+export function meetingTitle(now: StrategyNow, today: string = melbourneDate()): string {
+  const time = formatTime(now.meeting_at)
+  switch (whenOf(now, today)) {
+    case 'open':
+      return 'Strategy meeting now'
+    case 'today':
+      return `Strategy meeting today, ${time}`
+    case 'tomorrow':
+      return `Strategy meeting tomorrow, ${time}`
+    case 'later':
+      return `Strategy meeting on ${dayWords(now.meeting_on, today)}, ${time}`
+  }
+}
+
+/** "Team: 4 of 6 ready.", or nothing while nobody owns a project on the list. */
+function teamWords(now: StrategyNow): string | null {
+  return now.people > 0 ? `Team: ${readyWords(now.people_ready, now.people)}.` : null
+}
+
+/** "12 of 18 ready", or "No key projects yet" before the list has any. */
+export function listReady(now: StrategyNow): string {
+  return now.projects > 0 ? readyWords(now.ready, now.projects) : NO_KEY_PROJECTS
+}
+
+/** "3 actions are yours this week", "1 action is yours this week", "No actions are yours this week". */
+export function actionsThisWeek(count: number): string {
+  if (count === 0) return 'No actions are yours this week'
+  return `${pluralise(count, 'action')} ${count === 1 ? 'is' : 'are'} yours this week`
+}
+
+/** "2 updates to check": the menu's count, as a screen reader hears it after the page's name. */
+export function toCheckWords(count: number): string {
+  return `${pluralise(count, 'update')} to check`
+}
+
+/** A tile's words: its quiet label, its big words and the line under them. */
+export interface TileWords {
+  title: string
+  figure: string
+  line: string | null
+}
+
+/** My open actions due this week, Monday to Sunday: "3 actions", then when the next meeting is. */
+export function yoursThisWeek(now: StrategyNow, today: string = melbourneDate()): TileWords {
+  const count = now.my_actions_this_week
+  return {
+    title: YOURS_THIS_WEEK,
+    figure: count === 0 ? 'No actions' : pluralise(count, 'action'),
+    line: `${NEXT_MEETING}: ${meetingWhen(now, today)}.`,
+  }
+}
+
+/** Who is ready for the meeting: "12 of 18 ready", then what ready means. */
+export function readiness(now: StrategyNow, today: string = melbourneDate()): TileWords {
+  return { title: meetingTitle(now, today), figure: listReady(now), line: now.ready_words }
+}
+
+/** The Now tile, and Home's line: what is live in the meeting's week for me. */
+export interface NowWords extends TileWords {
+  /** The page that holds the work. */
+  to: string
+  /** The link's words. "Update now" only for someone who may save an update. */
+  go: string | null
+  /** One sentence, for Home's card: "Your updates for tomorrow · 2 to check". */
+  sentence: string
+}
+
+/**
+ * The Now tile's words for this person on this day. `canWrite`: they may save an update (not a
+ * Viewer). `today` is Melbourne's day.
+ */
+export function nowWords(
+  now: StrategyNow,
+  { canWrite, today = melbourneDate() }: { canWrite: boolean; today?: string },
+): NowWords {
+  const team = teamWords(now)
+  switch (now.phase) {
+    case 'day_before': {
+      if (now.mine === 0) {
+        // Nothing of mine on the list: the meeting's own line, as on the day.
+        const title = meetingTitle(now, today)
+        const figure = listReady(now)
+        return {
+          title,
+          figure,
+          line: team,
+          to: UPDATES_PATH,
+          go: OPEN_STATUS_UPDATES,
+          sentence: `${title} · ${figure}`,
+        }
+      }
+      const title = 'Your updates for tomorrow'
+      const figure =
+        now.to_check > 0 ? `${String(now.to_check)} to check` : readyWords(now.mine_ready, now.mine)
+      return {
+        title,
+        figure,
+        line: team,
+        to: UPDATES_PATH,
+        go: canWrite ? UPDATE_NOW : OPEN_STATUS_UPDATES,
+        sentence: `${title} · ${figure}`,
+      }
+    }
+    case 'day': {
+      const title = meetingTitle(now, today)
+      const figure = listReady(now)
+      return {
+        title,
+        figure,
+        line: team,
+        to: STRATEGY_MEETING_PATH,
+        go: null,
+        sentence: `${title} · ${figure}`,
+      }
+    }
+    case 'after':
+      return {
+        title: 'Minutes',
+        figure: 'Ready to send',
+        line: null,
+        to: MINUTES_PATH,
+        go: OPEN_MINUTES,
+        sentence: 'Minutes ready to send',
+      }
+    case 'otherwise':
+      return {
+        ...yoursThisWeek(now, today),
+        to: ACTIONS_PATH,
+        go: OPEN_ACTIONS,
+        sentence: actionsThisWeek(now.my_actions_this_week),
+      }
+  }
+}

@@ -11,6 +11,8 @@ import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-r
 import { runSummaryQueryOptions } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
+import { latePrefetch } from '@/apps/strategy-meeting/module'
+import { MEETING_PATH, STRATEGY_MEETING } from '@/apps/strategy-meeting/names'
 import { isPlatformAdmin } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
 import { AppFrame } from '@/shell/app-frame'
@@ -67,6 +69,28 @@ export const routes: RouteObject[] = [
         index: true,
         handle: { crumb: 'Profile' } satisfies RouteHandle,
         ...page(() => import('@/apps/lead-finder/lead/profile')),
+      },
+    ],
+  },
+  // The Strategy meeting's screen (PLAN-V38 choice 23) fills a shared screen, so it sits outside
+  // the app frame too: no menu, no top bar. It needs the Run tick (its page says so otherwise).
+  // Its folder holds its page and its first reads (`apps/strategy-meeting/meeting/`).
+  {
+    path: MEETING_PATH,
+    element: (
+      <RequireSignIn>
+        <Outlet />
+      </RequireSignIn>
+    ),
+    errorElement: <RouteError />,
+    children: [
+      {
+        index: true,
+        handle: {
+          crumb: STRATEGY_MEETING,
+          prefetch: latePrefetch(() => import('@/apps/strategy-meeting/meeting/prefetch')),
+        } satisfies RouteHandle,
+        ...page(() => import('@/apps/strategy-meeting/meeting/index')),
       },
     ],
   },

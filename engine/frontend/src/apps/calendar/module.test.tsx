@@ -53,15 +53,17 @@ afterEach(() => {
 })
 
 describe('Calendar in the lists', () => {
-  it('is right after the Assistant in the menu’s list and in Home’s, and brings no phone action', () => {
+  it('comes after the Assistant and the Strategy meeting in the menu’s list and in Home’s, and brings no phone action', () => {
+    // PLAN-V38 choice 1 put the Strategy meeting right after the Assistant, before Calendar.
     const menu = MODULES.map((module) => module.name)
-    expect(menu.indexOf('Calendar')).toBe(menu.indexOf('Assistant') + 1)
+    expect(menu.indexOf('Calendar')).toBe(menu.indexOf('Strategy meeting') + 1)
+    expect(menu.indexOf('Strategy meeting')).toBe(menu.indexOf('Assistant') + 1)
     expect(menu.indexOf('Calendar')).toBe(menu.indexOf('Lead Finder') - 1)
     const home = HOME_ORDER.map((module) => module.name)
-    expect(home.indexOf('Calendar')).toBe(home.indexOf('Assistant') + 1)
-    // Home's order (choice 5): ..., the Assistant, Calendar, Ops, Finance.
-    expect(home.slice(home.indexOf('Assistant'), home.indexOf('Assistant') + 3)).toEqual([
+    // Home's order (choice 5): ..., the Assistant, the Strategy meeting, Calendar, Ops, Finance.
+    expect(home.slice(home.indexOf('Assistant'), home.indexOf('Assistant') + 4)).toEqual([
       'Assistant',
+      'Strategy meeting',
       'Calendar',
       'Ops',
     ])

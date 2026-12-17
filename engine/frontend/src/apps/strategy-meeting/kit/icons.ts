@@ -8,7 +8,9 @@
  * - **A tile's icon** sits on the quiet Stone icon tile (`Tile`'s `icon`).
  * - **AI's work** is marked with `AiMadeMark`, never a decorative star (DESIGN.md "Banned").
  *
- * The kit loads with the tab's pages, never in the first visit (`test/first-visit.test.ts`).
+ * The kit loads with the tab's pages, never in the first visit (`test/first-visit.test.ts`). The
+ * tab's icon and its four pages' are the menu's, so they are picked in `names.ts`, which the first
+ * visit carries, and start the list here.
  */
 import {
   ArrowRightLeft,
@@ -18,8 +20,6 @@ import {
   ChevronLeft,
   CircleDot,
   CirclePlus,
-  ClipboardPen,
-  Compass,
   Download,
   FileUp,
   Flag,
@@ -29,29 +29,21 @@ import {
   MailOpen,
   Mic,
   Newspaper,
-  NotebookText,
   Pencil,
   Presentation,
   Scale,
   SendHorizontal,
   Settings2,
-  SheetIcon,
-  SquareCheckBig,
   TrendingUp,
   Trophy,
   Undo2,
   type LucideIcon,
 } from 'lucide-react'
+import { TAB_ICONS } from '../names'
 
 export const ICONS = {
-  /** The tab, in the menu and on its pages' titles. */
-  tab: Compass,
-  /** Its four pages. `Sheet` is lucide's spreadsheet, imported as `SheetIcon` so it never meets
-   * the app's side panel of the same name. */
-  keyProjects: SheetIcon,
-  statusUpdates: ClipboardPen,
-  actions: SquareCheckBig,
-  minutes: NotebookText,
+  /** The tab and its four pages: `tab`, `keyProjects`, `statusUpdates`, `actions`, `minutes`. */
+  ...TAB_ICONS,
   /** The meeting. */
   startMeeting: Presentation,
   talk: Mic,
