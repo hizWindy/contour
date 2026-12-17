@@ -5,10 +5,14 @@
  * own (`edit-body.test.ts`).
  *
  * - **The words:** the draft's own words are the draft; anything else is their own (`own`).
- * - **A kept update** (T3-5) keeps the words and the next action there now, so Edit opens with both.
- *   New words, or a next action of their own, make it their own, with the next action Edit shows,
- *   so the draft's never takes the kept one's place. An emptied "What" keeps the one there now. A
- *   change to the deal alone keeps it kept, and is saved with it.
+ * - **The next action:** their own, the draft's (an emptied "What" goes back to it), or none ("No
+ *   next action", `no_next_action`: a save then keeps none, never the draft's). Never a next action
+ *   and none in one change: the server refuses both.
+ * - **A kept update** (T3-5) keeps the words and the next action there now (`now.action`, with its
+ *   day and person), so Edit opens with both, or with "No next action" when there is none. New
+ *   words, a next action of their own, or "No next action" make it their own: it then sends the
+ *   next action Edit shows, or none, so the draft's never takes the kept one's place. An emptied
+ *   "What" keeps the one there now. A change to the deal alone keeps it kept, and is saved with it.
  * - **The deal's dates and rating:** back to the deal's own value takes their change away
  *   (`undo_fields`), so nothing is written for it.
  * - **Its place on the list:** the server keeps a group or Focus follow-up only where it differs
@@ -27,6 +31,8 @@ export type Place = 'bd' | 'focus' | 'cr' | 'off'
 
 export interface EditForm {
   text: string
+  /** "No next action": a save keeps none, never the draft's. */
+  none: boolean
   what: string
   /** YYYY-MM-DD, or empty for no day. */
   dueOn: string
@@ -61,19 +67,19 @@ export function placeOf(card: StrategyUpdate): Place {
 
 /**
  * What Edit opens with: the words a save would keep, and every field as it will be saved. On a kept
- * update, that is the next action there now, in words only: the card has no day or person for it.
+ * update, that is the next action there now, with its day and person, or "No next action" when
+ * there is none. With "No next action" picked, the draft's stays behind it, for when it is unpicked.
  */
 export function formOf(card: StrategyUpdate, me: StrategyPerson | null): EditForm {
-  const now = card.now.next_action
-  const action =
-    card.choice === 'keep_old'
-      ? now
-        ? { what: now, due_on: null, owner: null }
-        : null
-      : (card.next_action ?? card.draft.next_action)
+  const kept = card.choice === 'keep_old'
+  const action = kept ? (card.now.action ?? null) : (card.next_action ?? card.draft.next_action)
+  // A kept update with nothing there now keeps none. One too long to keep here (HubSpot keeps it)
+  // has no parts, but is there.
+  const none = kept ? !card.now.action && !card.now.next_action : card.no_next_action === true
   const rating = mine(card, 'rating')?.value_int ?? card.rating
   return {
     text: card.will_save,
+    none,
     what: action?.what ?? '',
     dueOn: action?.due_on ?? '',
     ownerId: action ? (action.owner?.id ?? '') : (me?.id ?? ''),
@@ -98,6 +104,9 @@ export function editBody(
   const action = what ? { what, due_on: form.dueOn || null, owner_id: form.ownerId || null } : null
   const actionChanged =
     what !== start.what.trim() || form.dueOn !== start.dueOn || form.ownerId !== start.ownerId
+  const noneChanged = form.none !== start.none
+  // A next action of their own, in words.
+  const theirs = !form.none && actionChanged && action !== null
 
   const fields: StrategyDealFields = {}
   const undo: DealField[] = []
@@ -133,9 +142,9 @@ export function editBody(
 
   const text = form.text.trim()
   const textChanged = text !== start.text.trim()
-  // A kept update stays kept after a change to the deal. New words, or a next action of their own,
-  // make it their own.
-  const leavesKept = kept && (textChanged || (actionChanged && action !== null))
+  // A kept update stays kept after a change to the deal. New words, a next action of their own, or
+  // "No next action" make it their own.
+  const leavesKept = kept && (textChanged || theirs || (form.none && noneChanged))
   if (textChanged || leavesKept) {
     if (text === card.draft.text.trim()) {
       if (card.choice !== 'draft') body.choice = 'draft'
@@ -144,12 +153,18 @@ export function editBody(
       body.own_text = text
     }
   }
-  if (kept) {
-    // It takes the next action Edit shows with it, or the draft's would take the kept one's place.
-    // With none there now and none written, the API has no "no next action" to send.
+  if (form.none) {
+    // A kept update that leaves keeps its none too, so the draft's never takes its place.
+    if (noneChanged || leavesKept) body.no_next_action = true
+  } else if (kept) {
+    // It takes the next action Edit shows with it, day and person too, or the draft's would take
+    // the kept one's place. One too long to keep here has no parts to send back, so a save then
+    // takes the draft's, if it has one.
     if (leavesKept && action !== null) body.next_action = action
   } else if (actionChanged) {
     body.next_action = action // null: back to the draft's
+  } else if (noneChanged) {
+    body.next_action = null // "No next action" unpicked: back to the draft's, which Edit shows
   }
   return Object.keys(body).length > 1 ? body : null
 }

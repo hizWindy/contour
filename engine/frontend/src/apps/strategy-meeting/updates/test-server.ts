@@ -158,7 +158,12 @@ export function serveUpdates(options: UpdatesServer = {}) {
     const keep = (call: Call): Response | undefined => {
       const before = card(item.project_id)
       if (!before) return undefined
-      const after = applyEdit(before, call.body as StrategyUpdateEdit)
+      const body = call.body as StrategyUpdateEdit
+      // As the server: a next action and "No next action" in one change is refused.
+      if (body.no_next_action === true && body.next_action !== undefined) {
+        return problem(422, 'invalid', 'Choose a next action or no next action, not both.')
+      }
+      const after = applyEdit(before, body)
       state.page = {
         ...state.page,
         items: state.page.items.map((each) =>

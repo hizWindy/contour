@@ -109,9 +109,12 @@ export function northwind(change: Partial<StrategyUpdate> = {}): StrategyUpdate 
     },
     own_text: null,
     next_action: null,
+    no_next_action: false,
     now: {
       text: NORTHWIND_NOW,
       next_action: 'Call their CFO',
+      // In parts: the last save's day and person, as its words are that save's.
+      action: { what: 'Call their CFO', due_on: '2027-01-08', owner: SAM },
       saved_at: '2026-12-09T23:00:00Z',
       where: 'hubspot',
     },
@@ -164,6 +167,8 @@ export function contoso(change: Partial<StrategyUpdate> = {}): StrategyUpdate {
     now: {
       text: CONTOSO_NOW,
       next_action: 'Follow up their legal team',
+      // Changed in HubSpot since the last save: its words only.
+      action: { what: 'Follow up their legal team', due_on: null, owner: null },
       saved_at: '2026-12-07T23:00:00Z',
       where: 'hubspot',
     },
@@ -194,6 +199,7 @@ export function fabrikam(change: Partial<StrategyUpdate> = {}): StrategyUpdate {
     now: {
       text: 'Signed the head of agreement on 11 Dec.',
       next_action: null,
+      action: null,
       saved_at: '2026-12-10T23:00:00Z',
       where: 'hubspot',
     },
@@ -439,11 +445,18 @@ const PEOPLE = [SAM, JO, PAT, LEE]
 export function applyEdit(card: StrategyUpdate, body: StrategyUpdateEdit): StrategyUpdate {
   const choice = body.choice ?? card.choice
   const ownText = body.own_text ?? card.own_text
+  // "No next action" keeps none (T3-5); a next action sent, or null for the draft's, ends it.
+  const none =
+    body.no_next_action === true
+      ? true
+      : body.next_action !== undefined
+        ? false
+        : (card.no_next_action ?? false)
   const nextAction =
-    body.next_action === undefined
-      ? card.next_action
-      : body.next_action === null
-        ? null
+    body.no_next_action === true || body.next_action === null
+      ? null
+      : body.next_action === undefined
+        ? card.next_action
         : {
             what: body.next_action.what,
             due_on: body.next_action.due_on ?? null,
@@ -459,15 +472,22 @@ export function applyEdit(card: StrategyUpdate, body: StrategyUpdateEdit): Strat
       : choice === 'own'
         ? (ownText ?? card.draft.text)
         : card.draft.text
+  // A kept update still saves its fills and the person's changes (T3-5), so it goes to HubSpot when
+  // one of them does. A status that changes goes there too, in these made-up places.
+  const keptGoes = fields.some(
+    (field) => field.where === 'hubspot' && (field.source === 'rep' || field.fill),
+  )
   return {
     ...card,
     version: card.version + 1,
     choice,
     own_text: ownText,
     next_action: nextAction,
+    no_next_action: none,
     fields,
     will_save: willSave,
-    goes_to_hubspot: choice !== 'keep_old',
+    goes_to_hubspot:
+      choice === 'keep_old' ? keptGoes : card.choice === 'keep_old' || card.goes_to_hubspot,
     state: card.state === 'not_saved' || card.state === 'saved' ? 'draft' : card.state,
     error: null,
   }
