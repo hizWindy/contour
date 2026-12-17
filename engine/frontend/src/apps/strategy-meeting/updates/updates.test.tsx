@@ -19,6 +19,7 @@ import {
   NORTHWIND,
   NORTHWIND_DRAFT,
   NORTHWIND_NOW,
+  SAM,
   tailspin,
   updatesPage,
 } from './fixtures'
@@ -319,9 +320,12 @@ describe('Status updates on a laptop', () => {
 
     await user.click(within(card).getByRole('button', { name: 'Edit' }))
     const first = await screen.findByRole('dialog', { name: 'Edit the update' })
-    // The words and the next action there now, not the draft's.
+    // The words and the next action there now, its day and person too, not the draft's.
     expect(within(first).getByRole('textbox', { name: 'Status update' })).toHaveValue(NORTHWIND_NOW)
     expect(within(first).getByRole('textbox', { name: 'What' })).toHaveValue('Call their CFO')
+    expect(within(first).getByLabelText('By when')).toHaveValue('2027-01-08')
+    expect(within(first).getByRole('combobox', { name: 'Who' })).toHaveTextContent('Sam Sample')
+    expect(within(first).getByRole('checkbox', { name: 'No next action' })).not.toBeChecked()
     fireEvent.change(within(first).getByLabelText('Contract by'), {
       target: { value: '2027-05-31' },
     })
@@ -329,22 +333,92 @@ describe('Status updates on a laptop', () => {
     expect(lastPatch()).toEqual({ version: 2, fields: { close_on: '2027-05-31' } })
     expect(within(card).getByText('Keeping the old update')).toBeVisible()
 
-    // A next action of their own makes it their own, with the old words.
+    // New words: the next action there now goes back as it is, in parts, so the draft's never
+    // takes its place.
     await user.click(within(card).getByRole('button', { name: 'Edit' }))
     const second = await screen.findByRole('dialog', { name: 'Edit the update' })
-    const what = within(second).getByRole('textbox', { name: 'What' })
-    await user.clear(what)
-    await user.type(what, 'Call their CFO on Monday')
+    const words = within(second).getByRole('textbox', { name: 'Status update' })
+    await user.clear(words)
+    await user.type(words, 'Their board meets on 4 Feb.')
     await saveAndClose(second)
     expect(lastPatch()).toEqual({
       version: 3,
-      next_action: { what: 'Call their CFO on Monday', due_on: null, owner_id: null },
       choice: 'own',
-      own_text: NORTHWIND_NOW,
+      own_text: 'Their board meets on 4 Feb.',
+      next_action: { what: 'Call their CFO', due_on: '2027-01-08', owner_id: SAM.id },
     })
     expect(within(card).getByText('Next action:').closest('p')).toHaveTextContent(
-      'Next action: Call their CFO on Monday',
+      'Next action: Call their CFO · Fri 8 Jan 2027 · Sam',
     )
+  })
+
+  it('"No next action" keeps none, never the draft\'s, and shows why HubSpot can\'t empty it', async () => {
+    exactClock()
+    const refused =
+      "Next action is a HubSpot field, which can't be emptied from here. Change it in HubSpot."
+    const { calls, user } = open({
+      preview: (call) => {
+        const items = (call.body as { items: { project_id: string; version: number }[] }).items
+        return Response.json({
+          items: items.map((item) => ({
+            project_id: item.project_id,
+            update_id: '44444444-5555-6666-7777-888888888801',
+            version: item.version,
+            write_id: item.project_id === CONTOSO ? 'write-02' : null,
+            changes: [],
+            problem: item.project_id === NORTHWIND ? refused : null,
+          })),
+        })
+      },
+    })
+    await screen.findByRole('heading', { level: 3, name: 'Northwind Traders' })
+    const card = draft('Northwind Traders')
+    await user.click(within(card).getByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the update' })
+    await user.click(within(dialog).getByRole('checkbox', { name: 'No next action' }))
+    // Its three boxes are off and empty: nothing, and not the draft's.
+    const what = within(dialog).getByRole('textbox', { name: 'What' })
+    expect(what).toBeDisabled()
+    expect(what).toHaveValue('')
+    expect(within(dialog).getByLabelText('By when')).toBeDisabled()
+    expect(within(dialog).getByRole('combobox', { name: 'Who' })).toBeDisabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+      version: 1,
+      no_next_action: true,
+    })
+    expect(within(card).getByText('Next action:').closest('p')).toHaveTextContent(
+      'Next action: No next action',
+    )
+    expect(within(card).queryByText(/Send the Level 12 test fit/)).toBeNull()
+
+    // The check: HubSpot's field can't be emptied from here, said in the server's words.
+    await user.click(screen.getByRole('button', { name: 'Save 2 updates to HubSpot' }))
+    expect(await within(card).findByText(refused)).toBeVisible()
+    await wait(HOLD_MS)
+    await waitFor(() => {
+      expect(calls.find((call) => call.path === `${BASE}/save`)?.body).toEqual({
+        items: [{ project_id: CONTOSO, version: 1, write_id: 'write-02' }],
+      })
+    })
+  })
+
+  it('marks each draft with its section, as Key projects does', async () => {
+    onTheDayBefore()
+    open()
+    await screen.findByRole('heading', { level: 3, name: 'Northwind Traders' })
+    const section = (name: string) =>
+      draft(name).querySelector<HTMLElement>('[data-slot=update-section]')
+    expect(section('Northwind Traders')).toHaveTextContent('To handover/strategy this quarter')
+    expect(section('Contoso Pharmaceuticals')).toHaveTextContent('To contract next quarter')
+    const mark = (name: string) => section(name)?.querySelector('[data-slot=section-mark]')
+    expect(mark('Northwind Traders')).toHaveAttribute('data-tone', 'now')
+    expect(mark('Contoso Pharmaceuticals')).toHaveAttribute('data-tone', 'next')
+    // Decoration: the title beside it says which section it is.
+    expect(mark('Northwind Traders')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('shows a save HubSpot did not take as "Not saved", with Try again', async () => {

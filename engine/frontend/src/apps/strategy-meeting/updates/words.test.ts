@@ -55,6 +55,11 @@ describe('the save bar', () => {
     expect(savedLine(at, sumOf([IN_CONTOUR]))).toBe('Saved in Contour HQ at 4:12 pm')
     expect(savedLine(at, sumOf([IN_CONTOUR, northwind()]))).toBe('Saved at 4:12 pm')
     expect(savedLine(at, sumOf([KEPT]))).toBe('Confirmed at 4:12 pm')
+    // A kept update's fill still goes to HubSpot (T3-5), so it isn't all in Contour HQ.
+    const keptFill = northwind({ choice: 'keep_old', goes_to_hubspot: true })
+    expect(savedLine(at, sumOf([IN_CONTOUR, keptFill]))).toBe('Saved at 4:12 pm')
+    expect(savedLine(at, sumOf([IN_CONTOUR, KEPT]))).toBe('Saved in Contour HQ at 4:12 pm')
+    expect(saveLabel(sumOf([IN_CONTOUR, keptFill]))).toBe('Save 1 update')
   })
 
   it('counts the 5 seconds in words, and says nothing has gone', () => {
@@ -135,13 +140,29 @@ describe('a card', () => {
   })
 
   it('names the next action there now on a kept update, which keeps it too', () => {
-    expect(nextActionWords(northwind({ choice: 'keep_old' }), DAY_BEFORE)).toBe('Call their CFO')
+    const there = 'Call their CFO · Fri 8 Jan 2027 · Sam'
+    expect(nextActionWords(northwind({ choice: 'keep_old' }), DAY_BEFORE)).toBe(there)
     const own = { what: 'Book the site visit', due_on: '2026-12-24', owner: null }
-    expect(nextActionWords(northwind({ choice: 'keep_old', next_action: own }), DAY_BEFORE)).toBe(
+    expect(
+      nextActionWords(
+        northwind({ choice: 'keep_old', next_action: own, no_next_action: true }),
+        DAY_BEFORE,
+      ),
+    ).toBe(there)
+    // One too long to keep here has its words only.
+    const long = { ...northwind().now, action: null }
+    expect(nextActionWords(northwind({ choice: 'keep_old', now: long }), DAY_BEFORE)).toBe(
       'Call their CFO',
     )
-    const none = { ...northwind().now, next_action: null }
+    const none = { ...northwind().now, next_action: null, action: null }
     expect(nextActionWords(northwind({ choice: 'keep_old', now: none }), DAY_BEFORE)).toBe(
+      'No next action',
+    )
+  })
+
+  it('says "No next action" when the person picked it, never the draft\'s', () => {
+    expect(nextActionWords(northwind({ no_next_action: true }), DAY_BEFORE)).toBe('No next action')
+    expect(nextActionWords(northwind({ choice: 'own', no_next_action: true }), DAY_BEFORE)).toBe(
       'No next action',
     )
   })

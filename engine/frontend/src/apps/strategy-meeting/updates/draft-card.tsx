@@ -1,9 +1,9 @@
 /**
  * One update to check (PLAN-V38 choice 20, the prototype's draft card): a solid card, never glass.
  *
- * - **Its head:** the group, the company, the deal, its value and its key date, and its state in
- *   words with an icon ("Will be saved", "Edited, will be saved", "Keeping the old update",
- *   "Not saved").
+ * - **Its head:** its section with its colour mark (as Key projects shows it), the company, the
+ *   deal, its value and its key date, and its state in words with an icon ("Will be saved",
+ *   "Edited, will be saved", "Keeping the old update", "Not saved").
  * - **The draft:** AI's, with the AI-made mark and what it is mostly from, or the person's own
  *   ("Edited by you"). With AI off, code's draft, with no mark, and why AI's isn't there.
  * - **What is there now** ("In HubSpot now, updated 10 Dec", or kept in Contour HQ).
@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { NO_VALUE } from '../kit/words'
 import { UPDATE_ICONS } from './icons'
+import { SectionLine } from './section-line'
 import {
   centsToDecimal,
   changesWords,
@@ -36,7 +37,6 @@ import {
   EDIT,
   FILL_IT,
   fillWords,
-  groupWords,
   KEEP_THE_OLD_ONE,
   keyDate,
   NEXT_ACTION,
@@ -259,7 +259,7 @@ export function DraftCard({
       ) : null}
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pt-4 sm:px-6">
         <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5">
-          <p className="text-caption text-muted-foreground">{groupWords(card.group, card.focus)}</p>
+          <SectionLine section={card.section} />
           <h3 id={titleId} className="text-section font-semibold text-balance break-words">
             {card.company_name ?? card.deal_name}
           </h3>

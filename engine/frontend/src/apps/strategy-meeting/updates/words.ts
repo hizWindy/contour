@@ -8,6 +8,7 @@
  * - **"AI", never the model's name,** and AI's draft carries the AI-made mark on the card.
  */
 import type {
+  StrategyNextAction,
   StrategyTeamProject,
   StrategyTeamRow,
   StrategyUpdate,
@@ -185,10 +186,16 @@ export const CONTRACT_BY = 'Contract by'
 export const PREVIOUS_DRAFT = 'Previous draft'
 export const NEXT_DRAFT = 'Next draft'
 
-/** The card's group: "Business development · Focus follow-up". */
-export function groupWords(group: 'bd' | 'cr', focus: boolean): string {
-  if (group === 'cr') return CLIENT_RELATIONS
-  return focus ? `${BUSINESS_DEVELOPMENT} · ${FOCUS_FOLLOW_UP}` : BUSINESS_DEVELOPMENT
+/**
+ * Each section's title, as Key projects names it (choice 16): the line its colour mark starts, on
+ * a card and on the team's rows (choice 33, as the prototype's card shows it).
+ */
+export const SECTION_NAMES: Record<StrategyUpdate['section'], string> = {
+  bd_now: 'To handover/strategy this quarter',
+  bd_next: 'To handover/strategy next quarter',
+  bd_focus: 'Focus follow-up projects',
+  cr_now: 'To contract this quarter',
+  cr_next: 'To contract next quarter',
 }
 
 /** A key date of the card: BD's strategy date, or CR's contract date ("Contract by"). */
@@ -297,22 +304,36 @@ export function changesWords(
   return `Also changes: ${parts.join(', ')}.`
 }
 
+/** One next action: "Send the revised plan · Fri 18 Dec · Jo". */
+function actionWords(action: StrategyNextAction, today: string): string {
+  return [
+    action.what,
+    action.due_on ? dayWords(action.due_on, today) : null,
+    action.owner ? firstName(action.owner.name) : null,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ')
+}
+
+/** The next action there now: its parts, or its words when it has none (one too long to keep). */
+function nowWords(card: StrategyUpdate, today: string): string {
+  if (card.now.action) return actionWords(card.now.action, today)
+  return card.now.next_action ?? NO_NEXT_ACTION
+}
+
 /**
- * The next action in words: "Send the revised plan · Fri 18 Dec · Jo". Keeping the old update
- * keeps its next action too, so a kept card names the one there now.
+ * The next action a save keeps, in words: "Send the revised plan · Fri 18 Dec · Jo".
+ *
+ * - **Kept:** keeping the old update keeps its next action too, so a kept card names the one there
+ *   now.
+ * - **"No next action"** in Edit keeps none, so the card says so, never the draft's.
+ * - **Otherwise** the person's own, the draft's, or with neither, the one there now.
  */
 export function nextActionWords(card: StrategyUpdate, today: string = melbourneDate()): string {
-  if (card.choice === 'keep_old') return card.now.next_action ?? NO_NEXT_ACTION
+  if (card.choice === 'keep_old') return nowWords(card, today)
+  if (card.no_next_action) return NO_NEXT_ACTION
   const action = card.next_action ?? card.draft.next_action
-  if (action) {
-    const parts = [
-      action.what,
-      action.due_on ? dayWords(action.due_on, today) : null,
-      action.owner ? firstName(action.owner.name) : null,
-    ].filter((part): part is string => Boolean(part))
-    return parts.join(' · ')
-  }
-  return card.now.next_action ?? NO_NEXT_ACTION
+  return action ? actionWords(action, today) : nowWords(card, today)
 }
 
 // --- Saving -------------------------------------------------------------------------------------
@@ -333,7 +354,10 @@ export interface SaveSum {
   kept: number
   /** Every changing update goes to HubSpot. */
   toHubSpot: boolean
-  /** No changing update goes to HubSpot: each is kept in Contour HQ. */
+  /**
+   * Nothing goes to HubSpot: every update is kept in Contour HQ. A kept update counts too, as its
+   * fills and other changes still save, in HubSpot when their fields are there (T3-5).
+   */
   inContour: boolean
 }
 
@@ -343,7 +367,7 @@ export function sumOf(cards: readonly StrategyUpdate[]): SaveSum {
     changing: changing.length,
     kept: cards.length - changing.length,
     toHubSpot: changing.length > 0 && changing.every((card) => card.goes_to_hubspot),
-    inContour: changing.every((card) => !card.goes_to_hubspot),
+    inContour: cards.every((card) => !card.goes_to_hubspot),
   }
 }
 

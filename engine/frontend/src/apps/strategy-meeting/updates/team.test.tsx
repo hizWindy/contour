@@ -105,6 +105,10 @@ describe("Status updates' team tab", () => {
     await user.click(fold)
     expect(fold).toHaveAttribute('aria-expanded', 'true')
     expect(within(row('Jo Sample')).getByText('Wide World Importers')).toBeVisible()
+    // Its section, with its colour mark, as Key projects shows it.
+    const section = row('Jo Sample').querySelector('[data-slot=update-section]')
+    expect(section).toHaveTextContent('Focus follow-up projects · New head office')
+    expect(section?.querySelector('[data-slot=section-mark]')).toHaveAttribute('data-tone', 'focus')
     expect(within(row('Jo Sample')).getByText('Shortlisted two buildings.')).toBeVisible()
     expect(within(row('Jo Sample')).getByText('Draft waiting')).toBeVisible()
     expect(within(row('Jo Sample')).getByText('Updated 24 Nov')).toBeVisible()
