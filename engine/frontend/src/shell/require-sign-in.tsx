@@ -24,7 +24,7 @@ import { problemKind, runFailedReadsAgain } from '@/api/connection'
 import { signedOutBy, useMe } from '@/api/hooks'
 import { queryKeys } from '@/api/query'
 import { loginAddress } from '@/auth/login-form'
-import { ConnectionLostPage, ProblemPage, UpdatingPage } from './error-pages/pages'
+import { ConnectionLostPage, ProblemPage, ResettingPage, UpdatingPage } from './error-pages/pages'
 import { ShellSkeleton } from './shell-skeleton'
 
 /** Marks the person signed out as soon as any request says sign-in is needed. */
@@ -72,6 +72,8 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
         return <ConnectionLostPage problem={me.error} standalone />
       case 'updating':
         return <UpdatingPage problem={me.error} standalone />
+      case 'resetting':
+        return <ResettingPage problem={me.error} standalone />
       default:
         return (
           <ProblemPage

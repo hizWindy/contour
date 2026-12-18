@@ -25,6 +25,9 @@ export interface RouteHandle {
   prefetch?: (args: PrefetchArgs) => void
 }
 
+/** The crumb of an address the website does not have, or whose project the demo site hides. */
+export const NOT_FOUND = 'Not found'
+
 export interface Crumb {
   /** Where the crumb links to. */
   to: string

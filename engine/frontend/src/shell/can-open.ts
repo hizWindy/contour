@@ -5,10 +5,12 @@
  * so a link never leads to "Not open to you".
  *
  * An address no project lists (a lead's card, a company's page) is left to its own page's guard,
- * as before: this answers true for it.
+ * as before: this answers true for it. On the demo site, an address of a hidden project is never
+ * open, listed or not (PLAN-V39 choice 10).
  */
 import { useMe } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
+import { isHiddenPath } from '@/auth/can'
 import { MODULES } from '@/modules'
 import type { AppModule, NavItem } from './nav'
 import { canSeePage } from './visible-pages'
@@ -41,6 +43,8 @@ export function canOpen(
   href: string,
   modules: readonly AppModule[] = MODULES,
 ): boolean {
+  // A page of a project the demo site hides opens for no one, listed or not (PLAN-V39).
+  if (isHiddenPath(signIn, href)) return false
   const found = pageAt(href, modules)
   return found === null ? true : canSeePage(signIn, found.page, found.app)
 }

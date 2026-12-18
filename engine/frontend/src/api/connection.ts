@@ -12,19 +12,27 @@
  *
  * A single slow answer (`timeout`) or a busy server (`busy`) is not a connection problem: the page
  * that asked shows it, and the rest of the site carries on.
+ *
+ * `resetting` is the demo site's own (PLAN-V39 choice 12): while its samples reset, every request
+ * but the health route answers 503 `demo_resetting`. It is not an error. The bar says so in one
+ * calm line and asks again every 10 seconds, and when the reset is done every read on screen is
+ * asked again, because every sample changed. Live never sends that code.
  */
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 import { api, isApiProblem, problemFromResponse, type ApiProblem } from './client'
 
-export type ConnectionState = 'online' | 'offline' | 'updating' | 'unreachable'
+export type ConnectionState = 'online' | 'offline' | 'updating' | 'unreachable' | 'resetting'
 
 /**
  * What kind of failure a thrown value is. `answer` is any other answer from the server (a 403, a
  * 404, a 409, a 422): the connection is fine. `null` is anything that isn't a failed call.
  */
 export type ProblemKind =
-  'offline' | 'unreachable' | 'timeout' | 'updating' | 'busy' | 'server' | 'answer'
+  'offline' | 'unreachable' | 'timeout' | 'updating' | 'busy' | 'resetting' | 'server' | 'answer'
+
+/** The server's code while the demo site resets its samples (PLAN-V39 choice 12). */
+export const DEMO_RESETTING = 'demo_resetting'
 
 /** How long between two checks while the server can't be reached or is updating. */
 export const RETRY_EVERY_MS = 10_000
@@ -50,6 +58,9 @@ function kindOf(problem: ApiProblem): ProblemKind {
   if (problem.status === 503 && problem.code === 'starting') {
     return 'updating'
   }
+  if (problem.status === 503 && problem.code === DEMO_RESETTING) {
+    return 'resetting'
+  }
   if (problem.status >= 500 && problem.status !== 501) {
     return 'server'
   }
@@ -58,7 +69,9 @@ function kindOf(problem: ApiProblem): ProblemKind {
 
 /** The state a failure puts the connection in, or `null` when the connection is fine. */
 function stateFor(kind: ProblemKind | null): Exclude<ConnectionState, 'online'> | null {
-  return kind === 'offline' || kind === 'unreachable' || kind === 'updating' ? kind : null
+  return kind === 'offline' || kind === 'unreachable' || kind === 'updating' || kind === 'resetting'
+    ? kind
+    : null
 }
 
 export interface ConnectionSnapshot {
@@ -75,9 +88,10 @@ export class Connection {
   private readonly listeners = new Set<() => void>()
   private checking: Promise<boolean> | null = null
   private pages = 0
-  private readonly onBack: () => void
+  private readonly onBack: (from: ConnectionState) => void
 
-  constructor(onBack: () => void) {
+  /** `onBack` is told the state the connection came back from, like `resetting`. */
+  constructor(onBack: (from: ConnectionState) => void) {
     this.onBack = onBack
   }
 
@@ -106,7 +120,7 @@ export class Connection {
     }
     this.publish({ ...was, state, nextCheckAt: at })
     if (was.state !== 'online' && state === 'online') {
-      this.onBack()
+      this.onBack(was.state)
     }
   }
 
@@ -142,6 +156,9 @@ export class Connection {
   /**
    * Asks the server's health route once. True when it answered (any answer that isn't a
    * connection failure), and the state is then `online`. One check at a time.
+   *
+   * While the demo resets, the health route stays open, so it asks who is signed in instead: that
+   * waits behind the reset as every page's reads do, and any other answer means the reset is done.
    */
   check(): Promise<boolean> {
     this.checking ??= this.askHealth().finally(() => {
@@ -157,7 +174,8 @@ export class Connection {
     }
     let failure: Exclude<ConnectionState, 'online'> | null = null
     try {
-      const { response, error } = await api.GET('/health')
+      const { response, error } =
+        this.snapshot.state === 'resetting' ? await api.GET('/auth/me') : await api.GET('/health')
       if (!response.ok) {
         failure = stateFor(problemKind(problemFromResponse(response, error)))
       }
@@ -189,8 +207,11 @@ export function runFailedReadsAgain(client: QueryClient): void {
 export function connectionOf(client: QueryClient): Connection {
   let connection = connections.get(client)
   if (!connection) {
-    connection = new Connection(() => {
-      runFailedReadsAgain(client)
+    connection = new Connection((from) => {
+      // After the demo's reset every sample changed, so every read on screen is asked again, not
+      // only the ones that failed (PLAN-V39 choice 12).
+      if (from === 'resetting') void client.invalidateQueries()
+      else runFailedReadsAgain(client)
     })
     connections.set(client, connection)
   }
@@ -207,7 +228,7 @@ export function useConnection(): ConnectionSnapshot {
  * The state, plus the automatic checks. One part runs them at a time: the connection bar inside
  * the app frame, or a full error page shown without the frame (`active` is false for the others):
  * - the browser going offline sets `offline`; coming back online checks the server at once;
- * - while `updating` or `unreachable`, the server is checked every 10 seconds;
+ * - while `updating`, `unreachable` or `resetting`, the server is checked every 10 seconds;
  * - back to `online`, the failed reads run again (`Connection.set`).
  */
 export function useConnectionWatch(active = true): ConnectionSnapshot & { checkNow: () => void } {
@@ -230,7 +251,7 @@ export function useConnectionWatch(active = true): ConnectionSnapshot & { checkN
 
   const { state } = snapshot
   useEffect(() => {
-    if (!active || (state !== 'updating' && state !== 'unreachable')) {
+    if (!active || (state !== 'updating' && state !== 'unreachable' && state !== 'resetting')) {
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined

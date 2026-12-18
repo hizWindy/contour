@@ -34,7 +34,7 @@ import {
 } from '@/api/hooks/strategy-updates'
 import { TODAY_PATH } from '@/apps/assistant/paths'
 import { HoldUndo } from '@/apps/calendar/booking/hold-undo'
-import { useCanWrite } from '@/auth/can'
+import { useCanWrite, useShownLink } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { Countdown } from '@/components/countdown'
 import { EmptyState } from '@/components/empty-state'
@@ -216,6 +216,8 @@ function Loaded({ page }: { page: StrategyUpdates }) {
   const today = melbourneDate()
   const phone = useMediaQuery(PHONE)
   const me = useMe().data
+  // "Back to Today" shows only when Today can open: on the demo site the Assistant may be hidden.
+  const todayPage = useShownLink()(TODAY_PATH)
   const runs = useCanWrite(RUN_TICK)
   const [params, setParams] = useSearchParams()
   const tab: Tab = params.get('tab') === 'team' ? 'team' : 'mine'
@@ -366,17 +368,18 @@ function Loaded({ page }: { page: StrategyUpdates }) {
       />
     )
   } else if (waiting.length === 0) {
-    const action = phone ? (
-      <Button asChild>
-        <Link ref={doneRef} to={TODAY_PATH}>
-          {BACK_TO_TODAY}
-        </Link>
-      </Button>
-    ) : allSaved ? null : (
-      <Button asChild variant="outline">
-        <Link to={STRATEGY_MEETING_PATH}>{SEE_KEY_PROJECTS}</Link>
-      </Button>
-    )
+    const action =
+      phone && todayPage ? (
+        <Button asChild>
+          <Link ref={doneRef} to={todayPage}>
+            {BACK_TO_TODAY}
+          </Link>
+        </Button>
+      ) : allSaved ? null : (
+        <Button asChild variant="outline">
+          <Link to={STRATEGY_MEETING_PATH}>{SEE_KEY_PROJECTS}</Link>
+        </Button>
+      )
     yours = (
       <EmptyState
         icon={UPDATE_ICONS.ready}

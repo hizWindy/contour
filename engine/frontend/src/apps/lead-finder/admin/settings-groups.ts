@@ -8,6 +8,10 @@
  * adds later and nobody placed yet goes under Runs, so it is never hidden, but for an AI task's
  * own settings (below).
  *
+ * Demo (PLAN-V39 choice 10) comes first, and only on the demo site: one switch for each project of
+ * the menu, with "Reset now" under them (`settings-demo.tsx`). Live's settings hold none of those
+ * switches, so the group never shows there.
+ *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
  * research style, which the Research tab and the Assistant share (PLAN-V29 choices 17 and 19; TBC
@@ -54,11 +58,14 @@
  * `model_why`), so those moved here from Claude and Why now. The shared ones a blank row follows,
  * like the main model, Claude effort and the model for call prep, stay where they were.
  */
+import { DEMO_SWITCH } from '@/api/hooks/demo-site'
 import type { AITask } from '@/api/types'
 import { pluralise } from '@/lib/format'
 import { AI_TASKS, effortWords, modelWords } from './ai-task-words'
+import { DEMO_GROUP } from './settings-demo-words'
 
 export type GroupId =
+  | 'demo'
   | 'money'
   | 'claude'
   | 'ai_tasks'
@@ -112,6 +119,13 @@ export function changesWords(count: number, groups: readonly string[]): string {
 export function serverEntryWords(count: number): string {
   return `Set on the server (${String(count)})`
 }
+
+/**
+ * The Demo group (PLAN-V39 choice 10), apart from `GROUPS`: it shows only on the demo site, first
+ * in the list, because there it is what an admin comes here to change. Live's settings hold none
+ * of its switches, and its list of groups is the same as before.
+ */
+export const DEMO_ENTRY: { value: GroupId; label: string } = { value: 'demo', label: DEMO_GROUP }
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -434,6 +448,8 @@ export function switchWords(key: string, on: boolean): string {
 }
 
 export function groupOf(key: string): GroupId {
+  // The demo site's switches, one for each project (PLAN-V39 choice 10): `demo_show_ops`.
+  if (key.startsWith(DEMO_SWITCH)) return 'demo'
   return GROUP_OF[key] ?? (AI_TASK_KEY.test(key) ? 'ai_tasks' : 'runs')
 }
 

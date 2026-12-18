@@ -11,6 +11,9 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import { matchRoutes, type DataRouter, type Location, type RouteObject } from 'react-router'
+import type { SignIn } from '@/api/hooks/auth'
+import { queryKeys } from '@/api/query'
+import { isHiddenPath } from '@/auth/can'
 import { routeHandle } from './crumbs'
 
 /** The part of an address a page's requests depend on. */
@@ -22,6 +25,8 @@ export function prefetchPage(
   address: PageAddress,
   client: QueryClient,
 ): void {
+  // A page of a project the demo site hides asks for nothing: it shows "not here" (PLAN-V39).
+  if (isHiddenPath(client.getQueryData<SignIn>(queryKeys.auth.me()), address.pathname)) return
   const search = new URLSearchParams(address.search)
   for (const match of matchRoutes(routes, address.pathname) ?? []) {
     try {

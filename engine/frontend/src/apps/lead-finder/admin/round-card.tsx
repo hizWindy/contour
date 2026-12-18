@@ -12,6 +12,7 @@ import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useRunScheduleNow, useSaveLeadFinderRound } from '@/api/hooks'
+import { useShownLink } from '@/auth/can'
 import { isApiProblem } from '@/api/client'
 import type { LeadFinderRound, Schedule } from '@/api/types'
 import { ChipGroup, Segmented } from '@/components/motion'
@@ -345,6 +346,8 @@ function RoundControl({ round }: { round: LeadFinderRound }) {
 /** "Run a city now": the city's own cost first, then its run opens. */
 function RunCityNow({ round, schedules }: { round: LeadFinderRound; schedules: Schedule[] }) {
   const navigate = useNavigate()
+  // The run's page opens only when it can: on the demo site the Lead Finder may be hidden.
+  const open = useShownLink()
   const runNow = useRunScheduleNow()
   const [city, setCity] = useState<Schedule | null>(null)
   const byId = new Map(schedules.map((schedule) => [schedule.id, schedule]))
@@ -357,7 +360,9 @@ function RunCityNow({ round, schedules }: { round: LeadFinderRound; schedules: S
     runNow.mutate(schedule.id, {
       onSuccess: (result) => {
         if (result.status === 'started' && result.ref && RUN_ID.test(result.ref)) {
-          void navigate(`/runs/${result.ref}`)
+          const page = open(`/runs/${result.ref}`)
+          if (page) void navigate(page)
+          else toast('Started. It runs in the background.')
           return
         }
         toast.error(result.status === 'skipped' ? 'It did not start' : 'It could not start', {

@@ -7,7 +7,7 @@
  * so this table doesn't change when a project is added. A project still to be developed gets one
  * page that says so.
  */
-import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { runSummaryQueryOptions } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
@@ -16,8 +16,9 @@ import { MEETING_PATH, STRATEGY_MEETING } from '@/apps/strategy-meeting/names'
 import { isPlatformAdmin } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
 import { AppFrame } from '@/shell/app-frame'
-import type { RouteHandle } from '@/shell/crumbs'
+import { NOT_FOUND, type RouteHandle } from '@/shell/crumbs'
 import { DemoBand } from '@/shell/demo-band'
+import { PageOrNotHere } from '@/shell/hidden-page'
 import { openTodayFor } from '@/shell/home-data'
 import { costSince } from '@/shell/home-words'
 import { adminTabLabel } from '@/shell/nav'
@@ -63,7 +64,7 @@ export const routes: RouteObject[] = [
     element: (
       <RequireSignIn>
         <DemoBand />
-        <Outlet />
+        <PageOrNotHere />
       </RequireSignIn>
     ),
     errorElement: <RouteError />,
@@ -83,7 +84,7 @@ export const routes: RouteObject[] = [
     element: (
       <RequireSignIn>
         <DemoBand />
-        <Outlet />
+        <PageOrNotHere />
       </RequireSignIn>
     ),
     errorElement: <RouteError />,
@@ -162,7 +163,7 @@ export const routes: RouteObject[] = [
           adminTab('settings', () => import('@/apps/lead-finder/admin/settings')),
         ],
       },
-      { path: '*', element: <NotFound />, handle: { crumb: 'Not found' } satisfies RouteHandle },
+      { path: '*', element: <NotFound />, handle: { crumb: NOT_FOUND } satisfies RouteHandle },
     ],
   },
 ]

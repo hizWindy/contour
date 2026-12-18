@@ -57,6 +57,7 @@ import { toast } from 'sonner'
 import { fieldErrorMap, toApiProblem } from '@/api/client'
 import { useResetSetting, useSettings, useUpdateSettings } from '@/api/hooks'
 import { useAITasks } from '@/api/hooks/ai-tasks'
+import { useIsDemo } from '@/api/hooks/demo'
 import { useLiveVoiceMonth } from '@/api/hooks/live-voice'
 import type { SettingField, SettingValue } from '@/api/types'
 import { useIsPlatformAdmin } from '@/auth/can'
@@ -83,6 +84,8 @@ import { cn } from '@/lib/utils'
 import { aboutWords } from './ai-task-words'
 import { AITaskList } from './ai-tasks'
 import { LearnedNames } from './learned-names'
+import { DemoSettings } from './settings-demo'
+import { DEMO_PURPOSE } from './settings-demo-words'
 import { EmailListRow } from './settings-emails'
 import { addressWords } from './settings-emails-rules'
 import {
@@ -90,6 +93,7 @@ import {
   blankWordsOf,
   changesWords,
   choiceWords,
+  DEMO_ENTRY,
   firstSentence,
   GROUP_LIST,
   GROUP_PICK,
@@ -482,6 +486,8 @@ export default function AdminSettingsTab() {
   // The AI tasks are the Platform admin's alone: anyone else neither sees them nor asks for them.
   const platformAdmin = useIsPlatformAdmin()
   const aiTasks = useAITasks(platformAdmin)
+  // Settings → Demo shows only on the demo site (PLAN-V39 choice 10): the server says which it is.
+  const demoSite = useIsDemo()
   const [drafts, setDrafts] = useState<Record<string, SettingValue>>({})
   const [details, setDetails] = useState(false)
   // The open entry is in the address, so a link opens it and Back works (PLAN-V37 choice 18).
@@ -529,7 +535,9 @@ export default function AdminSettingsTab() {
     }),
   )
   const errors = update.error ? fieldErrorMap(toApiProblem(update.error), ERROR_PREFIXES) : {}
-  const groups = GROUPS.filter(
+  // Demo comes first, only where the server says this is the demo site, and only for the
+  // Platform admin (PLAN-V39 choice 10). On live the list is `GROUPS`, as it always was.
+  const groups = [...(demoSite && platformAdmin ? [DEMO_ENTRY] : []), ...GROUPS].filter(
     (item) =>
       (item.value !== 'ai_tasks' || platformAdmin) &&
       editable.some((field) => groupFor(field.key) === item.value),
@@ -563,8 +571,10 @@ export default function AdminSettingsTab() {
   const tasksOpen = open === 'ai_tasks'
   const learnedOpen = open === LEARNED_ENTRY
   const serverOpen = open === SERVER_ENTRY
+  // The demo site's switches save at once, like the AI tasks: no details, no Save row.
+  const demoOpen = open === 'demo'
   // A group of plain rows, with "Show the details" and its own Save.
-  const rowsOpen = !tasksOpen && !learnedOpen && !serverOpen
+  const rowsOpen = !tasksOpen && !learnedOpen && !serverOpen && !demoOpen
   // A list of emails comes first, across both columns (PLAN-V37 T4-2): the run email in Runs.
   const shownFields = rowsOpen
     ? editable
@@ -602,6 +612,7 @@ export default function AdminSettingsTab() {
   if (tasksOpen) about = aboutWords(aiTasks.data?.days ?? AI_TASK_DAYS)
   else if (learnedOpen) about = LEARNED_PURPOSE
   else if (serverOpen) about = SERVER_PURPOSE
+  else if (demoOpen) about = DEMO_PURPOSE
   else {
     about = (
       <>
@@ -616,6 +627,7 @@ export default function AdminSettingsTab() {
   let pane: ReactNode
   if (tasksOpen) pane = <AITaskList fields={fields} />
   else if (learnedOpen) pane = <LearnedNames />
+  else if (demoOpen) pane = <DemoSettings fields={editable} />
   else if (serverOpen) {
     pane = (
       <section aria-label={serverEntryWords(fixed.length)}>

@@ -15,10 +15,13 @@
  * project that isn't loaded there never offers an open page that would answer 404. This is why
  * each rule here takes the project's backend name (`AppModule.app`) with the pages. With sign-in
  * off there is no such list to read, and every page of every project shows, as it always has.
+ *
+ * **On the demo site a hidden project's pages show to no one** (PLAN-V39 choice 10), the Platform
+ * admin too and with sign-in off: `isHiddenPath` reads each page's address.
  */
 import { useMe } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
-import { canUse, isOpenApp, isPlatformAdmin } from '@/auth/can'
+import { canUse, isHiddenPath, isOpenApp, isPlatformAdmin } from '@/auth/can'
 import type { NavItem } from './nav'
 
 /** `app` is the backend's name of the page's project (`AppModule.app`), for an open page. */
@@ -29,6 +32,9 @@ export function canSeePage(
 ): boolean {
   if (signIn === undefined || signIn.state === 'signed_out') {
     return false
+  }
+  if (isHiddenPath(signIn, item.to)) {
+    return false // its project is hidden on the demo site, for every role (PLAN-V39 choice 10)
   }
   if (signIn.state === 'off') {
     return true

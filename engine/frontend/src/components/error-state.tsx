@@ -1,9 +1,10 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
-import { CloudOff, TriangleAlert } from 'lucide-react'
+import { CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useContext } from 'react'
 import { Link, useInRouterContext } from 'react-router'
 import { toApiProblem } from '@/api/client'
 import { problemKind, runFailedReadsAgain } from '@/api/connection'
+import { WORDS } from '@/api/words'
 import { SupportDetails } from '@/components/support-details'
 import { Button } from '@/components/ui/button'
 import { humanise } from '@/lib/format'
@@ -51,7 +52,8 @@ function retryFailedReads(client: QueryClient | undefined): void {
  *
  * When the connection itself is the problem (offline, the server out of reach, or updating), the
  * bar at the top of the app says so once (T2-4). Each card then shows a quiet line instead of a
- * red box, so an outage doesn't turn the whole page red.
+ * red box, so an outage doesn't turn the whole page red. The demo site resetting its samples
+ * (PLAN-V39 choice 12) is the same quiet line, with the server's own words: never a red box.
  */
 export function ErrorState({ error, context, onRetry, retryLabel, className }: ErrorStateProps) {
   const problem = toApiProblem(error)
@@ -64,7 +66,9 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
       retryFailedReads(queryClient)
     })
   const kind = problemKind(problem)
-  if (kind === 'offline' || kind === 'unreachable' || kind === 'updating') {
+  const resetting = kind === 'resetting'
+  if (kind === 'offline' || kind === 'unreachable' || kind === 'updating' || resetting) {
+    const Icon = resetting ? RefreshCw : CloudOff
     return (
       <div
         role="status"
@@ -75,11 +79,15 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
           className,
         )}
       >
-        <CloudOff aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="font-semibold text-foreground">{problem.title}</p>
           {context ? <p>{context}</p> : null}
-          <p>The bar at the top shows when the connection is back.</p>
+          <p>
+            {resetting
+              ? (problem.detail ?? WORDS.resetting.detail)
+              : 'The bar at the top shows when the connection is back.'}
+          </p>
           <div className="mt-2">
             <Button type="button" variant="outline" size="sm" onClick={retry}>
               {retryLabel ?? 'Try again'}

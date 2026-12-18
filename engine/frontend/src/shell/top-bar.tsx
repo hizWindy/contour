@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { CommandMenu } from './command-menu'
-import { crumbsOf } from './crumbs'
+import { crumbsOf, NOT_FOUND } from './crumbs'
+import { useHiddenHere } from './hidden-here'
 import { useBottomMenuShows } from './menu-list'
 import { HOME } from './nav'
 import { UserMenu } from './user-menu'
@@ -78,10 +79,12 @@ function ProjectButtons() {
 export function TopBar() {
   const { toggleSidebar, open, isMobile, openMobile } = useSidebar()
   const bottomMenu = useBottomMenuShows()
-  const crumbs = crumbsOf(useMatches())
+  const { pathname } = useLocation()
+  const matched = crumbsOf(useMatches())
+  // A page of a project the demo site hides is "not here" (PLAN-V39): the bar says so too.
+  const crumbs = useHiddenHere() ? [{ to: pathname, label: NOT_FOUND }] : matched
   const here = crumbs.at(-1)?.label
   const phone = useMediaQuery(PHONE)
-  const { pathname } = useLocation()
   const homeRow = phone && pathname === HOME.to
 
   const [scrolled, setScrolled] = useState(

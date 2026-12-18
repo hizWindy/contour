@@ -12,6 +12,8 @@ import { checkingWords, useSecondsLeft } from './error-pages/use-seconds-left'
  * - Offline: "You're offline." It waits for the browser to be back online.
  * - Can't reach the server, or updating: it checks every 10 seconds, with a countdown and "Try
  *   now".
+ * - The demo site resetting its samples (PLAN-V39 choice 12): the same calm line as updating, in
+ *   the server's words. It is never an error.
  * - Back: the bar goes, and the reads that failed run again by themselves.
  *
  * It runs the automatic checks for the whole app frame (`useConnectionWatch`), even while hidden
@@ -23,16 +25,16 @@ export function ConnectionBar() {
   if (state === 'online' || fullPage) {
     return null
   }
-  const words =
-    state === 'offline' ? WORDS.offline : state === 'updating' ? WORDS.updating : WORDS.unreachable
-  const Icon = state === 'offline' ? WifiOff : state === 'updating' ? RefreshCw : CloudOff
+  const calm = state === 'updating' || state === 'resetting'
+  const words = state === 'unreachable' ? WORDS.unreachable : WORDS[state]
+  const Icon = state === 'offline' ? WifiOff : calm ? RefreshCw : CloudOff
   return (
     <div
       data-slot="connection-bar"
       data-state={state}
       className={cn(
         'flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 text-ui sm:px-4',
-        state === 'updating' ? 'bg-accent-soft text-accent-ink' : 'bg-review-soft text-review-ink',
+        calm ? 'bg-accent-soft text-accent-ink' : 'bg-review-soft text-review-ink',
       )}
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -40,6 +42,7 @@ export function ConnectionBar() {
         <span className="font-semibold">{words.title}.</span>{' '}
         {state === 'offline' ? words.detail : null}
         {state === 'updating' ? "It'll be back in about a minute." : null}
+        {state === 'resetting' ? 'This takes under a minute.' : null}
         {state === 'unreachable' ? 'Nothing you typed is lost.' : null}
       </p>
       {state === 'offline' ? null : (

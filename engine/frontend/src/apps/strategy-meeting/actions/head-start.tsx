@@ -27,6 +27,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { problemKind } from '@/api/connection'
+import { useShownLink } from '@/auth/can'
 import { HoldUndo } from '@/apps/calendar/booking/hold-undo'
 import { CALENDAR_PATH } from '@/apps/calendar/words'
 import { AiMadeMark } from '@/components/ai-working'
@@ -287,6 +288,8 @@ function TimesPart({
   setFirst: SetFirst
 }) {
   const legendId = useId()
+  // "Open Calendar" shows only when Calendar can open: on the demo site it may be hidden.
+  const calendarPage = useShownLink()(CALENDAR_PATH)
   const [picked, setPicked] = useState<string | null>(null)
   // The first time is picked to start with, and again if the picked one is gone (read again).
   const pick = times.slots.some((slot) => slot.starts_at === picked)
@@ -348,13 +351,13 @@ function TimesPart({
       </Button>
     )
   } else if (trouble?.next === 'connect') {
-    main = (
+    main = calendarPage ? (
       <Button asChild>
-        <Link ref={setMain} to={CALENDAR_PATH}>
+        <Link ref={setMain} to={calendarPage}>
           {OPEN_CALENDAR}
         </Link>
       </Button>
-    )
+    ) : null
   } else if (times.can_send && pick !== null && trouble?.next !== 'stop') {
     main = (
       <Button

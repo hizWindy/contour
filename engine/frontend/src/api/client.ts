@@ -277,6 +277,8 @@ export const TIME_LIMITS = {
 } as const
 
 const LONG_CALLS: readonly [string, RegExp, number][] = [
+  // The demo site's "Reset now" answers when every sample is filled again: under a minute.
+  ['POST', /\/demo\/reset$/, TIME_LIMITS.long],
   ['POST', /\/hubspot\/import$/, TIME_LIMITS.long],
   ['POST', /\/hubspot\/profiles\/rebuild$/, TIME_LIMITS.rebuild],
   ['GET', /\/lead-finder\/leads\/export$/, TIME_LIMITS.long],

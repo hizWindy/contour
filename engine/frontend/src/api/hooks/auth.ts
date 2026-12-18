@@ -30,7 +30,7 @@ export type SignedInUser = Schemas['UserOut']
 
 export type SignIn =
   /** Sign-in is off on this backend: everyone may use it, and there is nothing to sign out of. */
-  | { state: 'off'; liveVoice?: boolean; demo?: boolean }
+  | { state: 'off'; liveVoice?: boolean; demo?: boolean; hiddenProjects?: readonly string[] }
   | {
       state: 'signed_in'
       user: SignedInUser
@@ -54,6 +54,13 @@ export type SignIn =
        * serves live and the demo, and reads only this. Left out: live.
        */
       demo?: boolean
+      /**
+       * The projects of the menu the demo site hides now, by the server's ids, like "ops" (PLAN-V39
+       * choice 10: `MeOut.hidden_projects`, and `LoginOut.hidden_projects` just after signing in).
+       * A hidden project is gone for every role, the Platform admin too: `isHiddenProject` and
+       * `isHiddenPath` in `auth/can.ts` are the one rule. Left out: nothing is hidden, as on live.
+       */
+      hiddenProjects?: readonly string[]
     }
   /** No session. `reason` and `detail` say why one ended, when one did. */
   | { state: 'signed_out'; reason: string | null; detail: string | null }
@@ -68,6 +75,16 @@ export function liveVoiceOf(signIn: SignIn | undefined): boolean {
 /** The state for a 401 `auth_required` from any route. */
 export function signedOutBy(problem: ApiProblem): SignIn {
   return { state: 'signed_out', reason: problem.reason, detail: problem.detail }
+}
+
+/**
+ * The projects the demo site hides, as "who is signed in" keeps them: only when the server names
+ * one, so on live (and with every switch on) the answer reads as it always has.
+ */
+function hiddenFrom(projects: readonly string[] | null | undefined): {
+  hiddenProjects?: readonly string[]
+} {
+  return projects && projects.length > 0 ? { hiddenProjects: projects } : {}
 }
 
 /**
@@ -92,7 +109,8 @@ export function meQueryOptions() {
         const open = me.open_apps && me.open_apps.length > 0 ? { openApps: me.open_apps } : {}
         // The demo site (PLAN-V39 choice 16): kept only when the server says so, as the two above.
         const demo = me.demo === true ? { demo: true } : {}
-        if (!me.auth_required) return { state: 'off', ...live, ...demo }
+        const hidden = hiddenFrom(me.hidden_projects)
+        if (!me.auth_required) return { state: 'off', ...live, ...demo, ...hidden }
         return me.user
           ? {
               state: 'signed_in',
@@ -102,6 +120,7 @@ export function meQueryOptions() {
               ...live,
               ...open,
               ...demo,
+              ...hidden,
             }
           : { state: 'signed_out', reason: null, detail: null }
       } catch (error) {
@@ -183,6 +202,7 @@ export function useLogin() {
         ...(answer.live_voice === true ? { liveVoice: true } : {}),
         ...(answer.open_apps && answer.open_apps.length > 0 ? { openApps: answer.open_apps } : {}),
         ...(answer.demo === true ? { demo: true } : {}),
+        ...hiddenFrom(answer.hidden_projects),
       })
       return answer.user
     },
@@ -216,6 +236,9 @@ export function useChangePassword() {
         // Nor does which site this is (PLAN-V39): the Demo band stays while "me" is asked again.
         if (current.demo !== undefined) {
           next.demo = current.demo
+        }
+        if (current.hiddenProjects !== undefined) {
+          next.hiddenProjects = current.hiddenProjects
         }
         queryClient.setQueryData(queryKeys.auth.me(), next)
       }
@@ -289,6 +312,7 @@ export function useWelcome() {
         ...(answer.live_voice === true ? { liveVoice: true } : {}),
         ...(answer.open_apps && answer.open_apps.length > 0 ? { openApps: answer.open_apps } : {}),
         ...(answer.demo === true ? { demo: true } : {}),
+        ...hiddenFrom(answer.hidden_projects),
       })
       return answer.user
     },

@@ -32,7 +32,7 @@ import { refreshLeads, usePreviewLeadHubSpot, useSendLeadHubSpot } from '@/api/h
 import { researchKeys } from '@/api/hooks/research'
 import { queryKeys } from '@/api/query'
 import { reportPath } from '@/apps/research/params'
-import { useCan, useCanWrite } from '@/auth/can'
+import { useCan, useCanWrite, useShownLink } from '@/auth/can'
 import { AiWorking, aiTask } from '@/components/ai-working'
 import { SendToHubSpotDialog } from '@/components/hubspot/send-to-hubspot-dialog'
 import { SourceLink } from '@/components/source-link'
@@ -167,6 +167,8 @@ function ResearchItem({ research }: { research: Research }) {
   const canSend = useCanWrite('lead_finder.send_to_hubspot')
   // Its report in the Research tab, for people who may read reports.
   const reportId = useCan('companies.research') ? research.reportId : null
+  // A link shows only when its page can open: on the demo site the Lead Finder may be hidden.
+  const open = useShownLink()
   const titleId = useId()
   const name = research.name
   const done = state.feed.findLast((item) => item.type === 'company_done')
@@ -263,9 +265,11 @@ function ResearchItem({ research }: { research: Research }) {
       ) : null}
       {leadId ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild size="sm" className="touch:h-11">
-            <Link to={leadPath(leadId)}>{OPEN_LEAD_CARD}</Link>
-          </Button>
+          {open(leadPath(leadId)) ? (
+            <Button asChild size="sm" className="touch:h-11">
+              <Link to={leadPath(leadId)}>{OPEN_LEAD_CARD}</Link>
+            </Button>
+          ) : null}
           {reportId ? <OpenReport reportId={reportId} /> : null}
           {canSend && tier?.toLowerCase() !== 'discard' ? (
             <AddToHubSpot leadId={leadId} name={name} />
@@ -273,9 +277,11 @@ function ResearchItem({ research }: { research: Research }) {
         </div>
       ) : end ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="touch:h-11">
-            <Link to={`/runs/${encodeURIComponent(research.runId)}`}>{OPEN_THE_RUN}</Link>
-          </Button>
+          {open(`/runs/${encodeURIComponent(research.runId)}`) ? (
+            <Button asChild variant="outline" size="sm" className="touch:h-11">
+              <Link to={`/runs/${encodeURIComponent(research.runId)}`}>{OPEN_THE_RUN}</Link>
+            </Button>
+          ) : null}
           {/* A failed report says why, in plain words. */}
           {reportId ? <OpenReport reportId={reportId} /> : null}
         </div>

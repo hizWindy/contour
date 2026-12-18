@@ -29,6 +29,14 @@ export const WORDS = {
     detail: "It'll be back in about a minute. This page will reload by itself.",
   },
   busy: { title: 'Contour is busy', detail: 'Try again in a few seconds.' },
+  /**
+   * The demo site while its samples reset (PLAN-V39 choice 12), in the server's own words
+   * (`demo_resetting`). Never an error: the bar says it once, and the reads run again by themselves.
+   */
+  resetting: {
+    title: 'The demo is resetting',
+    detail: 'Every sample is going back to how it started. This takes under a minute.',
+  },
   forbidden: { title: "This page isn't open to you", detail: 'Ask an admin if you need it.' },
   notFound: { title: "We can't find that", detail: 'It may have moved or been removed.' },
   fields: { title: 'Some fields need a fix', detail: 'Each one is listed below.' },

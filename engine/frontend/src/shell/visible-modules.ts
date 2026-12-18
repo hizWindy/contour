@@ -11,10 +11,15 @@
  *
  * While nobody knows who this is (still asking, or the question failed), it offers none
  * (PLAN-V15 T2-5).
+ *
+ * On the demo site a project switched off in Settings → Demo is left out for everyone, the
+ * Platform admin too (PLAN-V39 choice 10): `canSeeModule` and `canSeePage` both ask the one rule
+ * (`hiddenProjects` in `auth/can.ts`). So the side menu, the phone's Menu, Home, Ctrl+K, the top
+ * bar's buttons and the frame's parts (like the V key's bar) all lose it at once.
  */
 import { useMe } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
-import { canSeeModule } from '@/auth/can'
+import { canSeeModule, hiddenProjects } from '@/auth/can'
 import { MODULES } from '@/modules'
 import type { AppModule } from './nav'
 import { hasOpenPage, visiblePages } from './visible-pages'
@@ -29,9 +34,10 @@ export function visibleModules(
   if (signIn === undefined || signIn.state === 'signed_out') {
     return [] // access not known (yet)
   }
-  if (signIn.state === 'off') {
+  if (signIn.state === 'off' && hiddenProjects(signIn).length === 0) {
     return modules
   }
+  // What is left decides for everyone else, and for a project the demo site hides (PLAN-V39).
   return modules.filter(
     (module) =>
       canSeeModule(signIn, module.app, hasOpenPage(module.pages)) &&

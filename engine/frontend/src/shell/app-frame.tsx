@@ -1,5 +1,5 @@
 import { Suspense, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Outlet, ScrollRestoration, useLocation, useNavigation } from 'react-router'
+import { ScrollRestoration, useLocation, useNavigation } from 'react-router'
 import { useStill } from '@/components/motion/use-still'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { useAfterActive } from '@/lib/use-after'
@@ -8,6 +8,7 @@ import { AppSidebar } from './app-sidebar'
 import { BottomMenu } from './bottom-menu'
 import { ConnectionBar } from './connection-bar'
 import { DemoBand } from './demo-band'
+import { PageOrNotHere } from './hidden-page'
 import { InFrameContext, MAIN_ID } from './in-frame'
 import { RequireSignIn } from './require-sign-in'
 import { TopBar } from './top-bar'
@@ -142,7 +143,8 @@ function Frame() {
               leaving && 'opacity-60',
             )}
           >
-            <Outlet />
+            {/* The page, or "not here" for a project the demo site hides (PLAN-V39). */}
+            <PageOrNotHere />
           </div>
           {/* On a phone: the Menu at the bottom, with the room the page leaves for it. */}
           <BottomMenu />

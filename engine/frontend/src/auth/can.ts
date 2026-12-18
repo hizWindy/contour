@@ -260,6 +260,19 @@ export const FEATURE_LABELS: Readonly<Record<Feature, string>> = Object.fromEntr
   FEATURE_GROUPS.flatMap((group) => group.features.map((item) => [item.key, item.label])),
 ) as Record<Feature, string>
 
+/**
+ * The project of the menu each tick belongs to, as the People tab groups them: Call logs and
+ * Meetings are the Assistant's, and Research and Deals go with Companies (PLAN-V39 choice 10).
+ */
+const PROJECT_OF: Readonly<Record<Feature, DemoProject>> = Object.fromEntries(
+  FEATURE_GROUPS.flatMap((group) =>
+    group.features.map((item) => [
+      item.key,
+      group.id === 'research' || group.id === 'deals' ? 'companies' : group.id,
+    ]),
+  ),
+) as Record<Feature, DemoProject>
+
 export const DEFAULT_FEATURES_BY_ROLE: Readonly<Record<Role, readonly Feature[]>> = {
   platform_admin: ALL_FEATURES,
   admin: ALL_FEATURES,
@@ -320,11 +333,111 @@ export function hasFeature(
   return false
 }
 
+/**
+ * The projects of the menu the demo site can hide (PLAN-V39 choice 10), by the server's ids and in
+ * the menu's order, as the server lists them (`PROJECTS` in `core/demo.py`): the backend project
+ * each one's ticks belong to, and the start of each of its pages on the website. Research and
+ * Deals go with Companies. The Assistant is a project of its own here, though its ticks are
+ * Companies' on the server.
+ */
+export const DEMO_PROJECTS = [
+  { id: 'dashboards', app: 'dashboards', pages: ['/reporting', '/dashboards'] },
+  { id: 'companies', app: 'companies', pages: ['/companies', '/research', '/deals'] },
+  { id: 'assistant', app: 'companies', pages: ['/assistant'] },
+  { id: 'strategy_meeting', app: 'strategy_meeting', pages: ['/strategy-meeting'] },
+  { id: 'calendar', app: 'calendar', pages: ['/calendar'] },
+  {
+    id: 'lead_finder',
+    app: 'lead_finder',
+    pages: ['/start', '/runs', '/results', '/leads', '/rules', '/test-set'],
+  },
+  { id: 'ops', app: 'ops', pages: ['/ops'] },
+  { id: 'finance', app: 'finance', pages: ['/finance'] },
+] as const
+
+export type DemoProject = (typeof DEMO_PROJECTS)[number]['id']
+
+const NOTHING_HIDDEN: readonly string[] = []
+
+/**
+ * The projects the demo site hides now, by id (PLAN-V39 choice 10): what sign-in's
+ * `hidden_projects` names. None on live, and none while nobody knows who this is.
+ *
+ * **A hidden project is gone for every role, the Platform admin too.** This and the three rules
+ * under it are the one place the website decides that: `canUse` and `canSeeModule` (below),
+ * `canSeePage` and `canOpen` (the menus, Home, Ctrl+K and every link drawn through them), and the
+ * frame, which shows the "not here" page for a hidden project's address (`shell/hidden-page.tsx`).
+ */
+export function hiddenProjects(signIn: SignIn | undefined): readonly string[] {
+  if (!signIn || signIn.state === 'signed_out') return NOTHING_HIDDEN
+  return signIn.hiddenProjects ?? NOTHING_HIDDEN
+}
+
+/** True when the demo site hides this project now, like "assistant". */
+export function isHiddenProject(signIn: SignIn | undefined, project: DemoProject): boolean {
+  return hiddenProjects(signIn).includes(project)
+}
+
+/**
+ * A report of Reporting that goes with its own project too, as the server leaves it out of the
+ * list (`REPORT_OF` in `apps/dashboards/modules.py`): with Finance hidden, no Claims report.
+ */
+const REPORT_OF: Partial<Record<Feature, DemoProject>> = {
+  'dashboards.claims': 'finance',
+  'dashboards.card_coding': 'finance',
+  'dashboards.ops': 'ops',
+  'dashboards.strategy': 'strategy_meeting',
+}
+
+/** True when the demo site hides what this tick opens: its project, or its report's own project. */
+export function isHiddenFeature(signIn: SignIn | undefined, feature: Feature): boolean {
+  const hidden = hiddenProjects(signIn)
+  if (hidden.length === 0) return false
+  const report = REPORT_OF[feature]
+  return hidden.includes(PROJECT_OF[feature]) || (report !== undefined && hidden.includes(report))
+}
+
+/** The path of an address inside the site, without its search or its hash. */
+function pathOf(href: string): string {
+  return href.split(/[?#]/, 1)[0] ?? ''
+}
+
+/**
+ * True when an address of the website, like "/deals/12?tab=notes", is a page of a project the demo
+ * site hides now. For a page opened by its address, and for a link one page draws into another
+ * project (the server does the same for the links it sends: `link_hidden` in `core/demo.py`).
+ */
+export function isHiddenPath(signIn: SignIn | undefined, href: string | null | undefined): boolean {
+  const hidden = hiddenProjects(signIn)
+  if (hidden.length === 0 || !href) return false
+  const path = pathOf(href)
+  return DEMO_PROJECTS.some(
+    (project) =>
+      hidden.includes(project.id) &&
+      project.pages.some((start) => path === start || path.startsWith(`${start}/`)),
+  )
+}
+
+/**
+ * True when the demo site hides the whole backend project `app`, like "companies": every project
+ * of the menu it holds is hidden (Companies and the Assistant share one). A backend project with
+ * no switch, like the core, is never hidden.
+ */
+function isHiddenApp(signIn: SignIn | undefined, app: string): boolean {
+  const hidden = hiddenProjects(signIn)
+  if (hidden.length === 0) return false
+  const held = DEMO_PROJECTS.filter((project) => project.app === app)
+  return held.length > 0 && held.every((project) => hidden.includes(project.id))
+}
+
 export function canUse(signIn: SignIn | undefined, ...features: Feature[]): boolean {
   if (!signIn || signIn.state === 'signed_out') return false
+  // What the demo site hides is gone for every role, and with sign-in off too (PLAN-V39).
+  const shown = features.filter((feature) => !isHiddenFeature(signIn, feature))
+  if (features.length > 0 && shown.length === 0) return false
   if (signIn.state === 'off') return true
   if (features.length === 0) return true
-  return features.some((feature) => hasFeature(signIn.user, feature))
+  return shown.some((feature) => hasFeature(signIn.user, feature))
 }
 
 export function canWrite(signIn: SignIn | undefined, ...features: Feature[]): boolean {
@@ -367,7 +480,8 @@ export function isOpenApp(signIn: SignIn | undefined, app: string | undefined): 
  * of its ticks, or the project has a page that needs no tick (`hasOpenPage`: a page marked
  * `NavItem.open`, like Finance's "My claims", PLAN-V35 choice 4) and the backend names the project
  * as open (`isOpenApp`). Signed out, or while nobody knows who this is, no project shows. Which of
- * its pages show is `canSeePage`'s rule (`shell/visible-pages.ts`).
+ * its pages show is `canSeePage`'s rule (`shell/visible-pages.ts`). On the demo site a hidden
+ * project shows to no one (`hiddenProjects`).
  */
 export function canSeeModule(
   signIn: SignIn | undefined,
@@ -375,11 +489,16 @@ export function canSeeModule(
   hasOpenPage = false,
 ): boolean {
   if (!signIn || signIn.state === 'signed_out') return false
+  // A project the demo site hides shows to no one, the Platform admin too (PLAN-V39 choice 10).
+  if (app !== undefined && isHiddenApp(signIn, app)) return false
   if (signIn.state === 'off' || app === undefined) return true
   if (isAdmin(signIn)) return true
   if (hasOpenPage && isOpenApp(signIn, app)) return true
   return ALL_FEATURES.some(
-    (feature) => feature.startsWith(`${app}.`) && hasFeature(signIn.user, feature),
+    (feature) =>
+      feature.startsWith(`${app}.`) &&
+      !isHiddenFeature(signIn, feature) &&
+      hasFeature(signIn.user, feature),
   )
 }
 
@@ -403,6 +522,16 @@ export function useCan(...features: Feature[]): boolean {
 
 export function useCanWrite(...features: Feature[]): boolean {
   return canWrite(useMe().data, ...features)
+}
+
+/**
+ * Gives an address back unless it is a page of a project the demo site hides, then null: the link
+ * isn't drawn, or its name stays as plain words (PLAN-V39 choice 10). For a link from one project
+ * into another. It asks no tick, so on live every address comes back as it is.
+ */
+export function useShownLink(): (href: string) => string | null {
+  const signIn = useMe().data
+  return (href) => (isHiddenPath(signIn, href) ? null : href)
 }
 
 export function usePlatformAdminName(): string | null {

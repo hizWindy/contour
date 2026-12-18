@@ -114,16 +114,19 @@ export function ConnectionLostPage(props: ConnectionPageProps) {
   )
 }
 
-/** 2. A deploy: the proxy's own page, or the backend still starting. */
-export function UpdatingPage(props: ConnectionPageProps) {
-  const { watch, tryAgain } = useConnectionPage('updating', props)
+/**
+ * A wait that ends by itself, as one calm page: it checks every 10 seconds, counts down and has
+ * "Try now". Two cases share it, each with its own words.
+ */
+function WaitPage({ state, ...props }: ConnectionPageProps & { state: 'updating' | 'resetting' }) {
+  const { watch, tryAgain } = useConnectionPage(state, props)
   const seconds = useSecondsLeft(watch.nextCheckAt)
   return (
     <ErrorPage
       icon={RefreshCw}
       role="status"
-      title={WORDS.updating.title}
-      description={WORDS.updating.detail}
+      title={WORDS[state].title}
+      description={WORDS[state].detail}
       live={checkingWords(seconds)}
       standalone={props.standalone}
       actions={
@@ -133,6 +136,19 @@ export function UpdatingPage(props: ConnectionPageProps) {
       }
     />
   )
+}
+
+/** 2. A deploy: the proxy's own page, or the backend still starting. */
+export function UpdatingPage(props: ConnectionPageProps) {
+  return <WaitPage state="updating" {...props} />
+}
+
+/**
+ * The demo site resetting its samples (PLAN-V39 choice 12): the same calm page as Updating, with
+ * its own words. It comes back by itself.
+ */
+export function ResettingPage(props: ConnectionPageProps) {
+  return <WaitPage state="resetting" {...props} />
 }
 
 /** 3. A failed answer the page can't do without: its own words, Try again, and the details. */

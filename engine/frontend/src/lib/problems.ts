@@ -57,5 +57,8 @@ export function changeDetail(problem: ApiProblem): string | null {
 export function toastProblem(error: unknown): void {
   const problem = toApiProblem(error)
   const description = [changeDetail(problem), problemHint(problem)].filter(Boolean).join(' ')
-  toast.error(problem.title, description ? { description } : undefined)
+  // The demo site resetting its samples is not an error (PLAN-V39 choice 12): the server's own
+  // words, in a plain toast, and the button can be pressed again.
+  const say = problemKind(problem) === 'resetting' ? toast : toast.error
+  say(problem.title, description ? { description } : undefined)
 }

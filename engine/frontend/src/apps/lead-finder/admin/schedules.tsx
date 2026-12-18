@@ -21,6 +21,7 @@ import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useLeadFinderRound, useRunScheduleNow, useSchedules, useUpdateSchedule } from '@/api/hooks'
+import { useShownLink } from '@/auth/can'
 import type { Schedule } from '@/api/types'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
@@ -63,6 +64,8 @@ function costsCredits(schedule: Schedule): boolean {
 
 /** How the last start went, in a few words, with a link to what it made. */
 function LastStart({ schedule }: { schedule: Schedule }) {
+  // A link shows only when its page can open: on the demo site the Lead Finder may be hidden.
+  const open = useShownLink()
   const when = formatDateTime(schedule.last_run_at)
   if (schedule.last_status === null) {
     return <span>Never run.</span>
@@ -72,7 +75,7 @@ function LastStart({ schedule }: { schedule: Schedule }) {
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
         <span>Started {when}.</span>
-        {schedule.last_kind === 'run' && schedule.last_id ? (
+        {schedule.last_kind === 'run' && schedule.last_id && open(`/runs/${schedule.last_id}`) ? (
           <Link
             to={`/runs/${schedule.last_id}`}
             className="text-link underline-offset-4 hover:underline"
@@ -103,6 +106,7 @@ function LastStart({ schedule }: { schedule: Schedule }) {
 function JobRow({ schedule }: { schedule: Schedule }) {
   const id = useId()
   const navigate = useNavigate()
+  const open = useShownLink()
   const update = useUpdateSchedule()
   const runNow = useRunScheduleNow()
   const [at, setAt] = useState(schedule.at)
@@ -122,7 +126,8 @@ function JobRow({ schedule }: { schedule: Schedule }) {
     runNow.mutate(schedule.id, {
       onSuccess: (result) => {
         if (result.status === 'started') {
-          if (result.ref && RUN_ID.test(result.ref)) void navigate(`/runs/${result.ref}`)
+          const page = result.ref && RUN_ID.test(result.ref) ? open(`/runs/${result.ref}`) : null
+          if (page) void navigate(page)
           else toast('Started. It runs in the background.')
           return
         }

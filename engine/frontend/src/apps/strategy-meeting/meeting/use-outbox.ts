@@ -90,6 +90,7 @@ export function useOutbox(meetingId: string, onGone: () => void): MeetingOutbox 
           case 'offline':
           case 'unreachable':
           case 'updating':
+          case 'resetting': // the demo site's reset: kept and sent when it is done (PLAN-V39)
             return { kind: 'later', offline: true, soon: false }
           case 'timeout':
             // The server has the note, and AI may still be reading it: asking again answers it.

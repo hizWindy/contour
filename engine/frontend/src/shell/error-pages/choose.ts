@@ -8,7 +8,14 @@ import { problemKind } from '@/api/connection'
 import { isCodeLoadError } from '@/lib/reload'
 
 export type ErrorPageKind =
-  'connection' | 'updating' | 'problem' | 'forbidden' | 'notFound' | 'newVersion' | 'page'
+  | 'connection'
+  | 'updating'
+  | 'resetting'
+  | 'problem'
+  | 'forbidden'
+  | 'notFound'
+  | 'newVersion'
+  | 'page'
 
 export function errorPageKind(error: unknown): ErrorPageKind {
   if (isRouteErrorResponse(error)) {
@@ -28,6 +35,8 @@ export function errorPageKind(error: unknown): ErrorPageKind {
       return 'connection'
     case 'updating':
       return 'updating'
+    case 'resetting':
+      return 'resetting' // the demo site's reset: a calm page, never an error (PLAN-V39)
     default:
       break
   }

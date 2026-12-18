@@ -10,6 +10,7 @@ import {
   NotFoundPage,
   PageBrokePage,
   ProblemPage,
+  ResettingPage,
   UpdatingPage,
 } from './error-pages/pages'
 import { InFrameContext } from './in-frame'
@@ -25,7 +26,8 @@ export function NotFound() {
  * working.
  *
  * - A 404 or 403 (a detail page throws those, `throwOnError`): Not found, or No access.
- * - The connection: Connection lost or Updating. Coming back reloads the page: the router keeps a
+ * - The connection: Connection lost or Updating, or the demo site resetting its samples (a calm
+ *   page too, PLAN-V39). Coming back reloads the page: the router keeps a
  *   route's error (and a page's failed code) until the next visit, so a new read wouldn't clear it.
  * - Code gone after a deploy (`page-route.tsx` already reloaded once): New version.
  * - Any other failed answer: its own words, Try again (a reload) and the details for support.
@@ -44,6 +46,8 @@ export function RouteError() {
       return <ConnectionLostPage problem={problem} standalone={standalone} reloadWhenBack />
     case 'updating':
       return <UpdatingPage problem={problem} standalone={standalone} reloadWhenBack />
+    case 'resetting':
+      return <ResettingPage problem={problem} standalone={standalone} reloadWhenBack />
     case 'newVersion':
       return <NewVersionPage />
     case 'problem':

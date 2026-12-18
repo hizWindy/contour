@@ -30,7 +30,9 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
     return false
   }
   const kind = problemKind(error)
-  return kind !== null && kind !== 'answer'
+  // The demo's reset is told at once, in one calm line, and the connection's own check asks again
+  // every 10 seconds (`connection.ts`): a read that kept retrying would only hide it for a while.
+  return kind !== null && kind !== 'answer' && kind !== 'resetting'
 }
 
 /**

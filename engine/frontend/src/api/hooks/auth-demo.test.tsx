@@ -1,7 +1,8 @@
 /**
  * "This is the demo site", from sign-in (PLAN-V39 choice 16): who-am-I's `demo` and the sign-in
  * answer's go into "who is signed in" as `demo`, only when the server says so, so on live every
- * answer reads as it did. Made-up names only; a fake server.
+ * answer reads as it did. The projects the demo hides (choices 10 and 11) travel the same way, as
+ * `hiddenProjects`. Made-up names only; a fake server.
  */
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -125,6 +126,97 @@ describe('the demo site, after a password change', () => {
     const after = client.getQueryData<SignIn>(queryKeys.auth.me())
     expect(after).toMatchObject({ state: 'signed_in', demo: true })
     expect(after).not.toHaveProperty('firstSignIn')
+  })
+})
+
+describe('the projects the demo hides, from sign-in (PLAN-V39 choices 10 and 11)', () => {
+  const HIDDEN = ['ops', 'finance']
+
+  it('are kept from who-am-I, in the server’s order', async () => {
+    expect(await whoAmI({ demo: true, hidden_projects: HIDDEN })).toMatchObject({
+      state: 'signed_in',
+      demo: true,
+      hiddenProjects: HIDDEN,
+    })
+    expect(await whoAmI({ demo: true, hidden_projects: HIDDEN }, false)).toEqual({
+      state: 'off',
+      demo: true,
+      hiddenProjects: HIDDEN,
+    })
+  })
+
+  it('are left out when nothing is hidden, as on live', async () => {
+    for (const extra of [{ hidden_projects: [] }, { demo: false, hidden_projects: [] }, {}]) {
+      expect(await whoAmI(extra)).not.toHaveProperty('hiddenProjects')
+      expect(await whoAmI(extra, false)).not.toHaveProperty('hiddenProjects')
+    }
+  })
+
+  it('are known at once from the sign-in answer and from an invite link', async () => {
+    stubAuthBackend({
+      me: signedOut(),
+      login: Response.json({
+        user: SAMPLE_USER,
+        session: SESSION,
+        demo: true,
+        hidden_projects: HIDDEN,
+      }),
+      other: (url) =>
+        url.pathname.endsWith('/auth/welcome')
+          ? Response.json({
+              user: SAMPLE_USER,
+              session: SESSION,
+              demo: true,
+              hidden_projects: ['calendar'],
+            })
+          : undefined,
+    })
+    const client = createTestQueryClient()
+    const login = renderHook(() => useLogin(), { wrapper: wrapperFor(client) })
+    await act(async () => {
+      await login.result.current.mutateAsync(BODY)
+    })
+    expect(client.getQueryData<SignIn>(queryKeys.auth.me())).toMatchObject({
+      hiddenProjects: HIDDEN,
+    })
+
+    const welcome = renderHook(() => useWelcome(), { wrapper: wrapperFor(client) })
+    await act(async () => {
+      await welcome.result.current.mutateAsync({
+        code: 'sample-code',
+        password: 'a long phrase of words',
+        keep_signed_in: false,
+      })
+    })
+    expect(client.getQueryData<SignIn>(queryKeys.auth.me())).toMatchObject({
+      hiddenProjects: ['calendar'],
+    })
+  })
+
+  it('stay as they were after a password change, so no tab comes back for a moment', async () => {
+    stubAuthBackend({
+      me: () => new Promise<Response>(() => undefined),
+      other: (url) =>
+        url.pathname.endsWith('/auth/password') ? new Response(null, { status: 204 }) : undefined,
+    })
+    const client = createTestQueryClient()
+    const before: SignIn = {
+      state: 'signed_in',
+      user: { ...SAMPLE_USER, apps: [], features: [] },
+      demo: true,
+      hiddenProjects: HIDDEN,
+    }
+    client.setQueryData(queryKeys.auth.me(), before)
+    const { result } = renderHook(() => useChangePassword(), { wrapper: wrapperFor(client) })
+    await act(async () => {
+      await result.current.mutateAsync({
+        current: 'the old phrase of words',
+        new: 'a new phrase of words',
+      })
+    })
+    expect(client.getQueryData<SignIn>(queryKeys.auth.me())).toMatchObject({
+      hiddenProjects: HIDDEN,
+    })
   })
 })
 

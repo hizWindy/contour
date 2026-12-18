@@ -46,6 +46,7 @@ import {
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
+import { useShownLink } from '@/auth/can'
 import { newBookingKey, useCancelBooking } from '@/api/hooks/bookings'
 import { useCallNoteOptions, voiceToolOf } from '@/api/hooks/call-note-counts'
 import type { AssistantChange, AssistantCommand } from '@/api/types'
@@ -621,7 +622,9 @@ export default function MeetingCard({
 
   const button = action === 'move_meeting' ? MOVE_IT : BOOK_IT
   const title = command.read_back.trim() || TITLES[action]
-  const canConnect = state === 'not_connected' || state === 'reconnect'
+  // "Open Calendar" shows only when Calendar can open: on the demo site it may be hidden.
+  const calendarPage = useShownLink()(CALENDAR_PATH)
+  const canConnect = (state === 'not_connected' || state === 'reconnect') && calendarPage !== null
 
   return (
     <MicSheet

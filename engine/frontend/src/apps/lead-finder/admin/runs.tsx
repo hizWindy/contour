@@ -20,6 +20,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLeadFinderRound, useRejectReasons, useRunSummary, useRuns } from '@/api/hooks'
+import { useShownLink } from '@/auth/can'
 import type { Run } from '@/api/types'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
@@ -357,6 +358,9 @@ function whatOf(run: Run): string {
 }
 
 function RecentRuns({ runs }: { runs: Run[] }) {
+  // A link shows only when its page can open: on the demo site the Lead Finder may be hidden,
+  // and this tab stays. The run's name is then plain words.
+  const open = useShownLink()
   const shown = runs.slice(0, RUN_ROWS)
   return (
     <Card>
@@ -365,11 +369,13 @@ function RecentRuns({ runs }: { runs: Run[] }) {
         <CardDescription>
           {runs.length === 0 ? 'No run this month yet.' : 'This month, newest first.'}
         </CardDescription>
-        <CardAction>
-          <Link to="/runs" className="text-ui text-link underline-offset-4 hover:underline">
-            Every run
-          </Link>
-        </CardAction>
+        {open('/runs') ? (
+          <CardAction>
+            <Link to="/runs" className="text-ui text-link underline-offset-4 hover:underline">
+              Every run
+            </Link>
+          </CardAction>
+        ) : null}
       </CardHeader>
       {shown.length > 0 ? (
         <CardContent>
@@ -387,12 +393,16 @@ function RecentRuns({ runs }: { runs: Run[] }) {
               {shown.map((run) => (
                 <TableRow key={run.id}>
                   <TableCell className="max-w-56 truncate">
-                    <Link
-                      to={`/runs/${run.id}`}
-                      className="font-semibold underline-offset-4 hover:underline"
-                    >
-                      {whatOf(run)}
-                    </Link>
+                    {open(`/runs/${run.id}`) ? (
+                      <Link
+                        to={`/runs/${run.id}`}
+                        className="font-semibold underline-offset-4 hover:underline"
+                      >
+                        {whatOf(run)}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold">{whatOf(run)}</span>
+                    )}
                     {run.schedule_id ? (
                       <span className="ml-2 text-caption text-muted-foreground">Automatic</span>
                     ) : null}
