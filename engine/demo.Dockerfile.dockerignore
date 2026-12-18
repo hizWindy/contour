@@ -23,3 +23,7 @@
 **/.pytest_cache
 **/.mypy_cache
 **/.ruff_cache
+
+# Of tests/, only the stand-ins and the samples: no test file. The demo runs none, and they are
+# not made-up data. demo.Dockerfile deletes them too, for a builder that doesn't read this file.
+backend/tests/**/test_*.py

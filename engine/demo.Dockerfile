@@ -57,6 +57,10 @@ COPY backend/core ./core
 COPY backend/apps ./apps
 COPY backend/tests ./tests
 COPY backend/demo ./demo
+# Of `tests/`, the demo needs the stand-ins and the samples, never a test. The test files are
+# not made-up data (some were written against the client export), so none stays in the image.
+# This stage is not shipped, so they are in no layer of it either.
+RUN find tests -name 'test_*.py' -delete
 RUN uv sync --frozen --no-dev
 
 # --- Run: only what is needed, as a normal user ---------------------------------------------------

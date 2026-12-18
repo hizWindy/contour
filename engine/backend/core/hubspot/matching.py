@@ -13,13 +13,13 @@ Then, if none of those found it, three looser checks look for companies that MIG
 They never say "it is": they give `possible_match` with up to 3 `candidates`, best first, and a
 person decides. Nothing here drops a lead.
 4. `name_in_deal`: the name matches the start of a deal's name. Deals are often named after the
-   client ("The Reject Shop - Melbourne - New Office"), and the company is saved under another
-   name (Dollarama).
-5. `close_name`: the names are nearly the same ("Lactalis Mainland Dairy Australia" and
-   "Lactalis-Mainland Dairy").
+   client ("The Sample Shop - Melbourne - New Office"), and the company is saved under another
+   name (Northwind).
+5. `close_name`: the names are nearly the same ("Northwind Harbour Bakery Australia" and
+   "Northwind-Harbour Bakery").
 6. `similar_profile`: the company's profile reads like one in memory (profiles.py), and a second
    sign agrees: the same city AND a shared brand word (a core word of 3+ letters that is not an
-   industry word, like "lactalis").
+   industry word, like "northwind").
 
 Names are compared with two tests together, because each one alone is wrong. A fuzzy score
 (`token_set_ratio`) is 100 whenever the words of one name are inside the other, so "Apex" and
@@ -31,7 +31,7 @@ without its generic words) must be equal or nearly equal, with at least 3 letter
 Measured on the real export and the real memory model (TBC, re-check on researched profiles):
 the profile score alone can't tell the same company from a neighbour. A renamed company scores
 0.87 to 0.91 against its own HubSpot profile, but an unrelated one in the same industry and city
-scores up to 0.95 (Mineral Resources against MEGA Resources, both Perth miners), because a short
+scores up to 0.95 (two Perth miners, both with "Resources" in the name), because a short
 profile with no deals reads like every company of its kind. So the same industry is NOT a second
 sign; a shared brand word is.
 
@@ -117,7 +117,7 @@ DEAL_WORDS = frozenset(
     }
 )
 # Words many companies have in their names because of what they do. Two names that only share
-# one of these have not shared a brand ("Mineral Resources" and "MEGA Resources").
+# one of these have not shared a brand ("Sample Resources" and "Northwind Resources").
 INDUSTRY_WORDS = frozenset(
     {
         "advisors",
@@ -169,7 +169,7 @@ INDUSTRY_WORDS = frozenset(
         "trust",
     }
 )
-# City names and codes that end the client's name in a deal name ("Kyndryl MEL 787m2 Office").
+# City names and codes that end the client's name in a deal name ("Northwind MEL 787m2 Office").
 LOCATION_WORDS = frozenset(
     {
         "mel",
@@ -263,7 +263,7 @@ def core_tokens(name: str) -> tuple[str, ...]:
     """The words that say which company it is: the cleaned name without its generic words
     (australia, group, holdings, services, solutions, the, and, ...), in order.
 
-    'Lactalis-Mainland Dairy Australia' gives ('lactalis', 'mainland', 'dairy'). A name made
+    'Northwind-Harbour Bakery Australia' gives ('northwind', 'harbour', 'bakery'). A name made
     only of generic words gives an empty tuple.
     """
     return _core(clean_name(name))
@@ -274,8 +274,8 @@ _BRACKETS = re.compile(r"\(([^()]*)\)")
 
 def _variants(name: str) -> list[str]:
     """The cleaned forms of a name to compare, without repeats and never empty: as written,
-    without its (bracketed) parts, and each bracketed part alone. So 'Gibson Quai International
-    (GQI)' can be found as 'Gibson Quai International' and as 'GQI'."""
+    without its (bracketed) parts, and each bracketed part alone. So 'Sample Quay International
+    (SQI)' can be found as 'Sample Quay International' and as 'SQI'."""
     forms = [clean_name(name), clean_name(_BRACKETS.sub(" ", name))]
     forms += [clean_name(part) for part in _BRACKETS.findall(name)]
     unique: list[str] = []
@@ -347,8 +347,8 @@ def deal_lead(deal_name: str) -> str:
     """The client's name at the start of a deal name: the text before the first ' - ', and
     before a city, a city code or a size.
 
-    'Kyndryl MEL 787m2 Office Lease Expiry' gives 'Kyndryl'. 'The Reject Shop - Melbourne - New
-    Office - 3500m2' gives 'The Reject Shop'. The first word is always kept.
+    'Northwind MEL 787m2 Office Lease Expiry' gives 'Northwind'. 'The Sample Shop - Melbourne - New
+    Office - 3500m2' gives 'The Sample Shop'. The first word is always kept.
     """
     words = _DEAL_SPLIT.split(deal_name.strip(), maxsplit=1)[0].split()
     cut = len(words)

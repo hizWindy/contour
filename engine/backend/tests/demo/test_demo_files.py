@@ -378,6 +378,46 @@ def test_the_ignore_file_lets_in_only_what_the_image_copies() -> None:
     assert not [line for line in lines if line.startswith("!") and ".env" in line]
 
 
+def test_the_image_holds_no_test_file() -> None:
+    """Of tests/, the demo needs the stand-ins and the samples. The test files are not made-up
+    data (some were written against the client export), so the image leaves every one out: the
+    ignore file for a builder that reads it, and the Dockerfile for one that doesn't."""
+    assert "backend/tests/**/test_*.py" in code_lines(IGNORE)
+    lines = instructions(DOCKERFILE)
+    copied = lines.index("COPY backend/tests ./tests")
+    deleted = lines.index("RUN find tests -name 'test_*.py' -delete")
+    run_stage = max(i for i, line in enumerate(lines) if line.startswith("FROM "))
+    # After the copy, in the build stage (which isn't shipped), and before the project is
+    # installed, so no compiled copy of one is made.
+    assert copied < deleted < run_stage
+    assert deleted < lines.index("RUN uv sync --frozen --no-dev")
+
+
+def test_nothing_the_image_keeps_needs_a_test_file() -> None:
+    """A file the image keeps must not import from a test file, or the demo would fail to start
+    only on DigitalOcean. (A `conftest.py` stays in the image, so it is not looked at here.)"""
+    backend = ENGINE / "backend"
+    importing = re.compile(
+        r"^\s*(?:from|import)\s+tests(?:\.\w+)*\.test_\w+\b"
+        r"|^\s*from\s+tests(?:\.\w+)*\s+import\s+test_\w+\b"
+        r"|^\s*from\s+\.+(?:\w+\.)*test_\w+\s+import\b",
+        re.MULTILINE,
+    )
+    kept = [
+        path
+        for folder in ("core", "apps", "tests", "demo")
+        for path in (backend / folder).rglob("*.py")
+        if not path.name.startswith("test_")
+    ]
+    assert len(kept) > 500  # the search found the backend's code
+    needing = [
+        str(path.relative_to(backend))
+        for path in kept
+        if importing.search(path.read_text(encoding="utf-8"))
+    ]
+    assert needing == []
+
+
 def test_the_image_matches_lives_python_packages_and_model() -> None:
     """The demo runs the same code as live, so it is built on the same Python, with the same uv
     and the same memory model."""
