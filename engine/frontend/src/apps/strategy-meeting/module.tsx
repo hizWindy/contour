@@ -20,15 +20,18 @@
  *   and `actions/` (Part 5).
  * - **No colour of its own:** its icon tiles are Stone, like Reporting's (choice 35).
  * - **Home, the phone and Ctrl+K** (Part 7, choice 41): Home's card (the next meeting, the ready
- *   count and this quarter's total), the phone Home's "Your updates", and Ctrl+K's "Open Key
- *   projects" and, for the Run tick, "Start meeting".
+ *   count and this quarter's total), the phone Home's "Your updates" and its row's status line
+ *   (`summary.tsx`, from the same read as the card), and Ctrl+K's "Open Key projects" and, for the
+ *   Run tick, "Start meeting".
  * - **The first visit** gets this file and its names only (`test/first-visit.test.ts`). The pages,
- *   the kit, the menu's count, Home's card, Ctrl+K's entries and their reads all load late.
+ *   the kit, the menu's count, Home's card, the status line, Ctrl+K's entries and their reads all
+ *   load late.
  * - **Its pages' first reads are free** (Contour HQ's own tables, choice 21), so while someone is on
  *   one page, the others are fetched quietly (`warm`).
  */
 import { lazy, type ComponentType } from 'react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule, CommandsProps } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import {
@@ -115,7 +118,11 @@ export const STRATEGY_MEETING_MODULE: AppModule = {
   ],
   // "Open Key projects" and "Start meeting" in Ctrl+K (choice 41), drawn only while it is open.
   commands: late<CommandsProps>(async () => (await import('./commands')).default),
-  // Home's card asks where the meeting's week is: it starts while Home's code downloads.
+  // Where the meeting's week is, on the phone Home's "Your work" row: Home's card's sentence, from
+  // the same read (`summary.tsx`).
+  summary: lateSummary(() => import('./summary')),
+  // Home's card and the phone's row ask where the meeting's week is: it starts while Home's code
+  // downloads.
   prefetchSummary: (client) => {
     void import('./now-prefetch')
       .then(({ prefetchNow }) => {

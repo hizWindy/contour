@@ -18,6 +18,7 @@ import { closeVoiceBar, isVoiceBarOpen } from '@/apps/assistant/voice/store'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { picksPage } from '@/apps/research/test-accounts'
 import { signedInAs } from '@/apps/research/test-reports'
+import { strategyNow } from '@/apps/strategy-meeting/now-fixtures'
 import type { Feature } from '@/auth/can'
 import { routes } from '@/router'
 import { mockApi, type Call } from '@/test/mock-api'
@@ -210,6 +211,16 @@ describe('Your work on a phone', () => {
       expect(deals).toHaveAccessibleDescription('2 deals need a next step')
     })
     expect(within(deals).getByText('2 deals').tagName).toBe('STRONG')
+  })
+
+  it('reads the Strategy meeting’s line from where its week is, as Home’s card says it', async () => {
+    stubBackend({ more: { '/api/v1/strategy-meeting/now': strategyNow() } })
+    renderHome()
+    const row = within(yourWork()).getByRole('link', { name: 'Strategy meeting' })
+    await waitFor(() => {
+      expect(row).toHaveAccessibleDescription('Your updates for tomorrow · 2 to check')
+    })
+    expect(within(row).getByText('2 to check').tagName).toBe('STRONG')
   })
 
   it('shows the name and the arrow only when a status line can’t load', async () => {

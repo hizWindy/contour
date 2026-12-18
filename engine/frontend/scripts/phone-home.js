@@ -14,7 +14,8 @@
  * 1. the phone's parts are there: Home's top row, its big number, its quick actions and "Your
  *    work", and the Menu at the bottom; on the other three, the page's own bar, with the Menu
  *    hidden under it (A2). On Home, nothing moves when the big number comes: Today's answer is
- *    held back a moment, and the parts are measured before and after;
+ *    held back a moment, and the parts are measured before and after. And the Strategy meeting's
+ *    row says where its week is, in one line, with its count in bold (PLAN-V38's fixes);
  * 2. nothing scrolls sideways, and nothing runs past the screen's edge;
  * 3. nothing at the bottom covers a button: at the end of the page every control sits above the
  *    bar or the Menu, and so does each control the keyboard lands on (Tab, through the page);
@@ -962,6 +963,34 @@ async function strategyCardHolds(browser, width) {
 }
 
 /** Where "To be developed" starts, under a laptop's cards, or null on a phone. */
+/**
+ * The Strategy meeting's row in "Your work" says where its week is, as Home's card does: this
+ * check's week has 2 of my actions due, so "**2 actions** are yours this week", in one line.
+ */
+async function strategyRowSays(page, at) {
+  const row = page
+    .getByRole('region', { name: 'Your work' })
+    .getByRole('link', { name: 'Strategy meeting' })
+  const line = row.locator('[data-slot="status-line"]')
+  const words = await line
+    .textContent({ timeout: 10_000 })
+    .then((text) => text?.trim() ?? null)
+    .catch(() => null)
+  const expected = '2 actions are yours this week'
+  check(
+    words === expected,
+    `${at}: the Strategy meeting's row says "${words ?? 'nothing'}" (expected "${expected}")`,
+  )
+  if (words === null) return
+  const bold = await line.locator('strong').textContent()
+  const box = await line.boundingBox()
+  const height = box?.height ?? 0
+  check(
+    bold === '2 actions' && height > 0 && height <= 21,
+    `${at}: its count is bold ("${bold ?? ''}") and the line is one line (${height.toFixed(1)}px tall)`,
+  )
+}
+
 function plannedTop(page) {
   return page.evaluate(() => {
     const title = [...document.querySelectorAll('h2')].find(
@@ -1149,6 +1178,7 @@ try {
       for (const { name } of PHONE_PARTS.slice(0, HOME_PARTS)) {
         check(shows.includes(name), `${at}: ${name} shows`)
       }
+      await strategyRowSays(page, at)
     } else {
       const bar = await page.locator(`[data-slot="${where.bar}"]`).isVisible()
       check(bar, `${at}: its own bar shows (${where.bar})`)
