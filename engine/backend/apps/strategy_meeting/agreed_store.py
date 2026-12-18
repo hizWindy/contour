@@ -15,7 +15,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from typing import Final, cast
 
 from sqlalchemy import delete, func, select, update
@@ -64,21 +64,6 @@ async def open_on(
         if row.project_id is not None and len(found[row.project_id]) < OPEN_MAX:
             found[row.project_id].append(row)
     return dict(found)
-
-
-async def late_since(
-    session: AsyncSession, project_ids: Iterable[uuid.UUID], today: date
-) -> dict[uuid.UUID, date]:
-    """Each project's oldest late action: open, and due before `today`."""
-    wanted = list(project_ids)
-    if not wanted:
-        return {}
-    rows = await session.execute(
-        select(Action.project_id, func.min(Action.due_on))
-        .where(Action.project_id.in_(wanted), Action.status == "open", Action.due_on < today)
-        .group_by(Action.project_id)
-    )
-    return {project_id: due for project_id, due in rows.all() if project_id is not None}
 
 
 @dataclass(frozen=True)

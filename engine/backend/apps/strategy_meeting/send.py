@@ -743,10 +743,17 @@ async def send(ask: Ask, meeting_id: uuid.UUID, keys: Sequence[str]) -> Sent:
             "failed": len(failed),
         },
     )
+    return Sent(words=answer_words(sent, len(failed)), sent=sum(sent.values()), failed=failed)
+
+
+def answer_words(sent: dict[Group, int], failed: int) -> str:
+    """The send's answer: what went, then how many parts didn't. Nothing went: it says so, and
+    never that the parts went out before."""
+    didnt = f"{plural(failed, 'part')} didn't go"
+    if failed and not any(sent.values()):
+        return f"Nothing went: {didnt}. Try again sends only those."
     words = done_words(sent, sent["notes"])
-    if failed:
-        words += f" {plural(len(failed), 'part')} didn't go: Try again sends only those."
-    return Sent(words=words, sent=sum(sent.values()), failed=failed)
+    return f"{words} {didnt}: Try again sends only those." if failed else words
 
 
 def _hubspot(ask: Ask, chosen: Sequence[Part]) -> AbstractAsyncContextManager[HubSpot | None]:

@@ -160,14 +160,6 @@ def _owner_id(value: str | None, by_name: Mapping[str, str]) -> str | None:
     return by_name.get(text.lower())
 
 
-def _put_first(talk_first_on: date | None, today: date, last: Meeting | None) -> bool:
-    """ "Put it first next week" chose this meeting: its day has come, and no meeting was held on
-    it or after it yet."""
-    if talk_first_on is None or talk_first_on > today:
-        return False
-    return last is None or talk_first_on > last.meeting_on
-
-
 def _status(settings: Settings, deal: HubSpotDeal | None, update: Update | None) -> str | None:
     if update is not None and update.saved_text:
         return update.saved_text
@@ -196,7 +188,6 @@ async def start(ask: Ask) -> Meeting:
     ids = [item.project.id for item in listed]
     last = await meeting_store.last_ended(session)
     updates = await update_store.latest_saved(session, ids)
-    late = await agreed_store.late_since(session, ids, today)
     linked = await team_store.linked(session)
     with_hubspot = {account for accounts in linked.values() for account in accounts}
     cr_field = fields.place(settings, "cr_rep").hubspot
@@ -280,18 +271,15 @@ async def start(ask: Ask) -> Meeting:
                 amount_cents=copy.amount_cents,
                 close_on=close_on,
                 strategy_on=strategy_on,
-                put_first=_put_first(project.talk_first_on, today, last),
-                late_since=late.get(project.id),
-                last_activity=deal.last_activity if deal is not None else None,
             )
         )
-    placed = place(
-        candidates,
-        today,
-        now,
-        first_cards=settings.strategy_meeting_first_cards,
-        quiet_weeks=settings.strategy_meeting_quiet_weeks,
-    )
+    # Talk about these first: Key projects' own cards, so the meeting starts with what it showed.
+    listing = await project_list.read_list(session, settings, now, project_list.NOBODY)
+    first = [
+        (str(card.project_id), tuple(reason.words for reason in card.reasons))
+        for card in listing.page.cards
+    ]
+    placed = place(candidates, today, first=first)
     chair_ids = [ask.user_id] if ask.user_id is not None else []
     on_team = {member.id for member in await team(session)}  # as Who came allows (`set_came`)
     came_first = [*chair_ids, *sorted(came & on_team, key=str)]

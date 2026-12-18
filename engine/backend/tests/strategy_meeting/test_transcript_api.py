@@ -317,7 +317,7 @@ async def test_put_it_first_next_week_and_add_undo_and_not_now(
     next_week = await started(world)
     item = next(i for i in next_week["items"] if i["project_id"] == week.project("contoso"))
     assert item["group"] == "first"
-    assert "Put first at the last meeting." in item["flags"]
+    assert "The last meeting asked to talk about it first." in item["flags"]
 
 
 async def test_no_transcript_text_is_kept_and_words_that_steer_stay_data(

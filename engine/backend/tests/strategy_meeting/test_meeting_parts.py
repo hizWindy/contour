@@ -33,26 +33,28 @@ def candidate(key: str, **values: object) -> order.Candidate:
         "amount_cents": 100_000_00,
         "close_on": date(2027, 2, 26),
         "strategy_on": None,
-        "put_first": False,
-        "late_since": None,
-        "last_activity": NOW,
     }
     return order.Candidate(**(base | values))  # type: ignore[arg-type]
 
 
-def test_flagged_projects_come_first_then_each_section_by_value() -> None:
+def test_key_projects_cards_come_first_in_their_order_then_each_section_by_value() -> None:
     items = [
         candidate("a", amount_cents=50_000_00),
         candidate("b", amount_cents=90_000_00),
-        candidate("c", put_first=True, amount_cents=10_000_00),
-        candidate("d", close_on=date(2026, 12, 3)),  # its date passed: first, and this quarter
+        candidate("c", amount_cents=10_000_00),
+        candidate("d", close_on=date(2026, 12, 3)),  # its date passed: this quarter
         candidate("e", group="cr", close_on=date(2026, 12, 20)),
         candidate("f", focus=True),
         candidate("g", group="cr", close_on=date(2027, 5, 1)),
     ]
-    placed = order.place(items, TODAY, NOW, first_cards=4, quiet_weeks=3)
+    first = [
+        ("c", ("The last meeting asked to talk about it first.",)),
+        ("d", ("Contract by passed 12 days ago.", "No next action.")),
+        ("gone", ("Contract by passed 3 days ago.",)),  # a card not on this list is left out
+    ]
+    placed = order.place(items, TODAY, first=first)
     assert [(p.key, p.step, p.section, p.first) for p in placed] == [
-        ("c", 1, "bd_next", True),  # a person's own pick leads
+        ("c", 1, "bd_next", True),  # Key projects' cards lead, in their order
         ("d", 2, "bd_now", True),
         ("b", 3, "bd_next", False),  # then each section, the biggest value first
         ("a", 4, "bd_next", False),
@@ -60,26 +62,18 @@ def test_flagged_projects_come_first_then_each_section_by_value() -> None:
         ("e", 6, "cr_now", False),
         ("g", 7, "cr_next", False),
     ]
-    assert placed[0].flags == ("Put first at the last meeting.",)
-    assert placed[1].flags == ("Contract by passed 12 days ago.",)
+    assert placed[0].flags == ("The last meeting asked to talk about it first.",)
+    assert placed[1].flags == ("Contract by passed 12 days ago.", "No next action.")
+    assert all(p.flags == () for p in placed[2:])
 
 
-def test_the_first_cards_are_capped_and_each_flag_says_why() -> None:
-    items = [
-        candidate("late", late_since=date(2026, 12, 9)),
-        candidate("quiet", last_activity=datetime(2026, 11, 1, tzinfo=UTC)),
-        candidate("strategy", strategy_on=date(2026, 12, 1)),
+def test_with_no_cards_every_project_sits_in_its_section() -> None:
+    items = [candidate("late", strategy_on=date(2026, 12, 1)), candidate("cr", group="cr")]
+    placed = order.place(items, TODAY, first=[])
+    assert [(p.key, p.section, p.first) for p in placed] == [
+        ("late", "bd_now", False),
+        ("cr", "cr_next", False),
     ]
-    placed = order.place(items, TODAY, NOW, first_cards=2, quiet_weeks=3)
-    assert [(p.key, p.first) for p in placed] == [
-        ("strategy", True),
-        ("late", True),
-        ("quiet", False),  # over the cap: in its own section
-    ]
-    assert placed[0].flags == ("Strategy date passed 14 days ago.",)
-    assert placed[1].flags == ("An action is late: it was due Wed 9 Dec.",)
-    quiet = order.flags_of(items[1], TODAY, NOW, quiet_weeks=3)
-    assert quiet == [(order.QUIET, "No activity for 6 weeks.")]
 
 
 def test_the_quarters_totals_count_this_quarter_and_what_has_passed() -> None:
@@ -123,6 +117,22 @@ def test_the_done_words_count_each_group() -> None:
     assert send.done_words(only_emails, 0) == "Sent: 1 email to the team."  # type: ignore[arg-type]
     nothing = {"tasks": 0, "changes": 0, "notes": 0, "emails": 0}
     assert send.done_words(nothing, 0).startswith("Nothing new to send")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("sent", "failed", "said"),
+    [
+        ({"tasks": 2}, 0, "Sent: 2 tasks in HubSpot."),
+        ({"tasks": 1}, 1, "Sent: 1 task in HubSpot. 1 part didn't go: Try again sends only those."),
+        ({}, 5, "Nothing went: 5 parts didn't go. Try again sends only those."),
+        ({}, 0, "Nothing new to send: those parts went out before."),
+    ],
+)
+def test_the_send_says_what_went_and_never_that_failed_parts_went_before(
+    sent: dict[str, int], failed: int, said: str
+) -> None:
+    counts = {"tasks": 0, "changes": 0, "notes": 0, "emails": 0} | sent
+    assert send.answer_words(counts, failed) == said  # type: ignore[arg-type]
 
 
 # --- The minutes' email --------------------------------------------------------------------------
