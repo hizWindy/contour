@@ -14,7 +14,7 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 - **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Not built yet.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
 - **Last updated:** 18 Dec 2026.
-- **Progress:** Before the build: 0 of 2. Parts 1 to 4: 0 of 11. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 0 of 11. M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -170,7 +170,7 @@ One session builds every step in order, in one lane. It does small steps itself 
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.**
+- [x] **S0. The branch and the computer.** Done 18 Dec, at the laptop (see the Log).
   - `plan-v39` is on GitHub with this plan.
   - Set up the computer: at the laptop as usual, or in the cloud as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
@@ -327,3 +327,14 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **The code read:** the fake backend, live's image and spec, the settings, the menu's ticks, the sign-in cookie, the first admin, and the outside services' settings (see "What exists already").
   - **No DigitalOcean access from the cloud:** no doctl, no key and no connector (checked on 18 Dec). Every DigitalOcean and DNS step is at the laptop (decided 6).
   - **The branch:** `plan-v39`, made from `master` (`5e387b4`) with this plan and the root AGENTS.md's line, and pushed on Al-khair's word. `master` doesn't change.
+- 18 Dec 2026, at the laptop: `implement v39`. Al-khair: "Please implement it plan-v39 and also you can touch the digital ocean for thed atbase thing and also the domain since you have my doctl key."
+  - **S0 done.** The worktree `../contour-v39` is on `plan-v39` (`62278cc`). Its `engine/.env` holds only the five `POSTGRES_*` lines, so this copy has no key at all.
+  - **The baseline:**
+    - Backend fast tests: 6,924 passed, 28 skipped (395 s).
+    - Website tests: 7,645 of 7,650 pass. 5 fail before any change, and on their own too: 4 in `apps/ops/jobs/jobs.test.tsx` ("the old tool's file") and 1 in `apps/companies/meetings/around-the-app.test.tsx` ("opens Meetings, upcoming"). A full run on the busy laptop fails 1 or 2 more by timeout (`apps/assistant/links.test.tsx`, `test/screen-words.test.ts`); they pass alone. Node 26.5. These belong to PLAN-V38's M1, not to this plan (TBC why).
+    - The newest migration is `0054_v38_strategy_meeting`.
+  - **S1, what doctl and DNS show** (read only):
+    - The account has one app (`contour-hq`) and one database cluster (`contour-db`), so a second cluster fits.
+    - contourhq.online's name servers are Cloudflare's. So the `demo` CNAME is added in Cloudflare, not with doctl.
+    - Docker Desktop runs on the laptop.
+    - Still Al-khair's: the first account's address and password, and DNSSEC and CAA (TBC, read in Cloudflare).
