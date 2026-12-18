@@ -18,7 +18,7 @@ schedule jobs the stand-ins can't answer are held back (`demo/jobs.py`).
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from demo import guard, hubspot, jobs
+from demo import guard, hubspot, jobs, reset
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -34,6 +34,7 @@ def build_app(today: date, *, delay_seconds: float | None = None) -> "FastAPI":
         app = create_app()
     app.state.demo_claude_delay = delay_seconds
     wire(app, today)
+    reset.install(app)  # the gate, "Reset now" and the night's reset (choice 12)
     return app
 
 

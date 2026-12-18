@@ -2431,6 +2431,26 @@ export interface paths {
         patch: operations["edit_data_row"];
         trace?: never;
     };
+    "/demo/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset the demo's samples now
+         * @description Only on the demo site: anywhere else it answers 404, like a route that doesn't exist. Every sample goes back to how it started, with today's dates. People, passwords and the Settings page's choices stay. It answers when the reset is done, which takes under a minute. While it runs every other request answers 503 `demo_resetting` with `Retry-After`. A second reset asked for meanwhile waits and gets the first's answer. Platform admin only (403 `platform_admin_only`). 503 `demo_reset_failed` when it couldn't finish: press it again.
+         */
+        post: operations["reset_demo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/finance/approver/claims": {
         parameters: {
             query?: never;
@@ -13530,6 +13550,25 @@ export interface components {
              * @description The note link that names them in this role
              */
             source_url: string;
+        };
+        /**
+         * DemoReset
+         * @description What "Reset now" did.
+         */
+        DemoReset: {
+            /**
+             * Finished At
+             * Format: date-time
+             * @description When the reset finished (UTC)
+             * @example 2027-01-29T16:00:07Z
+             */
+            finished_at: string;
+            /**
+             * Sample Groups
+             * @description How many groups of samples were filled again
+             * @example 14
+             */
+            sample_groups: number;
         };
         /** DeviceItem */
         DeviceItem: {
@@ -49210,6 +49249,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EditDoneOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reset_demo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description When it finished, and how many groups of samples it filled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoReset"];
                 };
             };
             /** @description The request can't be understood */

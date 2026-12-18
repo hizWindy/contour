@@ -1,31 +1,30 @@
-"""The demo's samples (PLAN-V39 T1-3, T2-1): the shared made-up data, filled once.
+"""The demo's samples (PLAN-V39 T1-3, T2-1): the shared made-up data, and where it stands.
 
 The samples themselves are in `tests/e2e/samples.py`, the one home the fake backend fills from
 too. Its `fill` owns their order. The demo calls it without the HubSpot export (choice 9), and
-never wipes a table here.
+never wipes a table here: the wipe is the reset's (`demo/reset.py`).
 
-**Once.** A second row of `core.settings` says where the samples stand (`SAMPLES_KEY`), beside
-the demo's mark. Like the mark, it is not one of the Settings page's keys. It is written before
-the first sample ("filling") and again after the last ("filled"), so:
+**Where they stand.** A second row of `core.settings` says so (`SAMPLES_KEY`), beside the
+demo's mark. Like the mark, it is not one of the Settings page's keys. It is written before the
+first sample ("filling") and again after the last ("filled", with when, how many groups, and
+whether a Platform admin got their own), so:
 
-- a start that finds "filled" adds nothing;
-- a start that finds "filling" adds nothing either. An earlier fill stopped half way, or another
-  start is filling now. The samples can't be added twice to the same rows, so a second try would
-  double them or fail. The demo serves what is there and says so; the reset of the samples
-  (T2-3) is what puts it right;
-- two starts at once: only the one whose row went in fills.
+- a database with no row is filled for the first time (`fill_once`);
+- "filled" adds nothing: the samples can't be added twice to the same rows;
+- "filling" means a fill stopped half way. Nothing is added on top. The reset wipes and fills
+  again, at the next start or on "Reset now" (`demo/reset.py`).
 
 **The demo's Platform admin** is the samples' "demo Admin" (choice 12): Pat in the made-up
 HubSpot, the project manager of two Ops jobs, with claims, a connected Outlook calendar and
-Strategy projects of their own. `fill` is told that person's email. With no Platform admin,
-those samples are left out, as the fake backend leaves them out without `--auth`.
+Strategy projects of their own. `fill` is told that person's email (`demo_admin`: the first
+Platform admin made, if there are several). With no Platform admin, those samples are left out,
+as the fake backend leaves them out without `--auth`, and the next start with one resets.
 
 **Before it starts** the fill checks the demo's mark again (`guard.require_mark`): some samples
 are written afresh, which deletes the rows written before, and two of them delete and remake a
 sample person. So it also refuses an admin who has a sample person's email or username.
 """
 
-import asyncio
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Literal
@@ -46,8 +45,8 @@ type State = Literal["none", "filling", "filled"]
 
 ALREADY_IN: Final = "The samples are in already: nothing was added."
 NOT_FINISHED: Final = (
-    "An earlier fill of the samples didn't finish, or another start is filling them now. "
-    "Nothing was added, so some samples may be missing. A reset of the samples puts it right."
+    "An earlier fill of the samples didn't finish. Nothing was added, so some samples may be "
+    "missing. A reset of the samples puts it right."
 )
 ADMIN_IS_PAT: Final = (
     "The Platform admin is Pat in the made-up HubSpot, and manages two of the Ops jobs."
@@ -67,12 +66,44 @@ class Start:
     admin_email: str | None = None  # the demo's Platform admin, if there is one
 
 
-async def samples_state(session: AsyncSession) -> State:
-    """Where this database's samples stand: none yet, a fill that began, or all in."""
+@dataclass(frozen=True)
+class Stand:
+    """Where the samples stand, as their row says."""
+
+    state: State
+    filled_at: datetime | None = None  # when the fill that is in began (UTC)
+    admin: bool = False  # a Platform admin got their own samples
+
+
+@dataclass(frozen=True)
+class Filled:
+    """What one fill did."""
+
+    groups: int  # how many groups of samples went in
+    lines: tuple[str, ...]  # what each one said
+    admin: bool  # a Platform admin got their own
+
+
+async def where_samples_stand(session: AsyncSession) -> Stand:
+    """Where this database's samples stand: none yet, a fill that began, or all in (with when,
+    and whether a Platform admin got their own)."""
     value = await session.scalar(select(Setting.value).where(Setting.key == SAMPLES_KEY))
     if value is None:
-        return "none"
-    return "filled" if isinstance(value, dict) and value.get("state") == "filled" else "filling"
+        return Stand("none")
+    if not isinstance(value, dict) or value.get("state") != "filled":
+        return Stand("filling")
+    try:
+        filled_at: datetime | None = datetime.fromisoformat(str(value.get("filled_at")))
+    except ValueError:
+        filled_at = None  # an unreadable time counts as old: the next start resets
+    if filled_at is not None and filled_at.tzinfo is None:
+        filled_at = None
+    return Stand("filled", filled_at=filled_at, admin=value.get("admin") is True)
+
+
+async def samples_state(session: AsyncSession) -> State:
+    """Where this database's samples stand: none yet, a fill that began, or all in."""
+    return (await where_samples_stand(session)).state
 
 
 async def begin_fill(session: AsyncSession, now: datetime) -> bool:
@@ -87,13 +118,21 @@ async def begin_fill(session: AsyncSession, now: datetime) -> bool:
     return written.scalar() is not None
 
 
-async def end_fill(session: AsyncSession, now: datetime, *, admin: bool) -> None:
-    """Writes "filled". The caller commits."""
+async def set_filling(session: AsyncSession, now: datetime) -> None:
+    """Writes "filling", whatever the row said: a reset is about to wipe and fill again. The
+    caller commits."""
+    value = {"state": "filling", "started_at": now.isoformat()}
     await session.execute(
-        update(Setting)
-        .where(Setting.key == SAMPLES_KEY)
-        .values(value={"state": "filled", "filled_at": now.isoformat(), "admin": admin})
+        insert(Setting)
+        .values(key=SAMPLES_KEY, value=value)
+        .on_conflict_do_update(index_elements=[Setting.key], set_={"value": value})
     )
+
+
+async def end_fill(session: AsyncSession, now: datetime, *, admin: bool, groups: int) -> None:
+    """Writes "filled", for the fill that began at `now`. The caller commits."""
+    value = {"state": "filled", "filled_at": now.isoformat(), "admin": admin, "groups": groups}
+    await session.execute(update(Setting).where(Setting.key == SAMPLES_KEY).values(value=value))
 
 
 def sample_people() -> tuple[set[str], set[str]]:
@@ -102,26 +141,58 @@ def sample_people() -> tuple[set[str], set[str]]:
     return {email for email, _, _ in people}, {username for _, username, _ in people}
 
 
+async def demo_admin(session: AsyncSession) -> str | None:
+    """The email of the demo's Platform admin, who takes the samples' "demo Admin" part. None
+    when there is no Platform admin. The site keeps one at a time. If a database ever held
+    several, this is the first one made (`users.platform_admin`). Raises `DemoRefused` when
+    that person has a sample person's email or username."""
+    from core.auth import users
+
+    person = await users.platform_admin(session)
+    if person is None:
+        return None
+    emails, usernames = sample_people()
+    if person.email in emails or person.username in usernames:
+        raise DemoRefused(ADMIN_IS_A_SAMPLE)
+    return person.email
+
+
 async def start_fill(session: AsyncSession, now: datetime) -> Start:
     """Checks the mark, then decides whether this start fills the samples, and for whom. When it
     does, "filling" is written and committed before it returns."""
-    from core.auth import users
-
     await guard.require_mark(session, get_settings())
     state = await samples_state(session)
     if state != "none":
         return Start(state=state)
-    person = await users.platform_admin(session)
-    if person is not None:
-        emails, usernames = sample_people()
-        if person.email in emails or person.username in usernames:
-            raise DemoRefused(ADMIN_IS_A_SAMPLE)
-    email = person.email if person is not None else None
+    email = await demo_admin(session)
     if not await begin_fill(session, now):
         await session.rollback()
         return Start(state="filling")  # another start's row went in a moment ago
     await session.commit()
     return Start(state="none", admin_email=email)
+
+
+async def add_all(
+    sessions: async_sessionmaker[AsyncSession], *, today: date, now: datetime, admin: str | None
+) -> Filled:
+    """Adds every sample through the one shared fill, for `today`. The row says "filling"
+    already, and still does afterwards: the caller writes "filled" (`say_filled`) once all the
+    rest is done. `admin` is the demo's Platform admin's email, or None. It runs in the
+    caller's event loop, with the caller's sessions."""
+    groups = len(shared.steps_to_run(admin=admin is not None))
+    said = await shared.fill(sessions, today=today, now=now, admin_email=admin)
+    if admin is not None:
+        said.append(ADMIN_IS_PAT)
+    return Filled(groups=groups, lines=tuple(said), admin=admin is not None)
+
+
+async def say_filled(
+    sessions: async_sessionmaker[AsyncSession], now: datetime, filled: Filled
+) -> None:
+    """Writes "filled" for the fill that began at `now`, and commits."""
+    async with sessions() as db:
+        await end_fill(db, now, admin=filled.admin, groups=filled.groups)
+        await db.commit()
 
 
 async def fill_once(
@@ -135,26 +206,6 @@ async def fill_once(
         return [ALREADY_IN]
     if start.state == "filling":
         return [NOT_FINISHED]
-    said = await shared.fill(sessions, today=today, now=now, admin_email=start.admin_email)
-    admin = start.admin_email is not None
-    if admin:
-        said.append(ADMIN_IS_PAT)
-    async with sessions() as db:
-        await end_fill(db, now, admin=admin)
-        await db.commit()
-    return said
-
-
-def fill_if_empty(today: date, now: datetime) -> list[str]:
-    """`fill_once`, for the runner: on a loop of its own, before the app's loop starts, with the
-    connection pool closed behind it."""
-    from core.db.engine import get_engine, get_sessionmaker
-    from core.runtime import loop_factory
-
-    async def work() -> list[str]:
-        try:
-            return await fill_once(get_sessionmaker(), today=today, now=now)
-        finally:
-            await get_engine().dispose()
-
-    return asyncio.run(work(), loop_factory=loop_factory())
+    filled = await add_all(sessions, today=today, now=now, admin=start.admin_email)
+    await say_filled(sessions, now, filled)
+    return list(filled.lines)

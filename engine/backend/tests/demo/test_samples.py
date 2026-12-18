@@ -22,7 +22,7 @@ from core.auth.models import User
 from core.config import EDITABLE_KEYS, get_settings
 from core.demo import DemoRefused
 from core.prefs.models import Setting
-from demo import block, guard, samples
+from demo import block, guard, reset, samples
 from tests.demo.conftest import NOW, Factory, add_admin
 from tests.demo.network import Recorder
 from tests.e2e import samples as shared
@@ -50,7 +50,7 @@ def test_where_the_samples_stand_is_a_row_the_settings_page_never_reads_or_write
     assert len(samples.SAMPLES_KEY) <= 64
 
 
-async def test_only_one_start_fills_and_a_fill_that_stopped_is_never_tried_again(
+async def test_only_one_start_fills_and_nothing_is_added_to_a_fill_that_stopped(
     demo_database: Factory,
 ) -> None:
     async with demo_database() as db:
@@ -58,14 +58,22 @@ async def test_only_one_start_fills_and_a_fill_that_stopped_is_never_tried_again
         first = await samples.start_fill(db, NOW)
     assert first == samples.Start(state="none")  # this start fills, with no admin
 
-    # Another start, while the first is filling or after it stopped half way: nothing is added.
+    # Another fill, after the first stopped half way: nothing is added on top. The reset wipes
+    # and fills again (`test_reset.py`).
     async with demo_database() as db:
         assert await samples.start_fill(db, NOW) == samples.Start(state="filling")
+        assert await samples.where_samples_stand(db) == samples.Stand("filling")
+    assert await samples.fill_once(demo_database, today=date.today(), now=NOW) == [
+        samples.NOT_FINISHED
+    ]
+    async with demo_database() as db:
+        assert await samples.samples_state(db) == "filling"  # and it never says "filled"
 
     async with demo_database() as db:
-        await samples.end_fill(db, NOW, admin=False)
+        await samples.end_fill(db, NOW, admin=False, groups=12)
         await db.commit()
         assert await samples.samples_state(db) == "filled"
+        assert await samples.where_samples_stand(db) == samples.Stand("filled", filled_at=NOW)
         assert await samples.start_fill(db, NOW) == samples.Start(state="filled")
 
 
@@ -113,7 +121,7 @@ async def test_the_samples_go_in_once_and_the_admins_samples_go_to_the_platform_
     person = await add_admin(demo_database)
 
     # As the runner calls it: outside any event loop.
-    said = await asyncio.to_thread(samples.fill_if_empty, date.today(), NOW)
+    said = await asyncio.to_thread(reset.at_start, NOW)
 
     assert len(said) == 14 and said[-1] == samples.ADMIN_IS_PAT
     assert said[-2].startswith("Added 40 made-up HubSpot companies")
@@ -141,7 +149,7 @@ async def test_the_samples_go_in_once_and_the_admins_samples_go_to_the_platform_
         assert {guard.MARK_KEY, samples.SAMPLES_KEY} <= marks
 
     # A second start: people stay, and no second set of samples.
-    again = await asyncio.to_thread(samples.fill_if_empty, date.today(), NOW)
+    again = await asyncio.to_thread(reset.at_start, NOW)
     assert again == [samples.ALREADY_IN]
     assert await counts(demo_database) == after
 

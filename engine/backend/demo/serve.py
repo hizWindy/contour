@@ -15,8 +15,12 @@ It is the only way the demo's backend starts. In order:
    there is no Admin yet. `--migrate-only` stops here.
 7. **What the demo needs, set by the runner itself** (`guard.RUNNER_ENV`): made-up Calendar
    values, writing to the stand-in for HubSpot, no sync at the start, emails to the log.
-8. **The samples,** on a database that has none (`samples.fill_if_empty`).
+8. **The samples** (`reset.at_start`): filled on a database that has none, and reset before
+   serving when they are stale: filled before the latest 3:00 am in Melbourne, filled with no
+   Platform admin where one exists now, or left half filled. So a server that was down
+   overnight still shows today's dates.
 9. **The app,** with its stand-ins (`demo.app.build_app`), served as `engine serve` serves it.
+   It resets itself each night at 3:00 am Melbourne time, and on "Reset now".
 
 `--local` is for the laptop. Before anything reads the settings it blanks every key and login
 `engine/.env` may hold, names the database `contour_demo` and turns the Secure cookie off (plain
@@ -34,7 +38,7 @@ import asyncio
 import os
 import sys
 from collections.abc import Coroutine
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
@@ -225,12 +229,13 @@ def run(*, local: bool, migrate_only: bool) -> int:
     get_settings.cache_clear()
     settings = get_settings()
 
-    from demo import samples
+    from demo import reset
     from demo.app import build_app
 
-    for line in samples.fill_if_empty(date.today(), datetime.now(UTC)):  # 8.
+    now = datetime.now(UTC)
+    for line in reset.at_start(now):  # 8.
         say(line)
-    app = build_app(date.today())  # 9.
+    app = build_app(reset.today_of(now))  # 9. the same day as the samples: Melbourne's
 
     import uvicorn
 

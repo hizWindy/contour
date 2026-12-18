@@ -4,6 +4,7 @@ The demo keeps a little state in its own process (what its runner has passed, an
 outside hosts). No test starts with another's, and none leaves its own behind.
 """
 
+import contextlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -74,8 +75,13 @@ async def demo_database(
     await get_engine().dispose()
 
 
-async def add_admin(factory: Factory, email: str = ADMIN_EMAIL, name: str = "Demo Admin") -> User:
-    """A Platform admin for the demo, as its start makes one."""
+async def add_admin(
+    factory: Factory,
+    email: str = ADMIN_EMAIL,
+    name: str = "Demo Admin",
+    role: str = "platform_admin",
+) -> User:
+    """A Platform admin for the demo, as its start makes one (or a person with another role)."""
     async with factory() as db:
         return await admin.create_admin(
             db,
@@ -85,7 +91,7 @@ async def add_admin(factory: Factory, email: str = ADMIN_EMAIL, name: str = "Dem
             password=GOOD,
             now=NOW,
             hasher=FAST,
-            role="platform_admin",
+            role=role,
         )
 
 
@@ -97,7 +103,7 @@ class Site:
     app: FastAPI
     browser: httpx.AsyncClient
     sessions: Factory
-    admin: User
+    admin: User | None
 
     async def get(self, path: str, **more: Any) -> Any:
         return await self.ok("GET", path, **more)
@@ -121,18 +127,29 @@ async def sign_in(browser: httpx.AsyncClient, login: str = ADMIN_EMAIL) -> None:
     assert answer.status_code == 200, answer.text
 
 
-@pytest.fixture
-async def demo_site(demo_database: Factory) -> AsyncIterator[Site]:
-    """The demo as its runner starts it, on the test database: a Platform admin, the samples
-    filled for them, the app with its stand-ins, started, and that admin signed in."""
+@contextlib.asynccontextmanager
+async def open_site(
+    factory: Factory, *, today: date, now: datetime = NOW, with_admin: bool = True
+) -> AsyncIterator[Site]:
+    """The demo as its runner starts it, on the test database: a Platform admin (unless
+    `with_admin` is off), the samples filled for `today`, the app with its stand-ins, started,
+    and that admin signed in."""
     from demo import samples
     from demo.app import build_app
 
-    person = await add_admin(demo_database)
-    await samples.fill_once(demo_database, today=date.today(), now=NOW)
+    person = await add_admin(factory) if with_admin else None
+    await samples.fill_once(factory, today=today, now=now)
     await get_engine().dispose()
-    app = build_app(date.today(), delay_seconds=0)
+    app = build_app(today, delay_seconds=0)
     app.state.hasher = FAST  # cheap passwords, as the sign-in tests use
     async with app.router.lifespan_context(app), open_browser(app) as browser:
-        await sign_in(browser)
-        yield Site(app=app, browser=browser, sessions=demo_database, admin=person)
+        if person is not None:
+            await sign_in(browser)
+        yield Site(app=app, browser=browser, sessions=factory, admin=person)
+
+
+@pytest.fixture
+async def demo_site(demo_database: Factory) -> AsyncIterator[Site]:
+    """The demo, started and filled for today, with its Platform admin signed in."""
+    async with open_site(demo_database, today=date.today()) as site:
+        yield site

@@ -15,14 +15,19 @@ What live's code asks:
 - `app_may_be_built`: `create_app()` in demo mode. Only the demo's runner may build the app, after
   its checks passed and its block on outside hosts is on, in this same process.
 - `app_may_start`: the app's start-up in demo mode. It holds the stand-ins, and the block is on.
+- `reset_hook`: the demo's reset, for the one route that calls it ("Reset now"). The demo's
+  wiring puts the function on the app. On live there is none.
 
 Every refusal is a `DemoRefused`, in plain words for the log and the terminal. It names a setting
 and never its value.
 """
 
 import importlib
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime
 from types import ModuleType
-from typing import Final
+from typing import Any, Final
 
 from core.config import Settings
 
@@ -60,6 +65,18 @@ class DemoRefused(RuntimeError):
     setting's value."""
 
 
+@dataclass(frozen=True)
+class DemoResetDone:
+    """What a reset of the demo's samples did (PLAN-V39 T2-3)."""
+
+    finished_at: datetime  # UTC
+    groups: int  # how many groups of samples were filled again
+
+
+# The demo's reset, as its wiring puts it on the app (`app.state.demo_reset`).
+type ResetHook = Callable[[], Awaitable[DemoResetDone]]
+
+
 def _part(name: str) -> ModuleType:
     """One module of the demo's own folder, like `demo.guard`."""
     try:
@@ -93,6 +110,15 @@ def app_may_be_built(settings: Settings) -> None:
     """In demo mode: raises `DemoRefused` unless the demo's runner is building the app now."""
     if settings.demo_mode:
         _part("guard").require_runner(settings)
+
+
+def reset_hook(app: Any, settings: Settings) -> ResetHook | None:
+    """The demo's reset, when this is the demo site and its wiring built this app. None on live,
+    whatever the app holds: with `DEMO_MODE` off nothing here answers."""
+    if not settings.demo_mode:
+        return None
+    hook: ResetHook | None = getattr(app.state, "demo_reset", None)
+    return hook
 
 
 def app_may_start(app: object, settings: Settings) -> None:

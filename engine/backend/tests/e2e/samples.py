@@ -2724,6 +2724,25 @@ def check_order(steps: tuple[Step, ...] = STEPS) -> None:
         seen.add(step.name)
 
 
+def steps_to_run(
+    *, admin: bool, only: Collection[str] | None = None, without: Collection[str] = ()
+) -> list[Step]:
+    """The samples a fill adds, in order: every one, or just `only`, less `without`, and less
+    the demo Admin's own when there is no demo Admin. Raises ValueError for a name that is no
+    sample, and for a sample asked for without one it needs."""
+    check_order()
+    names = {step.name for step in STEPS}
+    unknown = (set(only or ()) | set(without)) - names
+    if unknown:
+        raise ValueError(f"no sample is named {', '.join(sorted(unknown))}")
+    chosen = (names if only is None else set(only)) - set(without)
+    for step in STEPS:
+        lacking = [need for need in step.needs if need not in chosen]
+        if step.name in chosen and lacking:
+            raise ValueError(f"the sample {step.name} needs {', '.join(lacking)} too")
+    return [step for step in STEPS if step.name in chosen and (admin or not step.admin)]
+
+
 async def fill(
     sessions: Any,
     *,
@@ -2744,27 +2763,14 @@ async def fill(
     the made-up companies: they are the demo site's own). A sample that is added needs each
     sample it names added too. It runs in the caller's event loop, and closes nothing.
     """
-    check_order()
-    names = {step.name for step in STEPS}
-    unknown = (set(only or ()) | set(without)) - names
-    if unknown:
-        raise ValueError(f"no sample is named {', '.join(sorted(unknown))}")
-    chosen = (names if only is None else set(only)) - set(without)
-    for step in STEPS:
-        lacking = [need for need in step.needs if need not in chosen]
-        if step.name in chosen and lacking:
-            raise ValueError(f"the sample {step.name} needs {', '.join(lacking)} too")
+    steps = steps_to_run(admin=admin_email is not None, only=only, without=without)
     if embedder is None:
         from core.memory.embedder import get_embedder
 
         embedder = get_embedder()
     told = Fill(sessions=sessions, today=today, now=now, admin_email=admin_email, embedder=embedder)
     said: list[str] = []
-    for step in STEPS:
-        if step.name not in chosen:
-            continue
-        if step.admin and admin_email is None:
-            continue
+    for step in steps:
         line = await step.run(told)
         if line:
             said.append(line)

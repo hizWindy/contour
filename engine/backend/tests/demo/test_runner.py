@@ -18,7 +18,7 @@ from sqlalchemy.exc import OperationalError
 from core import cli
 from core.config import Settings, get_settings
 from demo import app as demo_app
-from demo import block, guard, samples, serve
+from demo import block, guard, reset, serve
 from tests.demo.made_up import MADE_UP
 
 EVERY_STEP = [
@@ -56,6 +56,8 @@ class Steps:
         self.first_admin_ok = True
         self.database_error: Exception | None = None
         self.served: Any = None  # what uvicorn was given
+        self.samples_now: Any = None  # the moment the samples' step was given
+        self.app_day: Any = None  # the day the app's stand-ins were built for
 
         def note(step: str) -> None:
             self.ran.append(step)
@@ -89,12 +91,14 @@ class Steps:
             note("local_admin")
             return "Made the demo's Platform admin."
 
-        def fill_if_empty(today: Any, now: Any) -> list[str]:
+        def at_start(now: Any) -> list[str]:
             note("samples")
+            self.samples_now = now
             return ["Added the samples."]
 
         def build_app(today: Any) -> str:
             note("build_app")
+            self.app_day = today
             return "the demo's app"
 
         async def serve_app(server: uvicorn.Server) -> None:
@@ -107,7 +111,7 @@ class Steps:
         monkeypatch.setattr(serve, "local_admin", local_admin)
         monkeypatch.setattr(cli, "migrate", migrate)
         monkeypatch.setattr(cli, "first_admin", first_admin)
-        monkeypatch.setattr(samples, "fill_if_empty", fill_if_empty)
+        monkeypatch.setattr(reset, "at_start", at_start)
         monkeypatch.setattr(demo_app, "build_app", build_app)
         monkeypatch.setattr(uvicorn.Server, "serve", serve_app)
 
@@ -180,6 +184,8 @@ def test_the_laptops_start_runs_every_step_in_order_behind_the_block(steps: Step
     assert after.ms_tenant_id == guard.CALENDAR["ms_tenant_id"]
     assert (after.hubspot_write_enabled, after.email_provider) == (True, "log")
     assert guard.settings_problems(after, runner=True) == []
+    # The samples and the stand-ins count from the same day: Melbourne's (choice 12).
+    assert steps.app_day == reset.today_of(steps.samples_now)
     # Served as the real backend is served, on this computer.
     assert steps.served.app == "the demo's app"
     assert steps.served.host == "127.0.0.1"

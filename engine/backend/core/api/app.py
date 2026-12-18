@@ -32,6 +32,7 @@ from core.api import (
     signalhire,
 )
 from core.api import auth as auth_routes
+from core.api import demo as demo_routes
 from core.api import schedules as schedule_routes
 from core.api import settings as settings_routes
 from core.api import sources as source_routes
@@ -71,28 +72,41 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # on outside hosts on. Off, this does nothing.
     demo.app_may_start(app, get_settings())
     try:
-        # A lost lock (the database restarted) stops the scheduler, and taking it back starts
-        # the background work again (PLAN-V15 T1-6).
-        lifecycle.when_engine_is_lost(app, stop=schedules.shut_down, restart=start_background_work)
-        await lifecycle.startup(app)
-        if lifecycle.waiting(app):
-            lifecycle.take_over_later(app, then=start_background_work)
-        else:
-            await start_background_work(app)
-        loop_lag.start_watch(app)  # logs `loop_lag` when heavy work blocks the loop (PLAN-V15)
+        await start_work(app)
         yield
     finally:
         try:
-            await loop_lag.stop_watch(app)
-            await stop_apps(app)
-            await lifecycle.stop_waiting(app)
-            await schedules.shut_down(app)
-            await stop_tracking(app)  # Core Signal's monthly tracking (PLAN-V30 T2-3)
-            await hubspot_connection.shut_down(app)
-            await close_sources()  # the tools' jobs and the browser (PLAN-V16)
-            await lifecycle.shutdown(app)
+            await stop_work(app)
         finally:
             await get_engine().dispose()
+
+
+async def start_work(app: FastAPI) -> None:
+    """What the app starts when it starts: the run engine, then the HubSpot copy and the
+    scheduler (or the wait for another backend's lock), and the watch on the event loop. The
+    demo site's reset calls it again after `stop_work` (PLAN-V39 T2-3)."""
+    # A lost lock (the database restarted) stops the scheduler, and taking it back starts
+    # the background work again (PLAN-V15 T1-6).
+    lifecycle.when_engine_is_lost(app, stop=schedules.shut_down, restart=start_background_work)
+    await lifecycle.startup(app)
+    if lifecycle.waiting(app):
+        lifecycle.take_over_later(app, then=start_background_work)
+    else:
+        await start_background_work(app)
+    loop_lag.start_watch(app)  # logs `loop_lag` when heavy work blocks the loop (PLAN-V15)
+
+
+async def stop_work(app: FastAPI) -> None:
+    """What the app stops when it stops, in order: runs, schedules and each project's background
+    work. Safe when `start_work` failed part way. The database pool stays open."""
+    await loop_lag.stop_watch(app)
+    await stop_apps(app)
+    await lifecycle.stop_waiting(app)
+    await schedules.shut_down(app)
+    await stop_tracking(app)  # Core Signal's monthly tracking (PLAN-V30 T2-3)
+    await hubspot_connection.shut_down(app)
+    await close_sources()  # the tools' jobs and the browser (PLAN-V16)
+    await lifecycle.shutdown(app)
 
 
 async def stop_apps(app: FastAPI) -> None:
@@ -278,6 +292,7 @@ def create_app() -> FastAPI:
     api.include_router(running.router)  # the top bar's Running list (PLAN-V36 T5-1)
     api.include_router(today_routes.router)  # my Today items, for Home (PLAN-V35 T1-4)
     api.include_router(job_lines.router)  # a deal's and a company's jobs (PLAN-V35 T4-4)
+    api.include_router(demo_routes.router)  # the demo site's "Reset now" (PLAN-V39 T2-3)
     app.include_router(api)
     _check_operation_ids(app)
     check_open_projects(app)  # no route of an open project is left without its own guard

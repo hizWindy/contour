@@ -15936,6 +15936,35 @@
         "title": "DecisionMaker",
         "type": "object"
       },
+      "DemoReset": {
+        "description": "What \"Reset now\" did.",
+        "properties": {
+          "finished_at": {
+            "description": "When the reset finished (UTC)",
+            "examples": [
+              "2027-01-29T16:00:07Z"
+            ],
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "sample_groups": {
+            "description": "How many groups of samples were filled again",
+            "examples": [
+              14
+            ],
+            "minimum": 0.0,
+            "title": "Sample Groups",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "finished_at",
+          "sample_groups"
+        ],
+        "title": "DemoReset",
+        "type": "object"
+      },
       "DeviceItem": {
         "properties": {
           "current": {
@@ -77843,6 +77872,143 @@
         "summary": "Change a row",
         "tags": [
           "data"
+        ]
+      }
+    },
+    "/demo/reset": {
+      "post": {
+        "description": "Only on the demo site: anywhere else it answers 404, like a route that doesn't exist. Every sample goes back to how it started, with today's dates. People, passwords and the Settings page's choices stay. It answers when the reset is done, which takes under a minute. While it runs every other request answers 503 `demo_resetting` with `Retry-After`. A second reset asked for meanwhile waits and gets the first's answer. Platform admin only (403 `platform_admin_only`). 503 `demo_reset_failed` when it couldn't finish: press it again.",
+        "operationId": "reset_demo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoReset"
+                }
+              }
+            },
+            "description": "When it finished, and how many groups of samples it filled"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Reset the demo's samples now",
+        "tags": [
+          "demo"
         ]
       }
     },
