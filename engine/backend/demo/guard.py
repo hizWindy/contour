@@ -69,9 +69,27 @@ KEYS: Final[tuple[str, ...]] = (
     "arealytics_username",
     "arealytics_password",
 )
-# What the Anthropic client reads from the environment by itself, past the settings: a sign-in
-# token, and another address to send its requests to. Neither may be set either.
-OTHER_ENV: Final[tuple[str, ...]] = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+# What the Anthropic client reads from the environment by itself, past the settings: every way
+# it can sign in without the key, another address to send its requests to, and headers to add to
+# each one. None may be set either. The list is the installed client's own (its credential names
+# and what its constructor reads), and a test reads its source, so a new name can't be missed.
+# The client also signs in from an `ant` login saved on the computer. No name here covers that:
+# in demo mode no client is ever made (`core.claude.client.AnthropicClaude`), so nothing reads it.
+OTHER_ENV: Final[tuple[str, ...]] = (
+    "ANTHROPIC_AUTH_TOKEN",  # a sign-in token
+    "ANTHROPIC_BASE_URL",  # another address for its requests
+    "ANTHROPIC_PROFILE",  # a saved login, by name
+    "ANTHROPIC_CONFIG_DIR",  # and the folder the saved logins are read from
+    "ANTHROPIC_IDENTITY_TOKEN",  # a sign-in through another service's token, and its parts
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "ANTHROPIC_SCOPE",
+    "ANTHROPIC_CUSTOM_HEADERS",  # headers added to every request, which can carry a login
+    "ANTHROPIC_WEBHOOK_SIGNING_KEY",  # a secret, though not a login
+)
 # Calendar's values as the runner sets them itself once the checks passed: made up, so the
 # Calendar tab works against the stand-in for Microsoft. The same as the fake backend's.
 CALENDAR: Final[dict[str, str]] = {
@@ -109,8 +127,8 @@ NOT_WIRED: Final = (
     "The demo's app can't start: it doesn't hold its stand-ins for Claude, HubSpot and Outlook."
 )
 OTHER_LOOP: Final = (
-    "The demo's app can't start on this event loop: only asyncio's own loop connects where "
-    "the demo's block on outside hosts can see."
+    "The demo's app can't start on this event loop: only asyncio's selector loop connects "
+    "where the demo's block on outside hosts can see."
 )
 # What the runner's wiring puts on the app (`demo.app`, from the fake backend's `wire_fakes`).
 STAND_INS: Final = (

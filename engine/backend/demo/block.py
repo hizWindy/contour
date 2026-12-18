@@ -8,12 +8,13 @@ goes nowhere.
 
 **Two levels.**
 
-- **Python's sockets.** `socket.socket.connect`, `connect_ex` and `sendto` refuse an address that
-  isn't this computer's own (`localhost`, `127.0.0.1`, `::1`) or a local socket file. The name
-  lookups (`socket.getaddrinfo`, `gethostbyname`, `gethostbyname_ex`, `gethostbyaddr`) refuse
-  every other name, so no question about an outside host leaves either. Everything written in
-  Python goes through these: the web clients, the WebSocket client that live voice uses, and
-  `urllib`.
+- **Python's sockets.** `socket.socket.connect`, `connect_ex`, `sendto` and `sendmsg` (where the
+  system has it) refuse an address that isn't this computer's own (`localhost`, `127.0.0.1`,
+  `::1`) or a local socket file. The name lookups (`socket.getaddrinfo`, `gethostbyname`,
+  `gethostbyname_ex`, `gethostbyaddr`) refuse every other name, and `socket.getnameinfo` refuses
+  to ask for another address's name, so no question about an outside host leaves either.
+  Everything written in Python goes through these: the web clients, the WebSocket client that
+  live voice uses, and `urllib`.
 - **The web clients' own transport.** `httpx2`'s network transports (and classic `httpx`'s, where
   it is installed) refuse a request to another host before they open anything. The Anthropic
   client uses `httpx2` too. A stand-in's transport (a mock, or the app itself in a test) isn't a
@@ -30,8 +31,10 @@ goes nowhere.
 on purpose. A browser would be another, so the browser worker never starts in demo mode
 (`core.browser.worker`). The memory model is read from the disk (`HF_HUB_OFFLINE`).
 
-The event loop must be asyncio's own: it connects through Python's sockets. The backend runs on
-`core.runtime.loop_factory()`, which is. `watched_loop` says whether the running loop is.
+The event loop must be asyncio's selector loop (`WATCHED_LOOPS`): it connects through Python's
+sockets. The backend runs on `core.runtime.loop_factory()`, which is. Windows' other loop
+(Proactor) and uvloop connect in C, where this block can't see. `watched_loop` says whether the
+running loop is one it can watch.
 
 Every refusal is kept (`refusals()`), and written to the log with the host's name. Never a key:
 a host's name is all that is read.
@@ -57,8 +60,17 @@ log = logging.getLogger(__name__)
 WORDS: Final = "The demo site makes no call to an outside service."
 KEPT: Final = 200  # the newest refusals kept in memory
 type How = Literal["connect", "lookup", "request"]
-LOOKUPS: Final = ("getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr")
-SOCKET_METHODS: Final = ("connect", "connect_ex", "sendto")
+# The lookups by name: the host is the first thing each is given.
+NAME_LOOKUPS: Final = ("getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr")
+ADDRESS_LOOKUP: Final = "getnameinfo"  # the other way round: an address's name
+LOOKUPS: Final = (*NAME_LOOKUPS, ADDRESS_LOOKUP)
+# `sendmsg` is not on every system (Windows has none): it is guarded where it is.
+SOCKET_METHODS: Final = tuple(
+    name for name in ("connect", "connect_ex", "sendto", "sendmsg") if hasattr(socket.socket, name)
+)
+# The event loops this block can watch, by class and never by where a class says it lives: only
+# asyncio's selector loop connects, and sends, through Python's own sockets.
+WATCHED_LOOPS: Final[tuple[type[asyncio.AbstractEventLoop], ...]] = (asyncio.SelectorEventLoop,)
 
 
 @dataclass(frozen=True)
@@ -174,6 +186,16 @@ def _check_lookup(host: object) -> None:
     raise LookupRefused(socket.EAI_NONAME, f"{WORDS} Refused: looking up {named}.")
 
 
+def _check_address_lookup(address: object) -> None:
+    """An address's name may be asked for only when the address is this computer's own."""
+    host = _host_of(address)
+    if _installed is None or (host is not None and is_local(host)):
+        return
+    named = host or "another kind of address"
+    _note("lookup", named)
+    raise LookupRefused(socket.EAI_NONAME, f"{WORDS} Refused: looking up {named}.")
+
+
 def _check_request(host: str, error: Callable[[str], Exception]) -> None:
     if is_local(host):
         return
@@ -194,6 +216,17 @@ def _guard_socket_method(name: str, before: Any) -> Any:
 
         return sendto
 
+    if name == "sendmsg":
+
+        def sendmsg(self: socket.socket, buffers: Any, *rest: Any) -> Any:
+            # (buffers, ancdata, flags, address): with no address the socket is already
+            # connected, and `connect` checked where to.
+            if len(rest) >= 3 and rest[2] is not None:
+                _check_address(self, rest[2])
+            return before(self, buffers, *rest)
+
+        return sendmsg
+
     def connect(self: socket.socket, address: Any) -> Any:
         _check_address(self, address)
         return before(self, address)
@@ -209,6 +242,19 @@ def _guard_lookup(before: Any) -> Any:
 
     lookup.__name__ = before.__name__
     return lookup
+
+
+def _guard_address_lookup(before: Any) -> Any:
+    """`socket.getnameinfo(address, flags)`: asking for an address's name is a question to a name
+    server. Asked for the number only (`NI_NUMERICHOST`), nothing leaves, so that goes through."""
+
+    def getnameinfo(address: Any, flags: Any, *rest: Any) -> Any:
+        numbers_only = isinstance(flags, int) and bool(flags & socket.NI_NUMERICHOST)
+        if not numbers_only:
+            _check_address_lookup(address)
+        return before(address, flags, *rest)
+
+    return getnameinfo
 
 
 def _guard_transports(library: Any) -> list[tuple[Any, str, Any]]:
@@ -263,7 +309,8 @@ def install(lookups: Iterable[str] = ()) -> None:
         lookup_functions: dict[str, Any] = {}
         for name in LOOKUPS:
             lookup_functions[name] = getattr(socket, name)
-            setattr(socket, name, _guard_lookup(lookup_functions[name]))
+            guard = _guard_address_lookup if name == ADDRESS_LOOKUP else _guard_lookup
+            setattr(socket, name, guard(lookup_functions[name]))
         transports = _guard_transports(httpx2)
         classic = _classic_httpx()
         if classic is not None:
@@ -322,6 +369,8 @@ def refusals() -> list[Refusal]:
 
 
 def watched_loop() -> bool:
-    """Whether the running event loop is asyncio's own, which connects through Python's
-    sockets. Another loop (like uvloop) connects in C, where this block can't see."""
-    return type(asyncio.get_running_loop()).__module__.startswith("asyncio.")
+    """Whether the running event loop is one of `WATCHED_LOOPS`: asyncio's selector loop, which
+    connects through Python's sockets. Every other loop connects in C, where this block can't
+    see: Windows' Proactor loop (asyncio's own too), uvloop, or a class made from the selector
+    loop that may connect its own way."""
+    return type(asyncio.get_running_loop()) in WATCHED_LOOPS

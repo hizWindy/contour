@@ -143,13 +143,17 @@ def test_the_laptops_flag_blanks_every_key_whatever_the_settings_file_holds(
     as_given = Settings(_env_file=file, demo_mode=True)
     assert len(guard.settings_problems(as_given)) == len(guard.KEYS) + 1  # each key, and the name
 
-    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "made-up-token")
+    # Every name the Anthropic client reads by itself is set in the terminal, and dropped.
+    for name in guard.OTHER_ENV:
+        monkeypatch.setenv(name, "made-up-value-for-a-test")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://claude.example.com")
+    assert len(guard.environment_problems(os.environ)) == len(guard.OTHER_ENV)
     serve.use_local_settings()
     local = Settings(_env_file=file)
 
     assert guard.settings_problems(local) == []
     assert guard.environment_problems(os.environ) == []
+    assert not set(guard.OTHER_ENV) & set(os.environ)
     assert (local.demo_mode, local.postgres_db) == (True, "contour_demo")
     # Sign-in on, over plain http on this computer.
     assert (local.auth_required, local.session_cookie_secure, local.server_mode) == (

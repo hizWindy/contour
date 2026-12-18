@@ -8,12 +8,14 @@ never starts in demo mode, and the client's export is never opened.
 
 import asyncio
 import socket
+import sys
 import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -25,6 +27,7 @@ from core.browser.sites import Site
 from core.browser.worker import BrowserError, BrowserWorker
 from core.config import get_settings
 from core.demo import DemoRefused
+from core.runtime import loop_factory
 from demo import block, guard
 from demo.app import build_app
 from demo.block import Refusal
@@ -142,6 +145,63 @@ def test_a_socket_to_another_host_is_refused_and_nothing_reaches_the_network(
     assert Refusal("lookup", OUTSIDE) in block.refusals()  # create_connection looks it up first
 
 
+def test_a_message_sent_to_another_hosts_address_is_refused() -> None:
+    """`sendmsg` can name an address on a socket that never connected, like `sendto`. Windows
+    has no `sendmsg`, so the guard itself is tried here, on any system."""
+    passed_on: list[tuple[Any, ...]] = []
+
+    def before(sock: socket.socket, buffers: Any, *rest: Any) -> int:
+        passed_on.append(rest)
+        return 5
+
+    guarded = block._guard_socket_method("sendmsg", before)
+    block.install()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for address in ((OUTSIDE_ADDRESS, 53), (OUTSIDE, 53), ("10.0.0.5", 53)):
+            with pytest.raises(block.ConnectRefused, match="no call to an outside service"):
+                guarded(sock, [b"hello"], [], 0, address)
+        assert passed_on == []
+        # This computer, and a socket that is already connected (no address), go through.
+        assert guarded(sock, [b"hello"], [], 0, ("127.0.0.1", 9)) == 5
+        assert guarded(sock, [b"hello"]) == 5
+        assert guarded(sock, [b"hello"], [], 0) == 5
+        assert guarded(sock, [b"hello"], [], 0, None) == 5
+    assert passed_on == [([], 0, ("127.0.0.1", 9)), (), ([], 0), ([], 0, None)]
+    assert Refusal("connect", OUTSIDE_ADDRESS) in block.refusals()
+    assert ("sendmsg" in block.SOCKET_METHODS) == hasattr(socket.socket, "sendmsg")
+
+
+@pytest.mark.skipif(not hasattr(socket.socket, "sendmsg"), reason="this system has no sendmsg")
+def test_the_systems_own_sendmsg_is_guarded_where_it_has_one(recorder: Recorder) -> None:
+    block.install()
+    with (
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock,
+        pytest.raises(block.ConnectRefused),
+    ):
+        sendmsg: Any = getattr(sock, "sendmsg")  # noqa: B009 - not on every system
+        sendmsg([b"hello"], [], 0, (OUTSIDE_ADDRESS, 53))
+    assert recorder.left == []
+    assert Refusal("connect", OUTSIDE_ADDRESS) in block.refusals()
+
+
+def test_asking_for_another_addresss_name_is_refused(recorder: Recorder) -> None:
+    """`getnameinfo` asks a name server whose address this is: a question about an outside host.
+    Asked for the number only, nothing leaves, so that still answers."""
+    block.install(lookups=[DATABASE_HOST])
+    for address in ((OUTSIDE_ADDRESS, 443), ("10.0.0.5", 5432), ("0.0.0.0", 80), ("::", 80, 0, 0)):
+        with pytest.raises(block.LookupRefused, match="no call to an outside service"):
+            socket.getnameinfo(address, 0)
+        with pytest.raises(socket.gaierror):
+            socket.getnameinfo(address, socket.NI_NUMERICSERV)
+    assert recorder.left == []
+    assert Refusal("lookup", OUTSIDE_ADDRESS) in block.refusals()
+    numbers = socket.NI_NUMERICHOST | socket.NI_NUMERICSERV
+    assert socket.getnameinfo((OUTSIDE_ADDRESS, 443), numbers) == (OUTSIDE_ADDRESS, "443")
+    assert socket.getnameinfo(("127.0.0.1", 80), socket.NI_NUMERICSERV)[1] == "80"
+    assert recorder.left == []
+    assert recorder.local >= 1  # the recorder saw this computer's: it is in the path
+
+
 def test_looking_up_another_hosts_name_is_refused_but_the_databases_is_not(
     recorder: Recorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -243,6 +303,43 @@ async def test_this_computer_still_talks_to_itself(recorder: Recorder) -> None:
     assert recorder.left == []
     assert recorder.local >= 2  # the recorder saw them: it is in the path
     assert block.watched_loop()
+
+
+async def _watched() -> bool:
+    return block.watched_loop()
+
+
+def test_only_asyncios_selector_loop_is_one_the_block_can_watch() -> None:
+    """PLAN-V39 T4-3: the loops are named, by class. Where a class says it lives decides
+    nothing: Windows' Proactor loop lives in asyncio too, and connects in C."""
+
+    class Other(asyncio.SelectorEventLoop):
+        """A loop made from asyncio's own, which may connect its own way."""
+
+    Other.__module__ = "asyncio.made_up"
+    assert list(block.WATCHED_LOOPS) == [asyncio.SelectorEventLoop]
+    assert asyncio.run(_watched(), loop_factory=asyncio.SelectorEventLoop)
+    assert not asyncio.run(_watched(), loop_factory=Other)
+
+    async def start() -> None:
+        guard.require_wired(SimpleNamespace(state=SimpleNamespace()))
+
+    block.install()
+    with pytest.raises(DemoRefused, match="only asyncio's selector loop"):
+        asyncio.run(start(), loop_factory=Other)
+    with pytest.raises(DemoRefused, match="doesn't hold its stand-ins"):  # the next check
+        asyncio.run(start(), loop_factory=asyncio.SelectorEventLoop)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Proactor loop is Windows' own")
+def test_windows_other_loop_is_not_one_the_block_can_watch() -> None:
+    proactor: Any = getattr(asyncio, "ProactorEventLoop")  # noqa: B009 - not on every system
+    assert proactor.__module__.startswith("asyncio.")
+    assert not asyncio.run(_watched(), loop_factory=proactor)
+
+
+def test_the_backends_own_loop_is_one_the_block_can_watch() -> None:
+    assert asyncio.run(_watched(), loop_factory=loop_factory())
 
 
 def test_the_recorder_itself_stops_and_notes_what_reaches_it(recorder: Recorder) -> None:

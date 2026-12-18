@@ -14,7 +14,9 @@ Integration: the test database and the memory model.
 """
 
 import asyncio
+from typing import Any
 
+import anthropic
 import pytest
 
 from apps.companies import assistant, prep
@@ -26,7 +28,15 @@ pytestmark = pytest.mark.integration
 SENDS_TO_A_KEY = ("Add ", ".env", "_KEY", "Claude key", "isn't set up", "ask an admin", "An admin")
 
 
-async def test_nothing_on_the_demo_sends_a_person_to_a_key(demo_site: Site) -> None:
+async def test_nothing_on_the_demo_sends_a_person_to_a_key(
+    demo_site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def never(*args: Any, **named: Any) -> Any:
+        """PLAN-V39 T4-3: a feature with no stand-in still makes no Anthropic client, so no
+        login saved on the computer is ever read. One made would fail the feature another way."""
+        raise AssertionError("The demo site made an Anthropic client")
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", never)
     # Admin's Health tab: what stands in for each outside service, with nothing to do next.
     details = await demo_site.get("/health/details")
     rows = {check["id"]: check for check in details["checks"]}

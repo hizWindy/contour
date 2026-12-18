@@ -6,17 +6,22 @@ login of an outside service set, or on a database that isn't the demo's own. Eac
 the setting and never its value. The checks that read a database are in `test_demo_database.py`.
 """
 
+import importlib
+import re
 import sys
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
+import anthropic
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from apps.lead_finder import cli as lead_finder_cli
 from core import cli, config
 from core import demo as core_demo
 from core.api.app import create_app
+from core.claude.client import AnthropicClaude, ClaudeHolder, ClaudeUnavailable
 from core.config import DEMO_OFF, EDITABLE_KEYS, Settings, get_settings
 from core.demo import DemoRefused
 from core.prefs import service as prefs
@@ -239,12 +244,41 @@ def test_every_problem_is_listed_at_once_and_no_value_is_shown() -> None:
         assert value not in words
 
 
+# Where the installed Anthropic client keeps its credential names and looks for a saved login.
+SAVED_LOGINS = "anthropic.lib.credentials._constants"
+
+
+def the_clients_own_names() -> set[str]:
+    """Every environment name the installed Anthropic client signs in from, or reads as it is
+    made: its credential names (`ENV_...`), and what its constructor reads. Read from its own
+    source, so a name that a newer client adds fails the test below until the guard knows it."""
+    constants = vars(importlib.import_module(SAVED_LOGINS))
+    names = {
+        value
+        for name, value in constants.items()
+        if name.startswith("ENV_") and isinstance(value, str)
+    }
+    source = Path(anthropic.__file__).with_name("_client.py").read_text(encoding="utf-8")
+    read = re.findall(r"""os\.environ\.get\(\s*["'](ANTHROPIC_[A-Z0-9_]+)["']""", source)
+    return names | set(read)
+
+
+def test_the_guard_knows_every_name_the_installed_anthropic_client_reads() -> None:
+    """PLAN-V39 T4-3: the list is the client's own, not one written from memory. The key itself
+    is a setting (`KEYS`); every other name is in `OTHER_ENV`, and nothing else is."""
+    found = the_clients_own_names()
+    assert {"ANTHROPIC_PROFILE", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"} <= found
+    assert "anthropic_api_key" in guard.KEYS
+    assert found - {guard.env_name("anthropic_api_key")} == set(guard.OTHER_ENV)
+    assert len(set(guard.OTHER_ENV)) == len(guard.OTHER_ENV) == 13
+
+
 def test_the_anthropic_clients_own_environment_names_are_refused_too(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The client reads a sign-in token and another address from the environment by itself,
-    past the settings. Either one stops the demo, by name and never by value."""
-    assert guard.OTHER_ENV == ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+    """The client reads its sign-ins, another address and extra headers from the environment by
+    itself, past the settings. Any one of them stops the demo, by name and never by value."""
+    assert guard.OTHER_ENV[:2] == ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
     assert guard.environment_problems({}) == []
     assert guard.environment_problems({"ANTHROPIC_AUTH_TOKEN": "  "}) == []
     guard.require_settings(demo(), environ={})
@@ -259,6 +293,81 @@ def test_the_anthropic_clients_own_environment_names_are_refused_too(
             guard.require_settings(demo())
         monkeypatch.delenv(name)
     guard.require_settings(demo())
+
+
+class Answer(BaseModel):
+    text: str
+
+
+def a_saved_login(folder: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A made-up `ant` login saved where the client looks on this computer, with no environment
+    name pointing at it: `%APPDATA%\\Anthropic` on Windows, `~/.config/anthropic` elsewhere."""
+    for name in ("APPDATA", "HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(folder))
+    home = folder / "Anthropic" if sys.platform == "win32" else folder / ".config" / "anthropic"
+    (home / "configs").mkdir(parents=True)
+    (home / "configs" / "default.json").write_text("{}", encoding="utf-8")
+    return home
+
+
+async def test_in_demo_mode_no_anthropic_client_is_ever_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_env: Callable[..., None]
+) -> None:
+    """PLAN-V39 T4-3: the client signs in by itself from its environment names and from a login
+    saved on the computer. So the demo makes none: with a saved login on the disk, nothing is
+    built, nothing reads it, and asking says what a missing key says."""
+    a_saved_login(tmp_path, monkeypatch)
+    # The client would find it, and sign in from it.
+    assert importlib.import_module(SAVED_LOGINS)._has_active_profile_config()
+
+    def never(*args: Any, **named: Any) -> Any:
+        raise AssertionError("The demo site made an Anthropic client")
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", never)
+    monkeypatch.setattr(anthropic, "Anthropic", never)
+    holder = ClaudeHolder()
+    holder.configure(demo())
+    for claude in (AnthropicClaude(settings=demo()), holder.get()):
+        with pytest.raises(ClaudeUnavailable, match="set up yet") as caught:
+            await claude.ask(system="x", prompt="y", form=Answer)
+        # No cause: a feature reads that as "not set up", and says its own demo words.
+        assert caught.value.__cause__ is None
+        await claude.aclose()
+    # The process's own settings say demo too, whatever settings a caller hands in.
+    server_env(DEMO_MODE="true", POSTGRES_DB=guard.DATABASE)
+    for claude in (AnthropicClaude(settings=make()), ClaudeHolder().get()):
+        with pytest.raises(ClaudeUnavailable):
+            await claude.ask(system="x", prompt="y", form=Answer)
+
+
+def test_off_the_client_is_made_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    made: list[dict[str, Any]] = []
+    real = anthropic.AsyncAnthropic
+
+    def noted(*args: Any, **named: Any) -> Any:
+        made.append(named)
+        return real(*args, **named)
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", noted)
+    AnthropicClaude(settings=make(anthropic_api_key="sk-ant-made-up-for-a-test"))
+    assert [(call["api_key"], call["max_retries"]) for call in made] == [
+        ("sk-ant-made-up-for-a-test", 0)
+    ]
+
+
+def test_an_anthropic_client_is_built_in_two_places_only() -> None:
+    """Where the engine builds the Anthropic client: the shared Claude (never in demo mode, the
+    test above), and the Health tab's key check, which is given the key itself and which the
+    demo never runs. A third place needs the same care, so it has to be named here."""
+    root = Path(config.__file__).parent.parent
+    built = re.compile(r"\banthropic\.(?:Async)?Anthropic\w*\(")
+    places = {
+        path.relative_to(root).as_posix()
+        for folder in ("core", "apps", "demo")
+        for path in (root / folder).rglob("*.py")
+        if built.search(path.read_text(encoding="utf-8"))
+    }
+    assert places == {"core/claude/client.py", "core/health/checks.py"}
 
 
 def test_an_email_service_or_googles_cloud_service_is_refused() -> None:

@@ -17,6 +17,7 @@ import pytest
 
 SOCKET_METHODS = ("connect", "connect_ex", "sendto")
 LOOKUPS = ("getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr")
+# `sendmsg` (not on every system) and `getnameinfo` are given their address another way.
 
 
 def this_computer(host: object) -> bool:
@@ -55,6 +56,26 @@ class Recorder:
             )
         for name in LOOKUPS:
             monkeypatch.setattr(socket, name, self._lookup(name, getattr(socket, name)))
+        if hasattr(socket.socket, "sendmsg"):
+            monkeypatch.setattr(socket.socket, "sendmsg", self._sendmsg(socket.socket.sendmsg))
+        monkeypatch.setattr(socket, "getnameinfo", self._name_of(socket.getnameinfo))
+
+    def _sendmsg(self, real: Any) -> Any:
+        def sendmsg(sock: socket.socket, buffers: Any, *rest: Any) -> Any:
+            address = rest[2] if len(rest) >= 3 else None  # (buffers, ancdata, flags, address)
+            if address is not None and sock.family != getattr(socket, "AF_UNIX", None):
+                self._see("sendmsg", address[0] if isinstance(address, tuple) else address)
+            return real(sock, buffers, *rest)
+
+        return sendmsg
+
+    def _name_of(self, real: Any) -> Any:
+        def getnameinfo(address: Any, flags: int) -> Any:
+            if not flags & socket.NI_NUMERICHOST:  # with it, no name server is asked
+                self._see("getnameinfo", address[0] if isinstance(address, tuple) else address)
+            return real(address, flags)
+
+        return getnameinfo
 
     def _method(self, name: str, real: Any) -> Any:
         def method(sock: socket.socket, *args: Any) -> Any:

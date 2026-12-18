@@ -276,6 +276,11 @@ class AnthropicClaude:
     The SDK never retries here (`max_retries=0`): a retried request is billed again. A failure
     that might pass (a time-out, a busy server, a rate limit) comes back as a `ClaudeError`, and
     the caller decides what to do.
+
+    On the demo site (`DEMO_MODE`) no SDK client is made at all (PLAN-V39 T4-3). The SDK signs in
+    by itself from its own environment names and from an `ant` login saved on the computer, so
+    one that is never made can read neither. `ask` then says Claude isn't set up, as it does with
+    no key, and a feature with a stand-in never comes here.
     """
 
     def __init__(
@@ -292,14 +297,14 @@ class AnthropicClaude:
         settings = settings or get_settings()
         key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
         # With no key in .env, the SDK looks for ANTHROPIC_API_KEY or an `ant` login when it
-        # sends. If it finds none, _send says so.
-        if client is None:
+        # sends. If it finds none, _send says so. The demo site makes none (see the class).
+        if client is not None:
+            client = client.with_options(max_retries=0)  # shares the same connection pool
+        elif not (settings.demo_mode or get_settings().demo_mode):
             client = anthropic.AsyncAnthropic(
                 api_key=key or None, timeout=settings.claude_timeout_seconds, max_retries=0
             )
-        else:
-            client = client.with_options(max_retries=0)  # shares the same connection pool
-        self._client = client
+        self._client: anthropic.AsyncAnthropic | None = client
         self._model = settings.claude_model
         self._effort = settings.claude_effort
         # The most one streamed request may take, from the send to the end of its answer. The SDK
@@ -329,7 +334,18 @@ class AnthropicClaude:
 
     async def aclose(self) -> None:
         """Closes the SDK client's connections. The app's shut-down code calls this."""
-        await self._client.close()
+        if self._client is not None:
+            await self._client.close()
+
+    def _sdk(self) -> anthropic.AsyncAnthropic:
+        """The SDK client. The demo site has none, and says what a missing key says: the caller
+        already has plain words for it."""
+        if self._client is None:
+            log.info("claude_not_on_the_demo")
+            raise ClaudeUnavailable(
+                "Claude isn't set up yet", "An admin needs to add the Claude key."
+            )
+        return self._client
 
     async def ask[T: BaseModel](
         self,
@@ -357,6 +373,7 @@ class AnthropicClaude:
         `max_tokens` is the output limit (1 to 128,000), and None follows the effort. `thinking`
         between_tools is sent only where the API takes it (see `Thinking`).
         """
+        self._sdk()  # the demo site stops here: nothing waits for a lane, nothing is held
         chosen = model or self._model
         level = effort or self._effort
         limit = output_limit(level) if max_tokens is None else max_tokens
@@ -455,13 +472,14 @@ class AnthropicClaude:
         `ClaudeError`, and what Claude said goes to the log. An error in the middle of an answer is
         never sent again, since what was written so far may be billed.
         """
+        client = self._sdk()
         for retry in range(BUSY_RETRIES + 1):
             try:
                 async with (
                     asyncio.timeout(
                         deadline_seconds(self._timeout_seconds, int(params["max_tokens"]))
                     ),
-                    self._client.beta.messages.stream(**params) as stream,
+                    client.beta.messages.stream(**params) as stream,
                 ):
                     response: BetaMessage = await stream.get_final_message()
                     # A streamed answer doesn't carry its request id: the response's header has it.
@@ -480,7 +498,7 @@ class AnthropicClaude:
             except (TimeoutError, httpx2.TransportError) as error:
                 # The SDK turns a time-out or a lost connection into its own error only before the
                 # answer starts. The same happens here when one comes later, or at the deadline.
-                failed = _sdk_error(error, self._client.base_url)
+                failed = _sdk_error(error, client.base_url)
                 raise plain_error(failed) from failed
             except TypeError as error:
                 # The SDK finds no key only when it sends, and says so with a TypeError.

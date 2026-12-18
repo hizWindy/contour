@@ -85,8 +85,9 @@ def local_environment() -> dict[str, str]:
 
 
 def use_local_settings() -> None:
-    """`--local`: sets `local_environment` in this process and drops what the Anthropic client
-    would read from the environment by itself. Call before anything reads the settings."""
+    """`--local`: sets `local_environment` in this process and drops every name the Anthropic
+    client would read from the environment by itself (`guard.OTHER_ENV`: its sign-ins, its
+    address and its headers). Call before anything reads the settings."""
     from core.config import get_settings
     from demo import guard
 
