@@ -156,7 +156,11 @@ async def test_with_the_switch_off_nothing_is_asked_and_the_tab_says_so(
     assert await all_rows(world, WrittenAhead) == []
     found = (await panel(world, "jo.sample", listed.projects["9"].id))["win_plan"]
     assert (found["state"], found["words"]) == ("off", off_words(HELPERS["strategy_win_plan"]))
-    assert found["research"]["report_on"] == "2026-12-03" and found["lines"] == []
+    assert found["research"] is None and found["lines"] == []
+    # With no report too, it says it is off, and offers no Research run (it would bring no plan).
+    await person(world, "rita", [JOIN, RESEARCH])
+    labs = (await panel(world, "rita", listed.projects["11"].id))["win_plan"]  # no report
+    assert (labs["state"], labs["can_research"], labs["research"]) == ("off", False, None)
 
 
 @pytest.mark.integration

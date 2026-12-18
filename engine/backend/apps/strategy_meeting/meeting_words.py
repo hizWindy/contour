@@ -25,7 +25,7 @@ AMOUNT_MAX_DOLLARS: Final = 1_000_000_000  # A$1 billion: the cents column's own
 
 
 def day_words(day: date) -> str:
-    """A day as a card says it: "Fri 30 Jan 2027"."""
+    """A day as a card says it: "Fri 29 Jan 2027"."""
     return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]} {day.year}"
 
 
@@ -87,7 +87,7 @@ def plain_value(field: str, value: str | None) -> str | None:
 
 
 def shown(field: str | None, value: str | None) -> str | None:
-    """A kept value, as the card says it: "Fri 30 Jan 2027", "A$2,400,000", "4 of 5"."""
+    """A kept value, as the card says it: "Fri 29 Jan 2027", "A$2,400,000", "4 of 5"."""
     if value is None or field is None:
         return value
     if field in DATE_FIELDS or field == "task_due":
