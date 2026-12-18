@@ -28,6 +28,7 @@ from core.prefs.models import Setting
 from demo import block, guard, samples
 from tests.core.auth_world import FAST, GOOD
 from tests.demo.network import Recorder
+from tests.e2e import samples as shared
 from tests.e2e import serve as fake
 
 pytestmark = pytest.mark.integration
@@ -95,18 +96,18 @@ async def test_only_one_start_fills_and_a_fill_that_stopped_is_never_tried_again
 ) -> None:
     async with demo_database() as db:
         assert await samples.samples_state(db) == "none"
-        first = await samples.start_fill(db, fake, NOW)
+        first = await samples.start_fill(db, NOW)
     assert first == samples.Start(state="none")  # this start fills, with no admin
 
     # Another start, while the first is filling or after it stopped half way: nothing is added.
     async with demo_database() as db:
-        assert await samples.start_fill(db, fake, NOW) == samples.Start(state="filling")
+        assert await samples.start_fill(db, NOW) == samples.Start(state="filling")
 
     async with demo_database() as db:
         await samples.end_fill(db, NOW, admin=False)
         await db.commit()
         assert await samples.samples_state(db) == "filled"
-        assert await samples.start_fill(db, fake, NOW) == samples.Start(state="filled")
+        assert await samples.start_fill(db, NOW) == samples.Start(state="filled")
 
 
 async def test_two_starts_at_once_only_one_fills(demo_database: Factory) -> None:
@@ -126,21 +127,21 @@ async def test_the_fill_checks_the_demos_mark_first(
 
     async with session_factory() as db:  # the demo's own name, but no mark
         with pytest.raises(DemoRefused, match="no demo mark"):
-            await samples.start_fill(db, fake, NOW)
+            await samples.start_fill(db, NOW)
         assert await samples.samples_state(db) == "none"
 
     server_env(DEMO_MODE="false")
     async with session_factory() as db:  # not the demo at all
         with pytest.raises(DemoRefused, match="DEMO_MODE is off"):
-            await samples.start_fill(db, fake, NOW)
+            await samples.start_fill(db, NOW)
 
 
 async def test_an_admin_with_a_sample_persons_email_stops_the_fill(demo_database: Factory) -> None:
-    await add_admin(demo_database, email=fake.DASH_REP[0])
+    await add_admin(demo_database, email=shared.DASH_REP[0])
 
     async with demo_database() as db:
         with pytest.raises(DemoRefused, match="one of the sample people"):
-            await samples.start_fill(db, fake, NOW)
+            await samples.start_fill(db, NOW)
         assert await samples.samples_state(db) == "none"  # a start with another admin may fill
 
 
@@ -151,12 +152,11 @@ async def test_the_samples_go_in_once_and_the_admins_samples_go_to_the_platform_
     demo_database: Factory, recorder: Recorder
 ) -> None:
     person = await add_admin(demo_database)
-    their_email = fake.DEMO_EMAIL
 
     # As the runner calls it: outside any event loop.
     said = await asyncio.to_thread(samples.fill_if_empty, date.today(), NOW)
 
-    assert len(said) == 13
+    assert len(said) == 13 and said[-1] == samples.ADMIN_IS_PAT
     after = await counts(demo_database)
     assert after["users"] == 3  # the admin, and the two sample people
     assert min(after.values()) > 0
@@ -165,21 +165,20 @@ async def test_the_samples_go_in_once_and_the_admins_samples_go_to_the_platform_
         me = await db.get(User, person.id)
         assert me is not None
         # Pat in the made-up HubSpot, with the role and the password they had.
-        assert (me.hubspot_owner_id, me.role) == (fake.DEMO_OWNER, "platform_admin")
+        assert (me.hubspot_owner_id, me.role) == (shared.DEMO_OWNER, "platform_admin")
         assert me.password_hash == person.password_hash
         mine = Claim.person_id == person.id
         assert (await db.scalar(select(func.count()).select_from(Claim).where(mine)) or 0) > 0
         managed = Job.manager_id == person.id
         assert await db.scalar(select(func.count()).select_from(Job).where(managed)) == len(
-            fake.OPS_DEMO_JOBS
+            shared.OPS_DEMO_JOBS
         )
         calendar = await db.scalar(select(Connection).where(Connection.user_id == person.id))
         assert calendar is not None and calendar.status == "connected"
         # No account was made for the fake backend's own "demo Admin".
-        assert await db.scalar(select(User.id).where(User.email == their_email)) is None
+        assert await db.scalar(select(User.id).where(User.email == fake.DEMO_EMAIL)) is None
         marks = set(await db.scalars(select(Setting.key)))
         assert {guard.MARK_KEY, samples.SAMPLES_KEY} <= marks
-    assert their_email == fake.DEMO_EMAIL  # the fake backend's own value is back
 
     # A second start: people stay, and no second set of samples.
     again = await asyncio.to_thread(samples.fill_if_empty, date.today(), NOW)

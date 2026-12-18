@@ -29,6 +29,7 @@ from demo import block, guard
 from demo.app import build_app
 from demo.block import Refusal
 from tests.demo.network import Recorder
+from tests.e2e import samples as shared_samples
 from tests.e2e import serve as fake_backend
 
 OUTSIDE = "outside.example.com"
@@ -362,6 +363,6 @@ async def test_in_demo_mode_the_export_is_never_opened(
     assert (await fake_backend.load_hubspot()).startswith("No HubSpot export")
     assert opened == []
     # Its made-up companies are still there.
-    assert {name for _, name in fake_backend.SAMPLE_COMPANIES} <= {
+    assert {name for _, name in shared_samples.SAMPLE_COMPANIES} <= {
         company.properties["name"] for company in hubspot.companies.values()
     }

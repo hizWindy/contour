@@ -32,11 +32,7 @@ from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.hubspot.matching import forget_loaded_copy
 from core.memory.embedder import get_embedder
 from core.signalhire.client import get_signalhire
-from tests.e2e.serve import (
-    DEMO_EMAIL,
-    DEMO_USERNAME,
-    DEMO_WORDS,
-    E2E_ENV_NAMES,
+from tests.e2e.samples import (
     FAILED_REPORT,
     GROWTH_FAILED,
     GROWTH_FULL,
@@ -48,17 +44,23 @@ from tests.e2e.serve import (
     SAMPLE_MOVES,
     SAMPLE_SITES,
     SIGNALHIRE_SAMPLE,
-    WIPED_TABLES,
     add_hubspot_growth,
     add_sample_deals,
-    build_app,
-    demo_password,
-    fake_claude,
-    fake_hubspot,
     fresh_report,
     research_growth_samples,
     research_signalhire_sample,
     sample_reports,
+)
+from tests.e2e.serve import (
+    DEMO_EMAIL,
+    DEMO_USERNAME,
+    DEMO_WORDS,
+    E2E_ENV_NAMES,
+    WIPED_TABLES,
+    build_app,
+    demo_password,
+    fake_claude,
+    fake_hubspot,
     sample_world,
     use_e2e_database,
 )
@@ -378,7 +380,7 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     from core.api.access import AppAccess
     from core.apps import load_apps
     from core.prefs.service import effective_settings
-    from tests.e2e.serve import DASH_CLIENTS, DASH_LEADS, DASH_OWNERS, add_sample_dashboards
+    from tests.e2e.samples import DASH_CLIENTS, DASH_LEADS, DASH_OWNERS, add_sample_dashboards
 
     await add_sample_deals(session, DASH_NOW.date())
     said = await add_sample_dashboards(session, DASH_NOW)
@@ -492,7 +494,7 @@ async def test_ops_has_made_up_jobs_and_its_report_counts_them(session: AsyncSes
     from core.apps import load_apps
     from core.auth.models import User
     from core.prefs.service import effective_settings
-    from tests.e2e.serve import (
+    from tests.e2e.samples import (
         DASH_REP,
         OPS_DEMO_JOBS,
         OPS_JOBS,
@@ -580,7 +582,8 @@ async def test_the_demo_admin_is_pat_sample_in_hubspot_for_just_me(session: Asyn
     """With --auth, the demo Admin is linked to Pat Sample, so the Dashboards' Just me shows Pat's
     numbers. It writes to this test database (the environment names it)."""
     from core.auth.models import User
-    from tests.e2e.serve import DEMO_OWNER, PAT, make_demo_admin
+    from tests.e2e.samples import DEMO_OWNER, PAT
+    from tests.e2e.serve import make_demo_admin
 
     said = await make_demo_admin(demo_password())
     assert said == f"Made the demo Admin {DEMO_EMAIL} (or the username {DEMO_USERNAME})."
@@ -606,7 +609,7 @@ async def test_the_claims_sample_fills_finance_and_the_claims_report(session: As
     from core.apps import load_apps
     from core.auth import admin
     from core.prefs.service import effective_settings
-    from tests.e2e.serve import (
+    from tests.e2e.samples import (
         DEMO_CLAIMS,
         SAMPLE_CLAIMS,
         add_sample_claims,
@@ -678,7 +681,7 @@ async def test_the_claims_sample_fills_finance_and_the_claims_report(session: As
         role="platform_admin",
     )
     await session.commit()
-    with_demo = await add_sample_claims(session, DASH_NOW)
+    with_demo = await add_sample_claims(session, DASH_NOW, DEMO_EMAIL)
     assert with_demo == (
         "Added 10 made-up claims for Jo Sample, Pat Sample and the demo Admin (all fake)."
     )
@@ -709,7 +712,7 @@ async def test_the_card_sample_fills_card_coding_its_report_and_today(
     from core.api.access import AppAccess
     from core.apps import load_apps
     from core.prefs.service import effective_settings
-    from tests.e2e.serve import (
+    from tests.e2e.samples import (
         CARD_BEFORE,
         CARD_LINES,
         add_sample_card,
@@ -853,7 +856,8 @@ async def test_the_sample_fortnight_gives_a_week_view_and_three_free_times() -> 
     from zoneinfo import ZoneInfo
 
     from apps.calendar import free_times
-    from tests.e2e.serve import DEMO_ACCESS, DEMO_EVENT, fake_microsoft, sample_events
+    from tests.e2e.samples import DEMO_ACCESS, DEMO_EVENT, sample_events
+    from tests.e2e.serve import fake_microsoft
 
     zone = ZoneInfo("Australia/Melbourne")
     monday = date(2026, 12, 7)
@@ -893,17 +897,20 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     from apps.companies.weekly_service import team_weeks, weekly_today_items
     from core.auth.models import User
     from core.today_items import TodayAsk
-    from tests.e2e.serve import (
+    from tests.e2e.samples import (
         HELPER_CALLS,
         add_sample_dashboards,
         add_sample_helpers,
+    )
+    from tests.e2e.serve import (
         make_demo_admin,
     )
 
     await add_sample_dashboards(session, DASH_NOW)  # Jo Sample's account
     await make_demo_admin(demo_password())
-    said = await add_sample_helpers(session, DASH_NOW)
-    again = await add_sample_helpers(session, DASH_NOW)  # each start writes them afresh
+    said = await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
+    # Each start writes them afresh.
+    again = await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
     assert said == again
     assert said == (
         "Added the AI helpers' made-up rows: 6 weekly reports and today's first calls for 2 people."
@@ -946,7 +953,7 @@ async def test_reporting_has_this_weeks_notes_and_four_months_of_leads_that_work
     code's own count, and Leads that worked shows ranked groups and one with too few leads."""
     from apps.dashboards import leads_worked, notes
     from apps.dashboards.tables import DashboardNote
-    from tests.e2e.serve import (
+    from tests.e2e.samples import (
         NOTE_NEXT,
         NOTE_WHY,
         add_sample_dashboards,
@@ -996,7 +1003,7 @@ async def test_the_fake_claude_picks_a_number_question_and_writes_notes_with_no_
     from apps.dashboards.leads_worked import LeadsWorkedAnswer
     from apps.dashboards.notes import WhatChangedAnswer
     from core.ai_notes import Facts, check_lines
-    from tests.e2e.serve import HelperClaude
+    from tests.e2e.samples import HelperClaude
 
     claude = HelperClaude(fake_claude(TODAY, delay_seconds=0))
     only_bd = [question for question in ask.QUESTIONS if question.module == "bd"]
@@ -1046,7 +1053,7 @@ async def test_the_strategy_sample_fills_each_section_the_week_and_the_texts_wri
     from apps.strategy_meeting.tables import Action, Meeting, MeetingProject, Send, WrittenAhead
     from core.prefs.service import effective_settings
     from tests.core.hubspot_fake import FakeHubSpot
-    from tests.e2e.serve import (
+    from tests.e2e.samples import (
         STRATEGY_PROJECTS,
         add_sample_dashboards,
         add_sample_strategy,

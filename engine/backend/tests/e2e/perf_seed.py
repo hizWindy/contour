@@ -20,7 +20,6 @@ page has real content, but the company named on a card is not the lead's.
 import argparse
 import asyncio
 import sys
-from datetime import date
 from typing import Any
 
 from tests.e2e import serve
@@ -175,8 +174,7 @@ def main(argv: list[str] | None = None) -> int:
 
     serve.prepare_database(serve.PERF_DATABASE)
     print(asyncio.run(serve.load_hubspot(), loop_factory=loop_factory()), file=sys.stderr)
-    seeded = asyncio.run(serve.seed_signalhire_sample(date.today()), loop_factory=loop_factory())
-    print(seeded, file=sys.stderr)
+    asyncio.run(serve.add_samples(only=("signalhire",)), loop_factory=loop_factory())
     print(fill(args.leads, args.runs))
     return 0
 
