@@ -994,6 +994,7 @@ async def add_sample_dashboards(session: Any, now: datetime, *, own_settings: bo
         HubSpotOwnerTeam,
         HubSpotWrite,
     )
+    from core.hubspot.writer import StepResult, WritePlan
     from core.prefs.models import Setting
     from tests.lead_finder.factories import make_lead
     from tests.lead_finder.samples import reserved_sites_in
@@ -1153,15 +1154,38 @@ async def add_sample_dashboards(session: Any, now: datetime, *, own_settings: bo
     lead.card = json.loads(reserved_sites_in(json.dumps(lead.card)))
     session.add(lead)
     await session.flush()
+    sent_at = now - timedelta(days=3)
+    company_url = "https://app.hubspot.com/contacts/1/company/990000208"
     session.add(
         HubSpotWrite(
             app="lead_finder",
             subject=f"lead:{lead.id}",
             status="done",
-            plan={},
-            result={},
+            # As a send saves it: Admin's HubSpot tab reads the plan and each step back, and an
+            # empty plan made its list answer 500 (PLAN-V39 T4-3).
+            plan=WritePlan(
+                action="update",
+                company_id="990000208",
+                company_name=leads["990000208"],
+                company_url=company_url,
+                domain=None,
+                fields=[],
+                note="Sent from the Lead Finder. A made-up lead: no such company exists.",
+                list_name=None,
+                list_id=None,
+            ).model_dump(mode="json"),
+            result={
+                "steps": [
+                    StepResult(step="company", status="done", hubspot_id="990000208").model_dump(
+                        mode="json"
+                    ),
+                    StepResult(step="note", status="done").model_dump(mode="json"),
+                ]
+            },
             hubspot_company_id="990000208",
-            finished_at=now - timedelta(days=3),
+            hubspot_url=company_url,
+            applied_at=sent_at,
+            finished_at=sent_at,
         )
     )
     await session.commit()
