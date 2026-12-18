@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Final, Literal, get_args
 
+from apps.strategy_meeting.rules import DATE_LABELS
+
 Section = Literal["bd_now", "bd_next", "bd_focus", "cr_now", "cr_next"]
 SECTIONS: Final[tuple[Section, ...]] = get_args(Section)
 Group = Literal["last", "first", "bd_now", "bd_next", "bd_focus", "cr_now", "cr_next"]
@@ -105,8 +107,9 @@ def dated_by(group: str, close_on: date | None, strategy_on: date | None) -> dat
 
 
 def date_label(group: str, strategy_on: date | None) -> str:
-    """What the section's date is called on the card."""
-    return "Strategy by" if group == "bd" and strategy_on is not None else "Contract by"
+    """What the section's date is called in a flag, in Key projects' words (`rules.DATE_LABELS`),
+    so the meeting and the list say "Strategy date passed" the same way."""
+    return DATE_LABELS["strategy" if group == "bd" and strategy_on is not None else "close"]
 
 
 def this_quarter(group: str, close_on: date | None, strategy_on: date | None, today: date) -> bool:

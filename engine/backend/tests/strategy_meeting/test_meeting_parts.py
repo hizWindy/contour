@@ -76,7 +76,7 @@ def test_the_first_cards_are_capped_and_each_flag_says_why() -> None:
         ("late", True),
         ("quiet", False),  # over the cap: in its own section
     ]
-    assert placed[0].flags == ("Strategy by passed 14 days ago.",)
+    assert placed[0].flags == ("Strategy date passed 14 days ago.",)
     assert placed[1].flags == ("An action is late: it was due Wed 9 Dec.",)
     quiet = order.flags_of(items[1], TODAY, NOW, quiet_weeks=3)
     assert quiet == [(order.QUIET, "No activity for 6 weeks.")]
