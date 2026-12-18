@@ -24,6 +24,14 @@ one exists now, or left half filled.
 8. The work starts again (`core.api.app.start_work`) and the gate opens, also when a step
    above failed: the site stays up, and the next reset puts the samples right.
 
+**A time limit** (PLAN-V39 T4-3). Steps 3 to 7 together get `RESET_LIMIT_SECONDS`, and step 8's
+start gets `RESTART_LIMIT_SECONDS`. A reset that hangs (a fill that never ends, a lock another
+process never lets go) is stopped there, the gate opens, and it fails like any other: the log
+says `demo_reset_timed_out` with the step, the route answers 503 `demo_reset_failed`, and the row
+still says "filling", so the next reset or start does it all again. The two limits together are
+under the 120 seconds the website gives "Reset now", so the page gets the server's answer and
+never gives up on a reset that is still going.
+
 **The wipe-and-fill itself** takes a lock the database holds for one connection
 (`one_at_a_time`), so a start and a running site can't both do it at once.
 
@@ -57,6 +65,11 @@ RESET_AT: Final = time(3, 0)  # each night, Melbourne time
 RESET_LOCK: Final = 3_939_002  # one wipe-and-fill at a time, whichever process asks
 LOCK_POLL_SECONDS: Final = 1.0
 DRAIN_SECONDS: Final = 10.0  # how long a reset waits for the requests already inside
+# The most a reset may take from the gate closing to the samples being in, and the most the
+# start of the work after it may take. Past either, it is stopped and the gate opens. Together
+# they are under the website's 120 seconds for "Reset now" (a test reads the website's number).
+RESET_LIMIT_SECONDS: Final = 90.0
+RESTART_LIMIT_SECONDS: Final = 20.0
 NIGHT_CHECK_SECONDS: Final = 60.0  # the night's wait looks at the clock this often
 API: Final = "/api/v1"
 
@@ -450,24 +463,51 @@ class Resetter:
             await guard.require_mark(db, get_settings())
         log.info("demo_reset_started")
         self.gate.closed = True
+        step = "stopping the work"
+        limit = asyncio.timeout(RESET_LIMIT_SECONDS)
         try:
-            await stop_work(self.app)
-            if not await self.gate.drained():
-                log.warning("demo_reset_did_not_drain", extra={"inside": self.gate.inside})
-            self._forget()
-            async with one_at_a_time(sessions):
-                filled = await wipe_and_fill(sessions, now=began)
-                matching.forget_loaded_copy()  # what this process had kept of the old rows
-                usual.forget()
-                wire(self.app, today_of(began))
-                await samples.say_filled(sessions, began, filled)  # last: all of it is new
+            async with limit:
+                await stop_work(self.app)
+                step = "waiting for the requests inside"
+                if not await self.gate.drained():
+                    log.warning("demo_reset_did_not_drain", extra={"inside": self.gate.inside})
+                self._forget()
+                step = "waiting for another reset's lock"
+                async with one_at_a_time(sessions):
+                    step = "the wipe and the fill"
+                    filled = await wipe_and_fill(sessions, now=began)
+                    matching.forget_loaded_copy()  # what this process had kept of the old rows
+                    usual.forget()
+                    wire(self.app, today_of(began))
+                    step = "writing that the samples are in"
+                    await samples.say_filled(sessions, began, filled)  # last: all of it is new
+        except TimeoutError:
+            if limit.expired():  # this reset's own limit, not a time-out inside a step
+                log.error(
+                    "demo_reset_timed_out",
+                    extra={"seconds": RESET_LIMIT_SECONDS, "step": step},
+                )
+            raise
         finally:
             try:
-                await start_work(self.app)
+                await self._start_again(start_work)
             finally:
                 self.gate.closed = False
         log.info("demo_reset_done", extra={"groups": filled.groups})
         return DemoResetDone(finished_at=self.clock(), groups=filled.groups)
+
+    async def _start_again(self, start_work: Callable[[Any], Awaitable[None]]) -> None:
+        """Step 8's start, with its own limit: a start that hangs must not keep the gate closed.
+        Stopped there, the site is up with less of its work going, and the next reset stops and
+        starts it all again (`stop_work` is safe after a start that ended part way)."""
+        limit = asyncio.timeout(RESTART_LIMIT_SECONDS)
+        try:
+            async with limit:
+                await start_work(self.app)
+        except TimeoutError:
+            if limit.expired():
+                log.error("demo_restart_timed_out", extra={"seconds": RESTART_LIMIT_SECONDS})
+            raise
 
     async def each_night(self) -> None:
         """Resets at each 3:00 am in Melbourne, for as long as the app runs. A night's reset

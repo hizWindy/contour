@@ -22,14 +22,17 @@ as the fake backend leaves them out without `--auth`, and the next start with on
 
 **Before it starts** the fill checks the demo's mark again (`guard.require_mark`): some samples
 are written afresh, which deletes the rows written before, and two of them delete and remake a
-sample person. So it also refuses an admin who has a sample person's email or username.
+sample person. A sample person is known by their email, so the fill also refuses an admin who
+has a sample person's email. A username decides nothing: where another person holds a sample
+person's, the sample takes the next free one (`shared.free_username`, PLAN-V39 T4-3), and that
+person's account is never touched.
 """
 
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -44,6 +47,11 @@ SAMPLES_KEY: Final = "demo_samples"
 type State = Literal["none", "filling", "filled"]
 
 ALREADY_IN: Final = "The samples are in already: nothing was added."
+A_PERSON_IS_A_SAMPLE: Final = (
+    "A person on this database has the email of one of the sample people, whose account the "
+    "samples delete and make again. Remove that person, or make them again with another "
+    "email, then start the demo again. Nothing was added."
+)
 NOT_FINISHED: Final = (
     "An earlier fill of the samples didn't finish. Nothing was added, so some samples may be "
     "missing. A reset of the samples puts it right."
@@ -52,9 +60,9 @@ ADMIN_IS_PAT: Final = (
     "The Platform admin is Pat in the made-up HubSpot, and manages two of the Ops jobs."
 )
 ADMIN_IS_A_SAMPLE: Final = (
-    "The demo's Platform admin has the email or the username of one of the sample people, "
-    "which the samples delete and make again. Give the admin another email and username, then "
-    "start the demo again. Nothing was added."
+    "The demo's Platform admin has the email of one of the sample people, whose account the "
+    "samples delete and make again. Give the admin another email, then start the demo again. "
+    "Nothing was added."
 )
 
 
@@ -135,26 +143,40 @@ async def end_fill(session: AsyncSession, now: datetime, *, admin: bool, groups:
     await session.execute(update(Setting).where(Setting.key == SAMPLES_KEY).values(value=value))
 
 
-def sample_people() -> tuple[set[str], set[str]]:
-    """The sample people's emails and usernames: the samples delete and remake these accounts."""
-    people = (shared.DASH_REP, shared.CLAIMS_APPROVER)
-    return {email for email, _, _ in people}, {username for _, username, _ in people}
+def sample_emails() -> set[str]:
+    """The sample people's emails: the samples delete and remake the accounts that have them."""
+    return {email for email, _, _ in (shared.DASH_REP, shared.CLAIMS_APPROVER)}
 
 
 async def demo_admin(session: AsyncSession) -> str | None:
     """The email of the demo's Platform admin, who takes the samples' "demo Admin" part. None
     when there is no Platform admin. The site keeps one at a time. If a database ever held
     several, this is the first one made (`users.platform_admin`). Raises `DemoRefused` when
-    that person has a sample person's email or username."""
+    that person has a sample person's email: the fill would delete their account. Their
+    username is theirs whatever it is (a sample person takes another, `shared.free_username`),
+    so a username never stops a start or a reset."""
     from core.auth import users
 
     person = await users.platform_admin(session)
     if person is None:
         return None
-    emails, usernames = sample_people()
-    if person.email in emails or person.username in usernames:
+    if person.email in sample_emails():
         raise DemoRefused(ADMIN_IS_A_SAMPLE)
     return person.email
+
+
+async def no_sample_email_is_taken(session: AsyncSession) -> None:
+    """Before the first fill: raises `DemoRefused` when anyone has a sample person's email. The
+    fill would delete their account, and no fill has run yet, so it can only be a person's own.
+    After the first fill the account at that email is always the fill's: the website can't
+    change an email, or give a deleted person's to someone else."""
+    from core.auth.models import User
+
+    taken = await session.scalar(
+        select(func.count()).select_from(User).where(User.email.in_(sample_emails()))
+    )
+    if taken:
+        raise DemoRefused(A_PERSON_IS_A_SAMPLE)
 
 
 async def start_fill(session: AsyncSession, now: datetime) -> Start:
@@ -165,6 +187,7 @@ async def start_fill(session: AsyncSession, now: datetime) -> Start:
     if state != "none":
         return Start(state=state)
     email = await demo_admin(session)
+    await no_sample_email_is_taken(session)
     if not await begin_fill(session, now):
         await session.rollback()
         return Start(state="filling")  # another start's row went in a moment ago

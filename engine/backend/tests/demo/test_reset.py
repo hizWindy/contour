@@ -8,6 +8,10 @@ a recorder under it. What these show:
 - it stops a run that is going, and the run engine works again afterwards;
 - only the Platform admin may press it, and it isn't there for an app the demo didn't wire;
 - a second reset at the same time waits for the first, and other pages are told to wait;
+- a reset that hangs is stopped at its time limit, and so is a start that hangs after it: the
+  gate opens, and it fails like any other (PLAN-V39 T4-3);
+- a sample person's username held by a person made by hand never stops a reset, and that
+  person's account is never touched;
 - the wipe empties every table it lists and no other, and only on the demo's own database;
 - a start resets stale samples: filled before the latest 3:00 am in Melbourne, filled with no
   Platform admin where one exists now, or left half filled.
@@ -18,6 +22,7 @@ Integration: the test database and the memory model.
 """
 
 import asyncio
+import logging
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -390,6 +395,130 @@ async def test_a_reset_that_fails_says_so_and_leaves_the_site_up(
     monkeypatch.setattr(reset, "wipe_and_fill", real)
     assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
     assert await row_counts(demo_site.sessions, reset.WIPED) == before
+
+
+HANG_LIMIT = 6.0  # the reset's limit in the two tests below: the stop before the fill fits well
+
+
+async def test_a_reset_that_hangs_is_stopped_at_its_limit_and_the_gate_opens(
+    demo_site: Site, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """PLAN-V39 T4-3: a fill that never ends must not keep the site closed for good."""
+    real = reset.wipe_and_fill
+    before = await row_counts(demo_site.sessions, reset.WIPED)
+    reached = asyncio.Event()
+
+    async def stuck(sessions: Factory, *, now: datetime) -> samples.Filled:
+        reached.set()
+        await asyncio.Event().wait()  # for ever
+        raise AssertionError("a fill that hangs never ends")
+
+    monkeypatch.setattr(reset, "wipe_and_fill", stuck)
+    monkeypatch.setattr(reset, "RESET_LIMIT_SECONDS", HANG_LIMIT)
+    with caplog.at_level(logging.ERROR):
+        pressed = asyncio.create_task(demo_site.browser.post(f"{API}/demo/reset"))
+        await asyncio.wait_for(reached.wait(), 60)
+        assert (await demo_site.browser.get(f"{API}/runs")).status_code == 503  # closed
+        failed = await asyncio.wait_for(pressed, HANG_LIMIT + 60)
+
+    assert (failed.status_code, failed.json()["code"]) == (503, "demo_reset_failed")
+    assert "Reset now again" in failed.json()["detail"]
+    said = [record for record in caplog.records if record.message == "demo_reset_timed_out"]
+    assert [(vars(record)["seconds"], vars(record)["step"]) for record in said] == [
+        (HANG_LIMIT, "the wipe and the fill")
+    ]
+    assert "demo_reset_failed" in [record.message for record in caplog.records]  # the route's
+    # The gate is open, the work started again, and the samples are as they were.
+    assert demo_site.app.state.demo_resetter.gate.closed is False
+    assert (await demo_site.browser.get(f"{API}/runs")).status_code == 200
+    assert demo_site.app.state.run_manager is not None
+    assert await row_counts(demo_site.sessions, reset.WIPED) == before
+
+    # Pressed again, it works.
+    monkeypatch.setattr(reset, "wipe_and_fill", real)
+    monkeypatch.setattr(reset, "RESET_LIMIT_SECONDS", 90.0)
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert await row_counts(demo_site.sessions, reset.WIPED) == before
+
+
+async def test_a_start_that_hangs_after_a_reset_still_opens_the_gate(
+    demo_site: Site, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from core.api import app as core_app
+
+    real = core_app.start_work
+    before = await row_counts(demo_site.sessions, reset.WIPED)
+
+    async def stuck(app: Any) -> None:
+        await asyncio.Event().wait()  # for ever
+
+    monkeypatch.setattr(core_app, "start_work", stuck)
+    monkeypatch.setattr(reset, "RESTART_LIMIT_SECONDS", 0.5)
+    with caplog.at_level(logging.ERROR):
+        failed = await demo_site.browser.post(f"{API}/demo/reset")
+
+    assert (failed.status_code, failed.json()["code"]) == (503, "demo_reset_failed")
+    assert "demo_restart_timed_out" in [record.message for record in caplog.records]
+    assert demo_site.app.state.demo_resetter.gate.closed is False
+    # The samples went in: only the work didn't start (the scheduler makes its rows when it
+    # does). The site answers, and says so plainly.
+    after = await row_counts(demo_site.sessions, reset.WIPED)
+    assert {**after, "core.schedules": before["core.schedules"]} == before
+    assert after["core.schedules"] == 0
+    assert (await setting(demo_site.sessions, samples.SAMPLES_KEY))["state"] == "filled"
+    assert (await demo_site.browser.get(f"{API}/auth/me")).status_code == 200
+    not_ready = await demo_site.browser.get(f"{API}/runs")
+    assert (not_ready.status_code, not_ready.json()["code"]) == (503, "runs_not_ready")
+
+    # Pressed again, the work is stopped and started, and all of it is back.
+    monkeypatch.setattr(core_app, "start_work", real)
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert (await demo_site.browser.get(f"{API}/runs")).status_code == 200
+    assert await row_counts(demo_site.sessions, reset.WIPED) == before
+
+
+async def test_a_sample_persons_username_held_by_someone_else_never_stops_a_reset(
+    demo_site: Site,
+) -> None:
+    """PLAN-V39 T4-3. A username can be changed on the People tab, so a person made by hand can
+    come to hold a sample person's. The fill made the sample person with that fixed username,
+    failed on it after the wipe, and so did every reset after. Now the sample takes the next
+    free one, and the other person's account is never touched."""
+    jo_email, jo_username, _ = shared.DASH_REP
+    pat_email, pat_username, _ = shared.CLAIMS_APPROVER
+    ids = {person["email"]: person["id"] for person in await demo_site.get("/people")}
+    # On the People tab: the sample people get other usernames, which frees their own.
+    for email, renamed in ((jo_email, "jo.renamed"), (pat_email, "pat.renamed")):
+        await demo_site.ok("PATCH", f"/people/{ids[email]}", json={"username": renamed})
+    # A person made by hand takes Jo's, and the Platform admin takes Pat's.
+    await add_admin(
+        demo_site.sessions, email="josample@example.com", name="Jo Byhand", role="staff"
+    )
+    await demo_site.ok("PATCH", f"/people/{ids[ADMIN_EMAIL]}", json={"username": pat_username})
+    by_hand = await people(demo_site.sessions, "josample@example.com", ADMIN_EMAIL)
+    assert [person[2] for person in by_hand] == [pat_username, jo_username]
+    samples_before = await row_counts(demo_site.sessions, reset.WIPED)
+
+    for _ in range(2):  # and the reset after it, when the sample holds its second name
+        assert (await demo_site.post("/demo/reset"))["sample_groups"] == EVERY_GROUP
+        # Their accounts are exactly as they were: the same rows, logins and passwords.
+        assert await people(demo_site.sessions, "josample@example.com", ADMIN_EMAIL) == by_hand
+        again = {
+            person[1]: (person[2], person[0])
+            for person in await people(demo_site.sessions, jo_email, pat_email)
+        }
+        # The sample people are back, made again, each with the next free username.
+        assert again[jo_email][0] == f"{jo_username}2"
+        assert again[pat_email][0] == f"{pat_username}2"
+        assert str(again[jo_email][1]) != ids[jo_email]
+        assert await row_counts(demo_site.sessions, reset.WIPED) == samples_before
+
+    # The person made by hand still signs in with the name they took.
+    async with open_browser(demo_site.app) as other:
+        await sign_in(other, jo_username)
+        assert (await other.get(f"{API}/auth/me")).json()["user"]["email"] == "josample@example.com"
+    async with demo_site.sessions() as db:  # and the admin's username stops no start either
+        assert await samples.demo_admin(db) == ADMIN_EMAIL
 
 
 async def test_a_reset_checks_the_demos_mark_before_it_stops_anything(demo_site: Site) -> None:

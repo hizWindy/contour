@@ -5,7 +5,9 @@ every table is placed. The reset itself, on a database, is in `test_reset.py`.
 
 import asyncio
 import logging
+import re
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -256,6 +258,26 @@ async def test_a_reset_that_waited_for_one_that_failed_runs_its_own(
         await first
     assert (await second).groups == 14
     assert work.ran == 2
+
+
+# --- The time limit ------------------------------------------------------------------------------
+
+CLIENT = Path(__file__).resolve().parents[3] / "frontend" / "src" / "api" / "client.ts"
+
+
+def test_a_reset_ends_before_the_website_stops_waiting_for_it() -> None:
+    """PLAN-V39 T4-3. The website gives "Reset now" its long limit, then says nothing was lost.
+    A reset that hangs is stopped before that, and so is the start after it, so the page gets
+    the server's own answer (`demo_reset_failed`) while it still waits."""
+    source = CLIENT.read_text(encoding="utf-8")
+    long_limit = re.search(r"\blong:\s*([\d_]+)", source)
+    assert long_limit is not None
+    website_seconds = int(long_limit.group(1).replace("_", "")) / 1000
+    assert re.search(r"\['POST', /\\/demo\\/reset\$/, TIME_LIMITS\.long\]", source)
+    assert website_seconds == 120
+    assert (reset.RESET_LIMIT_SECONDS, reset.RESTART_LIMIT_SECONDS) == (90.0, 20.0)
+    assert website_seconds > reset.RESET_LIMIT_SECONDS + reset.RESTART_LIMIT_SECONDS
+    assert reset.DRAIN_SECONDS < reset.RESET_LIMIT_SECONDS  # the wait for requests is inside it
 
 
 # --- Each night ----------------------------------------------------------------------------------

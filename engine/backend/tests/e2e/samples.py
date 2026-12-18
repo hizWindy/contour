@@ -787,6 +787,34 @@ JO, PAT, KIM, LEE = (owner for owner, _, _, _ in DASH_OWNERS)
 DASH_TEAM = "Sample BD"
 DEMO_OWNER = PAT  # the demo Admin (--auth) is Pat in HubSpot: Just me shows Pat's numbers
 DASH_REP = ("jo.sample@example.test", "josample", "Jo Sample")  # Jo's account: logged a call
+
+
+async def free_username(session: Any, wanted: str) -> str:
+    """A sample person's username: the one they always have, or, when another person holds it,
+    the first free one after it ("josample2", then "josample3").
+
+    A sample person is known by their email, which the website can't change or give to anyone
+    else: the fill deletes that account and makes it again. A username can be changed on the
+    People tab, so a person made by hand can hold the sample's. Their account is never touched,
+    and the fill never stops on a taken name (PLAN-V39 T4-3: on the demo site that would break
+    every later reset, after the wipe). Call it after the sample's own account is deleted."""
+    from sqlalchemy import select
+
+    from core.auth.models import User
+
+    taken = set(
+        await session.scalars(
+            select(User.username).where(User.username.startswith(wanted, autoescape=True))
+        )
+    )
+    if wanted not in taken:
+        return wanted
+    number = 2
+    while f"{wanted}{number}" in taken:
+        number += 1
+    return f"{wanted}{number}"
+
+
 SALES_ID, WHALES_ID = "default", "68405822"
 DASH_STAGES = (  # (pipeline id, pipeline, stage id, stage, closed, order): with the deals sample's
     (SALES_ID, "Sales Pipeline", "presentationscheduled", "Qualified Deal", False, 3),
@@ -1089,7 +1117,7 @@ async def add_sample_dashboards(session: Any, now: datetime) -> str:
     rep = await admin.create_person(
         session,
         email=email,
-        username=username,
+        username=await free_username(session, username),
         name=name,
         role="staff",
         password=f"Sample-{secrets.token_urlsafe(24)}",  # nobody signs in as Jo
@@ -1427,7 +1455,7 @@ async def add_sample_claims(session: Any, now: datetime, admin_email: str | None
     pat = await admin.create_person(
         session,
         email=email,
-        username=username,
+        username=await free_username(session, username),
         name=name,
         role="staff",
         password=f"Sample-{secrets.token_urlsafe(24)}",  # nobody signs in as Pat
