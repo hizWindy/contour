@@ -98,6 +98,10 @@ NOT_CHECKED: Final = (
     "The demo's app can't be built yet: the settings and the database haven't passed the "
     "demo's checks in this process."
 )
+NOT_MIGRATED: Final = (
+    "The demo's database has no tables yet. Run the step that makes them first: "
+    f"`{RUNNER} --migrate-only`."
+)
 NO_BLOCK: Final = (
     "The demo's app can't be built or started: its block on outside hosts isn't on in this process."
 )
@@ -201,6 +205,7 @@ class Found:
     name: str  # the database's own name, as it gives it
     people: bool  # `core.users` has a row
     mark: bool  # the demo's mark is there
+    tables: bool = True  # the two tables looked at are there: the migrations have run
 
     @property
     def new(self) -> bool:
@@ -229,7 +234,7 @@ async def look(session: AsyncSession) -> Found:
             {"key": MARK_KEY},
         )
     )
-    return Found(name=name, people=people, mark=mark)
+    return Found(name=name, people=people, mark=mark, tables=users_table and settings_table)
 
 
 def database_problem(found: Found) -> str | None:
@@ -264,6 +269,8 @@ async def write_mark(session: AsyncSession, now: datetime) -> bool:
     """
     await session.execute(text("select pg_advisory_xact_lock(:lock)"), {"lock": MARK_LOCK})
     found = await require_database(session)
+    if not found.tables:
+        raise DemoRefused(NOT_MIGRATED)
     if not found.mark:
         await session.execute(
             insert(Setting)

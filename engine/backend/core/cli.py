@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import CursorResult
 
     from core.apps import AppSpec
+    from core.config import Settings
 
 DATABASE_DOWN = "The database isn't running. Start it from engine/ with: docker compose up -d"
 DEFAULT_OPENAPI_PATH = ENGINE_DIR / "frontend" / "openapi.json"
@@ -67,6 +68,31 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+def uvicorn_options(settings: "Settings") -> dict[str, Any]:
+    """What uvicorn is told, on this computer or on a server. The demo's own runner serves with
+    the same (`demo/serve.py`)."""
+    # Whose word is taken for a client's IP address. On this computer: nobody's (uvicorn would
+    # otherwise trust a header from 127.0.0.1). On a server behind Caddy: only a connection from
+    # the proxy, by its address. Settings refuse "*", so no other connection can set it. On a
+    # server behind App Platform (CLIENT_IP_HEADER): uvicorn trusts no forwarding header at all,
+    # and core.api.signin.client_ip reads the one header that the front door writes.
+    behind_proxy = settings.server_mode and not settings.client_ip_header
+    return {
+        "proxy_headers": behind_proxy,
+        "forwarded_allow_ips": ",".join(settings.trusted_proxies) if behind_proxy else None,
+        # The app writes one `request_done` line per request, with its id and time (PLAN-V15
+        # T1-2), so uvicorn's own access line would only double the log.
+        "access_log": False,
+        # The browser's WebSockets (PLAN-V28: live voice): pinged every 20 s and dropped after
+        # 20 s without an answer, so a quiet talk stays open and a dead one goes. A message over
+        # 64 KB is refused before the app reads it (the relay's own caps are 4 KB of sound and
+        # 8 KB of text).
+        "ws_ping_interval": WS_PING_SECONDS,
+        "ws_ping_timeout": WS_PING_SECONDS,
+        "ws_max_size": WS_MAX_BYTES,
+    }
+
+
 def serve(reload: bool = False) -> int:
     """Starts the backend on the selector event loop (see core/runtime.py).
 
@@ -92,26 +118,7 @@ def serve(reload: bool = False) -> int:
     if settings.auto_migrate:
         migrate()
     target = "core.api.app:create_app"
-    # Whose word is taken for a client's IP address. On this computer: nobody's (uvicorn would
-    # otherwise trust a header from 127.0.0.1). On a server behind Caddy: only a connection from
-    # the proxy, by its address. Settings refuse "*", so no other connection can set it. On a
-    # server behind App Platform (CLIENT_IP_HEADER): uvicorn trusts no forwarding header at all,
-    # and core.api.signin.client_ip reads the one header that the front door writes.
-    behind_proxy = settings.server_mode and not settings.client_ip_header
-    options: dict[str, Any] = {
-        "proxy_headers": behind_proxy,
-        "forwarded_allow_ips": ",".join(settings.trusted_proxies) if behind_proxy else None,
-        # The app writes one `request_done` line per request, with its id and time (PLAN-V15
-        # T1-2), so uvicorn's own access line would only double the log.
-        "access_log": False,
-        # The browser's WebSockets (PLAN-V28: live voice): pinged every 20 s and dropped after
-        # 20 s without an answer, so a quiet talk stays open and a dead one goes. A message over
-        # 64 KB is refused before the app reads it (the relay's own caps are 4 KB of sound and
-        # 8 KB of text).
-        "ws_ping_interval": WS_PING_SECONDS,
-        "ws_ping_timeout": WS_PING_SECONDS,
-        "ws_max_size": WS_MAX_BYTES,
-    }
+    options = uvicorn_options(settings)
     if reload:
         # uvicorn's reloader runs the app in a child process on the selector loop.
         uvicorn.run(
@@ -493,7 +500,7 @@ async def _create_admin(email: str, username: str | None, name: str | None) -> t
     return f"Made the Admin account for {user.email}. It signs in with its email or username.", True
 
 
-async def _first_admin() -> tuple[str, bool]:
+async def first_admin() -> tuple[str, bool]:
     """After `engine migrate`: makes the first Admin account from FIRST_ADMIN_* when there is none.
 
     Returns (what to tell the person, whether it went well). The text is empty when the settings
@@ -951,7 +958,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "migrate":
             migrate()
             print("The database is up to date.")
-            text, ok = asyncio.run(_first_admin(), loop_factory=loop_factory())
+            text, ok = asyncio.run(first_admin(), loop_factory=loop_factory())
             if text:
                 print(text, file=sys.stdout if ok else sys.stderr)
             if not ok:

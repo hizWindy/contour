@@ -10,6 +10,8 @@ folder:
   lookup and web request for a host that isn't this computer.
 - `app`: the real app with a stand-in for Claude, HubSpot and Outlook, built only behind the
   guard and the block.
+- `samples`: the made-up data, filled once on a database that has none.
+- `serve`: the runner, `python -m demo.serve`. The only way the demo's backend starts.
 
 Live's image leaves this folder out (`.dockerignore`), as it leaves `tests/` out. With `DEMO_MODE`
 set where the folder is missing, the backend refuses to start (`core.config`).

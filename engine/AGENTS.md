@@ -107,6 +107,7 @@ The real backend and the fake backend both listen on `127.0.0.1:8000`, and the w
 - The real backend needs the database first: `docker compose up -d` in `engine/`.
 - Only one can run at a time, because they share port 8000. Before you start either, check what holds the port: `netstat -ano | findstr :8000`, and `docker ps` for an old container such as `contour-backend` or `contour-backend-fake`. Stop it first, or the new one fails to start.
 - After it starts, check which one answered: `curl.exe "http://127.0.0.1:8000/api/v1/lead-finder/leads?limit=3"`. Names that start with "Sample" mean the fake backend.
+- **A third one, the demo site's backend** (`uv run python -m demo.serve --local`), is the real app with the fake backend's stand-ins and samples, on its own database `contour_demo`, with sign-in always on. It never wipes its database. Start it only when asked by name. See "Demo mode" below.
 
 ## Map
 
@@ -239,6 +240,10 @@ backend/
   tests/               fast tests, and integration tests marked `integration`
                        tests/lead_finder/samples.py holds the fake Claude
                        tests/e2e/serve.py is the fake backend for the website
+  demo/                the demo site's own code (PLAN-V39), left out of live's image:
+                       serve.py (its runner), guard.py (the checks and the mark), block.py
+                       (no call to an outside host), app.py (the app with its stand-ins) and
+                       samples.py (the made-up data, filled once); see "Demo mode" below
   scripts/             checks run by hand: hubspot_schema.py (Contour's HubSpot fields) and schema_map.py (our database); see scripts/README.md
 schema/                our database schema, one file for each migration, like SCHEMA-0008.md, made by scripts/schema_map.py
 deploy/                the server files: docker-compose.prod.yml, Caddyfile, .env.example and README.md (the run book)
@@ -940,6 +945,20 @@ Since [PLAN-V31](../plan/PLAN-V31.md) (choice 22) people see it as **Reporting**
 - **A deploy replaces the one backend by taking over** (`take_over_later` in `core/runs/lifecycle.py`): App Platform starts the new backend while the old one still runs. In server mode the new one starts without the run engine (`app.state.run_engine_waiting`; the run routes answer 503 `runs_not_ready` titled "Runs are restarting", Health's Runs row says "Starting", and the API row counts those answers as not ready, not failed; the rest works), tries the lock every `LOCK_RETRY_SECONDS` (5), and once the old one has let it go recovers the runs and starts the run engine, then the scheduler and the HubSpot copy (`start_background_work` in `core/api/app.py`). On a laptop a second backend still refuses to start. Before this, no update could finish (6 Nov).
 - **Tests without DigitalOcean:** `backend/tests/core/test_app_platform_file.py` checks what the file must keep: one backend, the same build as compose, the migrate step first, the `/api` path kept whole, every setting is a real setting and builds a valid server-mode `Settings`, no key in the file, and the connection count. `test_client_ip.py` and `test_first_admin.py` cover the two backend changes.
 - **Not confirmed (TBC):** that App Platform replaces a `do-connecting-ip` a visitor sends, that a run's live feed streams through the front door (`disable_edge_cache` can't be set with a static site), and the website's security headers (App Platform serves the static files, without Caddy's).
+
+## Demo mode
+
+[PLAN-V39](../plan/PLAN-V39.md) Part 1. The demo site is this backend with `DEMO_MODE=true`: made-up data, a stand-in for Claude, HubSpot and Outlook, and no call to an outside service. Off by default and never set on live, where nothing changes. Its code is in `backend/demo/`, which live's image leaves out (`.dockerignore`).
+
+- **Start it** from `engine/backend/` with `uv run python -m demo.serve --local` (the laptop; needs `docker compose up -d` first). Set `API_PORT` if 8000 is taken. `--local` blanks every key `engine/.env` or the terminal holds, uses a `contour_demo` database on this computer (made if missing) and makes a Platform admin with a throwaway password, shown once. To start again from empty, drop the local `contour_demo` database. On a server there is no flag: `python -m demo.serve --migrate-only` is the migrate step, and `python -m demo.serve` the backend.
+- **The runner's order** (`demo/serve.py`): the settings pass the checks, the block on outside hosts goes on, the database is looked at, the migration, the mark, the first Platform admin (`FIRST_ADMIN_*`), the runner's own values, the samples, then the app.
+- **It refuses to start** (`demo/guard.py`), in plain words that name the setting and never its value: with a key or a login of an outside service set (`KEYS`, and the Anthropic client's own `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL`); with `POSTGRES_DB` other than `contour_demo`; on a database with people and no demo mark. With `DEMO_MODE` set where `demo/` is missing, the settings themselves refuse. **A new setting that holds a key or a login goes in `guard.KEYS`:** a test fails until every secret in `core/config.py` is either refused or listed as kept.
+- **Only the runner starts it.** In demo mode `engine serve`, `engine migrate`, `engine import-hubspot` and every `lead-finder` command refuse, the other `engine` commands run the settings check first, and `create_app()` refuses unless the runner is building it, behind the block (`core/demo.py`).
+- **The mark** is the row `demo_site` in `core.settings`, written on a new database after the migration and before the first person. The row `demo_samples` says the samples are in. Neither is one of the Settings page's keys. Code that deletes data in the demo calls `guard.require_mark` first.
+- **The block** (`demo/block.py`) refuses every connection, name lookup and web request for a host that isn't this computer, at two levels: Python's sockets, and the network transports of `httpx2` (the Anthropic client uses it too) and classic `httpx`. Only the database's host may be looked up. A refused call fails like a service that can't be reached, and the log says `demo_outside_call_refused` with the host. The tools' browser never starts in demo mode.
+- **The settings in demo mode** (`core/config.py`): sign-in is always on, and what reads real pages is always off (`DEMO_OFF`: Property Daily, Arealytics, the newsletters and tool feeds finding companies, live voice, Core Signal's alerts, Get email and Get phone), whatever the server or the Settings page says.
+- **The samples** (`demo/samples.py`) are the fake backend's own (`seed_*` in `tests/e2e/serve.py`), filled once, without the HubSpot export. The Platform admin takes the fake backend's "demo Admin" samples: Pat in the made-up HubSpot, two Ops jobs, claims, a connected calendar and Strategy projects.
+- **Tests** are in `backend/tests/demo/`. `test_no_call_leaves.py` starts the demo's app with a recorder under the block (`network.py`), runs a whole run and tries each outside service for real with a made-up key: nothing leaves. The test set-up forces the test database's name, so those tests name it as the demo's database; the real name and the real start are checked at the laptop.
 
 ## Safety
 

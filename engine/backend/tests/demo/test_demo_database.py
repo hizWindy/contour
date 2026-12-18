@@ -181,8 +181,11 @@ async def test_a_database_with_no_tables_is_new(monkeypatch: pytest.MonkeyPatch)
         monkeypatch.setattr(guard, "DATABASE", name)
         async with async_sessionmaker(engine)() as db:
             found = await guard.require_database(db)
-            assert found == guard.Found(name=name, people=False, mark=False)
+            assert found == guard.Found(name=name, people=False, mark=False, tables=False)
             assert found.new
+            # The mark waits for the migration: it is never written where there are no tables.
+            with pytest.raises(DemoRefused, match="no tables yet"):
+                await guard.write_mark(db, NOW)
     finally:
         await engine.dispose()
         with psycopg.connect(server_conninfo(settings), autocommit=True) as connection:
