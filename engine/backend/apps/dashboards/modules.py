@@ -29,13 +29,14 @@ import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards import bd, card_coding, claims, gather, ops, overview, sales, strategy
 from apps.dashboards.facts import BigMove, Who, me_who, team_who, whole_team
 from apps.dashboards.schemas import DashboardOut, ModuleKey, Scope
+from core import demo
 from core.apps import AppSpec
 from core.auth.features import Feature
 from core.config import Settings
@@ -292,6 +293,27 @@ MODULES: Final[tuple[ModuleSpec, ...]] = (
     OPS,
     STRATEGY,
 )
+
+
+# The reports that are another project's page in Reporting (PLAN-V39 choice 11): on the demo
+# site each is hidden while that project is switched off in Settings → Demo, and the Overview
+# then gathers one tile less. BD pipeline and Sales pipeline are Reporting's own.
+REPORT_OF: Final[dict[str, str]] = {
+    "claims": "finance",
+    "card_coding": "finance",
+    "ops": "ops",
+    "strategy": "strategy_meeting",
+}
+
+
+def shown_modules(app: Any, modules: Sequence[ModuleSpec] = MODULES) -> Sequence[ModuleSpec]:
+    """The modules a person's request may show: all of them on live. On the demo site, less the
+    reports of a project that is hidden now."""
+    return [
+        module
+        for module in modules
+        if module.key not in REPORT_OF or demo.shows(app, REPORT_OF[module.key])
+    ]
 
 
 def ordered(modules: Sequence[ModuleSpec]) -> list[ModuleSpec]:

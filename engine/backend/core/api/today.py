@@ -14,7 +14,7 @@ differ. Nothing here writes, and nothing waits on Claude, HubSpot or a website.
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from core import today_items
+from core import demo, today_items
 from core.api.access import SignedInDep
 from core.api.deps import SessionDep
 from core.api.models import OutModel
@@ -87,8 +87,9 @@ class TodayItemsOut(OutModel):
 async def my_today_items(
     request: Request, session: SessionDep, auth: SignedInDep, now: NowDep
 ) -> TodayItemsOut:
-    specs = getattr(request.app.state, "apps", ())
-    items = await today_items.for_person(session, specs, auth, now)
+    specs = demo.shown_apps(request.app)  # less a project the demo site hides now
+    # And less an item that leads into one: two projects of the menu can share a backend one.
+    items = demo.shown_links(request.app, await today_items.for_person(session, specs, auth, now))
     if session.in_transaction():
         await session.rollback()  # it only read
     return TodayItemsOut(items=items)

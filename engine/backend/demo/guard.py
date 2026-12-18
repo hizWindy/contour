@@ -122,6 +122,7 @@ STAND_INS: Final = (
     "meetings_refresher",  # and a meetings read that never reads
     "job_hold",  # the schedule jobs the demo holds back (`demo/jobs.py`)
     "demo_reset",  # "Reset now" and the night's reset (`demo/reset.py`)
+    "demo_hidden",  # which projects Settings → Demo hides (`demo/switches.py`)
 )
 
 

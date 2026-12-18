@@ -58,6 +58,7 @@ from apps.companies.assistant_schemas import (
     AssistantPlace,
 )
 from apps.companies.notes import MELBOURNE
+from core import demo
 from core.api.access import can_feature, feature_not_allowed
 from core.apps import AppSpec
 from core.auth import users
@@ -143,8 +144,9 @@ def joined(*parts: str | None) -> str | None:
 
 
 def specs_of(ctx: Context) -> list[AppSpec]:
-    """The projects this backend has loaded."""
-    return list(getattr(ctx.app.state, "apps", ())) if ctx.app is not None else []
+    """The projects this backend has loaded, less one the demo site hides now: a command is a
+    person's request, so Calendar books nothing from here while it is hidden."""
+    return list(demo.shown_apps(ctx.app)) if ctx.app is not None else []
 
 
 def may_book(ctx: Context) -> bool:

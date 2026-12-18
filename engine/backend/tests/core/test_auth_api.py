@@ -290,6 +290,8 @@ async def test_where_sign_in_is_off_me_says_so_and_nothing_needs_a_session(
         "first_sign_in": False,
         "live_voice": False,  # PLAN-V28: off on the server
         "open_apps": ["finance"],  # PLAN-V35: Finance's "My claims" needs no tick
+        "demo": False,  # PLAN-V39 choice 16: live is never the demo site
+        "hidden_projects": [],  # and hides no project
     }
     # A person can still sign in there (to try it), and then me knows them.
     await make_account(world)
@@ -737,6 +739,8 @@ def test_the_routes_are_documented_with_their_answers() -> None:
         "first_sign_in",
         "live_voice",  # PLAN-V28 T1-1
         "open_apps",  # PLAN-V35 T1-3
+        "demo",  # PLAN-V39 T3-2
+        "hidden_projects",  # PLAN-V39 T3-1
     }
     problem = schema["components"]["schemas"]["ProblemDetails"]["properties"]
     assert {"reason", "retry_after_seconds"} <= set(problem)

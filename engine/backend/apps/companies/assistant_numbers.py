@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.assistant_find import Context
 from apps.companies.assistant_schemas import AssistantCommand
+from core import demo
 from core.api.access import can_use
 from core.number_questions import (
     NumbersAnswer,
@@ -37,7 +38,7 @@ NOT_HERE: Final = "I can't reach Reporting's numbers from here. Open Reporting t
 
 def may_ask_numbers(ctx: Context) -> bool:
     """This person has a Reporting tick, and a loaded project answers number questions."""
-    specs = list(getattr(ctx.app.state, "apps", ())) if ctx.app is not None else []
+    specs = list(demo.shown_apps(ctx.app)) if ctx.app is not None else []
     return asker_of(specs) is not None and can_use(ctx.auth, REPORTING)
 
 

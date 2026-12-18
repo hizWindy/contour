@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Query, Request
 from pydantic import Field
 
-from core import activity
+from core import activity, demo
 from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OFFSET_MAX, OutModel
@@ -155,7 +155,8 @@ async def _tab(
     request: Request, db: SessionDep, tab: activity.Tab, user_id: uuid.UUID, offset: int
 ) -> ActivityItems:
     await _person(db, user_id)
-    items, total = await activity.tab_items(db, request.app.state.apps, tab, user_id, offset=offset)
+    specs = demo.shown_apps(request.app)  # less a project the demo site hides now
+    items, total = await activity.tab_items(db, specs, tab, user_id, offset=offset)
     out = [ActivityItem.model_validate(item, from_attributes=True) for item in items]
     return ActivityItems(total=total, items=out)
 
@@ -188,7 +189,7 @@ async def person_spending(
     """The cost by day and by kind. Only requests that saved who asked are in it."""
     await _person(db, user_id)
     rows, total, total_usd = await activity.spending(
-        db, request.app.state.apps, user_id, offset=offset
+        db, demo.shown_apps(request.app), user_id, offset=offset
     )
     items = [SpendItem.model_validate(row, from_attributes=True) for row in rows]
     return SpendItems(total=total, total_usd=total_usd, items=items)

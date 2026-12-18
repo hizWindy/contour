@@ -11,11 +11,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Request
 
-from core import ai_tasks
+from core import ai_tasks, demo
 from core.api.deps import SessionDep
 from core.api.errors import ProblemDetails
 from core.api.models import SafeText
 from core.api.signin import PlatformAdminDep
+from core.config import get_settings
 from core.prefs import email_test, service
 from core.prefs.schemas import RunEmailTestOut, SettingsOut, SettingsPatch
 
@@ -28,6 +29,13 @@ BROWSER_SPEECH = (
 )
 
 
+async def remember_demo_switches(request: Request, session: SessionDep) -> None:
+    """On the demo site, after a change: the app takes up which projects show now, so the very
+    next request sees it (PLAN-V39 choice 11). Nothing on live."""
+    if get_settings().demo_mode:
+        demo.remember_hidden(request.app, await service.effective_settings(session))
+
+
 @router.get(
     "",
     response_model=SettingsOut,
@@ -35,7 +43,14 @@ BROWSER_SPEECH = (
     description=(
         "Every setting a person may change, then the ones set only on the server, as read-only "
         f"rows (`editable` false). {BROWSER_SPEECH}, `voice_tool` doesn't list it in `choices`, "
-        "and a saved or server value of it shows as `browser_model` (a free model on the device)."
+        "and a saved or server value of it shows as `browser_model` (a free model on the device). "
+        "On the demo site only (PLAN-V39 choice 10), the settings a person may change end with "
+        "its switches, one yes-or-no for each project in the menu, in the menu's order: "
+        "`demo_show_dashboards` (Reporting), `demo_show_companies` (with Research and Deals), "
+        "`demo_show_assistant`, `demo_show_strategy_meeting`, `demo_show_calendar`, "
+        "`demo_show_lead_finder`, `demo_show_ops` and `demo_show_finance`. Each one's `label` is "
+        "the project's name in the menu. On live they are not here, and a change to one is "
+        "refused as any unknown name is."
     ),
 )
 async def read_settings(session: SessionDep, admin: PlatformAdminDep) -> SettingsOut:
@@ -62,7 +77,9 @@ async def update_settings(
     body: SettingsPatch, request: Request, session: SessionDep, admin: PlatformAdminDep
 ) -> SettingsOut:
     check = ai_tasks.settings_check(request.app.state.apps)
-    return await service.patch_settings(session, body.values, check=check)
+    saved = await service.patch_settings(session, body.values, check=check)
+    await remember_demo_switches(request, session)
+    return saved
 
 
 @router.delete(
@@ -82,7 +99,9 @@ async def reset_setting_to_default(
     admin: PlatformAdminDep,
 ) -> SettingsOut:
     check = ai_tasks.settings_check(request.app.state.apps)
-    return await service.reset_setting(session, key, check=check)
+    saved = await service.reset_setting(session, key, check=check)
+    await remember_demo_switches(request, session)
+    return saved
 
 
 @router.post(

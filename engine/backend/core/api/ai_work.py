@@ -13,8 +13,8 @@ from datetime import datetime
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from core import ai_work
-from core.ai_work import AiKind, AiStatus, WorkAsk
+from core import ai_work, demo
+from core.ai_work import AiKind, AiStatus, MyWork, WorkAsk
 from core.api.access import SignedInDep, can_feature
 from core.api.deps import SessionDep
 from core.api.models import OutModel
@@ -65,6 +65,16 @@ class AiWorkOut(OutModel):
     running: int = Field(description="How many are running, for 'AI working: 2'")
 
 
+def shown_work(app: object, work: MyWork) -> MyWork:
+    """The work less each task whose page is in a project the demo site hides now (PLAN-V39
+    choice 11): a deal review while Companies is off, a pre-read while the Assistant is. The
+    task itself keeps running. On live, and with nothing hidden, the same work."""
+    items = demo.shown_links(app, work.items)
+    if items is work.items:
+        return work
+    return MyWork(items=items, running=sum(1 for item in items if item.status == "running"))
+
+
 @router.get(
     "/work",
     response_model=AiWorkOut,
@@ -86,7 +96,9 @@ async def my_ai_work(
         may=lambda tick: can_feature(auth, tick),
         app=request.app,
     )
-    mine = await ai_work.my_work(session, getattr(request.app.state, "apps", []), ask)
+    mine = shown_work(
+        request.app, await ai_work.my_work(session, demo.shown_apps(request.app), ask)
+    )
     return AiWorkOut(
         items=[AiWorkItem.model_validate(item, from_attributes=True) for item in mine.items],
         running=mine.running,

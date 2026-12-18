@@ -15,6 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Request
 
 from core import ai_tasks as service
+from core import demo
 from core.api.deps import SessionDep
 from core.api.models import SafeText
 from core.api.signin import PlatformAdminDep
@@ -39,7 +40,8 @@ router = APIRouter(prefix="/ai/tasks", tags=["settings"])
 async def list_ai_tasks(
     request: Request, session: SessionDep, admin: PlatformAdminDep
 ) -> service.AITasksOut:
-    return await service.task_rows(session, request.app.state.apps)
+    # A project the demo site hides now brings no rows (PLAN-V39 choice 11).
+    return await service.task_rows(session, demo.shown_apps(request.app))
 
 
 @router.post(
@@ -59,4 +61,4 @@ async def reset_ai_task(
     session: SessionDep,
     admin: PlatformAdminDep,
 ) -> service.AITaskOut:
-    return await service.reset_task(session, request.app.state.apps, key)
+    return await service.reset_task(session, demo.shown_apps(request.app), key)

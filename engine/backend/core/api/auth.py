@@ -20,6 +20,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core import demo
 from core.api.deps import SessionDep
 from core.api.errors import Problem, ProblemDetails, ValidationProblem
 from core.api.models import (
@@ -170,13 +171,24 @@ OPEN_APPS_HELP = (
     "name, of the projects this backend runs. Everyone signed in sees their tab, a Viewer too. "
     "It doesn't depend on the person. Empty: no project has one"
 )
+DEMO_HELP = (
+    "PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email "
+    "or Claude), so the one website build shows its Demo band. False on live. Always sent"
+)
+HIDDEN_PROJECTS_HELP = (
+    "PLAN-V39 choice 11: the projects the demo site hides now, for everyone, the Platform admin "
+    "too, in the menu's order: `dashboards` (Reporting), `companies` (with Research and Deals), "
+    "`assistant`, `strategy_meeting`, `calendar`, `lead_finder`, `ops` and `finance`. Their "
+    "routes answer 404, as a project this backend doesn't run. Always empty on live"
+)
+SIGN_IN_EXTRAS = ("live_voice", "open_apps", "demo", "hidden_projects")
 
 
 class LoginOut(OutModel):
     # `live_voice` came in PLAN-V28 (as in `MeOut`), so the website knows it at once after an
-    # in-app sign-in, and `open_apps` in PLAN-V35 T1-3. The API always sends them, and the
-    # website's types leave them optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("live_voice", "open_apps"))
+    # in-app sign-in, `open_apps` in PLAN-V35 T1-3, and `demo` and `hidden_projects` in PLAN-V39
+    # T3-1. The API always sends them, and the website's types leave them optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types(*SIGN_IN_EXTRAS))
 
     user: UserOut
     session: SessionOut
@@ -197,14 +209,22 @@ class LoginOut(OutModel):
         examples=[["finance"]],
         json_schema_extra=no_default_in_types,
     )
+    demo: bool = Field(False, description=DEMO_HELP, json_schema_extra=no_default_in_types)
+    hidden_projects: list[str] = Field(
+        default_factory=list,
+        description=HIDDEN_PROJECTS_HELP,
+        examples=[["ops"]],
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class MeOut(OutModel):
     """Who is signed in. `user` is null only where sign-in is off (`auth_required` false)."""
 
-    # `live_voice` came in PLAN-V28 T1-1 and `open_apps` in PLAN-V35 T1-3: the API always sends
-    # them, and the website's types leave them optional, so older test data still type-checks.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("live_voice", "open_apps"))
+    # `live_voice` came in PLAN-V28 T1-1, `open_apps` in PLAN-V35 T1-3, and `demo` and
+    # `hidden_projects` in PLAN-V39 T3-1: the API always sends them, and the website's types
+    # leave them optional, so older test data still type-checks.
+    model_config = ConfigDict(json_schema_extra=optional_in_types(*SIGN_IN_EXTRAS))
 
     auth_required: bool = Field(
         description="False: sign-in is off on this backend and nothing needs a session"
@@ -231,6 +251,13 @@ class MeOut(OutModel):
         default_factory=list,
         description=OPEN_APPS_HELP,
         examples=[["finance"]],
+        json_schema_extra=no_default_in_types,
+    )
+    demo: bool = Field(False, description=DEMO_HELP, json_schema_extra=no_default_in_types)
+    hidden_projects: list[str] = Field(
+        default_factory=list,
+        description=HIDDEN_PROJECTS_HELP,
+        examples=[["ops"]],
         json_schema_extra=no_default_in_types,
     )
 
@@ -429,6 +456,8 @@ async def login(
         first_sign_in=first,
         live_voice=live_voice_for(settings, result.user),
         open_apps=open_apps_of(request),
+        demo=settings.demo_mode,
+        hidden_projects=demo.hidden_list(request.app),
     )
 
 
@@ -581,6 +610,8 @@ async def welcome(
         first_sign_in=False,  # they chose their own password: no "starting password" note
         live_voice=live_voice_for(settings, result.user),
         open_apps=open_apps_of(request),
+        demo=settings.demo_mode,
+        hidden_projects=demo.hidden_list(request.app),
     )
 
 
@@ -710,6 +741,8 @@ async def me(
             session=None,
             live_voice=live_voice_for(settings, None),
             open_apps=open_apps_of(request),
+            demo=settings.demo_mode,
+            hidden_projects=demo.hidden_list(request.app),
         )
     admin_name = await users.platform_admin_name(db)
     kept_since = records.kept_since(settings, now)
@@ -722,13 +755,16 @@ async def me(
         first_sign_in=first,
         live_voice=live_voice_for(settings, auth.user),
         open_apps=open_apps_of(request),
+        demo=settings.demo_mode,
+        hidden_projects=demo.hidden_list(request.app),
     )
 
 
 def open_apps_of(request: Request) -> list[str]:
     """The loaded projects that have a page with no tick (`AppSpec.open_to_all`, PLAN-V35 choice
-    4), so the website shows their tab to everyone signed in."""
-    specs = getattr(request.app.state, "apps", [])
+    4), so the website shows their tab to everyone signed in. One the demo site hides now is
+    left out, as one this backend doesn't run is (PLAN-V39 choice 11)."""
+    specs = demo.shown_apps(request.app)
     # Read with a default: signing in must never fail over a project that doesn't say.
     return [spec.name for spec in specs if getattr(spec, "open_to_all", False)]
 

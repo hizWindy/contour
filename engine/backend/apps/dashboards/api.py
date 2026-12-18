@@ -23,7 +23,9 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 
 from apps.dashboards import ask, leads_worked, service, weekly
 from apps.dashboards.cache import DashboardCache, report_cache
+from apps.dashboards.modules import shown_modules
 from apps.dashboards.schemas import DashboardOut, DashboardsOut, Scope, StarIn, StarOut
+from core import demo
 from core.api.access import AppAccessDep, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import OFFSET_MAX
@@ -90,6 +92,8 @@ async def list_dashboards(
         now=now,
         scope=scope,
         cache=cache_of(request),
+        modules=shown_modules(request.app),
+        shown_specs=demo.shown_apps(request.app),
     )
 
 
@@ -104,8 +108,12 @@ async def list_dashboards(
         "its tick. 409 `no_account` while sign-in is off: a star is kept for each person."
     ),
 )
-async def star_dashboard(body: StarIn, session: SessionDep, access: AppAccessDep) -> StarOut:
-    return await service.save_star(body.module, access=access, session=session)
+async def star_dashboard(
+    body: StarIn, request: Request, session: SessionDep, access: AppAccessDep
+) -> StarOut:
+    return await service.save_star(
+        body.module, access=access, session=session, modules=shown_modules(request.app)
+    )
 
 
 @router.get(
@@ -121,8 +129,10 @@ async def star_dashboard(body: StarIn, session: SessionDep, access: AppAccessDep
         "no AI request. 403 `feature_not_allowed` without any Reporting tick."
     ),
 )
-async def list_number_questions(settings: SettingsDep, access: AppAccessDep) -> ask.NumbersListOut:
-    return ask.list_for(access.auth, enabled=settings.ai_ask_numbers_enabled)
+async def list_number_questions(
+    request: Request, settings: SettingsDep, access: AppAccessDep
+) -> ask.NumbersListOut:
+    return ask.list_for(access.auth, enabled=settings.ai_ask_numbers_enabled, app=request.app)
 
 
 @router.post(
@@ -211,6 +221,8 @@ async def read_dashboard(
         now=now,
         scope=scope,
         cache=cache_of(request),
+        modules=shown_modules(request.app),
+        shown_specs=demo.shown_apps(request.app),
     )
 
 

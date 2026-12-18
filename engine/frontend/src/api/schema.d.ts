@@ -2431,6 +2431,26 @@ export interface paths {
         patch: operations["edit_data_row"];
         trace?: never;
     };
+    "/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Settings → Demo shows
+         * @description Only on the demo site: anywhere else it answers 404, like a route that doesn't exist. When the samples reset each night, as the server knows it, and every project of the menu with its switch, in the menu's order. A project is switched with `PATCH /settings` (its `setting`), and the change holds from the next request. Free: it reads nothing from the database. Platform admin only (403 `platform_admin_only`).
+         */
+        get: operations["demo_site"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/reset": {
         parameters: {
             query?: never;
@@ -5173,7 +5193,7 @@ export interface paths {
         };
         /**
          * All settings, with their limits and current values
-         * @description Every setting a person may change, then the ones set only on the server, as read-only rows (`editable` false). The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` doesn't list it in `choices`, and a saved or server value of it shows as `browser_model` (a free model on the device).
+         * @description Every setting a person may change, then the ones set only on the server, as read-only rows (`editable` false). The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` doesn't list it in `choices`, and a saved or server value of it shows as `browser_model` (a free model on the device). On the demo site only (PLAN-V39 choice 10), the settings a person may change end with its switches, one yes-or-no for each project in the menu, in the menu's order: `demo_show_dashboards` (Reporting), `demo_show_companies` (with Research and Deals), `demo_show_assistant`, `demo_show_strategy_meeting`, `demo_show_calendar`, `demo_show_lead_finder`, `demo_show_ops` and `demo_show_finance`. Each one's `label` is the project's name in the menu. On live they are not here, and a change to one is refused as any unknown name is.
          */
         get: operations["read_settings"];
         put?: never;
@@ -13552,6 +13572,35 @@ export interface components {
             source_url: string;
         };
         /**
+         * DemoProjectOut
+         * @description One project of the menu, and its switch.
+         */
+        DemoProjectOut: {
+            /**
+             * Id
+             * @description The project, as `hidden_projects` in sign-in's answers names it
+             * @example assistant
+             */
+            id: string;
+            /**
+             * Label
+             * @description Its name in the menu
+             * @example Assistant
+             */
+            label: string;
+            /**
+             * Setting
+             * @description Its switch: the yes-or-no setting to change with `PATCH /settings`
+             * @example demo_show_assistant
+             */
+            setting: string;
+            /**
+             * Shown
+             * @description False while it is switched off, so hidden for everyone
+             */
+            shown: boolean;
+        };
+        /**
          * DemoReset
          * @description What "Reset now" did.
          */
@@ -13569,6 +13618,36 @@ export interface components {
              * @example 14
              */
             sample_groups: number;
+        };
+        /**
+         * DemoSite
+         * @description What Settings → Demo shows.
+         */
+        DemoSite: {
+            /**
+             * Next Reset At
+             * Format: date-time
+             * @description The next reset by itself (UTC)
+             * @example 2027-01-29T16:00:00Z
+             */
+            next_reset_at: string;
+            /**
+             * Projects
+             * @description Every project, in the menu's order
+             */
+            projects: components["schemas"]["DemoProjectOut"][];
+            /**
+             * Resets At
+             * @description The time of day the samples reset by themselves, on a 24-hour clock
+             * @example 03:00
+             */
+            resets_at: string;
+            /**
+             * Time Zone
+             * @description Whose clock `resets_at` is
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
         };
         /** DeviceItem */
         DeviceItem: {
@@ -14891,13 +14970,21 @@ export interface components {
         };
         /** HealthOut */
         HealthOut: {
-            /** Apps */
+            /**
+             * Apps
+             * @description The projects this backend runs. One the demo site hides now is left out
+             */
             apps: string[];
             /**
              * Database
              * @constant
              */
             database: "ok";
+            /**
+             * Demo
+             * @description PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email or Claude), so the sign-in page shows the Demo band too. False on live. Always sent
+             */
+            demo?: boolean;
             /** Pgvector */
             pgvector: string;
             /**
@@ -17651,11 +17738,24 @@ export interface components {
         /** LoginOut */
         LoginOut: {
             /**
+             * Demo
+             * @description PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email or Claude), so the one website build shows its Demo band. False on live. Always sent
+             */
+            demo?: boolean;
+            /**
              * First Sign In
              * @description True on a person's first sign-in before changing their password
              * @default false
              */
             first_sign_in: boolean;
+            /**
+             * Hidden Projects
+             * @description PLAN-V39 choice 11: the projects the demo site hides now, for everyone, the Platform admin too, in the menu's order: `dashboards` (Reporting), `companies` (with Research and Deals), `assistant`, `strategy_meeting`, `calendar`, `lead_finder`, `ops` and `finance`. Their routes answer 404, as a project this backend doesn't run. Always empty on live
+             * @example [
+             *       "ops"
+             *     ]
+             */
+            hidden_projects?: string[];
             /**
              * Live Voice
              * @description PLAN-V28: as `live_voice` in `GET /auth/me`, for the person just signed in
@@ -17793,11 +17893,24 @@ export interface components {
              */
             auth_required: boolean;
             /**
+             * Demo
+             * @description PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email or Claude), so the one website build shows its Demo band. False on live. Always sent
+             */
+            demo?: boolean;
+            /**
              * First Sign In
              * @description True on a person's first sign-in before changing their password
              * @default false
              */
             first_sign_in: boolean;
+            /**
+             * Hidden Projects
+             * @description PLAN-V39 choice 11: the projects the demo site hides now, for everyone, the Platform admin too, in the menu's order: `dashboards` (Reporting), `companies` (with Research and Deals), `assistant`, `strategy_meeting`, `calendar`, `lead_finder`, `ops` and `finance`. Their routes answer 404, as a project this backend doesn't run. Always empty on live
+             * @example [
+             *       "ops"
+             *     ]
+             */
+            hidden_projects?: string[];
             /**
              * Live Voice
              * @description PLAN-V28: true when live voice (Gemini talks back, paid by the minute) may start for me now: my own switch is on (set by the Platform admin), I may use V (the Call logs or the Meetings tick, not a Viewer), and the server has it on with its key. With sign-in off it follows the server alone. False: the free mic, as before
@@ -49249,6 +49362,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EditDoneOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    demo_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The night's reset and the projects' switches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSite"];
                 };
             };
             /** @description The request can't be understood */

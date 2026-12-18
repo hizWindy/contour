@@ -44,6 +44,7 @@ from apps.strategy_meeting.schemas import (
     StrategySetUpOut,
     StrategySuggestedOut,
 )
+from core import demo
 from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import INT32_MAX, NO_NUL_PATTERN
@@ -233,7 +234,7 @@ async def strategy_project(
     return await project_texts.panel(
         db,
         settings,
-        request.app.state.apps,
+        demo.shown_apps(request.app),  # Research's report: none while the demo hides Companies
         now,
         person_of(auth),
         project_id,

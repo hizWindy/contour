@@ -16,7 +16,7 @@ from typing import Annotated, Final
 from fastapi import APIRouter, Path, Request
 from pydantic import Field
 
-from core import job_lines
+from core import demo, job_lines
 from core.api.access import SignedInDep, can_feature
 from core.api.deps import SessionDep
 from core.api.models import OutModel
@@ -78,7 +78,7 @@ async def _lines(
     deal_id: str | None = None,
     company_id: str | None = None,
 ) -> JobLinesOut:
-    hook = job_lines.hook_of(getattr(request.app.state, "apps", []))
+    hook = job_lines.hook_of(demo.shown_apps(request.app))  # none while Ops is hidden
     if hook is None or not can_feature(auth, hook.feature):
         return JobLinesOut(jobs=[], total=0, can_see=False)
     found = await hook.read(

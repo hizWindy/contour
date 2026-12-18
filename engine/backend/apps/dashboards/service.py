@@ -292,12 +292,15 @@ async def list_dashboards(
     scope: Scope,
     cache: DashboardCache,
     modules: Sequence[ModuleSpec] = MODULES,
+    shown_specs: Sequence[AppSpec] | None = None,
 ) -> DashboardsOut:
-    """The modules open to this person (see the module text)."""
+    """The modules open to this person (see the module text). `shown_specs`: the projects a
+    person's request may show (the demo site hides some, PLAN-V39 choice 11), for whose companies
+    the Overview's big move may name. Left out: every one in `specs`."""
     owner_id = owner_for(scope, access)
     shown = visible(access.auth, modules)
     keys = [module.key for module in shown]
-    projects = projects_of(access.auth, specs)
+    projects = projects_of(access.auth, specs if shown_specs is None else shown_specs)
     star = await read_star(session, access.auth)
     listed: list[ModuleOut] = []
     for module in shown:
@@ -358,8 +361,9 @@ async def read_dashboard(
     scope: Scope,
     cache: DashboardCache,
     modules: Sequence[ModuleSpec] = MODULES,
+    shown_specs: Sequence[AppSpec] | None = None,
 ) -> DashboardOut:
-    """One dashboard (see the module text)."""
+    """One dashboard (see the module text). `shown_specs`: as in `list_dashboards`."""
     module = find(key, modules)
     if module is None or (module.hidden and not can_feature(access.auth, module.feature)):
         raise dashboard_not_found()
@@ -379,7 +383,7 @@ async def read_dashboard(
         owner_id=owner_id,
         visible=seen,
         modules=modules,
-        projects=projects_of(access.auth, specs),
+        projects=projects_of(access.auth, specs if shown_specs is None else shown_specs),
     )
     fitted = ops.for_reader(
         actions.for_person(dashboard, access.auth), opens=can_feature(access.auth, ops.JOBS_TICK)

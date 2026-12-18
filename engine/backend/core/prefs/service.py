@@ -25,6 +25,10 @@ The rules this follows:
   a 422 `browser_speech_off`, and a saved one reads as `browser_model` (`Settings` does that).
 - Nothing here returns a SecretStr or any other env-only secret.
 
+- The demo's switches (PLAN-V39 choice 10, `DEMO_SWITCHES`: which projects the demo site
+  shows) are settings only in demo mode (`editable_keys`). On live they are not on the page, a
+  change to one is refused as any unknown name is, and a row for one is never read.
+
 Two rows are not settings. `lead_finder_round` holds the Lead Finder's round plan (the cities
 picked and the first day, PLAN-V13 T1-3), so they are kept while the round is off. It is read and
 written only by `apps/lead_finder/round.py`. `newsletter_reads` holds when each newsletter was last
@@ -51,13 +55,17 @@ from core.claude.daily import whole_cents
 from core.config import (
     CEILINGS,
     DEMO_OFF,
+    DEMO_SWITCHES,
     EDITABLE_KEYS,
     STRATEGY_FIELDS,
     Settings,
     clamp_to_ceilings,
+    editable_keys,
     field_bounds,
     get_settings,
 )
+from core.demo import PROJECTS as DEMO_PROJECTS
+from core.demo import switch_of as demo_switch_of
 from core.email.sender import MAX_RECIPIENTS, is_address
 from core.prefs.models import Setting
 from core.prefs.schemas import SettingField, SettingsOut, SettingType, SettingValue
@@ -1165,6 +1173,21 @@ def _strategy_meeting_text() -> dict[str, tuple[str, str]]:
 
 TEXT |= _strategy_meeting_text()
 
+# The demo's switches (PLAN-V39 choice 10): the label is the menu's name for the project, and
+# Settings → Demo writes "Show in the demo" beside it.
+DEMO_SHOW_WORDS = (
+    "Show {label} in the demo. Off hides it for everyone: its tab, its pages and what other "
+    "pages show of it. Its samples stay, and on brings it back at once."
+)
+NO_SUCH_SETTING = "No setting has this name."
+TEXT |= {
+    demo_switch_of(project.id): (
+        project.label,
+        " ".join(filter(None, (DEMO_SHOW_WORDS.format(label=project.label), project.note))),
+    )
+    for project in DEMO_PROJECTS
+}
+
 
 # --- Kinds of setting ----------------------------------------------------------------------
 
@@ -1391,8 +1414,9 @@ def resolve_settings(base: Settings, rows: Mapping[str, Any]) -> Resolved:
     """
     wanted: dict[str, Any] = {}
     ignored: list[str] = []
+    editable = editable_keys(base)
     for key, raw in rows.items():
-        if key not in EDITABLE_KEYS:
+        if key not in editable:
             continue  # a ceiling, an env-only switch or an unknown name: never from the table
         try:
             wanted[key] = _read(key, raw, strict=False)
@@ -1417,9 +1441,9 @@ def resolve_settings(base: Settings, rows: Mapping[str, Any]) -> Resolved:
     return Resolved(base, base, {}, tuple(ignored))
 
 
-async def _load_rows(session: AsyncSession) -> dict[str, Any]:
+async def _load_rows(session: AsyncSession, base: Settings) -> dict[str, Any]:
     result = await session.execute(
-        select(Setting.key, Setting.value).where(Setting.key.in_(EDITABLE_KEYS))
+        select(Setting.key, Setting.value).where(Setting.key.in_(editable_keys(base)))
     )
     return {key: value for key, value in result.all()}
 
@@ -1429,13 +1453,15 @@ async def effective_settings(session: AsyncSession, *, base: Settings | None = N
 
     `base` is for tests. It is the .env settings (the default is `get_settings()`).
     """
-    return resolve_settings(base or get_settings(), await _load_rows(session)).settings
+    base = base or get_settings()
+    return resolve_settings(base, await _load_rows(session, base)).settings
 
 
 async def resolved_settings(session: AsyncSession, *, base: Settings | None = None) -> Resolved:
     """The settings in use now, with .env's (what a reset goes back to) and the overrides in use,
     for a page that shows each one's default, like Admin's AI tasks (PLAN-V31 choice 11)."""
-    return resolve_settings(base or get_settings(), await _load_rows(session))
+    base = base or get_settings()
+    return resolve_settings(base, await _load_rows(session, base))
 
 
 # --- The Settings page ---------------------------------------------------------------------
@@ -1493,8 +1519,9 @@ def _env_only_field(key: str, base: Settings) -> SettingField:
 
 
 def build_settings_out(resolved: Resolved, daily_left_usd: Decimal) -> SettingsOut:
-    """Every setting the page shows. Pure: no database."""
-    fields = [_editable_field(key, resolved) for key in EDITABLE_KEYS]
+    """Every setting the page shows. Pure: no database. On the demo site its switches come
+    after the settings a person may change, in the menu's order (PLAN-V39 choice 10)."""
+    fields = [_editable_field(key, resolved) for key in editable_keys(resolved.base)]
     fields += [_env_only_field(key, resolved.base) for key in ENV_ONLY_KEYS]
     return SettingsOut(fields=fields, daily_left_usd=daily_left_usd)
 
@@ -1509,7 +1536,8 @@ async def _daily_left(session: AsyncSession) -> Decimal:
 
 async def get_settings_out(session: AsyncSession, *, base: Settings | None = None) -> SettingsOut:
     """Every setting for the Settings page, with its bounds, default and current value."""
-    resolved = resolve_settings(base or get_settings(), await _load_rows(session))
+    base = base or get_settings()
+    resolved = resolve_settings(base, await _load_rows(session, base))
     return build_settings_out(resolved, await _daily_left(session))
 
 
@@ -1596,10 +1624,12 @@ def _parse_patch(
     The browser's speech service is refused while the server (`base`) doesn't allow it."""
     parsed: dict[str, Any] = {}
     errors: list[FieldError] = []
+    editable = editable_keys(base)
     for key, raw in values.items():
-        if key not in Settings.model_fields:
-            errors.append(_error(key, "No setting has this name."))
-        elif key not in EDITABLE_KEYS:
+        # One of the demo's switches is no setting at all unless this is the demo site.
+        if key not in Settings.model_fields or (key in DEMO_SWITCHES and not base.demo_mode):
+            errors.append(_error(key, NO_SUCH_SETTING))
+        elif key not in editable:
             errors.append(_error(key, ENV_ONLY_NOTE))
         elif key == "voice_tool" and raw == BROWSER_SERVICE and not base.browser_speech_ok:
             errors.append(_speech_off())
@@ -1641,7 +1671,7 @@ async def patch_settings(
         raise _invalid(errors)
     await _lock(session)
     # Start from the overrides that are in use, so a stale row can't make this change fail.
-    wanted = {**resolve_settings(base, await _load_rows(session)).used, **parsed}
+    wanted = {**resolve_settings(base, await _load_rows(session, base)).used, **parsed}
     try:
         checked = Settings.model_validate(base.model_dump() | wanted)
     except ValidationError as error:
@@ -1691,7 +1721,8 @@ async def reset_setting(
     fine. Raises Problem 404 for a key that is not an editable setting, and a 422 (as a change)
     when `check` finds the default would leave a problem, like an AI task with Think first off at
     extra high effort once a shared effort goes back to it (PLAN-V31)."""
-    if key not in EDITABLE_KEYS:
+    base = get_settings()
+    if key not in editable_keys(base):
         raise Problem(
             404,
             "No such setting",
@@ -1701,9 +1732,9 @@ async def reset_setting(
         )
     await _lock(session)
     if check is not None:
-        rows = await _load_rows(session)
+        rows = await _load_rows(session, base)
         rows.pop(key, None)
-        after = resolve_settings(get_settings(), rows).settings
+        after = resolve_settings(base, rows).settings
         errors = [_error(name, message) for name, message in check(after, {key})]
         if errors:
             raise _invalid(errors)

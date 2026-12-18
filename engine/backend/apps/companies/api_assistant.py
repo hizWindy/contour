@@ -64,6 +64,7 @@ from apps.companies.notes import MELBOURNE
 from apps.companies.tasks_page import TasksCopy
 from apps.companies.team_email import TeamEmailBook
 from apps.companies.today import DoneToday, TaskCopy
+from core import demo
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import OFFSET_MAX, SafeText
@@ -334,7 +335,9 @@ async def read_today(
         now=now,
         fresh=fresh,
         leads=leads,
-        specs=getattr(request.app.state, "apps", ()),
+        # What the other projects add to Today: none from one the demo site hides now.
+        specs=demo.shown_apps(request.app),
+        companies_shown=demo.shows(request.app, "companies"),
     )
 
 

@@ -27,17 +27,17 @@ from typing import Final
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from core import ai_work
+from core import ai_work, demo
 from core.ai_work import WorkAsk, WorkItem
 from core.api.access import SignedInDep, can_feature
-from core.api.ai_work import AiWorkItem
+from core.api.ai_work import AiWorkItem, shown_work
 from core.api.deps import SessionDep
 from core.api.models import OutModel
 from core.api.signin import NowDep
 from core.auth import users
 from core.auth.features import is_platform_admin, is_viewer
 from core.auth.sessions import AuthContext
-from core.schedules.runtime import all_jobs
+from core.schedules.runtime import shown_jobs
 from core.schedules.shared import SharedStatus, shared_jobs
 
 router = APIRouter(prefix="/running", tags=["ai"])
@@ -135,16 +135,20 @@ async def running_now(
         return can_feature(auth, tick)
 
     ask = WorkAsk(user_id=auth.user.id if auth is not None else None, now=now, may=may, app=app)
-    specs = getattr(app.state, "apps", [])
-    mine = await ai_work.my_work(session, specs, ask)
+    # Less a project the demo site hides now: its work and its jobs keep running, and
+    # aren't listed (PLAN-V39 choice 11).
+    specs = demo.shown_apps(app)
+    mine = shown_work(app, await ai_work.my_work(session, specs, ask))
     platform_admin = auth is not None and is_platform_admin(auth.user.role)
-    shared = await shared_jobs(
-        session, app, all_jobs(app), may=may, everything=auth is None or platform_admin, now=now
+    listed = await shared_jobs(
+        session, app, shown_jobs(app), may=may, everything=auth is None or platform_admin, now=now
     )
+    # A job whose page is in a hidden project stays listed, with no page to open.
+    shared = [replace(job, link=None) if demo.link_hidden(app, job.link) else job for job in listed]
     everyone: list[TheirWorkItem] | None = None
     everyone_running = 0
     if platform_admin:
-        theirs = await ai_work.my_work(session, specs, replace(ask, others=True))
+        theirs = shown_work(app, await ai_work.my_work(session, specs, replace(ask, others=True)))
         names = await users.names_of(session, _people(theirs.items))
         everyone = [
             TheirWorkItem.model_validate(

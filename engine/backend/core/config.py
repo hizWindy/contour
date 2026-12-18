@@ -451,6 +451,23 @@ DEMO_OFF: Final[tuple[str, ...]] = (
     "contacts_on_click_ok",  # Get email and Get phone
 )
 
+# The demo's switches (PLAN-V39 choice 10, Settings → Demo): one yes-or-no for each project in
+# the menu, in the menu's order (the website's `MODULES`). Research and Deals go with Companies.
+# Off hides the project for everyone on the demo site (`core.demo`). They are settings only in
+# demo mode (`editable_keys`): with it off they are on no page, a save is refused as any unknown
+# name is, a saved row is never read, and each reads as on whatever the server's settings say.
+DEMO_SWITCH_PREFIX: Final = "demo_show_"
+DEMO_SWITCHES: Final[tuple[str, ...]] = (
+    "demo_show_dashboards",  # Reporting
+    "demo_show_companies",  # with Research and Deals
+    "demo_show_assistant",
+    "demo_show_strategy_meeting",
+    "demo_show_calendar",
+    "demo_show_lead_finder",
+    "demo_show_ops",
+    "demo_show_finance",
+)
+
 
 @lru_cache(maxsize=1)
 def demo_folder_there() -> bool:
@@ -662,6 +679,16 @@ class Settings(BaseSettings):
     # image. It turns sign-in on, and turns off what reads real pages (`DEMO_OFF`). The website
     # can't change it. Same exact-text rule as hubspot_names_to_claude_ok.
     demo_mode: StrictBool = False
+    # The demo's switches (choice 10, `DEMO_SWITCHES`): which projects the demo site shows. The
+    # Platform admin changes them in Settings → Demo, and a reset keeps them. Only in demo mode.
+    demo_show_dashboards: StrictBool = True  # Reporting
+    demo_show_companies: StrictBool = True  # with Research and Deals
+    demo_show_assistant: StrictBool = True
+    demo_show_strategy_meeting: StrictBool = True
+    demo_show_calendar: StrictBool = True
+    demo_show_lead_finder: StrictBool = True
+    demo_show_ops: StrictBool = True
+    demo_show_finance: StrictBool = True
 
     # --- The first Admin account, made by `engine migrate` (env-only) ----------------------
     # With the email and the password both set, and no Admin yet, `engine migrate` makes the
@@ -1441,6 +1468,7 @@ class Settings(BaseSettings):
         "session_cookie_secure",
         "server_mode",
         "demo_mode",  # PLAN-V39 choice 5
+        *DEMO_SWITCHES,  # PLAN-V39 choice 10
         "property_daily_enabled",
         "arealytics_enabled",
         "property_daily_to_claude_ok",
@@ -1778,6 +1806,15 @@ class Settings(BaseSettings):
             for name in DEMO_OFF:
                 setattr(self, name, False)
             self.auth_required = True
+        return self
+
+    @model_validator(mode="after")
+    def _the_demos_switches_are_the_demos_only(self) -> "Settings":
+        """Without demo mode no project is ever hidden (PLAN-V39 choice 10): each of the demo's
+        switches reads as on, whatever the server's settings say."""
+        if not self.demo_mode:
+            for name in DEMO_SWITCHES:
+                setattr(self, name, True)
         return self
 
     @model_validator(mode="after")
@@ -2217,6 +2254,12 @@ class Settings(BaseSettings):
             "why": self.model_why,
         }[step]
         return own or self.claude_model
+
+
+def editable_keys(settings: Settings) -> list[str]:
+    """The settings a person can change on this backend: `EDITABLE_KEYS`, and on the demo site
+    its switches too (PLAN-V39 choice 10). `settings` is the server's own (`get_settings()`)."""
+    return [*EDITABLE_KEYS, *DEMO_SWITCHES] if settings.demo_mode else EDITABLE_KEYS
 
 
 def field_bounds(key: str) -> tuple[Any | None, Any | None]:

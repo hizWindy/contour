@@ -24,6 +24,7 @@ from fastapi import FastAPI
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core import demo
 from core.api.models import OutModel
 from core.auth.sessions import AuthContext
 from core.config import Settings
@@ -163,7 +164,8 @@ def asker_of(specs: "Sequence[AppSpec]") -> NumbersAsker | None:
 
 async def answer_numbers(session: AsyncSession, ask: NumbersAsk) -> NumbersAnswer:
     """The answer from the project that answers number questions. With none loaded, plain words."""
-    asker = asker_of(list(getattr(ask.app.state, "apps", ())))
+    # A person's question: Reporting doesn't answer while the demo site hides it.
+    asker = asker_of(list(demo.shown_apps(ask.app)))
     if asker is None:
         return plain_answer("off", NOT_LOADED)
     return await asker(session, ask)

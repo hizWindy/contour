@@ -36,6 +36,7 @@ from apps.companies.schemas import (
     MeetingWho,
     TeamMember,
 )
+from core import demo
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import OFFSET_MAX, SafeText
@@ -188,7 +189,8 @@ async def list_meetings(
         owner=owner,
     )
     # "Booked here" (PLAN-V35 T6-7): Calendar says which, through the core's hook.
-    await meeting_store.mark_booked_here(session, request.app.state.apps, page.items)
+    # Nothing while the demo site hides Calendar (PLAN-V39 choice 11).
+    await meeting_store.mark_booked_here(session, demo.shown_apps(request.app), page.items)
     return page
 
 

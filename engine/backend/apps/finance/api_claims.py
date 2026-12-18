@@ -56,6 +56,7 @@ from apps.finance.schemas import (
     SendBackIn,
 )
 from apps.finance.tables import CATEGORY_KEY_PATTERN, LIMITS
+from core import demo
 from core.api.access import SignedInDep, can_feature, need, open_page
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import NO_NUL_PATTERN, OFFSET_MAX
@@ -175,7 +176,8 @@ async def list_job_picks(
     limit: Annotated[int, Query(ge=1, le=PICKS_MAX, description="How many of each kind")] = 10,
     offset: OffsetQuery = 0,
 ) -> JobPicksOut:
-    return await jobs.picks(session, request.app.state.apps, q, limit, offset)
+    # None to pick while the demo site hides Ops (PLAN-V39 choice 11).
+    return await jobs.picks(session, demo.shown_apps(request.app), q, limit, offset)
 
 
 @uploads.post(

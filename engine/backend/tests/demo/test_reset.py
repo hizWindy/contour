@@ -175,10 +175,12 @@ async def test_reset_now_puts_every_sample_back_with_todays_dates_and_keeps_peop
         claude_before = demo.app.state.claude_provider()
         engine_before = demo.app.state.run_manager
 
-        # People, and what they chose: a second person, a switch, a choice of their own, and a
-        # switch of the demo's own kind (Part 3 adds these to the settings).
+        # People, and what they chose: a second person, a switch, a choice of their own, a
+        # project hidden in Settings → Demo, and a row of the demo's own that isn't a setting.
         await add_admin(demo_database, "jo.visitor@example.com", "Jo Visitor", role="staff")
-        await demo.ok("PATCH", "/settings", json={"values": {"prep_enabled": True}})
+        chosen = {"prep_enabled": True, "demo_show_ops": False}
+        await demo.ok("PATCH", "/settings", json={"values": chosen})
+        assert (await demo.browser.get(f"{API}/ops/jobs")).status_code == 404
         async with demo_database() as db:
             assert demo.admin is not None
             db.add(UserPref(user_id=demo.admin.id, key="dashboards.star", value="bd"))
@@ -227,6 +229,13 @@ async def test_reset_now_puts_every_sample_back_with_todays_dates_and_keeps_peop
             await sign_in(jo, "jo.visitor@example.com")  # the same password
         assert await setting(demo_database, "prep_enabled") is True
         assert await setting(demo_database, "demo_show_band") is True
+        # A project switched off stays off (choice 10), with its samples put back behind it.
+        assert await setting(demo_database, "demo_show_ops") is False
+        assert demo.app.state.demo_hidden == frozenset({"ops"})
+        assert (await demo.get("/auth/me"))["hidden_projects"] == ["ops"]
+        assert (await demo.browser.get(f"{API}/ops/jobs")).status_code == 404
+        async with demo_database() as db:
+            assert (await db.scalar(select(func.count()).select_from(Job)) or 0) > 0
         assert (await setting(demo_database, guard.MARK_KEY))["site"] == "demo"
         async with demo_database() as db:
             assert await db.scalar(select(UserPref.value).where(UserPref.key == "dashboards.star"))

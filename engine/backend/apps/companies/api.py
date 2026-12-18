@@ -40,6 +40,7 @@ from apps.companies.schemas import (
     SortOrder,
     Source,
 )
+from core import demo
 from core.api.access import SignedInDep, can_feature, feature_not_allowed, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.errors import Problem
@@ -221,5 +222,6 @@ async def get_company(
         now=now,
         me=await meeting_store.my_owner(session, auth, source),
     )
-    await meeting_store.mark_booked_here(session, request.app.state.apps, detail.meetings)
+    # Calendar says which were booked here: nothing while the demo site hides it.
+    await meeting_store.mark_booked_here(session, demo.shown_apps(request.app), detail.meetings)
     return detail

@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -52,7 +52,7 @@ from apps.dashboards import service
 from apps.dashboards.ai_tasks import APP, ASK_NUMBERS, ASK_NUMBERS_STEP
 from apps.dashboards.cache import report_cache
 from apps.dashboards.metrics import amount_text
-from apps.dashboards.modules import MODULES, ORDER, ModuleSpec, find
+from apps.dashboards.modules import MODULES, ORDER, ModuleSpec, find, shown_modules
 from apps.dashboards.note_runner import Prompt, claude_of, read_prompt
 from apps.dashboards.schemas import DashboardOut, KpiOut, ModuleKey
 from core.ai_notes import may_ask, melbourne_midnight, strip_contacts
@@ -272,9 +272,11 @@ def may_type(auth: AuthContext | None) -> bool:
     return auth is None or not is_viewer(auth.user.role)
 
 
-def allowed(auth: AuthContext | None) -> list[Question]:
-    """The questions this person may ask: those of the reports they have the tick for."""
-    seen = {module.key for module in service.visible(auth)}
+def allowed(auth: AuthContext | None, app: Any = None) -> list[Question]:
+    """The questions this person may ask: those of the reports they have the tick for. With the
+    `app`, less the reports the demo site hides now (PLAN-V39 choice 11)."""
+    modules = MODULES if app is None else shown_modules(app)
+    seen = {module.key for module in service.visible(auth, modules)}
     return [question for question in QUESTIONS if question.module in seen]
 
 
@@ -582,7 +584,7 @@ async def answer_question(
     """One question's answer (see the module text). `question`: a key picked from the list,
     which needs no reading. `scope` and `when`: the page's own choice, which wins over what the
     words say. It never raises for a question it can't answer: the answer says so."""
-    mine = allowed(ask.auth)
+    mine = allowed(ask.auth, ask.app)
     if not mine:
         return plain_answer("no_access", NO_ACCESS)
     if not ask.settings.ai_ask_numbers_enabled:
@@ -674,9 +676,9 @@ class NumbersAskIn(BaseModel):
         return self
 
 
-def list_for(auth: AuthContext | None, *, enabled: bool) -> NumbersListOut:
+def list_for(auth: AuthContext | None, *, enabled: bool, app: Any = None) -> NumbersListOut:
     """The list for this person. Free: no count and no Claude request."""
-    mine = allowed(auth)
+    mine = allowed(auth, app)
     note = None if enabled else OFF
     if not mine:
         note = NO_ACCESS

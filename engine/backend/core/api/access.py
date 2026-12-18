@@ -26,15 +26,21 @@
 - **The Strategy meeting** (PLAN-V38 choice 2) is refused by its own name too. Either of its two
   ticks opens its pages; its routes name `need("strategy_meeting.join", "strategy_meeting.run")`
   to read, and a change names its own tick with `write=True`, so a Viewer reads and never changes.
+- **On the demo site** (PLAN-V39 choice 11) a project switched off in Settings → Demo answers as a
+  project this backend doesn't run: `shown_app` is each project router's first guard, a 404 "Not
+  Found" for everyone, the Platform admin too, before any tick is looked at. `AppAccess` leaves a
+  hidden project out of the shared lists (`/runs`, `/searches`) for an Admin too, and answers 404
+  for one of its runs. On live nothing is ever hidden, and none of this changes an answer.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Final
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocketException
 from starlette.requests import HTTPConnection
 
+from core import demo
 from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.routes import api_route_dependants
@@ -178,6 +184,36 @@ SignedInDep = Annotated[AuthContext | None, Depends(signed_in)]
 _GUARD_ATTR = "_contour_guard"
 
 
+def not_here(connection: HTTPConnection | None = None) -> Exception:
+    """What a route of a project this backend doesn't run answers: a plain 404 "Not Found", as a
+    path with no route does. A socket is refused as one with no route is."""
+    if connection is not None and connection.scope["type"] == "websocket":
+        return WebSocketException(code=1008)
+    return HTTPException(status_code=404)
+
+
+def shown_app(app: str, prefix: str | None = None) -> Callable[..., Awaitable[None]]:
+    """Router-level guard of the demo site's switches (PLAN-V39 choice 11), before every other
+    guard of the project: a project switched off in Settings → Demo answers as a project this
+    backend doesn't run, whoever asks. `prefix` is where the project's routes start, like
+    "/api/v1/companies": what comes after it says whose route it is where two projects of the
+    menu share one backend project (Companies and the Assistant). With none, the whole backend
+    project decides. On live nothing is hidden, and this does nothing."""
+
+    async def check(request: HTTPConnection) -> None:
+        if prefix is None:
+            gone = demo.app_hidden(request.app, app)
+        else:
+            # The path as the router matched it (the address's own text could cut it short).
+            rest = str(request.scope.get("path", "")).partition(prefix)[2]
+            gone = demo.route_hidden(request.app, app, rest)
+        if gone:
+            raise not_here(request)
+
+    check.__name__ = f"shown_{app}"
+    return check
+
+
 def require_app(app: str) -> Callable[..., Awaitable[None]]:
     """Router-level guard: refuses someone who has no tick in `app`."""
 
@@ -279,12 +315,19 @@ def need(*features: Feature, write: bool = False) -> Callable[..., Awaitable[Non
 @dataclass(frozen=True)
 class AppAccess:
     auth: AuthContext | None
-    every: tuple[str, ...]
+    every: tuple[str, ...]  # the loaded projects, less the ones the demo site hides now
     platform_admin_name: str | None = None
+    # The loaded projects hidden on the demo site now (PLAN-V39 choice 11). Always none on live.
+    hidden: frozenset[str] = frozenset()
 
     @property
     def open(self) -> bool:
-        """True when every project is open (sign-in off, or Admin / Platform admin)."""
+        """True when every project is open (sign-in off, or Admin / Platform admin). Never while
+        the demo site hides one: then each run's own project is checked, for an Admin too."""
+        return self._any_project and not self.hidden
+
+    @property
+    def _any_project(self) -> bool:
         return self.auth is None or is_admin(self.auth.user.role)
 
     @property
@@ -300,6 +343,8 @@ class AppAccess:
             raise platform_admin_only()
 
     def check_feature(self, *features: str, write: bool = False) -> None:
+        if self.hidden and all(feature_app(feature) in self.hidden for feature in features):
+            raise not_here()
         if self.auth is None:
             return
         if write and is_viewer(self.auth.user.role):
@@ -308,6 +353,8 @@ class AppAccess:
             raise feature_not_allowed(features[0], self.platform_admin_name)
 
     def check(self, app: str, *, feature: str | None = None, write: bool = False) -> None:
+        if app in self.hidden:
+            raise not_here()
         if self.auth is None:
             return
         if write and is_viewer(self.auth.user.role):
@@ -330,9 +377,12 @@ class AppAccess:
     def allowed(
         self, *, feature_by_app: Mapping[str, str | Sequence[str]] | None = None
     ) -> list[str] | None:
-        """Projects visible to this caller, or None for Admins/sign-in-off."""
+        """Projects visible to this caller, or None for Admins/sign-in-off. While the demo
+        site hides a project, an Admin gets the ones that show, which may be none."""
         if self.open:
             return None
+        if self._any_project:
+            return list(self.every)
         mapping: Mapping[str, str | Sequence[str]] = feature_by_app or APP_DEFAULT_FEATURES
         mine: list[str] = []
         for app in self.every:
@@ -367,10 +417,12 @@ async def app_access(request: Request, auth: SignedInDep, db: SessionDep) -> App
     admin_name: str | None = None
     if auth is not None and not is_admin(auth.user.role):
         admin_name = await users.platform_admin_name(db)
+    hidden = frozenset(spec.name for spec in specs if demo.app_hidden(request.app, spec.name))
     return AppAccess(
         auth=auth,
-        every=tuple(spec.name for spec in specs),
+        every=tuple(spec.name for spec in specs if spec.name not in hidden),
         platform_admin_name=admin_name,
+        hidden=hidden,
     )
 
 

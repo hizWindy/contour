@@ -33,6 +33,7 @@ from apps.strategy_meeting.schemas import (
     StrategyInviteIn,
     StrategyInviteOut,
 )
+from core import demo
 from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.signin import NowDep
@@ -67,7 +68,7 @@ def look_of(auth: AuthContext | None, settings: Settings, request: Request) -> H
     return HeadStartLook(
         on=settings.ai_strategy_head_start_enabled,
         settings=settings,
-        specs=getattr(request.app.state, "apps", ()),
+        specs=demo.shown_apps(request.app),  # less one the demo site hides now
         prep=all(can_feature(auth, tick) for tick in PREP_TICKS),
         books=auth is not None and can_feature(auth, BOOK_TICK) and not is_viewer(auth.user.role),
     )

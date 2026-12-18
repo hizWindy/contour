@@ -331,6 +331,7 @@ ROUTES = [
     ("GET", f"{API}/running"),  # the top bar's Running list (PLAN-V36 T5-1)
     ("GET", f"{API}/today/items"),  # my Today items, for Home (PLAN-V35 T1-4)
     ("POST", f"{API}/demo/reset"),  # the demo site's "Reset now" (PLAN-V39 T2-3): 404 on live
+    ("GET", f"{API}/demo"),  # what Settings → Demo shows (PLAN-V39 T3-1): 404 on live
     # A deal's job and a company's jobs, for the other tabs' pages (PLAN-V35 T4-4)
     ("GET", f"{API}/client-jobs/by-deal/{{deal_id}}"),
     ("GET", f"{API}/client-jobs/by-company/{{company_id}}"),

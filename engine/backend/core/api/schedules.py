@@ -28,7 +28,7 @@ from core.schedules.calc import Cadence, describe
 from core.schedules.jobs import JobContext, JobEstimate, JobSettingsError, JobSkipped, JobSpec
 from core.schedules.models import Schedule
 from core.schedules.runner import Scheduler
-from core.schedules.runtime import all_jobs
+from core.schedules.runtime import all_jobs, shown_jobs
 from core.schedules.schemas import (
     RunNow,
     ScheduleEdit,
@@ -177,7 +177,10 @@ async def list_schedules(
     request: Request, session: SessionDep, now: NowDep, auth: SignedInDep
 ) -> ScheduleList:
     specs = specs_of(request)
-    rows = await service.all_schedules(session)
+    # Less the schedules of a project the demo site hides now (PLAN-V39 choice 11). They still
+    # run on time: the scheduler keeps every job.
+    hidden = set(specs) - {spec.key for spec in shown_jobs(request.app)}
+    rows = [row for row in await service.all_schedules(session) if row.job not in hidden]
     return ScheduleList(
         items=[await build_out(request, row, specs.get(row.job), now) for row in rows]
     )

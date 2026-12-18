@@ -47,7 +47,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from core.api.errors import problem
 from core.config import get_settings
-from core.demo import DemoResetDone
+from core.demo import DemoNight, DemoResetDone
 from demo import guard, samples
 
 log = logging.getLogger(__name__)
@@ -507,6 +507,8 @@ def install(app: Any, *, clock: Clock = utc_now) -> Resetter:
     app.add_middleware(GateMiddleware, gate=gate)
     app.state.demo_reset = resetter.reset
     app.state.demo_resetter = resetter
+    # When the night's reset is, for Settings → Demo (`GET /demo`).
+    app.state.demo_night = DemoNight(at=RESET_AT, zone=ZONE.key, next=next_reset_time)
     inner = app.router.lifespan_context
 
     @contextlib.asynccontextmanager

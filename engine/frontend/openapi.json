@@ -15936,6 +15936,48 @@
         "title": "DecisionMaker",
         "type": "object"
       },
+      "DemoProjectOut": {
+        "description": "One project of the menu, and its switch.",
+        "properties": {
+          "id": {
+            "description": "The project, as `hidden_projects` in sign-in's answers names it",
+            "examples": [
+              "assistant"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Its name in the menu",
+            "examples": [
+              "Assistant"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "setting": {
+            "description": "Its switch: the yes-or-no setting to change with `PATCH /settings`",
+            "examples": [
+              "demo_show_assistant"
+            ],
+            "title": "Setting",
+            "type": "string"
+          },
+          "shown": {
+            "description": "False while it is switched off, so hidden for everyone",
+            "title": "Shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "setting",
+          "shown"
+        ],
+        "title": "DemoProjectOut",
+        "type": "object"
+      },
       "DemoReset": {
         "description": "What \"Reset now\" did.",
         "properties": {
@@ -15963,6 +16005,52 @@
           "sample_groups"
         ],
         "title": "DemoReset",
+        "type": "object"
+      },
+      "DemoSite": {
+        "description": "What Settings → Demo shows.",
+        "properties": {
+          "next_reset_at": {
+            "description": "The next reset by itself (UTC)",
+            "examples": [
+              "2027-01-29T16:00:00Z"
+            ],
+            "format": "date-time",
+            "title": "Next Reset At",
+            "type": "string"
+          },
+          "projects": {
+            "description": "Every project, in the menu's order",
+            "items": {
+              "$ref": "#/components/schemas/DemoProjectOut"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "resets_at": {
+            "description": "The time of day the samples reset by themselves, on a 24-hour clock",
+            "examples": [
+              "03:00"
+            ],
+            "title": "Resets At",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "Whose clock `resets_at` is",
+            "examples": [
+              "Australia/Melbourne"
+            ],
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resets_at",
+          "time_zone",
+          "next_reset_at",
+          "projects"
+        ],
+        "title": "DemoSite",
         "type": "object"
       },
       "DeviceItem": {
@@ -18771,6 +18859,7 @@
       "HealthOut": {
         "properties": {
           "apps": {
+            "description": "The projects this backend runs. One the demo site hides now is left out",
             "items": {
               "type": "string"
             },
@@ -18781,6 +18870,11 @@
             "const": "ok",
             "title": "Database",
             "type": "string"
+          },
+          "demo": {
+            "description": "PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email or Claude), so the sign-in page shows the Demo band too. False on live. Always sent",
+            "title": "Demo",
+            "type": "boolean"
           },
           "pgvector": {
             "title": "Pgvector",
@@ -24968,11 +25062,29 @@
       },
       "LoginOut": {
         "properties": {
+          "demo": {
+            "description": "PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email or Claude), so the one website build shows its Demo band. False on live. Always sent",
+            "title": "Demo",
+            "type": "boolean"
+          },
           "first_sign_in": {
             "default": false,
             "description": "True on a person's first sign-in before changing their password",
             "title": "First Sign In",
             "type": "boolean"
+          },
+          "hidden_projects": {
+            "description": "PLAN-V39 choice 11: the projects the demo site hides now, for everyone, the Platform admin too, in the menu's order: `dashboards` (Reporting), `companies` (with Research and Deals), `assistant`, `strategy_meeting`, `calendar`, `lead_finder`, `ops` and `finance`. Their routes answer 404, as a project this backend doesn't run. Always empty on live",
+            "examples": [
+              [
+                "ops"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Projects",
+            "type": "array"
           },
           "live_voice": {
             "description": "PLAN-V28: as `live_voice` in `GET /auth/me`, for the person just signed in",
@@ -25268,11 +25380,29 @@
             "title": "Auth Required",
             "type": "boolean"
           },
+          "demo": {
+            "description": "PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches HubSpot, email or Claude), so the one website build shows its Demo band. False on live. Always sent",
+            "title": "Demo",
+            "type": "boolean"
+          },
           "first_sign_in": {
             "default": false,
             "description": "True on a person's first sign-in before changing their password",
             "title": "First Sign In",
             "type": "boolean"
+          },
+          "hidden_projects": {
+            "description": "PLAN-V39 choice 11: the projects the demo site hides now, for everyone, the Platform admin too, in the menu's order: `dashboards` (Reporting), `companies` (with Research and Deals), `assistant`, `strategy_meeting`, `calendar`, `lead_finder`, `ops` and `finance`. Their routes answer 404, as a project this backend doesn't run. Always empty on live",
+            "examples": [
+              [
+                "ops"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Projects",
+            "type": "array"
           },
           "live_voice": {
             "description": "PLAN-V28: true when live voice (Gemini talks back, paid by the minute) may start for me now: my own switch is on (set by the Platform admin), I may use V (the Call logs or the Meetings tick, not a Viewer), and the server has it on with its key. With sign-in off it follows the server alone. False: the free mic, as before",
@@ -77875,6 +78005,143 @@
         ]
       }
     },
+    "/demo": {
+      "get": {
+        "description": "Only on the demo site: anywhere else it answers 404, like a route that doesn't exist. When the samples reset each night, as the server knows it, and every project of the menu with its switch, in the menu's order. A project is switched with `PATCH /settings` (its `setting`), and the change holds from the next request. Free: it reads nothing from the database. Platform admin only (403 `platform_admin_only`).",
+        "operationId": "demo_site",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoSite"
+                }
+              }
+            },
+            "description": "The night's reset and the projects' switches"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What Settings → Demo shows",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
     "/demo/reset": {
       "post": {
         "description": "Only on the demo site: anywhere else it answers 404, like a route that doesn't exist. Every sample goes back to how it started, with today's dates. People, passwords and the Settings page's choices stay. It answers when the reset is done, which takes under a minute. While it runs every other request answers 503 `demo_resetting` with `Retry-After`. A second reset asked for meanwhile waits and gets the first's answer. Platform admin only (403 `platform_admin_only`). 503 `demo_reset_failed` when it couldn't finish: press it again.",
@@ -104847,7 +105114,7 @@
     },
     "/settings": {
       "get": {
-        "description": "Every setting a person may change, then the ones set only on the server, as read-only rows (`editable` false). The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` doesn't list it in `choices`, and a saved or server value of it shows as `browser_model` (a free model on the device).",
+        "description": "Every setting a person may change, then the ones set only on the server, as read-only rows (`editable` false). The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` doesn't list it in `choices`, and a saved or server value of it shows as `browser_model` (a free model on the device). On the demo site only (PLAN-V39 choice 10), the settings a person may change end with its switches, one yes-or-no for each project in the menu, in the menu's order: `demo_show_dashboards` (Reporting), `demo_show_companies` (with Research and Deals), `demo_show_assistant`, `demo_show_strategy_meeting`, `demo_show_calendar`, `demo_show_lead_finder`, `demo_show_ops` and `demo_show_finance`. Each one's `label` is the project's name in the menu. On live they are not here, and a change to one is refused as any unknown name is.",
         "operationId": "read_settings",
         "responses": {
           "200": {

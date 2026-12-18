@@ -119,7 +119,7 @@ from apps.companies.today_tiles import (
     pre_read_state,
     since_yesterday,
 )
-from core import today_items
+from core import demo, today_items
 from core.api.access import can_feature
 from core.apps import AppSpec
 from core.auth import users
@@ -849,10 +849,13 @@ async def build_today(
     fresh: bool,
     leads: Sequence[CompanyLeads] = (),
     specs: Sequence[AppSpec] = (),
+    companies_shown: bool = True,
 ) -> Today:
     """Today, from our copy and HubSpot's tasks. The database is read first, and its connection
     let go, before HubSpot is asked. `leads`: the projects whose companies this person may see.
-    `specs`: every loaded project, for the items each adds (PLAN-V35 T1-4)."""
+    `specs`: every loaded project, for the items each adds (PLAN-V35 T1-4). `companies_shown`:
+    false while the demo site hides Companies, with Research and Deals (PLAN-V39 choice 11): then
+    Today is as for someone with none of those ticks, with no link into them and no deal steps."""
     parts = parts_of(auth, settings)
     none = no_hubspot_user(auth)  # no HubSpot user: HubSpot isn't asked at all
     me = None if none else await my_owner(session, auth, source)
@@ -860,9 +863,9 @@ async def build_today(
         user_id=auth.user.id if auth is not None else None,
         address=auth.user.email if auth is not None else None,
         owner_id=me,
-        results=can_feature(auth, RESULTS_TICK),
-        companies=can_feature(auth, "companies.companies"),
-        deals=can_feature(auth, DEALS_FEATURE),
+        results=can_feature(auth, RESULTS_TICK) and demo.shows(app, "lead_finder"),
+        companies=companies_shown and can_feature(auth, "companies.companies"),
+        deals=companies_shown and can_feature(auth, DEALS_FEATURE),
         pre_reads="pre_reads" in parts,
     )
     meetings = (
@@ -884,7 +887,7 @@ async def build_today(
     )
     deal_steps = (
         []
-        if none or "deals" not in parts
+        if none or "deals" not in parts or not companies_shown  # the Deals tab's own list
         else await my_deal_steps(session, auth, settings=settings, now=now)
     )
     # Jump on this now has no part of its own: everyone gets theirs (PLAN-V30 T2-3).
@@ -899,7 +902,7 @@ async def build_today(
     )
     # What the other projects add (PLAN-V35 T1-4): our own tables only, each project on its own.
     # The same read as `GET /api/v1/today/items`, for people who can't open Today.
-    items = await today_items.for_person(session, specs, auth, now)
+    items = demo.shown_links(app, await today_items.for_person(session, specs, auth, now))
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (

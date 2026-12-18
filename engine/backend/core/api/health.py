@@ -19,9 +19,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from core import demo
 from core.api.deps import SessionDep
 from core.api.errors import Problem
-from core.api.models import OutModel
+from core.api.models import OutModel, no_default_in_types
 from core.api.signin import AuthSettingsDep, NowDep, PlatformAdminDep
 from core.auth.records import keep_days
 from core.config import get_settings
@@ -57,7 +58,18 @@ class HealthOut(BaseModel):
     status: Literal["ok"]
     database: Literal["ok"]
     pgvector: str
-    apps: list[str]
+    apps: list[str] = Field(
+        description="The projects this backend runs. One the demo site hides now is left out"
+    )
+    demo: bool = Field(
+        False,
+        description=(
+            "PLAN-V39 choice 16: true on the demo site (made-up data, and nothing reaches "
+            "HubSpot, email or Claude), so the sign-in page shows the Demo band too. False on "
+            "live. Always sent"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
     sign_in_records_days: int | None = Field(
         None,
         description="For the sign-in page's line: how long sign-in records are kept. "
@@ -88,7 +100,8 @@ async def health(request: Request, session: SessionDep, auth: AuthSettingsDep) -
         status="ok",
         database="ok",
         pgvector=str(version),
-        apps=[spec.name for spec in request.app.state.apps],
+        apps=[spec.name for spec in demo.shown_apps(request.app)],
+        demo=auth.demo_mode,
         sign_in_records_days=keep_days(auth),
     )
 

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from core import demo
 from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OFFSET_MAX, OutModel, SafeText
@@ -87,7 +88,7 @@ class EditsOut(OutModel):
 
 
 def _editable(request: Request, table: str) -> Editable:
-    found = edits.editables(request.app.state.apps).get(table)
+    found = edits.editables(demo.shown_apps(request.app)).get(table)
     if found is None:
         raise Problem(404, "This table can't be edited", "The Data tab only shows it.")
     return found

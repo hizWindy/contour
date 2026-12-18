@@ -22,6 +22,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core import demo
 from core.booked_meetings import after_refresh
 from core.config import Settings, get_settings
 from core.hubspot.check import ConnectionCheck, ScopeState, check_connection
@@ -274,7 +275,8 @@ async def connection_status(
         api_version=settings.hubspot_api_version,
         write_enabled=settings.hubspot_write_enabled,
         check=check,
-        projects=project_readiness(getattr(app.state, "apps", []), check, settings),
+        # Less a project the demo site hides now (PLAN-V39 choice 11).
+        projects=project_readiness(demo.shown_apps(app), check, settings),
         running_sync=SyncOut.model_validate(now) if now else None,
         last_good_sync=SyncOut.model_validate(good) if good else None,
         recent_syncs=await recent_syncs(session, limit=10),

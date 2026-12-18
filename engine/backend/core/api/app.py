@@ -37,7 +37,7 @@ from core.api import schedules as schedule_routes
 from core.api import settings as settings_routes
 from core.api import sources as source_routes
 from core.api import today as today_routes
-from core.api.access import check_open_projects, open_app, require_app
+from core.api.access import check_open_projects, open_app, require_app, shown_app
 from core.api.errors import PROBLEM_RESPONSES, add_error_handlers
 from core.api.guard import SessionGuard, check_public_routes, document_sign_in
 from core.api.request_id import RequestIdMiddleware, install_log_ids
@@ -263,7 +263,7 @@ def create_app() -> FastAPI:
                 spec.schedule_router,
                 prefix=f"{schedule_routes.router.prefix}{spec.route_prefix}",
                 tags=["schedules"],
-                dependencies=[Depends(require_app(spec.name))],
+                dependencies=[Depends(shown_app(spec.name)), Depends(require_app(spec.name))],
             )
     api.include_router(schedule_routes.router)
     api.include_router(source_routes.router)  # Property Daily and Arealytics (PLAN-V16 T2-8)
@@ -274,16 +274,24 @@ def create_app() -> FastAPI:
         # with an open page (PLAN-V35 choice 4) asks only for a session here, and each of its
         # routes names its own guard (`check_open_projects`, below).
         guard = open_app(spec.name) if spec.open_to_all else require_app(spec.name)
+        # First of all: on the demo site a project switched off in Settings → Demo answers as
+        # one this backend doesn't run (PLAN-V39 choice 11). On live it does nothing.
+        shown = Depends(shown_app(spec.name, f"{API_PREFIX}{spec.route_prefix}"))
         api.include_router(
             spec.router,
             prefix=spec.route_prefix,
             tags=[spec.title],
-            dependencies=[Depends(guard)],
+            dependencies=[shown, Depends(guard)],
         )
         if spec.public_router is not None:
             # Reached by a browser another site sends back, with no session cookie (PLAN-V35
-            # T6-2): no guard here, and each route checks its own single-use state.
-            api.include_router(spec.public_router, prefix=spec.route_prefix, tags=[spec.title])
+            # T6-2): no guard of who here, and each route checks its own single-use state.
+            api.include_router(
+                spec.public_router,
+                prefix=spec.route_prefix,
+                tags=[spec.title],
+                dependencies=[shown],
+            )
     api.include_router(people.router)
     api.include_router(data.router)  # Admin's Data tab (PLAN-V26 Part 4)
     api.include_router(data_edits.router)  # its edit screens (PLAN-V26 T4-3)

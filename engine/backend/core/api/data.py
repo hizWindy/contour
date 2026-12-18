@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query, Request
 from pydantic import Field
 
+from core import demo
 from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OFFSET_MAX, OutModel, SafeText
@@ -51,7 +52,8 @@ class DataRowsOut(OutModel):
 
 @router.get("", response_model=list[DataTableOut], summary="The tables the Data tab shows")
 async def data_tables(request: Request, admin: PlatformAdminDep) -> list[DataTableOut]:
-    can_edit = edits.editables(request.app.state.apps)
+    shown = demo.shown_apps(request.app)  # less a project the demo site hides now
+    can_edit = edits.editables(shown)
     return [
         DataTableOut(
             table=table.table,
@@ -69,7 +71,7 @@ async def data_tables(request: Request, admin: PlatformAdminDep) -> list[DataTab
             screen_label=table.screen_label,
             editable=table.table in can_edit,
         )
-        for table in service.listed(request.app.state.apps)
+        for table in service.listed(shown)
     ]
 
 
@@ -93,7 +95,7 @@ async def data_rows(
     order: Literal["asc", "desc"] = "desc",
     offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
 ) -> DataRowsOut:
-    found = service.find(request.app.state.apps, table)
+    found = service.find(demo.shown_apps(request.app), table)
     if found is None:
         raise Problem(404, "No such table", "The Data tab doesn't show a table with that name.")
     can_sort = {column.key for column in found.columns if service.sortable(found, column)}

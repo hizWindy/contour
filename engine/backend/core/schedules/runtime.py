@@ -9,6 +9,7 @@ import logging
 
 from fastapi import FastAPI
 
+from core import demo
 from core.db.engine import get_sessionmaker
 from core.schedules.core_jobs import CORE_JOBS
 from core.schedules.jobs import JobSpec
@@ -21,6 +22,16 @@ def all_jobs(app: FastAPI) -> list[JobSpec]:
     """The core's jobs and every project's."""
     jobs = list(CORE_JOBS)
     for spec in getattr(app.state, "apps", []):
+        jobs.extend(spec.jobs)
+    return jobs
+
+
+def shown_jobs(app: FastAPI) -> list[JobSpec]:
+    """The jobs a person's request may list, like the top bar's Running: the core's, and those of
+    the projects the demo site shows now (PLAN-V39 choice 11). On live, every job. The scheduler
+    never asks this: it keeps every job (`all_jobs`), so a hidden project's jobs still run."""
+    jobs = list(CORE_JOBS)
+    for spec in demo.shown_apps(app):
         jobs.extend(spec.jobs)
     return jobs
 
