@@ -104,6 +104,9 @@ class FakeMicrosoft:
         self.zone_name: str | None = "AUS Eastern Standard Time"
         self.token_seconds = 3600
         self.rotate = True  # a refresh gives a new refresh token
+        # The demo site's: every sign-in and refresh gives this one pair (access, refresh), so
+        # tokens saved before a restart still work on the new fake. None: a new pair each time.
+        self.shared_tokens: tuple[str, str] | None = None
         self.events: dict[str, FakeEvent] = {}
         self.codes: dict[str, dict[str, str]] = {}
         self.access: dict[str, datetime] = {}  # token -> when it stops working
@@ -228,8 +231,13 @@ class FakeMicrosoft:
 
     def _tokens(self) -> dict[str, Any]:
         number = next(self._ids)
-        access, refresh = f"access-{number}-made-up", f"refresh-{number}-made-up"
-        self.access[access] = self.clock() + timedelta(seconds=self.token_seconds)
+        access, refresh = self.shared_tokens or (
+            f"access-{number}-made-up",
+            f"refresh-{number}-made-up",
+        )
+        until = self.clock() + timedelta(seconds=self.token_seconds)
+        # A shared token that is good for longer (`known_tokens`) stays good that long.
+        self.access[access] = max(until, self.access.get(access, until))
         self.refreshes.add(refresh)
         return {
             "token_type": "Bearer",

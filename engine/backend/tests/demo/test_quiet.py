@@ -128,6 +128,7 @@ async def test_no_hubspot_sync_changes_the_samples(demo_site: Site) -> None:
         ("website", "done"),
         ("website", "done"),
         ("website", "done"),
+        ("startup", "done"),  # the start's own row: the copy looks synced (PLAN-V39 T4-3)
     ]
     status = await demo_site.get("/hubspot/status")
     assert status["running_sync"] is None

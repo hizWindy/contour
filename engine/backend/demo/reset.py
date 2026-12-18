@@ -459,6 +459,7 @@ class Resetter:
         from core.db.engine import get_sessionmaker
         from core.hubspot import matching
         from core.searches import usual
+        from demo import hubspot
         from demo.app import wire
 
         began = self.clock()
@@ -483,6 +484,8 @@ class Resetter:
                     matching.forget_loaded_copy()  # what this process had kept of the old rows
                     usual.forget()
                     wire(self.app, today_of(began))
+                    step = "putting the new samples in the stand-in for HubSpot"
+                    await hubspot.settle(self.app, began)
                     step = "writing that the samples are in"
                     await samples.say_filled(sessions, began, filled)  # last: all of it is new
         except TimeoutError:
