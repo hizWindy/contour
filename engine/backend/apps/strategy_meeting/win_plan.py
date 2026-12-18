@@ -886,13 +886,18 @@ async def panel_read(
 ) -> StrategyWinPlanOut | None:
     """A project's Win plan tab: its saved win plan, or why there is none. It reads the
     company's Research report through the hook, and never asks Claude. `may(tick)`: whether the
-    person has the tick and may change things. None: Research isn't part of this Contour."""
+    person has the tick and may change things. None: Research isn't part of this Contour.
+
+    Switched off, the tab says so first, whatever Research holds, and offers no Research run: a
+    report would bring no win plan while it is off."""
     hook = research_reports.hook_of(specs)
     if hook is None:
         return None
     subject = next(iter(await subjects_of(session, settings, {project_id})), None)
     if subject is None:
         return None
+    if not settings.ai_strategy_win_plan_enabled:
+        return _plain("off", off_words(HELPERS[STEP]), None, False)
     can_research = may(hook.feature)
     if subject.ask is None:
         return _plain("no_report", NO_REPORT, None, False)
@@ -903,8 +908,6 @@ async def panel_read(
     research = _research(subject.ask, found)
     if found is None:
         return _plain("no_report", NO_REPORT, research, can_research)
-    if not settings.ai_strategy_win_plan_enabled:
-        return _plain("off", off_words(HELPERS[STEP]), research, can_research)
     row = await written_store.of_project(session, KIND, project_id)
     return win_plan_out(row, research=research, can_research=can_research)
 
