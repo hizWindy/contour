@@ -17,6 +17,7 @@ import { isPlatformAdmin } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
 import { AppFrame } from '@/shell/app-frame'
 import type { RouteHandle } from '@/shell/crumbs'
+import { DemoBand } from '@/shell/demo-band'
 import { openTodayFor } from '@/shell/home-data'
 import { costSince } from '@/shell/home-words'
 import { adminTabLabel } from '@/shell/nav'
@@ -55,11 +56,13 @@ export const routes: RouteObject[] = [
     ...page(() => import('@/auth/welcome-page')),
   },
   // A lead's one-page profile (PLAN-V16 T3-7) prints on one A4 page, so it sits outside the app
-  // frame too. It still needs a person who may see leads.
+  // frame too. It still needs a person who may see leads. On the demo site it has the Demo band
+  // (PLAN-V39), which a printer leaves out; so has the meeting screen below.
   {
     path: '/leads/:leadId/profile',
     element: (
       <RequireSignIn>
+        <DemoBand />
         <Outlet />
       </RequireSignIn>
     ),
@@ -79,6 +82,7 @@ export const routes: RouteObject[] = [
     path: MEETING_PATH,
     element: (
       <RequireSignIn>
+        <DemoBand />
         <Outlet />
       </RequireSignIn>
     ),

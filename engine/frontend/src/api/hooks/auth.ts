@@ -30,7 +30,7 @@ export type SignedInUser = Schemas['UserOut']
 
 export type SignIn =
   /** Sign-in is off on this backend: everyone may use it, and there is nothing to sign out of. */
-  | { state: 'off'; liveVoice?: boolean }
+  | { state: 'off'; liveVoice?: boolean; demo?: boolean }
   | {
       state: 'signed_in'
       user: SignedInUser
@@ -48,6 +48,12 @@ export type SignIn =
        * project this backend doesn't run never offers a page that would answer 404. Left out: none.
        */
       openApps?: readonly string[]
+      /**
+       * True on the demo site (PLAN-V39 choice 16: `MeOut.demo`, and `LoginOut.demo` just after
+       * signing in): made-up data, and nothing reaches HubSpot, email or Claude. One website build
+       * serves live and the demo, and reads only this. Left out: live.
+       */
+      demo?: boolean
     }
   /** No session. `reason` and `detail` say why one ended, when one did. */
   | { state: 'signed_out'; reason: string | null; detail: string | null }
@@ -84,7 +90,9 @@ export function meQueryOptions() {
         const live = me.live_voice === true ? { liveVoice: true } : {}
         // The projects with an open page: kept only when there is one, for the same reason.
         const open = me.open_apps && me.open_apps.length > 0 ? { openApps: me.open_apps } : {}
-        if (!me.auth_required) return { state: 'off', ...live }
+        // The demo site (PLAN-V39 choice 16): kept only when the server says so, as the two above.
+        const demo = me.demo === true ? { demo: true } : {}
+        if (!me.auth_required) return { state: 'off', ...live, ...demo }
         return me.user
           ? {
               state: 'signed_in',
@@ -93,6 +101,7 @@ export function meQueryOptions() {
               ...(me.first_sign_in ? { firstSignIn: me.first_sign_in } : {}),
               ...live,
               ...open,
+              ...demo,
             }
           : { state: 'signed_out', reason: null, detail: null }
       } catch (error) {
@@ -173,6 +182,7 @@ export function useLogin() {
         ...(answer.first_sign_in ? { firstSignIn: answer.first_sign_in } : {}),
         ...(answer.live_voice === true ? { liveVoice: true } : {}),
         ...(answer.open_apps && answer.open_apps.length > 0 ? { openApps: answer.open_apps } : {}),
+        ...(answer.demo === true ? { demo: true } : {}),
       })
       return answer.user
     },
@@ -202,6 +212,10 @@ export function useChangePassword() {
         // The projects with an open page don't depend on the person or the password.
         if (current.openApps !== undefined) {
           next.openApps = current.openApps
+        }
+        // Nor does which site this is (PLAN-V39): the Demo band stays while "me" is asked again.
+        if (current.demo !== undefined) {
+          next.demo = current.demo
         }
         queryClient.setQueryData(queryKeys.auth.me(), next)
       }
@@ -274,6 +288,7 @@ export function useWelcome() {
         ...(answer.platform_admin_name ? { platformAdminName: answer.platform_admin_name } : {}),
         ...(answer.live_voice === true ? { liveVoice: true } : {}),
         ...(answer.open_apps && answer.open_apps.length > 0 ? { openApps: answer.open_apps } : {}),
+        ...(answer.demo === true ? { demo: true } : {}),
       })
       return answer.user
     },

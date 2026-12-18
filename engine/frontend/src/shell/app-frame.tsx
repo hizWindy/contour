@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { AppSidebar } from './app-sidebar'
 import { BottomMenu } from './bottom-menu'
 import { ConnectionBar } from './connection-bar'
+import { DemoBand } from './demo-band'
 import { InFrameContext, MAIN_ID } from './in-frame'
 import { RequireSignIn } from './require-sign-in'
 import { TopBar } from './top-bar'
@@ -126,6 +127,8 @@ function Frame() {
         <AppSidebar />
         {/* The page fades in once, when the frame first shows (after signing in, or on a reload). */}
         <SidebarInset className="min-w-0 animate-in fade-in-0 duration-250">
+          {/* Only on the demo site (PLAN-V39): one solid line that says so. Nothing on live. */}
+          <DemoBand />
           {/* While the connection isn't fine: one thin line, instead of a red box in every card. */}
           <ConnectionBar />
           <TopBar />

@@ -88,6 +88,7 @@ export function TopBar() {
     () => typeof window !== 'undefined' && window.scrollY > 0,
   )
 
+  // On the demo site the Demo band puts "Demo · " in front of it (`demo-band.tsx`, PLAN-V39).
   useEffect(() => {
     document.title = here ? `${here} - ${APP_NAME}` : APP_NAME
   }, [here])
