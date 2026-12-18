@@ -28,6 +28,7 @@ from apps.strategy_meeting.action_rules import (
     looks_words,
     mark_button,
     mark_of,
+    minutes_went,
     now_tab_words,
     on_time,
     on_time_words,
@@ -232,3 +233,22 @@ def test_its_task_line_says_what_happens_to_its_task(
 ) -> None:
     expected = None if line is None else getattr(actions, line)
     assert actions.task_words(task, status=status, minutes_sent=minutes_sent) == expected  # type: ignore[arg-type]
+
+
+# --- Whether its minutes went with it in them (the final review) ------------------------------
+
+SENT = datetime(2026, 12, 15, 0, 30, tzinfo=UTC)  # 11:30 am Melbourne
+MINUTES_WENT = [
+    # (added, the minutes counted as sent, it went with them)
+    (datetime(2026, 12, 14, 23, 50, tzinfo=UTC), None, False),  # not sent yet
+    (datetime(2026, 12, 14, 23, 50, tzinfo=UTC), SENT, True),  # agreed in the meeting
+    (SENT, SENT, True),  # the same moment
+    (datetime(2026, 12, 15, 3, 0, tzinfo=UTC), SENT, False),  # from a transcript read at 2 pm
+]
+
+
+@pytest.mark.parametrize(("added", "sent", "went"), MINUTES_WENT)
+def test_an_action_added_after_its_minutes_went_waits_for_the_next_send(
+    added: datetime, sent: datetime | None, went: bool
+) -> None:
+    assert minutes_went(added, sent) is went

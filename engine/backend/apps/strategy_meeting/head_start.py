@@ -14,8 +14,11 @@ One of three kinds, whichever fits the action:
   invite" books one after a confirm (`invite.py`).
 
 **Saved on its action** in `written_ahead` (kind `head_start`, the action's id), marked as
-written by AI, with its facts' key: an action whose facts didn't change isn't asked again. The
-Actions page only reads it (`head_start_view.py`), so it never asks AI when it opens.
+written by AI, with its facts' key: an action whose facts didn't change isn't asked again. A
+later send of the same meeting starts the writing again, for an action added after the minutes
+went: only an action with none yet, a failed one or one whose facts changed is asked
+(`needs_asking`). The Actions page only reads it (`head_start_view.py`), so it never asks AI when
+it opens.
 
 **The gate** (`core.ai_notes.may_ask`): the switch (off to start), its cap for the day and the
 daily limit, in the jobs lane. A closed gate asks nothing and writes nothing. Up to 8 actions a

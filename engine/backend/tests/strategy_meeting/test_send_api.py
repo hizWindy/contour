@@ -14,22 +14,33 @@ fake HubSpot and the log email sender, on the test database.
   send.
 - The minutes count as sent once every part for HubSpot went, by one send or several: Send the
   summary alone, or a part that failed, leaves "Minutes ready to send".
+- A tick while the send runs is kept: one saved before its task is made ticks that task done, and
+  one that read no task while the send made it goes through HubSpot.
+- An action added after the minutes went waits for the next send, which makes its task and keeps
+  the first time the minutes went.
 
 Made-up people and deals only (Northwind, Jo Sample).
 """
 
 import logging
-from collections.abc import Iterator, Sequence
+import uuid
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.strategy_meeting import action_store
+from apps.strategy_meeting.actions import NO_TASK_OPEN
 from apps.strategy_meeting.tables import Action, Send
 from core.email.sender import log_sender
-from core.hubspot.client import HubSpotUnavailable
+from core.hubspot import activities
+from core.hubspot.activities import ActivityRequest
+from core.hubspot.client import HubSpot, HubSpotUnavailable
 from core.hubspot.models import HubSpotWrite
+from core.hubspot.writer import WriteOut
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.dashboards.ai_fakes import FakeClaude
@@ -337,3 +348,110 @@ async def test_the_minutes_count_as_sent_once_every_part_for_hubspot_went(
     assert await sent() == (False, True, True)  # a part for HubSpot didn't go
     await ok(world, "chair", "POST", f"{one}/send", json={"keys": [failed["key"]]})
     assert await sent() == (True, True, False)  # its Try again went: the minutes are sent
+
+
+# --- A tick while the minutes go, and an action added after them --------------------------------
+
+PLAN = "Send Northwind the revised plan"
+ADDED = "Send Northwind the signed brief"
+
+
+async def action_of(world: World, what: str) -> Action:
+    found: dict[str, Action] = {row.what: row for row in await all_rows(world, Action)}
+    return found[what]
+
+
+async def test_a_tick_saved_while_the_send_runs_ticks_the_task_it_makes_done(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    week = await a_week(world)
+    one, minutes = await ended(world, week)
+    plan = await action_of(world, PLAN)
+    real = activities.preview_activity
+    ticked: list[str] = []
+
+    async def tick_first(
+        session: AsyncSession, client: HubSpot, request: ActivityRequest
+    ) -> WriteOut:
+        """Jo ticks the action after the send read it, and before its task is made."""
+        if request.subject == f"strategy_task:{plan.id}" and not ticked:
+            answer = await ok(world, "jo.sample", "POST", f"{API}/actions/{plan.id}/done")
+            ticked.append(answer["where"])
+        return await real(session, client, request)
+
+    monkeypatch.setattr(activities, "preview_activity", tick_first)
+    answer = await ok(world, "chair", "POST", f"{one}/send", json={"keys": keys(minutes, "tasks")})
+    assert (ticked, answer["failed"]) == (["here_only"], [])  # no task yet when it was ticked
+    made = tasks_by_subject(hubspot)[PLAN]
+    assert made.properties["hs_task_status"] == "COMPLETED"
+    kept = await action_of(world, PLAN)
+    assert (kept.status, kept.hubspot_task_id) == ("done", made.id)
+
+
+async def test_a_tick_that_read_no_task_while_the_send_made_one_ticks_it_in_hubspot(
+    world: World,
+    ai: FakeClaude,
+    hubspot: FakeHubSpot,
+    monkeypatch: pytest.MonkeyPatch,
+    server_env: Callable[..., None],
+) -> None:
+    server_env(HUBSPOT_WRITE_ENABLED="true")
+    week = await a_week(world)
+    one, minutes = await ended(world, week)
+    plan = await action_of(world, PLAN)
+    real = action_store.rows
+    armed, sent = [True], []
+
+    async def send_meanwhile(
+        session: AsyncSession, ids: Iterable[uuid.UUID]
+    ) -> dict[uuid.UUID, action_store.Row]:
+        """The tick reads the action with no task, then the minutes go before it saves."""
+        found = await real(session, ids)
+        if armed:
+            armed.clear()
+            tasks = {"keys": keys(minutes, "tasks")}
+            sent.append((await ok(world, "chair", "POST", f"{one}/send", json=tasks))["words"])
+        return found
+
+    monkeypatch.setattr(action_store, "rows", send_meanwhile)
+    ticked = await ok(world, "jo.sample", "POST", f"{API}/actions/{plan.id}/done")
+    assert sent == ["Sent: 2 tasks in HubSpot."]
+    assert ticked["where"] == "hubspot"  # never left "done" here and open in HubSpot
+    made = tasks_by_subject(hubspot)[PLAN]
+    assert made.properties["hs_task_status"] == "COMPLETED"
+    kept = await action_of(world, PLAN)
+    assert (kept.status, kept.hubspot_task_id) == ("done", made.id)
+
+
+async def test_an_action_added_after_the_minutes_went_gets_its_task_on_the_next_send(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    one, minutes = await ended(world, week)
+    await ok(world, "chair", "POST", f"{one}/send", json={"keys": keys(minutes)})
+    went = (await ok(world, "chair", "GET", f"{one}/minutes"))["minutes_sent_at"]
+    assert went is not None
+
+    world.clock.advance(minutes=30)
+    added = {
+        "project_id": week.project("northwind"),
+        "what": ADDED,
+        "owner_id": week.id("jo"),
+        "due_on": "2026-12-18",
+    }
+    await ok(world, "chair", "POST", f"{one}/actions", json=added)
+    row = next(
+        item
+        for item in (await ok(world, "jo.sample", "GET", f"{API}/actions"))["items"]
+        if item["what"] == ADDED
+    )
+    assert row["task_words"] == NO_TASK_OPEN  # it waits for the next send: not "couldn't make one"
+    later = await ok(world, "chair", "GET", f"{one}/minutes")
+    assert later["minutes_sent_at"] == went
+    [key] = [part["key"] for part in later["outgoing"]["tasks"] if part["what"] == ADDED]
+
+    answer = await ok(world, "chair", "POST", f"{one}/send", json={"keys": [key]})
+    assert (answer["words"], answer["failed"]) == ("Sent: 1 task in HubSpot.", [])
+    made = tasks_by_subject(hubspot)[ADDED]
+    assert (await action_of(world, ADDED)).hubspot_task_id == made.id
+    assert (await ok(world, "chair", "GET", f"{one}/minutes"))["minutes_sent_at"] == went

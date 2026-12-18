@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from apps.strategy_meeting.action_rules import ActionFacts, Judged, Status
+from apps.strategy_meeting.action_rules import ActionFacts, Judged, Status, minutes_went
 from apps.strategy_meeting.cycle import MELBOURNE
 from apps.strategy_meeting.tables import Action, Meeting, Project
 from core.auth.models import User
@@ -175,7 +175,7 @@ class Row:
     company_name: str | None
     owner_name: str | None
     done_by_name: str | None
-    minutes_sent: bool = False  # its meeting's minutes count as sent (`send.minutes_sent`)
+    minutes_sent: bool = False  # its minutes went with it in them (`minutes_went`)
 
 
 async def rows(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Row]:
@@ -212,7 +212,7 @@ async def rows(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUI
         found[action.id] = Row(
             action=action,
             meeting_on=meeting_on,
-            minutes_sent=sent_at is not None,
+            minutes_sent=minutes_went(action.created_at, sent_at),
             deal_name=deal_name,
             company_id=company_id,
             company_name=company_name,
@@ -234,11 +234,14 @@ async def change_status(
     by: uuid.UUID | None,
     now: datetime,
     replaced_by: uuid.UUID | None = None,
+    no_task: bool = False,
 ) -> bool:
     """Moves one action from `was` to `to`, only if it is still `was`. Done or closed: when and
     by whom (`by`; None: HubSpot's copy, or sign-in is off). Open again: neither. A close names
-    the newer action that replaces it (`replaced_by`); an Undo keeps it, for its history. False:
-    it wasn't `was` any more. The caller commits."""
+    the newer action that replaces it (`replaced_by`); an Undo keeps it, for its history.
+    `no_task`: only while it still has no HubSpot task (a change made here only, so one the
+    minutes' send made meanwhile isn't left behind: `agreed_store.set_task`). False: it wasn't
+    `was` any more, or it has a task now. The caller commits."""
     values: dict[str, Any] = {
         "status": to,
         "done_at": None if to == "open" else now,
@@ -248,12 +251,10 @@ async def change_status(
     }
     if to == "closed" and replaced_by is not None:
         values["replaced_by_id"] = replaced_by
-    changed = await session.execute(
-        update(Action)
-        .where(Action.id == action_id, Action.status == was)
-        .values(**values)
-        .returning(Action.id)
-    )
+    query = update(Action).where(Action.id == action_id, Action.status == was)
+    if no_task:
+        query = query.where(Action.hubspot_task_id.is_(None))
+    changed = await session.execute(query.values(**values).returning(Action.id))
     return changed.first() is not None
 
 

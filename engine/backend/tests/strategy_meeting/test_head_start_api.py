@@ -8,6 +8,8 @@ database with the fake AI, the fake HubSpot, the fake Microsoft and the log emai
   invite" books through Calendar once, then ticks the action done;
 - nothing is asked with the switch off, or by "Send the summary" alone, and the Actions page never
   asks AI when it opens;
+- an action added after the minutes went gets its head start on the next send, and the others
+  aren't asked again;
 - words in an action that try to steer the AI change nothing.
 
 The meeting is on Tuesday 15 Dec 2026 in Melbourne. Made-up people and companies only
@@ -34,7 +36,7 @@ from tests.core.hubspot_fake import FakeHubSpot
 from tests.dashboards.ai_fakes import FakeClaude, set_settings
 from tests.strategy_meeting.helpers import API, JOIN, add, as_person, person
 from tests.strategy_meeting.meeting_world import Week, a_hubspot, a_week, call, fake_ai, ok
-from tests.strategy_meeting.test_send_api import AGREED, ended, keys, writes
+from tests.strategy_meeting.test_send_api import ADDED, AGREED, ended, keys, writes
 
 pytestmark = pytest.mark.integration
 
@@ -244,6 +246,39 @@ async def test_the_minutes_send_writes_a_head_start_on_each_action(
     assert done["action"]["head_start"] is None
     again = await ok(world, "jo.sample", "POST", f"{ACTIONS}/{plan}/reopen")
     assert again["action"]["head_start"]["label"] == "Email drafted"
+
+
+async def test_an_action_added_after_the_minutes_went_gets_its_head_start_on_the_next_send(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    await people_at_the_companies(world)
+    await set_settings(world, ai_strategy_head_start_enabled=True)
+    ai.answers[HeadStartAnswer] = answering
+    one, minutes = await ended(world, week)
+    await ok(world, "chair", "POST", f"{one}/send", json={"keys": keys(minutes)})
+    await head_start.settled(world.app)
+    first = set(await head_starts(world))
+    assert first == {"Send Northwind the revised plan", "Book the Contoso workshop"}
+
+    world.clock.advance(minutes=30)
+    added = {
+        "project_id": week.project("northwind"),
+        "what": ADDED,
+        "owner_id": week.id("jo"),
+        "due_on": "2026-12-18",
+    }
+    await ok(world, "chair", "POST", f"{one}/actions", json=added)
+    later = await ok(world, "chair", "GET", f"{one}/minutes")
+    [key] = [part["key"] for part in later["outgoing"]["tasks"] if part["what"] == ADDED]
+    await ok(world, "chair", "POST", f"{one}/send", json={"keys": [key]})
+    await head_start.settled(world.app)
+
+    _, again = ai.of(HeadStartAnswer)
+    assert len(lines_of(again["prompt"])) == 1  # the one added: the others kept theirs
+    rows = await head_starts(world)
+    assert set(rows) == first | {ADDED}
+    assert (rows[ADDED].status, rows[ADDED].ai_written) == ("ready", True)
 
 
 async def test_with_the_switch_off_nothing_is_asked_and_no_row_shows_one(

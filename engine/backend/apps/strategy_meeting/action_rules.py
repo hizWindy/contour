@@ -337,3 +337,10 @@ def done_tab_words(count: int, since: date | None) -> str:
     if since is None:
         return "None yet"
     return f"{count} since {short_day(since)}"
+
+
+def minutes_went(created_at: datetime, sent_at: datetime | None) -> bool:
+    """Whether an action's minutes went with it in them: its meeting's minutes count as sent
+    (`send.minutes_sent`), and it was there then. One added after (from a transcript read later,
+    or by hand) waits for the next send, like an action before the first."""
+    return sent_at is not None and created_at <= sent_at

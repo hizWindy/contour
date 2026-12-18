@@ -32,7 +32,10 @@ tasks, 3 changes and a note on 14 deals in HubSpot, and 7 emails to the team."
 that can go went: each task, change and note without a problem, by one send or several. The
 emails don't count, so "Send the summary" alone leaves the minutes waiting. `_settle` keeps that
 moment in `meetings.minutes_sent_at`: "Minutes ready to send" (the Now tile and Today) shows until
-then, and the head start on each action (AI task 9, T6-5) starts from it. **The summary** counts
+then, and the head start on each action (AI task 9, T6-5) starts from it. An action or change
+added after (from a transcript read later, or by hand) waits for the next send: the time stays
+the first one, the action's row says its minutes haven't gone (`action_rules.minutes_went`), and
+that send starts its head start. **The summary** counts
 as sent once its emails went (`summary_sent_at`), and can't change after (`summary_sent`). The
 points Add to the minutes added from the transcript (`added_points`) follow its own points, apart
 from the chair's edit.
@@ -704,7 +707,6 @@ async def send(ask: Ask, meeting_id: uuid.UUID, keys: Sequence[str]) -> Sent:
     meeting = await get_meeting(ask, meeting_id)
     if meeting.state != "ended":
         raise not_ended()
-    sent_before = meeting.minutes_sent_at is not None
     found = await plan(ask, meeting)
     by_key = found.by_key()
     if any(key not in by_key for key in keys):
@@ -725,10 +727,11 @@ async def send(ask: Ask, meeting_id: uuid.UUID, keys: Sequence[str]) -> Sent:
                 failed.append(StrategyPartFailedOut(key=part.key, words=error))
     await _settle(ask, meeting.id, chosen)
     # The minutes count as sent now (`_settle`), and not by an emails-only send: AI task 9's head
-    # starts start in the background (PLAN-V38 T6-5).
+    # starts start in the background (PLAN-V38 T6-5). A later send, of an action added after the
+    # minutes went (from a transcript read later, say), starts them again: only an action with
+    # none yet, or whose facts changed, is asked (`head_start.needs_asking`).
     if (
-        not sent_before
-        and any(part.group != "emails" for part in chosen)
+        any(part.group != "emails" for part in chosen)
         and (await get_meeting(ask, meeting.id)).minutes_sent_at is not None
     ):
         head_start.start_after_send(ask, meeting.id)
@@ -874,15 +877,12 @@ async def _task(sender: Sender, part: Part, claimed: Send) -> Tried:
     step = next((step for step in out.steps if step.step == "task:1"), None)
     if out.status != "done" or step is None or step.hubspot_id is None:
         return _words_of(out), out.id
-    found = (await agreed_store.actions_by_id(session, [action.id])).get(action.id)
-    if found is not None:
-        found.hubspot_task_id = step.hubspot_id
-        found.updated_at = sender.ask.now
-        done = found.status == "done"
-        await session.commit()
-        if done and owner is not None:  # ticked before the minutes went: done in HubSpot too
-            company = (deal.hubspot_company_id, deal.name) if deal.hubspot_company_id else None
-            return await _done_too(sender, hubspot, step.hubspot_id, owner, company), out.id
+    status = await agreed_store.set_task(session, action.id, step.hubspot_id, sender.ask.now)
+    await session.commit()
+    # Ticked, or closed, before its task was made (even while this send ran): done in HubSpot too.
+    if status in ("done", "closed") and owner is not None:
+        company = (deal.hubspot_company_id, deal.name) if deal.hubspot_company_id else None
+        return await _done_too(sender, hubspot, step.hubspot_id, owner, company), out.id
     return None, out.id
 
 
@@ -1071,8 +1071,9 @@ async def _task_change(sender: Sender, change: AgreedChange) -> Tried:
 async def _apply_here(
     ask: Ask, action: Action, kind: str, day: date | None, *, gone: bool = False
 ) -> None:
-    """The change in Contour HQ's own copy of the action."""
-    found = (await agreed_store.actions_by_id(ask.session, [action.id])).get(action.id)
+    """The change in Contour HQ's own copy of the action, as it is now (read and held, so a tick
+    saved meanwhile is kept: a done action isn't closed)."""
+    found = (await agreed_store.actions_by_id(ask.session, [action.id], lock=True)).get(action.id)
     if found is None:
         return
     if kind == "task_due" and day is not None:
