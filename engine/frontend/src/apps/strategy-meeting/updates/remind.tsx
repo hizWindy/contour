@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { useRemind, type StrategyPerson } from '@/api/hooks/strategy-updates'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { WAITS } from '../kit/busy'
 import { UPDATE_ICONS } from './icons'
 import { REMIND, REMINDED } from './words'
 
@@ -16,7 +17,6 @@ import { REMIND, REMINDED } from './words'
  * A busy Remind keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked off
  * with `aria-disabled` while it goes, never `disabled`, and a second press sends nothing.
  */
-const WAITS = 'aria-disabled:opacity-50'
 
 export function RemindButton({
   person,

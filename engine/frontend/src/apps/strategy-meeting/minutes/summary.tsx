@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { ICONS } from '../kit/icons'
+import { WAITS } from '../kit/busy'
 import type { Part } from './parts'
 import { useEditSummary, type Minutes } from './queries'
 import { SummarySend } from './send'
@@ -68,7 +69,6 @@ type Summary = Minutes['summary']
  * A busy button keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked
  * off with `aria-disabled` while the save is on its way, never `disabled`.
  */
-const WAITS = 'aria-disabled:opacity-50'
 
 /** The summary's own points: its lines without the ones added from the transcript. */
 function ownPoints(summary: Summary): string[] {
