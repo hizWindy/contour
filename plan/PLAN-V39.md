@@ -14,7 +14,7 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 - **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Not built yet.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
 - **Last updated:** 18 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 0 of 11. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 3 of 11 (T1-1 to T1-3). M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -186,7 +186,7 @@ One session builds every step in order, in one lane. It does small steps itself 
 
 ## Part 1: Demo mode, safe first
 
-- [ ] **T1-1. The setting and the guards.** (`core/config.py`, a new `demo/` folder, live's `.dockerignore`.) Choices 5 to 7.
+- [x] **T1-1. The setting and the guards.** (`core/config.py`, a new `demo/` folder, live's `.dockerignore`.) Choices 5 to 7. Done 18 Dec (`539a5017`).
   - `DEMO_MODE`, server-only, off by default.
   - The start-up checks of choices 6 and 7, and the demo mark on a new empty database.
   - **Done when:** tests show:
@@ -195,10 +195,10 @@ One session builds every step in order, in one lane. It does small steps itself 
     - demo mode with each key set refuses, and names the setting;
     - demo mode on a database that isn't `contour_demo`, or that has people and no mark, refuses;
     - an empty `contour_demo` gets the mark.
-- [ ] **T1-2. No call leaves the demo.** (`demo/`, the fakes' wiring from `build_app`.) Choice 8.
+- [x] **T1-2. No call leaves the demo.** (`demo/`, the fakes' wiring from `build_app`.) Choice 8. Done 18 Dec (`3d248886`).
   - The fakes, the services that are off, the log sender, and the block on outside hosts.
   - **Done when:** a test starts the demo's app and tries each outside service and a web read from a run. Each one is faked, off or refused, and nothing leaves (TBC: how the test watches the network).
-- [ ] **T1-3. The demo's runner.** (`demo/`, TBC name, like `python -m demo.serve`.) Choices 7, 12 and 13.
+- [x] **T1-3. The demo's runner.** (`python -m demo.serve`, in `demo/`.) Choices 7, 12 and 13. Done 18 Dec (`1dcb51cc`).
   - In order: the checks, `engine migrate` (which makes the first Platform admin), the samples on a database that has none, then serve.
   - A local flag for the laptop, against a local `contour_demo` database.
   - **Done when:** at the laptop, the runner starts on an empty local database and serves the samples, with sign-in on; a second start keeps people and adds no second set of samples; and the fake backend still starts as before.
@@ -337,4 +337,20 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - The account has one app (`contour-hq`) and one database cluster (`contour-db`), so a second cluster fits.
     - contourhq.online's name servers are Cloudflare's. So the `demo` CNAME is added in Cloudflare, not with doctl.
     - Docker Desktop runs on the laptop.
-    - Still Al-khair's: the first account's address and password, and DNSSEC and CAA (TBC, read in Cloudflare).
+    - A public DNS lookup shows no CAA, DS or DNSKEY record on contourhq.online: no DNSSEC and no CAA in the way.
+    - Still Al-khair's: the first account's address and password.
+  - **Part 1 done** (T1-1 `539a5017`, T1-2 `3d248886`, T1-3 `1dcb51cc`), by the `backend-agent`. No route added and no API change.
+    - **The names:** the folder is `demo/`, and the runner is `python -m demo.serve`. `--local` is the laptop's flag, and `--migrate-only` is the server's migrate step. `core/demo.py` is core's only door to the folder.
+    - **The mark** is the row `demo_site` in `core.settings`, so no migration. A second row, `demo_samples`, says the samples are filled. The Settings page reads neither.
+    - **The block** (`demo/block.py`) works at two levels. Python's sockets refuse a connection or a name lookup for any host but this computer, and the web clients (`httpx2`, `httpx`) refuse a request to one. Only a lookup of the database's host passes. Each refusal logs `demo_outside_call_refused`. The tools' browser never starts in demo mode.
+    - **The runner's order:** the settings check, the block on, a look at the database, the migration, the mark, the first Platform admin, the runner's own values, the samples, then the app.
+    - **More than the plan asked:** `engine serve`, `engine migrate`, `engine import-hubspot` and every `lead-finder` command refuse in demo mode. Sign-in is forced on. `--local` refuses a database on another computer.
+    - **Tests:** 7,052 fast tests pass, 28 skipped (128 new). `tests/demo` has 143 (17 need the database), all pass. Ruff and mypy are clean.
+    - **Two database tests in `tests/core` fail, on `master` too** (checked at the laptop): `test_hubspot_deal_sync.py` (Windows can't start its subprocess) and `test_newsletters_list.py` (it expects both newsletters off). Not from this plan.
+    - **The local run** (`--local`, port 8039): the first start made `contour_demo`, migrated, wrote the mark, made the Platform admin and filled 13 sample groups in about 5 seconds. Sign-in was on (401 without a session). The worktree's `COMPANIES.xlsx` was not opened: HubSpot's copy held 25 companies, all from the samples. A second start added nothing and kept the 3 people. The fake backend still started with its samples.
+    - **Found, for Part 2:**
+      - The daily HubSpot sync rewrites the copy from the stand-in, which doesn't hold Reporting's 15 made-up deals. So a sync empties the Deals list.
+      - `POST /hubspot/import` still takes an uploaded export in demo mode.
+      - Some jobs call Claude directly, with no stand-in, and Admin's Health page says to add `ANTHROPIC_API_KEY`.
+      - A few samples still use `.com.au` websites.
+    - **Not confirmed yet, for Part 4:** the block has only run on Windows. The image's build on Linux checks it.
