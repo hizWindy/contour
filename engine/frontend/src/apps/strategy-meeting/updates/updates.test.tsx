@@ -69,6 +69,19 @@ function draft(name: string): HTMLElement {
 }
 
 describe('Status updates on a laptop', () => {
+  it('keeps the open tab’s underline whole: the tab row holds its tabs, and scrolls only on a phone', async () => {
+    onTheDayBefore()
+    open()
+    const mine = await screen.findByRole('tab', { name: /^Your updates/, selected: true })
+    expect(mine.querySelector('[data-slot="tab-indicator"]')).not.toBeNull()
+    // jsdom has no layout, so the classes say it (`scripts/strategy-updates.js` measures it). A
+    // row that scrolls sideways cuts off what sticks out below it too: on touch its 44px tabs did,
+    // and the underline under them with it.
+    const row = screen.getByRole('tablist', { name: 'Your updates or the team' })
+    expect(row).toHaveClass('touch:h-auto', 'max-sm:overflow-x-auto')
+    expect(row).not.toHaveClass('overflow-x-auto')
+  })
+
   it('shows the meeting, who has not started, mine up to date, and the drafts side by side', async () => {
     onTheDayBefore()
     open()

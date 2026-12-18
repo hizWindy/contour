@@ -31,7 +31,9 @@
  *    focus on "See key projects";
  * 7. at each size, in light and dark: each draft card's section colour mark, a 4 by 16px bar
  *    beside its section's title, at least 3:1 against the card, and the one on the team's rows
- *    (PLAN-V38 choice 33).
+ *    (PLAN-V38 choice 33);
+ * 8. at each size, in light and dark, as the page opens: "Your updates" has its whole 2px
+ *    underline, not cut off by the tab row (the design fixes after the review of 17 Dec).
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, the dev server's own `/api` proxy points
@@ -327,13 +329,49 @@ function report(at, fit, taps) {
 async function shot(page, name, whole = true) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
-  if (whole) {
-    await page.evaluate(() => {
-      window.scrollTo(0, 0)
-    })
-    await page.waitForTimeout(100)
+  if (!whole) {
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+    return
   }
-  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+  await page.evaluate(() => {
+    window.scrollTo(0, 0)
+  })
+  await page.waitForTimeout(100)
+  // A whole-page picture lays the page out again while it is taken, and the tab's underline (it
+  // slides, with `layoutId`) was caught mid-slide, away from its tab, as if it were missing. With
+  // reduced motion it stays in place, as it does on the screen once the page has opened.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.waitForTimeout(50)
+  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true })
+  await page.emulateMedia({ reducedMotion: null })
+}
+
+/**
+ * The selected tab's underline, and how much of it shows: a tab row that scrolls cuts off what
+ * sticks out of its box, the underline too.
+ */
+function underline(page) {
+  return page.evaluate(() => {
+    const list = document.querySelector('[data-slot=tabs-list]')
+    const line = list?.querySelector('[role=tab][aria-selected=true] [data-slot=tab-indicator]')
+    if (!list || !line) return null
+    const own = line.getBoundingClientRect()
+    if (getComputedStyle(list).overflowY === 'visible')
+      return { height: own.height, shown: own.height }
+    const top = list.getBoundingClientRect().top + list.clientTop
+    const bottom = top + list.clientHeight
+    return {
+      height: own.height,
+      shown: Math.max(0, Math.min(own.bottom, bottom) - Math.max(own.top, top)),
+    }
+  })
+}
+
+function checkUnderline(at, line) {
+  check(
+    line !== null && line.height >= 1.9 && line.shown >= line.height - 0.05,
+    `${at}: "Your updates" has its whole 2px underline as the page opens (${JSON.stringify(line)})`,
+  )
 }
 
 /**
@@ -447,6 +485,7 @@ async function checkLaptop(browser, size, theme) {
   const at = `${String(size.width)} ${theme}`
   const { page } = await newPage(browser, size, theme)
   await open(page)
+  checkUnderline(at, await underline(page))
   const tablet = size.width < 1024
   const placed = await layout(page)
   const [first, second] = placed.cards
@@ -536,6 +575,7 @@ async function checkPhone(browser, theme) {
   const at = `390 ${theme}`
   const { page, server: made } = await newPage(browser, PHONE, theme)
   await open(page)
+  checkUnderline(at, await underline(page))
   check((await page.locator('[data-slot=draft-card]').count()) === 1, `${at}: one draft at a time`)
   check(await page.getByText('Draft 1 of 2').isVisible(), `${at}: "Draft 1 of 2"`)
   const bar = await barPlace(page)

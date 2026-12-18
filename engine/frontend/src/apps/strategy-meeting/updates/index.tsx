@@ -423,9 +423,12 @@ function Loaded({ page }: { page: StrategyUpdates }) {
       }}
       className="gap-4"
     >
+      {/* The row holds its tabs, so it never cuts their underline: 44px tall on touch, and it
+          scrolls sideways (with no bar) only on a phone, where the two may not fit. A box that
+          scrolls one way cuts off what sticks out the other way too. */}
       <TabsList
         aria-label={UPDATES_TABS_LABEL}
-        className="w-full justify-start overflow-x-auto [scrollbar-width:none] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:px-4"
+        className="w-full justify-start [scrollbar-width:none] touch:h-auto max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:overflow-x-auto max-sm:px-4"
       >
         <TabsTrigger
           value="mine"
