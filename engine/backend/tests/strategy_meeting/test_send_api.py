@@ -225,6 +225,18 @@ async def test_a_failed_part_is_tried_again_alone(
     assert len(made) == 3  # the two, and the last meeting's task: each once
 
 
+async def test_when_nothing_went_the_answer_says_so(
+    world: World, ai: FakeClaude, hubspot: FakeHubSpot
+) -> None:
+    week = await a_week(world)
+    one, minutes = await ended(world, week)
+    hubspot.fail["create_tasks"] = [HubSpotUnavailable("HubSpot isn't answering", "Try again.")]
+    [northwind, _] = keys(minutes, "tasks")
+    answer = await ok(world, "chair", "POST", f"{one}/send", json={"keys": [northwind]})
+    assert answer["words"] == "Nothing went: 1 part didn't go. Try again sends only those."
+    assert (answer["sent"], len(answer["failed"])) == (0, 1)
+
+
 async def test_a_retry_of_a_deal_change_finishes_its_own_write_and_never_writes_twice(
     world: World, ai: FakeClaude, hubspot: FakeHubSpot
 ) -> None:

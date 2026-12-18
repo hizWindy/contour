@@ -30,7 +30,7 @@ from core.prefs.models import Setting
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.dashboards.ai_fakes import FakeClaude, set_settings
-from tests.strategy_meeting.helpers import JOIN, as_person, person
+from tests.strategy_meeting.helpers import API, JOIN, as_person, person
 from tests.strategy_meeting.meeting_world import (
     MEETINGS,
     a_hubspot,
@@ -106,6 +106,7 @@ async def test_the_order_opens_on_last_meetings_actions_then_what_is_talked_abou
     world: World, ai: FakeClaude, hubspot: FakeHubSpot
 ) -> None:
     week = await a_week(world)
+    cards = (await ok(world, "chair", "GET", f"{API}/projects"))["cards"]
     meeting = await started(world)
     assert (meeting["at_step"], meeting["steps"], meeting["step_words"]) == (0, 4, "1 of 4")
     assert meeting["started_words"] == "Started 9:30 am"
@@ -119,14 +120,17 @@ async def test_the_order_opens_on_last_meetings_actions_then_what_is_talked_abou
     assert [
         (item["step"], item["deal_name"], item["group"], item["flags"]) for item in meeting["items"]
     ] == [
-        (1, "Fabrikam store", "first", ["Contract by passed 12 days ago."]),
-        (2, "Northwind fit-out", "first", ["An action is late: it was due Thu 10 Dec."]),
-        (3, "Contoso level 3", "bd_next", []),
+        (1, "Fabrikam store", "first", ["Contract by passed 12 days ago.", "No next action."]),
+        (2, "Northwind fit-out", "first", ["Its next action is 5 days late."]),
+        (3, "Contoso level 3", "first", ["No next action."]),
+    ]
+    # It starts with Key projects' own cards, in their order, each with its reasons.
+    assert [(item["project_id"], item["flags"]) for item in meeting["items"]] == [
+        (card["project_id"], [reason["words"] for reason in card["reasons"]]) for card in cards
     ]
     assert [(g["title"], g["first_step"], g["count"]) for g in meeting["groups"]] == [
         ("Last meeting's actions", 0, 3),
-        ("Talk about these first", 1, 2),
-        ("BD next quarter", 3, 1),
+        ("Talk about these first", 1, 3),
     ]
     northwind = meeting["items"][1]
     assert [action["what"] for action in northwind["open_actions"]] == [

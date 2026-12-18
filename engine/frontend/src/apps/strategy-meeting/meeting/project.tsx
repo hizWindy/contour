@@ -4,7 +4,7 @@
  * - **Where it is:** its section's mark and name, and its place ("BD this quarter · 2 of 19").
  * - **What it is:** the company at 36px, read across a meeting room, the deal's name and its
  *   location under it ("Two floors · Melbourne"), and why it's talked about first ("Talk first:
- *   Strategy by passed 12 days ago.").
+ *   Strategy date passed 12 days ago.").
  * - **Four large facts:** the value (36px too), the strategy date (BD) or the contract date (CR),
  *   the rating and the rep.
  * - **Under them:** on the left the status update, the next action, what changed since the last

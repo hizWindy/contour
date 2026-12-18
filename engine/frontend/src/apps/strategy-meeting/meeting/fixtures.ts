@@ -90,7 +90,7 @@ const PLAN: ItemPlan[] = [
     next: 'Call the CFO after the board meets',
     nextOn: '2026-12-18',
     rep: JO,
-    flags: ['Strategy by passed 12 days ago.'],
+    flags: ['Strategy date passed 12 days ago.'],
     place: 'Melbourne',
     changes: [
       change('value', { from_cents: 200_000_000, to_cents: 240_000_000 }),

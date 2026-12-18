@@ -173,8 +173,10 @@ async def test_the_status_route_reports_the_connection_and_each_project(
     assert states["crm.objects.companies.read"] == "yes"
     assert states["crm.objects.companies.write"] == "no"
     projects = {item["app"]: item for item in status["projects"]}
-    # PLAN-V10: each project's needs. Calendar writes its meetings and follow-ups (PLAN-V35).
-    assert sorted(projects) == ["calendar", "companies", "lead_finder"]
+    # PLAN-V10: each project's needs. Calendar writes its meetings and follow-ups (PLAN-V35), and
+    # the Strategy meeting its updates, deal fields, tasks and notes (PLAN-V38).
+    assert sorted(projects) == ["calendar", "companies", "lead_finder", "strategy_meeting"]
+    assert projects["strategy_meeting"]["sending"] == "waiting"  # this key can't write deals yet
     project = projects["lead_finder"]
     assert project["app"] == "lead_finder" and project["sending"] == "waiting"
     # Companies writes call notes and a pre-read's copy (PLAN-V17), and this key can't yet.
