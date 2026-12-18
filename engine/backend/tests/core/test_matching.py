@@ -85,7 +85,7 @@ def test_close_names(asked: str, in_hubspot: str) -> None:
         # words differ, so these are not the same company.
         ("Apex", "Apex Plumbing"),
         ("Aspect", "Aspect Engineering Solutions"),
-        ("Unyte Health", "Unyte"),
+        ("Unreal Health", "Unreal"),
         ("Elders", "Elders Insurance"),
         ("Q Design", "Q Design + Construct"),
         # Nothing but generic words: they say nothing about which company it is.
@@ -330,12 +330,12 @@ async def test_the_subset_traps_are_new(session: AsyncSession) -> None:
     await add(
         session,
         company("1", "Apex Plumbing"),
-        company("2", "Unyte"),
+        company("2", "Unreal"),
         company("3", "Aspect Engineering Solutions"),
         company("4", "Holdings Group Pty Ltd"),
         company("5", "Studio 55"),
     )
-    for asked in ("Apex", "Unyte Health", "Aspect", "Group Holdings", "Studio 54"):
+    for asked in ("Apex", "Unreal Health", "Aspect", "Group Holdings", "Studio 54"):
         match = await match_company(session, asked)
         assert match.status == "new", asked
         assert match.candidates == []

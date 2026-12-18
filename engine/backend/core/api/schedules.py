@@ -51,6 +51,18 @@ def specs_of(request: Request) -> dict[str, JobSpec]:
     return {spec.key: spec for spec in all_jobs(request.app)}
 
 
+def hidden_jobs(request: Request) -> set[str]:
+    """The jobs of a project the demo site hides now (PLAN-V39 choice 11). None on live. They
+    still run on time, since the scheduler keeps every job. Admin's Schedules tab lists none of
+    them, and can't change or start one either: each route answers as for a schedule that
+    doesn't exist (T4-3)."""
+    return set(specs_of(request)) - {spec.key for spec in shown_jobs(request.app)}
+
+
+def no_such_schedule() -> Problem:
+    return Problem(404, "Schedule not found", "There is no schedule with this id.")
+
+
 def kind_and_id(ref: str | None) -> tuple[str | None, str | None]:
     """What a start made, from its `last_ref`: a HubSpot sync is "sync:<id>", a run is its id."""
     if not ref:
@@ -177,9 +189,7 @@ async def list_schedules(
     request: Request, session: SessionDep, now: NowDep, auth: SignedInDep
 ) -> ScheduleList:
     specs = specs_of(request)
-    # Less the schedules of a project the demo site hides now (PLAN-V39 choice 11). They still
-    # run on time: the scheduler keeps every job.
-    hidden = set(specs) - {spec.key for spec in shown_jobs(request.app)}
+    hidden = hidden_jobs(request)  # less the schedules of a project the demo site hides now
     rows = [row for row in await service.all_schedules(session) if row.job not in hidden]
     return ScheduleList(
         items=[await build_out(request, row, specs.get(row.job), now) for row in rows]
@@ -208,8 +218,8 @@ async def edit_schedule(
     admin: PlatformAdminDep,
 ) -> ScheduleOut:
     row = await service.get_locked(session, schedule_id)
-    if row is None:
-        raise Problem(404, "Schedule not found", "There is no schedule with this id.")
+    if row is None or row.job in hidden_jobs(request):
+        raise no_such_schedule()
     spec = specs_of(request).get(row.job)
     try:
         cadence = service.edited_cadence(row, body)
@@ -241,8 +251,17 @@ async def edit_schedule(
     ),
 )
 async def run_schedule_now(
-    schedule_id: Annotated[uuid.UUID, Path()], request: Request, admin: PlatformAdminDep
+    schedule_id: Annotated[uuid.UUID, Path()],
+    request: Request,
+    session: SessionDep,
+    admin: PlatformAdminDep,
 ) -> RunNow:
+    hidden = hidden_jobs(request)
+    if hidden:  # only ever on the demo site: live reads nothing more than before
+        job = await service.job_of(session, schedule_id)
+        await session.rollback()  # it only read: no connection waits on the job's start
+        if job in hidden:
+            raise no_such_schedule()
     scheduler: Scheduler | None = getattr(request.app.state, "scheduler", None)
     if scheduler is None:
         raise Problem(
@@ -254,7 +273,7 @@ async def run_schedule_now(
     try:
         fired = await scheduler.run_now(schedule_id)
     except LookupError:
-        raise Problem(404, "Schedule not found", "There is no schedule with this id.") from None
+        raise no_such_schedule() from None
     return RunNow(status=fired.status, ref=fired.ref, reason=fired.reason)
 
 

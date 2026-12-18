@@ -167,7 +167,7 @@ async def test_a_scheduled_run_sends_one_email_with_its_numbers_and_link(
     assert len(sent) == 1
     (email,) = sent
     assert email.to == ["levi@example.com"]
-    assert email.subject == "Lead Finder: 2 good leads in Melbourne"  # Unyte and Boxhill pass
+    assert email.subject == "Lead Finder: 2 good leads in Melbourne"  # Unreal and Boxhill pass
     assert f"https://hq.example.com/results?run_id={started.ref}" in email.text
     assert "The top good leads:" in email.text
 

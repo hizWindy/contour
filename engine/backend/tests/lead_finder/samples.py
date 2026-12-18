@@ -93,6 +93,7 @@ from core.signalhire.client import (
     SignalHireError,
 )
 from core.signalhire.details import SignalHireCompany
+from tests.demo import reserved
 
 NEWS = "https://www.afr.com/property/acme-moves-2026"
 ASX = "https://www.asx.com.au/announcements/acme-contract"
@@ -411,16 +412,16 @@ def candidate(
 
 
 def sample_scenario() -> dict[tuple[str, str], list[Candidate]]:
-    """A small discovery world. `Unyte` is found twice under two names (one domain, two triggers
+    """A small discovery world. `Unreal` is found twice under two names (one domain, two triggers
     in one city), and `Harbour Foods` twice under one cleaned name in two cities' slices. Every
     other company is found once."""
     return {
         ("lease_ending", "Melbourne"): [
-            candidate("Unyte", website="unyte.com"),
+            candidate("Unreal", website="unreal.com"),
             candidate("Boxhill Software", website="boxhillsoftware.com.au"),
         ],
         ("merger_or_takeover", "Melbourne"): [
-            candidate("Unyte Health", "merger_or_takeover", website="unyte.com"),
+            candidate("Unreal Health", "merger_or_takeover", website="unreal.com"),
         ],
         ("lease_ending", "Adelaide"): [
             candidate("Harbour Foods Pty Ltd", city="Adelaide"),
@@ -476,13 +477,8 @@ def _json_value(pattern: re.Pattern[str], prompt: str) -> str | None:
     return decoded if isinstance(decoded, str) else None
 
 
-# A website as a text names it: in a link, or on its own ("acme.com.au").
-_SITE = re.compile(
-    r"(?<![\w@.-])((?:[a-z0-9-]+\.)+(?:com\.au|net\.au|org\.au|gov\.au|com|net|org|io|co))"
-    r"(?![\w-])",
-    re.IGNORECASE,
-)
-_RESERVED = ("example.com", "example.org", "example.net")
+# What a phone number in an answer becomes: one of the ACMA's numbers for fiction.
+RESERVED_NUMBER = "03 5550 0100"
 # The news pages the samples cite, under names that say what they are and lead nowhere.
 _NEWS_SITES = {
     "www.afr.com": "paper.example.com",
@@ -495,17 +491,55 @@ def reserved_site(site: str) -> str:
     """The website under `example.com` (RFC 2606: kept for examples, it leads nowhere):
     `acme.com.au` becomes `acme.example.com`. A name already reserved stays as it is."""
     name = site.lower()
-    if name in _RESERVED or name.endswith(tuple(f".{kept}" for kept in _RESERVED)):
+    if reserved.reserved_host(name):
         return site
     if name in _NEWS_SITES:
         return _NEWS_SITES[name]
-    first = name.removeprefix("www.").split(".")[0]
-    return f"{first}.example.com"
+    first = re.sub(r"[^a-z0-9-]", "", name.removeprefix("www.").split(".")[0])
+    return f"{first or 'site'}.example.com"
 
 
 def reserved_sites_in(text: str) -> str:
-    """`text` with every website in it moved under `example.com` (`reserved_site`)."""
-    return _SITE.sub(lambda match: reserved_site(match.group(1)), text)
+    """`text` with everything in it that could reach someone moved to a reserved one: every
+    website, in a link, in an email address or on its own, goes under `example.com`
+    (`reserved_site`), and every phone number becomes `RESERVED_NUMBER`.
+
+    It reads the text with the demo's own check (`tests/demo/reserved.py`), so what the check
+    would find is what is moved. A name is moved whole: `acme.co.nz` becomes `acme.example.com`,
+    never `acme.example.com.nz`, which would be a new name that isn't reserved."""
+
+    def link(match: re.Match[str]) -> str:
+        start = match.start(1) - match.start(0)
+        return match.group(0)[:start] + reserved_site(reserved.host_of(match.group(1)))
+
+    def email(match: re.Match[str]) -> str:
+        start = match.start(1) - match.start(0)
+        return match.group(0)[:start] + reserved_site(match.group(1))
+
+    def name(match: re.Match[str]) -> str:
+        found = match.group(1)
+        return reserved_site(found) if reserved.a_website(found) else found
+
+    def phone(match: re.Match[str]) -> str:
+        found = match.group(0)
+        return found if reserved.reserved_phone(reserved.digits_of(found)) else RESERVED_NUMBER
+
+    text = reserved.LINK.sub(link, text)
+    text = reserved.EMAIL.sub(email, text)
+    text = reserved.DOTTED.sub(name, text)
+    return reserved.PHONE.sub(phone, text)
+
+
+def _reserved_in(value: Any) -> Any:
+    """An answer's values with every text in them through `reserved_sites_in`. Numbers stay as
+    they are: a long one is no phone number."""
+    if isinstance(value, str):
+        return reserved_sites_in(value)
+    if isinstance(value, list):
+        return [_reserved_in(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _reserved_in(item) for key, item in value.items()}
+    return value
 
 
 def _for_company(model: BaseModel, company: str) -> Any:
@@ -570,10 +604,11 @@ class FakeClaude:
     - `extract_error`: only the main answer form raises this `ClaudeError` (the searches work);
     - `extras_error`: only the second answer form (`extract:extras`) raises this `ClaudeError`;
     - `delay_seconds`: each request waits this long first (for cancel tests);
-    - `reserved_sites`: every website in an answer, and every page it says it read, is moved
-      under `example.com`, which leads nowhere (PLAN-V39 T2-2). The fake backend and the demo
-      site switch it on: what they show is public, and a made-up `.com.au` name can be a real
-      firm's;
+    - `reserved_sites`: every website in an answer, in a page it says it read and in a search
+      it says it made is moved under `example.com`, which leads nowhere (PLAN-V39 T2-2), and
+      every phone number becomes one kept for fiction (T4-3: a visitor's typed name comes back
+      in the answer, with whatever was typed into it). The fake backend and the demo site
+      switch it on: what they show is public, and a made-up `.com.au` name can be a real firm's;
     - `hold(company)` / `hold_nth(n)`: a company's requests wait until the returned event is
       set. `reached(company)` is set when a request of that company arrives, so a test waits for
       it instead of sleeping;
@@ -745,10 +780,12 @@ class FakeClaude:
                 # two forms, or the whole `CompanyFacts` a test asks for in one request.
                 self._extracts += 1
         if self.reserved_sites:
-            parsed = type(parsed).model_validate_json(reserved_sites_in(parsed.model_dump_json()))
+            moved = _reserved_in(parsed.model_dump(mode="json"))
+            parsed = type(parsed).model_validate_json(json.dumps(moved))
             sources = tuple(
                 replace(source, url=reserved_sites_in(source.url)) for source in sources
             )
+            queries = tuple(reserved_sites_in(query) for query in queries)
         level = effort or DEFAULT_EFFORT
         if cut_off:  # half an answer: it hit its output limit
             parsed, text = None, parsed.model_dump_json()[:40]

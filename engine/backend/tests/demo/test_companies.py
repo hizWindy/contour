@@ -27,6 +27,7 @@ from core.hubspot.mapping import Converter, Lookups, Problems, company_rows, loa
 from core.hubspot.matching import names_are_close
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotOffice
 from tests.core.runs_fakes import wait_until_idle
+from tests.demo import reserved
 from tests.demo.conftest import Factory, Site
 from tests.demo.reserved import could_reach_someone, hosts_in, phones_in, reserved_host
 from tests.e2e import companies as made_up
@@ -198,6 +199,31 @@ def test_the_reader_tells_a_reserved_name_and_number_from_one_that_could_reach_s
     assert could_reach_someone(["a.test, b.invalid, c.example, localhost.example.net"]) == set()
     assert reserved_host("EXAMPLE.com") and not reserved_host("notexample.com")
     assert phones_in("lease 2026-12-18, A$1,300,200 and 990000101") == set()
+    # A name is read whole: a reserved start with more after it is another name.
+    assert could_reach_someone(
+        ["sample.example.com.nz and https://sample.example.com.evil.io/"]
+    ) == {
+        "sample.example.com.nz",
+        "sample.example.com.evil.io",
+    }
+    assert could_reach_someone(["Sample Pty.Ltd grew 1.5 times, see notes.md"]) == set()
+
+
+def test_only_the_eight_mobiles_kept_for_fiction_are_reserved() -> None:
+    """PLAN-V39 T4-3: not the whole `0491 570 XXX` range. The samples use exactly those."""
+    eight = {mobile.replace(" ", "") for mobile in made_up.MOBILES}
+    assert len(eight) == 8
+    assert eight == {f"0491570{last}" for last in reserved.RESERVED_MOBILES}
+    in_range = {f"0491570{last:03d}" for last in range(1000)}
+    assert {phone for phone in in_range if reserved.reserved_phone(phone)} == eight
+    assert could_reach_someone(["0491 570 000, 0491 570 155 or +61 491 570 999"]) == {
+        "0491570000",
+        "0491570155",
+        "0491570999",
+    }
+    for area in ("02", "03", "07", "08"):
+        assert reserved.reserved_phone(f"{area}55501234")
+    assert not reserved.reserved_phone("0455501234") and not reserved.reserved_phone("0655501234")
 
 
 def test_the_made_up_claude_keeps_every_website_under_a_reserved_name() -> None:

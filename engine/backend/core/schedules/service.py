@@ -143,6 +143,12 @@ class BadEdit(ValueError):
         super().__init__(message)
 
 
+async def job_of(db: AsyncSession, schedule_id: uuid.UUID) -> str | None:
+    """The job a schedule starts, or None when there is no such schedule."""
+    job: str | None = await db.scalar(select(Schedule.job).where(Schedule.id == schedule_id))
+    return job
+
+
 async def get_locked(db: AsyncSession, schedule_id: uuid.UUID) -> Schedule | None:
     """One schedule, locked until the caller commits, so the loop can't claim it half edited."""
     return await db.scalar(select(Schedule).where(Schedule.id == schedule_id).with_for_update())

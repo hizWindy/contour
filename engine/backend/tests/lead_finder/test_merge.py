@@ -77,14 +77,14 @@ def test_one_company_stays_one_with_its_signal() -> None:
 def test_the_same_domain_is_the_same_company_whatever_the_names() -> None:
     result = merge(
         [
-            found("Unyte", site="unyte.com"),
-            found("Unyte Health", site="unyte.com", trigger="merger_or_takeover"),
+            found("Unreal", site="unreal.com"),
+            found("Unreal Health", site="unreal.com", trigger="merger_or_takeover"),
         ]
     )
     (one,) = result
-    assert one.name == "Unyte"  # a tie on how often: the shortest cleaned name
-    assert one.names == ["Unyte", "Unyte Health"]
-    assert one.website == "unyte.com"
+    assert one.name == "Unreal"  # a tie on how often: the shortest cleaned name
+    assert one.names == ["Unreal", "Unreal Health"]
+    assert one.website == "unreal.com"
     assert [s.trigger_id for s in one.signals] == ["lease_ending", "merger_or_takeover"]
 
 
@@ -154,7 +154,7 @@ def test_generic_words_do_not_keep_close_names_apart() -> None:
     ("first", "second"),
     [
         ("Apex", "Apex Plumbing"),
-        ("Unyte", "Unyte Health"),
+        ("Unreal", "Unreal Health"),
         ("Dollarama", "The Reject Shop"),
         ("Studio 54", "Studio 55"),
         ("Alpha Bay", "Alpha Beta"),
@@ -185,16 +185,16 @@ def test_names_that_clean_to_nothing_never_match_another_name() -> None:
 def test_sameness_carries_over_a_chain() -> None:
     result = merge(
         [
-            found("Unyte", site="unyte.com"),  # joined to the next by domain
-            found("Unyte Health", site="unyte.com"),
-            found("UNYTE HEALTH PTY LTD", site="other.com"),  # joined to it by cleaned name
+            found("Unreal", site="unreal.com"),  # joined to the next by domain
+            found("Unreal Health", site="unreal.com"),
+            found("UNREAL HEALTH PTY LTD", site="other.com"),  # joined to it by cleaned name
             found("Other Corp", site="other.com"),  # joined to that by domain
             found("Lonely Pty Ltd"),
         ]
     )
     assert [m.name for m in result] == ["Lonely Pty Ltd", "Other Corp"] or len(result) == 2
     big = max(result, key=lambda m: len(m.names))
-    expected = {"Unyte", "Unyte Health", "UNYTE HEALTH PTY LTD", "Other Corp"}
+    expected = {"Unreal", "Unreal Health", "UNREAL HEALTH PTY LTD", "Other Corp"}
     assert sorted(big.names) == sorted(expected)
 
 
@@ -218,13 +218,13 @@ def test_every_signal_is_kept_and_only_an_exact_repeat_is_dropped() -> None:
 def test_the_name_used_is_the_most_found_then_the_shortest_then_a_to_z() -> None:
     most = merge(
         [
-            found("Unyte Health", site="u.com", url="https://a.example/1"),
-            found("Unyte Health", site="u.com", url="https://a.example/2"),
-            found("Unyte", site="u.com", url="https://a.example/3"),
+            found("Unreal Health", site="u.com", url="https://a.example/1"),
+            found("Unreal Health", site="u.com", url="https://a.example/2"),
+            found("Unreal", site="u.com", url="https://a.example/3"),
         ]
     )
-    assert most[0].name == "Unyte Health"
-    assert most[0].names == ["Unyte Health", "Unyte"]
+    assert most[0].name == "Unreal Health"
+    assert most[0].names == ["Unreal Health", "Unreal"]
     shortest = merge([found("Acme Pty Ltd"), found("Acme", url="https://a.example/2")])
     assert shortest[0].name == "Acme"  # the same cleaned length: A to Z puts "Acme" first
     plain = merge([found("Zeta Corp Pty Ltd"), found("ZETA CORP", url="https://a.example/2")])
@@ -247,9 +247,9 @@ def test_the_website_and_the_city_are_the_most_found_and_a_missing_one_never_win
 
 
 def test_the_key_is_the_company_key_of_the_name_and_keys_cover_every_name() -> None:
-    (one,) = merge([found("Unyte", site="u.com"), found("Unyte Health Pty Ltd", site="u.com")])
-    assert one.key == "unyte"
-    assert one.keys == ["unyte", "unyte health"]
+    (one,) = merge([found("Unreal", site="u.com"), found("Unreal Health Pty Ltd", site="u.com")])
+    assert one.key == "unreal"
+    assert one.keys == ["unreal", "unreal health"]
 
 
 def test_the_answer_is_sorted_by_name() -> None:
@@ -258,7 +258,7 @@ def test_the_answer_is_sorted_by_name() -> None:
 
 
 def test_a_merged_company_is_json_simple() -> None:
-    (one,) = merge([found("Unyte", site="unyte.com")])
+    (one,) = merge([found("Unreal", site="unreal.com")])
     again = Merged.model_validate(one.model_dump(mode="json"))
     assert again == one
     assert isinstance(again.signals[0], Signal)
@@ -269,8 +269,8 @@ def test_a_merged_company_is_json_simple() -> None:
 
 def test_the_answer_never_depends_on_the_order_the_slices_finished_in() -> None:
     items = [
-        found("Unyte", site="unyte.com", city="Melbourne"),
-        found("Unyte Health", site="unyte.com", trigger="merger_or_takeover"),
+        found("Unreal", site="unreal.com", city="Melbourne"),
+        found("Unreal Health", site="unreal.com", trigger="merger_or_takeover"),
         found("Harbour Foods Pty Ltd", city="Adelaide"),
         found("Harbour Foods", trigger="fast_growth", city="Adelaide"),
         found("Cullen Jewellery"),
@@ -290,7 +290,7 @@ def test_the_answer_never_depends_on_the_order_the_slices_finished_in() -> None:
 
 
 def test_merge_does_not_change_what_it_is_given() -> None:
-    items = [found("Unyte", site="unyte.com"), found("Unyte Health", site="unyte.com")]
+    items = [found("Unreal", site="unreal.com"), found("Unreal Health", site="unreal.com")]
     before = [item.model_dump() for item in items]
     merge(items)
     assert [item.model_dump() for item in items] == before
@@ -344,6 +344,6 @@ async def test_the_sample_world_merges_into_five_companies_with_every_signal() -
         ("Boxhill Software", ["Boxhill Software"], "boxhillsoftware.com.au", "Melbourne", 1),
         ("Harbour Foods", ["Harbour Foods", "Harbour Foods Pty Ltd"], None, "Adelaide", 2),
         ("Kent Town Legal", ["Kent Town Legal"], None, "Adelaide", 1),
-        ("Unyte", ["Unyte", "Unyte Health"], "unyte.com", "Melbourne", 2),
+        ("Unreal", ["Unreal", "Unreal Health"], "unreal.com", "Melbourne", 2),
         ("West Perth Mining Services", ["West Perth Mining Services"], None, "Perth", 1),
     ]

@@ -9,7 +9,7 @@ B and B is C, all three are one):
    `token_set_ratio >= match_fuzzy_min` AND the core-name guard), AND they have the same city when
    both know it. An unknown city on either side never blocks.
 
-Every signal is kept. So "Unyte" and "Unyte Health" are one company when they share a domain, and
+Every signal is kept. So "Unreal" and "Unreal Health" are one company when they share a domain, and
 stay apart when nothing but a shared first word says so (the core-name guard: "Apex" is not "Apex
 Plumbing"). A name that cleans to nothing never matches another name. Of all that found one
 company, one gets the credit (`found_by.py`, PLAN-V34 T2-4).

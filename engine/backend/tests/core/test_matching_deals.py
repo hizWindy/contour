@@ -147,7 +147,6 @@ async def test_a_longer_form_of_a_name_is_a_possible_match(session: AsyncSession
 @pytest.mark.parametrize(
     "asked",
     [
-        "Unyte Health",  # HubSpot has Unyte (civil engineering)
         "Q Construct",  # HubSpot has Q Design + Construct
         "Capital Partners",  # HubSpot has Capital Partners Private Wealth Advisers
         "Patties Bakery",  # HubSpot has Patties Food Group

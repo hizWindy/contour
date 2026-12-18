@@ -60,7 +60,7 @@ FOUND = [
     "Boxhill Software",
     "Harbour Foods",
     "Kent Town Legal",
-    "Unyte",
+    "Unreal",
     "West Perth Mining Services",
 ]
 
@@ -186,12 +186,12 @@ async def test_discovery_signals_become_notes_under_the_researched_name(
         notes = (
             await session.scalars(
                 select(MemoryItem).where(
-                    MemoryItem.kind == "source_note", MemoryItem.subject == "Unyte"
+                    MemoryItem.kind == "source_note", MemoryItem.subject == "Unreal"
                 )
             )
         ).all()
     discovery = [note for note in notes if note.meta.get("origin") == "discovery"]
-    # Unyte was found twice (as Unyte and Unyte Health): both signals, under the chosen name.
+    # Unreal was found twice (as Unreal and Unreal Health): both signals, under the chosen name.
     assert sorted(note.meta["trigger_id"] for note in discovery) == [
         "lease_ending",
         "merger_or_takeover",

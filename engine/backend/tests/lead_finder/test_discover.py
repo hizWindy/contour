@@ -299,25 +299,25 @@ async def test_a_good_answer_gives_clean_companies_with_their_signals_and_the_re
     assert result.failure is None
     assert result.problems == []
     assert result.skipped == []
-    unyte, boxhill = result.candidates
-    assert unyte == Found(
-        name="Unyte",
-        website="unyte.com",
+    unreal, boxhill = result.candidates
+    assert unreal == Found(
+        name="Unreal",
+        website="unreal.com",
         city="Melbourne",
         trigger_id="lease_ending",
-        what_happened="Unyte was in the news for lease ending.",
+        what_happened="Unreal was in the news for lease ending.",
         date="2026-10-20",
-        url="https://www.smh.com.au/business/unyte-lease_ending",
+        url="https://www.smh.com.au/business/unreal-lease_ending",
         published="2026-10-21",
         slice_id="melbourne:lease_ending",
         place="Melbourne",  # what found it: the search's place (PLAN-V34 T2-4)
     )
     assert boxhill.website == "boxhillsoftware.com.au"
-    assert unyte.dated
-    assert unyte.signal == Signal(
+    assert unreal.dated
+    assert unreal.signal == Signal(
         trigger_id="lease_ending",
-        what_happened="Unyte was in the news for lease ending.",
-        url="https://www.smh.com.au/business/unyte-lease_ending",
+        what_happened="Unreal was in the news for lease ending.",
+        url="https://www.smh.com.au/business/unreal-lease_ending",
         date="2026-10-20",
         published="2026-10-21",
     )
@@ -776,9 +776,9 @@ def test_the_discovery_prompt_asks_to_skip_the_kinds_contour_leaves_out() -> Non
 
 
 async def test_a_website_the_search_never_read_is_left_empty_but_the_company_stays() -> None:
-    claude = finds(candidate("Unyte", website="unyte.com"), unread_websites=True)
+    claude = finds(candidate("Unreal", website="unreal.com"), unread_websites=True)
     result = await discover(claude)
-    assert [(c.name, c.website) for c in result.candidates] == [("Unyte", None)]
+    assert [(c.name, c.website) for c in result.candidates] == [("Unreal", None)]
 
 
 # --- A reply that can't be used, errors and cancels -----------------------------------------
@@ -881,8 +881,8 @@ async def test_every_slice_of_the_sample_run_finds_what_the_scenario_says() -> N
         found[item.id] = [c.name for c in result.candidates]
         assert result.skipped == []
     assert found == {
-        "melbourne:lease_ending": ["Unyte", "Boxhill Software"],
-        "melbourne:merger_or_takeover": ["Unyte Health"],
+        "melbourne:lease_ending": ["Unreal", "Boxhill Software"],
+        "melbourne:merger_or_takeover": ["Unreal Health"],
         "melbourne:fast_growth": [],
         "adelaide:lease_ending": ["Harbour Foods Pty Ltd"],
         "adelaide:merger_or_takeover": [],
@@ -1067,10 +1067,10 @@ async def test_the_scenario_gives_each_slice_its_own_companies() -> None:
 async def test_the_sample_world_has_the_same_company_twice_under_different_names() -> None:
     world = sample_scenario()
     names = [c.name for found in world.values() for c in found]
-    assert "Unyte" in names and "Unyte Health" in names  # one domain
+    assert "Unreal" in names and "Unreal Health" in names  # one domain
     assert "Harbour Foods Pty Ltd" in names and "Harbour Foods" in names  # one cleaned name
-    sites = [c.website for found in world.values() for c in found if c.name.startswith("Unyte")]
-    assert sites == ["unyte.com", "unyte.com"]
+    sites = [c.website for found in world.values() for c in found if c.name.startswith("Unreal")]
+    assert sites == ["unreal.com", "unreal.com"]
 
 
 async def test_a_discovered_company_website_page_is_among_the_sources_unless_switched_off() -> None:
@@ -1078,11 +1078,11 @@ async def test_a_discovered_company_website_page_is_among_the_sources_unless_swi
     read = await FakeClaude(scenario=sample_scenario()).ask(
         system="s", prompt=prompt, form=Candidates, web=WEB
     )
-    assert "https://unyte.com/" in {s.url for s in read.sources}
+    assert "https://unreal.com/" in {s.url for s in read.sources}
     unread = await FakeClaude(scenario=sample_scenario(), unread_websites=True).ask(
         system="s", prompt=prompt, form=Candidates, web=WEB
     )
-    assert "https://unyte.com/" not in {s.url for s in unread.sources}
+    assert "https://unreal.com/" not in {s.url for s in unread.sources}
     assert any("smh.com.au" in s.url for s in unread.sources)
 
 

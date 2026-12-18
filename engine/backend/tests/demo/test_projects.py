@@ -20,6 +20,7 @@ live would send someone to a key is in `test_words.py`.
 Integration: the test database and the memory model.
 """
 
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -32,6 +33,7 @@ from sqlalchemy import text
 from core import demo as core_demo
 from core.config import DEMO_SWITCHES
 from core.db.engine import get_engine
+from core.schedules.models import Schedule
 from core.schedules.runtime import all_jobs, shown_jobs
 from demo import block, reset
 from demo.app import build_app
@@ -82,7 +84,11 @@ CASES = (
             "/companies/assistant/today",
             "/companies/assistant/tasks",
             "/companies/meetings",
+            # Home's count of meetings and Log call's options (T4-3): with the Assistant shown
+            # the first says Meetings' own switch is off (409), and hidden both are gone.
+            "/companies/meetings/summary",
             "/companies/call-notes",
+            "/companies/call-notes/options",
             "/companies/weekly-reports",
         ),
     ),
@@ -259,6 +265,65 @@ async def sample_rows(sessions: Factory) -> dict[str, int]:
             table = '"{}"."{}"'.format(*name.split(".", 1))
             counts[name] = int(await db.scalar(text(f"SELECT count(*) FROM {table}")) or 0)
     return counts
+
+
+async def schedule_row(sessions: Factory, schedule_id: str) -> tuple[Any, ...]:
+    async with sessions() as db:
+        row = await db.get(Schedule, uuid.UUID(schedule_id))
+        assert row is not None
+        return (
+            row.enabled,
+            row.every,
+            row.unit,
+            row.at_time,
+            row.next_run_at,
+            row.last_run_at,
+            row.last_status,
+            row.settings,
+        )
+
+
+async def test_a_hidden_projects_schedules_cant_be_changed_or_started(demo_site: Site) -> None:
+    """PLAN-V39 T4-3. Admin's Schedules lists none of a hidden project's jobs. The route that
+    changes one and the route that starts one answer as for a schedule that doesn't exist, and
+    the schedule is as it was. The demo holds this job back, so "Run now" starts nothing here."""
+    listed = {item["job"]: item for item in (await demo_site.get("/schedules"))["items"]}
+    held = listed["strategy_meeting.drafts"]
+    other = next(item for job, item in listed.items() if job.startswith("core."))
+    no_such = await demo_site.browser.patch(
+        f"{API}/schedules/{uuid.uuid4()}", json={"enabled": True}
+    )
+    assert (no_such.status_code, no_such.json()["title"]) == (404, "Schedule not found")
+
+    async def change(item: dict[str, Any], **body: Any) -> httpx.Response:
+        return await demo_site.browser.patch(f"{API}/schedules/{item['id']}", json=body)
+
+    async def start(item: dict[str, Any]) -> httpx.Response:
+        return await demo_site.browser.post(f"{API}/schedules/{item['id']}/run")
+
+    # Shown: both answer.
+    assert (await change(held, enabled=held["enabled"])).status_code == 200
+    started = await start(held)
+    assert (started.status_code, started.json()["status"]) == (200, "skipped")
+    before = await schedule_row(demo_site.sessions, held["id"])
+
+    await switch(demo_site, strategy_meeting=False)
+    assert held["job"] not in {item["job"] for item in (await demo_site.get("/schedules"))["items"]}
+    refused = [
+        await change(held, enabled=not held["enabled"]),
+        await change(held, at="05:15"),
+        await start(held),
+    ]
+    for answer in refused:
+        assert answer.status_code == 404
+        assert what_it_says(answer) == what_it_says(no_such)
+    assert await schedule_row(demo_site.sessions, held["id"]) == before
+    # Another project's schedule still changes.
+    assert (await change(other, enabled=other["enabled"])).status_code == 200
+
+    await switch(demo_site, strategy_meeting=True)
+    assert (await change(held, enabled=held["enabled"])).status_code == 200
+    assert (await start(held)).json()["status"] == "skipped"
 
 
 async def test_companies_and_the_assistant_hide_one_by_one_and_together(demo_site: Site) -> None:

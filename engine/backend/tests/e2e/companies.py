@@ -18,10 +18,9 @@ stand-in would bring: nothing here writes a row by hand that HubSpot's stand-in 
 - Websites and emails are on `example.com` (RFC 2606: kept for examples, it leads nowhere).
 - Streets are "Sample Street", "Example Avenue" and the like.
 - Phone numbers are the ones the ACMA keeps for TV, radio and film, which are never given to a
-  service: landlines `0X 5550 XXXX`, and eight mobiles in `0491 570 XXX` (`MOBILES`).
-  **TBC: check against ACMA's list** (written from memory: its page could not be read on 18 Dec
-  2026). From memory the mobiles are single numbers, not the whole range, so only those eight
-  are used.
+  service: landlines `0X 5550 XXXX`, and eight mobiles in `0491 570 XXX` (`MOBILES`). The
+  mobiles are single numbers, not the whole range, so only those eight are used. This matches
+  Wikipedia's copy of ACMA's list on 19 Dec 2026; ACMA's own page not read (403).
 
 Dates are counted from `today`, so the companies look fresh after each reset.
 """
@@ -34,7 +33,7 @@ from typing import Any
 from tests.e2e.samples import DASH_OWNERS, JO, KIM, LEE, PAT
 
 RESERVED_SITE = "example.com"
-# The ACMA's mobile numbers for fiction (TBC: check against ACMA's list, see the module text).
+# The ACMA's mobile numbers for fiction (see the module text for where the list was read).
 MOBILES = (
     "0491 570 006",
     "0491 570 156",
