@@ -84575,7 +84575,7 @@
     },
     "/hubspot/import": {
       "post": {
-        "description": "Updates companies that are already loaded, and never duplicates them. Skips any Contacts sheet, because it holds personal data.",
+        "description": "Updates companies that are already loaded, and never duplicates them. Skips any Contacts sheet, because it holds personal data. On the demo site it answers 409 `demo_no_import` and reads nothing: the demo holds made-up companies only.",
         "operationId": "import_export",
         "requestBody": {
           "content": {

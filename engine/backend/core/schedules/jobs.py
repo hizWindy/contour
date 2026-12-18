@@ -133,6 +133,18 @@ class JobSpec:
 
 
 # --- A job that does all its work inside `start` ----------------------------------------------
+# --- A job this app holds back -------------------------------------------------------------------
+
+
+def held(app: FastAPI, key: str) -> str | None:
+    """Why the job `key` doesn't run in this app, in words a person can read, or None when it
+    runs. The app's own wiring may put a function in `app.state.job_hold` that says so. Nothing
+    sets one on live. The demo site holds the jobs that would read an outside page, and those
+    its stand-in for Claude has no answer for (PLAN-V39)."""
+    hold: Callable[[str], str | None] | None = getattr(app.state, "job_hold", None)
+    return hold(key) if hold is not None else None
+
+
 # Like "Old sign-in records" and "Ops: jobs from won deals": `start` answers once the work is
 # done, so the job runs while a start is under way. `at_work` marks that, in this backend only,
 # and `running_while_at_work` is the job's `running` hook (PLAN-V36 T5-1).

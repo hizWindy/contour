@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from core import work
 from core.auth.clock import utcnow
 from core.schedules import service
-from core.schedules.jobs import JobContext, JobSkipped, JobSpec
+from core.schedules.jobs import JobContext, JobSkipped, JobSpec, held
 from core.work import Work
 
 log = logging.getLogger(__name__)
@@ -148,6 +148,9 @@ class Scheduler:
         spec = self._jobs.get(claim.job)
         if spec is None:
             return await self._finish(claim, "failed", reason=NOT_INSTALLED)
+        why_held = held(self._app, claim.job)  # the demo site holds some jobs back
+        if why_held is not None:
+            return await self._finish(claim, "skipped", reason=why_held)
         context = JobContext(self._app, claim.id, dict(claim.settings), now, by_hand=by_hand)
         try:
             if spec.running is not None and await spec.running(context):

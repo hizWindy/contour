@@ -6,17 +6,19 @@ passed in this process), then gives it the fake backend's stand-ins:
 
 - **Claude:** a made-up answer for every request, runs and helpers alike.
 - **HubSpot:** a made-up HubSpot that takes reads and writes. The client's export is never
-  loaded into it (choice 9). It holds the made-up companies the samples put in our copy.
+  loaded into it (choice 9). It holds the made-up companies the samples put in our copy. A
+  sync and a read of the meetings change nothing (`demo/hubspot.py`): the samples are the copy.
 - **Outlook:** the real Calendar client, answered by a made-up Microsoft and its made-up week.
 
 Signal Hire, Core Signal, ABN Lookup and Gemini have no key, so they are off. Email goes to the
-log. What reads real pages is switched off in the settings (`core.config.DEMO_OFF`).
+log. What reads real pages is switched off in the settings (`core.config.DEMO_OFF`), and the
+schedule jobs the stand-ins can't answer are held back (`demo/jobs.py`).
 """
 
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from demo import guard
+from demo import guard, hubspot, jobs
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -27,9 +29,22 @@ def build_app(today: date, *, delay_seconds: float | None = None) -> "FastAPI":
     for. `delay_seconds` is how long the stand-in for Claude waits before each answer (None: the
     fake backend's own short wait, so a run can be watched)."""
     from core.api.app import create_app
-    from tests.e2e.serve import fake_claude, wire_fakes
 
-    claude = fake_claude(today) if delay_seconds is None else fake_claude(today, delay_seconds)
     with guard.building():
         app = create_app()
-    return wire_fakes(app, claude, export=False, made_up=True, today=today)
+    app.state.demo_claude_delay = delay_seconds
+    wire(app, today)
+    return app
+
+
+def wire(app: Any, today: date) -> None:
+    """Gives the app its stand-ins, with every date counted from `today`: the made-up Claude's
+    answers, the made-up HubSpot's records and the made-up Microsoft's week. A reset calls it
+    again, so the stand-ins' dates move with the samples' (choice 12)."""
+    from tests.e2e.serve import fake_claude, wire_fakes
+
+    delay: float | None = app.state.demo_claude_delay
+    claude = fake_claude(today) if delay is None else fake_claude(today, delay)
+    wire_fakes(app, claude, export=False, made_up=True, today=today)
+    hubspot.wire(app)
+    jobs.wire(app)

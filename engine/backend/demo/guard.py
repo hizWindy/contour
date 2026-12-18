@@ -113,7 +113,15 @@ OTHER_LOOP: Final = (
     "the demo's block on outside hosts can see."
 )
 # What the runner's wiring puts on the app (`demo.app`, from the fake backend's `wire_fakes`).
-STAND_INS: Final = ("claude_provider", "report_claude_provider", "hubspot_provider", "outlook")
+STAND_INS: Final = (
+    "claude_provider",
+    "report_claude_provider",
+    "hubspot_provider",
+    "outlook",
+    "hubspot_syncs",  # a sync that changes nothing (`demo/hubspot.py`)
+    "meetings_refresher",  # and a meetings read that never reads
+    "job_hold",  # the schedule jobs the demo holds back (`demo/jobs.py`)
+)
 
 
 def env_name(setting: str) -> str:

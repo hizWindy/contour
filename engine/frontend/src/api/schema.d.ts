@@ -3115,7 +3115,7 @@ export interface paths {
         put?: never;
         /**
          * Load a HubSpot export file (.xlsx)
-         * @description Updates companies that are already loaded, and never duplicates them. Skips any Contacts sheet, because it holds personal data.
+         * @description Updates companies that are already loaded, and never duplicates them. Skips any Contacts sheet, because it holds personal data. On the demo site it answers 409 `demo_no_import` and reads nothing: the demo holds made-up companies only.
          */
         post: operations["import_export"];
         delete?: never;

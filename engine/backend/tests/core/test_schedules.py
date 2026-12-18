@@ -32,6 +32,7 @@ from core.schedules.core_jobs import (
     start_hubspot_sync,
 )
 from core.schedules.jobs import DefaultSchedule, JobContext, JobResult, JobSkipped, JobSpec
+from core.schedules.jobs import held as job_held
 from core.schedules.models import Schedule
 from core.schedules.runner import Scheduler
 from tests.core.auth_world import Clock
@@ -350,6 +351,32 @@ async def test_a_job_can_say_why_it_did_not_start(session_factory: Factory) -> N
     assert row.last_status == "skipped"
     assert row.last_error == "The run would cost more than today's cap allows."
     assert row.last_ref is None
+
+
+async def test_an_app_can_hold_a_job_back_with_its_reason(session_factory: Factory) -> None:
+    """PLAN-V39: the demo site's wiring puts a function in `app.state.job_hold`. A job it names
+    is skipped with its words, on time and on "Run now", and is never started. Nothing sets one
+    on live, where every job starts as before."""
+    held, free = Fake(key="test.held"), Fake(key="test.free")
+    held_id = await add_schedule(session_factory, job="test.held", next_run_at=NOW)
+    await add_schedule(session_factory, job="test.free", next_run_at=NOW)
+    app = FastAPI()
+    loop = Scheduler(
+        app=app, sessions=session_factory, jobs=[held.spec(), free.spec()], clock=make_clock()
+    )
+    assert job_held(app, "test.held") is None  # no hook: nothing is held
+    words = "This job doesn't run here."
+    app.state.job_hold = lambda key: words if key == "test.held" else None
+
+    fired = {result.job: result for result in await loop.tick()}
+
+    assert (fired["test.held"].status, fired["test.held"].reason) == ("skipped", words)
+    assert fired["test.free"].status == "started"
+    assert held.calls == [] and len(free.calls) == 1
+    row = await get(session_factory, held_id)
+    assert (row.last_status, row.last_error) == ("skipped", words)
+    by_hand = await loop.run_now(held_id)
+    assert (by_hand.status, by_hand.reason) == ("skipped", words) and held.calls == []
 
 
 async def test_a_job_that_fails_never_stops_the_loop_and_its_error_stays_in_the_log(

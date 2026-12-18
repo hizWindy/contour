@@ -16,6 +16,7 @@ from core.api.access import need
 from core.api.deps import EmbedderDep, SessionDep
 from core.api.errors import Problem
 from core.api.signin import PlatformAdminDep
+from core.config import get_settings
 from core.hubspot.activities import apply_activity
 from core.hubspot.client import HubSpotError, HubSpotWritesOff
 from core.hubspot.connection import (
@@ -47,6 +48,12 @@ from core.hubspot.writer import (
     recent_writes,
 )
 
+NO_IMPORT_ON_THE_DEMO = Problem(
+    409,
+    "This is the demo site",
+    "It holds made-up companies only, so a HubSpot export can't be loaded here.",
+    code="demo_no_import",
+)
 KEY_MISSING = Problem(
     503,
     "HubSpot isn't connected",
@@ -224,12 +231,15 @@ async def apply_hubspot_write(
     summary="Load a HubSpot export file (.xlsx)",
     description=(
         "Updates companies that are already loaded, and never duplicates them. "
-        "Skips any Contacts sheet, because it holds personal data."
+        "Skips any Contacts sheet, because it holds personal data. On the demo site it answers "
+        "409 `demo_no_import` and reads nothing: the demo holds made-up companies only."
     ),
 )
 async def import_export(
     file: UploadFile, session: SessionDep, embedder: EmbedderDep, admin: PlatformAdminDep
 ) -> ImportResult:
+    if get_settings().demo_mode:  # PLAN-V39: a real export would put client names on a public site
+        raise NO_IMPORT_ON_THE_DEMO
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise Problem(422, "Upload an .xlsx file", "Export the companies from HubSpot as Excel.")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
