@@ -102,9 +102,10 @@ export function minutesOf(change: Partial<Minutes> = {}): Minutes {
           kind: 'deal',
           project_id: NORTHWIND,
           deal_name: 'Northwind fit-out',
-          field_label: 'Stage',
-          from_value: 'Briefing',
-          to_value: 'Proposal',
+          // A change the tab writes (a deal's close date): its stage never changes from here.
+          field_label: 'Close date',
+          from_value: 'Fri 12 Mar 2027',
+          to_value: 'Fri 9 Apr 2027',
           where: 'hubspot',
           state: 'waiting',
           error: null,

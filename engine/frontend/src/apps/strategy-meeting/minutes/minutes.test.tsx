@@ -183,6 +183,15 @@ describe('Minutes on a laptop', () => {
     })
   })
 
+  it('shows a deal’s change as the tab makes it: its close date, from and to', async () => {
+    asWidth(1440)
+    const { user } = open()
+    await ready()
+    await user.click(screen.getByRole('button', { name: /^Show the 1 change/ }))
+    const row = screen.getByRole('checkbox', { name: 'Northwind fit-out' }).closest('li')
+    expect(row).toHaveTextContent('Close date: from Fri 12 Mar 2027 to Fri 9 Apr 2027')
+  })
+
   it('holds the send 5 seconds, and Undo sends nothing', async () => {
     asWidth(1440)
     vi.useFakeTimers({ shouldAdvanceTime: true })
