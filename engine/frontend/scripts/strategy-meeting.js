@@ -30,7 +30,8 @@
  *
  * Once, at 1366 by 768: the network drops, a typed note says it is saved here, and it is sent,
  * once, when the network is back; and with reduced motion the next project is there at once,
- * with no slide.
+ * with no slide. And at 390 and 1366, a teammate with the Join tick alone is told only the person
+ * running the meeting opens the screen, with the way back to Key projects, and asks nothing more.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -651,6 +652,51 @@ async function checkStill(browser, unknown) {
   await page.close()
 }
 
+/** A teammate with the Join tick alone: the screen is the chair's, with the way back. */
+async function checkTeammate(browser, unknown) {
+  for (const size of [SIZES[0], SIZES[3]]) {
+    const at = `${String(size.width)}px light, a teammate with the Join tick`
+    const { page } = await newPage(browser, size, 'light', unknown)
+    const asked = []
+    // The meeting's own read and its start: a teammate's screen asks for neither.
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      const meetings = '/api/v1/strategy-meeting/meetings'
+      if (path === `${meetings}/current` || (request.method() === 'POST' && path === meetings)) {
+        asked.push(`${request.method()} ${path}`)
+      }
+    })
+    // Asked after the fake server's own answers, so this one answers first.
+    await page.route('**/api/v1/auth/me', (route) =>
+      route.fulfill({
+        json: { ...ME, user: { ...ME.user, features: ['strategy_meeting.join'] } },
+      }),
+    )
+    await page.goto(`${base}strategy-meeting/meeting`)
+    const heading = page.getByRole('heading', {
+      level: 1,
+      name: 'Only the person running the meeting opens this screen.',
+    })
+    await heading.waitFor({ timeout: 60_000 })
+    // The splash (src/pwa/splash/) plays over the page as it opens, for about 2.4s: it goes first.
+    await page.locator('#splash').waitFor({ state: 'detached', timeout: 15_000 })
+    const back = page.getByRole('link', { name: 'Key projects' })
+    const href = await back.getAttribute('href')
+    check(
+      href === '/strategy-meeting' &&
+        (await page.getByText(/have access/).count()) === 0 &&
+        asked.length === 0,
+      `${at}: says only the person running the meeting opens it, with Key projects (${String(href)}), and asks for no meeting (${asked.join(', ') || 'none'})`,
+    )
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    )
+    check(!wide, `${at}: nothing scrolls sideways`)
+    await shot(page, `meeting-${String(size.width)}-light-teammate`)
+    await page.close()
+  }
+}
+
 const unknown = new Set()
 const browser = await chromium.launch()
 try {
@@ -659,6 +705,7 @@ try {
   }
   await checkOffline(browser, unknown)
   await checkStill(browser, unknown)
+  await checkTeammate(browser, unknown)
 } finally {
   await browser.close()
   await server.close()

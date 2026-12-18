@@ -1,7 +1,9 @@
 /**
  * The meeting screen (`/strategy-meeting/meeting`, PLAN-V38 choices 7, 23 and 24): outside the app
- * frame, in `router.tsx`, so the list fills a shared screen. It is the Run tick's (choice 2):
- * anyone else, a Join tick's holder too, is told "You don't have access to Strategy meeting.".
+ * frame, in `router.tsx`, so the list fills a shared screen. It is the Run tick's (choice 2): a
+ * teammate with the Join tick alone is told only the person running the meeting opens it, with
+ * the way back to Key projects (no tick to ask for); anyone with neither tick, "You don't have
+ * access to Strategy meeting.".
  *
  * It owns starting a meeting. Key projects' "Start meeting", the Now tile, Today and Ctrl+K link
  * here with `START_MEETING_STATE` (`../start-meeting.ts`). As it opens:
@@ -28,12 +30,14 @@ import { Button } from '@/components/ui/button'
 import { melbourneDate } from '@/lib/format'
 import { ICONS, MARK_ICONS, MeetingFrame } from '../kit'
 import { dayWords, KEY_PROJECTS } from '../kit/words'
-import { RUN_TICK, STRATEGY_MEETING, STRATEGY_MEETING_PATH } from '../names'
+import { RUN_TICK, STRATEGY_MEETING, STRATEGY_MEETING_PATH, STRATEGY_TICKS } from '../names'
 import { START_MEETING_STATE } from '../start-meeting'
 import { keepMeeting, startMeeting, useCurrentMeeting } from './api'
 import { MeetingScreen } from './screen'
 import {
   AGENDA_LATER,
+  CHAIR_ONLY,
+  CHAIR_ONLY_LINE,
   LOADING_MEETING,
   MEETING_NOT_LOADED,
   NO_MEETING_RUNNING,
@@ -184,14 +188,42 @@ function MeetingLoader() {
   )
 }
 
+/**
+ * For a teammate with the Join tick alone: the screen is the person running the meeting's, and
+ * the tab is theirs on Key projects. Calm, with no lock: nothing is missing that a tick would fix.
+ */
+function ChairOnly() {
+  return (
+    <EmptyState
+      icon={ICONS.startMeeting}
+      headingLevel={1}
+      title={CHAIR_ONLY}
+      description={CHAIR_ONLY_LINE}
+      action={
+        <Button asChild variant="outline">
+          <Link to={STRATEGY_MEETING_PATH}>
+            <MARK_ICONS.back aria-hidden="true" />
+            {KEY_PROJECTS}
+          </Link>
+        </Button>
+      }
+    />
+  )
+}
+
 export default function MeetingPage() {
   // Outside the app frame, the refusal keeps a page's margin; the screen itself reaches the edges.
-  const refused = !useCan(RUN_TICK)
+  const runs = useCan(RUN_TICK)
+  const joins = useCan(...STRATEGY_TICKS)
   return (
-    <div className={refused ? 'p-4 sm:p-6' : undefined}>
-      <FeatureGuard feature={RUN_TICK} page={STRATEGY_MEETING}>
-        <MeetingLoader />
-      </FeatureGuard>
+    <div className={runs ? undefined : 'p-4 sm:p-6'}>
+      {joins && !runs ? (
+        <ChairOnly />
+      ) : (
+        <FeatureGuard feature={RUN_TICK} page={STRATEGY_MEETING}>
+          <MeetingLoader />
+        </FeatureGuard>
+      )}
     </div>
   )
 }

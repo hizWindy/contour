@@ -13,7 +13,8 @@
  *   (`/minutes`). Status updates' row counts the updates I have to check (choice 1), like Call
  *   logs'.
  * - **The meeting screen** (`/strategy-meeting/meeting`, choice 23) sits outside the app frame, in
- *   `router.tsx`, for the Run tick.
+ *   `router.tsx`, for the Run tick. A teammate with the Join tick alone is told only the person
+ *   running the meeting opens it, with the way back to Key projects.
  * - **Each page is a folder** with its `index.tsx` and its first reads in `prefetch.ts`, so each
  *   part of the plan fills its own folder and never needs this file, the router or the list of
  *   projects again: `projects/` (Part 2), `updates/` (Part 3), `meeting/` and `minutes/` (Part 4)

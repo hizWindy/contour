@@ -169,12 +169,31 @@ describe('the pages', () => {
 })
 
 describe('the meeting screen', () => {
-  it('is the Run tick’s: a Join tick alone is refused', async () => {
+  it('is the Run tick’s: a teammate with the Join tick is told so, with the way back', async () => {
     const { calls, queryClient } = serve(person('staff', [JOIN]))
+    renderWithProviders(<MeetingPage />, { queryClient })
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Only the person running the meeting opens this screen.',
+      }),
+    ).toBeInTheDocument()
+    // Not a missing tick: nothing to ask the Platform admin for.
+    expect(screen.queryByText(/have access|Ask .* to turn it on/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Key projects' })).toHaveAttribute(
+      'href',
+      '/strategy-meeting',
+    )
+    expect(asked(calls)).toEqual([])
+  })
+
+  it('refuses someone with neither tick, and asks nothing', async () => {
+    const { calls, queryClient } = serve(person('staff', ['companies.companies']))
     renderWithProviders(<MeetingPage />, { queryClient })
     expect(
       await screen.findByText("You don't have access to Strategy meeting.", { exact: false }),
     ).toBeInTheDocument()
+    expect(screen.queryByText('Only the person running the meeting opens this screen.')).toBeNull()
     expect(asked(calls)).toEqual([])
   })
 
