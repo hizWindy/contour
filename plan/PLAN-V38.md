@@ -14,10 +14,10 @@ One session builds it, in seven parts, on `plan-v38`. Paid checks, HubSpot write
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Not started.
+- **Status:** written on 17 Dec 2026 at the laptop, from the AI Brain's build brief of 17 Dec. Checked against the code on `master` (`2f4007fa`). Checked against the prototype later the same day, once it was shared: all seven frames were read, and this plan follows them (see "The prototype"). Built from top to bottom on 17 and 18 Dec 2026 by one Claude Code session on the web, in lanes joined as merge commits, and pushed to `plan-v38`. Joined into `master` and pushed on 18 Dec, on Al-khair's word, which deploys it (the deploy check waits for the laptop).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V37 (TBC: or another of his accounts at the laptop, if he says `implement v38` there). **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 17 Dec 2026.
-- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 33 of 38 (T1-1 to T1-6, T2-1 to T2-5, T3-1 to T3-5, T4-1 to T4-6, T5-1 to T5-3, T6-1 to T6-6, T7-1 and T7-2; T2-6, T4-7, T5-4 and T6-7 wait for the browser half of their checks, which runs with T7-3). M1 to M4: 0 of 4.
+- **Last updated:** 18 Dec 2026.
+- **Progress:** Before the build: 2 of 3 (S0, S1). Parts 1 to 7: 38 of 38. M1 to M4: 0 of 4 (joined into `master` and pushed from the cloud on 18 Dec, on Al-khair's word; each step's laptop half is still open, see the Log).
 - **Sources:**
   - The AI Brain's idea note "Strategy meeting tab: build brief" (17 Dec 2026) and its decision "Strategy meeting tab: designed, ready to plan" (17 Dec). Their words are copied here, so the cloud doesn't need them.
   - The prototype, Al-khair's design canvas "Strategy meeting: prototype": https://claude.ai/artifact/STfgr21QYGGQLcfVNPQ7Bk (version `1797494022-a8c3`, read on 17 Dec). Its data is made up. A copy of its seven frames and its notes is in `design/prototypes/strategy-meeting/`, with a guide in its `README.md`, so the cloud doesn't need the link.
@@ -526,7 +526,7 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
   - **Done when:** tests with the fake AI show the card has code's reason with the switch off; AI's question with it on; a line with a number we don't have is thrown out; and opening the page makes no AI request.
 - [x] **T2-5. Export to Excel.** (New `apps/strategy_meeting/export.py`; F the foot of the list.) Choice 17.
   - **Done when:** tests show the 14 columns, each section's total, a cell that starts with `=` written as plain text, and 403 without a tick.
-- [ ] **T2-6. The check of Part 2.** The `review-agent` runs `flow-trace` from a HubSpot copy to the grid and the export, `security-check` on who sees and changes the list, and `user-sim` on Key projects.
+- [x] **T2-6. The check of Part 2.** The `review-agent` runs `flow-trace` from a HubSpot copy to the grid and the export, `security-check` on who sees and changes the list, and `user-sim` on Key projects.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 3: Status updates
@@ -566,7 +566,7 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 - [x] **T4-6. Upload a transcript.** (New `apps/strategy_meeting/transcript.py` and `transcript.md`; F `minutes/upload.tsx`.) Choice 28.
   - The three steps, the four kinds of file and pasted text, and the recommendations. The file is read and never kept.
   - **Done when:** tests show a `.vtt`, a `.srt`, a `.txt`, a `.docx` and pasted text read; a file over 1 MB, a PDF or another kind refused in plain words; a `.docx` that unzips to more than 5 MB, or holds a DOCTYPE, refused; "Put it first next week" putting the project on next week's first cards; found items carrying a quote and its time; no transcript text in the database or the log; and words in the transcript that try to steer the AI left as data.
-- [ ] **T4-7. The check of Part 4.** The `review-agent` runs `flow-trace` from Start meeting to HubSpot and the emails, `security-check` on the prompts, the upload, the emails and the writes, and `user-sim` on the meeting screen and Minutes.
+- [x] **T4-7. The check of Part 4.** The `review-agent` runs `flow-trace` from Start meeting to HubSpot and the emails, `security-check` on the prompts, the upload, the emails and the writes, and `user-sim` on the meeting screen and Minutes.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 5: Actions
@@ -580,7 +580,7 @@ Same as PLAN-V37's "How to work this plan", with `plan-v38` for `plan-v37`:
 - [x] **T5-3. The Actions page.** (F `apps/strategy-meeting/actions/`.) Choice 29.
   - The four tiles, Mine or Everyone, the three tabs and the rows.
   - **Done when:** the website tests cover a tick and its Undo, "Mark done", "Not yet", "Close this one", "Close both", an empty list and each tab, at 390 and 1440px, by keyboard alone. Built, waiting for a look.
-- [ ] **T5-4. The check of Part 5.** The `review-agent` runs `flow-trace` from Minutes to an action and its task, and `user-sim` on Actions and the Assistant's Tasks page.
+- [x] **T5-4. The check of Part 5.** The `review-agent` runs `flow-trace` from Minutes to an action and its task, and `user-sim` on Actions and the Assistant's Tasks page.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 6: Win plan and the later helpers
@@ -601,7 +601,7 @@ Each is written ahead unless it says "when asked". Each has a switch and a day c
   - **Done when:** tests show each head start saved on its action and marked as written by AI; no email sent by Contour HQ; no free times offered without a connected calendar; and no AI request when the page opens. Built, waiting for a look.
 - [x] **T6-6. AI task 10: the realistic total.** A likely range beside the quarter's total, from how often dates slipped in past meetings. Code does the maths, and AI explains it under "Why?", naming the projects most at risk. It shows after 12 meetings.
   - **Done when:** tests show no range before 12 meetings; the range from the copies' real slips; and every number in "Why?" passing the number check.
-- [ ] **T6-7. The check of Part 6.** The `review-agent` runs `security-check` on the six prompts, and `user-sim` with every switch off, then on.
+- [x] **T6-7. The check of Part 6.** The `review-agent` runs `security-check` on the six prompts, and `user-sim` with every switch off, then on.
   - **Done when:** the findings are fixed or in the Log.
 
 ## Part 7: KPIs and the other tabs
@@ -610,7 +610,7 @@ Each is written ahead unless it says "when asked". Each has a switch and a day c
   - **Done when:** tests show the four KPIs from made-up meetings; a click on each opening its list; the headline on the Overview and Home; "Not enough meetings yet" before the first one; the report fitting one screen (`node scripts/one-screen.js`); and no AI request when it opens. Built, waiting for a look.
 - [x] **T7-2. Home, the phone, `Ctrl+K`, Activity and Data.** (F `module.tsx`; new `apps/strategy_meeting/activity.py` and `data_tables.py`.) Choices 41 and 42.
   - **Done when:** the website tests cover the Home card, the phone's quick action and the two commands, and the Activity page shows a meeting started and minutes sent.
-- [ ] **T7-3. The whole-tab check.** The `review-agent` and the `simulator-agent`:
+- [x] **T7-3. The whole-tab check.** The `review-agent` and the `simulator-agent`:
   - `flow-trace` end to end: a HubSpot copy, a draft, a saved update, a meeting, the minutes, HubSpot and an action ticked.
   - `user-sim` as a BD rep, a chair, a person without HubSpot and a Viewer, at 390, 768, 1280, 1440 and 1920px, by keyboard alone, and with a slow network.
   - `design-review` on every screen against DESIGN.md and the prototype, and `speed-check` on the first visit and each page.
@@ -823,3 +823,77 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **Reporting:** the title row stays one line with all 7 reports: the tabs scroll sideways with no bar, and the open tab stays in view.
     - **TBC for Al-khair:** with 7 reports, only 3 or 4 tabs show at 1280px. Recommend Admin's "one list" when the tabs don't fit, or a fade at the cut edge.
 - 17 Dec 2026, **the docs, round 1** (lane DOCS: `c46cf41` engine/AGENTS.md and `5146188` engine/DESIGN.md, joined `6ef2fb1`). The docs lane also found: the drafts' name hider copied `core/hidden_names`, so it now uses it (`f05bd7b`); Admin's help gave the wrong start week for a two-weekly meeting (fixed in `f05bd7b`); and this Log named the wrong step for the name helpers (`8aaea26`).
+- 17 Dec 2026, **the final review** (`review-agent` on the whole branch at `5442a10`): ready with notes. Its two "should fix" items are fixed (lane FX: `80b2500`, joined `58e9022`).
+  - **A tick while the minutes go.** The send read the action's status from its own early copy. So a tick saved meanwhile left the new HubSpot task open while Contour HQ said done.
+    - Now the send saves the task and reads the status in one statement (`agreed_store.set_task`). If the action is done, or closed, the task is ticked done too.
+    - A tick that read no task, while the send made one, now waits for that task and goes through HubSpot (`action_store.change_status(no_task=)`).
+    - The send's other reads are fresh (`populate_existing`), and a change's own copy is held while it is made (`_apply_here`).
+    - Two tests make each race happen. Both failed before the fix.
+  - **An action added after the minutes went** (from a transcript read later, or by hand). It was told the minutes couldn't make its task, and it never got a head start.
+    - Now each action counts its own minutes: they went only if it was in them (`action_rules.minutes_went`, with a table test). So it says "Its HubSpot task is made when the minutes are sent."
+    - The next send makes its task, and starts the head starts again. Only an action with none yet, a failed one, or one whose facts changed is asked (`head_start.needs_asking`). Two API tests, both failing before the fix.
+  - **TBC for Al-khair:**
+    - The "Minutes sent" time stays the first send's. The Now tile and Today don't show "Minutes ready to send" for an action added later. Recommend a line on Minutes: "1 action added since the minutes went."
+    - A later send with a task, change or note also writes the head starts that failed, and those whose facts changed. So a meeting sent while the switch was off gets them from a later send. Each asks AI once more (a few cents).
+  - **Notes, not fixed:**
+    - On shutdown, `stop_work` doesn't stop the drafts job's own task. It is safe: its claim lapses after 30 minutes.
+    - The morning job skips while news and win plans are both off. So a handover note left "writing" waits for the next copy, and its panel reads itself every 3 seconds until then.
+    - If no task, change or note can go, "Send the summary" counts the minutes as sent. Rare.
+    - Speed: a Key projects read is 17 to 24 queries, with no N+1. A panel's change reads the whole list again, the range too.
+  - **Checked and fine:** the hooks' order, apply and moved, the send's claims, `then_words`, news only while names may go, links through `SourceLink` and `safeHref`, the invite's guards, the handover note's edit guards, the generated files and the schema map.
+- 17 and 18 Dec 2026, **T7-3, the whole-tab check**, with the browser halves of T2-6, T4-7, T5-4 and T6-7 (the backend halves are logged above).
+  - **`flow-trace`** end to end, from a HubSpot copy to an action ticked: the final review above, on the whole branch.
+  - **`design-review`** on every screen, light and dark, at 390 to 1920px, against DESIGN.md and the prototype: one calm product, with 7 fixes and 5 notes. Fixed (lanes FD and FW, joined `12f81ad`, `6f9e405` and `4dca4eb`):
+    - A phone's key project card hid the strategy date that its "Date passed" or "Moved twice" mark was about. The card now shows the date its mark is about (`e6b9363`).
+    - Busy buttons across the tab were `disabled` while a press was on its way, so the focus dropped. They now keep the focus, marked `aria-disabled`, and a second press sends nothing, as DESIGN.md says. After Take back, the focus goes to the next row (`a7a3efc`).
+    - Status updates' open tab lost its underline: on a phone its 36px row cut the 44px tabs off, and whole-page pictures caught it mid-slide (`32e6c99`).
+    - The phone Home's Strategy meeting row had no status line. It now has Home's sentence, with the count in bold, from the same read: for example "Your updates for tomorrow · **2 to check**" (`9d7fab3`).
+    - The made-up minutes changed a deal's Stage, which the meeting never changes. They now change its close date (`da58b4c`).
+    - The meeting said "Strategy by passed 12 days ago." where Key projects says "Strategy date passed 12 days ago.". The meeting now takes Key projects' words (`1e3e512`).
+  - **TBC for Al-khair's look:**
+    - The tiles have two looks: Status updates' and Minutes' tiles have a Stone icon tile, Key projects' and Actions' don't, and neither does the prototype. Recommend dropping the two pages' icons (plan choice 35 asked for them).
+    - "Contract by passed 12 days ago." reads oddly. Recommend "Contract date passed 12 days ago." on Key projects, the meeting and AI's question line (one map, `rules.DATE_LABELS`).
+    - One section has three names: "To handover/strategy this quarter" (Key projects, Status updates), "BD this quarter" (the meeting, Minutes) and "BD · handover/strategy this quarter" (Reporting). Recommend one set.
+    - The Now tile leaves out the prototype's "AI has drafted both from your calls and meetings." It needs a drafted count from `/now`.
+    - Looks done's tile says "2 actions", and its button "Mark it done" counts only yours. Recommend "Mark yours done".
+    - On a phone, the head start pop-up puts "Call prep by AI" after the title and company, as DESIGN.md says.
+    - Status updates' title has no icon tile or glass band, unlike the other three pages.
+    - At 1366 by 768, with news and a win plan, the meeting screen puts "What did we agree?" about 430px below the fold.
+    - Minutes' Upload a transcript: one shot, just after a file was picked, showed the source chips over "Which meeting" (likely caught mid-move). Not confirmed: check it when picking a file.
+    - **From the fix lane:** on a phone, "What goes out" stays folded until tapped, even with a part that didn't go (recommend it opens then); the group lines read "1 of 1 deals" and "0 of 0 people"; the made-up summary still says "Northwind fit-out moves to the proposal stage" (6 places, words only, no write); on the meeting day the phone row puts the time first ("Today, 9:00 am · 12 of 18 ready"), and with no actions it says "Nothing new" where Home's card says "No actions are yours this week"; and the new words ("Under a minute", the teammate's meeting screen, the Summary's why, and "1 didn't go") wait for the look.
+  - **`user-sim`** (the `simulator-agent`) as Jo (a BD rep), Cal (the chair), Bea (no HubSpot user), Dee (a Viewer with the tick) and Ari (no tick), at 390 to 1920px, by keyboard and on a slow network: rough edges, no blocker.
+    - **Fixed:** when every part of a send failed, the answer said "those parts went out before". It now says "Nothing went: 5 parts didn't go. Try again sends only those." (`e437ae4`). Key projects showed 4 cards to talk about first, but the meeting put only 2 first, from its own flags. The meeting now starts with Key projects' own cards, in their order and with their reasons (`e437ae4`). A group with a part that didn't go opens by itself and counts it ("1 of 1 · Northwind fit-out · 1 didn't go", `bc9fb1d`). With its switch off, the Win plan tab says so, and offers no Research run, which would bring no plan (`a0765ef`). A teammate without the Run tick who opens the meeting screen reads "Only the person running the meeting opens this screen.", with a link to Key projects, instead of "You don't have access" (`f9ce690`). The Summary says why nobody can get it, for example "Emails go only to Contour addresses, and nobody here has one." (`1f84f3f`). A screen reader hears "Show the 1 change", and a meeting under a minute reads "Under a minute" (`0332cfc`).
+    - **TBC for Al-khair:**
+      - A search can leave you on a tab with no match ("No projects here match what you picked."), while the match is in Client relations. Recommend moving to the tab with the match, or "1 match in Client relations".
+      - A project marked "Nothing to discuss" that then gets a note and an action is listed under "Not discussed" in the minutes. Recommend counting a project with a note, an action or a change as discussed.
+      - A hand-added action's first date can fall on a public holiday (Fri 25 Dec). Recommend the next working day.
+      - Dee's Status updates suggests setting a HubSpot user, which doesn't let a Viewer update.
+      - On a slow network, Key projects' skeleton shows 4 tiles and no Start meeting, and the banner and the button come later (layout shift 0.054, under 0.1).
+    - **Outside this tab:** for a person without call notes, every page logs 409 "Call notes are off" and "Meetings are off" in the console.
+    - **Not a bug:** the banner "Nothing has been copied from HubSpot yet" above a full list came from the fake backend's restart, which wipes its copy record.
+    - **Passed:** Jo's update in 3 clicks plus typing, with the 5-second hold and its Undo; a tick and its Undo on Actions; the chair's meeting by keyboard, ended to Minutes in 3.8 s; Send's hold, Esc, and a double press that sends once; Dee sees no Edit, Remind, tick, Speak or Start meeting, and the server refuses her writes with 403 "View only"; Ari sees "Not open to you" and no menu group; no sideways scroll at any size; T6-7's ten switches off, then on.
+    - **Not checked:** a send that succeeds, because the fake HubSpot doesn't have the sample's companies (the backend tests cover it).
+  - **`speed-check`:** the first visit is 279 kB of JavaScript gzip in 83 files, from 274 kB in 77 at the start of the build. Each of the tab's pages adds 52 to 67 kB. The tab's reads on the fake backend, with other work running: Key projects 39 ms (p50), Actions 23 ms, the Now tile 26 ms, Your updates 35 ms. Lighthouse and the 4x CPU check weren't run (TBC, at the laptop).
+  - **The browser checks,** all "All checks passed.": the six strategy checks (meeting 332 ok lines, projects 447, actions 664, minutes 254, updates 231, kit 366), people-access 81, phone-home 214, one-screen 82, claims 112, card-coding 162, ops-jobs 79, today-page 188, tasks-page 37 and calendar-booking 82.
+- 18 Dec 2026, **the review of the fix lanes** (`review-agent` on `58e9022..4dca4eb`): ready with notes, with no blocker and no change to who sees what. Each fix has a test that fails without it.
+  - **Fixed** (`cf8ba57`): the busy button's class was written in 7 files of the tab, so it is one export in the kit (`kit/busy.ts`); DESIGN.md's two focus rules now list where they hold; engine/AGENTS.md has the Win plan's off state; the meeting's made-up flags use the server's words; and a comment in `scripts/phone-home.js` is back above its function.
+  - **TBC for Al-khair:** "Put it first next week" now follows Key projects' rule, which doesn't wait for the chosen day, so a meeting held before that day also puts the project first. Recommend keeping it, since Key projects already shows it first.
+  - **Notes, not fixed:**
+    - The guard against a second press is written 7 times. One small hook in the kit could hold it.
+    - In the meeting's "AI heard" card and "Add an action by hand", a change typed in the second an add is on its way is lost when the card closes. Low risk: it is a quick write to our own server.
+    - No test covers a Take back that fails, the focus going to the row before or to the heading, or a second press on Not now, Undo or "Back to the AI's summary". They use the same guards as the tested buttons.
+    - Finance's approvals and claim panel and Admin's People write the same busy class in their own files (older code, left as it is).
+- 18 Dec 2026 (the cloud computer's date), **the final checks** on the joined branch (`4dca4eb`; the review's clean-ups, `cf8ba57`, were checked in their lane and joined as `00365ed` with the same files), each test folder on its own with a fresh test database:
+  - **Backend:** ruff clean; the format check clean (1,207 files); mypy clean (1,123 files); one migration head (`0054_v38_strategy_meeting`); `SCHEMA-0054.md` matches the database (its one warning, that `core.hubspot_contacts` has no description, is from PLAN-V35 and shows on `master` too).
+  - **Tests:**
+    - `tests/strategy_meeting`, with the contract and running tests: 729 passed, 25 skipped and 1 failed (the contract test's Research route, which needs the memory model, as on `master`). `tests/dashboards`: 364 passed.
+    - `tests/core` 3,956 passed, 21 failed, 59 skipped. The same 21 fail on `master`: 20 need the memory model, and `test_newsletters_list::test_the_list_of_the_repos_own_file_answers`.
+    - `tests/lead_finder` 2,874 passed, 116 failed, 29 skipped. 115 fail on `master` too, from the memory model. The other was the HubSpot status test, which now lists the Strategy meeting as it lists Calendar (`dc42d8c`).
+    - `tests/companies` 1,520 passed, 1 failed: `test_races::test_two_preps_for_one_company_pay_for_one_web_check`, a timing test that passed 3 times of 3 alone. The build didn't change prep's web check.
+    - `tests/finance` 400 passed; `tests/calendar` 122; `tests/ops` 86; `tests/gates` 3; `tests/e2e` 27 passed and 1 failed (the memory model).
+  - **Website:** lint and types clean; `npx tsc -b && npx vite build` passes; 7,650 tests passed in 438 files; the first visit is 279 kB of JavaScript gzip in 83 files, as before the fixes. The browser checks of the changed pages each end "All checks passed.": strategy-meeting (336 ok lines), strategy-projects (451), strategy-minutes (262), strategy-updates (239), strategy-kit (366), strategy-actions (664) and phone-home (216). After the review's clean-ups: lint, types, the tab's 571 tests in 36 files, and strategy-meeting again (336).
+  - **The joins:** the generated files match a fresh run; no new packages (`package-lock.json` and `uv.lock` as on `master`); no secrets, `COMPANIES.xlsx`, `plan/shots/` or `plan/PLAN-V1.md` in any commit; every lane's worktree is clean and joined.
+  - **`merge-check`:** Ready with notes. Every step of Parts 1 to 7 is ticked, each screen marked "built, waiting for a look"; every lane is committed and joined; the known joins hold; every check above passes, except the memory model's tests and one timing test; and the security, flow and design reviews are in this Log, with the fix lanes' review. The notes are the TBCs above and M1's laptop checks below.
+  - **Not run here (M1, at the laptop):** the tests that need the memory model, `npm run build` (its speech model download is blocked), the migration on the laptop's database (a test runs it up, down and up on the test database), `engine ai-check` on the new AI tasks (paid, on Al-khair's word), and a short meeting on the laptop with the fakes.
+  - **`master` takes PLAN-V38,** on Al-khair's word ("implement v38 cleanly then after that merge it in the main rbanch and then push it in the github."). `origin/master` was still `2f4007f`, so `master` moved forward to the build with no merge commit, and was pushed with `plan-v38` and the session branch. **A push to `master` deploys**, so the deploy check (M2) waits for the laptop, with S2 first (HubSpot's six field names, the write check and the email settings).
+    - **What changes on live:** admins (who have every tick) see the Strategy meeting tab, with "No key projects yet." until "Set up Key projects" (M3). Anyone else needs a tick, given by hand in Admin → People. The ten AI tasks start off, and nothing is written to HubSpot without a person's confirm.
