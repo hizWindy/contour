@@ -317,7 +317,7 @@ def note_lines(
 
 
 def change_words(change: AgreedChange, related: dict[uuid.UUID, Action]) -> str:
-    """A change in a line: "Close date: Fri 30 Jan 2027 to Fri 26 Feb 2027"."""
+    """A change in a line: "Close date: Fri 29 Jan 2027 to Fri 26 Feb 2027"."""
     if change.kind == "task_close":
         action = related.get(change.action_id) if change.action_id else None
         return f"Close the task: {action.what}" if action is not None else "Close a task"
