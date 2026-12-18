@@ -11,16 +11,19 @@ It is the only way the demo's backend starts. In order:
 4. **The migration,** where the settings say so (a server's start never changes the database:
    its migrate step does, with `--migrate-only`).
 5. **The mark,** on a new database, before the first person.
-6. **The first Platform admin,** from `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`, when
+6. **The run engine's own tables** (`set_up_run_engine`). Its library makes them, not the
+   migration, the first time a run starts. Here that is before anyone can start one: made
+   inside a person's request, the first run on a new database never started (see the step).
+7. **The first Platform admin,** from `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`, when
    there is no Admin yet. `--migrate-only` stops here.
-7. **What the demo needs, set by the runner itself** (`guard.RUNNER_ENV`): made-up Calendar
+8. **What the demo needs, set by the runner itself** (`guard.RUNNER_ENV`): made-up Calendar
    values, writing to the stand-in for HubSpot, no sync at the start, emails to the log.
-8. **The samples** (`reset.at_start`): filled on a database that has none, and reset before
+9. **The samples** (`reset.at_start`): filled on a database that has none, and reset before
    serving when they are stale: filled before the latest 3:00 am in Melbourne, filled with no
    Platform admin where one exists now, or left half filled. So a server that was down
    overnight still shows today's dates.
-9. **The app,** with its stand-ins (`demo.app.build_app`), served as `engine serve` serves it.
-   It resets itself each night at 3:00 am Melbourne time, and on "Reset now".
+10. **The app,** with its stand-ins (`demo.app.build_app`), served as `engine serve` serves
+    it. It resets itself each night at 3:00 am Melbourne time, and on "Reset now".
 
 `--local` is for the laptop. Before anything reads the settings it blanks every key and login
 `engine/.env` may hold, names the database `contour_demo` and turns the Secure cookie off (plain
@@ -53,6 +56,11 @@ NOT_LOCAL: Final = (
 DATABASE_DOWN: Final = (
     "The demo's database can't be reached. On the laptop, start it from engine/ with: "
     "docker compose up -d"
+)
+RUN_ENGINE_READY: Final = "The run engine's tables are ready."
+RUN_ENGINE_FAILED: Final = (
+    "The run engine's tables couldn't be made, so the demo didn't start. Check that its "
+    "database is running, then start it again."
 )
 
 
@@ -153,8 +161,30 @@ async def mark_database() -> str:
     return "Wrote the demo's mark." if wrote else "The demo's mark is there."
 
 
+async def set_up_run_engine() -> str:
+    """Step 6: the run engine's own tables, made now, outside any request.
+
+    The run engine makes them the first time a run starts, and three of its steps build an
+    index without locking the table. Such a build waits for every open transaction that still
+    holds a view of the data. The request of a person who isn't an Admin holds one while it
+    waits for the run to start (its access check has just read the Platform admin's name). So
+    the build waited for the request and the request for the build: "Contour took too long to
+    answer" on every try, and each stopped try left one index half built (PLAN-V39 T4-3).
+    Nothing waits here: no request is open. On a database that has the tables this changes
+    nothing. A reset empties them and keeps the library's list of steps done, so it never
+    asks for them again."""
+    from core.runs.checkpoint import PoolCheckpointer
+
+    store = PoolCheckpointer()
+    try:
+        await store.get()
+    finally:
+        await store.close()
+    return RUN_ENGINE_READY
+
+
 async def local_admin() -> str:
-    """`--local`, step 6: with no Admin yet, makes the laptop's Platform admin with a throwaway
+    """`--local`, step 7: with no Admin yet, makes the laptop's Platform admin with a throwaway
     password and says it once. With one already there, changes nothing."""
     from core.auth import admin, users
     from core.db.engine import get_engine, get_sessionmaker
@@ -216,7 +246,8 @@ def run(*, local: bool, migrate_only: bool) -> int:
         cli.migrate()  # 4.
         say("The demo's database is up to date.")
     say(wait(mark_database()))  # 5. before the first person
-    text, ok = wait(cli.first_admin())  # 6. from FIRST_ADMIN_*, when there is no Admin yet
+    say(wait(set_up_run_engine()))  # 6. before anyone can start a run
+    text, ok = wait(cli.first_admin())  # 7. from FIRST_ADMIN_*, when there is no Admin yet
     if text:
         say(text)
     if not ok:
@@ -226,7 +257,7 @@ def run(*, local: bool, migrate_only: bool) -> int:
     if migrate_only:
         return 0
 
-    os.environ.update(guard.RUNNER_ENV)  # 7. the demo's own values. None is a real key.
+    os.environ.update(guard.RUNNER_ENV)  # 8. the demo's own values. None is a real key.
     get_settings.cache_clear()
     settings = get_settings()
 
@@ -234,9 +265,9 @@ def run(*, local: bool, migrate_only: bool) -> int:
     from demo.app import build_app
 
     now = datetime.now(UTC)
-    for line in reset.at_start(now):  # 8.
+    for line in reset.at_start(now):  # 9.
         say(line)
-    app = build_app(reset.today_of(now))  # 9. the same day as the samples: Melbourne's
+    app = build_app(reset.today_of(now))  # 10. the same day as the samples: Melbourne's
 
     import uvicorn
 
@@ -269,7 +300,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--migrate-only",
         action="store_true",
-        help="The checks, the migration, the mark and the first Platform admin. Then it stops.",
+        help=(
+            "The checks, the migration, the mark, the run engine's tables and the first "
+            "Platform admin. Then it stops."
+        ),
     )
     args = parser.parse_args(argv)
     quiet_libraries()
@@ -281,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
     from sqlalchemy.exc import OperationalError
 
     from core.demo import DemoRefused
+    from core.runs.checkpoint import CheckpointStoreError
 
     try:
         return run(local=args.local, migrate_only=args.migrate_only)
@@ -289,6 +324,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except (OperationalError, psycopg.OperationalError):
         say(DATABASE_DOWN)
+        return 1
+    except CheckpointStoreError:
+        say(RUN_ENGINE_FAILED)
         return 1
 
 

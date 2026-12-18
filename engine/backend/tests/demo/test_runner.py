@@ -2,7 +2,8 @@
 
 Its steps are stood in for, so these tests show the order and what stops it: the checks come
 first, the block on outside hosts is on before the database is touched, the mark is written
-before the first person, `--migrate-only` stops before the samples, and a refusal changes nothing.
+before the first person, the run engine's tables are made before anyone can start a run,
+`--migrate-only` stops before the samples, and a refusal changes nothing.
 The samples themselves are in `test_samples.py`, and the real start is checked at the laptop.
 """
 
@@ -17,6 +18,7 @@ from sqlalchemy.exc import OperationalError
 
 from core import cli
 from core.config import Settings, get_settings
+from core.runs.checkpoint import CheckpointStoreError
 from demo import app as demo_app
 from demo import block, guard, reset, serve
 from tests.demo.made_up import MADE_UP
@@ -26,6 +28,7 @@ EVERY_STEP = [
     "check_database",
     "migrate",
     "mark_database",
+    "run_engine",
     "first_admin",
     "local_admin",
     "samples",
@@ -55,6 +58,7 @@ class Steps:
         self.settings: dict[str, Settings] = {}
         self.first_admin_ok = True
         self.database_error: Exception | None = None
+        self.run_engine_ok = True
         self.served: Any = None  # what uvicorn was given
         self.samples_now: Any = None  # the moment the samples' step was given
         self.app_day: Any = None  # the day the app's stand-ins were built for
@@ -80,6 +84,12 @@ class Steps:
         async def mark_database() -> str:
             note("mark_database")
             return "Wrote the demo's mark."
+
+        async def set_up_run_engine() -> str:
+            note("run_engine")
+            if not self.run_engine_ok:
+                raise CheckpointStoreError("The run checkpoint store couldn't be set up.")
+            return serve.RUN_ENGINE_READY
 
         async def first_admin() -> tuple[str, bool]:
             note("first_admin")
@@ -108,6 +118,7 @@ class Steps:
         monkeypatch.setattr(serve, "make_database", make_database)
         monkeypatch.setattr(serve, "check_database", check_database)
         monkeypatch.setattr(serve, "mark_database", mark_database)
+        monkeypatch.setattr(serve, "set_up_run_engine", set_up_run_engine)
         monkeypatch.setattr(serve, "local_admin", local_admin)
         monkeypatch.setattr(cli, "migrate", migrate)
         monkeypatch.setattr(cli, "first_admin", first_admin)
@@ -202,10 +213,15 @@ def test_the_migrate_step_stops_before_the_samples_and_never_builds_the_app(
 ) -> None:
     assert serve.main(["--local", "--migrate-only"]) == 0
 
-    assert steps.ran == EVERY_STEP[:6]
+    assert steps.ran == EVERY_STEP[:7]
     assert steps.ran.index("mark_database") < steps.ran.index("first_admin")  # choice 7
+    # The run engine's tables are made by the migrate step too, in a database with the mark:
+    # on a server the first run would otherwise make them inside a person's request.
+    assert steps.ran.index("mark_database") < steps.ran.index("run_engine")
     assert get_settings().ms_tenant_id is None  # the runner's own values were never set
-    assert "Wrote the demo's mark." in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "Wrote the demo's mark." in said
+    assert serve.RUN_ENGINE_READY in said
 
 
 def test_without_the_flag_no_database_is_made_and_no_admin_is_made_up(
@@ -243,7 +259,7 @@ def test_the_migrate_step_migrates_whatever_the_start_may_do(
 
     assert serve.main(["--migrate-only"]) == 0
 
-    assert steps.ran == ["check_database", "migrate", "mark_database", "first_admin"]
+    assert steps.ran == ["check_database", "migrate", "mark_database", "run_engine", "first_admin"]
 
 
 # --- What stops it -------------------------------------------------------------------------------
@@ -315,6 +331,32 @@ def test_a_database_that_is_down_is_said_in_plain_words(
 
     assert serve.DATABASE_DOWN in capsys.readouterr().err
     assert steps.ran == ["make_database", "check_database"]
+
+
+def test_run_engine_tables_that_cant_be_made_stop_the_start_in_plain_words(
+    steps: Steps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    steps.run_engine_ok = False
+
+    assert serve.main(["--local"]) == 1
+
+    assert serve.RUN_ENGINE_FAILED in capsys.readouterr().err
+    assert steps.ran[-1] == "run_engine"
+
+
+def test_a_start_that_may_not_migrate_still_makes_the_run_engines_tables(
+    steps: Steps, server_env: Callable[..., None]
+) -> None:
+    """They are the run engine's own, which live's app also makes when it needs them: the
+    setting that keeps a start from migrating says nothing about them."""
+    server_env(
+        DEMO_MODE="true", POSTGRES_DB=guard.DATABASE, ANTHROPIC_API_KEY="", AUTO_MIGRATE="false"
+    )
+
+    assert serve.main([]) == 0
+
+    assert "migrate" not in steps.ran
+    assert steps.ran.index("run_engine") < steps.ran.index("samples")
 
 
 def test_a_first_admin_that_cant_be_made_stops_the_start(
