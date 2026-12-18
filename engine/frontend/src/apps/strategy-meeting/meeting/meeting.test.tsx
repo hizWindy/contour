@@ -25,6 +25,7 @@ import {
   keptNote,
   meeting,
   MEETING_ID,
+  meetingUnderWay,
   noMeeting,
   unsureNote,
 } from './fixtures'
@@ -665,6 +666,162 @@ describe('what AI heard', () => {
     ])
     // The note is handled: it doesn't ask again.
     expect(within(card).queryByRole('form', { name: 'Add an action by hand' })).toBeNull()
+  })
+})
+
+/** The server's refusal, as a fake answer. */
+function refused(): Response {
+  return Response.json(
+    { title: 'Who owns this?', status: 422, code: 'meeting_person_invalid', detail: null },
+    { status: 422 },
+  )
+}
+
+/**
+ * Holds the first call that `matches` until the test lets it go: with the server's own answer,
+ * or another one.
+ */
+function holdFirst(matches: (method: string, path: string) => boolean) {
+  let release: (answer?: Response) => void = () => undefined
+  let held = false
+  const before: ServeOptions['before'] = (call, answer) => {
+    if (held || !matches(call.method, call.path)) return undefined
+    held = true
+    return new Promise<Response>((resolve) => {
+      release = (given) => {
+        resolve(given ?? answer())
+      }
+    })
+  }
+  return { before, release: (given?: Response) => release(given) }
+}
+
+describe('a press on its way (DESIGN.md "A busy button keeps the focus")', () => {
+  beforeEach(() => {
+    asWidth(1366)
+  })
+
+  it('keeps the focus on Add both, sends a second Enter nowhere, and keeps it when it fails', async () => {
+    const hold = holdFirst((method, path) => method === 'POST' && path.endsWith('/add'))
+    const server = serve(meeting({ at_step: 1 }), [RUN], { before: hold.before })
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    const card = screen.getByRole('region', { name: 'What did we agree?' })
+    await user.type(
+      within(card).getByRole('textbox', { name: 'Type what was agreed' }),
+      'Jo sends the layout by Friday{Enter}',
+    )
+    const add = await within(card).findByRole('button', { name: 'Add both' })
+    add.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(add).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(add).not.toBeDisabled()
+    expect(add).toHaveFocus()
+    // The picks stay as they are while it goes.
+    expect(within(card).getByRole('combobox', { name: 'Who does it' })).not.toBeDisabled()
+    expect(within(card).getByRole('button', { name: 'Not now' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    await user.keyboard('{Enter}')
+    expect(server.calls.filter((call) => call.path.endsWith('/add'))).toHaveLength(1)
+
+    // It fails: the line says why, and the focus is still on Add both, ready to try again.
+    hold.release(refused())
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Who owns this?')
+    await waitFor(() => {
+      expect(add).not.toHaveAttribute('aria-disabled')
+    })
+    expect(add).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    expect(
+      await within(card).findByRole('region', { name: 'Agreed for Northwind Logistics' }),
+    ).toHaveTextContent('Send two reception options')
+    expect(server.calls.filter((call) => call.path.endsWith('/add'))).toHaveLength(2)
+    await waitFor(() => {
+      expect(within(card).getByRole('textbox', { name: 'Type what was agreed' })).toHaveFocus()
+    })
+  })
+
+  it('keeps the focus in the box Enter was pressed in while an action by hand goes, and sends it once', async () => {
+    const hold = holdFirst((method, path) => method === 'POST' && path.endsWith('/actions'))
+    const server = serve(meeting({ at_step: 1, ai_on: false }), [RUN], {
+      noteFor: (body) => keptNote({ body: body.body, project_id: body.project_id ?? null }),
+      before: hold.before,
+    })
+    const { user } = open(server)
+    await showing('Northwind Logistics')
+    const card = screen.getByRole('region', { name: 'What did we agree?' })
+    await user.type(
+      within(card).getByRole('textbox', { name: 'Type what was agreed' }),
+      'Jo sends the layout by Friday{Enter}',
+    )
+    const byHand = await within(card).findByRole('form', { name: 'Add an action by hand' })
+    await user.click(within(byHand).getByRole('combobox', { name: 'Who does it' }))
+    await user.click(await screen.findByRole('option', { name: 'Jo Sample' }))
+    const what = within(byHand).getByRole('textbox', { name: 'What' })
+    await user.click(what)
+    await user.keyboard('{Enter}')
+    const button = within(byHand).getByRole('button', { name: 'Add action' })
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(button).not.toBeDisabled()
+    expect(what).not.toBeDisabled()
+    expect(what).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.click(button)
+    expect(sent(server, `POST ${ONE}/actions`)).toHaveLength(1)
+
+    hold.release()
+    expect(
+      await within(card).findByRole('region', { name: 'Agreed for Northwind Logistics' }),
+    ).toHaveTextContent('Jo sends the layout by Friday')
+    expect(sent(server, `POST ${ONE}/actions`)).toHaveLength(1)
+  })
+
+  it('keeps the focus on Take back while it goes, then moves it to the next row, then to the box', async () => {
+    const hold = holdFirst((method, path) => method === 'DELETE' && path.includes('/actions/'))
+    const server = serve({ ...meetingUnderWay(), at_step: 3 }, [RUN], { before: hold.before })
+    const { user } = open(server)
+    await showing('Harbourside Partners')
+    const agreed = screen.getByRole('region', { name: 'Agreed for Harbourside Partners' })
+    const first = within(agreed).getByRole('button', {
+      name: 'Take back: Send two reception options',
+    })
+    const second = within(agreed).getByRole('button', { name: 'Take back: Value' })
+    first.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(first).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(second).toHaveAttribute('aria-disabled', 'true')
+    expect(first).not.toBeDisabled()
+    expect(first).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.click(second)
+    expect(server.calls.filter((call) => call.method === 'DELETE')).toHaveLength(1)
+
+    // It goes, and the row leaves: the focus moves to the next row's Take back.
+    hold.release()
+    await waitFor(() => {
+      expect(first).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(second).toHaveFocus()
+    })
+    // The last one leaves with its list: the focus goes back to the box to type in.
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Agreed for Harbourside Partners' })).toBeNull()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Type what was agreed' })).toHaveFocus()
+    })
+    expect(server.calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
   })
 })
 

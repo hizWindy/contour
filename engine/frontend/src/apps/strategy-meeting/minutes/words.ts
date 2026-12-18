@@ -31,9 +31,15 @@ export const SUMMARY_NOT_SENT = "The summary isn't sent yet."
 export const NOTHING_TO_SEND_YET = 'Nothing to send yet.'
 export const EVERY_PROJECT = 'Every project came up.'
 
-/** "52 minutes · 6 came". */
+export const UNDER_A_MINUTE = 'Under a minute'
+
+/**
+ * "52 minutes · 6 came". The server counts whole minutes (`minutes_long`, rounded down), so a
+ * meeting of 37 seconds is 0: "Under a minute · 6 came".
+ */
 export function lengthWords(minutes: number, came: number): string {
-  return `${pluralise(minutes, 'minute')} · ${formatNumber(came)} came`
+  const long = minutes < 1 ? UNDER_A_MINUTE : pluralise(minutes, 'minute')
+  return `${long} · ${formatNumber(came)} came`
 }
 
 /** "14 of 18". */
@@ -128,9 +134,13 @@ export const GROUP_TICKS = {
   emails: 'Send all the emails',
 } as const
 
-/** "Show the 6 tasks". */
-export function showWords(open: boolean, count: number, what: string): string {
-  return `${open ? HIDE : SHOW} the ${formatNumber(count)} ${what}`
+/** "Show the 6 tasks", "Hide the 1 change": one and many read right. */
+export function showWords(
+  open: boolean,
+  count: number,
+  [one, many]: readonly [one: string, many: string],
+): string {
+  return `${open ? HIDE : SHOW} the ${pluralise(count, one, many)}`
 }
 
 export const GROUP_THINGS = {
@@ -171,7 +181,12 @@ export function alsoSent(sent: number): string {
   return ` · ${formatNumber(sent)} sent`
 }
 
-/** A change: "Stage: from Proposal to Negotiation". */
+/** " · 1 didn't go", after the count of a group with a part that didn't go. */
+export function alsoFailed(failed: number): string {
+  return ` · ${formatNumber(failed)} didn't go`
+}
+
+/** A change: "Close date: from Fri 12 Mar 2027 to Fri 9 Apr 2027". */
 export function changeWords(field: string, from: string | null, to: string): string {
   return `${field}: from ${from ?? NOT_SET} to ${to}`
 }
@@ -252,6 +267,13 @@ export const SEND_SUMMARY = 'Send the summary'
 export const PREVIEW = 'Preview'
 export const NOBODY_GETS_IT = 'Nobody will get it'
 export const TICK_PEOPLE = 'Tick people under "An email to each person".'
+/**
+ * Why nobody can get it, when no email can go: each address isn't a Contour one, the server's one
+ * reason an email can't go (`NOT_CONTOUR` in the backend's `send.py`).
+ */
+export const NO_CONTOUR_ADDRESS = 'Emails go only to Contour addresses, and nobody here has one.'
+/** Why nobody can get it, when there is no email at all: who gets one (the backend's `send.py`). */
+export const NOBODY_TO_EMAIL = 'Nobody came, owns an action or is picked to get the minutes.'
 export const OWN_ACTIONS_FIRST = 'Their own actions first, then this summary.'
 export const NO_POINTS = 'Nothing was recorded.'
 /** The points Add to the minutes added from the transcript, apart from the summary's own. */

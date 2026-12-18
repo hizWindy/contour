@@ -27,6 +27,7 @@ import StatusUpdatesPage from './index'
 import {
   AFTERNOON,
   BASE,
+  holdCalls,
   onTheDayBefore,
   problem,
   sam,
@@ -68,6 +69,19 @@ function draft(name: string): HTMLElement {
 }
 
 describe('Status updates on a laptop', () => {
+  it('keeps the open tab’s underline whole: the tab row holds its tabs, and scrolls only on a phone', async () => {
+    onTheDayBefore()
+    open()
+    const mine = await screen.findByRole('tab', { name: /^Your updates/, selected: true })
+    expect(mine.querySelector('[data-slot="tab-indicator"]')).not.toBeNull()
+    // jsdom has no layout, so the classes say it (`scripts/strategy-updates.js` measures it). A
+    // row that scrolls sideways cuts off what sticks out below it too: on touch its 44px tabs did,
+    // and the underline under them with it.
+    const row = screen.getByRole('tablist', { name: 'Your updates or the team' })
+    expect(row).toHaveClass('touch:h-auto', 'max-sm:overflow-x-auto')
+    expect(row).not.toHaveClass('overflow-x-auto')
+  })
+
   it('shows the meeting, who has not started, mine up to date, and the drafts side by side', async () => {
     onTheDayBefore()
     open()
@@ -513,6 +527,124 @@ describe('Status updates on a laptop', () => {
     expect(edit).toHaveFocus()
     expect(calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({ choice: 'own' })
     expect(within(draft('Contoso Pharmaceuticals')).getByText('Edited by you')).toBeVisible()
+  })
+})
+
+describe('A busy button keeps the focus (DESIGN.md)', () => {
+  it('keeps it on Save while it checks, then on "Saving…" once Undo has gone', async () => {
+    exactClock()
+    const hold = holdCalls(
+      (call) => call.path === `${BASE}/preview` || call.path === `${BASE}/save`,
+    )
+    const { calls, user } = open({ held: hold.held })
+    const save = await screen.findByRole('button', { name: 'Save 2 updates to HubSpot' })
+    save.focus()
+    await user.keyboard('{Enter}')
+    // The same button: its words swap, and it is marked off, never disabled.
+    await waitFor(() => {
+      expect(save).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(save).toHaveTextContent('Checking…')
+    expect(save).not.toBeDisabled()
+    expect(save).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(writes(calls)).toEqual(['POST /preview'])
+
+    hold.release()
+    expect(await screen.findByRole('button', { name: 'Undo' })).toHaveFocus()
+    await wait(HOLD_MS)
+    const saving = await screen.findByRole('button', { name: 'Saving…' })
+    await waitFor(() => {
+      expect(saving).toHaveFocus()
+    })
+    expect(saving).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Enter}')
+    expect(writes(calls)).toEqual(['POST /preview', 'POST /save'])
+
+    hold.release()
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'See key projects' })).toHaveFocus()
+    })
+    expect(writes(calls)).toEqual(['POST /preview', 'POST /save'])
+  })
+
+  it("keeps it on Edit's Save while it saves, and a second Enter sends nothing", async () => {
+    exactClock()
+    const hold = holdCalls((call) => call.method === 'PATCH')
+    const { calls, user } = open({ held: hold.held })
+    await screen.findByRole('button', { name: 'Save 2 updates to HubSpot' })
+    const edit = within(draft('Contoso Pharmaceuticals')).getByRole('button', { name: 'Edit' })
+    await user.click(edit)
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the update' })
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Status update' }),
+      ' Their legal team asked for one change.',
+    )
+    const save = within(dialog).getByRole('button', { name: 'Save changes' })
+    save.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(save).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(save).toHaveTextContent('Saving changes…')
+    expect(save).not.toBeDisabled()
+    expect(save).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+
+    hold.release()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(edit).toHaveFocus()
+    })
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+  })
+
+  it('keeps it on Try again while it checks, and a second Enter sends nothing', async () => {
+    exactClock()
+    const reason = "HubSpot didn't answer, so this update wasn't saved. Try again in a minute."
+    let previews = 0
+    const hold = holdCalls((call) => call.path === `${BASE}/preview` && ++previews > 1)
+    const { calls, user } = open({
+      held: hold.held,
+      // HubSpot takes Contoso's and not Northwind's, as in the test above.
+      save: (_call, state) => {
+        const failed = northwind({ version: 2, state: 'not_saved', error: reason })
+        const saved = contoso({ version: 2, state: 'saved', ready: true, ready_reason: 'updated' })
+        state.page = {
+          ...state.page,
+          items: state.page.items.map((item) =>
+            item.project_id === NORTHWIND ? failed : item.project_id === CONTOSO ? saved : item,
+          ),
+        }
+        return Response.json({
+          items: [
+            { project_id: NORTHWIND, saved: false, problem: reason, card: failed },
+            { project_id: CONTOSO, saved: true, problem: null, card: saved },
+          ],
+        })
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Save 2 updates to HubSpot' }))
+    await screen.findByRole('button', { name: 'Undo' })
+    await wait(HOLD_MS)
+    const card = (await screen.findByText(reason)).closest('article') as HTMLElement
+    const tryAgain = await within(card).findByRole('button', { name: 'Try again' })
+    tryAgain.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(tryAgain).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(tryAgain).not.toBeDisabled()
+    expect(tryAgain).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(calls.filter((call) => call.path === `${BASE}/preview`)).toHaveLength(2)
+
+    hold.release()
+    expect(await screen.findByRole('button', { name: 'Undo' })).toHaveFocus()
+    expect(calls.filter((call) => call.path === `${BASE}/preview`)).toHaveLength(2)
   })
 })
 

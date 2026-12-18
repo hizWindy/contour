@@ -183,6 +183,20 @@ describe('Minutes on a laptop', () => {
     })
   })
 
+  it('shows a deal’s change as the tab makes it: its close date, from and to', async () => {
+    asWidth(1440)
+    const { user } = open()
+    await ready()
+    // One change: its Show reads right for one.
+    await user.click(screen.getByRole('button', { name: 'Show the 1 change' }))
+    const row = screen.getByRole('checkbox', { name: 'Northwind fit-out' }).closest('li')
+    expect(row).toHaveTextContent('Close date: from Fri 12 Mar 2027 to Fri 9 Apr 2027')
+    expect(screen.getByRole('button', { name: 'Hide the 1 change' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  })
+
   it('holds the send 5 seconds, and Undo sends nothing', async () => {
     asWidth(1440)
     vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -229,7 +243,7 @@ describe('Minutes on a laptop', () => {
     expect(screen.queryByText('Nothing is ticked to send.')).toBeNull()
   })
 
-  it('shows a failed part with why, and its Try again sends it alone', async () => {
+  it('shows a failed part with why without a click, and its Try again sends it alone', async () => {
     asWidth(1440)
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const why = "HubSpot didn't answer in time."
@@ -258,7 +272,20 @@ describe('Minutes on a laptop', () => {
       await screen.findByText(/1 part didn't go: Try again sends only those\./),
     ).toBeInTheDocument()
     expect(screen.getByText('1 to send')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
+    // Its group counts it, and opens by itself: the why shows without a click. The others don't.
+    expect(
+      screen.getByText(
+        "1 of 1 · one per action, on each owner's Tasks page · 1 sent · 1 didn't go",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide the 2 tasks' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Show the 1 change' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
     const row = screen.getByText('Send the second layout option').closest('li')
     expect(row).not.toBeNull()
     const failed = within(row as HTMLElement)
@@ -276,6 +303,57 @@ describe('Minutes on a laptop', () => {
     })
     expect(writesTo(calls, '/send')[1]?.body).toEqual({ keys: [TASK_TWO] })
     expect(await screen.findByText('Sent: 1 task in HubSpot.')).toBeInTheDocument()
+    // Once it went, its group stays open: nothing folds away under the focus.
+    expect(screen.getByRole('button', { name: 'Hide the 2 tasks' })).toBeInTheDocument()
+    expect(screen.getByText('2 tasks sent')).toBeInTheDocument()
+  })
+
+  it('keeps the focus on Save while the summary saves, and a second Enter sends nothing', async () => {
+    asWidth(1440)
+    let release: () => void = () => undefined
+    const { user, calls } = open({
+      summary: (text) =>
+        new Promise<Response>((resolve) => {
+          release = () => {
+            const before = minutesOf()
+            const lines = (text ?? '').split('\n')
+            resolve(
+              Response.json({
+                ...before,
+                summary: { ...before.summary, lines, by: 'you', can_go_back: true },
+              }),
+            )
+          }
+        }),
+    })
+    await ready()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the summary' })
+    const field = within(dialog).getByLabelText('One point per line')
+    await user.clear(field)
+    await user.type(field, 'Harbourline needs a second layout.')
+    const save = within(dialog).getByRole('button', { name: 'Save changes' })
+    save.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(save).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(save).not.toBeDisabled()
+    expect(save).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(writesTo(calls, '/summary')).toHaveLength(1)
+
+    await act(async () => {
+      release()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus()
+    })
+    expect(writesTo(calls, '/summary')).toHaveLength(1)
   })
 
   it("edits the summary, and goes back to the AI's", async () => {
@@ -711,7 +789,11 @@ describe('Minutes on a phone', () => {
     ).minutes
     const { user, calls } = open({ minutes: failedOnce })
     await user.click(await screen.findByRole('button', { name: /What goes out/ }))
-    await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
+    // The group with the part that didn't go is open already.
+    expect(screen.getByRole('button', { name: 'Hide the 2 tasks' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
     await user.click(screen.getByRole('button', { name: 'Try again: Send the test fit' }))
     await waitOut()
     await waitFor(() => {
@@ -783,6 +865,68 @@ describe('Minutes for each person and each state', () => {
     await user.click(screen.getByRole('button', { name: 'Show the 3 emails' }))
     expect(screen.getByText(problem)).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Jo Sample' })).toBeDisabled()
+  })
+
+  describe('the Summary, when nobody will get it', () => {
+    /** The minutes with each email changed. */
+    function withEmails(change: (email: Minutes['outgoing']['emails'][number]) => object) {
+      const minutes = minutesOf()
+      return {
+        ...minutes,
+        outgoing: {
+          ...minutes.outgoing,
+          emails: minutes.outgoing.emails.map((email) => ({ ...email, ...change(email) })),
+        },
+      }
+    }
+    const goesTo = () => {
+      const row = document.querySelector<HTMLElement>('[data-slot="summary-goes-to"]')
+      if (!row) throw new Error('no "goes to" row')
+      return row
+    }
+    const NO_CONTOUR = 'Emails go only to Contour addresses, and nobody here has one.'
+
+    it('points at the ticks while someone could get it', async () => {
+      asWidth(1440)
+      const { user } = open()
+      await ready()
+      await user.click(screen.getByRole('checkbox', { name: 'Send all the emails' }))
+      expect(goesTo()).toHaveTextContent(
+        'Nobody will get itTick people under "An email to each person".',
+      )
+    })
+
+    it('says why when nobody has a Contour address: no ticks to point at', async () => {
+      asWidth(1440)
+      open({ minutes: withEmails(() => ({ problem: "Not a Contour address, so it isn't sent." })) })
+      await ready()
+      expect(
+        screen.getByText('0 of 0 people · their own actions first, then the summary'),
+      ).toBeInTheDocument()
+      expect(goesTo()).toHaveTextContent(`Nobody will get it${NO_CONTOUR}`)
+      expect(screen.queryByText(/Tick people/)).toBeNull()
+    })
+
+    it('says why to a reader too, who has no ticks', async () => {
+      asWidth(1440)
+      const minutes = withEmails(() => ({ problem: "Not a Contour address, so it isn't sent." }))
+      open(
+        { minutes: { ...minutes, can_send: false, goes_to: 0 } },
+        strategyPerson('staff', [JOIN]),
+      )
+      await ready()
+      expect(goesTo()).toHaveTextContent(`Nobody will get it${NO_CONTOUR}`)
+    })
+
+    it('says nobody is there to email when there is no email at all', async () => {
+      asWidth(1440)
+      const minutes = minutesOf()
+      open({ minutes: { ...minutes, outgoing: { ...minutes.outgoing, emails: [] } } })
+      await ready()
+      expect(goesTo()).toHaveTextContent(
+        'Nobody will get itNobody came, owns an action or is picked to get the minutes.',
+      )
+    })
   })
 
   it("says AI is off: the summary is code's, and there's nothing to read a transcript", async () => {

@@ -1,7 +1,7 @@
 /**
  * Where the meeting's week is, in words (PLAN-V38 choices 15 and 41): the Now tile, the tiles on
- * Status updates and Actions, and Home's card, for each phase and person. The meeting is on
- * Tuesday 22 Dec 2026 at 9:00 am, Melbourne's time.
+ * Status updates and Actions, Home's card and the phone Home's status line, for each phase and
+ * person. The meeting is on Tuesday 22 Dec 2026 at 9:00 am, Melbourne's time.
  */
 import { describe, expect, it } from 'vitest'
 import { DAY_BEFORE, MEETING_DAY, strategyNow } from './now-fixtures'
@@ -12,6 +12,7 @@ import {
   meetingTitle,
   meetingWhen,
   nextDay,
+  nowStatus,
   nowWords,
   quarterMoney,
   readiness,
@@ -196,5 +197,51 @@ describe("Home's card (Part 7)", () => {
     [0, 'A$0'],
   ])('writes this quarter’s total of %d cents as Key projects does: %s', (cents, words) => {
     expect(quarterMoney(cents)).toBe(words)
+  })
+})
+
+describe("the phone Home's status line (choice 41)", () => {
+  const line = (lead: string | null, strong: string | null, tail: string | null) => ({
+    lead,
+    strong,
+    tail,
+  })
+
+  it('is Home’s sentence the day before, with my count in bold', () => {
+    expect(nowStatus(strategyNow(), DAY_BEFORE)).toEqual(
+      line('Your updates for tomorrow', '2 to check', null),
+    )
+    expect(nowStatus(strategyNow({ to_check: 0, mine_ready: 1 }), DAY_BEFORE)).toEqual(
+      line('Your updates for tomorrow', '1 of 2 ready', null),
+    )
+  })
+
+  it('says when the meeting is before how much of the list is ready, as the row has no card', () => {
+    expect(nowStatus(strategyNow({ mine: 0, mine_ready: 0, to_check: 0 }), DAY_BEFORE)).toEqual(
+      line('Tomorrow, 9:00 am', '12 of 18 ready', null),
+    )
+    expect(nowStatus(strategyNow({ phase: 'day' }), MEETING_DAY)).toEqual(
+      line('Today, 9:00 am', '12 of 18 ready', null),
+    )
+    expect(nowStatus(strategyNow({ phase: 'day', meeting_open: true }), MEETING_DAY)).toEqual(
+      line('On now', '12 of 18 ready', null),
+    )
+    expect(nowStatus(strategyNow({ phase: 'day', projects: 0, ready: 0 }), MEETING_DAY)).toEqual(
+      line('Today, 9:00 am', null, 'No key projects yet'),
+    )
+  })
+
+  it('says the minutes are ready after the meeting', () => {
+    expect(nowStatus(strategyNow({ phase: 'after', minutes_to_send: true }), EARLIER)).toEqual(
+      line(null, null, 'Minutes ready to send'),
+    )
+  })
+
+  it('counts my actions the rest of the week, one and many, or says "Nothing new"', () => {
+    const week = (count: number) =>
+      nowStatus(strategyNow({ phase: 'otherwise', my_actions_this_week: count }), EARLIER)
+    expect(week(3)).toEqual(line(null, '3 actions', 'are yours this week'))
+    expect(week(1)).toEqual(line(null, '1 action', 'is yours this week'))
+    expect(week(0)).toEqual(line(null, null, 'Nothing new'))
   })
 })

@@ -14,9 +14,10 @@
  * 1. **Every size, light and dark** (390, 768, 1024, 1280, 1440 and 1920px): nothing scrolls
  *    sideways and nothing is cut off, on the grid and with a project's panel open; the three tiles
  *    in one row once each has room, else two across with Now the whole width; the projects as
- *    cards on a phone, two lines on a tablet and at 1024px, seven columns from 1280px; the panel
- *    beside the list (576px) from a tablet up, and from the bottom on a phone, and Esc gives the
- *    focus back to its row; on a phone and a tablet, every control 44px tall or more.
+ *    cards on a phone (with the strategy date when its mark is about it), two lines on a tablet
+ *    and at 1024px, seven columns from 1280px; the panel beside the list (576px) from a tablet
+ *    up, and from the bottom on a phone, and Esc gives the focus back to its row; on a phone and
+ *    a tablet, every control 44px tall or more.
  * 2. **By keyboard alone, on a laptop:** the folded section opens; "Show only these", the group
  *    tabs with the arrow keys and "Show all"; Enter opens a row's panel; Edit and Esc, which leaves
  *    the form and keeps the panel; Esc closes the panel and the focus goes back to the row; Meeting
@@ -111,6 +112,7 @@ const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5311/'
 
 const NORTHWIND = fixtures.projectId(1)
 const SAMPLE_LEGAL = fixtures.projectId(2)
+const ACME_SOFTWARE = fixtures.projectId(3)
 const CONTOSO_MEDIA = fixtures.projectId(15)
 
 /** Someone with every tick: Run, and the Companies and Deals ticks. */
@@ -610,6 +612,46 @@ function checkShapes(shapes, at, shape) {
   }
 }
 
+/**
+ * On a card, a BD row's strategy date shows only when its mark is about it: Northwind's "Moved
+ * twice" and Acme's "Date passed" point at a date the card shows, and Sample Legal keeps the card
+ * short with the contract date alone.
+ */
+function cardDates(page) {
+  return page.evaluate(
+    (rows) =>
+      rows.map(({ name, id, date }) => {
+        const time = document.querySelector(
+          `[data-row-id="${id}"] [data-part="dates"] time[datetime="${date}"]`,
+        )
+        const line = time?.closest('p')
+        const shown = Boolean(
+          line &&
+          getComputedStyle(line).display !== 'none' &&
+          line.getBoundingClientRect().height > 0,
+        )
+        return { name, shown }
+      }),
+    [
+      { name: 'Northwind', id: NORTHWIND, date: '2026-12-29' },
+      { name: 'Acme', id: ACME_SOFTWARE, date: '2026-12-09' },
+      { name: 'Sample Legal', id: SAMPLE_LEGAL, date: '2026-12-29' },
+    ],
+  )
+}
+
+function checkCardDates(dates, at) {
+  const shown = (name) => dates.find((row) => row.name === name)?.shown
+  check(
+    shown('Northwind') === true && shown('Acme') === true,
+    `${at}: a card shows the strategy date its mark is about (Moved twice, Date passed)`,
+  )
+  check(
+    shown('Sample Legal') === false,
+    `${at}: a card with no date mark shows the contract date alone`,
+  )
+}
+
 /** The controls under `root` shorter than a finger: a row's own text buttons are the row's. */
 function smallControls(page, root) {
   return page.evaluate(
@@ -652,6 +694,7 @@ async function checkSize(browser, size, theme) {
   checkTiles(await tileRow(page), at)
   const shape = size.width < 640 ? 'card' : size.width < 1280 ? 'lines' : 'table'
   checkShapes(await projectShapes(page), `${at}, ${shape}`, shape)
+  if (shape === 'card') checkCardDates(await cardDates(page), at)
   if (touch) checkTaps(await smallControls(page, MAIN), at)
 
   // A project's panel: beside the list from a tablet up, from the bottom on a phone.

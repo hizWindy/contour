@@ -1,7 +1,8 @@
 /**
  * What goes out, as parts (PLAN-V38 choice 27): which can be ticked, the main button's four
  * wordings, the "Ready to send" tile at each point of a send, and a minutes email read back into
- * its parts for the preview.
+ * its parts for the preview. And a few of the page's words: one and many, and a meeting shorter
+ * than a minute.
  */
 import { describe, expect, it } from 'vitest'
 import { emailBlocks } from './email-text'
@@ -16,6 +17,7 @@ import {
   withStates,
 } from './fixtures'
 import { allSent, canTick, partsOf, readyTile, sendWords, tickedParts } from './parts'
+import { GROUP_THINGS, lengthWords, showWords } from './words'
 
 const minutes = minutesOf()
 const parts = partsOf(minutes.outgoing)
@@ -113,5 +115,21 @@ describe('the email, read back for its preview', () => {
       },
       { kind: 'link', label: 'See every action in Contour HQ' },
     ])
+  })
+})
+
+describe('the page’s words', () => {
+  it('says how long the meeting ran, and "Under a minute" for one shorter than that', () => {
+    expect(lengthWords(52, 3)).toBe('52 minutes · 3 came')
+    expect(lengthWords(1, 3)).toBe('1 minute · 3 came')
+    // The server counts whole minutes, rounded down: 37 seconds is 0.
+    expect(lengthWords(0, 3)).toBe('Under a minute · 3 came')
+  })
+
+  it('names a group’s Show and Hide for one part and for many', () => {
+    expect(showWords(false, 1, GROUP_THINGS.changes)).toBe('Show the 1 change')
+    expect(showWords(true, 1, GROUP_THINGS.tasks)).toBe('Hide the 1 task')
+    expect(showWords(false, 2, GROUP_THINGS.tasks)).toBe('Show the 2 tasks')
+    expect(showWords(true, 3, GROUP_THINGS.emails)).toBe('Hide the 3 emails')
   })
 })

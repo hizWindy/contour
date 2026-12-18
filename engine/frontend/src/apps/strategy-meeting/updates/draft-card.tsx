@@ -292,9 +292,13 @@ export function DraftCard({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={waits}
+                aria-disabled={waits || undefined}
                 aria-describedby={titleId}
-                onClick={onTryAgain}
+                onClick={() => {
+                  if (waits) return
+                  onTryAgain()
+                }}
+                className={WAITS}
               >
                 {TRY_AGAIN}
               </Button>

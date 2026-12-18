@@ -17,7 +17,7 @@ import type {
   StrategySection,
 } from '@/api/hooks/strategy-projects'
 import { centsOrNull, centsToDecimal } from '@/lib/money'
-import type { ProjectMark, ProjectRowData } from '../kit'
+import type { DateMark, ProjectMark, ProjectRowData } from '../kit'
 import { IN_THE_NEWS } from '../kit/words'
 import { UPDATES_PATH } from '../names'
 import { DATE_PASSED, movedWords, NEW, TALK_FIRST_MARK, valueChangeWords } from './words'
@@ -149,6 +149,17 @@ function marksOf(project: StrategyProject): ProjectMark[] {
   return marks
 }
 
+/**
+ * The mark on the date that places the project ("That date" in the API): BD's strategy date when
+ * it has one, else the contract date. The row shows the date its mark is about, even on a card.
+ */
+function dateMarkOf(project: StrategyProject): DateMark | null {
+  const about = project.date_kind === 'strategy' ? 'strategy' : 'contract'
+  if (project.date_passed) return { kind: 'passed', words: DATE_PASSED, about }
+  if (project.date_moved) return { kind: 'moved', words: movedWords(project.date_moves), about }
+  return null
+}
+
 /** A project as the kit's row draws it. */
 export function rowOf(project: StrategyProject): ProjectRowData {
   return {
@@ -161,11 +172,7 @@ export function rowOf(project: StrategyProject): ProjectRowData {
     value: centsOrNull(project.amount_cents),
     strategyBy: project.group === 'bd' ? project.strategy_on : null,
     contractBy: project.close_on,
-    dateMark: project.date_passed
-      ? { kind: 'passed', words: DATE_PASSED }
-      : project.date_moved
-        ? { kind: 'moved', words: movedWords(project.date_moves) }
-        : null,
+    dateMark: dateMarkOf(project),
     rating: project.rating,
     status: project.status,
     updated: project.status_on,

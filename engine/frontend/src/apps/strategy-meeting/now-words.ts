@@ -14,12 +14,16 @@
  * Home's card says when the meeting is above its line, so the line never says it again: on the day
  * it is "12 of 18 ready", and the rest of the week has no "Next meeting: …" under it.
  *
+ * The phone Home's row has no card around it, so its status line (`nowStatus`) says when first:
+ * "Today, 9:00 am · **12 of 18 ready**".
+ *
  * The meeting's time is Melbourne's, as every time in the app is and as Today's item says it.
  * Counts only, from Contour HQ's own tables: nothing here asks AI or HubSpot.
  */
 import type { StrategyNow } from '@/api/hooks/strategy-meeting'
 import { formatTime, melbourneDate, pluralise } from '@/lib/format'
 import { centsToDecimal, formatMoney } from '@/lib/money'
+import { NOTHING_NEW } from '@/shell/status-facts'
 import { dayWords, readyWords } from './kit/words'
 import { ACTIONS_PATH, MINUTES_PATH, STRATEGY_MEETING_PATH, UPDATES_PATH } from './names'
 
@@ -34,6 +38,8 @@ export const OPEN_ACTIONS = 'Open Actions'
 export const YOURS_THIS_WEEK = 'Yours this week'
 export const NOW_FAILED = "Where the meeting's week is couldn't be loaded right now."
 export const LOADING_NOW = "Loading where the meeting's week is."
+export const YOUR_UPDATES_FOR_TOMORROW = 'Your updates for tomorrow'
+export const MINUTES_READY = 'Minutes ready to send'
 
 /** The day after `day` (YYYY-MM-DD), as the API writes a day. */
 export function nextDay(day: string): string {
@@ -114,10 +120,15 @@ export function quarterMoney(cents: number): string {
   })
 }
 
+/** "is yours this week" after one action, "are yours this week" after none or many. */
+function yoursTail(count: number): string {
+  return `${count === 1 ? 'is' : 'are'} yours this week`
+}
+
 /** "3 actions are yours this week", "1 action is yours this week", "No actions are yours this week". */
 export function actionsThisWeek(count: number): string {
-  if (count === 0) return 'No actions are yours this week'
-  return `${pluralise(count, 'action')} ${count === 1 ? 'is' : 'are'} yours this week`
+  if (count === 0) return `No actions ${yoursTail(count)}`
+  return `${pluralise(count, 'action')} ${yoursTail(count)}`
 }
 
 /** "2 updates to check": the menu's count, as a screen reader hears it after the page's name. */
@@ -145,6 +156,13 @@ export function yoursThisWeek(now: StrategyNow, today: string = melbourneDate())
 /** Who is ready for the meeting: "12 of 18 ready", then what ready means. */
 export function readiness(now: StrategyNow, today: string = melbourneDate()): TileWords {
   return { title: meetingTitle(now, today), figure: listReady(now), line: now.ready_words }
+}
+
+/** My updates for tomorrow: "2 to check", or "1 of 2 ready" once nothing waits for my check. */
+function mineFigure(now: StrategyNow): string {
+  return now.to_check > 0
+    ? `${String(now.to_check)} to check`
+    : readyWords(now.mine_ready, now.mine)
 }
 
 /** The Now tile, and Home's line: what is live in the meeting's week for me. */
@@ -188,9 +206,8 @@ export function nowWords(
           homeLine: team,
         }
       }
-      const title = 'Your updates for tomorrow'
-      const figure =
-        now.to_check > 0 ? `${String(now.to_check)} to check` : readyWords(now.mine_ready, now.mine)
+      const title = YOUR_UPDATES_FOR_TOMORROW
+      const figure = mineFigure(now)
       return {
         title,
         figure,
@@ -221,7 +238,7 @@ export function nowWords(
         line: null,
         to: MINUTES_PATH,
         go: OPEN_MINUTES,
-        sentence: 'Minutes ready to send',
+        sentence: MINUTES_READY,
         homeLine: null,
       }
     case 'otherwise':
@@ -233,5 +250,54 @@ export function nowWords(
         sentence: actionsThisWeek(now.my_actions_this_week),
         homeLine: null,
       }
+  }
+}
+
+/**
+ * The phone Home's status line (PLAN-V33 choice 33): words before a " · ", the count in bold, then
+ * the words after it. A line with nothing bold has its words in `tail`.
+ */
+export interface NowStatus {
+  /** Whose updates, or when the meeting is: "Your updates for tomorrow", "Today, 9:00 am". */
+  lead: string | null
+  /** The count, in bold: "2 to check", "12 of 18 ready", "3 actions". */
+  strong: string | null
+  /** The words after it, or the whole line when nothing is bold: "are yours this week". */
+  tail: string | null
+}
+
+/**
+ * The Strategy meeting's status line on the phone Home's "Your work": Home's sentence, with its
+ * count in bold, from the same read. The row has no card around it to say when the meeting is, so
+ * the meeting's own line says it first.
+ *
+ * - **The day before,** with a project of mine on the list: "Your updates for tomorrow · **2 to
+ *   check**".
+ * - **The day before** for someone with none, **and on the day:** "Tomorrow, 9:00 am · **12 of 18
+ *   ready**", "Today, 9:00 am · …" or "On now · …", or "… · No key projects yet".
+ * - **After, until sent:** "Minutes ready to send".
+ * - **Otherwise:** "**3 actions** are yours this week", or "Nothing new" with none, as every
+ *   status line says with nothing above 0.
+ */
+export function nowStatus(now: StrategyNow, today: string = melbourneDate()): NowStatus {
+  switch (now.phase) {
+    case 'day_before':
+    case 'day': {
+      if (now.phase === 'day_before' && now.mine > 0) {
+        return { lead: YOUR_UPDATES_FOR_TOMORROW, strong: mineFigure(now), tail: null }
+      }
+      const lead = meetingWhen(now, today)
+      return now.projects > 0
+        ? { lead, strong: readyWords(now.ready, now.projects), tail: null }
+        : { lead, strong: null, tail: NO_KEY_PROJECTS }
+    }
+    case 'after':
+      return { lead: null, strong: null, tail: MINUTES_READY }
+    case 'otherwise': {
+      const count = now.my_actions_this_week
+      return count > 0
+        ? { lead: null, strong: pluralise(count, 'action'), tail: yoursTail(count) }
+        : { lead: null, strong: null, tail: NOTHING_NEW }
+    }
   }
 }

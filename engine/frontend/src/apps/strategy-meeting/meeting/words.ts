@@ -27,6 +27,13 @@ export const NOTHING_DISCUSSED = 'Nothing discussed yet'
 export const AGENDA_LATER = 'The agenda shows here once the meeting starts.'
 export const SO_FAR_LATER = 'What the meeting discusses and agrees shows here.'
 
+// --- A teammate with the Join tick alone ----------------------------------------------------------
+
+/** The screen is the Run tick's: for a teammate, where they are, not a missing tick. TBC. */
+export const CHAIR_ONLY = 'Only the person running the meeting opens this screen.'
+/** Under it, with the way back. TBC. */
+export const CHAIR_ONLY_LINE = "Key projects has the list, with each project's update."
+
 // --- The top bar and the foot -------------------------------------------------------------------
 
 export const END_MEETING = 'End meeting'

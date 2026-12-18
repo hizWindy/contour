@@ -37,7 +37,7 @@ const NORTHWIND: ProjectRowData = {
   value: '4200000',
   strategyBy: '2026-12-19',
   contractBy: '2027-03-12',
-  dateMark: { kind: 'moved', words: 'Moved twice' },
+  dateMark: { kind: 'moved', words: 'Moved twice', about: 'strategy' },
   rating: 4,
   status:
     'The board meets on 18 Dec to pick between two buildings. Jo has the CFO’s numbers and a test fit for both.',
@@ -65,7 +65,7 @@ const HARBOURSIDE: ProjectRowData = {
   value: '12300000',
   strategyBy: '2026-11-28',
   contractBy: '2027-06-30',
-  dateMark: { kind: 'passed', words: 'Date passed' },
+  dateMark: { kind: 'passed', words: 'Date passed', about: 'strategy' },
   rating: 5,
   status:
     'Their lease ends in June 2028 and the property team wants a decision by March. Two other fit-out firms are in, and they asked us for a workplace strategy first, then a cost plan.',

@@ -12,6 +12,12 @@ import { cn } from '@/lib/utils'
 import { UPDATE_ICONS } from './icons'
 import { REMIND, REMINDED } from './words'
 
+/**
+ * A busy Remind keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked off
+ * with `aria-disabled` while it goes, never `disabled`, and a second press sends nothing.
+ */
+const WAITS = 'aria-disabled:opacity-50'
+
 export function RemindButton({
   person,
   reminded,
@@ -29,6 +35,7 @@ export function RemindButton({
   const [done, setDone] = useState(false)
   const [focusMark, setFocusMark] = useState(false)
   const mark = useRef<HTMLSpanElement>(null)
+  const going = useRef(false)
   useEffect(() => {
     if (focusMark) mark.current?.focus()
   }, [focusMark])
@@ -55,12 +62,17 @@ export function RemindButton({
       type="button"
       variant="outline"
       size="sm"
-      className={className}
-      disabled={remind.isPending}
+      className={cn(WAITS, className)}
+      aria-disabled={remind.isPending || undefined}
       aria-label={words === REMIND ? `${REMIND} ${person.name}` : undefined}
       onClick={(event) => {
+        if (going.current) return
+        going.current = true
         const hadFocus = event.currentTarget === document.activeElement
         remind.mutate(person.id, {
+          onSettled: () => {
+            going.current = false
+          },
           onSuccess: () => {
             setDone(true)
             setFocusMark(hadFocus)

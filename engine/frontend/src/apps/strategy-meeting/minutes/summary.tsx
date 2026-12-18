@@ -6,7 +6,8 @@
  *   write it (off, too slow, failed), the server's words say why, and the points are code's own.
  * - **The shaded row at its top:** "Goes to 7 people", Preview, and "Send the summary", which
  *   sends only the ticked emails (the same 5 second hold as the main button). Once sent: "Sent to 7
- *   people at 10:02 am", with `MailCheck`.
+ *   people at 10:02 am", with `MailCheck`. With nobody ticked, "Nobody will get it" and the ticks
+ *   that fix it; with nobody who can get it, why: no Contour address, or nobody to email.
  * - **The points added from the transcript** (`summary.added`, by Add to the minutes) follow the
  *   summary's own, under their own heading. Edit's box holds only the summary's own points: the
  *   finding's Undo, under AI recommends, is the one way to take an added point off.
@@ -30,6 +31,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { ICONS } from '../kit/icons'
 import type { Part } from './parts'
 import { useEditSummary, type Minutes } from './queries'
@@ -47,7 +49,9 @@ import {
   EDIT_SUMMARY_LINE,
   goesToWords,
   NO_POINTS,
+  NO_CONTOUR_ADDRESS,
   NOBODY_GETS_IT,
+  NOBODY_TO_EMAIL,
   ONE_POINT_A_LINE,
   OWN_ACTIONS_FIRST,
   PREVIEW,
@@ -59,6 +63,12 @@ import {
 } from './words'
 
 type Summary = Minutes['summary']
+
+/**
+ * A busy button keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked
+ * off with `aria-disabled` while the save is on its way, never `disabled`.
+ */
+const WAITS = 'aria-disabled:opacity-50'
 
 /** The summary's own points: its lines without the ones added from the transcript. */
 function ownPoints(summary: Summary): string[] {
@@ -107,6 +117,14 @@ export function SummaryCard({
   const people = canSend ? keys.length : minutes.goes_to
   const firstTicked = minutes.outgoing.emails.find((email) => keys.includes(email.key))
   const sent = minutes.summary_sent_at !== null
+  // Why nobody gets it: the ticks this person can change, or else why nobody can get it, so it
+  // never points at ticks that aren't there ("0 of 0 people").
+  const nobodyWhy =
+    canSend && left
+      ? TICK_PEOPLE
+      : minutes.outgoing.emails.some((email) => email.problem !== null)
+        ? NO_CONTOUR_ADDRESS
+        : NOBODY_TO_EMAIL
 
   return (
     <section
@@ -164,7 +182,7 @@ export function SummaryCard({
               {people > 0 ? goesToWords(people) : NOBODY_GETS_IT}
             </p>
             <p className="text-caption text-pretty text-muted-foreground">
-              {people > 0 ? OWN_ACTIONS_FIRST : TICK_PEOPLE}
+              {people > 0 ? OWN_ACTIONS_FIRST : nobodyWhy}
             </p>
           </div>
         ) : null}
@@ -263,6 +281,8 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
   const added = minutes.summary.added.length > 0 && !sent
   const described = [added ? noteId : null, said ? errorId : null].filter(Boolean).join(' ')
   const cancel = useRef<HTMLButtonElement>(null)
+  /** A save is on its way: a second press, or Back to the AI's, sends nothing. */
+  const going = useRef(false)
 
   // Emailed meanwhile: Save goes, and the focus it had goes to Cancel, not off the dialog.
   useEffect(() => {
@@ -274,7 +294,14 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
   }, [sent])
 
   const save = (value: string | null): void => {
-    edit.mutate(value, { onSuccess: onDone })
+    if (going.current) return
+    going.current = true
+    edit.mutate(value, {
+      onSuccess: onDone,
+      onSettled: () => {
+        going.current = false
+      },
+    })
   }
 
   return (
@@ -312,8 +339,8 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
           <Button
             type="button"
             variant="ghost"
-            className="sm:mr-auto"
-            disabled={edit.isPending}
+            aria-disabled={edit.isPending || undefined}
+            className={cn('sm:mr-auto', WAITS)}
             onClick={() => {
               save(null)
             }}
@@ -325,10 +352,13 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
           {CANCEL}
         </Button>
         {sent ? null : (
+          // A busy Save keeps the focus; with no words it is off, as the box has the focus then.
           <Button
             type="submit"
-            disabled={edit.isPending || text.trim() === ''}
+            disabled={text.trim() === ''}
+            aria-disabled={edit.isPending || undefined}
             aria-busy={edit.isPending || undefined}
+            className={WAITS}
           >
             {SAVE_CHANGES}
           </Button>

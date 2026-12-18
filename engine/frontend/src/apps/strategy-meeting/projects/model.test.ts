@@ -166,15 +166,33 @@ describe('a project as a row', () => {
     expect(rowOf(strategyProject({ date_passed: true, date_moved: true })).dateMark).toEqual({
       kind: 'passed',
       words: 'Date passed',
+      about: 'strategy',
     })
     expect(rowOf(strategyProject({ date_moved: true, date_moves: 2 })).dateMark).toEqual({
       kind: 'moved',
       words: 'Moved twice',
+      about: 'strategy',
     })
     expect(rowOf(strategyProject({ date_moved: true, date_moves: 3 })).dateMark?.words).toBe(
       'Moved 3 times',
     )
     expect(rowOf(strategyProject()).dateMark).toBeNull()
+  })
+
+  it('says which date the mark is about, so a card can show it', () => {
+    // BD with a strategy date: the mark is about that date.
+    expect(rowOf(strategyProject({ date_passed: true })).dateMark?.about).toBe('strategy')
+    // Placed by its close date (Client relations, or BD with no strategy date): the contract date.
+    const cr = strategyProject({
+      group: 'cr',
+      section: 'cr_now',
+      date_kind: 'close',
+      date_moved: true,
+      date_moves: 2,
+    })
+    expect(rowOf(cr).dateMark?.about).toBe('contract')
+    const noStrategy = strategyProject({ date_kind: 'close', strategy_on: null, date_passed: true })
+    expect(rowOf(noStrategy).dateMark?.about).toBe('contract')
   })
 
   it('links my draft to Status updates, and carries the next action', () => {

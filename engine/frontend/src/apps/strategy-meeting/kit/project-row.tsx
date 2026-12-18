@@ -4,8 +4,9 @@
  * `styles/index.css`), so it follows the side menu, as the Deals list does:
  *
  * - **A card** (a box under 36rem, like a phone): the company with its marks, the project and its
- *   place, then the value and the contract date, then one line of the status update. The rest is a
- *   tap away in the project's panel.
+ *   place, then the value and the contract date, then one line of the status update. BD's strategy
+ *   date joins the contract date when its mark ("Date passed", "Moved 2×") is about it. The rest is
+ *   a tap away in the project's panel.
  * - **Two lines** (from 36rem, like a tablet): the facts (the project, the value, the key dates
  *   and the rating), then the status update, the rep and the next action.
  * - **The prototype's seven columns** (from 60rem, a laptop): the project, the value, the key dates,
@@ -61,6 +62,8 @@ export interface ProjectMark {
 export interface DateMark {
   kind: 'passed' | 'moved'
   words: string
+  /** The date it is about: BD's strategy date, or the contract date. */
+  about: 'strategy' | 'contract'
 }
 
 export interface ProjectNext {
@@ -348,13 +351,18 @@ export function ProjectRow({ row, group, today, active = false, onOpen }: Projec
       </div>
 
       <div data-part="dates" className={cn(PLACE.dates, 'flex min-w-0 flex-col items-start gap-1')}>
-        {/* On a card only the contract date; in two lines and the table, BD's strategy date first. */}
+        {/* In two lines and the table, BD's strategy date first. A card shows it only when its
+            mark is about it, so "Date passed" never points at a date the card hides. */}
         {group === 'bd' ? (
           <DateLine
             label={STRATEGY}
             date={row.strategyBy}
             today={today}
-            className="hidden projects-lines:block projects-table:block"
+            className={
+              row.dateMark?.about === 'strategy'
+                ? undefined
+                : 'hidden projects-lines:block projects-table:block'
+            }
           />
         ) : null}
         <DateLine label={CONTRACT} date={row.contractBy} today={today} named={group === 'cr'} />

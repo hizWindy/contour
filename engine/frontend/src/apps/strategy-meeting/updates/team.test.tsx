@@ -12,6 +12,7 @@ import { JO } from './fixtures'
 import StatusUpdatesPage from './index'
 import {
   BASE,
+  holdCalls,
   onTheDayBefore,
   problem,
   serveUpdates,
@@ -82,6 +83,32 @@ describe("Status updates' team tab", () => {
     expect(calls.find((call) => call.path === `${BASE}/remind`)?.body).toEqual({
       person_id: JO.id,
     })
+  })
+
+  it('keeps the focus on Remind while it goes, and a second Enter sends nothing', async () => {
+    onTheDayBefore()
+    asLaptop()
+    const hold = holdCalls((call) => call.path === `${BASE}/remind`)
+    const { calls, user } = open({ held: hold.held })
+    await screen.findByText('Pat Sample')
+    const remind = within(row('Jo Sample')).getByRole('button', { name: 'Remind Jo Sample' })
+    remind.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(remind).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(remind).not.toBeDisabled()
+    expect(remind).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(writes(calls)).toEqual(['POST /remind'])
+
+    hold.release()
+    const done = await within(row('Jo Sample')).findByRole('status')
+    expect(done).toHaveTextContent('Reminded')
+    await waitFor(() => {
+      expect(done).toHaveFocus()
+    })
+    expect(writes(calls)).toEqual(['POST /remind'])
   })
 
   it("says so in the server's words when someone reminded them first", async () => {

@@ -8,6 +8,9 @@
  * - **A part says where it stands** with an icon and a word: sent, didn't go (with why, and Try
  *   again), or why it can't go (no HubSpot user, not a Contour address), unticked. A group whose
  *   parts all went shows the sent mark in place of its tick box, and its line says so.
+ * - **A part that didn't go shows without a click:** its group's line counts it ("1 of 1 ·
+ *   Northwind fit-out · 1 didn't go"), and the group opens by itself, so its why and Try again are
+ *   there. It stays open once the part goes, so the focus on Try again's row is never lost.
  * - **An action ticked done already** (on Actions, before the minutes went) still gets its task:
  *   the send makes it, then ticks it done, and its row says so.
  * - **HubSpot down:** its words at the top, and the parts that need HubSpot unticked. The emails
@@ -33,6 +36,7 @@ import type { Minutes } from './queries'
 import { RetrySend } from './send'
 import type { MinutesSend } from './use-send'
 import {
+  alsoFailed,
   alsoSent,
   changeWords,
   DIDNT_GO,
@@ -194,7 +198,16 @@ function PartGroup({
   onPreview: (person: string) => void
 }) {
   const listId = useId()
-  const [open, setOpen] = useState(false)
+  const failed = parts.filter((part) => part.state === 'failed').length
+  // A part that didn't go opens its group, so its why and Try again show without a click: when the
+  // page opens with one, and each time a send leaves more. Fewer (a Try again that went) close
+  // nothing, so the focus stays where it was.
+  const [open, setOpen] = useState(failed > 0)
+  const [failedBefore, setFailedBefore] = useState(failed)
+  if (failed !== failedBefore) {
+    setFailedBefore(failed)
+    if (failed > failedBefore) setOpen(true)
+  }
   const turn = useTransition(springs.snappy)
   const tickable = parts.filter((part) => canTick(part, hubspotDown))
   const ticked = tickable.filter((part) => !ctl.unticked.has(part.key))
@@ -204,15 +217,14 @@ function PartGroup({
   /** Every part of it was sent: nothing is left to tick. */
   const allGone = parts.length > 0 && sent === parts.length
   const names = [...new Set(ticked.map((part) => part.deal).filter((deal) => deal !== null))]
+  // What went and what didn't, after the count: " · 2 sent · 1 didn't go".
+  const after = `${sent > 0 ? alsoSent(sent) : ''}${failed > 0 ? alsoFailed(failed) : ''}`
   const line =
     parts.length === 0
       ? NOTHING_IN_GROUP
       : tickable.length === 0 && sent > 0
-        ? groupSentWords(group, sent)
-        : `${groupLine(group, canSend ? ticked.length : tickable.length, tickable.length, names)}${
-            sent > 0 ? alsoSent(sent) : ''
-          }`
-  const [, things] = GROUP_THINGS[group]
+        ? `${groupSentWords(group, sent)}${failed > 0 ? alsoFailed(failed) : ''}`
+        : `${groupLine(group, canSend ? ticked.length : tickable.length, tickable.length, names)}${after}`
 
   return (
     <div data-group={group} className="flex flex-col gap-2 py-4 last:pb-2">
@@ -247,7 +259,7 @@ function PartGroup({
             size="sm"
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
-            aria-label={showWords(open, parts.length, things)}
+            aria-label={showWords(open, parts.length, GROUP_THINGS[group])}
             onClick={() => {
               setOpen(!open)
             }}

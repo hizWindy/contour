@@ -43,7 +43,7 @@ const NORTHWIND: ProjectRowData = {
   value: '4200000',
   strategyBy: '2026-12-19',
   contractBy: '2027-03-12',
-  dateMark: { kind: 'moved', words: 'Moved twice' },
+  dateMark: { kind: 'moved', words: 'Moved twice', about: 'strategy' },
   rating: 4,
   status: 'The board meets on 18 Dec to pick between two buildings.',
   updated: '2026-12-10',
@@ -310,6 +310,29 @@ describe('a project on the list', () => {
     expect(row.querySelector('[data-part="next"]')).toHaveTextContent(
       'Next action: Call the CFO after the board meetsLate · due 5 DecJo',
     )
+  })
+
+  it('keeps the strategy date on a card when its mark is about it, and hides it otherwise', () => {
+    // jsdom has no container queries: the classes say what a card under 36rem shows.
+    const strategyLine = (): HTMLElement | null | undefined =>
+      document.querySelector('[data-part="dates"] time[datetime="2026-12-19"]')?.closest('p')
+    const { rerender } = renderWithProviders(<List rows={[NORTHWIND]} />)
+    // "Moved twice" is about the strategy date, so a card shows that date beside its mark.
+    expect(strategyLine()).not.toHaveClass('hidden')
+
+    const onContract = {
+      ...NORTHWIND,
+      dateMark: { kind: 'passed', words: 'Date passed', about: 'contract' },
+    } satisfies ProjectRowData
+    rerender(<List rows={[onContract]} />)
+    expect(strategyLine()).toHaveClass('hidden', 'projects-lines:block', 'projects-table:block')
+
+    rerender(<List rows={[{ ...NORTHWIND, dateMark: null }]} />)
+    expect(strategyLine()).toHaveClass('hidden', 'projects-lines:block')
+    // The contract date shows in every shape.
+    expect(
+      document.querySelector('[data-part="dates"] time[datetime="2027-03-12"]')?.closest('p'),
+    ).not.toHaveClass('hidden')
   })
 
   it('shows a due day and owner quietly while the next action isn’t late', () => {

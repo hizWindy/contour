@@ -69,6 +69,13 @@ const NOT_NOW_MARK = RESULT_META.drop
 /** The server's refusal of a change to the summary once it was emailed. */
 const SUMMARY_SENT = 'minutes_summary_sent'
 
+/**
+ * A busy button keeps the focus (DESIGN.md "A busy button keeps the focus"): while a move is on
+ * its way its buttons are dimmed and marked off with `aria-disabled`, never `disabled`, and a
+ * second press sends nothing. Add stays `disabled` only until its pickers are chosen.
+ */
+const WAITS = 'aria-disabled:opacity-50'
+
 /** A point for the summary (anything that isn't an action, a change or Put it first next week). */
 function isSummaryPoint(finding: Finding): boolean {
   return finding.kind === 'recommend' && finding.recommend_kind === 'other'
@@ -120,6 +127,8 @@ export function FindingItem({
   const pressed = useRef(false)
   /** Add or Undo was refused, the summary was emailed: once read again, that button is gone. */
   const refused = useRef(false)
+  /** A move is on its way: a second press sends nothing. */
+  const going = useRef(false)
 
   useEffect(() => {
     if (!pressed.current) return
@@ -136,11 +145,16 @@ export function FindingItem({
   }, [tooLate])
 
   const press = (asked: FindingMove): void => {
+    if (going.current) return
+    going.current = true
     pressed.current = true
     move.mutate(asked, {
       onError: (problem) => {
         pressed.current = false
         refused.current = problem.code === SUMMARY_SENT
+      },
+      onSettled: () => {
+        going.current = false
       },
     })
   }
@@ -227,9 +241,11 @@ export function FindingItem({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={!ready || move.isPending}
+                  disabled={!ready}
+                  aria-disabled={move.isPending || undefined}
                   aria-busy={move.isPending || undefined}
                   onClick={add}
+                  className={WAITS}
                 >
                   {finding.button}
                 </Button>
@@ -238,10 +254,11 @@ export function FindingItem({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={move.isPending}
+                aria-disabled={move.isPending || undefined}
                 onClick={() => {
                   press({ finding: finding.id, move: 'not-now' })
                 }}
+                className={WAITS}
               >
                 {NOT_NOW}
               </Button>
@@ -266,11 +283,12 @@ export function FindingItem({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={move.isPending}
+                aria-disabled={move.isPending || undefined}
                 aria-label={`${UNDO}: ${finding.what}`}
                 onClick={() => {
                   press({ finding: finding.id, move: 'undo' })
                 }}
+                className={WAITS}
               >
                 <ICONS.undo aria-hidden="true" />
                 {UNDO}

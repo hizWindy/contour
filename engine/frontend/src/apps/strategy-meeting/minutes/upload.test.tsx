@@ -204,6 +204,56 @@ describe('Upload a transcript', () => {
     expect(screen.getByText('Live notes and Microsoft Teams transcript')).toBeInTheDocument()
   })
 
+  it('keeps the focus on a finding’s button while its move goes, and a second press sends nothing', async () => {
+    const [missed] = findingsOf()
+    if (!missed) throw new Error('No finding')
+    let state = readMinutes()
+    let release: () => void = () => undefined
+    const { user, calls } = open({
+      minutes: state,
+      finding: (id) =>
+        new Promise<Minutes>((resolve) => {
+          release = () => {
+            state = {
+              ...state,
+              findings: state.findings.map((each) =>
+                each.id === id ? { ...each, state: 'added' } : each,
+              ),
+            }
+            resolve(state)
+          }
+        }),
+    })
+    const item = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(`[data-finding="${missed.id}"]`)
+      if (!found) throw new Error('Not shown yet')
+      return within(found)
+    })
+    const add = item.getByRole('button', { name: 'Add to the minutes' })
+    add.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(add).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(add).not.toBeDisabled()
+    expect(add).toHaveFocus()
+    expect(item.getByRole('button', { name: 'Not now' })).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Enter}')
+    const moves = () => writesTo(calls, '').filter((call: Call) => call.path.includes('/findings/'))
+    expect(moves()).toHaveLength(1)
+
+    // It went: the button pressed is gone, and the focus moves to Undo in its place.
+    await act(async () => {
+      release()
+      await Promise.resolve()
+    })
+    const undo = await item.findByRole('button', { name: `Undo: ${missed.what}` })
+    await waitFor(() => {
+      expect(undo).toHaveFocus()
+    })
+    expect(moves()).toHaveLength(1)
+  })
+
   it('refuses a PDF, another kind and a file over 1 MB, in plain words, before sending', async () => {
     const { user, calls } = open()
     const steps = within(await startUpload(user))
