@@ -223,6 +223,7 @@ async def read_dashboard(
         cache=cache_of(request),
         modules=shown_modules(request.app),
         shown_specs=demo.shown_apps(request.app),
+        hidden=demo.hidden_now(request.app),
     )
 
 

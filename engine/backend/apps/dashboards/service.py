@@ -362,8 +362,10 @@ async def read_dashboard(
     cache: DashboardCache,
     modules: Sequence[ModuleSpec] = MODULES,
     shown_specs: Sequence[AppSpec] | None = None,
+    hidden: frozenset[str] = actions.NOTHING_HIDDEN,
 ) -> DashboardOut:
-    """One dashboard (see the module text). `shown_specs`: as in `list_dashboards`."""
+    """One dashboard (see the module text). `shown_specs`: as in `list_dashboards`. `hidden`:
+    the projects of the menu the demo site hides now, whose row buttons go (PLAN-V39 T4-3)."""
     module = find(key, modules)
     if module is None or (module.hidden and not can_feature(access.auth, module.feature)):
         raise dashboard_not_found()
@@ -386,7 +388,8 @@ async def read_dashboard(
         projects=projects_of(access.auth, specs if shown_specs is None else shown_specs),
     )
     fitted = ops.for_reader(
-        actions.for_person(dashboard, access.auth), opens=can_feature(access.auth, ops.JOBS_TICK)
+        actions.for_person(dashboard, access.auth, hidden),
+        opens=can_feature(access.auth, ops.JOBS_TICK),
     )
     fitted = claims.for_reader(fitted, opens=can_feature(access.auth, claims.APPROVE_TICK))
     fitted = card_coding.for_reader(fitted, opens=can_feature(access.auth, card_coding.CODE_TICK))

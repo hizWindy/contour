@@ -73,7 +73,10 @@ async def test_only_one_start_fills_and_nothing_is_added_to_a_fill_that_stopped(
         await samples.end_fill(db, NOW, admin=False, groups=12)
         await db.commit()
         assert await samples.samples_state(db) == "filled"
-        assert await samples.where_samples_stand(db) == samples.Stand("filled", filled_at=NOW)
+        # A whole fill is in, so the samples' own settings were saved (PLAN-V39 T4-3).
+        assert await samples.where_samples_stand(db) == samples.Stand(
+            "filled", filled_at=NOW, settings=True
+        )
         assert await samples.start_fill(db, NOW) == samples.Start(state="filled")
 
 
@@ -110,6 +113,61 @@ async def test_an_admin_with_a_sample_persons_email_stops_the_fill(demo_database
         with pytest.raises(DemoRefused, match="one of the sample people"):
             await samples.start_fill(db, NOW)
         assert await samples.samples_state(db) == "none"  # a start with another admin may fill
+
+
+async def test_a_first_fill_that_stopped_half_way_still_gets_its_settings(
+    demo_database: Factory,
+) -> None:
+    """PLAN-V39 T4-3. The samples' row says whether a fill has saved the samples' own settings
+    once. A first fill that stopped half way hasn't, so the reset that does it again saves
+    them. After that a reset saves none."""
+    await add_admin(demo_database)
+    async with demo_database() as db:
+        assert await samples.begin_fill(db, NOW)  # the first fill began, and stopped there
+        await db.commit()
+        assert (await samples.where_samples_stand(db)).settings is False
+        assert await db.scalar(select(Setting.value).where(Setting.key == "bd_team_name")) is None
+
+    said = await asyncio.to_thread(reset.at_start, NOW)
+
+    assert said[0] == reset.HALF_FILLED
+    async with demo_database() as db:
+        rows = await db.execute(
+            select(Setting.key, Setting.value).where(Setting.key.in_(shared.SAMPLE_SETTINGS))
+        )
+        values: dict[str, object] = {key: value for key, value in rows}
+        assert values == {
+            "bd_team_name": shared.DASH_TEAM,
+            "ai_strategy_question_enabled": True,
+            "ai_strategy_news_enabled": True,
+        }
+        stand = await samples.where_samples_stand(db)
+        assert (stand.state, stand.settings) == ("filled", True)
+        # The next reset is told to keep them, and its row keeps saying so.
+        assert await samples.set_filling(db, NOW) is True
+        assert (await samples.where_samples_stand(db)).settings is True
+        await db.rollback()
+
+
+async def test_a_row_written_before_the_reset_kept_settings_counts_a_whole_fill(
+    demo_database: Factory,
+) -> None:
+    """A demo filled before PLAN-V39 T4-3 has a row with no word on its settings. A whole fill
+    saved them then, so "filled" says enough; a fill that stopped half way doesn't."""
+    old = {"state": "filled", "filled_at": NOW.isoformat(), "admin": True, "groups": 14}
+    async with demo_database() as db:
+        db.add(Setting(key=samples.SAMPLES_KEY, value=old))
+        await db.flush()
+        assert (await samples.where_samples_stand(db)).settings is True
+        assert await samples.set_filling(db, NOW) is True
+        await db.rollback()
+    half = {"state": "filling", "started_at": NOW.isoformat()}
+    async with demo_database() as db:
+        db.add(Setting(key=samples.SAMPLES_KEY, value=half))
+        await db.flush()
+        assert (await samples.where_samples_stand(db)).settings is False
+        assert await samples.set_filling(db, NOW) is False
+        await db.rollback()
 
 
 async def test_anyone_with_a_sample_persons_email_stops_the_first_fill(

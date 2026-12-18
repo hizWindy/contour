@@ -284,10 +284,14 @@ async def wipe_and_fill(sessions: Sessions, *, now: datetime) -> samples.Filled:
     async with sessions() as db:
         await guard.require_mark(db, get_settings())  # before anything is deleted or written
         admin = await samples.demo_admin(db)
-        await samples.set_filling(db, now)
+        # The Settings page's choices stay: once a fill has saved the samples' own settings,
+        # this one saves none (PLAN-V39 T4-3).
+        keep_settings = await samples.set_filling(db, now)
         await wipe(db)
         await db.commit()
-    return await samples.add_all(sessions, today=today_of(now), now=now, admin=admin)
+    return await samples.add_all(
+        sessions, today=today_of(now), now=now, admin=admin, keep_settings=keep_settings
+    )
 
 
 async def why_reset(session: AsyncSession, now: datetime) -> str | None:

@@ -20,6 +20,7 @@ from apps.dashboards.metrics import (
 from apps.dashboards.modules import BD as BD_MODULE
 from apps.dashboards.schemas import BarsChart, DashboardOut, FunnelChart, RowOut
 from apps.dashboards.store import CopiedCall, CreatedCompany
+from core import demo as core_demo
 from core.auth.models import User, UserSession
 from core.auth.sessions import AuthContext
 from core.dashboard_facts import LoggedCall, SentLead
@@ -455,6 +456,47 @@ def test_each_person_gets_only_the_buttons_they_may_use() -> None:
     )
     assert actions_on(caller) == {"draft_follow_up", "set_reminder", "open_deal"}
     assert funnel_of(caller).draft_all is not None
+
+
+def test_a_hidden_projects_buttons_go_for_everyone_whatever_the_ticks() -> None:
+    """PLAN-V39 T4-3: the demo site hides a project for everyone, the Platform admin too. A
+    button that opens one of its pages goes; "Open a deal" is HubSpot's own page and stays."""
+    dashboard = team()
+    admin = person("admin", [])
+    assert {need.project for need in actions.NEEDS.values()} - {None} <= {
+        project.id for project in core_demo.PROJECTS
+    }
+    assert actions.for_person(dashboard, admin, frozenset()) is dashboard
+
+    no_assistant = actions.for_person(dashboard, admin, frozenset({"assistant"}))
+    assert actions_on(no_assistant) == {"call_now", "open_deal"}
+    assert funnel_of(no_assistant).draft_all is None  # "Draft all" opens the Assistant too
+    assert keys(no_assistant.do_next) == keys(dashboard.do_next)  # every row keeps its place
+    # With sign-in off everyone has every tick: hidden is still hidden.
+    assert actions_on(actions.for_person(dashboard, None, frozenset({"assistant"}))) == {
+        "call_now",
+        "open_deal",
+    }
+
+    no_companies = actions.for_person(dashboard, admin, frozenset({"companies"}))
+    assert actions_on(no_companies) == {
+        "set_reminder",
+        "draft_follow_up",
+        "draft_pre_read",
+        "open_deal",
+    }
+    assert funnel_of(no_companies).draft_all is not None
+    neither = actions.for_person(dashboard, admin, frozenset({"companies", "assistant"}))
+    assert actions_on(neither) == {"open_deal"}
+
+    # A project with no button here changes nothing, and a tick still narrows what is left.
+    others = frozenset({"ops", "finance", "calendar", "lead_finder", "strategy_meeting"})
+    assert actions.for_person(dashboard, admin, others) == dashboard
+    caller = person("staff", ["dashboards.bd", "companies.call_logs", "companies.call_prep"])
+    assert actions_on(actions.for_person(dashboard, caller, frozenset({"assistant"}))) == {
+        "call_now",
+        "open_deal",
+    }
 
 
 def test_a_viewer_gets_no_button_since_each_leads_to_a_write() -> None:

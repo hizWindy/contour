@@ -704,6 +704,31 @@ def test_hand_over_needs_the_ops_tick_and_is_never_a_viewers(
     assert keys(narrowed.do_next) == ["won_deal:n1", "won_deal:n2"]  # the rows keep their place
 
 
+def test_a_hidden_projects_sales_buttons_go_for_everyone() -> None:
+    """PLAN-V39 T4-3: with Ops hidden on the demo site "Hand over to Ops" goes, the Platform
+    admin's too; with the Assistant hidden its cards go and "Move the date" stays; and with
+    Companies hidden "Move the date" goes, as the Deals tab is Companies'."""
+    admin = person("admin", [])
+    won = won_lately()
+    assert "hand_over" in actions_on(actions.for_person(won, admin))
+    no_ops = actions.for_person(won, admin, frozenset({"ops"}))
+    assert "hand_over" not in actions_on(no_ops)
+    assert keys(no_ops.do_next) == ["won_deal:n1", "won_deal:n2"]  # the rows keep their place
+    assert "hand_over" in actions_on(actions.for_person(won, admin, frozenset({"assistant"})))
+
+    dashboard = team()
+    assert actions_on(actions.for_person(dashboard, admin, frozenset({"assistant"}))) == {
+        "move_date"
+    }
+    assert actions_on(actions.for_person(dashboard, admin, frozenset({"companies"}))) == {
+        "draft_nudge",
+        "set_reminder",
+        "send_proposal",
+        "draft_follow_up",
+    }
+    assert actions.for_person(dashboard, admin, frozenset({"ops", "finance"})) == dashboard
+
+
 # --- Do next ---------------------------------------------------------------------------------
 
 

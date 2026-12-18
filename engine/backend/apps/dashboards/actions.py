@@ -33,6 +33,13 @@ nudge, the proposal) ask it for a teammate, as the Assistant's card does.
 A dashboard is counted once for everyone in a scope (the 5-minute memory), then each person gets
 only the buttons they may use (`for_person`): a row keeps its place with fewer buttons.
 
+**A hidden project's buttons go for everyone** (PLAN-V39 T4-3). The demo site can hide a project
+of the menu, for the Platform admin too. Each button opens a page of one project (`Need.project`):
+the Assistant's cards and the pre-read, call prep and the Deals tab in Companies, a job in Ops.
+While that project is hidden its page isn't there, so the button would do nothing or lead to "not
+here": `for_person` drops it, whatever the ticks say. "Open a deal" stays: it is HubSpot's own
+page. On live nothing is ever hidden.
+
 **A claim's row** (Claims' Do next, PLAN-V35 T2-5) has no button: it opens the claim in Finance,
 and Reporting changes nothing. It is one person's name and amount, so only someone who may
 approve that claim gets the row: the Approve claims tick, not a Viewer, and never the claim's own
@@ -86,25 +93,28 @@ CARD_MONTH: Final = "card_month"  # a row about a month's card statement (Card c
 @dataclass(frozen=True)
 class Need:
     """What a button needs (see the module text): any of `ticks` (none: anyone with the
-    dashboard), never a Viewer while it leads to a write (`write`), and the person's own HubSpot
-    user (`own_hubspot`: not for an account marked "No HubSpot user")."""
+    dashboard), never a Viewer while it leads to a write (`write`), the person's own HubSpot
+    user (`own_hubspot`: not for an account marked "No HubSpot user"), and the project of the
+    menu whose page it opens (`project`, an id of `core.demo.PROJECTS`; None: no page of ours)."""
 
     ticks: tuple[Feature, ...] = ()
     write: bool = True
     own_hubspot: bool = False
+    project: str | None = None
 
 
 NEEDS: Final[dict[ActionKey, Need]] = {
-    "draft_follow_up": Need(ASSISTANT),
-    "set_reminder": Need(ASSISTANT, own_hubspot=True),
-    "draft_pre_read": Need(("companies.meetings",)),
-    "call_now": Need(("companies.call_prep",)),
+    "draft_follow_up": Need(ASSISTANT, project="assistant"),
+    "set_reminder": Need(ASSISTANT, own_hubspot=True, project="assistant"),
+    "draft_pre_read": Need(("companies.meetings",), project="assistant"),
+    "call_now": Need(("companies.call_prep",), project="companies"),
     "open_deal": Need(own_hubspot=True),
-    "draft_nudge": Need(ASSISTANT),
-    "send_proposal": Need(ASSISTANT),
-    "move_date": Need(("companies.deals",)),
-    "hand_over": Need(("ops.jobs",)),
+    "draft_nudge": Need(ASSISTANT, project="assistant"),
+    "send_proposal": Need(ASSISTANT, project="assistant"),
+    "move_date": Need(("companies.deals",), project="companies"),
+    "hand_over": Need(("ops.jobs",), project="ops"),
 }
+NOTHING_HIDDEN: Final[frozenset[str]] = frozenset()
 
 
 def action(key: ActionKey, reminder: ReminderOut | None = None) -> ActionOut:
@@ -183,13 +193,20 @@ def _mine(rows: list[RowOut], auth: AuthContext | None) -> list[RowOut]:
     ]
 
 
-def for_person(dashboard: DashboardOut, auth: AuthContext | None) -> DashboardOut:
+def for_person(
+    dashboard: DashboardOut,
+    auth: AuthContext | None,
+    hidden: frozenset[str] = NOTHING_HIDDEN,
+) -> DashboardOut:
     """The dashboard with only the buttons this person may use, and only the claims they may
-    approve (see the module text)."""
+    approve (see the module text). `hidden`: the projects the demo site hides now
+    (`core.demo.hidden_now`), whose buttons go for everyone. None on live."""
     do_next = _mine(dashboard.do_next, auth)
     if len(do_next) != len(dashboard.do_next):
         dashboard = dashboard.model_copy(update={"do_next": do_next})
-    allowed = frozenset(key for key in NEEDS if may_use(auth, key))
+    allowed = frozenset(
+        key for key, need in NEEDS.items() if need.project not in hidden and may_use(auth, key)
+    )
     if allowed == frozenset(NEEDS):
         return dashboard
     charts = [_chart_kept(chart, allowed) for chart in dashboard.charts]

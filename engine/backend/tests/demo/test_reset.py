@@ -37,6 +37,7 @@ from apps.ops.tables import Job
 from core.auth.models import User
 from core.demo import DemoRefused
 from core.prefs.models import Setting, UserPref
+from core.prefs.service import effective_settings
 from core.runs.models import Run
 from demo import block, guard, reset, samples
 from tests.core.runs_fakes import wait_until, wait_until_idle
@@ -395,6 +396,56 @@ async def test_a_reset_that_fails_says_so_and_leaves_the_site_up(
     monkeypatch.setattr(reset, "wipe_and_fill", real)
     assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
     assert await row_counts(demo_site.sessions, reset.WIPED) == before
+
+
+async def test_a_reset_keeps_the_settings_the_samples_saved_as_a_person_left_them(
+    demo_site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLAN-V39 T4-3. The first fill saves three settings the Settings page shows: the BD
+    team's name and two Strategy meeting AI switches. "Reset now" says the Settings page's
+    choices stay, so a reset saves none of them again: not one a person changed, and not one a
+    person put back to its default, which leaves no row behind."""
+    team, question, news = shared.SAMPLE_SETTINGS
+
+    async def saved() -> dict[str, Any]:
+        return {key: await setting(demo_site.sessions, key) for key in shared.SAMPLE_SETTINGS}
+
+    async def in_use() -> tuple[str | None, bool, bool]:
+        async with demo_site.sessions() as db:
+            now = await effective_settings(db)
+        return (now.bd_team_name, now.ai_strategy_question_enabled, now.ai_strategy_news_enabled)
+
+    first = {team: shared.DASH_TEAM, question: True, news: True}
+    assert await saved() == first  # the first fill saved them
+    await demo_site.post("/demo/reset")
+    assert await saved() == first  # untouched, a reset leaves them
+
+    # A person renames the team, and switches one helper off: its default, so no row is left.
+    await demo_site.ok(
+        "PATCH", "/settings", json={"values": {team: "Sample Sales", question: False}}
+    )
+    chosen = {team: "Sample Sales", question: None, news: True}
+    assert await saved() == chosen
+
+    await demo_site.post("/demo/reset")
+    assert await saved() == chosen
+    assert await in_use() == ("Sample Sales", False, True)
+
+    # A reset that stops half way, then one that works: the row still says a fill saved them.
+    real = samples.add_all
+
+    async def broken(*args: Any, **more: Any) -> samples.Filled:
+        raise RuntimeError("stopped half way")
+
+    monkeypatch.setattr(samples, "add_all", broken)
+    failed = await demo_site.browser.post(f"{API}/demo/reset")
+    assert (failed.status_code, failed.json()["code"]) == (503, "demo_reset_failed")
+    row = await setting(demo_site.sessions, samples.SAMPLES_KEY)
+    assert (row["state"], row["settings"]) == ("filling", True)
+    monkeypatch.setattr(samples, "add_all", real)
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert await saved() == chosen
+    assert await in_use() == ("Sample Sales", False, True)
 
 
 HANG_LIMIT = 6.0  # the reset's limit in the two tests below: the stop before the fill fits well

@@ -14,6 +14,12 @@ whether a Platform admin got their own), so:
 - "filling" means a fill stopped half way. Nothing is added on top. The reset wipes and fills
   again, at the next start or on "Reset now" (`demo/reset.py`).
 
+**The samples' own settings** (PLAN-V39 T4-3). Three samples save a setting the Settings
+page shows: the BD team's name and two Strategy meeting AI switches (`shared.SAMPLE_SETTINGS`).
+The first fill saves them. A reset doesn't: it keeps what a person chose on the Settings page,
+also a choice that went back to the default, which leaves no row behind. So the row says
+whether a fill has saved them once (`settings`), and a fill after that saves none.
+
 **The demo's Platform admin** is the samples' "demo Admin" (choice 12): Pat in the made-up
 HubSpot, the project manager of two Ops jobs, with claims, a connected Outlook calendar and
 Strategy projects of their own. `fill` is told that person's email (`demo_admin`: the first
@@ -81,6 +87,7 @@ class Stand:
     state: State
     filled_at: datetime | None = None  # when the fill that is in began (UTC)
     admin: bool = False  # a Platform admin got their own samples
+    settings: bool = False  # a fill has saved the samples' own settings once
 
 
 @dataclass(frozen=True)
@@ -98,15 +105,18 @@ async def where_samples_stand(session: AsyncSession) -> Stand:
     value = await session.scalar(select(Setting.value).where(Setting.key == SAMPLES_KEY))
     if value is None:
         return Stand("none")
-    if not isinstance(value, dict) or value.get("state") != "filled":
+    if not isinstance(value, dict):
         return Stand("filling")
+    if value.get("state") != "filled":
+        return Stand("filling", settings=value.get("settings") is True)
     try:
         filled_at: datetime | None = datetime.fromisoformat(str(value.get("filled_at")))
     except ValueError:
         filled_at = None  # an unreadable time counts as old: the next start resets
     if filled_at is not None and filled_at.tzinfo is None:
         filled_at = None
-    return Stand("filled", filled_at=filled_at, admin=value.get("admin") is True)
+    # A whole fill is in, so its settings were saved: by it, or by a fill before it.
+    return Stand("filled", filled_at=filled_at, admin=value.get("admin") is True, settings=True)
 
 
 async def samples_state(session: AsyncSession) -> State:
@@ -126,15 +136,18 @@ async def begin_fill(session: AsyncSession, now: datetime) -> bool:
     return written.scalar() is not None
 
 
-async def set_filling(session: AsyncSession, now: datetime) -> None:
+async def set_filling(session: AsyncSession, now: datetime) -> bool:
     """Writes "filling", whatever the row said: a reset is about to wipe and fill again. The
-    caller commits."""
-    value = {"state": "filling", "started_at": now.isoformat()}
+    caller commits. True when a fill has saved the samples' own settings before: the row keeps
+    saying so, and the fill that follows saves none (`add_all`'s `keep_settings`)."""
+    saved = (await where_samples_stand(session)).settings
+    value = {"state": "filling", "started_at": now.isoformat(), "settings": saved}
     await session.execute(
         insert(Setting)
         .values(key=SAMPLES_KEY, value=value)
         .on_conflict_do_update(index_elements=[Setting.key], set_={"value": value})
     )
+    return saved
 
 
 async def end_fill(session: AsyncSession, now: datetime, *, admin: bool, groups: int) -> None:
@@ -196,14 +209,22 @@ async def start_fill(session: AsyncSession, now: datetime) -> Start:
 
 
 async def add_all(
-    sessions: async_sessionmaker[AsyncSession], *, today: date, now: datetime, admin: str | None
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    today: date,
+    now: datetime,
+    admin: str | None,
+    keep_settings: bool = False,
 ) -> Filled:
     """Adds every sample through the one shared fill, for `today`. The row says "filling"
     already, and still does afterwards: the caller writes "filled" (`say_filled`) once all the
-    rest is done. `admin` is the demo's Platform admin's email, or None. It runs in the
-    caller's event loop, with the caller's sessions."""
+    rest is done. `admin` is the demo's Platform admin's email, or None. `keep_settings`: the
+    samples save none of their own settings (a reset, once a fill has saved them). It runs in
+    the caller's event loop, with the caller's sessions."""
     groups = len(shared.steps_to_run(admin=admin is not None))
-    said = await shared.fill(sessions, today=today, now=now, admin_email=admin)
+    said = await shared.fill(
+        sessions, today=today, now=now, admin_email=admin, keep_settings=keep_settings
+    )
     if admin is not None:
         said.append(ADMIN_IS_PAT)
     return Filled(groups=groups, lines=tuple(said), admin=admin is not None)

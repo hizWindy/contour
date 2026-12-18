@@ -5,6 +5,7 @@ demo Admin as a parameter. The fake backend and the demo site both call it. What
 holds is checked in `test_serve.py`.
 """
 
+import inspect
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -104,6 +105,57 @@ def test_the_fake_backend_and_its_perf_seed_fill_through_the_one_function(
     assert serve.main(["--auth"]) == 0
 
     assert asked == [(None, None), (serve.DEMO_EMAIL, None)]
+
+
+async def test_keep_settings_reaches_the_two_samples_that_save_a_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PLAN-V39 T4-3. The Dashboards' sample saves the BD team's name and the Strategy
+    meeting's switches two AI helpers on. A fill saves them unless it is told to keep the
+    settings as they are, which only the demo site's reset does: the fake backend never says
+    so, so it starts with them as it always did."""
+    asked: dict[str, bool] = {}
+
+    async def dashboards(session: object, now: datetime, *, own_settings: bool = True) -> str:
+        asked["dashboards"] = own_settings
+        return ""
+
+    async def strategy(
+        session: object, now: datetime, admin_email: str | None = None, *, own_settings: bool = True
+    ) -> str:
+        asked["strategy"] = own_settings
+        return ""
+
+    class Sessions:
+        async def __aenter__(self) -> None:
+            return None
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+    monkeypatch.setattr(samples, "add_sample_dashboards", dashboards)
+    monkeypatch.setattr(samples, "add_sample_strategy", strategy)
+    for keep in (False, True):
+        told = samples.Fill(
+            sessions=Sessions,
+            today=date.today(),
+            now=NOW,
+            admin_email=None,
+            embedder=None,
+            keep_settings=keep,
+        )
+        await samples._dashboards(told)
+        await samples._strategy(told)
+        assert asked == {"dashboards": not keep, "strategy": not keep}
+
+    # Nobody who doesn't ask gets it: the shared fill and the fake backend's own call.
+    assert inspect.signature(samples.fill).parameters["keep_settings"].default is False
+    assert "keep_settings" not in inspect.getsource(serve.add_samples)
+    assert samples.SAMPLE_SETTINGS == (
+        "bd_team_name",
+        "ai_strategy_question_enabled",
+        "ai_strategy_news_enabled",
+    )
 
 
 # --- The fill, on the test database --------------------------------------------------------------

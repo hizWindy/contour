@@ -28,16 +28,19 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 
+from apps.dashboards import actions
 from core import demo as core_demo
 from core.config import DEMO_SWITCHES
 from core.db.engine import get_engine
+from core.runs.models import Run
 from core.schedules.models import Schedule
 from core.schedules.runtime import all_jobs, shown_jobs
 from demo import block, reset
 from demo.app import build_app
 from tests.core.auth_world import FAST, GOOD
+from tests.core.runs_fakes import wait_until_idle
 from tests.demo.conftest import (
     ADMIN_EMAIL,
     API,
@@ -49,6 +52,7 @@ from tests.demo.conftest import (
     sign_in,
 )
 from tests.demo.network import Recorder
+from tests.e2e import companies as made_up
 
 pytestmark = pytest.mark.integration
 
@@ -326,6 +330,76 @@ async def test_a_hidden_projects_schedules_cant_be_changed_or_started(demo_site:
     assert (await start(held)).json()["status"] == "skipped"
 
 
+def buttons_in(found: Any) -> set[str]:
+    """Every row button in a dashboard's answer, a chart's "Draft all" too."""
+    if isinstance(found, list):
+        return {key for item in found for key in buttons_in(item)}
+    if not isinstance(found, dict):
+        return set()
+    inside = {key for value in found.values() for key in buttons_in(value)}
+    if isinstance(found.get("action"), str) and "label" in found:
+        inside.add(found["action"])
+    return inside
+
+
+async def test_reportings_rows_offer_no_button_of_a_hidden_project(demo_site: Site) -> None:
+    """PLAN-V39 T4-3. A row's button opens a page of one project. While the demo site hides
+    that project the button goes, the Platform admin's too, and the rows stay."""
+    pages = ("overview", "bd", "sales")
+    of_project = {
+        project: {key for key, need in actions.NEEDS.items() if need.project == project}
+        for project in ("assistant", "companies", "ops")
+    }
+
+    async def read() -> dict[str, Any]:
+        return {page: await demo_site.get(f"/dashboards/{page}") for page in pages}
+
+    def offered(answers: dict[str, Any]) -> set[str]:
+        return {key for answer in answers.values() for key in buttons_in(answer)}
+
+    def rows(answers: dict[str, Any]) -> dict[str, list[str]]:
+        # The two pipelines' own rows. The Overview takes rows from every report, so a hidden
+        # project's report leaves it, with its rows.
+        return {page: [row["key"] for row in answers[page]["do_next"]] for page in ("bd", "sales")}
+
+    before = await read()
+    # The samples give each of the three projects a button to hide.
+    for project, keys in of_project.items():
+        assert offered(before) & keys, project
+    assert "open_deal" in offered(before)
+
+    for project, keys in of_project.items():
+        await switch(demo_site, **{project: False})
+        now = await read()
+        assert not offered(now) & keys, project
+        assert offered(now) == offered(before) - keys  # every other button is still there
+        assert rows(now) == rows(before)  # and every row of a pipeline keeps its place
+        await switch(demo_site, **{project: True})
+    assert await read() == before
+
+
+async def test_a_companys_record_lists_no_meetings_while_the_assistant_is_hidden(
+    demo_site: Site,
+) -> None:
+    """PLAN-V39 T4-3. Meetings are the Assistant's: each one on a company's record opens a page
+    of it. Hidden, the record sends none, and the rest of it is as it was."""
+    await demo_site.ok("PATCH", "/settings", json={"values": {"meeting_forms_enabled": True}})
+    company = made_up.BY_NUMBER[1]  # Pat's, with a meeting in 3 days
+    before = await demo_site.get(f"/companies/{company.id}")
+    assert [item["meeting"]["title"] for item in before["meetings"]] == [
+        "Workplace strategy catch-up"
+    ]
+
+    await switch(demo_site, assistant=False)
+    hidden = await demo_site.get(f"/companies/{company.id}")
+    assert hidden["meetings"] == []
+    assert hidden["name"] == before["name"] == company.name
+    assert set(hidden) == set(before)
+
+    await switch(demo_site, assistant=True)
+    assert (await demo_site.get(f"/companies/{company.id}"))["meetings"] == before["meetings"]
+
+
 async def test_companies_and_the_assistant_hide_one_by_one_and_together(demo_site: Site) -> None:
     companies, the_assistant = CASES[1], CASES[2]
     await switch(demo_site, companies=False, assistant=False)
@@ -351,6 +425,41 @@ async def test_companies_and_the_assistant_hide_one_by_one_and_together(demo_sit
     assert await status(demo_site, "/companies") == 200
     items = (await demo_site.get("/today/items"))["items"]
     assert items and not [item for item in items if leads_into(item["link"], "assistant")]
+
+
+async def test_the_assistant_starts_no_research_while_the_lead_finder_is_hidden(
+    demo_site: Site,
+) -> None:
+    """PLAN-V39 T4-3. "Research a company" in the Assistant is the Lead Finder's work. While it
+    is hidden the start is refused in plain words, before anything is looked up or written. On
+    again, the same request starts a run."""
+
+    async def runs() -> int:
+        async with demo_site.sessions() as db:
+            return int(await db.scalar(select(func.count()).select_from(Run)) or 0)
+
+    async def ask() -> httpx.Response:
+        return await demo_site.browser.post(
+            f"{API}/companies/assistant/research",
+            json={"company": "Northwind Freight"},
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+        )
+
+    before = await runs()
+    await switch(demo_site, lead_finder=False)
+    refused = await ask()
+    assert (refused.status_code, refused.json()["code"]) == (403, "feature_not_allowed")
+    assert refused.json()["detail"] == (
+        "Researching a new company needs the Lead Finder. Ask your Platform admin."
+    )
+    assert await runs() == before
+
+    await switch(demo_site, lead_finder=True)
+    started = await ask()
+    assert started.status_code < 300, started.text
+    assert started.json()["run_id"]
+    await wait_until_idle(demo_site.app.state.run_manager, timeout=120)
+    assert await runs() == before + 1
 
 
 async def test_it_is_hidden_for_every_role_and_needs_a_session_as_any_path(

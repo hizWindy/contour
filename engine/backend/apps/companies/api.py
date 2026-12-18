@@ -214,6 +214,10 @@ async def get_company(
     detail = await store.company_detail(session, key, leads)
     if detail is None:
         raise not_found()
+    # Meetings are the Assistant's: each one on the record opens a page of it. So none while
+    # the demo site hides the Assistant (PLAN-V39 T4-3). On live it always shows.
+    if not demo.shows(request.app, "assistant"):
+        return detail
     detail.meetings = await meeting_store.company_meetings(
         session,
         key,

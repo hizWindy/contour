@@ -785,6 +785,12 @@ DASH_OWNERS = (
 )
 JO, PAT, KIM, LEE = (owner for owner, _, _, _ in DASH_OWNERS)
 DASH_TEAM = "Sample BD"
+# The settings the samples save, which the Settings page shows (PLAN-V39 T4-3): the BD team's
+# name with the Dashboards' sample, and two AI switches with the Strategy meeting's. The fake
+# backend saves them at every start. The demo site's first fill saves them, and its reset
+# leaves them as a person set them (`fill`'s `keep_settings`).
+STRATEGY_SWITCHES = ("ai_strategy_question_enabled", "ai_strategy_news_enabled")
+SAMPLE_SETTINGS = ("bd_team_name", *STRATEGY_SWITCHES)
 DEMO_OWNER = PAT  # the demo Admin (--auth) is Pat in HubSpot: Just me shows Pat's numbers
 DASH_REP = ("jo.sample@example.test", "josample", "Jo Sample")  # Jo's account: logged a call
 
@@ -962,9 +968,11 @@ def sample_dashboard_deals(today: date) -> list[dict[str, Any]]:
     return made
 
 
-async def add_sample_dashboards(session: Any, now: datetime) -> str:
+async def add_sample_dashboards(session: Any, now: datetime, *, own_settings: bool = True) -> str:
     """The Dashboards' made-up numbers in the e2e database (see the module text). Written afresh
-    on every start: each row this made before is removed first."""
+    on every start: each row this made before is removed first. `own_settings`: it also saves
+    the BD team's name in Settings (`SAMPLE_SETTINGS`). False for the demo site's reset, where
+    what a person chose on the Settings page stays."""
     import secrets
 
     from sqlalchemy import delete, func, or_, select
@@ -1034,10 +1042,11 @@ async def add_sample_dashboards(session: Any, now: datetime) -> str:
                 set_={"label": label, "closed": closed, "display_order": order},
             )
         )
-    setting = insert(Setting).values(key="bd_team_name", value=DASH_TEAM)
-    await session.execute(
-        setting.on_conflict_do_update(index_elements=[Setting.key], set_={"value": DASH_TEAM})
-    )
+    if own_settings:
+        setting = insert(Setting).values(key="bd_team_name", value=DASH_TEAM)
+        await session.execute(
+            setting.on_conflict_do_update(index_elements=[Setting.key], set_={"value": DASH_TEAM})
+        )
     names = {owner: name for owner, name, _, _ in DASH_OWNERS}
     session.add_all(
         HubSpotCompany(
@@ -2132,10 +2141,13 @@ def add_strategy_tasks(fake: Any, today: date) -> None:
         )
 
 
-async def add_sample_strategy(session: Any, now: datetime, admin_email: str | None = None) -> str:
+async def add_sample_strategy(
+    session: Any, now: datetime, admin_email: str | None = None, *, own_settings: bool = True
+) -> str:
     """The Strategy meeting's made-up week in the e2e database (see the module text), after the
     Dashboards' sample (its deals and Jo's account) and the demo Admin. Written afresh: each row
-    this made before is removed first, with what hangs off it."""
+    this made before is removed first, with what hangs off it. `own_settings`: it also switches
+    its two AI helpers on in Settings (`SAMPLE_SETTINGS`). False for the demo site's reset."""
     from sqlalchemy import delete, or_, select
     from sqlalchemy.dialects.postgresql import insert
 
@@ -2168,7 +2180,7 @@ async def add_sample_strategy(session: Any, now: datetime, admin_email: str | No
     )
     # The question on each card, and news that matters (Part 6), show only with their switches on:
     # here they are, for the fake Claude.
-    for key in ("ai_strategy_question_enabled", "ai_strategy_news_enabled"):
+    for key in STRATEGY_SWITCHES if own_settings else ():
         switch = insert(Setting).values(key=key, value=True)
         await session.execute(
             switch.on_conflict_do_update(index_elements=[Setting.key], set_={"value": True})
@@ -2621,6 +2633,7 @@ class Fill:
     now: datetime
     admin_email: str | None  # the demo Admin. None: their own samples are left out
     embedder: Any  # the memory model, for the samples that are researched
+    keep_settings: bool = False  # the samples save none of their own settings (`SAMPLE_SETTINGS`)
 
 
 @dataclass(frozen=True)
@@ -2667,7 +2680,7 @@ async def _growth(told: Fill) -> str:
 
 async def _dashboards(told: Fill) -> str:
     async with told.sessions() as session:
-        return await add_sample_dashboards(session, told.now)
+        return await add_sample_dashboards(session, told.now, own_settings=not told.keep_settings)
 
 
 async def _ops(told: Fill) -> str:
@@ -2707,7 +2720,9 @@ async def _report_helpers(told: Fill) -> str:
 
 async def _strategy(told: Fill) -> str:
     async with told.sessions() as session:
-        return await add_sample_strategy(session, told.now, told.admin_email)
+        return await add_sample_strategy(
+            session, told.now, told.admin_email, own_settings=not told.keep_settings
+        )
 
 
 async def _companies(told: Fill) -> str:
@@ -2781,6 +2796,7 @@ async def fill(
     only: Collection[str] | None = None,
     without: Collection[str] = (),
     say: Callable[[str], None] | None = None,
+    keep_settings: bool = False,
 ) -> list[str]:
     """Adds every sample, in order, and returns what each one said (`say` hears each line as it
     comes). The tables are expected empty of samples: the fake backend wipes its database
@@ -2790,13 +2806,24 @@ async def fill(
     `only` adds just those samples, and `without` leaves those out (the fake backend leaves out
     the made-up companies: they are the demo site's own). A sample that is added needs each
     sample it names added too. It runs in the caller's event loop, and closes nothing.
+
+    `keep_settings`: the samples save none of their own settings (`SAMPLE_SETTINGS`). The demo
+    site's reset says so once a fill has saved them: the Settings page's choices then stay as a
+    person left them (PLAN-V39 T4-3). The fake backend saves them at every start, as always.
     """
     steps = steps_to_run(admin=admin_email is not None, only=only, without=without)
     if embedder is None:
         from core.memory.embedder import get_embedder
 
         embedder = get_embedder()
-    told = Fill(sessions=sessions, today=today, now=now, admin_email=admin_email, embedder=embedder)
+    told = Fill(
+        sessions=sessions,
+        today=today,
+        now=now,
+        admin_email=admin_email,
+        embedder=embedder,
+        keep_settings=keep_settings,
+    )
     said: list[str] = []
     for step in steps:
         line = await step.run(told)
