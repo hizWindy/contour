@@ -48,6 +48,7 @@ import { melbourneDate } from '@/lib/format'
 import { HOLD_MS } from '@/lib/hold'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { SaveBar } from '../kit'
+import { WAITS } from '../kit/busy'
 import {
   RUN_TICK,
   STATUS_UPDATES,
@@ -102,7 +103,6 @@ import {
 type Tab = 'mine' | 'team'
 
 /** The bar's button while it waits: dimmed, as `disabled` would be. */
-const WAITS = 'aria-disabled:opacity-50'
 
 /** The page's title while there is nothing to save: the save bar's own look, without the bar. */
 function PageTitle({ line }: { line: string }) {

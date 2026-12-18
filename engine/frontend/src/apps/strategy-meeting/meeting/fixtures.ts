@@ -109,7 +109,7 @@ const PLAN: ItemPlan[] = [
     nextOn: '2027-01-08',
     rep: SAM,
     crRep: 'Sam Sample',
-    flags: ['No activity for 5 weeks.'],
+    flags: ['No calls, emails or meetings for 35 days.'],
     ready: false,
   },
   {

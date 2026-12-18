@@ -34,6 +34,7 @@ import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ICONS } from '../kit/icons'
 import { dayWords } from '../kit/words'
+import { WAITS } from '../kit/busy'
 import {
   useFindingMove,
   useMeeting,
@@ -74,7 +75,6 @@ const SUMMARY_SENT = 'minutes_summary_sent'
  * its way its buttons are dimmed and marked off with `aria-disabled`, never `disabled`, and a
  * second press sends nothing. Add stays `disabled` only until its pickers are chosen.
  */
-const WAITS = 'aria-disabled:opacity-50'
 
 /** A point for the summary (anything that isn't an action, a change or Put it first next week). */
 function isSummaryPoint(finding: Finding): boolean {

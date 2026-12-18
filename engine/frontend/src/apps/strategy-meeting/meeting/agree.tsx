@@ -46,6 +46,7 @@ import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
 import { ICONS } from '../kit'
 import { dayWords, firstName } from '../kit/words'
+import { WAITS } from '../kit/busy'
 import {
   addAction,
   addPicks,
@@ -116,7 +117,6 @@ const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
  * press sends nothing. `disabled` is kept for the meeting ending (`locked`), which no press here
  * starts: the focus is on End meeting then.
  */
-const WAITS = 'aria-disabled:opacity-50'
 /** The longest note and the longest action the server takes. */
 export const NOTE_MAX = 4000
 const ACTION_MAX = 500

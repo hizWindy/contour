@@ -48,6 +48,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { WAITS } from '../kit/busy'
 import { editBody, formOf, type EditForm, type Place } from './edit-body'
 import {
   BACK_TO_AI_DRAFT,
@@ -88,7 +89,6 @@ const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
  * A busy Save keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked off
  * with `aria-disabled` while the save is on its way, never `disabled`.
  */
-const WAITS = 'aria-disabled:opacity-50'
 const NOBODY = 'nobody'
 const PLACES: readonly { value: Place; label: string }[] = [
   { value: 'bd', label: BUSINESS_DEVELOPMENT },

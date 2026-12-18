@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { centsOrNull } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { NO_VALUE } from '../kit/words'
+import { WAITS } from '../kit/busy'
 import { UPDATE_ICONS } from './icons'
 import { SectionLine } from './section-line'
 import {
@@ -55,7 +56,6 @@ type Fillable = 'close_date' | 'strategy_on' | 'amount'
 const FILLABLE = new Set<StrategyUpdateField['field']>(['close_date', 'strategy_on', 'amount'])
 
 /** A quick change's button while a change waits: dimmed, as `disabled` would be. */
-const WAITS = 'aria-disabled:opacity-50'
 
 export interface DraftStep {
   /** "Draft 1 of 2": its place among the drafts this visit started with. */

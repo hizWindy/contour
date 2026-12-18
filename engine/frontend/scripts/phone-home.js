@@ -962,7 +962,6 @@ async function strategyCardHolds(browser, width) {
   }
 }
 
-/** Where "To be developed" starts, under a laptop's cards, or null on a phone. */
 /**
  * The Strategy meeting's row in "Your work" says where its week is, as Home's card does: this
  * check's week has 2 of my actions due, so "**2 actions** are yours this week", in one line.
@@ -991,6 +990,7 @@ async function strategyRowSays(page, at) {
   )
 }
 
+/** Where "To be developed" starts, under a laptop's cards, or null on a phone. */
 function plannedTop(page) {
   return page.evaluate(() => {
     const title = [...document.querySelectorAll('h2')].find(
