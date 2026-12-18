@@ -6,7 +6,8 @@
  *   write it (off, too slow, failed), the server's words say why, and the points are code's own.
  * - **The shaded row at its top:** "Goes to 7 people", Preview, and "Send the summary", which
  *   sends only the ticked emails (the same 5 second hold as the main button). Once sent: "Sent to 7
- *   people at 10:02 am", with `MailCheck`.
+ *   people at 10:02 am", with `MailCheck`. With nobody ticked, "Nobody will get it" and the ticks
+ *   that fix it; with nobody who can get it, why: no Contour address, or nobody to email.
  * - **The points added from the transcript** (`summary.added`, by Add to the minutes) follow the
  *   summary's own, under their own heading. Edit's box holds only the summary's own points: the
  *   finding's Undo, under AI recommends, is the one way to take an added point off.
@@ -48,7 +49,9 @@ import {
   EDIT_SUMMARY_LINE,
   goesToWords,
   NO_POINTS,
+  NO_CONTOUR_ADDRESS,
   NOBODY_GETS_IT,
+  NOBODY_TO_EMAIL,
   ONE_POINT_A_LINE,
   OWN_ACTIONS_FIRST,
   PREVIEW,
@@ -114,6 +117,14 @@ export function SummaryCard({
   const people = canSend ? keys.length : minutes.goes_to
   const firstTicked = minutes.outgoing.emails.find((email) => keys.includes(email.key))
   const sent = minutes.summary_sent_at !== null
+  // Why nobody gets it: the ticks this person can change, or else why nobody can get it, so it
+  // never points at ticks that aren't there ("0 of 0 people").
+  const nobodyWhy =
+    canSend && left
+      ? TICK_PEOPLE
+      : minutes.outgoing.emails.some((email) => email.problem !== null)
+        ? NO_CONTOUR_ADDRESS
+        : NOBODY_TO_EMAIL
 
   return (
     <section
@@ -171,7 +182,7 @@ export function SummaryCard({
               {people > 0 ? goesToWords(people) : NOBODY_GETS_IT}
             </p>
             <p className="text-caption text-pretty text-muted-foreground">
-              {people > 0 ? OWN_ACTIONS_FIRST : TICK_PEOPLE}
+              {people > 0 ? OWN_ACTIONS_FIRST : nobodyWhy}
             </p>
           </div>
         ) : null}

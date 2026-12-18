@@ -267,6 +267,13 @@ export const SEND_SUMMARY = 'Send the summary'
 export const PREVIEW = 'Preview'
 export const NOBODY_GETS_IT = 'Nobody will get it'
 export const TICK_PEOPLE = 'Tick people under "An email to each person".'
+/**
+ * Why nobody can get it, when no email can go: each address isn't a Contour one, the server's one
+ * reason an email can't go (`NOT_CONTOUR` in the backend's `send.py`).
+ */
+export const NO_CONTOUR_ADDRESS = 'Emails go only to Contour addresses, and nobody here has one.'
+/** Why nobody can get it, when there is no email at all: who gets one (the backend's `send.py`). */
+export const NOBODY_TO_EMAIL = 'Nobody came, owns an action or is picked to get the minutes.'
 export const OWN_ACTIONS_FIRST = 'Their own actions first, then this summary.'
 export const NO_POINTS = 'Nothing was recorded.'
 /** The points Add to the minutes added from the transcript, apart from the summary's own. */

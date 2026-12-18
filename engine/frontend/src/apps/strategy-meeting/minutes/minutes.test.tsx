@@ -867,6 +867,68 @@ describe('Minutes for each person and each state', () => {
     expect(screen.getByRole('checkbox', { name: 'Jo Sample' })).toBeDisabled()
   })
 
+  describe('the Summary, when nobody will get it', () => {
+    /** The minutes with each email changed. */
+    function withEmails(change: (email: Minutes['outgoing']['emails'][number]) => object) {
+      const minutes = minutesOf()
+      return {
+        ...minutes,
+        outgoing: {
+          ...minutes.outgoing,
+          emails: minutes.outgoing.emails.map((email) => ({ ...email, ...change(email) })),
+        },
+      }
+    }
+    const goesTo = () => {
+      const row = document.querySelector<HTMLElement>('[data-slot="summary-goes-to"]')
+      if (!row) throw new Error('no "goes to" row')
+      return row
+    }
+    const NO_CONTOUR = 'Emails go only to Contour addresses, and nobody here has one.'
+
+    it('points at the ticks while someone could get it', async () => {
+      asWidth(1440)
+      const { user } = open()
+      await ready()
+      await user.click(screen.getByRole('checkbox', { name: 'Send all the emails' }))
+      expect(goesTo()).toHaveTextContent(
+        'Nobody will get itTick people under "An email to each person".',
+      )
+    })
+
+    it('says why when nobody has a Contour address: no ticks to point at', async () => {
+      asWidth(1440)
+      open({ minutes: withEmails(() => ({ problem: "Not a Contour address, so it isn't sent." })) })
+      await ready()
+      expect(
+        screen.getByText('0 of 0 people · their own actions first, then the summary'),
+      ).toBeInTheDocument()
+      expect(goesTo()).toHaveTextContent(`Nobody will get it${NO_CONTOUR}`)
+      expect(screen.queryByText(/Tick people/)).toBeNull()
+    })
+
+    it('says why to a reader too, who has no ticks', async () => {
+      asWidth(1440)
+      const minutes = withEmails(() => ({ problem: "Not a Contour address, so it isn't sent." }))
+      open(
+        { minutes: { ...minutes, can_send: false, goes_to: 0 } },
+        strategyPerson('staff', [JOIN]),
+      )
+      await ready()
+      expect(goesTo()).toHaveTextContent(`Nobody will get it${NO_CONTOUR}`)
+    })
+
+    it('says nobody is there to email when there is no email at all', async () => {
+      asWidth(1440)
+      const minutes = minutesOf()
+      open({ minutes: { ...minutes, outgoing: { ...minutes.outgoing, emails: [] } } })
+      await ready()
+      expect(goesTo()).toHaveTextContent(
+        'Nobody will get itNobody came, owns an action or is picked to get the minutes.',
+      )
+    })
+  })
+
   it("says AI is off: the summary is code's, and there's nothing to read a transcript", async () => {
     asWidth(1440)
     const note = "AI is off, so these are code's own points. Edit them as you like."
