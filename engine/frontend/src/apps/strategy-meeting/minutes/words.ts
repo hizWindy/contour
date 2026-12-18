@@ -31,9 +31,15 @@ export const SUMMARY_NOT_SENT = "The summary isn't sent yet."
 export const NOTHING_TO_SEND_YET = 'Nothing to send yet.'
 export const EVERY_PROJECT = 'Every project came up.'
 
-/** "52 minutes · 6 came". */
+export const UNDER_A_MINUTE = 'Under a minute'
+
+/**
+ * "52 minutes · 6 came". The server counts whole minutes (`minutes_long`, rounded down), so a
+ * meeting of 37 seconds is 0: "Under a minute · 6 came".
+ */
 export function lengthWords(minutes: number, came: number): string {
-  return `${pluralise(minutes, 'minute')} · ${formatNumber(came)} came`
+  const long = minutes < 1 ? UNDER_A_MINUTE : pluralise(minutes, 'minute')
+  return `${long} · ${formatNumber(came)} came`
 }
 
 /** "14 of 18". */
@@ -128,9 +134,13 @@ export const GROUP_TICKS = {
   emails: 'Send all the emails',
 } as const
 
-/** "Show the 6 tasks". */
-export function showWords(open: boolean, count: number, what: string): string {
-  return `${open ? HIDE : SHOW} the ${formatNumber(count)} ${what}`
+/** "Show the 6 tasks", "Hide the 1 change": one and many read right. */
+export function showWords(
+  open: boolean,
+  count: number,
+  [one, many]: readonly [one: string, many: string],
+): string {
+  return `${open ? HIDE : SHOW} the ${pluralise(count, one, many)}`
 }
 
 export const GROUP_THINGS = {

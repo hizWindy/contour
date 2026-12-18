@@ -212,7 +212,6 @@ function PartGroup({
         : `${groupLine(group, canSend ? ticked.length : tickable.length, tickable.length, names)}${
             sent > 0 ? alsoSent(sent) : ''
           }`
-  const [, things] = GROUP_THINGS[group]
 
   return (
     <div data-group={group} className="flex flex-col gap-2 py-4 last:pb-2">
@@ -247,7 +246,7 @@ function PartGroup({
             size="sm"
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
-            aria-label={showWords(open, parts.length, things)}
+            aria-label={showWords(open, parts.length, GROUP_THINGS[group])}
             onClick={() => {
               setOpen(!open)
             }}

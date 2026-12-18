@@ -187,9 +187,14 @@ describe('Minutes on a laptop', () => {
     asWidth(1440)
     const { user } = open()
     await ready()
-    await user.click(screen.getByRole('button', { name: /^Show the 1 change/ }))
+    // One change: its Show reads right for one.
+    await user.click(screen.getByRole('button', { name: 'Show the 1 change' }))
     const row = screen.getByRole('checkbox', { name: 'Northwind fit-out' }).closest('li')
     expect(row).toHaveTextContent('Close date: from Fri 12 Mar 2027 to Fri 9 Apr 2027')
+    expect(screen.getByRole('button', { name: 'Hide the 1 change' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
   })
 
   it('holds the send 5 seconds, and Undo sends nothing', async () => {
