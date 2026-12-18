@@ -1,0 +1,35 @@
+"""The demo's app: the real app, with a stand-in for each outside service (PLAN-V39 choice 8).
+
+`build_app` is the only way the app is built in demo mode. It builds the real app inside the
+guard's `building()` (so the settings, the database and the block on outside hosts have all
+passed in this process), then gives it the fake backend's stand-ins:
+
+- **Claude:** a made-up answer for every request, runs and helpers alike.
+- **HubSpot:** a made-up HubSpot that takes reads and writes. The client's export is never
+  loaded into it (choice 9).
+- **Outlook:** the real Calendar client, answered by a made-up Microsoft and its made-up week.
+
+Signal Hire, Core Signal, ABN Lookup and Gemini have no key, so they are off. Email goes to the
+log. What reads real pages is switched off in the settings (`core.config.DEMO_OFF`).
+"""
+
+from datetime import date
+from typing import TYPE_CHECKING
+
+from demo import guard
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
+
+def build_app(today: date, *, delay_seconds: float | None = None) -> "FastAPI":
+    """The demo's app, wired. `today` is the day the made-up answers and calendar are written
+    for. `delay_seconds` is how long the stand-in for Claude waits before each answer (None: the
+    fake backend's own short wait, so a run can be watched)."""
+    from core.api.app import create_app
+    from tests.e2e.serve import fake_claude, wire_fakes
+
+    claude = fake_claude(today) if delay_seconds is None else fake_claude(today, delay_seconds)
+    with guard.building():
+        app = create_app()
+    return wire_fakes(app, claude, export=False)

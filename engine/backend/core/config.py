@@ -659,7 +659,8 @@ class Settings(BaseSettings):
     # HubSpot and Outlook, and no call to any outside service. Off by default, and never set on
     # live. Only the demo's own runner serves it (`python -m demo.serve`): with it on,
     # `engine serve` refuses, and so does a copy of the backend with no demo/ folder, like live's
-    # image. The website can't change it. Same exact-text rule as hubspot_names_to_claude_ok.
+    # image. It turns sign-in on, and turns off what reads real pages (`DEMO_OFF`). The website
+    # can't change it. Same exact-text rule as hubspot_names_to_claude_ok.
     demo_mode: StrictBool = False
 
     # --- The first Admin account, made by `engine migrate` (env-only) ----------------------
@@ -1766,13 +1767,17 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _demo_mode_keeps_outside_reads_off(self) -> "Settings":
+    def _demo_mode_sets_what_keeps_it_safe(self) -> "Settings":
         """On the demo site nothing reads a real page or reaches a paid service (PLAN-V39 choice
         8): each switch in `DEMO_OFF` reads as off, from the server's settings or saved on the
-        Settings page. The Settings page also refuses to switch one on (core.prefs.service)."""
+        Settings page. The Settings page also refuses to switch one on (core.prefs.service).
+
+        And sign-in is on (choice 13): the demo site is on the internet, so it is never served
+        without it, whatever AUTH_REQUIRED says."""
         if self.demo_mode:
             for name in DEMO_OFF:
                 setattr(self, name, False)
+            self.auth_required = True
         return self
 
     @model_validator(mode="after")

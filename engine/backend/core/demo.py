@@ -14,6 +14,7 @@ What live's code asks:
   the settings first (no key or login of an outside service, and the demo's own database).
 - `app_may_be_built`: `create_app()` in demo mode. Only the demo's runner may build the app, after
   its checks passed and its block on outside hosts is on, in this same process.
+- `app_may_start`: the app's start-up in demo mode. It holds the stand-ins, and the block is on.
 
 Every refusal is a `DemoRefused`, in plain words for the log and the terminal. It names a setting
 and never its value.
@@ -92,3 +93,10 @@ def app_may_be_built(settings: Settings) -> None:
     """In demo mode: raises `DemoRefused` unless the demo's runner is building the app now."""
     if settings.demo_mode:
         _part("guard").require_runner(settings)
+
+
+def app_may_start(app: object, settings: Settings) -> None:
+    """In demo mode, as the app starts: raises `DemoRefused` unless it holds the demo's stand-ins
+    for Claude, HubSpot and Outlook, and the block on outside hosts is on."""
+    if settings.demo_mode:
+        _part("guard").require_wired(app)

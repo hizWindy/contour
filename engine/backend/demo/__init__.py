@@ -6,6 +6,10 @@ folder:
 
 - `guard`: the checks before it starts (the settings hold no key, the database is the demo's own
   and carries the demo's mark), and the mark itself.
+- `block`: the block on outside hosts. Once on, this process refuses every connection, name
+  lookup and web request for a host that isn't this computer.
+- `app`: the real app with a stand-in for Claude, HubSpot and Outlook, built only behind the
+  guard and the block.
 
 Live's image leaves this folder out (`.dockerignore`), as it leaves `tests/` out. With `DEMO_MODE`
 set where the folder is missing, the backend refuses to start (`core.config`).

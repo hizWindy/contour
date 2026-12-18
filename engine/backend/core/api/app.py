@@ -67,6 +67,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     another backend still holds the run engine (a deploy on App Platform), this one starts without
     it and takes it over in the background once the other one stops (PLAN-V8 B3).
     """
+    # Demo mode (PLAN-V39 choice 8): the app starts only with its stand-ins wired and the block
+    # on outside hosts on. Off, this does nothing.
+    demo.app_may_start(app, get_settings())
     try:
         # A lost lock (the database restarted) stops the scheduler, and taking it back starts
         # the background work again (PLAN-V15 T1-6).

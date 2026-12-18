@@ -588,10 +588,22 @@ def add_sample_hubspot(fake: Any, today: date) -> None:
         )
 
 
-def fake_hubspot() -> Any:
+def export_file() -> Path | None:
+    """The HubSpot export to load: None when it isn't on this computer, and always None in demo
+    mode (PLAN-V39 choice 9: the demo site holds made-up companies only, and never opens the
+    export)."""
+    from core.config import get_settings
+
+    if get_settings().demo_mode or not EXPORT.is_file():
+        return None
+    return EXPORT
+
+
+def fake_hubspot(export: bool = True) -> Any:
     """A fake HubSpot holding the export's companies, offices and deals, with every permission,
     so the connection page, "Sync now" and "Send to HubSpot" all work without touching the real
-    one. A sync from it gives the same copy as the export upload."""
+    one. A sync from it gives the same copy as the export upload. `export=False` leaves the export
+    out: only the made-up companies and deals. Demo mode always leaves it out (`export_file`)."""
     from collections import defaultdict
 
     from core.hubspot.client import Owner
@@ -607,14 +619,15 @@ def fake_hubspot() -> Any:
     ]
     add_sample_hubspot(fake, date.today())
     add_strategy_tasks(fake, date.today())  # PLAN-V38: the last meeting's tasks
-    if not EXPORT.is_file():
+    path = export_file() if export else None
+    if path is None:
         return fake
-    export = read_export(EXPORT)
+    read = read_export(path)
     groups = {office.label: office.fields for office in load_field_map().offices}
     offices: dict[str, list[Any]] = defaultdict(list)
-    for office in export.offices:
+    for office in read.offices:
         offices[office.hubspot_company_id].append(office)
-    for company in export.companies:
+    for company in read.companies:
         properties: dict[str, str | None] = {
             "name": company.name,
             "domain": company.domain,
@@ -633,7 +646,7 @@ def fake_hubspot() -> Any:
                 properties[fields["linkedin_staff"]] = str(office.linkedin_staff)
         fake.add_company(company.hubspot_id, **properties)
     stages = {stage.label.casefold(): stage.id for stage in SALES.stages}
-    for deal in export.deals:
+    for deal in read.deals:
         fake.add_deal(
             deal.hubspot_deal_id,
             deal.hubspot_company_id,
@@ -648,14 +661,20 @@ def build_app(claude: "FakeClaude") -> "FastAPI":
     """The real app, with FakeClaude for runs and for the one-company research route, and the
     fake HubSpot for the connection page and sends."""
     from core.api.app import create_app
+
+    return wire_fakes(create_app(), claude)
+
+
+def wire_fakes(app: "FastAPI", claude: "FakeClaude", *, export: bool = True) -> "FastAPI":
+    """Gives the app its stand-ins: FakeClaude, the fake HubSpot and the fake Microsoft. The demo
+    site wires its own app with this too (`demo/app.py`), with the export left out."""
     from core.api.deps import claude_dependency
 
-    app = create_app()
     app.state.claude_provider = lambda: claude
     helper = HelperClaude(claude)  # for Reporting's AI helpers only (PLAN-V35 T5-7)
     app.state.report_claude_provider = lambda: helper
     app.dependency_overrides[claude_dependency] = lambda: claude
-    hubspot = fake_hubspot()
+    hubspot = fake_hubspot(export)
     app.state.hubspot_provider = lambda: hubspot
     from apps.calendar.connect import Outlook
 
@@ -835,9 +854,10 @@ async def load_hubspot() -> str:
     from core.hubspot.service import save_export
     from core.memory.embedder import get_embedder
 
-    if not EXPORT.exists():
+    path = export_file()  # never in demo mode (PLAN-V39 choice 9)
+    if path is None:
         return f"No HubSpot export at {EXPORT}: matching and look-alikes will be empty."
-    export = await asyncio.to_thread(read_export, EXPORT)
+    export = await asyncio.to_thread(read_export, path)
     try:
         async with get_sessionmaker()() as session:
             result = await save_export(session, export)

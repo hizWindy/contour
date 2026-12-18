@@ -46,6 +46,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from core.browser.sites import Site
 from core.browser.stops import Seen
+from core.config import get_settings
 
 log = logging.getLogger(__name__)
 
@@ -183,6 +184,11 @@ class BrowserWorker:
             return self._loop, self._engine
 
     async def _call(self, work: "Callable[[_Engine], Awaitable[T]]") -> T:
+        if get_settings().demo_mode:
+            # PLAN-V39 choice 8: the demo site reads no real page, so no browser and no thread
+            # for one ever starts there. A browser connects outside Python, where the demo's
+            # block on outside hosts can't see.
+            raise BrowserError("demo mode: the browser never starts")
         loop, engine = self._ensure_thread()
         future = asyncio.run_coroutine_threadsafe(engine.guarded(work), loop)
         try:

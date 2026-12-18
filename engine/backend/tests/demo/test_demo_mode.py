@@ -20,7 +20,7 @@ from core.api.app import create_app
 from core.config import DEMO_OFF, EDITABLE_KEYS, Settings, get_settings
 from core.demo import DemoRefused
 from core.prefs import service as prefs
-from demo import guard
+from demo import block, guard
 
 # One made-up value for each key and login the demo refuses, in a shape the settings accept.
 MADE_UP: dict[str, str] = {
@@ -51,14 +51,12 @@ KEPT_SECRETS = {"postgres_password", "first_admin_password", "people_password_ke
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """No setting comes from this computer's environment, and no runner has passed anything."""
+    """No setting comes from this computer's environment (`conftest.py` clears the rest)."""
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
     get_settings.cache_clear()
-    guard.forget_runner()
     yield
     get_settings.cache_clear()
-    guard.forget_runner()
 
 
 def make(**values: Any) -> Settings:
@@ -262,6 +260,28 @@ def test_every_problem_is_listed_at_once_and_no_value_is_shown() -> None:
         assert value not in words
 
 
+def test_the_anthropic_clients_own_environment_names_are_refused_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The client reads a sign-in token and another address from the environment by itself,
+    past the settings. Either one stops the demo, by name and never by value."""
+    assert guard.OTHER_ENV == ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+    assert guard.environment_problems({}) == []
+    assert guard.environment_problems({"ANTHROPIC_AUTH_TOKEN": "  "}) == []
+    guard.require_settings(demo(), environ={})
+    for name in guard.OTHER_ENV:
+        with pytest.raises(DemoRefused) as caught:
+            guard.require_settings(demo(), environ={name: "made-up-value-for-a-test"})
+        assert f"{name} is set." in str(caught.value)
+        assert "made-up-value-for-a-test" not in str(caught.value)
+        # And from the process's own environment, when none is handed in.
+        monkeypatch.setenv(name, "made-up-value-for-a-test")
+        with pytest.raises(DemoRefused, match=f"{name} is set"):
+            guard.require_settings(demo())
+        monkeypatch.delenv(name)
+    guard.require_settings(demo())
+
+
 def test_an_email_service_or_googles_cloud_service_is_refused() -> None:
     resend = demo(email_provider="resend")
     assert [p for p in guard.settings_problems(resend) if p.startswith("EMAIL_PROVIDER")]
@@ -343,7 +363,22 @@ def test_the_runner_sets_nothing_real_and_its_own_values_pass_only_as_the_runner
     assert len(guard.settings_problems(other, runner=True)) == 1
 
 
-# --- Nothing reads a real page ------------------------------------------------------------------
+# --- Sign-in is on, and nothing reads a real page ------------------------------------------------
+
+
+def test_in_demo_mode_sign_in_is_on_whatever_the_server_says(
+    server_env: Callable[..., None],
+) -> None:
+    """Choice 13: the demo site is on the internet, so it is never served without sign-in."""
+    assert make().auth_required is False  # the laptop's default, as before
+    assert demo().auth_required is True
+    assert demo(auth_required=False).auth_required is True
+    server_env(DEMO_MODE="true", AUTH_REQUIRED="false")
+    assert get_settings().auth_required is True
+    # A row someone wrote by hand can't turn it off either: it isn't a setting people change.
+    assert "auth_required" not in EDITABLE_KEYS
+    saved = prefs.resolve_settings(demo(), {"auth_required": False}).settings
+    assert saved.auth_required is True
 
 
 def test_in_demo_mode_what_reads_real_pages_is_off_whatever_the_server_says(
@@ -494,6 +529,10 @@ def test_in_demo_mode_the_app_is_built_only_by_the_runner_after_its_checks(
         create_app()
     monkeypatch.setattr(guard._runner, "database_passed", True)  # `write_mark` sets it
     server_env(**guard.RUNNER_ENV)
+    # Nor before its block on outside hosts is on (`test_block.py` has the block's own tests).
+    with pytest.raises(DemoRefused, match="block on outside hosts isn't on"), guard.building():
+        create_app()
+    block.install()
     with guard.building():
         assert create_app().title == "Contour engine"
     # Outside the runner's own build it is refused again.
@@ -507,6 +546,7 @@ def test_a_key_that_appears_after_the_checks_still_stops_the_build(
     server_env(DEMO_MODE="true", POSTGRES_DB=guard.DATABASE)
     guard.require_settings(get_settings())
     monkeypatch.setattr(guard._runner, "database_passed", True)
+    block.install()
     server_env(ANTHROPIC_API_KEY=MADE_UP["anthropic_api_key"])
     with pytest.raises(DemoRefused, match="ANTHROPIC_API_KEY is set"), guard.building():
         create_app()

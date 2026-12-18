@@ -5,7 +5,6 @@ The integration tests' own database stands in for the demo's: the test set-up fo
 the real name in place, to show that the database itself is asked what it is called.
 """
 
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -27,13 +26,6 @@ pytestmark = pytest.mark.integration
 
 type Factory = async_sessionmaker[AsyncSession]
 NOW = datetime(2027, 1, 29, 3, 0, tzinfo=UTC)
-
-
-@pytest.fixture(autouse=True)
-def no_runner() -> Iterator[None]:
-    guard.forget_runner()
-    yield
-    guard.forget_runner()
 
 
 @pytest.fixture

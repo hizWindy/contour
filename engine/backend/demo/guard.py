@@ -19,10 +19,13 @@ Each check is a plain function of the settings or of a database session, so a te
 and so can a later step that deletes things: `require_mark` is the one to call first.
 
 The runner's own state is here too: the app is built only while the runner says so, and only
-after the settings and the database passed in this same process (`building`, `require_runner`).
+after the settings and the database passed in this same process and the block on outside hosts is
+on (`building`, `require_runner`). When the app starts it is checked once more: it holds its
+stand-ins, and the block is still on (`require_wired`).
 """
 
-from collections.abc import Iterator
+import os
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -36,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import Settings
 from core.demo import RUNNER, DemoRefused
 from core.prefs.models import Setting
+from demo import block
 
 # The demo's own database. The name is the first check, and the database is asked for it again.
 DATABASE = "contour_demo"
@@ -65,6 +69,9 @@ KEYS: Final[tuple[str, ...]] = (
     "arealytics_username",
     "arealytics_password",
 )
+# What the Anthropic client reads from the environment by itself, past the settings: a sign-in
+# token, and another address to send its requests to. Neither may be set either.
+OTHER_ENV: Final[tuple[str, ...]] = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 # Calendar's values as the runner sets them itself once the checks passed: made up, so the
 # Calendar tab works against the stand-in for Microsoft. The same as the fake backend's.
 CALENDAR: Final[dict[str, str]] = {
@@ -91,6 +98,18 @@ NOT_CHECKED: Final = (
     "The demo's app can't be built yet: the settings and the database haven't passed the "
     "demo's checks in this process."
 )
+NO_BLOCK: Final = (
+    "The demo's app can't be built or started: its block on outside hosts isn't on in this process."
+)
+NOT_WIRED: Final = (
+    "The demo's app can't start: it doesn't hold its stand-ins for Claude, HubSpot and Outlook."
+)
+OTHER_LOOP: Final = (
+    "The demo's app can't start on this event loop: only asyncio's own loop connects where "
+    "the demo's block on outside hosts can see."
+)
+# What the runner's wiring puts on the app (`demo.app`, from the fake backend's `wire_fakes`).
+STAND_INS: Final = ("claude_provider", "report_claude_provider", "hubspot_provider", "outlook")
 
 
 def env_name(setting: str) -> str:
@@ -145,14 +164,28 @@ def settings_problems(settings: Settings, *, runner: bool = False) -> list[str]:
     return problems
 
 
+def environment_problems(environ: Mapping[str, str]) -> list[str]:
+    """What stops the demo in the environment itself: a name in `OTHER_ENV` that is set."""
+    return [
+        f"{name} is set. The demo site never holds a key or a login of an outside service: "
+        "remove it."
+        for name in OTHER_ENV
+        if environ.get(name, "").strip()
+    ]
+
+
 def refusal(problems: list[str]) -> DemoRefused:
     return DemoRefused("\n".join([HEADING, *(f"  - {problem}" for problem in problems)]))
 
 
-def require_settings(settings: Settings) -> None:
+def require_settings(settings: Settings, environ: Mapping[str, str] | None = None) -> None:
     """Raises `DemoRefused`, naming every problem at once, unless the settings as the person
-    gave them are safe for the demo site."""
-    problems = settings_problems(settings)
+    gave them are safe for the demo site. `environ` is this process's environment (for a test:
+    its own)."""
+    problems = [
+        *settings_problems(settings),
+        *environment_problems(os.environ if environ is None else environ),
+    ]
     if problems:
         raise refusal(problems)
     _runner.settings_passed = True
@@ -285,12 +318,26 @@ def building() -> Iterator[None]:
 
 def require_runner(settings: Settings) -> None:
     """`create_app()` in demo mode (through `core.demo`): raises `DemoRefused` unless the demo's
-    runner is building the app now, and the settings are still safe."""
+    runner is building the app now, the block on outside hosts is on, and the settings are still
+    safe."""
     if not _runner.building:
         raise DemoRefused(NOT_THE_RUNNER)
-    problems = settings_problems(settings, runner=True)
+    if not block.installed():
+        raise DemoRefused(NO_BLOCK)
+    problems = [*settings_problems(settings, runner=True), *environment_problems(os.environ)]
     if problems:
         raise refusal(problems)
+
+
+def require_wired(app: Any) -> None:
+    """The app's start-up in demo mode (through `core.demo`): raises `DemoRefused` unless the app
+    holds every stand-in, the block on outside hosts is on, and the loop is one it can watch."""
+    if not block.installed():
+        raise DemoRefused(NO_BLOCK)
+    if not block.watched_loop():
+        raise DemoRefused(OTHER_LOOP)
+    if any(getattr(app.state, name, None) is None for name in STAND_INS):
+        raise DemoRefused(NOT_WIRED)
 
 
 def forget_runner() -> None:
