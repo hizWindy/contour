@@ -23,8 +23,11 @@ ERROR_MAX: Final = 1000
 
 
 async def of_meeting(session: AsyncSession, meeting_id: uuid.UUID) -> dict[str, Send]:
-    """The meeting's parts that were sent, or tried, by their key."""
-    rows = await session.scalars(select(Send).where(Send.meeting_id == meeting_id))
+    """The meeting's parts that were sent, or tried, by their key, as they are now: another
+    send beside this one may have sent some (the session keeps the rows it read before)."""
+    rows = await session.scalars(
+        select(Send).where(Send.meeting_id == meeting_id).execution_options(populate_existing=True)
+    )
     return {row.key: row for row in rows}
 
 

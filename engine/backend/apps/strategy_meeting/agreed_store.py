@@ -4,18 +4,24 @@
 Part 5 owns the actions' lists, the tick and Undo (`action_store.py`). The meeting makes its
 actions here, reads the open ones it shows ("Last meeting's actions", a project's open actions
 and the late ones), and sets an action's HubSpot task once the minutes send it.
+
+**Read afresh.** A session keeps the rows it loaded after a commit (`expire_on_commit=False`), and
+the minutes' send runs over many commits while people tick actions in other requests. So the
+reads here refresh what the session holds (`populate_existing`), and `set_task` saves the task and
+reads the action's status in one statement: a tick saved meanwhile is never missed.
 """
 
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
-from typing import Final
+from datetime import date, datetime
+from typing import Final, cast
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.strategy_meeting.action_rules import Status
 from apps.strategy_meeting.tables import Action, AgreedChange
 
 OPEN_MAX = 20  # a project's open actions the meeting shows at most
@@ -25,7 +31,10 @@ MELBOURNE_ZONE: Final = "Australia/Melbourne"  # the day an action was done on, 
 async def of_meeting(session: AsyncSession, meeting_id: uuid.UUID) -> list[Action]:
     """The actions a meeting agreed, in the order they were added."""
     rows = await session.scalars(
-        select(Action).where(Action.meeting_id == meeting_id).order_by(Action.created_at, Action.id)
+        select(Action)
+        .where(Action.meeting_id == meeting_id)
+        .order_by(Action.created_at, Action.id)
+        .execution_options(populate_existing=True)
     )
     return list(rows)
 
@@ -154,13 +163,33 @@ async def remove_change(session: AsyncSession, change: AgreedChange) -> None:
 
 
 async def actions_by_id(
-    session: AsyncSession, action_ids: Iterable[uuid.UUID]
+    session: AsyncSession, action_ids: Iterable[uuid.UUID], *, lock: bool = False
 ) -> dict[uuid.UUID, Action]:
+    """These actions as they are now. `lock`: held until the caller commits, for a change."""
     wanted = list(dict.fromkeys(action_ids))
     if not wanted:
         return {}
-    rows = await session.scalars(select(Action).where(Action.id.in_(wanted)))
+    query = select(Action).where(Action.id.in_(wanted)).execution_options(populate_existing=True)
+    rows = await session.scalars(query.with_for_update() if lock else query)
     return {row.id: row for row in rows}
+
+
+async def set_task(
+    session: AsyncSession, action_id: uuid.UUID, task_id: str, now: datetime
+) -> Status | None:
+    """Saves the HubSpot task the minutes made for an action, and gives the action's status as
+    this statement leaves it, so a tick saved meanwhile counts (the tick's own change waits for a
+    task it doesn't know of: `action_store.change_status`). None: the action is gone. The caller
+    commits."""
+    found = (
+        await session.execute(
+            update(Action)
+            .where(Action.id == action_id)
+            .values(hubspot_task_id=task_id, updated_at=now)
+            .returning(Action.status)
+        )
+    ).first()
+    return None if found is None else cast(Status, found[0])
 
 
 async def replaced(

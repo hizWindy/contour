@@ -373,8 +373,11 @@ async def _change(
     change: StrategyActionChange,
     viewer: Viewer,
     now: datetime,
+    retried: bool = False,
 ) -> Changed:
-    """`change_one`, in its turn. Who may is checked before HubSpot is asked anything."""
+    """`change_one`, in its turn. Who may is checked before HubSpot is asked anything. A change
+    made here only waits for a task it doesn't know of: if the minutes' send made the action's
+    task meanwhile, it is made once more, through HubSpot (`retried`)."""
     row = (await action_store.rows(session, [action_id])).get(action_id)
     if row is None:
         raise not_found()
@@ -418,13 +421,37 @@ async def _change(
         else:
             where = "hubspot"
     moved = await action_store.change_status(
-        session, action_id, was=was, to=to, by=viewer.user_id, now=now, replaced_by=replacer
+        session,
+        action_id,
+        was=was,
+        to=to,
+        by=viewer.user_id,
+        now=now,
+        replaced_by=replacer,
+        no_task=task_id is None,
     )
     await session.commit()
     if not moved:
         again = (await action_store.rows(session, [action_id])).get(action_id)
         if again is not None and again.action.status == to:
             return Changed(action_id, "nothing", SO_ALREADY[change])
+        if (
+            not retried
+            and task_id is None
+            and again is not None
+            and again.action.status == was
+            and again.action.hubspot_task_id is not None
+        ):
+            return await _change(
+                session,
+                app,
+                settings,
+                action_id=action_id,
+                change=change,
+                viewer=viewer,
+                now=now,
+                retried=True,
+            )
         raise changed_meanwhile()
     first, here = DONE_WORDS[change]
     log.info(
