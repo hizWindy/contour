@@ -101,6 +101,9 @@ import {
 
 type Tab = 'mine' | 'team'
 
+/** The bar's button while it waits: dimmed, as `disabled` would be. */
+const WAITS = 'aria-disabled:opacity-50'
+
 /** The page's title while there is nothing to save: the save bar's own look, without the bar. */
 function PageTitle({ line }: { line: string }) {
   return (
@@ -161,7 +164,12 @@ function Holding({ sum, onUndo }: { sum: SaveSum; onUndo: () => void }) {
   )
 }
 
-/** The bar's one button, by where the save is. */
+/**
+ * The bar's one button, by where the save is. Save, "Checking…" and "Saving…" are one button whose
+ * words swap, so it keeps the focus (DESIGN.md "A busy button keeps the focus"): while the save
+ * goes, or a change to a card waits, it is dimmed and marked off with `aria-disabled`, never
+ * `disabled`, and a press does nothing. The 5 seconds put Undo in its place.
+ */
 function BarAction({
   flow,
   label,
@@ -171,32 +179,31 @@ function BarAction({
 }: {
   flow: SaveFlow
   label: string | null
+  /** A change to a card is on its way, or Edit is open: Save waits. */
   disabled: boolean
   onSave: () => void
   saveRef: RefObject<HTMLButtonElement | null>
 }) {
-  switch (flow.state.step) {
-    case 'holding':
-      return <Holding sum={flow.state.sum} onUndo={flow.undo} />
-    case 'checking':
-      return (
-        <Button type="button" disabled aria-busy="true">
-          {CHECKING}
-        </Button>
-      )
-    case 'saving':
-      return (
-        <Button type="button" disabled aria-busy="true">
-          {SAVING}
-        </Button>
-      )
-    default:
-      return label ? (
-        <Button ref={saveRef} type="button" disabled={disabled} onClick={onSave}>
-          {label}
-        </Button>
-      ) : null
-  }
+  const step = flow.state.step
+  if (step === 'holding') return <Holding sum={flow.state.sum} onUndo={flow.undo} />
+  const busy = step === 'checking' || step === 'saving'
+  const words = step === 'checking' ? CHECKING : step === 'saving' ? SAVING : label
+  if (!words) return null
+  const waits = busy || disabled
+  return (
+    <Button
+      ref={saveRef}
+      type="button"
+      aria-disabled={waits || undefined}
+      aria-busy={busy || undefined}
+      onClick={() => {
+        if (!waits) onSave()
+      }}
+      className={WAITS}
+    >
+      {words}
+    </Button>
+  )
 }
 
 /** Who a next action may go to: me first, then the team. */
@@ -241,8 +248,8 @@ function Loaded({ page }: { page: StrategyUpdates }) {
   const changing = edit.isPending ? edit.variables.projectId : null
 
   // The focus, when its button goes: after Undo or a save, to the bar's button, or to "See key
-  // projects" once everything is saved (as soon as the saved cards have left). Only when it was
-  // lost, never taken from somewhere else.
+  // projects" once everything is saved (as soon as the saved cards have left). While it saves,
+  // Undo has gone: to the bar's "Saving…". Only when it was lost, never taken from somewhere else.
   const step = flow.state.step
   const was = useRef(step)
   const refocus = useRef(false)
@@ -250,7 +257,7 @@ function Loaded({ page }: { page: StrategyUpdates }) {
   useEffect(() => {
     if (was.current !== step) {
       was.current = step
-      refocus.current = step === 'idle' || step === 'done'
+      refocus.current = step === 'idle' || step === 'done' || step === 'saving'
     }
     if (!refocus.current || (step === 'done' && !allSaved)) return
     refocus.current = false

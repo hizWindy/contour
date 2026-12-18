@@ -18,7 +18,15 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { CloudOff, TriangleAlert } from 'lucide-react'
-import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { toast } from 'sonner'
 import { toApiProblem, type ApiProblem } from '@/api/client'
 import { AiMadeMark, AiWorking } from '@/components/ai-working'
@@ -102,6 +110,13 @@ import {
 
 /** 16px in a box on a touch screen, so a phone doesn't zoom in (DESIGN.md "Touch"). */
 const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
+/**
+ * A busy button keeps the focus (DESIGN.md "A busy button keeps the focus"): while its press is
+ * on its way it is dimmed and marked off with `aria-disabled`, never `disabled`, and a second
+ * press sends nothing. `disabled` is kept for the meeting ending (`locked`), which no press here
+ * starts: the focus is on End meeting then.
+ */
+const WAITS = 'aria-disabled:opacity-50'
 /** The longest note and the longest action the server takes. */
 export const NOTE_MAX = 4000
 const ACTION_MAX = 500
@@ -264,13 +279,16 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
   )
   const [errors, setErrors] = useState<Record<string, { owner?: string; day?: string }>>({})
   const [busy, setBusy] = useState(false)
+  const running = useRef(false)
   const [problem, setProblem] = useState<ApiProblem | null>(null)
   const count = actions.length + changes.length
   const ownerId = (key: string) => `${base}-owner-${key}`
   const dayId = (key: string) => `${base}-day-${key}`
 
-  /** Sends one press, and says whether it went. */
+  /** Sends one press, and says whether it went. A press while one is on its way sends nothing. */
   const send = async (call: () => Promise<Meeting>): Promise<boolean> => {
+    if (running.current) return false
+    running.current = true
     setBusy(true)
     setProblem(null)
     try {
@@ -278,14 +296,17 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
       onDone()
       return true
     } catch (error) {
+      // The press didn't go: the button keeps the focus, and the line says why.
       setProblem(toApiProblem(error))
       return false
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
 
   const add = (): void => {
+    if (running.current) return
     const wrong: Record<string, { owner?: string; day?: string }> = {}
     const picks: Pick[] = []
     let first: string | null = null
@@ -358,7 +379,7 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
                 team={team}
                 value={owners[action.key] ?? ''}
                 error={errors[action.key]?.owner}
-                disabled={busy || locked}
+                disabled={locked}
                 onChange={(person) => {
                   setOwners((now) => ({ ...now, [action.key]: person }))
                   setErrors((now) => ({
@@ -372,7 +393,7 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
                 value={days[action.key] ?? action.due_on}
                 today={today}
                 error={errors[action.key]?.day}
-                disabled={busy || locked}
+                disabled={locked}
                 onChange={(day) => {
                   setDays((now) => ({ ...now, [action.key]: day }))
                   setErrors((now) => ({
@@ -430,8 +451,10 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy || locked}
+                disabled={locked}
+                aria-disabled={busy || undefined}
                 onClick={add}
+                className={WAITS}
               >
                 {addWords(count)}
               </Button>
@@ -439,10 +462,12 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={busy || locked}
+                disabled={locked}
+                aria-disabled={busy || undefined}
                 onClick={() => {
                   void leave()
                 }}
+                className={WAITS}
               >
                 {NOT_NOW}
               </Button>
@@ -452,8 +477,10 @@ function HeardNote({ meetingId, note, team, today, locked, onDone }: NoteProps) 
               type="button"
               variant="outline"
               size="sm"
-              disabled={busy || locked}
+              disabled={locked}
+              aria-disabled={busy || undefined}
               onClick={add}
+              className={WAITS}
             >
               {OK}
             </Button>
@@ -493,11 +520,14 @@ function ByHand({
   const [day, setDay] = useState(week < today ? today : week)
   const [errors, setErrors] = useState<{ what?: string; owner?: string; day?: string }>({})
   const [busy, setBusy] = useState(false)
+  const running = useRef(false)
   const [problem, setProblem] = useState<ApiProblem | null>(null)
   const ids = { what: `${base}-what`, owner: `${base}-owner`, day: `${base}-day` }
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
+    // A second Enter or press while the action is on its way sends nothing.
+    if (running.current) return
     const wrong: { what?: string; owner?: string; day?: string } = {}
     if (!what.trim()) wrong.what = SAY_WHAT
     if (!owner) wrong.owner = PICK_SOMEONE_LINE
@@ -508,6 +538,7 @@ function ByHand({
       focusById(first)
       return
     }
+    running.current = true
     setBusy(true)
     setProblem(null)
     try {
@@ -522,8 +553,10 @@ function ByHand({
       )
       onAdded()
     } catch (error) {
+      // It didn't go: the focus stays where it was (the button, or the box Enter was pressed in).
       setProblem(toApiProblem(error))
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
@@ -542,7 +575,7 @@ function ByHand({
           id={ids.what}
           value={what}
           maxLength={ACTION_MAX}
-          disabled={busy || locked}
+          disabled={locked}
           aria-invalid={errors.what ? true : undefined}
           aria-describedby={errors.what ? `${ids.what}-error` : undefined}
           onChange={(event) => {
@@ -558,7 +591,7 @@ function ByHand({
           team={team}
           value={owner}
           error={errors.owner}
-          disabled={busy || locked}
+          disabled={locked}
           onChange={setOwner}
         />
         <DayInput
@@ -566,13 +599,20 @@ function ByHand({
           value={day}
           today={today}
           error={errors.day}
-          disabled={busy || locked}
+          disabled={locked}
           onChange={setDay}
         />
       </div>
       {problem ? <ProblemLine problem={problem} /> : null}
       <div>
-        <Button type="submit" variant="outline" size="sm" disabled={busy || locked}>
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          disabled={locked}
+          aria-disabled={busy || undefined}
+          className={WAITS}
+        >
           {ADD_ACTION}
         </Button>
       </div>
@@ -701,34 +741,74 @@ function AgreedList({
   item,
   today,
   locked,
+  onDone,
 }: {
   meeting: Meeting
   item: MeetingItem
   today: string
   locked: boolean
+  /** Nothing agreed is left for the focus: it goes back to the box to type in. */
+  onDone: () => void
 }) {
   const client = useQueryClient()
   const titleId = useId()
   const [busy, setBusy] = useState<string | null>(null)
+  const running = useRef(false)
+  /** A row taken back: its button, and where the focus goes once the row has left, best first. */
+  const leaving = useRef<{ button: HTMLElement; places: HTMLElement[] } | null>(null)
   const actions = meeting.actions.filter((action) => action.project_id === item.project_id)
   const changes = meeting.changes.filter((change) => change.project_id === item.project_id)
+
+  // DESIGN.md "The focus after a row leaves": the next row's Take back, else the one before, else
+  // the heading, and with nothing left the box to type in. Never the top of the page.
+  useEffect(() => {
+    const left = leaving.current
+    if (!left || left.button.isConnected) return
+    leaving.current = null
+    const active = document.activeElement
+    if (active && active !== document.body && active.isConnected) return
+    const place = left.places.find((one) => one.isConnected)
+    if (place) place.focus()
+    else onDone()
+  })
+
   if (!item.project_id || (actions.length === 0 && changes.length === 0)) return null
 
-  const takeBack = async (id: string, call: () => Promise<Meeting>): Promise<void> => {
+  const takeBack = async (
+    button: HTMLElement,
+    id: string,
+    call: () => Promise<Meeting>,
+  ): Promise<void> => {
+    // A second press, here or on another row, while one is on its way sends nothing.
+    if (running.current) return
+    running.current = true
     setBusy(id)
+    // Read as it is pressed: the neighbours stay when the list comes again.
+    const buttons = [...(button.closest('ul')?.querySelectorAll<HTMLElement>('button') ?? [])]
+    const at = buttons.indexOf(button)
+    const heading = document.getElementById(titleId)
+    leaving.current = {
+      button,
+      places: [...buttons.slice(at + 1), ...buttons.slice(0, at).reverse()].concat(
+        heading ? [heading] : [],
+      ),
+    }
     try {
       keepMeeting(client, await call())
     } catch (error) {
+      // It didn't go: the row stays, and its button keeps the focus.
+      leaving.current = null
       const problem = toApiProblem(error)
       toast.error(problem.title, { description: problem.detail ?? undefined })
     } finally {
+      running.current = false
       setBusy(null)
     }
   }
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t pt-4">
-      <h4 id={titleId} className="text-ui font-semibold">
+      <h4 id={titleId} tabIndex={-1} className="text-ui font-semibold">
         {agreedForWords(item.company_name?.trim() || item.deal_name)}
       </h4>
       <ul className="flex flex-col gap-2">
@@ -750,11 +830,15 @@ function AgreedList({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={locked || busy !== null}
+                disabled={locked}
+                aria-disabled={busy !== null || undefined}
                 aria-label={`${TAKE_BACK}: ${action.what}`}
-                onClick={() => {
-                  void takeBack(action.id, () => removeAction(meeting.id, action.id))
+                onClick={(event) => {
+                  void takeBack(event.currentTarget, action.id, () =>
+                    removeAction(meeting.id, action.id),
+                  )
                 }}
+                className={WAITS}
               >
                 {TAKE_BACK}
               </Button>
@@ -778,11 +862,15 @@ function AgreedList({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={locked || busy !== null}
+                disabled={locked}
+                aria-disabled={busy !== null || undefined}
                 aria-label={`${TAKE_BACK}: ${change.field_label}`}
-                onClick={() => {
-                  void takeBack(change.id, () => removeChange(meeting.id, change.id))
+                onClick={(event) => {
+                  void takeBack(event.currentTarget, change.id, () =>
+                    removeChange(meeting.id, change.id),
+                  )
                 }}
+                className={WAITS}
               >
                 {TAKE_BACK}
               </Button>
@@ -964,7 +1052,7 @@ export function AgreeCard({
         ),
       )}
 
-      <AgreedList meeting={meeting} item={item} today={today} locked={locked} />
+      <AgreedList meeting={meeting} item={item} today={today} locked={locked} onDone={focusInput} />
     </section>
   )
 }

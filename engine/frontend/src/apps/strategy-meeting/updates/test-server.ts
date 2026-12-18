@@ -83,6 +83,28 @@ export interface UpdatesServer {
   /** Each change waits for this before it is kept and answered, as on a slow connection. */
   slow?: () => Promise<void>
   remind?: OwnAnswer
+  /** A call this gives a promise for waits for it, then is answered as usual (any route). */
+  held?: (call: Call) => Promise<void> | undefined
+}
+
+/**
+ * Holds every call `matches` picks until the test lets it go, oldest first: `held` for
+ * `serveUpdates`, so a test sees a button while its call is on its way.
+ */
+export function holdCalls(matches: (call: Call) => boolean) {
+  const waiting: (() => void)[] = []
+  return {
+    held: (call: Call): Promise<void> | undefined =>
+      matches(call)
+        ? new Promise<void>((go) => {
+            waiting.push(go)
+          })
+        : undefined,
+    /** Lets the oldest call still waiting go on. */
+    release: () => {
+      waiting.shift()?.()
+    },
+  }
 }
 
 /** Changes that wait until the test lets each one go, in order: `slow` for `serveUpdates`. */
@@ -182,6 +204,17 @@ export function serveUpdates(options: UpdatesServer = {}) {
         )
       }
       return keep(call)
+    }
+  }
+  const held = options.held
+  if (held) {
+    for (const [path, answer] of Object.entries(answers)) {
+      if (typeof answer !== 'function') continue
+      const own = answer as (call: Call) => unknown
+      answers[path] = (call: Call) => {
+        const wait = held(call)
+        return wait ? wait.then(() => own(call)) : own(call)
+      }
     }
   }
   const calls = mockApi(answers)

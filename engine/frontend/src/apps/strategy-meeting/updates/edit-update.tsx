@@ -84,6 +84,11 @@ import {
 } from './words'
 
 const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
+/**
+ * A busy Save keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked off
+ * with `aria-disabled` while the save is on its way, never `disabled`.
+ */
+const WAITS = 'aria-disabled:opacity-50'
 const NOBODY = 'nobody'
 const PLACES: readonly { value: Place; label: string }[] = [
   { value: 'bd', label: BUSINESS_DEVELOPMENT },
@@ -153,6 +158,8 @@ function EditFormBody({
   const [form, setForm] = useState<EditForm>(start)
   const [problem, setProblem] = useState<string | null>(null)
   const edit = useEditUpdate()
+  /** A save is on its way: a second Save, or Enter in a box, sends nothing. */
+  const going = useRef(false)
   const id = useId()
   const set = (change: Partial<EditForm>) => {
     setForm((before) => ({ ...before, ...change }))
@@ -183,6 +190,7 @@ function EditFormBody({
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (going.current) return
     if (!form.text.trim()) {
       setProblem(WRITE_THE_UPDATE)
       textRef.current?.focus()
@@ -193,6 +201,7 @@ function EditFormBody({
       onClose()
       return
     }
+    going.current = true
     edit.mutate(
       { projectId: card.project_id, body },
       {
@@ -201,6 +210,9 @@ function EditFormBody({
         },
         onError: (error) => {
           setProblem(error.detail ?? error.title)
+        },
+        onSettled: () => {
+          going.current = false
         },
       },
     )
@@ -423,7 +435,7 @@ function EditFormBody({
           <Button type="button" variant="outline" onClick={onClose}>
             {CANCEL}
           </Button>
-          <Button type="submit" disabled={edit.isPending}>
+          <Button type="submit" aria-disabled={edit.isPending || undefined} className={WAITS}>
             {edit.isPending ? SAVING_CHANGES : SAVE_CHANGES}
           </Button>
         </div>

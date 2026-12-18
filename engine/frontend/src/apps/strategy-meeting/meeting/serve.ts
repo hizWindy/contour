@@ -21,6 +21,11 @@ export const MEETINGS_PATH = `${API}/strategy-meeting/meetings`
 export interface ServeOptions {
   /** What AI hears in a note, from its words. By default, one action and one change. */
   noteFor?: (body: { client_key: string; body: string; project_id?: string | null }) => MeetingNote
+  /**
+   * Answers a call first, when it gives an answer: a test holds a press on its way (a promise it
+   * settles later, with `answer()` for the server's own) or makes it fail. Undefined: as usual.
+   */
+  before?: (call: Call, answer: () => Response) => Response | Promise<Response> | undefined
 }
 
 export interface FakeMeetingServer {
@@ -46,7 +51,7 @@ export function asked(calls: readonly Call[]): string[] {
 export function serveMeeting(
   signIn: SignIn,
   start: MeetingNow,
-  { noteFor }: ServeOptions = {},
+  { noteFor, before }: ServeOptions = {},
 ): FakeMeetingServer {
   let state: MeetingNow = start
   let online = true
@@ -274,7 +279,7 @@ export function serveMeeting(
       const call: Call = { method: request.method, path: url.pathname, search: url.search, body }
       calls.push(call)
       if (!online && url.pathname !== `${API}/auth/me`) throw new TypeError('Failed to fetch')
-      return answer(call)
+      return before?.(call, () => answer(call)) ?? answer(call)
     }),
   )
 

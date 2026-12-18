@@ -278,6 +278,54 @@ describe('Minutes on a laptop', () => {
     expect(await screen.findByText('Sent: 1 task in HubSpot.')).toBeInTheDocument()
   })
 
+  it('keeps the focus on Save while the summary saves, and a second Enter sends nothing', async () => {
+    asWidth(1440)
+    let release: () => void = () => undefined
+    const { user, calls } = open({
+      summary: (text) =>
+        new Promise<Response>((resolve) => {
+          release = () => {
+            const before = minutesOf()
+            const lines = (text ?? '').split('\n')
+            resolve(
+              Response.json({
+                ...before,
+                summary: { ...before.summary, lines, by: 'you', can_go_back: true },
+              }),
+            )
+          }
+        }),
+    })
+    await ready()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the summary' })
+    const field = within(dialog).getByLabelText('One point per line')
+    await user.clear(field)
+    await user.type(field, 'Harbourline needs a second layout.')
+    const save = within(dialog).getByRole('button', { name: 'Save changes' })
+    save.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(save).toHaveAttribute('aria-disabled', 'true')
+    })
+    expect(save).not.toBeDisabled()
+    expect(save).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(writesTo(calls, '/summary')).toHaveLength(1)
+
+    await act(async () => {
+      release()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus()
+    })
+    expect(writesTo(calls, '/summary')).toHaveLength(1)
+  })
+
   it("edits the summary, and goes back to the AI's", async () => {
     asWidth(1440)
     const { user, calls } = open()

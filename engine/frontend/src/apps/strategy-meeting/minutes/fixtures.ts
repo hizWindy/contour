@@ -516,10 +516,12 @@ export interface ServeMinutes {
   list?: MeetingList
   meeting?: (id: string) => Meeting
   send?: (keys: string[]) => Response
-  summary?: (text: string | null) => Response
+  /** May answer later: a promise of a Response. */
+  summary?: (text: string | null) => Response | Promise<Response>
   /** New minutes are kept as the server's; a Response is sent as it is. May answer later. */
   transcript?: (call: Call) => Answer | Promise<Answer>
-  finding?: (id: string, move: string, call: Call) => Answer
+  /** May answer later, as the transcript may. */
+  finding?: (id: string, move: string, call: Call) => Answer | Promise<Answer>
 }
 
 /** A write's answer: the minutes it leaves, or a Response of its own (a refusal). */
@@ -581,8 +583,10 @@ export function serveMinutes(signIn: SignIn, given: ServeMinutes = {}) {
   }
   for (const finding of [...findingsOf(), ...minutes.findings]) {
     for (const move of ['add', 'undo', 'not-now']) {
-      answers[`${API}/${MEETING_ID}/findings/${finding.id}/${move}`] = (call: Call) =>
-        keep(given.finding ? given.finding(finding.id, move, call) : minutes)
+      answers[`${API}/${MEETING_ID}/findings/${finding.id}/${move}`] = (call: Call) => {
+        const answer = given.finding ? given.finding(finding.id, move, call) : minutes
+        return (answer instanceof Promise ? answer.then(keep) : keep(answer)) as Response
+      }
     }
   }
   for (const each of [JO, SAM, CHRIS]) {

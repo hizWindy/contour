@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { ICONS } from '../kit/icons'
 import type { Part } from './parts'
 import { useEditSummary, type Minutes } from './queries'
@@ -59,6 +60,12 @@ import {
 } from './words'
 
 type Summary = Minutes['summary']
+
+/**
+ * A busy button keeps the focus (DESIGN.md "A busy button keeps the focus"): dimmed and marked
+ * off with `aria-disabled` while the save is on its way, never `disabled`.
+ */
+const WAITS = 'aria-disabled:opacity-50'
 
 /** The summary's own points: its lines without the ones added from the transcript. */
 function ownPoints(summary: Summary): string[] {
@@ -263,6 +270,8 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
   const added = minutes.summary.added.length > 0 && !sent
   const described = [added ? noteId : null, said ? errorId : null].filter(Boolean).join(' ')
   const cancel = useRef<HTMLButtonElement>(null)
+  /** A save is on its way: a second press, or Back to the AI's, sends nothing. */
+  const going = useRef(false)
 
   // Emailed meanwhile: Save goes, and the focus it had goes to Cancel, not off the dialog.
   useEffect(() => {
@@ -274,7 +283,14 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
   }, [sent])
 
   const save = (value: string | null): void => {
-    edit.mutate(value, { onSuccess: onDone })
+    if (going.current) return
+    going.current = true
+    edit.mutate(value, {
+      onSuccess: onDone,
+      onSettled: () => {
+        going.current = false
+      },
+    })
   }
 
   return (
@@ -312,8 +328,8 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
           <Button
             type="button"
             variant="ghost"
-            className="sm:mr-auto"
-            disabled={edit.isPending}
+            aria-disabled={edit.isPending || undefined}
+            className={cn('sm:mr-auto', WAITS)}
             onClick={() => {
               save(null)
             }}
@@ -325,10 +341,13 @@ function SummaryForm({ minutes, onDone }: { minutes: Minutes; onDone: () => void
           {CANCEL}
         </Button>
         {sent ? null : (
+          // A busy Save keeps the focus; with no words it is off, as the box has the focus then.
           <Button
             type="submit"
-            disabled={edit.isPending || text.trim() === ''}
+            disabled={text.trim() === ''}
+            aria-disabled={edit.isPending || undefined}
             aria-busy={edit.isPending || undefined}
+            className={WAITS}
           >
             {SAVE_CHANGES}
           </Button>
