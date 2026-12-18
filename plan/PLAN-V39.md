@@ -14,7 +14,7 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 - **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Not built yet.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
 - **Last updated:** 18 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 3 of 11 (T1-1 to T1-3). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 6 of 11 (T1-1 to T2-3). M1 to M4: 0 of 4. On DigitalOcean: the demo's database is made (see the Log).
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -205,15 +205,15 @@ One session builds every step in order, in one lane. It does small steps itself 
 
 ## Part 2: The samples
 
-- [ ] **T2-1. One home for the samples.** (`tests/e2e/serve.py`, a new shared file, TBC like `tests/e2e/samples.py`.)
+- [x] **T2-1. One home for the samples.** (`tests/e2e/serve.py`, and the new shared file `tests/e2e/samples.py`.) Done 18 Dec (`686d7c66`).
   - Move the `seed_*` and `add_sample_*` functions out of the fake backend's start-up, so they run on their own, in the same order and with the same needs.
   - The fake backend and the demo both use them. A new plan adds its samples there once, and both show them.
   - **Done when:** the fake backend starts with the same samples as before (its tests and every browser script pass), and the demo fills the same ones.
-- [ ] **T2-2. Made-up companies.** Choice 9.
+- [x] **T2-2. Made-up companies.** Choice 9. Done 18 Dec (`6c5cfefd`, and `f81fa227` for the sync, the import and the jobs).
   - About 40 made-up HubSpot companies (TBC), with offices, contacts, calls and a few deals, in HubSpot's copy and the fake HubSpot.
   - Made-up names, `example.com` websites, and phone numbers and emails that can't reach anyone (TBC: which reserved ranges).
   - **Done when:** Companies, its search, call prep and look-alikes show them in the demo, and a test shows demo mode never opens `COMPANIES.xlsx`.
-- [ ] **T2-3. Reset.** (`demo/`, a job, and one route for the Platform admin.) Choice 12.
+- [x] **T2-3. Reset.** (`demo/`, a job, and one route for the Platform admin.) Choice 12. Done 18 Dec (`73227634`).
   - The wipe list: like `WIPED_TABLES`, without people, sessions and settings.
   - The nightly job, and "Reset now" (demo mode only).
   - **Done when:** tests show a reset keeps people, passwords and the switches; fills every sample with today's dates; answers 404 without demo mode; and a second reset at the same time waits for the first.
@@ -354,3 +354,31 @@ The build doesn't wait for these. Each step uses the answer that's there when it
       - Some jobs call Claude directly, with no stand-in, and Admin's Health page says to add `ANTHROPIC_API_KEY`.
       - A few samples still use `.com.au` websites.
     - **Not confirmed yet, for Part 4:** the block has only run on Windows. The image's build on Linux checks it.
+  - **The demo's database is made** (18 Dec, on Al-khair's word: "you can touch the digital ocean for thed atbase thing"). This is M2's database step, done early.
+    - The cluster `contour-demo-db`, ID `2db1dadc-dcb5-4dac-8138-812d4851b144`: PostgreSQL 18, 1 node, `db-s-1vcpu-1gb`, 10 GiB, `syd1`, with the tag `contour-demo`. About US$15 a month (TBC), from 18 Dec.
+    - The database `contour_demo` is in it. The cluster is in the project "Contour HQ".
+    - Its trusted sources are empty until the demo app exists. Then only the app may connect.
+    - Its maintenance window is Tuesday 03:22 UTC, as DigitalOcean set it.
+  - **Part 2 done** (T2-1 `686d7c66`, T2-2 `6c5cfefd`, the fixes `f81fa227`, T2-3 `73227634`), by the `backend-agent`.
+    - **One home:** every sample is in `tests/e2e/samples.py`, and one function owns the order. The fake backend and the demo both call it. A new plan adds its samples there once.
+    - **The companies:** 40 made-up HubSpot companies, in `tests/e2e/companies.py`, only for the demo. Each is written once, for the fake HubSpot, and our copy is made from it with the sync's own code. The demo's Companies list shows 69: these 40 and the older samples' companies.
+    - **Nothing can reach anyone:** every website and email is on `example.com`, and a test reads every sample for one that isn't. Landlines are `0X 5550 XXXX`, and mobiles are eight numbers in `0491 570 XXX`. **TBC: check both against ACMA's list.** Its page couldn't be read on 18 Dec.
+    - **The names:** 182 made-up names were checked against HubSpot's copy, by count only. None is in it.
+    - **The reset** (`demo/reset.py`):
+      - It keeps 6 tables: people (with their passwords and invites), sessions, the sign-in record, each person's choices, the settings and the database's version. It empties the other 78, and the run engine's saved steps.
+      - A test fails when a new table is in neither list, so a later plan must place its tables.
+      - It checks the demo's mark before it stops or deletes anything.
+      - While it runs, every other request answers 503 `demo_resetting`, and the website asks again after 10 seconds. A second reset waits and gets the first's answer.
+      - It ran in 2.4 seconds at the laptop.
+    - **The route:** `POST /api/v1/demo/reset`, for the Platform admin only. On live it answers 404, like a route that isn't there. The contract and the website's types are made again.
+    - **When it resets:** each night at 3:00 am in Melbourne, on "Reset now", and at a start when the samples are older than the last 3:00 am, half filled, or filled before the Platform admin existed.
+    - **Today is Melbourne's day,** for the samples, the stand-ins and the runner.
+    - **The three things Part 1 found are fixed:** a sync changes nothing in the demo; `POST /hubspot/import` answers 409 `demo_no_import`; and seven jobs that need a real service are held back.
+    - **Tests:** 7,083 fast tests pass, 28 skipped. `tests/demo` has 188 and `tests/e2e` 34, all pass. Ruff and mypy are clean.
+    - **Not run:** the whole of `tests/core`'s database tests (about 45 minutes; ten of its files ran and passed), and the other folders' database tests. They are M1's.
+    - **Not confirmed yet:**
+      - The night's reset has only run with a made-up clock.
+      - On a deploy, the new copy resets while the old one still serves, so a visitor could see half-filled samples for a few seconds.
+      - Two sample dates don't move with the day: the latest lead's `trigger_date` and `core.memory.source_date`.
+    - **Still open in the demo:** a claim's receipt, a card statement, the Ops jobs sheet and a meeting transcript can still be uploaded. The reset wipes them each night.
+    - **For Al-khair:** the schedules go back to their own times at each reset. Say if a change to one should stay, like the Settings page's choices.
