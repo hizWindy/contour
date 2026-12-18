@@ -161,7 +161,7 @@ One session builds every step in order, in one lane. It does small steps itself 
 
 ## How to work this plan
 
-- **Start on `plan-v39`, not `master`.** At the laptop: `git fetch origin`, `git switch plan-v39`, `git pull`, then say `implement v39`. In a cloud session, pick the branch `plan-v39` first.
+- **Start on `plan-v39`, not `master`.** At the laptop, the main folder stays on `master`, because the running app uses it. So run `git fetch origin`, then `git worktree add ../contour-v39 plan-v39`. Set the copy up as the `git-workflow` skill says, and say `implement v39` there. In a cloud session, pick the branch `plan-v39` first.
 - **One lane, in order.** No lanes side by side (decided 5).
 - **Never push `master`.** A push to `master` deploys the live site.
 - **No keys.** The demo needs none. At the laptop, `engine/.env` holds live's keys: every demo test and local run blanks them first (choice 7).
