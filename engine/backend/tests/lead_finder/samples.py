@@ -36,7 +36,7 @@ import asyncio
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -476,6 +476,38 @@ def _json_value(pattern: re.Pattern[str], prompt: str) -> str | None:
     return decoded if isinstance(decoded, str) else None
 
 
+# A website as a text names it: in a link, or on its own ("acme.com.au").
+_SITE = re.compile(
+    r"(?<![\w@.-])((?:[a-z0-9-]+\.)+(?:com\.au|net\.au|org\.au|gov\.au|com|net|org|io|co))"
+    r"(?![\w-])",
+    re.IGNORECASE,
+)
+_RESERVED = ("example.com", "example.org", "example.net")
+# The news pages the samples cite, under names that say what they are and lead nowhere.
+_NEWS_SITES = {
+    "www.afr.com": "paper.example.com",
+    "www.smh.com.au": "news.example.com",
+    "www.asx.com.au": "exchange.example.com",
+}
+
+
+def reserved_site(site: str) -> str:
+    """The website under `example.com` (RFC 2606: kept for examples, it leads nowhere):
+    `acme.com.au` becomes `acme.example.com`. A name already reserved stays as it is."""
+    name = site.lower()
+    if name in _RESERVED or name.endswith(tuple(f".{kept}" for kept in _RESERVED)):
+        return site
+    if name in _NEWS_SITES:
+        return _NEWS_SITES[name]
+    first = name.removeprefix("www.").split(".")[0]
+    return f"{first}.example.com"
+
+
+def reserved_sites_in(text: str) -> str:
+    """`text` with every website in it moved under `example.com` (`reserved_site`)."""
+    return _SITE.sub(lambda match: reserved_site(match.group(1)), text)
+
+
 def _for_company(model: BaseModel, company: str) -> Any:
     """The Acme sample with the company's name and its own website in place of Acme's."""
     domain = (re.sub(r"[^a-z0-9]+", "", company.casefold())[:30] or "company") + ".com.au"
@@ -538,6 +570,10 @@ class FakeClaude:
     - `extract_error`: only the main answer form raises this `ClaudeError` (the searches work);
     - `extras_error`: only the second answer form (`extract:extras`) raises this `ClaudeError`;
     - `delay_seconds`: each request waits this long first (for cancel tests);
+    - `reserved_sites`: every website in an answer, and every page it says it read, is moved
+      under `example.com`, which leads nowhere (PLAN-V39 T2-2). The fake backend and the demo
+      site switch it on: what they show is public, and a made-up `.com.au` name can be a real
+      firm's;
     - `hold(company)` / `hold_nth(n)`: a company's requests wait until the returned event is
       set. `reached(company)` is set when a request of that company arrives, so a test waits for
       it instead of sleeping;
@@ -574,6 +610,7 @@ class FakeClaude:
     extract_error: ClaudeError | None = None  # only the main answer form fails (PLAN-V4 B4)
     extras_error: ClaudeError | None = None  # only the second answer form fails (PLAN-V20)
     delay_seconds: float = 0
+    reserved_sites: bool = False  # PLAN-V39 T2-2: every website is under example.com
     crash_on: set[str] = field(default_factory=set)
     crash_after_extracts: int | None = None
     search_cost: Decimal = SEARCH_COST
@@ -707,6 +744,11 @@ class FakeClaude:
                 # An answer form is counted when its last request is answered: the second of the
                 # two forms, or the whole `CompanyFacts` a test asks for in one request.
                 self._extracts += 1
+        if self.reserved_sites:
+            parsed = type(parsed).model_validate_json(reserved_sites_in(parsed.model_dump_json()))
+            sources = tuple(
+                replace(source, url=reserved_sites_in(source.url)) for source in sources
+            )
         level = effort or DEFAULT_EFFORT
         if cut_off:  # half an answer: it hit its output limit
             parsed, text = None, parsed.model_dump_json()[:40]

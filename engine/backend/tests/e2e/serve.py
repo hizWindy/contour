@@ -243,7 +243,7 @@ def sample_world(today: date) -> tuple[dict[tuple[str, str], list[Any]], dict[st
             name,
             trigger,
             city=city,
-            website=f"{slug}.com.au",
+            website=f"{slug}.example.com",  # a reserved name: it leads nowhere
             date=found,
             published=found,
             **extra,
@@ -272,7 +272,7 @@ def sample_world(today: date) -> tuple[dict[tuple[str, str], list[Any]], dict[st
         slug = name.lower().replace(" ", "")
         return make_facts(
             name=name,
-            website=fact(f"{slug}.com.au"),
+            website=fact(f"{slug}.example.com"),
             city=fact(city),
             summary=f"{name} is a sample company for the fake backend.",
             who_they_are=sample_who_they_are(name, city),  # PLAN-V32 T3-2
@@ -314,6 +314,7 @@ def fake_claude(today: date, delay_seconds: float = DELAY_SECONDS) -> "FakeClaud
         scenario=scenario,
         company_facts={name.casefold(): value for name, value in company_facts.items()},
         delay_seconds=delay_seconds,
+        reserved_sites=True,  # what it answers is shown in public (PLAN-V39 T2-2)
     )
 
 
@@ -328,11 +329,14 @@ def export_file() -> Path | None:
     return EXPORT
 
 
-def fake_hubspot(export: bool = True) -> Any:
+def fake_hubspot(export: bool = True, *, made_up: bool = False, today: date | None = None) -> Any:
     """A fake HubSpot holding the export's companies, offices and deals, with every permission,
     so the connection page, "Sync now" and "Send to HubSpot" all work without touching the real
     one. A sync from it gives the same copy as the export upload. `export=False` leaves the export
-    out: only the made-up companies and deals. Demo mode always leaves it out (`export_file`)."""
+    out. Demo mode always leaves it out (`export_file`). `made_up` adds the demo site's made-up
+    companies (`tests/e2e/companies.py`) with their people, calls, meetings and deals: the same
+    ones its samples put in our copy (PLAN-V39 T2-2). `today` is the day its dates are counted
+    from (today, when not given)."""
     from collections import defaultdict
 
     from core.hubspot.client import Owner
@@ -346,8 +350,13 @@ def fake_hubspot(export: bool = True) -> Any:
         Owner("1", "Sample Owner", False),
         *(Owner(owner_id, name, False) for owner_id, name in SAMPLE_OWNERS),
     ]
-    add_sample_hubspot(fake, date.today())
-    add_strategy_tasks(fake, date.today())  # PLAN-V38: the last meeting's tasks
+    day = today or date.today()
+    add_sample_hubspot(fake, day)
+    add_strategy_tasks(fake, day)  # PLAN-V38: the last meeting's tasks
+    if made_up:
+        from tests.e2e.companies import add_made_up_hubspot
+
+        add_made_up_hubspot(fake, day)
     path = export_file() if export else None
     if path is None:
         return fake
@@ -394,22 +403,32 @@ def build_app(claude: "FakeClaude") -> "FastAPI":
     return wire_fakes(create_app(), claude)
 
 
-def wire_fakes(app: "FastAPI", claude: "FakeClaude", *, export: bool = True) -> "FastAPI":
+def wire_fakes(
+    app: "FastAPI",
+    claude: "FakeClaude",
+    *,
+    export: bool = True,
+    made_up: bool = False,
+    today: date | None = None,
+) -> "FastAPI":
     """Gives the app its stand-ins: FakeClaude, the fake HubSpot and the fake Microsoft. The demo
-    site wires its own app with this too (`demo/app.py`), with the export left out."""
+    site wires its own app with this too (`demo/app.py`), with the export left out and its
+    made-up companies in (`made_up`). `today` is the day the made-up HubSpot's and Microsoft's
+    dates are counted from (today, when not given). Calling it again gives the app new ones."""
     from core.api.deps import claude_dependency
 
     app.state.claude_provider = lambda: claude
     helper = HelperClaude(claude)  # for Reporting's AI helpers only (PLAN-V35 T5-7)
     app.state.report_claude_provider = lambda: helper
     app.dependency_overrides[claude_dependency] = lambda: claude
-    hubspot = fake_hubspot(export)
+    day = today or date.today()
+    hubspot = fake_hubspot(export, made_up=made_up, today=day)
     app.state.hubspot_provider = lambda: hubspot
     from apps.calendar.connect import Outlook
 
     # Calendar (PLAN-V35 Part 6): the real client, answered by the fake Microsoft and its
     # made-up week. With --auth the demo Admin is connected to it (`seed_calendar_sample`).
-    app.state.outlook = Outlook(fake_microsoft(date.today()).client())
+    app.state.outlook = Outlook(fake_microsoft(day).client())
     return app
 
 
@@ -522,7 +541,9 @@ async def add_samples(
     admin_email: str | None = None, *, only: Collection[str] | None = None
 ) -> list[str]:
     """Adds the made-up samples to this backend's database (`samples.fill`), printing each line
-    as it comes. `admin_email` is the demo Admin (with --auth). Run it on a loop of its own: it
+    as it comes. `admin_email` is the demo Admin (with --auth). The made-up HubSpot companies
+    are the demo site's own (PLAN-V39 T2-2): here they are left out unless `only` names them,
+    so this backend starts with the samples it always had. Run it on a loop of its own: it
     closes the connection pool behind it."""
     from core.db.engine import get_engine, get_sessionmaker
 
@@ -533,6 +554,7 @@ async def add_samples(
             now=datetime.now(UTC),
             admin_email=admin_email,
             only=only,
+            without=("companies",) if only is None else (),
             say=lambda line: print(line, file=sys.stderr),
         )
     finally:

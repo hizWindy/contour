@@ -6,7 +6,7 @@ passed in this process), then gives it the fake backend's stand-ins:
 
 - **Claude:** a made-up answer for every request, runs and helpers alike.
 - **HubSpot:** a made-up HubSpot that takes reads and writes. The client's export is never
-  loaded into it (choice 9).
+  loaded into it (choice 9). It holds the made-up companies the samples put in our copy.
 - **Outlook:** the real Calendar client, answered by a made-up Microsoft and its made-up week.
 
 Signal Hire, Core Signal, ABN Lookup and Gemini have no key, so they are off. Email goes to the
@@ -32,4 +32,4 @@ def build_app(today: date, *, delay_seconds: float | None = None) -> "FastAPI":
     claude = fake_claude(today) if delay_seconds is None else fake_claude(today, delay_seconds)
     with guard.building():
         app = create_app()
-    return wire_fakes(app, claude, export=False)
+    return wire_fakes(app, claude, export=False, made_up=True, today=today)

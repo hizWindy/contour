@@ -8,48 +8,29 @@ Integration: the test database and the memory model.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from datetime import date
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.calendar.tables import Connection
 from apps.finance.tables import Claim
 from apps.lead_finder.tables import Lead
 from apps.ops.tables import Job
-from core.auth import admin
 from core.auth.models import User
 from core.config import EDITABLE_KEYS, get_settings
-from core.db.engine import get_engine
 from core.demo import DemoRefused
 from core.prefs.models import Setting
 from demo import block, guard, samples
-from tests.core.auth_world import FAST, GOOD
+from tests.demo.conftest import NOW, Factory, add_admin
 from tests.demo.network import Recorder
 from tests.e2e import samples as shared
 from tests.e2e import serve as fake
 
 pytestmark = pytest.mark.integration
 
-type Factory = async_sessionmaker[AsyncSession]
-NOW = datetime.now(UTC)
 COUNTED = (User, Lead, Claim, Job, Connection)
-
-
-async def add_admin(factory: Factory, email: str = "demo.admin@example.com") -> User:
-    async with factory() as db:
-        return await admin.create_admin(
-            db,
-            email=email,
-            username=email.split("@")[0].replace(".", ""),
-            name="Demo Admin",
-            password=GOOD,
-            now=NOW,
-            hasher=FAST,
-            role="platform_admin",
-        )
 
 
 async def counts(factory: Factory) -> dict[str, int]:
@@ -58,28 +39,6 @@ async def counts(factory: Factory) -> dict[str, int]:
             table.__tablename__: int(await db.scalar(select(func.count()).select_from(table)) or 0)
             for table in COUNTED
         }
-
-
-@pytest.fixture
-async def demo_database(
-    recorder: Recorder,
-    session_factory: Factory,
-    server_env: Callable[..., None],
-    monkeypatch: pytest.MonkeyPatch,
-) -> AsyncIterator[Factory]:
-    """The runner's steps up to the samples: the settings, the mark, the runner's own values and
-    the block."""
-    monkeypatch.setattr(guard, "DATABASE", get_settings().postgres_db)
-    server_env(DEMO_MODE="true", ANTHROPIC_API_KEY="")
-    guard.require_settings(get_settings())
-    async with session_factory() as db:
-        await guard.write_mark(db, NOW)
-        await db.commit()
-    server_env(**guard.RUNNER_ENV)
-    block.install(lookups=[get_settings().postgres_host])
-    await get_engine().dispose()
-    yield session_factory
-    await get_engine().dispose()
 
 
 # --- Once ----------------------------------------------------------------------------------------
@@ -156,7 +115,8 @@ async def test_the_samples_go_in_once_and_the_admins_samples_go_to_the_platform_
     # As the runner calls it: outside any event loop.
     said = await asyncio.to_thread(samples.fill_if_empty, date.today(), NOW)
 
-    assert len(said) == 13 and said[-1] == samples.ADMIN_IS_PAT
+    assert len(said) == 14 and said[-1] == samples.ADMIN_IS_PAT
+    assert said[-2].startswith("Added 40 made-up HubSpot companies")
     after = await counts(demo_database)
     assert after["users"] == 3  # the admin, and the two sample people
     assert min(after.values()) > 0

@@ -41,6 +41,8 @@ LINES = (
     "Added the Strategy meeting's made-up week",
 )
 ADMIN_ONLY = ("Connected the demo Admin's Outlook calendar",)
+# The demo site's own (PLAN-V39 T2-2): the fake backend leaves this one out (`serve.add_samples`).
+MADE_UP_COMPANIES = "Added 40 made-up HubSpot companies"
 
 
 # --- The order -----------------------------------------------------------------------------------
@@ -49,7 +51,8 @@ ADMIN_ONLY = ("Connected the demo Admin's Outlook calendar",)
 def test_every_sample_comes_after_the_samples_it_needs() -> None:
     samples.check_order()
     names = [step.name for step in samples.STEPS]
-    assert len(names) == len(set(names)) == 13
+    assert len(names) == len(set(names)) == 14
+    assert names[-1] == "companies"  # last: its profiles cover every company in the copy
     # The demo Admin's own are the only ones left out without one.
     assert [step.name for step in samples.STEPS if step.admin] == ["admin", "calendar"]
 
@@ -119,7 +122,12 @@ async def test_the_fill_runs_in_the_callers_loop_and_says_the_same_lines(
     heard: list[str] = []
 
     said = await samples.fill(
-        session_factory, today=date.today(), now=NOW, embedder=embedder, say=heard.append
+        session_factory,
+        today=date.today(),
+        now=NOW,
+        embedder=embedder,
+        without=("companies",),  # as the fake backend asks
+        say=heard.append,
     )
 
     wanted = [line for line in LINES if line not in ADMIN_ONLY]
@@ -158,8 +166,9 @@ async def test_the_demo_admin_is_a_parameter_and_gets_their_own_samples(
         embedder=embedder,
     )
 
-    same = [line.startswith(start) for line, start in zip(said, LINES, strict=True)]
-    assert same == [True] * len(LINES), said
+    wanted = (*LINES, MADE_UP_COMPANIES)  # with no `without`: every sample, as the demo asks
+    same = [line.startswith(start) for line, start in zip(said, wanted, strict=True)]
+    assert same == [True] * len(wanted), said
     async with session_factory() as db:
         me = await db.get(User, person.id)
         assert me is not None and me.hubspot_owner_id == samples.DEMO_OWNER  # Pat in HubSpot

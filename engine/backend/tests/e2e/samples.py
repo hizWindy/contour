@@ -22,6 +22,7 @@ reads the settings.
 """
 
 import asyncio
+import json
 import uuid
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
@@ -399,7 +400,7 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
         sample_who_they_are,
     )
 
-    website = "sampleheadcount.com.au"
+    website = "sampleheadcount.example.com"  # a reserved name: it leads nowhere
     about = f"https://{website}/about"  # FakeClaude's notes cite the company's own site here
     facts = make_facts(
         name=SIGNALHIRE_SAMPLE,
@@ -410,14 +411,17 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
         local_team_runs_project=fact(True, about),
         decision_makers=[
             DecisionMaker(
-                name="Jo Public", role="Chief Operating Officer", source_url=about, source_date=None
+                name="Robin Sample",
+                role="Chief Operating Officer",
+                source_url=about,
+                source_date=None,
             )
         ],
         summary=f"{SIGNALHIRE_SAMPLE} is a sample company. A fake Signal Hire gives it company "
         "details, senior people and a staff number far from the research's own.",
         who_they_are=sample_who_they_are(SIGNALHIRE_SAMPLE),  # PLAN-V32 T3-2
     )
-    claude = FakeClaude(company_facts={SIGNALHIRE_SAMPLE.casefold(): facts})
+    claude = FakeClaude(company_facts={SIGNALHIRE_SAMPLE.casefold(): facts}, reserved_sites=True)
     ref = CompanyRef(id=9, slug="sample-headcount", name=SIGNALHIRE_SAMPLE)
     info = CompanyInfo(
         name=SIGNALHIRE_SAMPLE,
@@ -425,7 +429,7 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
         industry="Software Development",
         staff_count=1200,
         staffing_company=False,
-        linkedin_id="123456",
+        linkedin_id=None,  # no LinkedIn page: a made-up number could be a real company's
         offices=(
             Office("Melbourne", "Victoria", "Australia", True),
             Office("Sydney", "New South Wales", "Australia", False),
@@ -695,7 +699,7 @@ async def research_growth_samples(session: Any, embedder: Any, today: date) -> l
             summary=f"{name} is a sample company for the Growth part (Core Signal, all fake).",
             who_they_are=sample_who_they_are(name),  # PLAN-V32 T3-2
         )
-        claude = FakeClaude(company_facts={name.casefold(): facts})
+        claude = FakeClaude(company_facts={name.casefold(): facts}, reserved_sites=True)
         request = ResearchRequest(company=name, city="Melbourne", website=website)
         cards.append(
             await research_company(
@@ -956,6 +960,7 @@ async def add_sample_dashboards(session: Any, now: datetime) -> str:
     )
     from core.prefs.models import Setting
     from tests.lead_finder.factories import make_lead
+    from tests.lead_finder.samples import reserved_sites_in
 
     today = melbourne_day(now)
     owners = [owner for owner, _, _, _ in DASH_OWNERS]
@@ -1106,6 +1111,9 @@ async def add_sample_dashboards(session: Any, now: datetime) -> str:
     lead = make_lead(
         leads["990000208"], status="sent", hubspot_id="990000208", hubspot_status="in_hubspot"
     )
+    # The factory's card cites the tests' own pages: here they are shown in public, so each is
+    # moved under example.com, which leads nowhere (PLAN-V39 T2-2).
+    lead.card = json.loads(reserved_sites_in(json.dumps(lead.card)))
     session.add(lead)
     await session.flush()
     session.add(
@@ -2674,6 +2682,13 @@ async def _strategy(told: Fill) -> str:
         return await add_sample_strategy(session, told.now, told.admin_email)
 
 
+async def _companies(told: Fill) -> str:
+    from tests.e2e.companies import add_sample_companies
+
+    async with told.sessions() as session:
+        return await add_sample_companies(session, told.embedder, told.today, told.now)
+
+
 # Every sample, in the order it is added. `needs` says why the order is what it is: a step runs
 # only after each sample it names. A new plan's sample is one more line here.
 STEPS: tuple[Step, ...] = (
@@ -2690,6 +2705,9 @@ STEPS: tuple[Step, ...] = (
     Step("helpers", _helpers, needs=("dashboards", "admin")),
     Step("report_helpers", _report_helpers, needs=("dashboards",)),
     Step("strategy", _strategy, needs=("dashboards", "admin")),  # its deals, Jo and Pat
+    # PLAN-V39 T2-2: the made-up HubSpot companies, where the client export would be. Last, so
+    # every sample company has a profile for look-alikes. Its owners are the Dashboards' four.
+    Step("companies", _companies, needs=("dashboards",)),
 )
 
 
@@ -2714,6 +2732,7 @@ async def fill(
     admin_email: str | None = None,
     embedder: Any = None,
     only: Collection[str] | None = None,
+    without: Collection[str] = (),
     say: Callable[[str], None] | None = None,
 ) -> list[str]:
     """Adds every sample, in order, and returns what each one said (`say` hears each line as it
@@ -2721,18 +2740,20 @@ async def fill(
     first, and the demo site fills once, or wipes first (its reset).
 
     `sessions` makes the sessions to write with. `admin_email` is the demo Admin, or None.
-    `only` adds just those samples: each one's needs must be among them. It runs in the
-    caller's event loop, and closes nothing.
+    `only` adds just those samples, and `without` leaves those out (the fake backend leaves out
+    the made-up companies: they are the demo site's own). A sample that is added needs each
+    sample it names added too. It runs in the caller's event loop, and closes nothing.
     """
     check_order()
-    if only is not None:
-        unknown = set(only) - {step.name for step in STEPS}
-        if unknown:
-            raise ValueError(f"no sample is named {', '.join(sorted(unknown))}")
-        for step in STEPS:
-            lacking = [need for need in step.needs if need not in only]
-            if step.name in only and lacking:
-                raise ValueError(f"the sample {step.name} needs {', '.join(lacking)} too")
+    names = {step.name for step in STEPS}
+    unknown = (set(only or ()) | set(without)) - names
+    if unknown:
+        raise ValueError(f"no sample is named {', '.join(sorted(unknown))}")
+    chosen = (names if only is None else set(only)) - set(without)
+    for step in STEPS:
+        lacking = [need for need in step.needs if need not in chosen]
+        if step.name in chosen and lacking:
+            raise ValueError(f"the sample {step.name} needs {', '.join(lacking)} too")
     if embedder is None:
         from core.memory.embedder import get_embedder
 
@@ -2740,7 +2761,7 @@ async def fill(
     told = Fill(sessions=sessions, today=today, now=now, admin_email=admin_email, embedder=embedder)
     said: list[str] = []
     for step in STEPS:
-        if only is not None and step.name not in only:
+        if step.name not in chosen:
             continue
         if step.admin and admin_email is None:
             continue
