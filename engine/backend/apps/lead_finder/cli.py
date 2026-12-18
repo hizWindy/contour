@@ -69,6 +69,7 @@ from apps.lead_finder.sources import FACT_FIELDS
 from apps.lead_finder.sourcing import SOURCE_NAMES
 from apps.lead_finder.testing import load_testset
 from apps.lead_finder.why import WhyNowAnswer, estimate_usd, facts_sheet, why_input, why_skip
+from core import demo
 from core.claude.client import ClaudeError, close_claude, configure_claude, get_claude
 from core.claude.forms import OPTIONAL_FIELDS_LIMIT, UNION_FIELDS_LIMIT, form_size
 from core.cli import DATABASE_DOWN, migrate
@@ -715,6 +716,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if get_settings().demo_mode:  # PLAN-V39: the demo site's samples come from its runner
+            print(demo.LEAD_FINDER_WORDS, file=sys.stderr)
+            return 1
         if args.command == "rejudge" and not args.save:  # read only: it never migrates
             print(table(asyncio.run(_rejudge(), loop_factory=loop_factory())))
             return 0

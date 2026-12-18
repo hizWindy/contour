@@ -50,6 +50,7 @@ from core.api.errors import FieldError, Problem
 from core.claude.daily import whole_cents
 from core.config import (
     CEILINGS,
+    DEMO_OFF,
     EDITABLE_KEYS,
     STRATEGY_FIELDS,
     Settings,
@@ -94,6 +95,8 @@ ENV_ONLY_KEYS: tuple[str, ...] = (
 )
 
 ENV_ONLY_NOTE = "Changes only in engine/.env, then restart the backend."
+# Demo mode (PLAN-V39 choice 8): a switch that reads real pages stays off on the demo site.
+DEMO_OFF_NOTE = "This stays off on the demo site, which reads no real pages."
 
 # A rule between settings that needs the projects, which this module never imports: an AI task's
 # Think first and its effort (PLAN-V31 choice 11, `core.ai_tasks.settings_check`). It gets the
@@ -1600,6 +1603,10 @@ def _parse_patch(
             errors.append(_error(key, ENV_ONLY_NOTE))
         elif key == "voice_tool" and raw == BROWSER_SERVICE and not base.browser_speech_ok:
             errors.append(_speech_off())
+        elif base.demo_mode and key in DEMO_OFF and raw is True:
+            # PLAN-V39 choice 8: the settings read it as off anyway. Say so, instead of a save
+            # that changes nothing.
+            errors.append(_error(key, DEMO_OFF_NOTE))
         else:
             try:
                 parsed[key] = _read(key, raw, strict=True, choices=offered_choices(key, base))

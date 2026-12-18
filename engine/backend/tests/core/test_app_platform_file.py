@@ -241,6 +241,16 @@ def test_with_only_what_the_file_gives_the_backend_is_a_server_behind_the_front_
     assert settings.listen_host == "0.0.0.0"
 
 
+def test_live_is_never_the_demo_site(from_the_file: Settings) -> None:
+    """PLAN-V39 choice 5: DEMO_MODE is never set on live, at the top of the file or on a part,
+    and live's parts run `engine`, never the demo's own runner."""
+    text = SPEC.read_text(encoding="utf-8")
+    assert "DEMO_MODE" not in text
+    assert "demo.serve" not in text
+    assert from_the_file.demo_mode is False
+    assert from_the_file.postgres_db != "contour_demo"
+
+
 def test_the_database_is_the_one_the_file_makes_and_the_backend_talks_to_it_over_tls(
     from_the_file: Settings,
 ) -> None:

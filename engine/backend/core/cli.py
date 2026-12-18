@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, cast
 from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError
 
+from core import demo
 from core.config import BACKEND_DIR, ENGINE_DIR, get_settings
 from core.logs import setup_logging
 from core.runtime import disable_tracing, loop_factory
@@ -76,6 +77,11 @@ def serve(reload: bool = False) -> int:
     import uvicorn
 
     settings = get_settings()
+    if settings.demo_mode:
+        # PLAN-V39 choice 6: only the demo's own runner serves the demo site. It runs before
+        # anything here touches the database, like the migration below.
+        print(demo.SERVE_WORDS, file=sys.stderr)
+        return 1
     if not _is_loopback(settings.api_host):
         print(
             f"The engine only runs on this computer, so api_host can't be {settings.api_host!r}. "
@@ -929,6 +935,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        # Demo mode (PLAN-V39): serve, migrate and import-hubspot never run, and every other
+        # command runs the demo's own check of the settings first. Off, this does nothing.
+        refusal = demo.command_refusal(get_settings(), args.command)
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+            return 1
         if project is not None and args.command == _cli_name(project):
             command = next(one for one in project.commands if one.name == args.project_command)
             text, ok = asyncio.run(command.run(args), loop_factory=loop_factory())

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 import yaml
 
-from core.config import Settings
+from core.config import DEMO_DIR, Settings
 
 ENGINE = Path(__file__).resolve().parents[3]
 DOCKERFILE = ENGINE / "backend" / "Dockerfile"
@@ -47,6 +47,23 @@ def test_the_image_runs_as_a_normal_user_with_telemetry_off() -> None:
 def test_the_keys_file_stays_out_of_every_image(name: str) -> None:
     lines = (ENGINE / "backend" / name).read_text("utf-8").splitlines()
     assert ".env" in lines
+
+
+def test_lives_image_leaves_out_the_demo_and_the_stand_ins() -> None:
+    """PLAN-V39 choice 6: live's image can't run the demo. The demo's runner, its checks and its
+    wiring of the stand-ins are in demo/, and the stand-ins themselves are in tests/. The image
+    copies the whole folder but what this file names, so both stay out, and nothing brings one
+    back (a line that starts with ! would)."""
+    lines = (ENGINE / "backend" / ".dockerignore").read_text("utf-8").splitlines()
+    assert "demo/" in lines
+    assert "tests/" in lines
+    assert not [line for line in lines if line.startswith("!")]
+    dockerfile = DOCKERFILE.read_text("utf-8")
+    assert "demo" not in dockerfile.lower()
+    assert "DEMO_MODE" not in COMPOSE.read_text("utf-8")
+    # The setting looks for the folder where the image would hold it: beside core/.
+    assert DEMO_DIR == ENGINE / "backend" / "demo"
+    assert (DEMO_DIR / "guard.py").is_file()
 
 
 def test_only_caddy_is_open_to_the_internet() -> None:

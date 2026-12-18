@@ -1,0 +1,298 @@
+"""The demo site's checks before it starts, and its mark (PLAN-V39 choice 7).
+
+The demo refuses to start, in plain words that name the setting and never its value:
+
+- **when a key or a login of an outside service is set.** The check reads the settings as the
+  person gave them, before the runner sets anything of its own. On DigitalOcean a key left in the
+  app's settings stops the start, so a mistake is seen and not hidden.
+- **when its database isn't `contour_demo`.** The setting is checked first, and then the
+  database itself is asked for its name.
+- **when its database has people but no demo mark.** Live's database has people and no mark, so
+  a demo pointed at it stops before it writes anything. A database with no people and no mark is
+  new: after the migration it gets the mark, before the first person is made.
+
+**The mark** is one row of `core.settings`, under a name the Settings page never reads or writes
+(`MARK_KEY`). It needs no migration, and a reset of the samples leaves `core.settings` alone, so
+the mark stays for the life of the database.
+
+Each check is a plain function of the settings or of a database session, so a test can call it,
+and so can a later step that deletes things: `require_mark` is the one to call first.
+
+The runner's own state is here too: the app is built only while the runner says so, and only
+after the settings and the database passed in this same process (`building`, `require_runner`).
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Final
+
+from pydantic import SecretStr
+from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.config import Settings
+from core.demo import RUNNER, DemoRefused
+from core.prefs.models import Setting
+
+# The demo's own database. The name is the first check, and the database is asked for it again.
+DATABASE = "contour_demo"
+# The mark: one row of `core.settings`. Not one of the Settings page's keys (a test checks this).
+MARK_KEY: Final = "demo_site"
+MARK_LOCK: Final = 3_939_001  # two starts at once decide one after the other
+
+# Every key and login of an outside service, by setting: none may be set on the demo site.
+KEYS: Final[tuple[str, ...]] = (
+    "anthropic_api_key",  # Claude
+    "hubspot_service_key",  # HubSpot
+    "signalhire_api_key",  # Signal Hire, and what its callbacks are checked with
+    "signalhire_callback_secret",
+    "coresignal_api_key",  # Core Signal, and what its alerts are checked with
+    "coresignal_alerts_secret",
+    "abn_lookup_guid",  # ABN Lookup
+    "email_api_key",  # the email service
+    "gemini_api_key",  # Gemini (live voice), and its Google Cloud project and region
+    "live_voice_project",
+    "live_voice_location",
+    "ms_tenant_id",  # Microsoft (Calendar), and what locks its saved tokens
+    "ms_client_id",
+    "ms_client_secret",
+    "calendar_token_key",
+    "property_daily_username",  # the tools' logins
+    "property_daily_password",
+    "arealytics_username",
+    "arealytics_password",
+)
+# Calendar's values as the runner sets them itself once the checks passed: made up, so the
+# Calendar tab works against the stand-in for Microsoft. The same as the fake backend's.
+CALENDAR: Final[dict[str, str]] = {
+    "ms_tenant_id": "11111111-2222-3333-4444-555555555555",
+    "ms_client_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "ms_client_secret": "made-up-client-secret",
+    "calendar_token_key": "made-up-key-that-locks-the-saved-tokens-0123456789",
+}
+# What the runner sets in its own process after the checks passed. Nothing here is a real key.
+RUNNER_ENV: Final[dict[str, str]] = {
+    **{name.upper(): value for name, value in CALENDAR.items()},
+    "EMAIL_PROVIDER": "log",  # emails are written to the log, never sent
+    "HUBSPOT_WRITE_ENABLED": "true",  # writes go to the stand-in for HubSpot only
+    "HUBSPOT_SYNC_MAX_AGE_HOURS": "0",  # no sync at the start
+    "AI_ASK_NUMBERS_ENABLED": "true",  # Ask your numbers, answered by the stand-in for Claude
+}
+
+HEADING: Final = "The demo site can't start:"
+NOT_THE_RUNNER: Final = (
+    "DEMO_MODE is on, and only the demo's own runner may build the app, after its checks "
+    f"passed: `{RUNNER}`."
+)
+NOT_CHECKED: Final = (
+    "The demo's app can't be built yet: the settings and the database haven't passed the "
+    "demo's checks in this process."
+)
+
+
+def env_name(setting: str) -> str:
+    """A setting as the person writes it, like ANTHROPIC_API_KEY."""
+    return setting.upper()
+
+
+def _given(value: Any) -> str:
+    """A setting's value as text, blank when it isn't set. Only ever compared, never shown."""
+    if value is None:
+        return ""
+    if isinstance(value, SecretStr):
+        return value.get_secret_value().strip()
+    return str(value).strip()
+
+
+def settings_problems(settings: Settings, *, runner: bool = False) -> list[str]:
+    """What stops the demo in these settings, one plain sentence each. Empty when they are safe.
+
+    `runner` is for the check when the app is built: by then the runner has set Calendar's
+    made-up values itself (`CALENDAR`), so those exact values pass. Anything else doesn't.
+    """
+    if not settings.demo_mode:
+        return [
+            "DEMO_MODE isn't true, so this isn't the demo site. Set it only in the demo app's "
+            "own settings, and never on live."
+        ]
+    problems: list[str] = []
+    for name in KEYS:
+        given = _given(getattr(settings, name))
+        if not given or (runner and given == CALENDAR.get(name)):
+            continue
+        problems.append(
+            f"{env_name(name)} is set. The demo site never holds a key or a login of an "
+            "outside service: remove it."
+        )
+    if settings.email_provider != "log":
+        problems.append(
+            "EMAIL_PROVIDER must be log, or not set: the demo site sends no email. It writes "
+            "each one to its log instead."
+        )
+    if settings.live_voice_service != "gemini_api":
+        problems.append(
+            "LIVE_VOICE_SERVICE is set to Google Cloud's service, which signs in with the "
+            "server's own Google login: remove it."
+        )
+    if settings.postgres_db != DATABASE:
+        problems.append(
+            f"POSTGRES_DB isn't {DATABASE}. The demo site only runs on its own database, "
+            f"named {DATABASE}."
+        )
+    return problems
+
+
+def refusal(problems: list[str]) -> DemoRefused:
+    return DemoRefused("\n".join([HEADING, *(f"  - {problem}" for problem in problems)]))
+
+
+def require_settings(settings: Settings) -> None:
+    """Raises `DemoRefused`, naming every problem at once, unless the settings as the person
+    gave them are safe for the demo site."""
+    problems = settings_problems(settings)
+    if problems:
+        raise refusal(problems)
+    _runner.settings_passed = True
+
+
+# --- The database ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Found:
+    """What a look at the database showed. Nothing was written."""
+
+    name: str  # the database's own name, as it gives it
+    people: bool  # `core.users` has a row
+    mark: bool  # the demo's mark is there
+
+    @property
+    def new(self) -> bool:
+        """No people and no mark: the demo may make it its own."""
+        return not self.people and not self.mark
+
+
+async def look(session: AsyncSession) -> Found:
+    """Reads the database's name, whether it has people, and whether it has the mark. It works
+    on a database with no tables yet, and it never writes."""
+    row = (
+        await session.execute(
+            text(
+                "select current_database(), to_regclass('core.users') is not null, "
+                "to_regclass('core.settings') is not null"
+            )
+        )
+    ).one()
+    name, users_table, settings_table = str(row[0]), bool(row[1]), bool(row[2])
+    people = users_table and bool(
+        await session.scalar(text("select exists (select 1 from core.users)"))
+    )
+    mark = settings_table and bool(
+        await session.scalar(
+            text("select exists (select 1 from core.settings where key = :key)"),
+            {"key": MARK_KEY},
+        )
+    )
+    return Found(name=name, people=people, mark=mark)
+
+
+def database_problem(found: Found) -> str | None:
+    """Why the demo may not use this database, in one plain sentence, or None when it may."""
+    if found.name != DATABASE:
+        return (
+            f"The database it reached isn't named {DATABASE}. The demo site only runs on its "
+            "own database. Nothing was changed."
+        )
+    if found.people and not found.mark:
+        return (
+            f"The database {DATABASE} has people in it but no demo mark, so it wasn't made by "
+            "the demo site. The demo won't touch it. Nothing was changed."
+        )
+    return None
+
+
+async def require_database(session: AsyncSession) -> Found:
+    """Before any write or migration: raises `DemoRefused` unless this is the demo's own
+    database, new or marked. Returns what it found (`.new` says a mark is still to be written)."""
+    found = await look(session)
+    problem = database_problem(found)
+    if problem is not None:
+        raise refusal([problem])
+    return found
+
+
+async def write_mark(session: AsyncSession, now: datetime) -> bool:
+    """After the migration, and before the first person is made: writes the mark on a new
+    database. True when this call wrote it, False when it was there already. It looks again
+    first, under a lock, and refuses a database that has people and no mark. The caller commits.
+    """
+    await session.execute(text("select pg_advisory_xact_lock(:lock)"), {"lock": MARK_LOCK})
+    found = await require_database(session)
+    if not found.mark:
+        await session.execute(
+            insert(Setting)
+            .values(key=MARK_KEY, value={"site": "demo", "marked_at": now.isoformat()})
+            .on_conflict_do_nothing(index_elements=[Setting.key])
+        )
+    _runner.database_passed = True
+    return not found.mark
+
+
+async def require_mark(session: AsyncSession, settings: Settings) -> None:
+    """For a step that deletes or rewrites data, like the reset of the samples: call this first,
+    in the same session. Raises `DemoRefused` unless demo mode is on, the database this session
+    reached is the demo's own, and it carries the mark."""
+    if not settings.demo_mode:
+        raise DemoRefused("This only runs on the demo site, and DEMO_MODE is off. Nothing changed.")
+    found = await look(session)
+    problem = database_problem(found)
+    if problem is None and not found.mark:
+        problem = f"The database {DATABASE} has no demo mark. Nothing was changed."
+    if problem is not None:
+        raise DemoRefused(problem)
+
+
+# --- The runner --------------------------------------------------------------------------------
+
+
+@dataclass
+class _Runner:
+    """What the demo's runner has done in this process."""
+
+    settings_passed: bool = False  # `require_settings` passed
+    database_passed: bool = False  # `write_mark` found or wrote the mark
+    building: bool = False  # the runner is building the app right now
+
+
+_runner = _Runner()
+
+
+@contextmanager
+def building() -> Iterator[None]:
+    """The runner builds the app inside this. Refused until the settings and the database have
+    passed the checks in this process."""
+    if not (_runner.settings_passed and _runner.database_passed):
+        raise DemoRefused(NOT_CHECKED)
+    _runner.building = True
+    try:
+        yield
+    finally:
+        _runner.building = False
+
+
+def require_runner(settings: Settings) -> None:
+    """`create_app()` in demo mode (through `core.demo`): raises `DemoRefused` unless the demo's
+    runner is building the app now, and the settings are still safe."""
+    if not _runner.building:
+        raise DemoRefused(NOT_THE_RUNNER)
+    problems = settings_problems(settings, runner=True)
+    if problems:
+        raise refusal(problems)
+
+
+def forget_runner() -> None:
+    """Back to a process where nothing has passed. For the tests."""
+    _runner.settings_passed = _runner.database_passed = _runner.building = False

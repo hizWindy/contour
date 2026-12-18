@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 from pydantic.json_schema import JsonSchemaMode
 from starlette.types import ASGIApp
 
+from core import demo
 from core.ai_tasks import tasks_of
 from core.api import (
     activity,
@@ -189,6 +190,9 @@ def create_app() -> FastAPI:
     setup_logging()
     install_log_ids()  # every log line of a request carries its id (PLAN-V15 T1-2)
     settings = get_settings()
+    # Demo mode (PLAN-V39 choice 6): only the demo's own runner builds the app, after its checks
+    # passed. Anything else that asks for it in demo mode is refused here.
+    demo.app_may_be_built(settings)
     specs = load_apps(settings.apps)
     for spec in specs:
         spec.check_rules()  # the backend won't start if a rules file is wrong

@@ -10,5 +10,7 @@
 .cache/
 scripts/out/
 tests/
+# The demo site's own code (PLAN-V39 choice 6): live's image can't run the demo.
+demo/
 Dockerfile
 .dockerignore

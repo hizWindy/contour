@@ -1671,6 +1671,7 @@ def test_serve_refuses_an_address_that_is_not_this_computer(
 ) -> None:
     class Wide:
         api_host = "0.0.0.0"
+        demo_mode = False
 
     monkeypatch.setattr(cli, "get_settings", lambda: Wide())
     assert cli.serve() == 1
@@ -1696,6 +1697,7 @@ def test_serve_gives_uvicorn_a_graceful_shutdown_time(monkeypatch: pytest.Monkey
         api_port = 8765
         auto_migrate = False
         server_mode = False
+        demo_mode = False
         trusted_proxies = ()
 
     monkeypatch.setattr(cli, "get_settings", lambda: Local())

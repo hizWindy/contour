@@ -37,6 +37,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ENGINE_DIR = BACKEND_DIR.parent
+# The demo site's own code (PLAN-V39 choice 6): its runner, its start-up checks and its wiring of
+# the fakes. Live's image leaves the folder out (`.dockerignore`), as it leaves `tests/` out.
+DEMO_DIR = BACKEND_DIR / "demo"
 
 CONNECT_TIMEOUT_SECONDS = 5
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")  # for the web origins in cors_origins
@@ -433,6 +436,28 @@ CEILINGS: Final[dict[str, str]] = {
     **{f"ai_{task}_cap_usd": "hard_daily_cap_usd" for task in STRATEGY_AI_TASKS},
 }
 
+# Demo mode (PLAN-V39 choice 8): what reads real pages, starts a browser or reaches a paid
+# service is off on the demo site, whatever the server's settings or a saved setting says. Four
+# of them are on the Settings page (`EDITABLE_KEYS`): a saved value never turns one on there.
+DEMO_OFF: Final[tuple[str, ...]] = (
+    "property_daily_enabled",  # the tools read real pages in a browser
+    "arealytics_enabled",
+    "tool_feeds_find_companies",  # real pages' companies would come into a run
+    "lease_list_finds_companies",
+    "newsletters_find_companies",
+    "live_voice_ok",  # Gemini
+    "live_voice_names_ok",
+    "coresignal_alerts_enabled",  # Core Signal's change alerts
+    "contacts_on_click_ok",  # Get email and Get phone
+)
+
+
+@lru_cache(maxsize=1)
+def demo_folder_there() -> bool:
+    """Whether this copy of the backend holds the demo's own code. Live's image doesn't."""
+    return (DEMO_DIR / "guard.py").is_file()
+
+
 # Live voice (PLAN-V28): Google's two services, and the model, locked by name (choice 4). A new
 # model needs its prices in apps/companies/live_voice/pricing.py first (a test checks this).
 LiveVoiceService = Literal["gemini_api", "agent_platform"]
@@ -628,6 +653,14 @@ class Settings(BaseSettings):
     # own, `do-connecting-ip`, and this is that header's name. It is only safe where nothing can
     # reach the backend except through that front door, which sets the header itself.
     client_ip_header: str | None = None
+
+    # --- Demo mode (PLAN-V39 choice 5, env-only) ------------------------------------------
+    # DEMO_MODE=true makes this backend the demo site: made-up data only, stand-ins for Claude,
+    # HubSpot and Outlook, and no call to any outside service. Off by default, and never set on
+    # live. Only the demo's own runner serves it (`python -m demo.serve`): with it on,
+    # `engine serve` refuses, and so does a copy of the backend with no demo/ folder, like live's
+    # image. The website can't change it. Same exact-text rule as hubspot_names_to_claude_ok.
+    demo_mode: StrictBool = False
 
     # --- The first Admin account, made by `engine migrate` (env-only) ----------------------
     # With the email and the password both set, and no Admin yet, `engine migrate` makes the
@@ -1406,6 +1439,7 @@ class Settings(BaseSettings):
         "auth_required",
         "session_cookie_secure",
         "server_mode",
+        "demo_mode",  # PLAN-V39 choice 5
         "property_daily_enabled",
         "arealytics_enabled",
         "property_daily_to_claude_ok",
@@ -1704,6 +1738,42 @@ class Settings(BaseSettings):
                 "lead_finder, information_schema, or a name that starts with pg_"
             )
         return name
+
+    @model_validator(mode="after")
+    def _demo_mode_needs_its_folder(self) -> "Settings":
+        """Live's image can't run the demo (PLAN-V39 choice 6): the demo's runner, its start-up
+        checks and its stand-ins live in the demo/ folder, which that image leaves out. So
+        DEMO_MODE where the folder is missing refuses to start, rather than serve a "demo" with
+        the real Claude and HubSpot behind it."""
+        if self.demo_mode and not demo_folder_there():
+            raise ValidationError.from_exception_data(
+                "Settings",
+                [
+                    InitErrorDetails(
+                        type=PydanticCustomError(
+                            "demo_mode",
+                            "{message}",
+                            {
+                                "message": "DEMO_MODE is on, but this image has no demo/ "
+                                "folder: it is not the demo site's image. Remove DEMO_MODE."
+                            },
+                        ),
+                        loc=("demo_mode",),
+                        input=self.demo_mode,
+                    )
+                ],
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _demo_mode_keeps_outside_reads_off(self) -> "Settings":
+        """On the demo site nothing reads a real page or reaches a paid service (PLAN-V39 choice
+        8): each switch in `DEMO_OFF` reads as off, from the server's settings or saved on the
+        Settings page. The Settings page also refuses to switch one on (core.prefs.service)."""
+        if self.demo_mode:
+            for name in DEMO_OFF:
+                setattr(self, name, False)
+        return self
 
     @model_validator(mode="after")
     def _server_mode_is_whole(self) -> "Settings":
