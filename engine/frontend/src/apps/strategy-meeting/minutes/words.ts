@@ -181,6 +181,11 @@ export function alsoSent(sent: number): string {
   return ` · ${formatNumber(sent)} sent`
 }
 
+/** " · 1 didn't go", after the count of a group with a part that didn't go. */
+export function alsoFailed(failed: number): string {
+  return ` · ${formatNumber(failed)} didn't go`
+}
+
 /** A change: "Close date: from Fri 12 Mar 2027 to Fri 9 Apr 2027". */
 export function changeWords(field: string, from: string | null, to: string): string {
   return `${field}: from ${from ?? NOT_SET} to ${to}`

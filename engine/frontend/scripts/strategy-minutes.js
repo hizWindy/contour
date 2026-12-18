@@ -18,7 +18,8 @@
  *    above it, and every control 44px or more each way; on a tablet one column; on a laptop two
  *    columns, "What goes out" on the left; the four tiles in one row on a laptop, and below that
  *    two across, with the first and the last the whole width (the tab's rule, `kit/tile-row.tsx`);
- * 3. after a transcript was read and a send left one part failed: it still fits at each size, the
+ * 3. after a transcript was read and a send left one part failed: it still fits at each size, its
+ *    group is open by itself and its line counts it ("1 didn't go"), the
  *    failed part says why, with its Try again, the point added from the transcript shows apart from
  *    the summary's own, the task ticked done already says it was made and then ticked done, and a
  *    summary point found too late says so, with no Add;
@@ -1018,6 +1019,17 @@ async function afterChecks(browser) {
       const at = `${size.width}px, ${theme}, after a send with a failed part`
       const page = await openMinutes(browser, size, dark, strategy(afterMinutes()))
       await page.locator('[data-slot="minutes-found"]').waitFor()
+      // Before any click on a group: the one with the part that didn't go is open, and says so.
+      const fold = page.locator('[data-slot="goes-out"] h2 button[aria-expanded="false"]')
+      if ((await fold.count()) > 0) await (mobile ? fold.tap() : fold.click())
+      const tasks = page.locator('[data-group="tasks"]')
+      const tasksLine = (await tasks.locator('p').first().textContent()) ?? ''
+      check(
+        (await tasks
+          .getByRole('button', { name: 'Hide the 2 tasks' })
+          .getAttribute('aria-expanded')) === 'true' && tasksLine.includes("1 didn't go"),
+        `${at}: the group with the part that didn't go is open with no click, and its line counts it ("${tasksLine}")`,
+      )
       await openEverything(page, mobile)
       report(at, await measure(page, '#page', mobile), mobile)
       const failed = page.locator(`[data-part="${TASK_TWO}"]`)

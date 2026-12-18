@@ -243,7 +243,7 @@ describe('Minutes on a laptop', () => {
     expect(screen.queryByText('Nothing is ticked to send.')).toBeNull()
   })
 
-  it('shows a failed part with why, and its Try again sends it alone', async () => {
+  it('shows a failed part with why without a click, and its Try again sends it alone', async () => {
     asWidth(1440)
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const why = "HubSpot didn't answer in time."
@@ -272,7 +272,20 @@ describe('Minutes on a laptop', () => {
       await screen.findByText(/1 part didn't go: Try again sends only those\./),
     ).toBeInTheDocument()
     expect(screen.getByText('1 to send')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
+    // Its group counts it, and opens by itself: the why shows without a click. The others don't.
+    expect(
+      screen.getByText(
+        "1 of 1 · one per action, on each owner's Tasks page · 1 sent · 1 didn't go",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide the 2 tasks' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Show the 1 change' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
     const row = screen.getByText('Send the second layout option').closest('li')
     expect(row).not.toBeNull()
     const failed = within(row as HTMLElement)
@@ -290,6 +303,9 @@ describe('Minutes on a laptop', () => {
     })
     expect(writesTo(calls, '/send')[1]?.body).toEqual({ keys: [TASK_TWO] })
     expect(await screen.findByText('Sent: 1 task in HubSpot.')).toBeInTheDocument()
+    // Once it went, its group stays open: nothing folds away under the focus.
+    expect(screen.getByRole('button', { name: 'Hide the 2 tasks' })).toBeInTheDocument()
+    expect(screen.getByText('2 tasks sent')).toBeInTheDocument()
   })
 
   it('keeps the focus on Save while the summary saves, and a second Enter sends nothing', async () => {
@@ -773,7 +789,11 @@ describe('Minutes on a phone', () => {
     ).minutes
     const { user, calls } = open({ minutes: failedOnce })
     await user.click(await screen.findByRole('button', { name: /What goes out/ }))
-    await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
+    // The group with the part that didn't go is open already.
+    expect(screen.getByRole('button', { name: 'Hide the 2 tasks' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
     await user.click(screen.getByRole('button', { name: 'Try again: Send the test fit' }))
     await waitOut()
     await waitFor(() => {
