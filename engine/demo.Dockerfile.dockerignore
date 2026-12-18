@@ -1,0 +1,25 @@
+# What goes into the demo site's image (PLAN-V39 T4-1). The build context is engine/.
+#
+# Everything is left out first. Then the few things the image needs are let back in, so a new
+# file beside them (engine/.env on a laptop, the website, the deploy files) stays out without a
+# line of its own. demo.Dockerfile copies the same things by name, for a builder that doesn't
+# read this file.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/core
+!backend/apps
+!backend/tests
+!backend/demo
+
+# And never these, wherever they sit. The keys are nowhere near this image: the demo has none.
+.env
+.env.*
+**/.env
+**/.env.*
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache

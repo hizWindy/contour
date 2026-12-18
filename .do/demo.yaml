@@ -1,0 +1,186 @@
+# The demo site on DigitalOcean App Platform (PLAN-V39): a second copy of Contour HQ that holds
+# only made-up data, at demo.contourhq.online. It is a copy of .do/app.yaml (the live app's file)
+# with its own name, its own image and its own database server. Nothing here names a part of live.
+#
+# Make it, on Al-khair's word (it costs money: see PLAN-V39, "What it costs"):
+#   1. The database server first. Always give the region, or it goes to New York:
+#        doctl databases create contour-demo-db --region syd1 --size db-s-1vcpu-1gb --version 18 \
+#          --engine pg --num-nodes 1 --context contour
+#        doctl databases db create <cluster id> contour_demo --context contour
+#   2. The app:  doctl apps create --spec .do/demo.yaml --context contour
+#   3. The first account: in the dashboard, Settings, App-Level Environment Variables, add
+#      FIRST_ADMIN_EMAIL and FIRST_ADMIN_PASSWORD (tick Encrypt), then deploy again. No email is
+#      sent, so any address works.
+#   4. The address: add a CNAME named `demo` where contourhq.online's DNS is run (Cloudflare, set
+#      to "DNS only"), pointing at this app's own *.ondigitalocean.app name.
+#   5. Only the app may reach the database:
+#        doctl databases firewalls append <cluster id> --rule app:<app id> --context contour
+#
+# NO KEYS, EVER. The demo has no Claude, HubSpot, Signal Hire, Core Signal, ABN Lookup, email,
+# Gemini, Microsoft, Property Daily or Arealytics key. Its AI and its HubSpot are stand-ins that
+# answer from saved samples. If one of those keys is ever added in the dashboard, the backend
+# refuses to start and names the setting (engine/backend/demo/guard.py). FIRST_ADMIN_EMAIL and
+# FIRST_ADMIN_PASSWORD are the only values the dashboard adds.
+#
+# It deploys only when asked (`doctl apps create-deployment <app id> --wait`): a push to `master`
+# builds live, never this app (PLAN-V39 A4).
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+features:
+  - buildpack-stack=ubuntu-22
+
+name: contour-demo
+# Sydney (SYD1), like live.
+region: syd
+
+# The address (step 4 above). Until its CNAME is in place, the app's own *.ondigitalocean.app
+# name shows the website, but the backend answers 400 `host_not_allowed` there: it answers only
+# to PUBLIC_ORIGIN below.
+domains:
+  - domain: demo.contourhq.online
+    type: PRIMARY
+
+services:
+  - name: backend
+    github:
+      repo: hizWindy/contour
+      branch: master
+      deploy_on_push: false
+    # The demo's image builds from engine/, with its own Dockerfile: it holds tests/ (the
+    # stand-ins and the samples) and demo/ (the runner), which live's image leaves out.
+    source_dir: engine
+    dockerfile_path: engine/demo.Dockerfile
+    http_port: 8000
+    # ONE copy only, as on live: the engine allows one backend for each database.
+    instance_count: 1
+    # Like live to start, because the memory model needs room. Try apps-s-1vcpu-1gb (US$12
+    # instead of US$25) if memory stays under 80% (PLAN-V39 A6).
+    instance_size_slug: apps-s-1vcpu-2gb
+    # A TCP check, as on live. The port opens only after the checks, the samples and the
+    # one-backend lock, so a first start on an empty database gets more time than live's.
+    health_check:
+      port: 8000
+      initial_delay_seconds: 90
+      period_seconds: 15
+      timeout_seconds: 5
+      failure_threshold: 8
+    alerts:
+      - rule: MEM_UTILIZATION
+        operator: GREATER_THAN
+        value: 80
+        window: FIVE_MINUTES
+      - rule: RESTART_COUNT
+        operator: GREATER_THAN
+        value: 2
+        window: FIVE_MINUTES
+
+static_sites:
+  # The same website build as live's. It learns that it is the demo from the server.
+  - name: web
+    github:
+      repo: hizWindy/contour
+      branch: master
+      deploy_on_push: false
+    source_dir: engine/frontend
+    environment_slug: node-js
+    build_command: npm run build
+    output_dir: dist
+    catchall_document: index.html
+
+jobs:
+  # Runs before every deploy, and a failure stops the deploy. The demo's own migration step: it
+  # checks the settings and the database first (a database with people and no demo mark stops it
+  # here, before anything changes), builds the tables, writes the demo mark on a new database,
+  # and makes the first Platform admin when FIRST_ADMIN_* is set and there is none yet.
+  - name: migrate
+    kind: PRE_DEPLOY
+    github:
+      repo: hizWindy/contour
+      branch: master
+      deploy_on_push: false
+    source_dir: engine
+    dockerfile_path: engine/demo.Dockerfile
+    run_command: python -m demo.serve --migrate-only
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+
+databases:
+  # The demo's own managed cluster, made first (step 1 above): PostgreSQL 18, Sydney, the 1 GB
+  # plan (22 connections). Its own server, so a demo deploy can never use up live's connections.
+  - name: db
+    engine: PG
+    version: "18"
+    production: true
+    cluster_name: contour-demo-db
+    # The demo refuses any database that isn't named contour_demo.
+    db_name: contour_demo
+    db_user: doadmin
+
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /api
+      component:
+        name: backend
+        # The backend's routes start with /api/v1. Without this the front door cuts "/api" off.
+        preserve_path_prefix: true
+    - match:
+        path:
+          prefix: /
+      component:
+        name: web
+
+# Shared by the backend and the migration step.
+envs:
+  # This is what makes a backend the demo. It is never set on live.
+  - key: DEMO_MODE
+    value: "true"
+    scope: RUN_TIME
+  # Server mode, as on live: one https address, sign-in required, a Secure cookie.
+  - key: SERVER_MODE
+    value: "true"
+    scope: RUN_TIME
+  # The demo's one address, written out. (Live uses ${APP_URL}. Here the address is fixed from
+  # the first deploy, so the backend never answers to another name while the CNAME is on its
+  # way.) Keep it the same as the domain above: a test checks.
+  - key: PUBLIC_ORIGIN
+    value: https://demo.contourhq.online
+    scope: RUN_TIME
+  # The front door writes the visitor's real address in this header, as on live.
+  - key: CLIENT_IP_HEADER
+    value: do-connecting-ip
+    scope: RUN_TIME
+  # The demo's database. App Platform fills these in.
+  - key: POSTGRES_HOST
+    value: ${db.HOSTNAME}
+    scope: RUN_TIME
+  - key: POSTGRES_PORT
+    value: ${db.PORT}
+    scope: RUN_TIME
+  - key: POSTGRES_USER
+    value: ${db.USERNAME}
+    scope: RUN_TIME
+  - key: POSTGRES_PASSWORD
+    value: ${db.PASSWORD}
+    scope: RUN_TIME
+  - key: POSTGRES_DB
+    value: ${db.DATABASE}
+    scope: RUN_TIME
+  - key: POSTGRES_SSLMODE
+    value: require
+    scope: RUN_TIME
+  # One thread for the memory model, as on live: the backend has 1 vCPU.
+  - key: EMBEDDING_THREADS
+    value: "1"
+    scope: RUN_TIME
+  # As on live: 9 connections a backend at most, so a deploy (two backends and the migration
+  # step) stays under the cluster's 22.
+  - key: DB_POOL_SIZE
+    value: "4"
+    scope: RUN_TIME
+  - key: DB_MAX_OVERFLOW
+    value: "0"
+    scope: RUN_TIME
