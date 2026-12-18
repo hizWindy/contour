@@ -63,6 +63,7 @@ from apps.companies.schemas import (
     MeetingFormStart,
 )
 from apps.companies.tables import CallNote, MeetingForm
+from core import demo
 from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.api.errors import Problem
 from core.auth.models import User
@@ -125,6 +126,8 @@ UNREACHABLE = AI_SERVICE
 CLAUDE_SETUP = (
     f"{NOT_WRITTEN} the AI service isn't set up. Write them yourself, and ask an admin to check it."
 )
+# The same on the demo site, which has no stand-in that writes them (PLAN-V39 T3-2).
+NOT_IN_DEMO = f"{NOT_WRITTEN} AI's draft isn't part of the demo. Write them yourself."
 TOO_SLOW = (
     f"{NOT_WRITTEN} the AI service took too long. Try again in a minute, or write them yourself."
 )
@@ -519,7 +522,7 @@ def claude_words(error: ClaudeError) -> tuple[str, str]:
             cause, anthropic.APITimeoutError
         ):
             return "unreachable", UNREACHABLE
-        return "claude_setup", CLAUDE_SETUP
+        return "claude_setup", demo.no_stand_in(CLAUDE_SETUP, NOT_IN_DEMO)
     if isinstance(cause, anthropic.APITimeoutError):
         return "timeout", TOO_SLOW
     if isinstance(cause, anthropic.RateLimitError) or (

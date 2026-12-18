@@ -77,7 +77,7 @@ from apps.companies.schemas import (
 from apps.companies.script_notes import StyleNotes, notes_for_prompt
 from apps.companies.tables import Prep
 from apps.companies.tones import TONE_DEFAULT, TONE_PRESETS, tone_for, tone_words
-from core import work
+from core import demo, work
 from core.ai_tasks import AITaskSettings
 from core.ai_work import StageCount
 from core.claude.budget import Budget, BudgetSpent
@@ -129,6 +129,8 @@ DAILY_LIMIT = (
 CLAUDE_BUSY = "Claude is busy right now. Try again in a minute."
 UNREACHABLE = "Our server can't reach Claude. Try again in a few minutes."
 CLAUDE_SETUP = "Claude isn't set up correctly. An admin needs to check the Claude key."
+# The same on the demo site, which has no stand-in that writes a script (PLAN-V39 T3-2).
+NOT_IN_DEMO = "Writing a call script isn't part of the demo. The facts still show."
 TOO_SLOW = "Claude took too long to answer. Nothing was lost. Try again."
 CLAUDE_ERROR = "Claude couldn't write the script. Try again in a minute."
 MAX_NEWS = 3
@@ -985,7 +987,7 @@ def claude_words(error: ClaudeError) -> tuple[str, str]:
             cause, anthropic.APITimeoutError
         ):
             return "unreachable", UNREACHABLE
-        return "claude_setup", CLAUDE_SETUP
+        return "claude_setup", demo.no_stand_in(CLAUDE_SETUP, NOT_IN_DEMO)
     if isinstance(cause, anthropic.APITimeoutError):
         return "timeout", TOO_SLOW
     if isinstance(cause, anthropic.RateLimitError) or (

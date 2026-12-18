@@ -59,6 +59,7 @@ from apps.companies.assistant_schemas import (
 from apps.companies.facts import scrub
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.notes import MELBOURNE
+from core import demo
 from core.ai_tasks import ai_task_settings
 from core.api.errors import Problem
 from core.auth.sessions import AuthContext
@@ -90,6 +91,10 @@ OFF_TITLE = "The Assistant is off"
 NO_ANSWER_TITLE = "The Assistant didn't answer"
 
 
+# On the demo site, which has no stand-in that reads a command (PLAN-V39 T3-2).
+NOT_IN_DEMO = "Reading a command isn't part of the demo. Log the call by hand instead."
+
+
 def assistant_off(*, notes_on: bool) -> Problem:
     """The AI sort's switch is off, or Claude isn't set up (409 `assistant_off`). The website then
     opens Log call with the words in the note (choice 17)."""
@@ -97,8 +102,11 @@ def assistant_off(*, notes_on: bool) -> Problem:
         return Problem(
             409,
             OFF_TITLE,
-            "The Assistant can't read commands yet. Log the call by hand instead, or ask an "
-            "admin to switch it on.",
+            demo.no_stand_in(
+                "The Assistant can't read commands yet. Log the call by hand instead, or ask an "
+                "admin to switch it on.",
+                NOT_IN_DEMO,
+            ),
             code="assistant_off",
         )
     return Problem(

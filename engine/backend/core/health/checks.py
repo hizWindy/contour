@@ -1027,11 +1027,70 @@ async def check_api(ctx: Context) -> Finding:
     )
 
 
+# --- The demo site (PLAN-V39 T3-1) -----------------------------------------------------------
+
+# On the demo site no outside service is set up, on purpose: Claude, HubSpot and Outlook are
+# stand-ins, and the rest is off. So no row tells anyone to add a key or a login: each says what
+# the demo does in its place, with nothing to do next. The rows about our own parts (the
+# database, the runs, the schedules and the API) are checked as on live.
+DEMO_NO_KEY = "The demo needs no key."
+DEMO_OFF_WORDS = "Off on the demo site: nothing here reaches {name}. " + DEMO_NO_KEY
+DEMO_FINDINGS: dict[str, Finding] = {
+    "claude": Finding(
+        "ok",
+        "A stand-in answers for Claude here, with made-up results. Nothing reaches Claude, and "
+        "nothing is spent. " + DEMO_NO_KEY,
+    ),
+    "hubspot": Finding(
+        "ok",
+        "A stand-in answers for HubSpot here, with made-up companies. Nothing reaches HubSpot. "
+        + DEMO_NO_KEY,
+    ),
+    "outlook": Finding(
+        "ok",
+        "A stand-in answers for Outlook here, with a made-up calendar. Nothing reaches "
+        "Microsoft. " + DEMO_NO_KEY,
+    ),
+    "email": Finding(
+        "off",
+        "The demo sends no email: each one is written to the backend log instead. " + DEMO_NO_KEY,
+    ),
+    "signalhire": Finding("off", DEMO_OFF_WORDS.format(name="Signal Hire")),
+    "coresignal": Finding("off", DEMO_OFF_WORDS.format(name="Core Signal")),
+    "property_daily": Finding(
+        "off", "Off on the demo site, which reads no real pages. The demo needs no login."
+    ),
+    "arealytics": Finding(
+        "off", "Off on the demo site, which reads no real pages. The demo needs no login."
+    ),
+}
+
+
+def for_the_demo(check: Check) -> Check:
+    """The same row on the demo site: an outside service's check is never run, and says what the
+    demo does in its place."""
+    finding = DEMO_FINDINGS.get(check.id)
+    if finding is None:
+        return check
+
+    async def said() -> Finding:
+        return finding
+
+    return Check(check.id, check.name, said)
+
+
 # --- All of them ------------------------------------------------------------------------------
 
 
 def all_checks(ctx: Context) -> list[Check]:
-    """Every check, in the order the page lists them when all are well."""
+    """Every check, in the order the page lists them when all are well. On the demo site the
+    outside services' rows say what stands in for them (`for_the_demo`)."""
+    checks = every_check(ctx)
+    return [for_the_demo(check) for check in checks] if ctx.settings.demo_mode else checks
+
+
+def every_check(ctx: Context) -> list[Check]:
+    """Live's checks."""
     return [
         Check("database", "Database", lambda: check_database(ctx)),
         Check("claude", "Claude", lambda: check_claude(ctx)),
