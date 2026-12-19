@@ -379,6 +379,17 @@ def sample_events(today: date) -> list[dict[str, Any]]:
 
 
 SIGNALHIRE_SAMPLE = "Sample Headcount"
+STOCK_NAME = "Acme"  # the company the tests' stock facts are written about
+
+
+def under_its_own_name(model: Any, company: str) -> Any:
+    """The stock facts' sentences, said about `company`: where one names the stock company, it
+    names this one (PLAN-V39 T4-3: a sample's lead card named another company). Only the
+    sentences change: a page's address is in small letters and keeps its own words."""
+    if STOCK_NAME.casefold() in company.casefold():
+        return model
+    name = json.dumps(company, ensure_ascii=False)[1:-1]
+    return type(model).model_validate_json(model.model_dump_json().replace(STOCK_NAME, name))
 
 
 async def research_signalhire_sample(session: Any, embedder: Any, today: date) -> Any:
@@ -421,6 +432,7 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
         "details, senior people and a staff number far from the research's own.",
         who_they_are=sample_who_they_are(SIGNALHIRE_SAMPLE),  # PLAN-V32 T3-2
     )
+    facts = under_its_own_name(facts, SIGNALHIRE_SAMPLE)
     claude = FakeClaude(company_facts={SIGNALHIRE_SAMPLE.casefold(): facts}, reserved_sites=True)
     ref = CompanyRef(id=9, slug="sample-headcount", name=SIGNALHIRE_SAMPLE)
     info = CompanyInfo(
@@ -699,6 +711,7 @@ async def research_growth_samples(session: Any, embedder: Any, today: date) -> l
             summary=f"{name} is a sample company for the Growth part (Core Signal, all fake).",
             who_they_are=sample_who_they_are(name),  # PLAN-V32 T3-2
         )
+        facts = under_its_own_name(facts, name)
         claude = FakeClaude(company_facts={name.casefold(): facts}, reserved_sites=True)
         request = ResearchRequest(company=name, city="Melbourne", website=website)
         cards.append(
@@ -1150,8 +1163,12 @@ async def add_sample_dashboards(session: Any, now: datetime, *, own_settings: bo
         leads["990000208"], status="sent", hubspot_id="990000208", hubspot_status="in_hubspot"
     )
     # The factory's card cites the tests' own pages: here they are shown in public, so each is
-    # moved under example.com, which leads nowhere (PLAN-V39 T2-2).
-    lead.card = json.loads(reserved_sites_in(json.dumps(lead.card)))
+    # moved under example.com, which leads nowhere (PLAN-V39 T2-2). And its sentences are about
+    # the stock company: here they name this one (T4-3).
+    told = json.dumps(leads["990000208"], ensure_ascii=False)[1:-1]
+    lead.card = json.loads(
+        reserved_sites_in(json.dumps(lead.card, ensure_ascii=False)).replace(STOCK_NAME, told)
+    )
     session.add(lead)
     await session.flush()
     sent_at = now - timedelta(days=3)

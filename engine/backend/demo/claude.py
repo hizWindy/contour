@@ -1,0 +1,299 @@
+"""The demo's stand-in for Claude outside a run (PLAN-V39 T4-3).
+
+The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
+Why now, and Reporting's helpers have their own stand-in. Three more features ask Claude when a
+person presses a button, and the demo switches them on (`guard.RUNNER_ENV`): call prep's script,
+a pre-read's summaries and the weekly report's draft. The made-up Claude has no answer in their
+forms, so each one failed.
+
+`DemoClaude` stands in front of the made-up Claude and answers those three forms. Each answer is
+made from the request's own facts, so every line names the fact it rests on, as each feature's
+checks ask:
+
+- **A pre-read's summaries** restate facts of the pack: the company's, its offices' and deals',
+  and the calls, meetings and notes so far.
+- **A call script** has an opener, why now, three questions, two answers to pushback and a goal,
+  each resting on a fact of the pack. It reads no web page: no news, and "still there" unknown.
+- **A weekly report's draft** is three short answers with no number, day or name in them, so
+  the number check keeps them.
+
+Any other form goes to the made-up Claude as before. No request leaves this process.
+
+Call prep and the pre-read build their own runner around the shared Claude, which the demo
+never has (`core.claude.client`). So `wire` gives the app those two runners, with this stand-in.
+
+**The sample pre-reads** (`write_sample_pre_reads`). The samples save two pre-reads as rows
+only, with no facts and no summaries, and the page said the facts weren't read. After a start
+and after a reset each one is drafted the way a person's press drafts it, with the real runner
+and this stand-in. One that was sent stays sent.
+"""
+
+import asyncio
+import contextlib
+import logging
+import re
+from collections.abc import AsyncIterator, Callable, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Final
+
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from apps.companies.meeting_form import FormAnswer, FormSentence, MeetingFormRunner
+from apps.companies.meeting_store import MeetingSource
+from apps.companies.prep import (
+    AnswerFollowUp,
+    AnswerLine,
+    AnswerObjection,
+    AnswerQuestion,
+    PrepAnswer,
+    PrepRunner,
+)
+from apps.companies.tables import MeetingForm
+from apps.companies.weekly_report import WeeklyAnswer
+from core.claude.client import Reply
+from core.claude.pricing import Usage
+from demo.hubspot import SESSIONS
+
+log = logging.getLogger(__name__)
+
+WAIT_SECONDS: Final = 0.3  # long enough to see the page wait
+MODEL: Final = "claude-haiku-5-5"
+COST_USD: Final = Decimal("0.002")
+# A fact as each facts pack writes it in the prompt: "F3 (HubSpot: deal): The deal is ..."
+FACT_LINE: Final = re.compile(r"^([FR]\d+) \(([^)\n]*)\): (.+)$", re.MULTILINE)
+COLD_CALL: Final = "A cold call:"  # in a call prep's prompt, for a company we don't know yet
+
+
+@dataclass(frozen=True)
+class Said:
+    """One fact of a request's facts pack, as the prompt gives it."""
+
+    id: str
+    label: str
+    text: str
+
+
+def facts_in(prompt: str) -> list[Said]:
+    """The facts a prompt lists, in its order."""
+    return [Said(*match.groups()) for match in FACT_LINE.finditer(prompt)]
+
+
+def about(facts: Sequence[Said], *words: str, most: int) -> list[Said]:
+    """The first `most` facts whose label holds one of `words`."""
+    found = [fact for fact in facts if any(word in fact.label.casefold() for word in words)]
+    return found[:most]
+
+
+# --- The three answers ---------------------------------------------------------------------------
+
+
+def pre_read(prompt: str) -> FormAnswer:
+    """A pre-read's three summaries: the pack's own facts, each as its sentence."""
+    facts = facts_in(prompt)
+
+    def sentences(found: Sequence[Said]) -> list[FormSentence]:
+        return [FormSentence(text=fact.text, sources=[fact.id]) for fact in found]
+
+    return FormAnswer(
+        what_they_do=sentences(about(facts, "company", "owner", most=2) or facts[:1]),
+        what_we_know=sentences(about(facts, "office", "deal", "lead", "research", most=3)),
+        talks_so_far=sentences(about(facts, "call", "note", "past meeting", most=3)),
+    )
+
+
+def call_script(prompt: str) -> PrepAnswer:
+    """A short call script, each line resting on a fact of the pack. No web page is read."""
+    facts = facts_in(prompt)
+    company = about(facts, "company", most=1) or facts[:1]
+    office = about(facts, "office", "lead", "research", most=1) or company
+    deal = about(facts, "deal", most=1) or office
+    talk = about(facts, "call", "note", "meeting", most=1)
+
+    def line(text: str, found: Sequence[Said]) -> AnswerLine:
+        return AnswerLine(text=text, sources=[fact.id for fact in found])
+
+    def question(text: str, found: Sequence[Said], *follow: tuple[str, str]) -> AnswerQuestion:
+        return AnswerQuestion(
+            text=text,
+            sources=[fact.id for fact in found],
+            follow_ups=[AnswerFollowUp(if_they_say=said, ask=ask) for said, ask in follow],
+        )
+
+    opener = (
+        "I'm calling from Contour. We design and build offices, and I wanted to ask about yours."
+        if COLD_CALL in prompt
+        else "Thanks for taking the call. I wanted to pick up on your office plans."
+    )
+    # Why now: a deal, what a lead or a research found, and the last talk. Else the company.
+    reasons = [
+        *about(facts, "deal", most=1),
+        *about(facts, "lead", "research", most=1),
+        *talk,
+    ] or company
+    why_now = [line(fact.text, [fact]) for fact in dict.fromkeys(reasons)]
+    return PrepAnswer(
+        still_there="unknown",
+        still_there_note=AnswerLine(text="", sources=[]),
+        news=[],
+        opener=[line(opener, company)],
+        why_now=why_now[:3],
+        questions=[
+            question(
+                "How is the office working for the team at the moment?",
+                office,
+                ("It works well", "What would you still change?"),
+                ("It's too small", "When do you need more room?"),
+            ),
+            question(
+                "What is planned for the space over the next year or two?",
+                deal,
+                ("We're staying", "Is a refresh of the space on the cards?"),
+                ("We're moving", "What is the timing?"),
+            ),
+            question(
+                "Who else is part of a decision about the office?",
+                company,
+                ("It's my call", "What would you need to see first?"),
+            ),
+        ],
+        if_they_say=[
+            AnswerObjection(
+                they_say="We're not looking at the office right now.",
+                answer=line("That's fine. When would a short catch-up suit?", company),
+            ),
+            AnswerObjection(
+                they_say="We already have someone for that.",
+                answer=line("Good to hear. Would a second view of the plan help?", company),
+            ),
+        ],
+        goal=line("Ask for a short meeting to walk through their plans.", company),
+        pages=[],
+        tone_line="Keep it short and friendly, and let them talk.",
+    )
+
+
+def weekly_report(prompt: str) -> WeeklyAnswer:
+    """A weekly report's three answers. No number, day or name: the number check keeps them."""
+    return WeeklyAnswer(
+        wins=["The calls of the week are logged, each with how it went."],
+        help=["A price guide for a small fit-out would help on the next calls."],
+        focus=[
+            "Follow up the calls that had no answer.",
+            "Send each pre-read before its meeting.",
+        ],
+    )
+
+
+ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
+    FormAnswer: pre_read,
+    PrepAnswer: call_script,
+    WeeklyAnswer: weekly_report,
+}
+
+
+class DemoClaude:
+    """In front of the made-up Claude: it answers the three forms of `ANSWERS`, and passes
+    every other request on."""
+
+    def __init__(self, inner: Any, *, wait_seconds: float = WAIT_SECONDS) -> None:
+        self.inner = inner  # the made-up Claude: every other form is its to answer
+        self._wait_seconds = wait_seconds
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+    async def ask(self, *, system: str, prompt: str, form: Any, **more: Any) -> Any:
+        answer = ANSWERS.get(form)
+        if answer is None:
+            return await self.inner.ask(system=system, prompt=prompt, form=form, **more)
+        parsed = answer(prompt)
+        if self._wait_seconds:
+            await asyncio.sleep(self._wait_seconds)
+        return Reply(
+            model=more.get("model") or MODEL,
+            stop_reason="end_turn",
+            parsed=parsed,
+            text=parsed.model_dump_json(),
+            sources=(),
+            queries=(),
+            usage=Usage(input_tokens=1_500, output_tokens=300),
+            cost_usd=COST_USD,
+        )
+
+
+# --- On the app ----------------------------------------------------------------------------------
+
+
+def wire(app: Any, inner: Any, *, wait_seconds: float | None = None) -> DemoClaude:
+    """Puts the stand-in on the app: where the features that ask the app for its Claude look
+    (`app.state.claude_provider`), and in the two runners that build their own (call prep and
+    the pre-read). `inner` is the made-up Claude. Calling it again gives the app new ones."""
+    from core.memory.embedder import get_embedder
+
+    stand_in = DemoClaude(
+        inner, wait_seconds=WAIT_SECONDS if wait_seconds is None else wait_seconds
+    )
+
+    def claude() -> Any:
+        return stand_in
+
+    source = MeetingSource()
+    app.state.claude_provider = claude
+    app.state.prep_runner = PrepRunner(sessions=SESSIONS, claude=claude, embedder=get_embedder)
+    app.state.meeting_source = source
+    app.state.meeting_form_runner = MeetingFormRunner(
+        sessions=SESSIONS, claude=claude, meetings=source
+    )
+    return stand_in
+
+
+async def write_sample_pre_reads(app: Any) -> int:
+    """Drafts each sample pre-read that has never been drafted, with the app's own runner. Says
+    how many. One that was sent stays sent, and one that couldn't be drafted is left as it was."""
+    runner: MeetingFormRunner = app.state.meeting_form_runner
+    async with SESSIONS() as session:
+        rows = (
+            await session.scalars(
+                select(MeetingForm).where(
+                    MeetingForm.drafted_at.is_(None),
+                    MeetingForm.made_by.is_(None),
+                    MeetingForm.status.in_(("draft", "sent")),
+                )
+            )
+        ).all()
+        waiting = [(row.id, row.status) for row in rows]
+        for row in rows:
+            row.status = "drafting"
+        await session.commit()
+    written = 0
+    for form_id, status in waiting:
+        failed = await runner.run(form_id, [])
+        async with SESSIONS() as session:
+            form = await session.get(MeetingForm, form_id)
+            if form is None:
+                continue
+            if failed is not None:
+                log.warning("demo_sample_pre_read_not_drafted", extra={"why": failed})
+                form.error = None
+            else:
+                written += 1
+            form.status = status
+            await session.commit()
+    return written
+
+
+def install(app: Any) -> None:
+    """The demo's own wiring, on an app that is built and not yet started: the sample pre-reads
+    are drafted as the app starts, after its own start and before it takes any request. A reset
+    drafts the new ones itself (`demo/reset.py`)."""
+    inner = app.router.lifespan_context
+
+    @contextlib.asynccontextmanager
+    async def lifespan(started: Any) -> AsyncIterator[Any]:
+        async with inner(started) as state:
+            await write_sample_pre_reads(app)
+            yield state
+
+    app.router.lifespan_context = lifespan

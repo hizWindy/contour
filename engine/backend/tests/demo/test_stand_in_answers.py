@@ -2,7 +2,8 @@
 
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
-now, a deal review and Reporting's helpers. Each goes through the same reader
+now, a deal review, Reporting's helpers, and the demo's own three (call prep's script, a
+pre-read's summaries and the weekly report's draft). Each goes through the same reader
 (`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page
 it says it read or in a search it says it made can reach anyone.
 
@@ -19,6 +20,9 @@ import pytest
 from pydantic import BaseModel
 
 from apps.companies.deals.review import DealReviewAnswer
+from apps.companies.meeting_form import FormAnswer
+from apps.companies.prep import PrepAnswer
+from apps.companies.weekly_report import WeeklyAnswer
 from apps.dashboards.ask import NumbersPick
 from apps.dashboards.leads_worked import LeadsWorkedAnswer
 from apps.dashboards.notes import WhatChangedAnswer
@@ -27,6 +31,7 @@ from apps.lead_finder.fields import COMPANY_FORMS, AngleNotes, Candidates, Compa
 from apps.lead_finder.rivals import RivalCandidates
 from apps.lead_finder.why import WhyNowAnswer
 from core.claude.client import WebTools
+from demo import claude as own
 from tests.demo.reserved import could_reach_someone, hosts_in, phones_in
 from tests.e2e import samples as shared
 from tests.e2e import serve as fake_backend
@@ -209,4 +214,62 @@ async def test_no_answer_of_reportings_helpers_can_reach_anyone() -> None:
     )
 
     assert len(texts) >= 16
+    assert could_reach_someone(texts) == set()
+
+
+def test_the_stand_in_answers_from_the_requests_own_facts() -> None:
+    prompt = (
+        "The call is a cold call. A cold call: say who you are.\n\nFacts pack:\n"
+        "F1 (HubSpot: company): It is a made-up law firm in Melbourne.\n"
+        "F2 (HubSpot: Melbourne office): Level 12, 20 Sample Street.\n"
+        "F3 (HubSpot: deal): A fitout deal is open.\n"
+        "F4 (HubSpot call, 4 Dec 2026): A call that had no answer.\n"
+    )
+
+    script = own.call_script(prompt)
+    summaries = own.pre_read(prompt)
+
+    assert [fact.id for fact in own.facts_in(prompt)] == ["F1", "F2", "F3", "F4"]
+    assert script.opener[0].sources == ["F1"] and "Contour" in script.opener[0].text
+    assert [line.sources for line in script.why_now] == [["F3"], ["F4"]]
+    assert [item.sources for item in script.questions] == [["F2"], ["F3"], ["F1"]]
+    assert (script.still_there, script.news, script.pages) == ("unknown", [], [])
+    assert [item.text for item in summaries.what_they_do] == [
+        "It is a made-up law firm in Melbourne."
+    ]
+    assert [item.sources for item in summaries.what_we_know] == [["F2"], ["F3"]]
+    assert [item.sources for item in summaries.talks_so_far] == [["F4"]]
+    # With no deal, lead or talk in the pack, why now rests on the company's own fact.
+    bare = own.call_script("Facts pack:\nF1 (HubSpot: company): Based in Perth.\n")
+    assert [line.sources for line in bare.why_now] == [["F1"]]
+    assert "Thanks for taking the call" in bare.opener[0].text  # not a cold call
+    # A weekly draft holds no digit: the number check would throw such a line out.
+    weekly = own.weekly_report("")
+    said = (*weekly.wins, *weekly.help, *weekly.focus)
+    assert not any(char.isdigit() for line in said for char in line)
+
+
+async def test_the_demos_own_stand_in_answers_its_three_forms_and_passes_the_rest_on() -> None:
+    """Call prep, a pre-read and the weekly report are answered here (`demo/claude.py`), from
+    the request's own facts. Any other form goes to the made-up Claude, as before."""
+    stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
+    prompt = (
+        "A cold call: say who you are.\n\nFacts pack:\n"
+        "F1 (HubSpot: company): Sample Health is a made-up clinic group in Adelaide.\n"
+        "F2 (HubSpot: deal): Deal 'Sample Health - Fitout' is open.\n"
+    )
+    assert set(own.ANSWERS) == {FormAnswer, PrepAnswer, WeeklyAnswer}
+
+    texts: list[str] = []
+    for form in own.ANSWERS:
+        reply = await stand_in.ask(system="", prompt=prompt, form=form)
+        assert reply.parsed is not None and reply.stop_reason == "end_turn", form.__name__
+        assert (reply.sources, reply.queries) == ((), ())  # no web page is read
+        texts += texts_of(reply)
+    passed_on = await stand_in.ask(
+        system="", prompt='Company: "Sample Health"\n', form=WhyNowAnswer
+    )
+    assert isinstance(passed_on.parsed, WhyNowAnswer)
+    texts += texts_of(passed_on)
+
     assert could_reach_someone(texts) == set()

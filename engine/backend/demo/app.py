@@ -4,7 +4,8 @@
 guard's `building()` (so the settings, the database and the block on outside hosts have all
 passed in this process), then gives it the fake backend's stand-ins:
 
-- **Claude:** a made-up answer for every request, runs and helpers alike.
+- **Claude:** a made-up answer for a run, a Research, a deal review, Why now and Reporting's
+  helpers, and the demo's own for call prep, a pre-read and the weekly report (`demo/claude.py`).
 - **HubSpot:** a made-up HubSpot that takes reads and writes. The client's export is never
   loaded into it (choice 9). It holds the made-up companies the samples put in our copy. A
   sync and a read of the meetings change nothing (`demo/hubspot.py`): the samples are the copy.
@@ -19,6 +20,7 @@ schedule jobs the stand-ins can't answer are held back (`demo/jobs.py`).
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from demo import claude as demo_claude
 from demo import guard, hubspot, jobs, outlook, reset, switches
 
 if TYPE_CHECKING:
@@ -36,6 +38,7 @@ def build_app(today: date, *, delay_seconds: float | None = None) -> "FastAPI":
     app.state.demo_claude_delay = delay_seconds
     wire(app, today)
     hubspot.install(app)  # the stand-in takes in the copy, which looks synced (T4-3)
+    demo_claude.install(app)  # the sample pre-reads are drafted (T4-3)
     reset.install(app)  # the gate, "Reset now" and the night's reset (choice 12)
     switches.install(app)  # which projects show, as Settings → Demo saved them (choice 10)
     return app
@@ -50,6 +53,7 @@ def wire(app: Any, today: date) -> None:
     delay: float | None = app.state.demo_claude_delay
     claude = fake_claude(today) if delay is None else fake_claude(today, delay)
     wire_fakes(app, claude, export=False, made_up=True, today=today)
+    demo_claude.wire(app, claude, wait_seconds=delay)  # call prep, pre-reads, the weekly report
     hubspot.wire(app)
     outlook.wire(app, today)
     jobs.wire(app)

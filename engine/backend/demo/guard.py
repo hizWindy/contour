@@ -98,6 +98,21 @@ CALENDAR: Final[dict[str, str]] = {
     "ms_client_secret": "made-up-client-secret",
     "calendar_token_key": "made-up-key-that-locks-the-saved-tokens-0123456789",
 }
+# The features the demo starts with on (PLAN-V39 T4-3): each has samples to show, a stand-in
+# that answers it, or both. On live each starts off. They are the demo's starting values, not
+# saved rows: the Platform admin's change on the Settings page is saved over one and stays
+# through a reset, and "back to the default" there gives on again.
+FEATURES_ON: Final[tuple[str, ...]] = (
+    "WHY_NOW_ENABLED",  # the made-up Claude writes it, and the sample leads have it
+    "DEAL_REVIEW_ENABLED",  # the made-up Claude writes a review
+    "CALL_NOTES_ENABLED",  # Call logs: a call is logged by hand and sent to the stand-in
+    "MEETING_FORMS_ENABLED",  # pre-reads: the demo's own stand-in drafts one (`demo/claude.py`)
+    "PREP_ENABLED",  # call prep: the demo's own stand-in writes the script
+    "AI_WEEKLY_REPORT_ENABLED",  # samples, and the demo's own stand-in drafts one
+    "AI_FIRST_CALLS_ENABLED",  # samples only: its job is held back (`demo/jobs.py`)
+    "AI_WHAT_CHANGED_ENABLED",  # samples, and Reporting's own stand-in
+    "AI_LEADS_WORKED_ENABLED",  # samples, and Reporting's own stand-in
+)
 # What the runner sets in its own process after the checks passed. Nothing here is a real key.
 RUNNER_ENV: Final[dict[str, str]] = {
     **{name.upper(): value for name, value in CALENDAR.items()},
@@ -105,6 +120,7 @@ RUNNER_ENV: Final[dict[str, str]] = {
     "HUBSPOT_WRITE_ENABLED": "true",  # writes go to the stand-in for HubSpot only
     "HUBSPOT_SYNC_MAX_AGE_HOURS": "0",  # no sync at the start
     "AI_ASK_NUMBERS_ENABLED": "true",  # Ask your numbers, answered by the stand-in for Claude
+    **dict.fromkeys(FEATURES_ON, "true"),
 }
 
 HEADING: Final = "The demo site can't start:"
@@ -134,6 +150,8 @@ OTHER_LOOP: Final = (
 STAND_INS: Final = (
     "claude_provider",
     "report_claude_provider",
+    "prep_runner",  # call prep and the pre-read, on the demo's own stand-in for Claude
+    "meeting_form_runner",  # (`demo/claude.py`): live's would look for a key
     "hubspot_provider",
     "outlook",
     "hubspot_syncs",  # a sync that changes nothing (`demo/hubspot.py`)

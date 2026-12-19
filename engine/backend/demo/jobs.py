@@ -7,9 +7,11 @@ would do one of two things the demo can't:
   time. Property Daily's two jobs and Core Signal's tracking say so themselves (their switch is
   off, or there is no key), so they are not listed;
 - **ask Claude for something the stand-in has no answer for.** The made-up Claude answers the
-  Lead Finder, the deal reviews and Reporting's helpers. Call prep, pre-reads, first calls and
-  the Strategy meeting's helpers have saved samples to show instead, and asking for new ones
-  would only fail, with an error in the log.
+  Lead Finder, the deal reviews and Reporting's helpers, and the demo's own stand-in answers
+  call prep, pre-reads and the weekly report (`demo/claude.py`), so their jobs run: a pre-read
+  is drafted ahead for a meeting that is coming up. First calls and the Strategy meeting's
+  helpers have saved samples to show instead, and asking for new ones would only fail, with
+  an error in the log.
 
 A held job is skipped with a plain reason, on its time and on "Run now": the Schedules page
 shows it as the last result. The scheduler asks through `app.state.job_hold`
@@ -32,8 +34,6 @@ NO_SAVED_ANSWER: Final = (
 
 HELD: Final[dict[str, str]] = {
     "sources.newsletters.read": READS_OUTSIDE,  # the news sites' feeds
-    "companies.search_ahead": NO_SAVED_ANSWER,  # call prep, written ahead
-    "companies.meeting_forms": NO_SAVED_ANSWER,  # pre-reads, drafted ahead
     "companies.first_calls": NO_SAVED_ANSWER,  # who to call today
     "strategy_meeting.drafts": NO_SAVED_ANSWER,  # status updates, drafted the day before
     "strategy_meeting.honest": NO_SAVED_ANSWER,  # the honest check

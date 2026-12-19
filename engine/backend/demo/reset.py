@@ -459,7 +459,7 @@ class Resetter:
         from core.db.engine import get_sessionmaker
         from core.hubspot import matching
         from core.searches import usual
-        from demo import hubspot
+        from demo import claude, hubspot
         from demo.app import wire
 
         began = self.clock()
@@ -486,6 +486,8 @@ class Resetter:
                     wire(self.app, today_of(began))
                     step = "putting the new samples in the stand-in for HubSpot"
                     await hubspot.settle(self.app, began)
+                    step = "drafting the sample pre-reads"
+                    await claude.write_sample_pre_reads(self.app)
                     step = "writing that the samples are in"
                     await samples.say_filled(sessions, began, filled)  # last: all of it is new
         except TimeoutError:

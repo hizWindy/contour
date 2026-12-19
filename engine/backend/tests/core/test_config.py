@@ -986,3 +986,26 @@ def test_a_pause_that_is_backwards_too_fast_or_not_two_numbers_is_refused(
     monkeypatch.setenv("SOURCE_PAGE_WAIT_SECONDS", text)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+# --- Three feature switches a server's text can set (PLAN-V39 T4-3) ------------------------------
+
+# The demo's runner starts these on. Before, a server's text for one stopped the backend at its
+# start, so no server could hold one: live sets them on the Settings page, as before.
+SERVER_TEXT_SWITCHES = ("why_now_enabled", "prep_enabled", "deal_review_enabled")
+
+
+@pytest.mark.parametrize("switch", SERVER_TEXT_SWITCHES)
+def test_a_feature_switch_starts_off_and_takes_only_the_exact_text(
+    switch: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(switch.upper(), raising=False)
+    assert getattr(Settings(_env_file=None), switch) is False  # live's start, unchanged
+    monkeypatch.setenv(switch.upper(), "true")
+    assert getattr(Settings(_env_file=None), switch) is True
+    monkeypatch.setenv(switch.upper(), "False")
+    assert getattr(Settings(_env_file=None), switch) is False
+    for stray in ("1", "yes", "on"):
+        monkeypatch.setenv(switch.upper(), stray)
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)

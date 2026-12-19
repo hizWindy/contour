@@ -184,7 +184,8 @@ async def test_reset_now_puts_every_sample_back_with_todays_dates_and_keeps_peop
         # People, and what they chose: a second person, a switch, a choice of their own, a
         # project hidden in Settings → Demo, and a row of the demo's own that isn't a setting.
         await add_admin(demo_database, "jo.visitor@example.com", "Jo Visitor", role="staff")
-        chosen = {"prep_enabled": True, "demo_show_ops": False}
+        # Call prep starts on in the demo, so the person's own choice here is off.
+        chosen = {"prep_enabled": False, "demo_show_ops": False}
         await demo.ok("PATCH", "/settings", json={"values": chosen})
         assert (await demo.browser.get(f"{API}/ops/jobs")).status_code == 404
         async with demo_database() as db:
@@ -233,7 +234,7 @@ async def test_reset_now_puts_every_sample_back_with_todays_dates_and_keeps_peop
         assert (await demo.browser.get(f"{API}/auth/me")).status_code == 200  # still signed in
         async with open_browser(demo.app) as jo:
             await sign_in(jo, "jo.visitor@example.com")  # the same password
-        assert await setting(demo_database, "prep_enabled") is True
+        assert await setting(demo_database, "prep_enabled") is False
         assert await setting(demo_database, "demo_show_band") is True
         # A project switched off stays off (choice 10), with its samples put back behind it.
         assert await setting(demo_database, "demo_show_ops") is False

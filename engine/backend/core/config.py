@@ -1508,6 +1508,11 @@ class Settings(BaseSettings):
         "think_first_meeting_follow_up",
         "ai_card_coding_enabled",  # PLAN-V35 choice 23
         "think_first_card_coding",
+        # PLAN-V39 T4-3: the demo's runner starts these three on. Without this the server's
+        # own text for one stopped the backend at its start, so no server could hold one.
+        "why_now_enabled",
+        "prep_enabled",
+        "deal_review_enabled",
         mode="before",
     )
     @classmethod

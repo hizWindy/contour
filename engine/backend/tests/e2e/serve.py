@@ -270,7 +270,7 @@ def sample_world(today: date) -> tuple[dict[tuple[str, str], list[Any]], dict[st
 
     def facts(name: str, city: str, **changes: Any) -> Any:
         slug = name.lower().replace(" ", "")
-        return make_facts(
+        made = make_facts(
             name=name,
             website=fact(f"{slug}.example.com"),
             city=fact(city),
@@ -278,6 +278,7 @@ def sample_world(today: date) -> tuple[dict[tuple[str, str], list[Any]], dict[st
             who_they_are=sample_who_they_are(name, city),  # PLAN-V32 T3-2
             **changes,
         )
+        return samples.under_its_own_name(made, name)
 
     company_facts = {
         # Too small: drop.

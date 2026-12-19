@@ -5,8 +5,10 @@ The demo holds no key and no login, on purpose, so nothing on a screen there may
 to add one. With the demo's samples, behind the block on outside hosts:
 
 - Admin's Health tab says what stands in for each outside service, with nothing to do next;
-- call prep and the Assistant's command have no stand-in: switched on, each says in plain words
-  that it isn't part of the demo, with the status and code it has on live.
+- the Assistant's command has no stand-in: it says in plain words that it isn't part of the
+  demo, with the status and code it has on live;
+- call prep is written by the demo's own stand-in (T4-3, `demo/claude.py`), and no Anthropic
+  client is ever made for it.
 
 The same with no database is in `tests/core/test_demo_words.py`.
 
@@ -19,7 +21,7 @@ from typing import Any
 import anthropic
 import pytest
 
-from apps.companies import assistant, prep
+from apps.companies import assistant
 from core.health.checks import DEMO_FINDINGS
 from tests.demo.conftest import API, Site
 
@@ -52,8 +54,7 @@ async def test_nothing_on_the_demo_sends_a_person_to_a_key(
     for row in rows.values():
         assert not [word for word in SENDS_TO_A_KEY if word in (row["next_step"] or "")]
 
-    # Call prep has no stand-in: switched on, it says so in plain words.
-    await demo_site.ok("PATCH", "/settings", json={"values": {"prep_enabled": True}})
+    # Call prep is on from the start, written by the demo's own stand-in: no client is made.
     companies = await demo_site.get("/companies", params={"limit": 1})
     started = await demo_site.post(
         "/companies/preps", json={"company_key": companies["items"][0]["key"]}
@@ -64,13 +65,14 @@ async def test_nothing_on_the_demo_sends_a_person_to_a_key(
             break
         await asyncio.sleep(0.1)
         made = await demo_site.get(f"/companies/preps/{started['id']}")
-    assert (made["status"], made["error"]) == ("failed", prep.NOT_IN_DEMO)
+    assert (made["status"], made["error"]) == ("ready", None)
+    assert made["script"]["opener"]
 
     # And the Assistant's command, with call notes on: the same code as on live, other words.
     await demo_site.ok(
         "PATCH",
         "/settings",
-        json={"values": {"call_notes_enabled": True, "call_notes_ai_enabled": True}},
+        json={"values": {"call_notes_ai_enabled": True}},
     )
     told = await demo_site.browser.post(
         f"{API}/companies/assistant/command",

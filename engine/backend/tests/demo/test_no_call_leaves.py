@@ -52,6 +52,7 @@ from core.sources.newsletters import read as newsletters
 from demo import block, guard
 from demo.app import build_app
 from demo.block import Refusal
+from demo.claude import DemoClaude
 from tests.core.auth_world import FAST, GOOD
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.core.runs_fakes import wait_until_idle
@@ -152,7 +153,10 @@ async def test_the_demo_starts_with_sign_in_on_and_each_service_faked_or_off(
     assert (await browser.get(f"{API}/auth/me")).status_code == 200
 
     # Faked: Claude, HubSpot and Outlook.
-    assert isinstance(demo_app.state.claude_provider(), FakeClaude)
+    stand_in = demo_app.state.claude_provider()
+    # The demo's own stand-in (call prep, pre-reads, the weekly report), in front of the
+    # made-up Claude, which answers the rest.
+    assert isinstance(stand_in, DemoClaude) and isinstance(stand_in.inner, FakeClaude)
     assert isinstance(hubspot_provider(demo_app)(), FakeHubSpot)
     outlook = outlook_of_app(demo_app, settings)
     assert outlook is demo_app.state.outlook
