@@ -165,7 +165,9 @@ describe('the Demo band before sign-in', () => {
       expect(band()).not.toBeNull()
     })
     expect(band()).toHaveTextContent(WORDS)
-    expect(band()).toHaveClass(...DEMO_BAND_OVER_PAGE.split(' '))
+    // Laid over the page's top edge, with room under it for the reset's calm line.
+    expect(band()?.parentElement).toHaveClass(...DEMO_BAND_OVER_PAGE.split(' '))
+    expect(document.querySelector('[data-slot=connection-bar]')).toBeNull()
     await waitFor(() => {
       expect(document.title).toBe('Demo · Sign in to Contour HQ')
     })

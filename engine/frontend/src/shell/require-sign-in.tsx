@@ -24,6 +24,7 @@ import { problemKind, runFailedReadsAgain } from '@/api/connection'
 import { signedOutBy, useMe } from '@/api/hooks'
 import { queryKeys } from '@/api/query'
 import { loginAddress } from '@/auth/login-form'
+import { DEMO_BAND_OVER_PAGE, DemoBand } from './demo-band'
 import { ConnectionLostPage, ProblemPage, ResettingPage, UpdatingPage } from './error-pages/pages'
 import { ShellSkeleton } from './shell-skeleton'
 
@@ -73,7 +74,13 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
       case 'updating':
         return <UpdatingPage problem={me.error} standalone />
       case 'resetting':
-        return <ResettingPage problem={me.error} standalone />
+        // Only the demo site resets: its band and its title show on the calm page too.
+        return (
+          <>
+            <DemoBand className={DEMO_BAND_OVER_PAGE} />
+            <ResettingPage problem={me.error} standalone />
+          </>
+        )
       default:
         return (
           <ProblemPage

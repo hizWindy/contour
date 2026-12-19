@@ -413,9 +413,102 @@ function tellWriteDone(request: Request, response: Response): void {
   }
 }
 
+/**
+ * The demo site's reset (PLAN-V39 choice 12). While it runs, every route but the health check
+ * answers 503 `demo_resetting` with `Retry-After: 10`. The site then asks the server nothing more
+ * for that long: a call inside the wait gets the same answer again without leaving the browser,
+ * so no page, poll or retry can ask faster than the server said. After the wait one call goes
+ * out, and the others wait for its answer. Live never sends the code, so nothing waits there.
+ */
+const RESET_CODE = 'demo_resetting'
+
+interface ResetWait {
+  /** No call goes out before this time (ms since 1970). */
+  until: number
+  /** The server's own answer, given again to each call that waits. */
+  body: string
+  /** The one call that is asking now, after the wait. */
+  asking: Promise<unknown> | null
+}
+
+let resetWait: ResetWait | null = null
+
+/** True from the reset's first answer until a call gets any other answer. */
+export function demoResetSeen(): boolean {
+  return resetWait !== null
+}
+
+/**
+ * Forgets the wait: the reset this tab asked for has answered ("Reset now"), so it is over. Also
+ * for tests, which share this file's state.
+ */
+export function forgetDemoReset(): void {
+  resetWait = null
+}
+
+function resetAnswer(wait: ResetWait): Response {
+  return new Response(wait.body, {
+    status: 503,
+    headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '10' },
+  })
+}
+
+/** Reads an answer for the reset's code: it starts or renews the wait, or ends the one it met. */
+async function noteReset(response: Response, met: ResetWait | null): Promise<void> {
+  if (response.status === 503) {
+    const body = await response
+      .clone()
+      .text()
+      .catch(() => '')
+    if (body.includes(`"${RESET_CODE}"`)) {
+      const seconds = Number(response.headers.get('Retry-After')) || 10
+      resetWait = { until: Date.now() + seconds * 1000, body, asking: null }
+      return
+    }
+  }
+  // Any other answer to a call sent during the wait: the reset is over. An answer to a call sent
+  // before the reset says nothing about it.
+  if (resetWait === met) resetWait = null
+}
+
+/**
+ * Sends a call through the reset's wait. `past` is the connection's own check ("Try now" and its
+ * 10 second look): it always goes out. The health check stays open during a reset and says
+ * nothing about its end, so it is neither held nor read.
+ */
+async function throughReset(
+  request: Request,
+  past: boolean,
+  ask: () => Promise<Response>,
+): Promise<Response> {
+  if (/\/health(\?|$)/.test(request.url)) return ask()
+  while (resetWait && !past) {
+    const wait = resetWait
+    if (Date.now() < wait.until) return resetAnswer(wait)
+    if (!wait.asking) break
+    await wait.asking.catch(() => undefined)
+  }
+  const met = resetWait
+  const asked = ask().then(async (response) => {
+    await noteReset(response, met)
+    return response
+  })
+  if (met) {
+    // The others wait for this call's answer, read and noted, before they look again.
+    met.asking = asked
+    const done = (): void => {
+      if (met.asking === asked) met.asking = null
+    }
+    void asked.then(done, done)
+  }
+  return asked
+}
+
 export interface ApiClientOptions {
   /** A fetch to use instead of the global one. For tests. */
   fetch?: typeof fetch
+  /** Goes out during the demo's reset too. Only the connection's own check sets it. */
+  pastReset?: boolean
 }
 
 /**
@@ -426,7 +519,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
   return createClient<paths>({
     baseUrl: API_BASE_URL,
     fetch: async (request) => {
-      const response = await fetchWithLimit(options.fetch ?? globalThis.fetch, request)
+      const response = await throughReset(request, options.pastReset === true, () =>
+        fetchWithLimit(options.fetch ?? globalThis.fetch, request),
+      )
       tellWriteDone(request, response)
       return response
     },
@@ -434,6 +529,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
 }
 
 export const api = createApiClient()
+
+/** The connection's own check during the demo's reset: the one call that never waits. */
+export const apiPastReset = createApiClient({ pastReset: true })
 
 /** A new key for the `Idempotency-Key` header of `POST /runs`, so a double click starts one run. */
 export function newIdempotencyKey(): string {

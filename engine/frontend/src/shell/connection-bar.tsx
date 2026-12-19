@@ -1,5 +1,5 @@
 import { CloudOff, RefreshCw, WifiOff } from 'lucide-react'
-import { useConnectionWatch } from '@/api/connection'
+import { useConnection, useConnectionWatch } from '@/api/connection'
 import { WORDS } from '@/api/words'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -42,7 +42,10 @@ export function ConnectionBar() {
         <span className="font-semibold">{words.title}.</span>{' '}
         {state === 'offline' ? words.detail : null}
         {state === 'updating' ? "It'll be back in about a minute." : null}
-        {state === 'resetting' ? 'This takes under a minute.' : null}
+        {/* On a phone the bar stays short: the countdown says the rest. */}
+        {state === 'resetting' ? (
+          <span className="max-sm:sr-only">This takes under a minute.</span>
+        ) : null}
         {state === 'unreachable' ? 'Nothing you typed is lost.' : null}
       </p>
       {state === 'offline' ? null : (
@@ -63,4 +66,13 @@ export function ConnectionBar() {
       )}
     </div>
   )
+}
+
+/**
+ * The reset's calm line on a page outside the frame (sign-in, Welcome), which has no bar of its
+ * own (PLAN-V39 choice 12). It runs the 10 second check there too, so the page comes back by
+ * itself. Nothing shows for any other state, so live's pages are as they were.
+ */
+export function ResetLine() {
+  return useConnection().state === 'resetting' ? <ConnectionBar /> : null
 }

@@ -20,7 +20,14 @@
  */
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
-import { api, isApiProblem, problemFromResponse, type ApiProblem } from './client'
+import {
+  api,
+  apiPastReset,
+  demoResetSeen,
+  isApiProblem,
+  problemFromResponse,
+  type ApiProblem,
+} from './client'
 
 export type ConnectionState = 'online' | 'offline' | 'updating' | 'unreachable' | 'resetting'
 
@@ -148,8 +155,13 @@ export class Connection {
     }
   }
 
-  /** Any good answer: the server is there. */
+  /**
+   * Any good answer: the server is there. Not while the demo resets: the health check stays open
+   * then, so a good answer says nothing until a call that waits behind the reset gets through
+   * (`demoResetSeen`). Ending it early asked every read again, in a loop.
+   */
   readonly noteSuccess = (): void => {
+    if (this.snapshot.state === 'resetting' && demoResetSeen()) return
     this.set('online')
   }
 
@@ -175,7 +187,9 @@ export class Connection {
     let failure: Exclude<ConnectionState, 'online'> | null = null
     try {
       const { response, error } =
-        this.snapshot.state === 'resetting' ? await api.GET('/auth/me') : await api.GET('/health')
+        this.snapshot.state === 'resetting'
+          ? await apiPastReset.GET('/auth/me')
+          : await api.GET('/health')
       if (!response.ok) {
         failure = stateFor(problemKind(problemFromResponse(response, error)))
       }

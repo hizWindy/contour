@@ -57,11 +57,52 @@ export function retryDelay(failureCount: number, error?: unknown): number {
  * to the connection state (`connection.ts`). The connection bar and the error pages read it, so a
  * page never has to.
  */
+/** When each client last asked "who is signed in" again on the demo site. */
+const askedWhoAt = new WeakMap<QueryClient, number>()
+/** A question that waits for the gap to pass, so the last reason to ask is never lost. */
+const askWhoLater = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>()
+/** At most one such question in this long, however many pages or reads ask for it. */
+export const ASK_WHO_GAP_MS = 5000
+
+/**
+ * On the demo site, asks "who is signed in" again (PLAN-V39 T4-3). A switch in Settings → Demo
+ * hides a project for everyone at once, and its list comes with that answer. So a person already
+ * on the site learns of it soon and by itself: when their tab gets the focus back, and when the
+ * server answers "not found". Only where the server said this is the demo: live asks nothing.
+ */
+export function askWhoAgainOnDemo(client: QueryClient): void {
+  const me = client.getQueryData<{ demo?: boolean }>(queryKeys.auth.me())
+  if (me?.demo !== true) return
+  const now = Date.now()
+  const wait = (askedWhoAt.get(client) ?? 0) + ASK_WHO_GAP_MS - now
+  if (wait > 0) {
+    // Asked a moment ago: once more when the gap has passed, and only once.
+    if (!askWhoLater.has(client)) {
+      askWhoLater.set(
+        client,
+        setTimeout(() => {
+          askWhoLater.delete(client)
+          askWhoAgainOnDemo(client)
+        }, wait),
+      )
+    }
+    return
+  }
+  askedWhoAt.set(client, now)
+  void client.invalidateQueries({ queryKey: queryKeys.auth.me() })
+}
+
+/** A "not found" on the demo site may be a project hidden a moment ago. */
+function noteNotFound(client: QueryClient, error: unknown): void {
+  if (isApiProblem(error) && error.status === 404) askWhoAgainOnDemo(client)
+}
+
 export function createQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error) => {
         connectionOf(client).noteError(error)
+        noteNotFound(client, error)
       },
       onSuccess: () => {
         connectionOf(client).noteSuccess()
@@ -70,6 +111,7 @@ export function createQueryClient(): QueryClient {
     mutationCache: new MutationCache({
       onError: (error) => {
         connectionOf(client).noteError(error)
+        noteNotFound(client, error)
       },
       onSuccess: () => {
         connectionOf(client).noteSuccess()

@@ -30,7 +30,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
-import { DEMO_BAND_OVER_PAGE, DemoBand } from '@/shell/demo-band'
+import { DemoBandOverPage } from '@/shell/demo-band'
 import { BrandPanel } from './brand-panel'
 import { LAPTOP } from './login-form'
 import {
@@ -83,7 +83,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
     <div className="min-h-dvh bg-background lg:grid lg:grid-cols-2">
       <title>Welcome to Contour HQ</title>
       {/* Only on the demo site (PLAN-V39): said before a new person sets a password here. */}
-      <DemoBand className={DEMO_BAND_OVER_PAGE} />
+      <DemoBandOverPage />
       <BrandPanel layout={laptop ? 'side' : 'band'} />
       <main className="flex flex-col items-center justify-center px-4 pt-12 pb-12 sm:px-6 lg:px-16">
         <section

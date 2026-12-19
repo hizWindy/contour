@@ -6,6 +6,7 @@
  * page shows it; these are for when it sends none, and for the mockup.
  */
 import { isApiProblem } from '@/api/client'
+import { problemKind } from '@/api/connection'
 
 /** A laptop: the page splits into two halves. Below it, the brand is a band on top. */
 export const LAPTOP = '(min-width: 1024px)'
@@ -20,6 +21,8 @@ export type LoginStatus =
   | { kind: 'locked'; seconds: number }
   /** The backend didn't answer, or answered with something else. */
   | { kind: 'failed' }
+  /** The demo site is resetting its samples (PLAN-V39): the server's own words, calmly. */
+  | { kind: 'resetting'; words: string }
 
 /** Why the person is here, said once above the form. */
 export type LoginNotice = 'idle' | 'expired' | 'ended' | 'signed_out'
@@ -67,6 +70,9 @@ export function wrongText(waitSeconds?: number | null): string {
 export function statusOfProblem(error: unknown): LoginStatus {
   if (!isApiProblem(error)) {
     return { kind: 'failed' }
+  }
+  if (problemKind(error) === 'resetting') {
+    return { kind: 'resetting', words: [`${error.title}.`, error.detail].filter(Boolean).join(' ') }
   }
   if (error.status === 429 || error.code === 'too_many_attempts') {
     return { kind: 'locked', seconds: error.retry_after_seconds ?? 60 }

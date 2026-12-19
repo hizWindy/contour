@@ -12,7 +12,7 @@
  */
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DEMO_PROJECTS } from '@/auth/can'
-import { api, unwrap, type ApiProblem } from '../client'
+import { api, type ApiProblem, forgetDemoReset, unwrap } from '../client'
 import { queryKeys } from '../query'
 import type { Schemas, SettingsOut } from '../types'
 import type { SignIn } from './auth'
@@ -77,13 +77,16 @@ export function useShowProject() {
 /**
  * "Reset now": every sample goes back to how it started. It answers when the reset is done, which
  * takes a few seconds (the client gives it two minutes, `LONG_CALLS`). Then every page's data is
- * read again. A 503 `demo_reset_failed` has the server's own words, and it can be pressed again.
+ * read again, after a reset that couldn't finish too: some samples may be missing, so what is on
+ * screen may be old. A 503 `demo_reset_failed` has the server's own words, and it can be pressed
+ * again. Its answer also ends this tab's own wait for the reset (`forgetDemoReset`).
  */
 export function useResetDemo() {
   const queryClient = useQueryClient()
   return useMutation<DemoReset, ApiProblem, undefined>({
     mutationFn: async () => unwrap(await api.POST('/demo/reset')),
-    onSuccess: () => {
+    onSettled: () => {
+      forgetDemoReset()
       void queryClient.invalidateQueries()
     },
   })

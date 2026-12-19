@@ -6,7 +6,7 @@
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import { canUse, DEMO_PROJECTS, isHiddenPath } from '@/auth/can'
@@ -183,6 +183,7 @@ async function openDemo(server: Server) {
 
 afterEach(() => {
   toast.dismiss() // the toasts are the app's own list: one test's must not show in the next
+  vi.restoreAllMocks()
 })
 
 describe('Settings → Demo, only on the demo site', () => {
@@ -365,7 +366,16 @@ describe('the eight switches', () => {
       'hiddenProjects',
     )
 
-    // It can be pressed again, and this time it saves.
+    // Pressed again inside the server's ten seconds: the same words, and nothing is sent.
+    await user.click(theSwitch('Ops'))
+    await waitFor(() => {
+      expect(theSwitch('Ops')).toBeChecked()
+    })
+    expect(asked(server, 'PATCH', '/settings')).toHaveLength(1)
+
+    // After the wait it can be pressed again, and this time it saves.
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => now + 11_000)
     await user.click(theSwitch('Ops'))
     expect(await screen.findByText('Ops is hidden in the demo.')).toBeInTheDocument()
     expect(asked(server, 'PATCH', '/settings')).toHaveLength(2)
@@ -458,7 +468,9 @@ describe('"Reset now"', () => {
   it('says the server’s words when it couldn’t finish, and works again', async () => {
     const server = demoServer()
     server.reset = Response.json(RESET_FAILED, { status: 503 })
-    const { user } = await openDemo(server)
+    const { user, queryClient } = await openDemo(server)
+    queryClient.setQueryData(['sample-list'], ['before'])
+    const settingsBefore = asked(server, 'GET', '/settings').length
 
     await user.click(screen.getByRole('button', { name: RESET_NOW }))
     await user.click(
@@ -469,6 +481,11 @@ describe('"Reset now"', () => {
       "The reset didn't finish. Some samples may be missing. Wait a minute, then press Reset now again.",
     )
     expect(screen.queryByText(/The demo was reset/)).toBeNull()
+    // Some samples may be missing, so every page's data is read again after this too (F5).
+    await waitFor(() => {
+      expect(asked(server, 'GET', '/settings').length).toBeGreaterThan(settingsBefore)
+    })
+    expect(queryClient.getQueryState(['sample-list'])?.isInvalidated).toBe(true)
 
     // The button works again: pressed, confirmed, and this time it finishes.
     server.reset = Response.json({ finished_at: '2027-01-29T03:10:00Z', sample_groups: 14 })
@@ -481,6 +498,56 @@ describe('"Reset now"', () => {
     expect(await screen.findByText(/The demo was reset at 2:10 pm/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(asked(server, 'POST', '/demo/reset')).toHaveLength(2)
+  })
+})
+
+describe('"Reset now" by keyboard (PLAN-V39 T4-3, F4)', () => {
+  it('puts the focus back on the button after Escape and after Cancel', async () => {
+    const { user, server } = await openDemo(demoServer())
+    const button = screen.getByRole('button', { name: RESET_NOW })
+    button.focus()
+
+    await user.keyboard('{Enter}')
+    await screen.findByRole('alertdialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    expect(button).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    const box = await screen.findByRole('alertdialog')
+    await user.click(within(box).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    expect(button).toHaveFocus()
+    expect(asked(server, 'POST', '/demo/reset')).toHaveLength(0)
+  })
+
+  it('keeps the focus on the button while the reset runs and after it is done', async () => {
+    const server = demoServer()
+    let finish: (response: Response) => void = () => undefined
+    server.reset = new Promise<Response>((resolve) => {
+      finish = resolve
+    })
+    const { user } = await openDemo(server)
+    screen.getByRole('button', { name: RESET_NOW }).focus()
+    await user.keyboard('{Enter}')
+    const box = await screen.findByRole('alertdialog')
+    within(box).getByRole('button', { name: RESET_NOW }).focus()
+    await user.keyboard('{Enter}')
+
+    const busy = await screen.findByRole('button', { name: RESETTING })
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    expect(busy).toHaveFocus()
+    expect(document.body).not.toHaveFocus()
+
+    finish(Response.json({ finished_at: '2027-01-29T03:04:00Z', sample_groups: 14 }))
+    await screen.findByText(/The demo was reset/)
+    expect(screen.getByRole('button', { name: RESET_NOW })).toHaveFocus()
   })
 })
 

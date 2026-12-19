@@ -7,9 +7,14 @@
  * - before sign-in, on the sign-in and Welcome pages, from the public health answer.
  *
  * Not known yet, or not said: no. So live never shows a trace of the demo.
+ *
+ * While the demo resets its samples, "who is signed in" can't answer. Only the demo's server ever
+ * says it is resetting (`connection.ts`), so that alone says this is the demo: the band and the
+ * title stay through a reset, on the sign-in page and on the calm page too.
  */
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { api, unwrap } from '../client'
+import { useConnection } from '../connection'
 import { useMe } from './auth'
 
 /**
@@ -31,6 +36,8 @@ export function useIsDemo(): boolean {
   const me = useMe().data
   const signedOut = me?.state === 'signed_out'
   const health = useQuery({ ...publicHealthQueryOptions(), enabled: signedOut })
+  const resetting = useConnection().state === 'resetting'
+  if (resetting) return true
   if (me === undefined) return false
   return me.state === 'signed_out' ? health.data?.demo === true : me.demo === true
 }

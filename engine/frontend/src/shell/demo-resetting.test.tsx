@@ -6,6 +6,7 @@
  */
 import { QueryClientProvider, useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,10 +14,11 @@ import { api, ApiProblem, unwrap } from '@/api/client'
 import { connectionOf, DEMO_RESETTING, problemKind, RETRY_EVERY_MS } from '@/api/connection'
 import { createQueryClient, shouldRetry } from '@/api/query'
 import { WORDS } from '@/api/words'
+import LoginPage from '@/auth/login-page'
 import { ErrorState } from '@/components/error-state'
 import { Toaster } from '@/components/ui/sonner'
 import { changeDetail, toastProblem } from '@/lib/problems'
-import { signedIn } from '@/test/fake-auth'
+import { signedIn, signedOut } from '@/test/fake-auth'
 import { ConnectionBar } from './connection-bar'
 import { errorPageKind } from './error-pages/choose'
 import { RequireSignIn } from './require-sign-in'
@@ -39,7 +41,7 @@ const problem = (): ApiProblem =>
  * the health route still answers, and every other route answers 503 `demo_resetting`.
  */
 function demoBackend(start: 'resetting' | 'up' = 'resetting') {
-  const backend = { resetting: start === 'resetting', calls: [] as string[] }
+  const backend = { resetting: start === 'resetting', signedOut: false, calls: [] as string[] }
   vi.stubGlobal(
     'fetch',
     vi.fn((request: Request) => {
@@ -47,7 +49,7 @@ function demoBackend(start: 'resetting' | 'up' = 'resetting') {
       backend.calls.push(`${request.method} ${path}`)
       if (path === '/health') return Promise.resolve(Response.json({ status: 'ok', demo: true }))
       if (backend.resetting) return Promise.resolve(resetting())
-      if (path === '/auth/me') return Promise.resolve(signedIn())
+      if (path === '/auth/me') return Promise.resolve(backend.signedOut ? signedOut() : signedIn())
       return Promise.resolve(Response.json({ items: ['Sample Freight Pty Ltd'] }))
     }),
   )
@@ -234,7 +236,24 @@ describe('a save pressed while the demo resets', () => {
     // The bar says it too, calmly.
     expect(bar()).toHaveAttribute('data-state', 'resetting')
 
+    // Pressed again inside the server's wait: the same words, and nothing more is asked.
+    const sent = backend.calls.length
+    act(() => {
+      screen.getByRole('button', { name: 'Save it' }).click()
+    })
+    await waitFor(() => {
+      expect(screen.getAllByText(BODY.detail).length).toBeGreaterThan(0)
+    })
+    expect(backend.calls).toHaveLength(sent)
+
+    // The reset is done: the bar's check finds it, and the save goes through.
     backend.resetting = false
+    act(() => {
+      screen.getByRole('button', { name: 'Try now' }).click()
+    })
+    await waitFor(() => {
+      expect(bar()).toBeNull()
+    })
     act(() => {
       screen.getByRole('button', { name: 'Save it' }).click()
     })
@@ -305,5 +324,145 @@ describe('the error box', () => {
 
     rerender(<ErrorState error={new ApiProblem({ title: 'Sample failure', status: 500 })} />)
     expect(screen.getByRole('alert')).toHaveTextContent('Sample failure')
+  })
+})
+
+describe('how often the site asks during a reset (PLAN-V39 T4-3, F1)', () => {
+  const asked = (backend: { calls: string[] }, call: string): number =>
+    backend.calls.filter((one) => one === call).length
+
+  /** A signed-in page whose list asks again every second, as a live page's does. */
+  function Polling() {
+    const list = useQuery({
+      queryKey: ['sample-poll'],
+      queryFn: async ({ signal }) => unwrap(await api.GET('/lead-finder/leads', { signal })),
+      refetchInterval: 1000,
+    })
+    return (
+      <>
+        <ConnectionBar />
+        <p>{list.isError ? 'The list waits' : list.data ? 'The list is here' : 'Reading'}</p>
+      </>
+    )
+  }
+
+  it('asks once, then once every 10 seconds, on a signed-in page that polls', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const backend = demoBackend()
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Polling />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('The list waits')
+    expect(bar()).toHaveAttribute('data-state', 'resetting')
+
+    // Nine seconds of a reset: the page's own poll fires nine times, and none leaves the browser.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9000)
+    })
+    expect(backend.calls).toEqual(['GET /lead-finder/leads'])
+
+    // At ten seconds the connection asks once. Still resetting: ten more seconds of nothing.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    expect(asked(backend, 'GET /auth/me')).toBe(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000)
+    })
+    expect(backend.calls).toHaveLength(2)
+
+    // Done: the next check finds it, and the list reads again by itself.
+    backend.resetting = false
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500)
+    })
+    expect(await screen.findByText('The list is here')).toBeInTheDocument()
+    expect(bar()).toBeNull()
+  })
+
+  it('never loops on the sign-in page: the form stays, calm, with the band and the title', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) })
+    const backend = demoBackend()
+    const router = createMemoryRouter([{ path: '/login', element: <LoginPage /> }], {
+      initialEntries: ['/login'],
+    })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    // The form is there and can be typed into.
+    const email = await screen.findByLabelText('Email or username')
+    await user.type(email, 'jo@example.test')
+    expect(email).toHaveValue('jo@example.test')
+    // The band, the title and one calm line, though "who is signed in" can't answer.
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot=demo-band]')).not.toBeNull()
+    })
+    expect(document.title.startsWith('Demo · ')).toBe(true)
+    expect(bar()).toHaveAttribute('data-state', 'resetting')
+    expect(bar()).toHaveTextContent('The demo is resetting.')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // Eight seconds in: "who is signed in" was asked once, and the open health check once.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000)
+    })
+    expect(asked(backend, 'GET /auth/me')).toBe(1)
+    expect(asked(backend, 'GET /health')).toBe(1)
+    expect(backend.calls).toHaveLength(2)
+    expect(email).toHaveValue('jo@example.test')
+
+    // Sign in pressed during the reset: the server's words, calmly, and nothing leaves the browser.
+    await user.type(screen.getByLabelText('Password'), 'a long phrase of words')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    const said = await screen.findByText(`${BODY.title}. ${BODY.detail}`)
+    expect(said.closest('[role=status]')).not.toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(/didn't answer/)).toBeNull()
+    expect(backend.calls).toHaveLength(2)
+
+    // Still resetting at the 10 second check: one more question, no more.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(asked(backend, 'GET /auth/me')).toBe(2)
+    expect(backend.calls.filter((call) => call !== 'GET /health')).toHaveLength(2)
+
+    // Done: the line goes by itself, and the band stays (the health answer says this is the demo).
+    backend.resetting = false
+    backend.signedOut = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    await waitFor(() => {
+      expect(bar()).toBeNull()
+    })
+    expect(document.querySelector('[data-slot=demo-band]')).not.toBeNull()
+    expect(screen.getByLabelText('Email or username')).toHaveValue('jo@example.test')
+  })
+
+  it('a good health answer alone never ends a reset', async () => {
+    const backend = demoBackend()
+    const client = createQueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <Page />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => {
+      expect(connectionOf(client).get().state).toBe('resetting')
+    })
+    // The open health check answers 200 during the reset, as the real one does.
+    await client.fetchQuery({
+      queryKey: ['health', 'sample'],
+      queryFn: async () => unwrap(await api.GET('/health')),
+    })
+    expect(connectionOf(client).get().state).toBe('resetting')
+    expect(asked(backend, 'GET /lead-finder/leads')).toBe(1)
   })
 })

@@ -23,6 +23,7 @@ import {
   Info,
   LockKeyhole,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
@@ -147,6 +148,13 @@ function StatusMessage({ status }: { status: LoginStatus }) {
       return (
         <Message icon={CircleAlert} tone="error" role="alert">
           {FAILED_TEXT}
+        </Message>
+      )
+    case 'resetting':
+      // The demo site resetting its samples: calm, in the server's words, never the red box.
+      return (
+        <Message icon={RefreshCw} tone="neutral" role="status">
+          {status.words}
         </Message>
       )
     default:

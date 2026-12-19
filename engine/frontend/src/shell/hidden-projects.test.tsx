@@ -6,12 +6,12 @@
  * live, each place is as it was. The whole app against a fake server. Made-up names only.
  */
 import { QueryClientProvider } from '@tanstack/react-query'
-import { renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
-import { queryKeys } from '@/api/query'
+import { ASK_WHO_GAP_MS, createQueryClient, queryKeys } from '@/api/query'
 import { ALL_FEATURES, DEMO_PROJECTS, useShownLink, type DemoProject } from '@/auth/can'
 import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import { routes } from '@/router'
@@ -432,5 +432,156 @@ describe('Home, Ctrl+K and the V key at 1440 px', () => {
       await screen.findByRole('button', { name: /Speak/ }, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(within(sideMenu()).getByRole('link', { name: 'Call logs' })).toBeInTheDocument()
+  })
+})
+
+describe('someone already on the site when a project is hidden (PLAN-V39 T4-3, F2)', () => {
+  /** A server an admin changes while this person's page is open. */
+  function liveServer(demo = true) {
+    const server = { hidden: [] as DemoProject[], paths: [] as string[] }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((request: Request) => {
+        const path = new URL(request.url).pathname
+        server.paths.push(path)
+        return Promise.resolve(
+          path === '/api/v1/auth/me'
+            ? Response.json({
+                auth_required: true,
+                user: USER,
+                session: null,
+                ...(demo ? { demo: true, hidden_projects: server.hidden } : {}),
+              })
+            : Response.json({ title: 'Not Found', status: 404 }, { status: 404 }),
+        )
+      }),
+    )
+    return server
+  }
+
+  const asksWho = (server: { paths: string[] }): number =>
+    server.paths.filter((path) => path === '/api/v1/auth/me').length
+
+  /** The whole app with the app's own query client, on a clock the test moves. */
+  function renderApp(path: string) {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const router = createMemoryRouter(routes, { initialEntries: [path] })
+    const view = renderWithProviders(<RouterProvider router={router} />, {
+      withRouter: false,
+      queryClient: createQueryClient(),
+    })
+    return { ...view, router }
+  }
+
+  /** Lets the gap between two questions pass, with whatever waits behind it. */
+  async function pastTheGap() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ASK_WHO_GAP_MS + 500)
+    })
+  }
+
+  const opsLink = (): HTMLElement | null => within(sideMenu()).queryByRole('link', { name: 'Ops' })
+
+  async function opened() {
+    await waitFor(
+      () => {
+        expect(within(sideMenu()).getByRole('link', { name: 'Calendar' })).toBeInTheDocument()
+      },
+      { timeout: LAZY },
+    )
+    // This fake server answers "not found" to every read, so the page's first reads ask once more.
+    await pastTheGap()
+  }
+
+  it('loses the project when the tab gets the focus back, with no reload', async () => {
+    asWidth(1440)
+    const server = liveServer()
+    renderApp('/calendar')
+    await opened()
+    expect(opsLink()).not.toBeNull()
+
+    // An admin hides Ops. Nothing here asks by itself: no polling.
+    server.hidden = ['ops']
+    const before = asksWho(server)
+    await pastTheGap()
+    await pastTheGap()
+    expect(asksWho(server)).toBe(before)
+    expect(opsLink()).not.toBeNull()
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => {
+      expect(opsLink()).toBeNull()
+    })
+    expect(asksWho(server)).toBe(before + 1)
+
+    // However often the focus comes back, it asks at most once in five seconds.
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(asksWho(server)).toBe(before + 1)
+    await pastTheGap()
+    expect(asksWho(server)).toBe(before + 2)
+  })
+
+  it('shows "not here" when its page is pressed, instead of the old page with a red box', async () => {
+    asWidth(1440)
+    const server = liveServer()
+    const { user } = renderApp('/admin/people')
+    await opened()
+    const link = opsLink()
+    if (!link) throw new Error('no Ops link')
+    await pastTheGap()
+    server.hidden = ['ops']
+
+    // No focus change: the page change itself, and the "not found" its reads get, ask again.
+    await user.click(link)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: NOT_HERE }, { timeout: LAZY }),
+    ).toBeInTheDocument()
+    expect(opsLink()).toBeNull()
+    expect(screen.queryByText(/couldn't be loaded/)).toBeNull()
+  })
+
+  it('gets the project back the same way when it is shown again', async () => {
+    asWidth(1440)
+    const server = liveServer()
+    server.hidden = ['ops']
+    renderApp('/calendar')
+    await opened()
+    expect(opsLink()).toBeNull()
+    await pastTheGap()
+
+    server.hidden = []
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => {
+      expect(opsLink()).not.toBeNull()
+    })
+  })
+
+  it('asks nothing more on live: not on focus, not on a page change, not after a "not found"', async () => {
+    asWidth(1440)
+    const server = liveServer(false)
+    const { user } = renderApp('/admin/people')
+    await opened()
+    const link = opsLink()
+    if (!link) throw new Error('no Ops link')
+    const before = asksWho(server)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    // Its reads answer "not found" here, as every read of this fake server does.
+    await user.click(link)
+    await waitFor(() => {
+      expect(server.paths.some((path) => path.startsWith('/api/v1/ops'))).toBe(true)
+    })
+    await pastTheGap()
+    expect(asksWho(server)).toBe(before)
   })
 })

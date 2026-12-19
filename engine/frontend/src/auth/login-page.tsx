@@ -16,7 +16,7 @@ import { useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { useLogin, useMe } from '@/api/hooks'
 import { useSignInRecords } from '@/api/hooks/sign-in-records'
-import { DEMO_BAND_OVER_PAGE, DemoBand } from '@/shell/demo-band'
+import { DemoBandOverPage } from '@/shell/demo-band'
 import {
   noticeOf,
   rememberedLogin,
@@ -82,7 +82,7 @@ export default function LoginPage() {
   return (
     <>
       {/* Only on the demo site (PLAN-V39): laid over the top edge, so the page keeps its layout. */}
-      <DemoBand className={DEMO_BAND_OVER_PAGE} />
+      <DemoBandOverPage />
       <LoginView
         status={status}
         onSubmit={submit}

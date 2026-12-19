@@ -15,9 +15,13 @@
  * - **The browser tab's title** starts with "Demo · " while the band shows, whoever writes the
  *   title: the top bar, or a page's own `<title>` (`useDemoTitle`).
  */
-import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router'
 import { useIsDemo } from '@/api/hooks/demo'
+import { askWhoAgainOnDemo } from '@/api/query'
 import { cn } from '@/lib/utils'
+import { ResetLine } from './connection-bar'
 
 /** What the tab's title starts with on the demo site. */
 export const DEMO_TITLE = 'Demo · '
@@ -51,9 +55,52 @@ function useDemoTitle(on: boolean): void {
   }, [on])
 }
 
+/**
+ * The band over the top edge of a page outside the frame (sign-in, Welcome), so the page keeps its
+ * layout. While the demo resets, the reset's calm line sits under it.
+ */
+export function DemoBandOverPage() {
+  if (!useIsDemo()) return null
+  return (
+    <div className={DEMO_BAND_OVER_PAGE}>
+      <DemoBand />
+      <ResetLine />
+    </div>
+  )
+}
+
+/**
+ * On the demo site, asks "who is signed in" again when the tab gets the focus back and when the
+ * person moves to another page, so a project hidden or shown by an admin meanwhile changes here
+ * too, with no reload (PLAN-V39 T4-3). At most once in five seconds (`askWhoAgainOnDemo`).
+ */
+function useDemoSwitchesFresh(on: boolean): void {
+  const client = useQueryClient()
+  const { pathname } = useLocation()
+  const was = useRef(pathname)
+  useEffect(() => {
+    if (!on || was.current === pathname) return
+    was.current = pathname
+    askWhoAgainOnDemo(client)
+  }, [on, pathname, client])
+  useEffect(() => {
+    if (!on) return undefined
+    const ask = (): void => {
+      if (document.visibilityState === 'visible') askWhoAgainOnDemo(client)
+    }
+    window.addEventListener('focus', ask)
+    document.addEventListener('visibilitychange', ask)
+    return () => {
+      window.removeEventListener('focus', ask)
+      document.removeEventListener('visibilitychange', ask)
+    }
+  }, [on, client])
+}
+
 export function DemoBand({ className }: { className?: string }) {
   const demo = useIsDemo()
   useDemoTitle(demo)
+  useDemoSwitchesFresh(demo)
   if (!demo) return null
   return (
     <div

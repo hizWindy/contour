@@ -15,7 +15,7 @@
  *   written here.
  */
 import { CircleCheck, RotateCcw, TriangleAlert } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { DEMO_SWITCH, useDemoSite, useResetDemo, useShowProject } from '@/api/hooks/demo-site'
 import type { SettingField } from '@/api/types'
@@ -120,12 +120,15 @@ function ResetNow() {
   const site = useDemoSite()
   const reset = useResetDemo()
   const [asking, setAsking] = useState(false)
+  // The confirm has no trigger of its own, so it is told where the focus goes back to.
+  const button = useRef<HTMLButtonElement>(null)
   const busy = reset.isPending
   const failed = reset.error ? resetFailedWords(reset.error) : null
   return (
     <section aria-label={RESET_SECTION} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button
+          ref={button}
           type="button"
           variant="outline"
           className={WAITS}
@@ -160,7 +163,14 @@ function ResetNow() {
         </p>
       ) : null}
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          // After Escape, Cancel or the confirm, the focus is back on "Reset now": the busy
+          // button keeps it while the reset runs, and after.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            button.current?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{RESET_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>{RESET_WORDS}</AlertDialogDescription>

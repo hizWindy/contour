@@ -169,7 +169,7 @@ beforeEach(() => {
   FakeEventSource.reset()
 })
 
-afterEach(() => {
+afterEach(async () => {
   if (inBrowserEnvironment) {
     cleanup()
     FakeEventSource.reset()
@@ -178,4 +178,8 @@ afterEach(() => {
   }
   // A test that turned on fake timers and did not turn them off must not freeze the next one.
   vi.useRealTimers()
+  // The demo's reset holds calls back in the API client itself: no test leaves that to the next.
+  // Loaded here, not at the top: the client must be made after the polyfills above are in place.
+  const { forgetDemoReset } = await import('@/api/client')
+  forgetDemoReset()
 })
