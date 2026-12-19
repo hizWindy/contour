@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { isApiProblem } from '@/api/client'
 import { useInviteLink, useSendInvite, type InviteSent, type Person } from '@/api/hooks'
+import { useIsDemo } from '@/api/hooks/demo'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { toastProblem } from '@/lib/problems'
@@ -29,6 +30,7 @@ import {
   COPY_FAILED,
   COPY_INVITE_LINK,
   LINK_COPIED,
+  isDemoAddress,
   OUTSIDE_NOTE,
   OUTSIDE_WARNING,
   SEND_AGAIN,
@@ -117,12 +119,16 @@ function CopyLink({ link, done, shown }: { link: string; done: string; shown: bo
 
 /** "Invite sent to …" (or why the email didn't go), "Copy invite link" and Done. */
 export function InviteSentBox({ sent, onDone }: { sent: InviteSent; onDone?: () => void }) {
+  // On the demo site the samples' own domain is no outside address (PLAN-V39 T4-3), as under the
+  // email box. On live the server's word stands alone.
+  const demo = useIsDemo()
+  const outside = sent.outside && !(demo && isDemoAddress(sent.to))
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <p role="status" className="text-ui text-foreground">
         {sentWords(sent)}
       </p>
-      {sent.outside ? (
+      {outside ? (
         <p className="flex items-start gap-1.5 text-caption text-review-ink">
           <MailWarning aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           {OUTSIDE_NOTE}

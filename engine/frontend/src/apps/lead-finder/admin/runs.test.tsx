@@ -145,9 +145,14 @@ describe('while the demo site hides the Lead Finder (PLAN-V39 T4-3, F3)', () => 
     const calls = answer()
     renderWith(['lead_finder'])
     const tabs = await screen.findByRole('tablist', { name: 'What to show' })
-    // With no round to read, the tabs still show: the month's spend and the cost per good lead.
-    expect(within(tabs).getAllByRole('tab').length).toBeGreaterThanOrEqual(2)
-    expect(within(tabs).getByRole('tab', { name: /Cost per good lead/ })).toBeInTheDocument()
+    // The round is the Lead Finder's: no "This round" that would load for ever. The month opens.
+    expect(
+      within(tabs)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent.replace(/US\$.*|-.*/, '').trim()),
+    ).toEqual(['This month', 'Cost per good lead'])
+    expect(within(tabs).getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('The round is loading')).toBeNull()
     expect(screen.queryByText('Why leads were rejected')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(

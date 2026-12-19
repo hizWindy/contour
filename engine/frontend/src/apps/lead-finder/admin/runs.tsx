@@ -448,19 +448,24 @@ export default function AdminRunsTab() {
   }
   const items = runs.data.items
   const days = daysOf(summary.data, items, since, today)
-  const stats = statsOf(round.data, days, today)
+  // The round is the Lead Finder's own: with it hidden there is none to wait for, so its stat is
+  // left out and the month opens first.
+  const stats = statsOf(round.data, days, today).filter(
+    (item) => !noLeadFinder || item.id !== 'round',
+  )
   const testSpend = monthTestSpend(days, today)
   const stat = stats.find((item) => item.id === selected) ?? stats[0]
+  const current = stat?.id ?? selected
   const shown = stat ? daysOf(summary.data, items, stat.from, today) : []
   const monthRuns = items.filter((run) => melbourneDate(run.created_at) >= `${today.slice(0, 8)}01`)
   return (
     <div className="flex flex-col gap-6">
       <Card className="gap-0 py-0">
-        <StatTabs stats={stats} selected={selected} onSelect={setSelected} panelId={panelId} />
+        <StatTabs stats={stats} selected={current} onSelect={setSelected} panelId={panelId} />
         <div
           role="tabpanel"
           id={panelId}
-          aria-labelledby={`${panelId}-${selected}`}
+          aria-labelledby={`${panelId}-${current}`}
           className="flex flex-col gap-4 p-4 sm:p-6"
         >
           <p className="text-caption text-muted-foreground">

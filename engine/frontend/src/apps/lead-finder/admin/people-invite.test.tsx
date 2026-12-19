@@ -239,6 +239,11 @@ describe('Add person sends an invite', () => {
     await user.clear(email)
     await user.type(email, 'jo@example.com')
     expect(within(sheet).queryByText(OUTSIDE_WARNING)).not.toBeInTheDocument()
+
+    // After the invite goes, the server still calls it an outside address: no note here either.
+    await user.click(within(sheet).getByRole('button', { name: 'Add and send the invite' }))
+    expect(await within(sheet).findByText('Invite sent to jo@example.com.')).toBeInTheDocument()
+    expect(within(sheet).queryByText(OUTSIDE_NOTE)).not.toBeInTheDocument()
   })
 
   it('warns under the email box when the address is not a Contour one, and still sends', async () => {

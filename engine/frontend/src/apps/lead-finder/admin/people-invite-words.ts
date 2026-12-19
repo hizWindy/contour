@@ -73,6 +73,11 @@ export function inviteStatus(person: Pick<Person, 'invite' | 'last_signed_in_at'
 /** The demo site's samples all have this domain (reserved for examples, so it reaches nobody). */
 export const DEMO_DOMAIN = 'example.com'
 
+/** An address at the samples' own domain: on the demo site it is no outside address. */
+export function isDemoAddress(email: string): boolean {
+  return email.trim().toLowerCase().endsWith(`@${DEMO_DOMAIN}`)
+}
+
 /**
  * Not a Contour address (choice 4): its domain isn't one of Contour's. Nothing is said until the
  * address has a domain, or while the domains aren't known.
