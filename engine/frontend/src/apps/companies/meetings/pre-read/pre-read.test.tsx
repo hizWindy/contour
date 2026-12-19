@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type {
   FormFact,
@@ -291,7 +292,11 @@ function patches(server: Server): unknown[] {
 }
 
 /** The pre-read's page. `followed`: the top bar follows its draft, one the person asked for. */
-function renderPreRead(path = `/assistant/meetings/${FORM_ID}`, followed = true) {
+function renderPreRead(
+  path = `/assistant/meetings/${FORM_ID}`,
+  followed = true,
+  me: SignIn = { state: 'off' },
+) {
   const router = createMemoryRouter(
     [
       { path: '/assistant/meetings', element: <h1>Client meetings</h1> },
@@ -301,7 +306,7 @@ function renderPreRead(path = `/assistant/meetings/${FORM_ID}`, followed = true)
     { initialEntries: [path] },
   )
   const queryClient = createTestQueryClient()
-  queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
+  queryClient.setQueryData(queryKeys.auth.me(), me)
   if (followed) followAiWork(queryClient, { kind: 'pre_read', id: FORM_ID })
   const result = renderWithProviders(<RouterProvider router={router} />, {
     withRouter: false,
@@ -429,6 +434,25 @@ describe('the form', () => {
         (button) => button.textContent,
       ),
     ).toEqual(['Check and send'])
+  })
+
+  it('names the company in plain words while the demo site hides Companies (PLAN-V39 T4-3)', async () => {
+    mockServer()
+    renderPreRead(undefined, true, { state: 'off', demo: true, hiddenProjects: ['companies'] })
+    await screen.findByRole('heading', { level: 1, name: 'Office walk-through' })
+    // Twice on the page, the header and the Company field: neither is a link into a hidden project.
+    expect(screen.getAllByText('Sample Logistics Pty Ltd').length).toBeGreaterThanOrEqual(2)
+    expect(screen.queryByRole('link', { name: 'Sample Logistics Pty Ltd' })).toBeNull()
+    expect(document.querySelector('a[href^="/companies"]')).toBeNull()
+  })
+
+  it('keeps both links to the company on the demo site while Companies shows', async () => {
+    mockServer()
+    renderPreRead(undefined, true, { state: 'off', demo: true, hiddenProjects: ['ops'] })
+    await screen.findByRole('heading', { level: 1, name: 'Office walk-through' })
+    const links = screen.getAllByRole('link', { name: 'Sample Logistics Pty Ltd' })
+    expect(links).toHaveLength(2)
+    for (const link of links) expect(link).toHaveAttribute('href', '/companies/101')
   })
 
   it('shows the meeting and the company as quiet fields, each with its label above and its source', async () => {

@@ -501,6 +501,106 @@ describe('"Reset now"', () => {
   })
 })
 
+describe('Settings while the demo site hides the Assistant (PLAN-V39 T4-3, F3)', () => {
+  /** Live voice's monthly limit, as the server sends it: this month's use reads under it. */
+  const VOICE_CAP = {
+    ...MONEY,
+    key: 'live_voice_month_cap_usd',
+    label: 'Sample voice limit',
+    description: 'A made-up limit for live voice. A second sentence.',
+  }
+
+  const VOICE_MONTH = {
+    month: '2027-01',
+    minutes: 42,
+    talks: 9,
+    spent_usd: '0.51',
+    cap_usd: '4.00',
+    line: 'Live voice this month: 42 minutes, about US$0.51 of US$4.00.',
+  }
+  const NOT_FOUND = (): Response =>
+    Response.json({ title: 'Not found', status: 404 }, { status: 404 })
+
+  function voiceServer(hidden: string[]): Server {
+    const server = demoServer()
+    for (const id of hidden) server.hidden.add(id)
+    const calls = mockApi({
+      '/api/v1/auth/me': () =>
+        Response.json({
+          auth_required: true,
+          user: { ...SAMPLE_USER, role: 'platform_admin' },
+          session: null,
+          demo: true,
+          hidden_projects: [...server.hidden],
+        }),
+      '/api/v1/ai/tasks': { days: 30, tasks: [] },
+      '/api/v1/settings': {
+        daily_left_usd: '48.50',
+        fields: [
+          MONEY,
+          VOICE_CAP,
+          ...IDS.map((id) => switchField(id, !server.hidden.has(id))),
+          // One the server fixes, so "Set on the server" is an entry too.
+          { ...MONEY, key: 'sample_fixed', label: 'Sample fixed', editable: false },
+        ],
+      },
+      '/api/v1/demo': {
+        resets_at: '03:00',
+        time_zone: 'Australia/Melbourne',
+        next_reset_at: '2027-01-29T16:00:00Z',
+        projects: IDS.map((id) => ({
+          id,
+          label: LABELS[id],
+          setting: `demo_show_${id}`,
+          shown: !server.hidden.has(id),
+        })),
+      },
+      // As the demo's server answers the Assistant's routes: "not found" while it is hidden.
+      '/api/v1/companies/assistant/learned': () =>
+        server.hidden.has('assistant') ? NOT_FOUND() : Response.json({ items: [], total: 0 }),
+      '/api/v1/companies/assistant/voice/month': () =>
+        server.hidden.has('assistant') ? NOT_FOUND() : Response.json(VOICE_MONTH),
+    })
+    server.calls = calls
+    return server
+  }
+
+  it.each([390, 1440])(
+    'has no "Names the mic learned" and no live voice month at %i px, and asks for neither',
+    async (width) => {
+      asWidth(width)
+      const server = voiceServer(['assistant'])
+      const { user } = renderWithProviders(<AdminSettingsTab />)
+      const entries = await settingsEntries(user)
+      expect(entries).not.toContain('Names the mic learned')
+      // The rest of the list is as it was: Demo first, and the server's own entry last.
+      expect(entries[0]).toBe('Demo')
+      expect(entries.at(-1)).toMatch(/^Set on the server/)
+
+      await openSettingsEntry(user, 'Money')
+      expect(await screen.findByText('Sample voice limit')).toBeInTheDocument()
+      expect(document.querySelector('[data-slot=live-voice-month]')).toBeNull()
+      expect(screen.queryByText(/couldn.t be read/)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(server.calls.filter((call) => call.path.includes('/assistant/'))).toEqual([])
+      expect(server.calls.filter((call) => call.path.includes('/live-voice/'))).toEqual([])
+    },
+  )
+
+  it('keeps both while the Assistant shows, on the demo site too', async () => {
+    asWidth(1440)
+    voiceServer(['ops'])
+    const { user } = renderWithProviders(<AdminSettingsTab />)
+    expect(await settingsEntries(user)).toContain('Names the mic learned')
+    await openSettingsEntry(user, 'Money')
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot=live-voice-month]')).toHaveTextContent(
+        VOICE_MONTH.line,
+      )
+    })
+  })
+})
+
 describe('"Reset now" by keyboard (PLAN-V39 T4-3, F4)', () => {
   it('puts the focus back on the button after Escape and after Cancel', async () => {
     const { user, server } = await openDemo(demoServer())

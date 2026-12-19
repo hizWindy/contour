@@ -1,9 +1,9 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import { CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
-import { useContext } from 'react'
+import { useContext, useSyncExternalStore } from 'react'
 import { Link, useInRouterContext } from 'react-router'
 import { toApiProblem } from '@/api/client'
-import { problemKind, runFailedReadsAgain } from '@/api/connection'
+import { connectionOf, problemKind, runFailedReadsAgain } from '@/api/connection'
 import { WORDS } from '@/api/words'
 import { SupportDetails } from '@/components/support-details'
 import { Button } from '@/components/ui/button'
@@ -55,6 +55,9 @@ function retryFailedReads(client: QueryClient | undefined): void {
  * red box, so an outage doesn't turn the whole page red. The demo site resetting its samples
  * (PLAN-V39 choice 12) is the same quiet line, with the server's own words: never a red box.
  */
+/** For a box outside the app's providers: there is no connection to hear from. */
+const NEVER = (): (() => void) => () => undefined
+
 export function ErrorState({ error, context, onRetry, retryLabel, className }: ErrorStateProps) {
   const problem = toApiProblem(error)
   const hint = problemHint(problem)
@@ -67,6 +70,13 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
     })
   const kind = problemKind(problem)
   const resetting = kind === 'resetting'
+  // A box refused during the demo's reset is still on screen after it (a form's, until the next
+  // press). Once the connection says the reset is over, its words say so too.
+  const connection = queryClient ? connectionOf(queryClient) : null
+  const over =
+    useSyncExternalStore(connection?.subscribe ?? NEVER, () =>
+      connection ? connection.get().state !== 'resetting' : false,
+    ) && resetting
   if (kind === 'offline' || kind === 'unreachable' || kind === 'updating' || resetting) {
     const Icon = resetting ? RefreshCw : CloudOff
     return (
@@ -81,12 +91,16 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
       >
         <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="font-semibold text-foreground">{problem.title}</p>
+          <p className="font-semibold text-foreground">
+            {over ? WORDS.resetOver.title : problem.title}
+          </p>
           {context ? <p>{context}</p> : null}
           <p>
-            {resetting
-              ? (problem.detail ?? WORDS.resetting.detail)
-              : 'The bar at the top shows when the connection is back.'}
+            {over
+              ? WORDS.resetOver.detail
+              : resetting
+                ? (problem.detail ?? WORDS.resetting.detail)
+                : 'The bar at the top shows when the connection is back.'}
           </p>
           <div className="mt-2">
             <Button type="button" variant="outline" size="sm" onClick={retry}>

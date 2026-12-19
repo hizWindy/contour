@@ -33,6 +33,35 @@ async function openNarrow(weeks: Parameters<typeof renderAt>[1] = {}) {
 }
 
 describe("the BD pipeline's past weekly reports", () => {
+  it('are left out while the demo site hides the Assistant, with the rest of the report as it was', async () => {
+    asPhone()
+    renderAt('/reporting/bd', {
+      me: { ...ADMIN, demo: true, hidden_projects: ['assistant'] },
+      list: ALL,
+      weeks: teamWeeks(),
+    })
+    await shown(BD.question)
+    // The weekly reports are the Assistant's: no card for them, in any of the report's shapes.
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Weekly reports' })).toBeNull()
+    })
+    expect(screen.queryByRole('tab', { name: 'Weekly reports' })).toBeNull()
+    expect(
+      screen.queryByText("Each person's report, by week. Open a sent one to read its answers."),
+    ).toBeNull()
+  })
+
+  it('stay on the demo site while the Assistant shows', async () => {
+    asPhone()
+    renderAt('/reporting/bd', {
+      me: { ...ADMIN, demo: true, hidden_projects: ['ops'] },
+      list: ALL,
+      weeks: teamWeeks(),
+    })
+    await shown(BD.question)
+    expect(await screen.findByRole('region', { name: 'Weekly reports' })).toBeInTheDocument()
+  })
+
   it('lists each week, the newest first, with how many are sent', async () => {
     const { card } = await openNarrow()
     const weeks = await card.findAllByRole('heading', { level: 4 })

@@ -24,6 +24,24 @@ export const NO_PEOPLE =
 export const PREP_OFF =
   'Call scripts are switched off. The facts from HubSpot still show. An admin can switch them on.'
 
+/**
+ * Why call prep made no web check, on a tile and in full. On live it is HubSpot's names, which
+ * may not go to Claude yet. On the demo site nothing reaches Claude at all, so the line says that
+ * instead of a "yet" that never comes (PLAN-V39 T4-3). Words TBC.
+ */
+export const NO_WEB_CHECK = {
+  live: {
+    short: "Names don't go to Claude yet.",
+    full: "Names don't go to Claude yet, so there is no web check.",
+  },
+  demo: { short: 'Not part of the demo.', full: "A web check isn't part of the demo." },
+} as const
+
+/** The words for this site: the demo's where the server said this is the demo. */
+export function noWebCheck(demo: boolean): { short: string; full: string } {
+  return demo ? NO_WEB_CHECK.demo : NO_WEB_CHECK.live
+}
+
 // One company search (PLAN-V36 T4-3, choice 16): "Search companies" at the top of the list, and
 // "Prep a call" as a header button that opens "Who are you calling?" in a dialog. The plan's own
 // words, but for the search's full name, the hint's close button and the dialog's line (TBC).

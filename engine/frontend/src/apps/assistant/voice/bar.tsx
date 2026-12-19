@@ -207,6 +207,7 @@ import {
   VOICE_BAR_NAME,
   VOICE_NOT_SET_UP,
   WORKING,
+  CANT_READ_YET,
 } from './words'
 
 /** How far the bar rises as it comes, in px. */
@@ -308,6 +309,15 @@ function canLogCalls(client: QueryClient): boolean {
     options?.enabled === true &&
     canWrite(client.getQueryData<SignIn>(queryKeys.auth.me()), 'companies.call_logs')
   )
+}
+
+/**
+ * Why a command wasn't read, in the server's own words, on the demo site only ("Reading a command
+ * isn't part of the demo. ..."). Null on live, where the bar's own words stand as before.
+ */
+function demoLine(client: QueryClient, why: string | null): string | null {
+  const me = client.getQueryData<SignIn>(queryKeys.auth.me())
+  return why && me && me.state !== 'signed_out' && me.demo === true ? why : null
 }
 
 const noSubscribe = (): (() => void) => () => undefined
@@ -650,11 +660,16 @@ export default function VoiceBar({
                 : {}),
               // With the AI off, the words open Log call for a rep who logs calls (choice 17).
               // Read as the answer comes: the switches may load after the bar opened.
-              dictate: (words, source) => {
+              dictate: (words, source, why) => {
                 if (!canLogCalls(client)) return false
-                openCard({ kind: 'dictation', words, source })
+                // On the demo site Log call's toast is the server's own line for why the command
+                // wasn't read (PLAN-V39 T4-3). On live it is the card's, as before.
+                const line = demoLine(client, why)
+                openCard({ kind: 'dictation', words, source, ...(line ? { why: line } : {}) })
                 return true
               },
+              // Without Log call, the bar says it: the demo's own line there, live's as before.
+              offLine: (why) => demoLine(client, why) ?? CANT_READ_YET,
               // A HubSpot company's research opens its call prep, for a rep who may (PLAN-V27).
               canPrep: () =>
                 canUse(client.getQueryData<SignIn>(queryKeys.auth.me()), 'companies.call_prep'),

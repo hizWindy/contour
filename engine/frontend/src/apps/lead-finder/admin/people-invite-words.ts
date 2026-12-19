@@ -70,6 +70,9 @@ export function inviteStatus(person: Pick<Person, 'invite' | 'last_signed_in_at'
   return `Invited ${formatShortDate(invite.sent_at)}${notJoined}`
 }
 
+/** The demo site's samples all have this domain (reserved for examples, so it reaches nobody). */
+export const DEMO_DOMAIN = 'example.com'
+
 /**
  * Not a Contour address (choice 4): its domain isn't one of Contour's. Nothing is said until the
  * address has a domain, or while the domains aren't known.

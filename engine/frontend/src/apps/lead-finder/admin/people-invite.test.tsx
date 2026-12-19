@@ -115,6 +115,9 @@ async function tabTo(user: UserEvent, target: HTMLElement): Promise<void> {
   expect(target).toHaveFocus()
 }
 
+/** The server says this is the demo site (`demo: true` with who is signed in). */
+let demoSite = false
+
 function serve(people: Person[] = [], invite: Partial<InviteSent> = {}): Call[] {
   const calls: Call[] = []
   vi.stubGlobal(
@@ -126,7 +129,12 @@ function serve(people: Person[] = [], invite: Partial<InviteSent> = {}): Call[] 
       const body: unknown = sent === '' ? null : JSON.parse(sent)
       calls.push({ method: request.method, path, body })
       if (path === '/auth/me') {
-        return Response.json({ auth_required: false, user: null, session: null })
+        return Response.json({
+          auth_required: false,
+          user: null,
+          session: null,
+          ...(demoSite ? { demo: true } : {}),
+        })
       }
       if (path === '/hubspot/owners') return Response.json({ owners: [] })
       if (path === '/people/email-domains') {
@@ -179,6 +187,7 @@ async function fillIn(
 
 afterEach(() => {
   gate = null
+  demoSite = false
   toast.dismiss()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -214,6 +223,22 @@ describe('Add person sends an invite', () => {
     expect(await navigator.clipboard.readText()).toBe(LINK)
     expect(await screen.findByText(LINK_COPIED)).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Copied' })).toBeInTheDocument()
+  })
+
+  it('on the demo site gives no warning for the samples’ own domain, and still one for any other', async () => {
+    asLaptop()
+    demoSite = true
+    serve([], { outside: true })
+    const add = await openAdd()
+    const { user, sheet } = add
+
+    await fillIn(add, 'jo@elsewhere.test')
+    expect(await within(sheet).findByText(OUTSIDE_WARNING)).toBeInTheDocument()
+
+    const email = within(sheet).getByLabelText('Email')
+    await user.clear(email)
+    await user.type(email, 'jo@example.com')
+    expect(within(sheet).queryByText(OUTSIDE_WARNING)).not.toBeInTheDocument()
   })
 
   it('warns under the email box when the address is not a Contour one, and still sends', async () => {

@@ -23,6 +23,7 @@ import { RefreshCw } from 'lucide-react'
 import { useId } from 'react'
 import type { ToneKey } from '@/api/hooks/script'
 import { useAiWorkFollows } from '@/api/hooks/ai-work'
+import { useIsDemo } from '@/api/hooks/demo'
 import type { PrepOut, StyleUsed } from '@/api/types'
 import { AiMadeMark, AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
@@ -30,7 +31,7 @@ import { formatRelative, formatTime } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
 import type { CallGuide } from './playbook'
 import { copyWords, toneHint } from './style-words'
-import { beforeReportWords, PREP_OFF } from './words'
+import { beforeReportWords, noWebCheck, PREP_OFF } from './words'
 
 /** The id of the title, for the section's `aria-labelledby`. */
 export const SCRIPT_TITLE_ID = 'sales-script'
@@ -111,13 +112,16 @@ export interface ScriptHeaderProps {
   onResearch: () => void
 }
 
-function hintWords({ enabled, namesOk, capUsd, running }: ScriptHeaderProps): string {
+function hintWords(
+  { enabled, namesOk, capUsd, running }: ScriptHeaderProps,
+  demo: boolean,
+): string {
   // "Words for when things go wrong" (PLAN-V18, call prep): what happened, what still works, and
   // the one thing to do.
   if (enabled === false) return PREP_OFF
   if (running) return 'Call prep is checking the web and writing a new script.'
   const cost = capUsd === null ? '' : ` Costs up to ${formatMoney(capUsd)}.`
-  if (!namesOk) return `Names don't go to Claude yet, so there is no web check.${cost}`
+  if (!namesOk) return `${noWebCheck(demo).full}${cost}`
   return `New news, a new "still there?" check and a new script.${cost}`
 }
 
@@ -130,6 +134,7 @@ function statusWords({ madeFrom, prep, running }: ScriptHeaderProps): string {
 export function ScriptHeader(props: ScriptHeaderProps) {
   const { enabled, running, stage, failed, canResearch = true, onResearch } = props
   const hint = useId()
+  const demo = useIsDemo()
   // "We'll tell you when it's done" only when the top bar follows it: the person's own prep.
   const followed = useAiWorkFollows('call_prep', running ? props.prep?.id : null)
   const work = prepSteps(props.company, props.namesOk, stage)
@@ -171,7 +176,7 @@ export function ScriptHeader(props: ScriptHeaderProps) {
               {running ? 'Researching…' : failed ? 'Try again' : 'Research again'}
             </Button>
             <p id={hint} className="text-caption text-muted-foreground">
-              {hintWords(props)}
+              {hintWords(props, demo)}
             </p>
           </div>
         ) : null}

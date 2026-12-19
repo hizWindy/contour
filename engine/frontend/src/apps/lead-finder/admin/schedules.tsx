@@ -21,7 +21,7 @@ import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useLeadFinderRound, useRunScheduleNow, useSchedules, useUpdateSchedule } from '@/api/hooks'
-import { useShownLink } from '@/auth/can'
+import { useShownLink, useIsHidden } from '@/auth/can'
 import type { Schedule } from '@/api/types'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
@@ -321,7 +321,10 @@ function OtherJobs({ schedules }: { schedules: Schedule[] }) {
 
 export default function SchedulesTab() {
   const schedules = useSchedules()
-  const round = useLeadFinderRound()
+  // With the Lead Finder hidden on the demo site its round isn't asked for and its card is left
+  // out; the other jobs stay (PLAN-V39 T4-3).
+  const noLeadFinder = useIsHidden('lead_finder')
+  const round = useLeadFinderRound(!noLeadFinder)
   const error = schedules.error ?? round.error
   if (error) {
     return (
@@ -335,14 +338,14 @@ export default function SchedulesTab() {
       />
     )
   }
-  if (!schedules.data || !round.data) {
+  if (!schedules.data || (!noLeadFinder && !round.data)) {
     return <PendingCards label="Loading the schedules" cards={2} lines={6} />
   }
   const items = schedules.data.items
   const others = items.filter((schedule) => !schedule.job.startsWith(CITY_JOB))
   return (
     <div className="flex flex-col gap-6">
-      <RoundCard round={round.data} schedules={items} />
+      {round.data ? <RoundCard round={round.data} schedules={items} /> : null}
       <OtherJobs schedules={others} />
     </div>
   )

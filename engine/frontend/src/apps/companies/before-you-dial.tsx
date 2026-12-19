@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useContext, type ReactNode } from 'react'
+import { useIsDemo } from '@/api/hooks/demo'
 import type { CompanyDetail, CompanyNote, PrepFacts, PrepScript, MyLastNote } from '@/api/types'
 import { SourceLine } from '@/components/sources'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -49,6 +50,7 @@ import { agoWords, talkStale } from './dates'
 import { PartSources } from './guide-parts'
 import { citedOf, SourcesContext } from './guide-sources'
 import { STILL_WORDS } from './script-text'
+import { noWebCheck } from './words'
 
 type Tone = 'quiet' | 'attention' | 'alert'
 
@@ -165,14 +167,10 @@ export interface BeforeYouDialProps {
   connections?: boolean
 }
 
-function stillAnswer({
-  facts,
-  script,
-  checking,
-  person,
-  company,
-  today,
-}: BeforeYouDialProps): Answer {
+function stillAnswer(
+  { facts, script, checking, person, company, today }: BeforeYouDialProps,
+  demo: boolean,
+): Answer {
   if (!person) {
     return {
       label: 'Who',
@@ -243,12 +241,13 @@ function stillAnswer({
     }
   }
   if (facts?.names_ok === false) {
+    const why = noWebCheck(demo)
     return {
       label: 'Still there?',
       icon: CircleDashed,
       value: STILL_WORDS.not_checked,
-      detail: "Names don't go to Claude yet.",
-      full: { detail: "Names don't go to Claude yet, so there is no web check." },
+      detail: why.short,
+      full: { detail: why.full },
     }
   }
   return {
@@ -396,15 +395,21 @@ function noteAnswer(note: CompanyNote, checking: boolean): Answer {
 }
 
 /** Names don't go to Claude, so there is no web check: News isn't checked (as Still there?). */
-const NEWS_NAMES_OFF: Answer = {
-  label: 'News',
-  icon: Newspaper,
-  value: 'Not checked',
-  detail: "Names don't go to Claude yet.",
-  full: { detail: "Names don't go to Claude yet, so there is no web check." },
+function newsNamesOff(demo: boolean): Answer {
+  const why = noWebCheck(demo)
+  return {
+    label: 'News',
+    icon: Newspaper,
+    value: 'Not checked',
+    detail: why.short,
+    full: { detail: why.full },
+  }
 }
 
-function newsAnswer({ company, facts, script, checking, today }: BeforeYouDialProps): Answer {
+function newsAnswer(
+  { company, facts, script, checking, today }: BeforeYouDialProps,
+  demo: boolean,
+): Answer {
   const items = script?.news ?? []
   const [newest] = items
   if (newest) {
@@ -431,7 +436,7 @@ function newsAnswer({ company, facts, script, checking, today }: BeforeYouDialPr
       full: { detail: 'Call prep is checking the web for news.' },
     }
   }
-  if (namesOff) return NEWS_NAMES_OFF
+  if (namesOff) return newsNamesOff(demo)
   if (script) {
     return {
       label: 'News',
@@ -462,7 +467,8 @@ const CONNECTIONS: Answer = {
 
 /** Still there?, Last talk and News: Levi's questions, in the card's header. */
 export function BeforeYouDial(props: BeforeYouDialProps) {
-  const answers = [stillAnswer(props), talkAnswer(props), newsAnswer(props)]
+  const demo = useIsDemo()
+  const answers = [stillAnswer(props, demo), talkAnswer(props), newsAnswer(props, demo)]
   if (props.connections) answers.push(CONNECTIONS)
   return (
     <ul

@@ -636,6 +636,41 @@ describe('what each state shows (T3-2)', () => {
   })
 })
 
+describe('a command that isn’t read on the demo site (PLAN-V39 T4-3, F6)', () => {
+  const WHY = "Reading a command isn't part of the demo. Log the call by hand instead."
+  const off: Answer = () =>
+    Response.json(
+      { title: 'The Assistant is off', status: 409, detail: WHY, code: 'assistant_off' },
+      { status: 409 },
+    )
+
+  it('says the server’s own line in the bar for someone who can’t log calls', async () => {
+    const { mic, user } = openBar({
+      answer: off,
+      notesOn: false,
+      signIn: { state: 'off', demo: true },
+    })
+    const found = await listening()
+    await say(found, mic, SAID, user)
+    await waitFor(() => {
+      expect(found.querySelector('[data-slot=voice-answer]')).toHaveTextContent(WHY)
+    })
+    expect(found).not.toHaveTextContent("can't read commands yet")
+  })
+
+  it('on live keeps the bar’s own words, whatever the server’s line', async () => {
+    const { mic, user } = openBar({ answer: off, notesOn: false })
+    const found = await listening()
+    await say(found, mic, SAID, user)
+    await waitFor(() => {
+      expect(found.querySelector('[data-slot=voice-answer]')).toHaveTextContent(
+        "The Assistant can't read commands yet.",
+      )
+    })
+    expect(found).not.toHaveTextContent('part of the demo')
+  })
+})
+
 describe('over call prep, and with V off (PLAN-V23 T4-1)', () => {
   it('over call prep, a command that names no company uses the prepped one, and V keeps the words', async () => {
     const { mic, commands, user } = openBar({

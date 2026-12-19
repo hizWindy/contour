@@ -5,6 +5,8 @@
  */
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import { queryKeys } from '@/api/query'
 import type {
   CompanyDetail,
   PrepFacts,
@@ -104,7 +106,15 @@ function script(changes: Partial<PrepScript> = {}): PrepScript {
   }
 }
 
-function renderAnswers(changes: Partial<BeforeYouDialProps> = {}) {
+/** A query client that already knows this is the demo site, as the app's frame does. */
+function demoClient() {
+  const queryClient = createTestQueryClient()
+  const me: SignIn = { state: 'off', demo: true }
+  queryClient.setQueryData(queryKeys.auth.me(), me)
+  return queryClient
+}
+
+function renderAnswers(changes: Partial<BeforeYouDialProps> = {}, demo = false) {
   const props: BeforeYouDialProps = {
     company: company(),
     facts: facts(),
@@ -118,6 +128,7 @@ function renderAnswers(changes: Partial<BeforeYouDialProps> = {}) {
     <SourcesContext.Provider value={new Map(SOURCES.map((source) => [source.id, source]))}>
       <BeforeYouDial {...props} />
     </SourcesContext.Provider>,
+    demo ? { queryClient: demoClient() } : {},
   )
 }
 
@@ -187,6 +198,18 @@ describe('the answers in the card header', () => {
     const news = screen.getByRole('button', { name: /^News/ })
     expect(news).toHaveTextContent('Not checked')
     expect(news).toHaveTextContent('Call prep is off.')
+  })
+
+  it('on the demo site says a web check isn’t part of the demo, not "yet" (PLAN-V39 T4-3)', async () => {
+    const { user } = renderAnswers({ script: null, facts: facts({ names_ok: false }) }, true)
+    for (const name of [/^Still there\?/, /^News/]) {
+      const answer = screen.getByRole('button', { name })
+      expect(answer).toHaveTextContent('Not checked')
+      expect(answer).toHaveTextContent('Not part of the demo.')
+      expect(answer).not.toHaveTextContent('Claude')
+    }
+    await user.click(screen.getByRole('button', { name: /^Still there\?/ }))
+    expect(await screen.findByText("A web check isn't part of the demo.")).toBeInTheDocument()
   })
 
   it('says names are off in a short line, and in full in the popover', async () => {
@@ -512,7 +535,7 @@ function made(changes: Partial<PrepOut> = {}): PrepOut {
 }
 
 /** Call prep's header. `followed`: the top bar follows its prep, the person's own. */
-function renderHeader(changes: Partial<ScriptHeaderProps> = {}, followed = false) {
+function renderHeader(changes: Partial<ScriptHeaderProps> = {}, followed = false, demo = false) {
   const onResearch = vi.fn()
   const props: ScriptHeaderProps = {
     madeFrom: 'claude',
@@ -527,7 +550,7 @@ function renderHeader(changes: Partial<ScriptHeaderProps> = {}, followed = false
     onResearch,
     ...changes,
   }
-  const queryClient = createTestQueryClient()
+  const queryClient = demo ? demoClient() : createTestQueryClient()
   if (followed && props.prep) followAiWork(queryClient, { kind: 'call_prep', id: props.prep.id })
   return { ...renderWithProviders(<ScriptHeader {...props} />, { queryClient }), onResearch }
 }
@@ -603,6 +626,14 @@ describe('"Research again" in the script header', () => {
   it('waits, greyed out, until the facts say whether call prep is on', () => {
     renderHeader({ madeFrom: 'hubspot', prep: undefined, enabled: null, capUsd: null })
     expect(screen.getByRole('button', { name: 'Research again' })).toBeDisabled()
+  })
+
+  it('on the demo site the hint says a web check isn’t part of the demo (PLAN-V39 T4-3)', () => {
+    renderHeader({ namesOk: false }, false, true)
+    // The price stays as live words it: cost words are many places, left for one decision.
+    expect(screen.getByRole('button', { name: 'Research again' })).toHaveAccessibleDescription(
+      "A web check isn't part of the demo. Costs up to US$0.25.",
+    )
   })
 
   it('says there is no web check while names stay off', () => {

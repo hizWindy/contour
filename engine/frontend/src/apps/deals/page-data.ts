@@ -30,7 +30,7 @@ import type {
   ReviewMissing,
   ReviewStep,
 } from '@/api/types'
-import { useCanWrite } from '@/auth/can'
+import { useCanWrite, useIsHidden } from '@/auth/can'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { useNextStepAccess } from '@/components/next-step/access'
 import { prepHref } from '@/components/next-step/steps'
@@ -81,11 +81,14 @@ export function useActionAccess(deal: DealOut, hasEmail: boolean): ActionAccess 
   const canAct = useCanWrite('companies.deals')
   const noUser = useNoHubSpotUser()
   const access = useNextStepAccess()
+  // A task is made through the Assistant's routes: with the Assistant hidden on the demo site
+  // they answer "not found", so no button offers one (PLAN-V39 T4-3).
+  const noTasks = useIsHidden('assistant')
   const key = deal.deal.company_key
   return {
     canAct,
     hasEmail,
-    canTask: canAct && !noUser,
+    canTask: canAct && !noUser && !noTasks,
     callHref: canAct && access.companies && access.callPrep && key ? prepHref(key) : null,
   }
 }

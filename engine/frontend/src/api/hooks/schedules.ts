@@ -62,8 +62,10 @@ export function useRunScheduleNow() {
  * The Lead Finder's city schedules as one plan, the round so far and its budget
  * (`GET /schedules/lead-finder`, PLAN-V13 T1-3). Read again every 30 seconds, like the list.
  */
-export function useLeadFinderRound() {
+export function useLeadFinderRound(enabled = true) {
   return useQuery({
+    // Not asked while the demo site hides the Lead Finder: the route answers "not found" then.
+    enabled,
     queryKey: queryKeys.schedules.round(),
     queryFn: async ({ signal }) =>
       // Until PLAN-V16 M1: Brisbane and the rest of Australia are in `v16.ts`.

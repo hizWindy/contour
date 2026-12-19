@@ -7,7 +7,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LeadFinderRound, RoundCity, Schedule } from '@/api/types'
-import { renderWithProviders } from '@/test/render'
+import type { SignIn } from '@/api/hooks/auth'
+import { queryKeys } from '@/api/query'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import SchedulesTab from './schedules'
 
 const NOW = new Date('2026-11-15T23:00:00Z') // Mon 16 Nov, 10:00 am in Melbourne
@@ -257,14 +259,17 @@ function mockApi(
   return calls
 }
 
-function renderTab() {
+/** `me`: who the page already knows is signed in, as it does inside the app's frame. */
+function renderTab(me?: SignIn) {
+  const queryClient = createTestQueryClient()
+  if (me) queryClient.setQueryData(queryKeys.auth.me(), me)
   return renderWithProviders(
     <Routes>
       <Route path="/admin/schedules" element={<SchedulesTab />} />
       <Route path="/runs/:runId" element={<p>Opened the run</p>} />
       <Route path="/admin/hubspot" element={<p>Opened the syncs</p>} />
     </Routes>,
-    { route: '/admin/schedules' },
+    { route: '/admin/schedules', queryClient },
   )
 }
 
@@ -603,6 +608,25 @@ describe('the other jobs', () => {
     renderTab()
     const jobs = await screen.findByRole('list', { name: 'Other jobs' })
     expect(within(jobs).queryByText(/Find new leads:/)).toBeNull()
+  })
+})
+
+describe('while the demo site hides the Lead Finder (PLAN-V39 T4-3, F3)', () => {
+  it('leaves its card out, asks nothing of it and keeps the other jobs', async () => {
+    const calls = mockApi(round())
+    renderTab({ state: 'off', demo: true, hiddenProjects: ['lead_finder'] })
+    const jobs = await screen.findByRole('list', { name: 'Other jobs' })
+    expect(within(jobs).getAllByRole('listitem').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Find new leads automatically')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(calls.filter((call) => call.path === '/api/v1/schedules/lead-finder')).toEqual([])
+  })
+
+  it('keeps its card on the demo site while it shows', async () => {
+    const calls = mockApi(round())
+    renderTab({ state: 'off', demo: true, hiddenProjects: ['ops'] })
+    expect(await screen.findByText('Find new leads automatically')).toBeInTheDocument()
+    expect(calls.some((call) => call.path === '/api/v1/schedules/lead-finder')).toBe(true)
   })
 })
 

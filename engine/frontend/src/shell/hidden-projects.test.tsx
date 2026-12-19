@@ -311,6 +311,13 @@ describe('the side menu and a page’s address, at 1440 px', () => {
     ['the calendar', '/calendar', 'calendar'],
     ['Finance’s claims', '/finance/claims', 'finance'],
     ['the Strategy meeting’s actions', '/strategy-meeting/actions', 'strategy_meeting'],
+    // A project's own report goes with it, by its address too (PLAN-V39 T4-3): "not here", never
+    // "This report isn't built yet".
+    ['the Strategy meeting’s report', '/reporting/strategy', 'strategy_meeting'],
+    ['Ops’ report', '/reporting/ops', 'ops'],
+    ['the Claims report', '/reporting/claims', 'finance'],
+    ['the Card coding report', '/reporting/card_coding', 'finance'],
+    ['a report’s old address', '/dashboards/ops', 'ops'],
   ] as const)('show "not here" for %s (%s) when %s is hidden', async (_name, path, id) => {
     asWidth(1440)
     stubBackend([id])
@@ -489,6 +496,8 @@ describe('someone already on the site when a project is hidden (PLAN-V39 T4-3, F
       },
       { timeout: LAZY },
     )
+    // The page's own code loads late: its heading shows it is in, and its first reads are out.
+    await screen.findByRole('heading', { level: 1 }, { timeout: LAZY })
     // This fake server answers "not found" to every read, so the page's first reads ask once more.
     await pastTheGap()
   }
@@ -559,6 +568,8 @@ describe('someone already on the site when a project is hidden (PLAN-V39 T4-3, F
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
+    // At once, or when the five seconds since the last question are up.
+    await pastTheGap()
     await waitFor(() => {
       expect(opsLink()).not.toBeNull()
     })

@@ -8,6 +8,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useLocation } from 'react-router'
+import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { AssistantCommand } from '@/api/types'
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
@@ -52,7 +53,11 @@ function Where() {
 }
 
 /** A page with the voice bar on it, and the fake server's answer to the command. */
-function page(answer: AssistantCommand, extra: Record<string, unknown> = {}) {
+function page(
+  answer: AssistantCommand,
+  extra: Record<string, unknown> = {},
+  me: SignIn = { state: 'off' },
+) {
   const mic = new FakeMic()
   const calls = mockApi({
     [API.options]: options(),
@@ -73,7 +78,7 @@ function page(answer: AssistantCommand, extra: Record<string, unknown> = {}) {
     ...extra,
   })
   const queryClient = createTestQueryClient()
-  queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
+  queryClient.setQueryData(queryKeys.auth.me(), me)
   const view = renderWithProviders(
     <>
       <VoiceBar env={mic.env()} makeTool={mic.tool} times={QUIET} />
@@ -282,6 +287,56 @@ describe('each action from V to sent (T3-5)', () => {
     expect(await within(panel).findByRole('textbox', { name: 'Call note' })).toHaveValue(words)
     // Nothing is saved or sent until the rep saves it.
     expect(of(API.notes)).toHaveLength(0)
+  })
+
+  it('on the demo site, Log call opens with the server’s own line for why (PLAN-V39 T4-3)', async () => {
+    vi.useFakeTimers(CLOCK)
+    const why = "Reading a command isn't part of the demo. Log the call by hand instead."
+    const off: Answer = () =>
+      Response.json(
+        { title: 'The Assistant is off', status: 409, detail: why, code: 'assistant_off' },
+        { status: 409 },
+      )
+    const { mic, user } = page(
+      command({}),
+      {
+        [API.command]: off,
+        '/api/v1/companies': { items: [], total: 0 },
+        [API.search]: { companies: [SAMPLE], people: [] },
+      },
+      { state: 'off', demo: true },
+    )
+    await speak(mic, 'Log a call with Sample Logistics, left a voicemail', user)
+    expect(await screen.findByText(why)).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /Log call/ })).toBeInTheDocument()
+    // One line, the demo's: not live's "can't read commands yet" beside it.
+    expect(screen.queryByText(/can't read commands yet/)).toBeNull()
+  })
+
+  it('on live the server’s line changes nothing: Log call opens with the card’s own words', async () => {
+    vi.useFakeTimers(CLOCK)
+    const off: Answer = () =>
+      Response.json(
+        {
+          title: 'The Assistant is off',
+          status: 409,
+          detail: "The Assistant can't read commands yet. Log the call by hand instead.",
+          code: 'assistant_off',
+        },
+        { status: 409 },
+      )
+    const { mic, user } = page(command({}), {
+      [API.command]: off,
+      '/api/v1/companies': { items: [], total: 0 },
+      [API.search]: { companies: [SAMPLE], people: [] },
+    })
+    await speak(mic, 'Log a call with Sample Logistics, left a voicemail', user)
+    expect(
+      await screen.findByText(
+        "The Assistant can't read commands yet, so your words are in a new call note. Pick the company, then save.",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Log the call by hand instead/)).toBeNull()
   })
 
   it('opening a page: it goes there, with no card and nothing sent', async () => {

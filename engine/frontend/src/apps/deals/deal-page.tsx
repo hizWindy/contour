@@ -36,6 +36,7 @@ import { dealQueryOptions, useDeal, type DealPageQuery } from '@/api/hooks/deals
 import type { DealLink, DealOut } from '@/api/types'
 import { DealJobLine } from '@/apps/ops/job-lines'
 import { FeatureGuard } from '@/auth/guard'
+import { useIsHidden } from '@/auth/can'
 import { useNextStepAccess } from '@/components/next-step/access'
 import { companyHref } from '@/components/next-step/steps'
 import { ErrorState } from '@/components/error-state'
@@ -240,6 +241,7 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
   const today = deal.checked_on
   const view = useReviewView(deal)
   const access = useActionAccess(deal, Boolean(view.body?.email))
+  const noTasks = useIsHidden('assistant')
   const tasks = useTaskHost()
   // "Draft the email": the bottom part opens, comes into view and takes the focus (choice 18).
   const [emailOpen, setEmailOpen] = useState(false)
@@ -283,7 +285,8 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
         <BottomParts
           deal={deal}
           view={view}
-          canTask={access.canAct}
+          // `canTask` minus "has a HubSpot user", which the email's own part asks itself.
+          canTask={access.canAct && !noTasks}
           emailOpen={emailOpen}
           onEmailOpenChange={setEmailOpen}
           emailRef={emailRef}

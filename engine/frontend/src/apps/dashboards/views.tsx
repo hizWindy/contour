@@ -6,18 +6,14 @@
  */
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
+import { BdView } from './bd-view'
 import { CardCodingView } from './card-coding-view'
 import { ClaimsView } from './claims-view'
-import { LeadsWorkedCard } from './leads-worked'
-import { LEADS_WORKED } from './leads-worked-words'
 import { OpsView } from './ops-view'
-import { TEAM_TITLE } from '@/apps/assistant/weekly/words'
 import { OverviewView } from './overview-view'
-import type { ReportChart } from './report-layout'
 import { SalesView } from './sales-view'
-import { StandardView, type ViewProps } from './standard-view'
+import type { ViewProps } from './standard-view'
 import { StrategyView } from './strategy-view'
-import { TeamWeeksCard } from './team-weeks'
 
 export interface ModuleView {
   /** Draws the module's dashboard. */
@@ -31,23 +27,6 @@ export interface ModuleView {
   cards: (list: DashboardsOut | undefined) => number
   charts: boolean
 }
-
-/**
- * After the BD pipeline's charts: Leads that worked (PLAN-V35 T5-6), then everyone's past weekly
- * reports (T5-2).
- */
-const BD_EXTRA: readonly ReportChart[] = [
-  {
-    key: 'leads-worked',
-    title: LEADS_WORKED,
-    draw: (compact) => <LeadsWorkedCard compact={compact} />,
-  },
-  {
-    key: 'weekly-reports',
-    title: TEAM_TITLE,
-    draw: (compact) => <TeamWeeksCard compact={compact} />,
-  },
-]
 
 /** The Overview's cards: one for each other dashboard on the list. */
 function otherModules(list: DashboardsOut | undefined): number {
@@ -64,7 +43,7 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
   // The BD pipeline, with Leads that worked and everyone's past weekly reports after its charts
   // (PLAN-V35 T5-6 and T5-2).
   bd: {
-    draw: (props) => <StandardView {...props} extra={BD_EXTRA} />,
+    draw: (props) => <BdView {...props} />,
     scoped: true,
     cards: () => 4,
     charts: true,

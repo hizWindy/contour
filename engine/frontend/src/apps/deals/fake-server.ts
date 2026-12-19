@@ -97,6 +97,11 @@ export interface DealServer {
    * Deals tick alone, so no call prep (PLAN-V32 choice 18).
    */
   signIn: 'off' | 'viewer' | 'no_hubspot_user' | 'staff'
+  /**
+   * The projects the demo site hides (PLAN-V39 choice 10). With one or more, the sign-in answer
+   * is the demo's: `demo: true` and `hidden_projects`. None: live's answer, as before.
+   */
+  hidden: string[]
   owners: DealOwners | 'fail'
   /** Every active deal, in the server's order: red, then amber, then green. */
   deals: DealRow[]
@@ -147,7 +152,10 @@ function problem({ status, code, title, detail }: Refusal): Response {
   return Response.json({ title, status, detail, code }, { status })
 }
 
-function signedIn(change: { role: 'viewer' | 'staff'; hubspot?: 'none' }): Response {
+function signedIn(
+  change: { role: 'viewer' | 'staff'; hubspot?: 'none' },
+  demo: { demo?: boolean; hidden_projects?: string[] } = {},
+): Response {
   return Response.json({
     auth_required: true,
     user: {
@@ -157,6 +165,7 @@ function signedIn(change: { role: 'viewer' | 'staff'; hubspot?: 'none' }): Respo
       ...change,
     },
     session: null,
+    ...demo,
   })
 }
 
@@ -430,10 +439,13 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
   server.sent.push({ method, path, search: url.searchParams, body, headers: request.headers })
 
   if (path === '/api/v1/auth/me') {
-    if (server.signIn === 'viewer') return signedIn({ role: 'viewer' })
-    if (server.signIn === 'no_hubspot_user') return signedIn({ role: 'staff', hubspot: 'none' })
-    if (server.signIn === 'staff') return signedIn({ role: 'staff' })
-    return Response.json({ auth_required: false, user: null, session: null })
+    const demo = server.hidden.length > 0 ? { demo: true, hidden_projects: server.hidden } : {}
+    if (server.signIn === 'viewer') return signedIn({ role: 'viewer' }, demo)
+    if (server.signIn === 'no_hubspot_user') {
+      return signedIn({ role: 'staff', hubspot: 'none' }, demo)
+    }
+    if (server.signIn === 'staff') return signedIn({ role: 'staff' }, demo)
+    return Response.json({ auth_required: false, user: null, session: null, ...demo })
   }
   // The deal's job in Ops: one, or none. Never an error (the route is open to anyone signed in).
   if (path.startsWith('/api/v1/client-jobs/by-deal/')) {
@@ -518,6 +530,7 @@ export function dealServer(changes: Partial<DealServer> = {}): DealServer {
   const server: DealServer = {
     sent: [],
     signIn: 'off',
+    hidden: [],
     owners: OWNERS,
     deals: [RED, AMBER, GREEN],
     sentence: null,

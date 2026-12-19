@@ -98,6 +98,7 @@ export function CardHost(props: CardHostProps) {
           key={shown.id}
           words={shown.words}
           source={shown.source}
+          {...(shown.why ? { why: shown.why } : {})}
           open={request?.id === shown.id}
           onClose={closeCard}
         />

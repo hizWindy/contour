@@ -256,6 +256,26 @@ describe('handOver', () => {
     expect(after).toMatchObject({ kind: 'show', again: true })
   })
 
+  it('passes the server’s own line on with the words, and says the line it is given', () => {
+    const why = "Reading a command isn't part of the demo. Log the call by hand instead."
+    const heard = { kind: 'dictation', words: 'Spoke to Jo', source: 'mic', why } as const
+    // A rep who logs calls: Log call opens, and the reason goes with the words.
+    const dictate = vi.fn(() => true)
+    expect(handOver(heard, { go: vi.fn(), dictate })).toEqual({ kind: 'close' })
+    expect(dictate).toHaveBeenCalledWith('Spoke to Jo', 'mic', why)
+    // Someone who can't: the bar says the line its page picks (the demo's), not live's "yet".
+    expect(handOver(heard, { go: vi.fn(), offLine: (line) => line ?? 'No line' })).toEqual({
+      kind: 'show',
+      line: why,
+      unsure: null,
+      again: false,
+    })
+    // With no line from the server, and none picked: live's words, as before.
+    expect(handOver(heard, { go: vi.fn() })).toMatchObject({
+      line: "The Assistant can't read commands yet.",
+    })
+  })
+
   it('says the Assistant can’t read commands yet, with the AI off (T3-5 opens Log call)', () => {
     expect(
       handOver({ kind: 'dictation', words: 'Spoke to Jo', source: 'mic' }, { go: vi.fn() }),

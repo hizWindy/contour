@@ -60,7 +60,7 @@ import { useAITasks } from '@/api/hooks/ai-tasks'
 import { useIsDemo } from '@/api/hooks/demo'
 import { useLiveVoiceMonth } from '@/api/hooks/live-voice'
 import type { SettingField, SettingValue } from '@/api/types'
-import { useIsPlatformAdmin } from '@/auth/can'
+import { useIsPlatformAdmin, useIsHidden } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
 import { springs, useStill } from '@/components/motion'
@@ -488,6 +488,7 @@ export default function AdminSettingsTab() {
   const aiTasks = useAITasks(platformAdmin)
   // Settings → Demo shows only on the demo site (PLAN-V39 choice 10): the server says which it is.
   const demoSite = useIsDemo()
+  const noAssistant = useIsHidden('assistant')
   const [drafts, setDrafts] = useState<Record<string, SettingValue>>({})
   const [details, setDetails] = useState(false)
   // The open entry is in the address, so a link opens it and Back works (PLAN-V37 choice 18).
@@ -547,7 +548,9 @@ export default function AdminSettingsTab() {
   const entries: Entry[] = groups.map((item) => ({ ...item, dirty: dirty.has(item.value) }))
   const learned: Entry = { value: LEARNED_ENTRY, label: LEARNED_TITLE, dirty: false }
   const server: Entry = { value: SERVER_ENTRY, label: serverEntryWords(fixed.length), dirty: false }
-  const extras = fixed.length > 0 ? [learned, server] : [learned]
+  // The names the mic learned are the Assistant's: with it hidden on the demo site their list
+  // answers "not found", so the entry is left out (PLAN-V39 T4-3). On live it is always there.
+  const extras = [...(noAssistant ? [] : [learned]), ...(fixed.length > 0 ? [server] : [])]
   const open: EntryId =
     [...entries, ...extras].find((entry) => entry.value === asked)?.value ??
     entries[0]?.value ??
@@ -687,7 +690,10 @@ export default function AdminSettingsTab() {
               error={errors[field.key]}
               details={details}
               resetting={reset.isPending}
-              under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
+              under={
+                // Live voice's month is the Assistant's too: no line that couldn't be read.
+                field.key === LIVE_VOICE_CAP && !noAssistant ? <LiveVoiceMonth /> : undefined
+              }
               onChange={onChange}
               onReset={onReset}
             />

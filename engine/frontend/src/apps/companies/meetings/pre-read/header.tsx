@@ -20,6 +20,7 @@ import { Link } from 'react-router'
 import { useMeeting } from '@/api/hooks/meetings'
 import type { MeetingFormOut } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
+import { useShownLink } from '@/auth/can'
 import { TickIn } from '@/components/motion'
 import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -96,18 +97,24 @@ export function PreReadHeader({
   justSent: boolean
 }) {
   const { meeting } = form
+  // Plain words when the demo site hides Companies: no link into a hidden project.
+  const company = useShownLink()(companyHref(meeting.company_key))
   return (
     <PageHeader
       icon={FileText}
       tone="companies"
       title={meeting.title.trim() || PRE_READ}
       description={
-        <Link
-          to={companyHref(meeting.company_key)}
-          className="rounded-sm font-semibold text-link underline-offset-4 hover:underline"
-        >
-          {meeting.company_name}
-        </Link>
+        company ? (
+          <Link
+            to={company}
+            className="rounded-sm font-semibold text-link underline-offset-4 hover:underline"
+          >
+            {meeting.company_name}
+          </Link>
+        ) : (
+          <span className="font-semibold">{meeting.company_name}</span>
+        )
       }
       // A column: the status line sits under the title whatever the width of its word.
       className="flex-col gap-3"

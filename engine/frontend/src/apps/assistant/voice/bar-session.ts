@@ -546,6 +546,14 @@ function holdForLimit(end: TalkEnd): void {
  */
 type Drain = 'shown' | 'quiet'
 
+/**
+ * The words as dictation: the AI that reads commands is off (409 `assistant_off`). `why` is the
+ * server's own line for it, when it gave one, for the demo site to say (PLAN-V39 T4-3).
+ */
+function dictationOf(words: string, source: CommandSource, why: string | null): Heard {
+  return { kind: 'dictation', words, source, ...(why ? { why } : {}) }
+}
+
 export class BarSession {
   private readonly onPage: AssistantOnPage | null
   private readonly where: (() => AssistantOnPage | null) | null
@@ -1837,7 +1845,7 @@ export class BarSession {
     const problem = toApiProblem(error)
     if (ear !== null && problem.status === 409 && problem.code === 'assistant_off') {
       this.busy = true
-      this.turnAnswered({ kind: 'dictation', words: turn.text, source: turn.source }, ear)
+      this.turnAnswered(dictationOf(turn.text, turn.source, problem.detail), ear)
       return
     }
     this.stopListening()
@@ -1864,7 +1872,7 @@ export class BarSession {
       this.busy = true
       this.current = turn
       const words = call.heard.trim() || turn.text
-      this.turnAnswered({ kind: 'dictation', words, source: turn.source }, ear, turn)
+      this.turnAnswered(dictationOf(words, turn.source, problem.detail), ear, turn)
       return
     }
     const reply = replyForProblem(problem)
@@ -1949,7 +1957,7 @@ export class BarSession {
     const problem = toApiProblem(error)
     if (problem.status === 409 && problem.code === 'assistant_off') {
       // The AI that reads commands is off: the words are dictation (choice 17).
-      this.answered({ kind: 'dictation', words: text, source })
+      this.answered(dictationOf(text, source, problem.detail))
       return
     }
     if (problem.status === 429) {

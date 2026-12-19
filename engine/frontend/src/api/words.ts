@@ -37,6 +37,11 @@ export const WORDS = {
     title: 'The demo is resetting',
     detail: 'Every sample is going back to how it started. This takes under a minute.',
   },
+  /**
+   * The same answer, read after the reset has ended: a form's box that was refused during it
+   * (PLAN-V39 T4-3). It stays true until the person presses again.
+   */
+  resetOver: { title: 'The demo was resetting', detail: 'It is done now. Try again.' },
   forbidden: { title: "This page isn't open to you", detail: 'Ask an admin if you need it.' },
   notFound: { title: "We can't find that", detail: 'It may have moved or been removed.' },
   fields: { title: 'Some fields need a fix', detail: 'Each one is listed below.' },

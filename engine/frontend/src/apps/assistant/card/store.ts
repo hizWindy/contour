@@ -22,7 +22,14 @@ export type CardRequest =
    * The AI that reads commands is off (choice 17): the words go in a new call note, and Log call
    * opens for the rep to pick the company (T3-5).
    */
-  | { id: number; kind: 'dictation'; words: string; source: CommandSource }
+  | {
+      id: number
+      kind: 'dictation'
+      words: string
+      source: CommandSource
+      /** The demo site's own line for why Log call opened, in place of the card's (PLAN-V39). */
+      why?: string
+    }
   /** An empty task or email card, from a button or Ctrl+K (PLAN-V23 T4-3). */
   | { id: number; kind: 'empty'; action: 'task' | 'email' }
 

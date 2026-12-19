@@ -466,3 +466,72 @@ describe('how often the site asks during a reset (PLAN-V39 T4-3, F1)', () => {
     expect(asked(backend, 'GET /lead-finder/leads')).toBe(1)
   })
 })
+
+describe('a form refused during a reset (PLAN-V39 T4-3, F7)', () => {
+  /** A form that keeps its refusal in a box until the next press, as New claim does. */
+  function Form() {
+    const send = useMutation({
+      mutationFn: async () =>
+        unwrap(
+          await api.POST('/schedules/{schedule_id}/run', {
+            params: { path: { schedule_id: 'sample' } },
+          }),
+        ),
+    })
+    return (
+      <>
+        <ConnectionBar />
+        {send.error ? <ErrorState error={send.error} context="The claim wasn't sent." /> : null}
+        <button
+          type="button"
+          onClick={() => {
+            send.mutate()
+          }}
+        >
+          Send claim
+        </button>
+        {send.isSuccess ? <p>Sent</p> : null}
+      </>
+    )
+  }
+
+  it('says the reset is over once it is, and that the claim still wasn’t sent', async () => {
+    const backend = demoBackend()
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Form />
+      </QueryClientProvider>,
+    )
+    act(() => {
+      screen.getByRole('button', { name: 'Send claim' }).click()
+    })
+    const box = await waitFor(() => {
+      const found = document.querySelector('[data-slot=error-state]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(box).toHaveTextContent('The demo is resetting')
+    expect(box).toHaveTextContent("The claim wasn't sent.")
+    expect(box).toHaveTextContent(BODY.detail)
+
+    // The reset ends. The box is still there: its words are true now too.
+    backend.resetting = false
+    act(() => {
+      screen.getByRole('button', { name: 'Try now' }).click()
+    })
+    await waitFor(() => {
+      expect(bar()).toBeNull()
+    })
+    expect(box).toHaveTextContent('The demo was resetting')
+    expect(box).toHaveTextContent("The claim wasn't sent.")
+    expect(box).toHaveTextContent('It is done now. Try again.')
+    expect(box).not.toHaveTextContent('The demo is resetting')
+    expect(box).toHaveAttribute('role', 'status')
+
+    act(() => {
+      screen.getByRole('button', { name: 'Send claim' }).click()
+    })
+    expect(await screen.findByText('Sent')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=error-state]')).toBeNull()
+  })
+})

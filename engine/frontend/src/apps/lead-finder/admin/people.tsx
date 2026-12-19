@@ -48,6 +48,7 @@ import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { isApiProblem } from '@/api/client'
+import { useIsDemo } from '@/api/hooks/demo'
 import {
   useAddPerson,
   useChangePerson,
@@ -144,6 +145,7 @@ import {
   ADD_WAYS,
   HOW_THEY_GET_IN,
   inviteStatus,
+  DEMO_DOMAIN,
   isOutside,
   type AddWay,
 } from './people-invite-words'
@@ -1020,7 +1022,11 @@ function AddPerson({
   const offer = hadIt ? deleted.find((person) => person.id === hadIt.personId) : undefined
   // PLAN-V37 choice 4: a non-Contour address is said under the email box, before an invite goes.
   const domains = useEmailDomains()
-  const outside = way === 'invite' && isOutside(email, domains.data)
+  // On the demo site the samples' own addresses (example.com) count as the team's: no warning
+  // for the address the demo itself uses (PLAN-V39 T4-3). Live's list is the server's alone.
+  const demo = useIsDemo()
+  const inside = demo && domains.data ? [...domains.data, DEMO_DOMAIN] : domains.data
+  const outside = way === 'invite' && isOutside(email, inside)
 
   const clearError = (field: string): void => {
     if (field === 'email') setHadIt(null)

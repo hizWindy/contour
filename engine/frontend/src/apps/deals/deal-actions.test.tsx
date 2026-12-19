@@ -650,3 +650,74 @@ describe.each([
     expect(within(dialog).queryByRole('link', { name: /The deal in HubSpot/ })).toBeNull()
   })
 })
+
+describe('a deal page while the demo site hides the Assistant (PLAN-V39 T4-3, F3)', () => {
+  it('offers no task, and the step still has its button and its words', async () => {
+    asLaptop()
+    exactClock()
+    const server = dealServer({ hidden: ['assistant'], reviews: { [RED_ID]: readyReview() } })
+    renderDeal()
+    await opened()
+    // The demo's answer is in: the buttons that make a task are gone, everywhere on the page.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Make it a task' })).toBeNull()
+    })
+    // This week is a call, and call prep is still there: the page's one Navy button.
+    const call = within(action()).getByRole('link', { name: 'Call' })
+    expect(navy()).toEqual([call])
+    expect(within(action()).getByText(CLAUDE_WEEK)).toBeInTheDocument()
+    // A step that would be a task keeps its words, with no button. An email step keeps its own.
+    const walk = stepRow('Book a site walk with the CFO.')
+    expect(walk.querySelector('[data-slot=button]')).toBeNull()
+    expect(walk).toHaveTextContent('Book a site walk with the CFO.')
+    expect(
+      within(stepRow('Send the revised floor plan.')).getByRole('button', {
+        name: 'Draft the email',
+      }),
+    ).toBeInTheDocument()
+    expect(sentTo(server, 'POST', TASK_PREVIEW)).toHaveLength(0)
+  })
+
+  it('says the quick step in words when a task was its only button', async () => {
+    asLaptop()
+    exactClock()
+    dealServer({
+      hidden: ['assistant'],
+      pages: { [RED_ID]: { deal: { ...RED, next_step: 'open' } } },
+    })
+    renderDeal()
+    await opened()
+    expect(within(action()).getByText(QUICK_WEEK)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(action()).queryByRole('button', { name: 'Make it a task' })).toBeNull()
+    })
+    expect(navy()).toEqual([])
+  })
+
+  it('keeps the suggested email, without its task button', async () => {
+    asLaptop()
+    exactClock()
+    const server = sampleServer()
+    server.hidden = ['assistant']
+    const { user } = renderDeal()
+    await opened(SAMPLE_NAME)
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Make it a task' })).toBeNull()
+    })
+    await user.click(screen.getByRole('button', { name: 'Suggested email' }))
+    const email = document.querySelector<HTMLElement>('#deal-email')
+    expect(email).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Make it a task' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Copy/ })).toBeInTheDocument()
+  })
+
+  it('on live nothing changes: a hidden list that names no project leaves the task', async () => {
+    asLaptop()
+    exactClock()
+    dealServer({ pages: { [RED_ID]: { deal: { ...RED, next_step: 'open' } } } })
+    renderDeal()
+    await opened()
+    const task = within(action()).getByRole('button', { name: 'Make it a task' })
+    expect(navy()).toEqual([task])
+  })
+})

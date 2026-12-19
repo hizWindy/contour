@@ -5,9 +5,11 @@
  */
 import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import { queryKeys } from '@/api/query'
 import type { LeadFinderRound, Run, RunSummary } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
-import { renderWithProviders } from '@/test/render'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import AdminRunsTab from './runs'
 import { barValue, daysOf, dayLine, statsOf } from './runs-stats'
 
@@ -128,6 +130,42 @@ describe('the stats (pure)', () => {
     const days = daysOf(SUMMARY, [], '2026-10-02', '2026-11-11')
     const [round] = statsOf({ ...ROUND, enabled: false }, days, '2026-11-11')
     expect(round?.from).toBe('2026-10-29')
+  })
+})
+
+describe('while the demo site hides the Lead Finder (PLAN-V39 T4-3, F3)', () => {
+  function renderWith(hidden: string[]) {
+    const queryClient = createTestQueryClient()
+    const me: SignIn = { state: 'off', demo: true, hiddenProjects: hidden }
+    queryClient.setQueryData(queryKeys.auth.me(), me)
+    return renderWithProviders(<AdminRunsTab />, { queryClient })
+  }
+
+  it('leaves the reject reasons out, asks nothing of the Lead Finder and keeps the cost', async () => {
+    const calls = answer()
+    renderWith(['lead_finder'])
+    const tabs = await screen.findByRole('tablist', { name: 'What to show' })
+    // With no round to read, the tabs still show: the month's spend and the cost per good lead.
+    expect(within(tabs).getAllByRole('tab').length).toBeGreaterThanOrEqual(2)
+    expect(within(tabs).getByRole('tab', { name: /Cost per good lead/ })).toBeInTheDocument()
+    expect(screen.queryByText('Why leads were rejected')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(
+      calls.filter(
+        (call) =>
+          call.path === '/api/v1/lead-finder/leads/reject-reasons' ||
+          call.path === '/api/v1/schedules/lead-finder',
+      ),
+    ).toEqual([])
+  })
+
+  it('keeps the reject reasons on the demo site while the Lead Finder shows', async () => {
+    const calls = answer()
+    renderWith(['ops'])
+    expect(await screen.findByText('Why leads were rejected')).toBeInTheDocument()
+    expect(calls.some((call) => call.path === '/api/v1/lead-finder/leads/reject-reasons')).toBe(
+      true,
+    )
   })
 })
 

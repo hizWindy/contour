@@ -16,6 +16,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { FormFact, MeetingFormOut } from '@/api/types'
+import { useShownLink } from '@/auth/can'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatTime } from '@/lib/format'
 import { whereWords } from '../words'
@@ -138,18 +139,24 @@ export function CompanyFields({ form }: { form: MeetingFormOut }) {
   const { meeting } = form
   const facts = form.facts.filter((fact) => !MEETING_FACTS.has(fact.label))
   const waiting = coming(form)
+  // Plain words when the demo site hides Companies: no link into a hidden project.
+  const company = useShownLink()(companyHref(meeting.company_key))
   return (
     <div className="flex flex-col gap-4">
       <Grid>
         <Field
           label={COMPANY}
           value={
-            <Link
-              to={companyHref(meeting.company_key)}
-              className="rounded-sm font-semibold text-link underline-offset-4 hover:underline"
-            >
-              {meeting.company_name}
-            </Link>
+            company ? (
+              <Link
+                to={company}
+                className="rounded-sm font-semibold text-link underline-offset-4 hover:underline"
+              >
+                {meeting.company_name}
+              </Link>
+            ) : (
+              <span className="font-semibold">{meeting.company_name}</span>
+            )
           }
         />
         {waiting

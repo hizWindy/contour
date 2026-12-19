@@ -344,15 +344,30 @@ export const DEMO_PROJECTS = [
   { id: 'dashboards', app: 'dashboards', pages: ['/reporting', '/dashboards'] },
   { id: 'companies', app: 'companies', pages: ['/companies', '/research', '/deals'] },
   { id: 'assistant', app: 'companies', pages: ['/assistant'] },
-  { id: 'strategy_meeting', app: 'strategy_meeting', pages: ['/strategy-meeting'] },
+  // A project's own report in Reporting goes with it, by its address too (`REPORT_OF` below).
+  {
+    id: 'strategy_meeting',
+    app: 'strategy_meeting',
+    pages: ['/strategy-meeting', '/reporting/strategy', '/dashboards/strategy'],
+  },
   { id: 'calendar', app: 'calendar', pages: ['/calendar'] },
   {
     id: 'lead_finder',
     app: 'lead_finder',
     pages: ['/start', '/runs', '/results', '/leads', '/rules', '/test-set'],
   },
-  { id: 'ops', app: 'ops', pages: ['/ops'] },
-  { id: 'finance', app: 'finance', pages: ['/finance'] },
+  { id: 'ops', app: 'ops', pages: ['/ops', '/reporting/ops', '/dashboards/ops'] },
+  {
+    id: 'finance',
+    app: 'finance',
+    pages: [
+      '/finance',
+      '/reporting/claims',
+      '/reporting/card_coding',
+      '/dashboards/claims',
+      '/dashboards/card_coding',
+    ],
+  },
 ] as const
 
 export type DemoProject = (typeof DEMO_PROJECTS)[number]['id']
@@ -522,6 +537,11 @@ export function useCan(...features: Feature[]): boolean {
 
 export function useCanWrite(...features: Feature[]): boolean {
   return canWrite(useMe().data, ...features)
+}
+
+/** True when the demo site hides this project (PLAN-V39 choice 10). Always false on live. */
+export function useIsHidden(project: DemoProject): boolean {
+  return isHiddenProject(useMe().data, project)
 }
 
 /**

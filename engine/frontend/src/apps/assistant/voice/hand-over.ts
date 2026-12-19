@@ -57,7 +57,13 @@ export type Heard =
   /** The command step read it into an action. */
   | { kind: 'command'; command: AssistantCommand; words: string; source: CommandSource }
   /** The AI that reads commands is off: the words are only words (dictation). */
-  | { kind: 'dictation'; words: string; source: CommandSource }
+  | {
+      kind: 'dictation'
+      words: string
+      source: CommandSource
+      /** The server's own line for why the command wasn't read, when it gave one. */
+      why?: string
+    }
 
 /** What the bar does next. */
 export type AfterAnswer =
@@ -87,7 +93,13 @@ export interface HandOverTools {
    * With the AI off: Log call opens with the words in a new call note (choice 17). False when the
    * rep can't log calls: then the bar says the Assistant can't read commands yet.
    */
-  dictate?: (words: string, source: CommandSource) => boolean
+  dictate?: (words: string, source: CommandSource, why: string | null) => boolean
+  /**
+   * The bar's line when the command wasn't read and Log call can't open either. Left out: "The
+   * Assistant can't read commands yet." The demo site says the server's own line instead
+   * (PLAN-V39 T4-3): nothing there is "yet".
+   */
+  offLine?: (why: string | null) => string
   /** For tests: starts a pre-read. */
   start?: StartPreRead
   /**
@@ -251,6 +263,7 @@ export function handOver(
   {
     go,
     dictate = () => false,
+    offLine = () => CANT_READ_YET,
     start = startPreRead,
     quickLog = () => false,
     canPrep = () => true,
@@ -262,8 +275,9 @@ export function handOver(
 ): AfterAnswer | Promise<AfterAnswer> {
   if (heard.kind === 'dictation') {
     // V still works as dictation: the words go in a new call note (choice 17).
-    if (dictate(heard.words, heard.source)) return CLOSE
-    return { kind: 'show', line: CANT_READ_YET, unsure: null, again: false }
+    const why = heard.why ?? null
+    if (dictate(heard.words, heard.source, why)) return CLOSE
+    return { kind: 'show', line: offLine(why), unsure: null, again: false }
   }
   const { command } = heard
   if (command.action === 'unclear') return unclearAnswer(command, heard.words)

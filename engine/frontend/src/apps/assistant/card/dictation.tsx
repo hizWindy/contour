@@ -25,20 +25,26 @@ import { AI_OFF } from './words'
 export interface DictationProps {
   words: string
   source: CommandSource
+  /**
+   * The demo site's own line for why the command wasn't read ("Reading a command isn't part of
+   * the demo. ..."), said in place of the card's (PLAN-V39 T4-3). Left out on live.
+   */
+  why?: string
   open: boolean
   onClose: () => void
 }
 
-export default function Dictation({ words, source, open, onClose }: DictationProps) {
+export default function Dictation({ words, source, why, open, onClose }: DictationProps) {
   const client = useQueryClient()
   const options = useCallNoteOptions()
   const onPhone = useMediaQuery(PHONE)
   const [state, setState] = useState<LogCallState>({ from: 'picker', picked: null })
 
-  // Once, as it opens: why Log call opened.
+  // Once, as it opens: why Log call opened. The reason is the one the card opened with.
+  const [line] = useState(why ?? AI_OFF)
   useEffect(() => {
-    toast(AI_OFF)
-  }, [])
+    toast(line)
+  }, [line])
 
   return (
     <LogCallSheet

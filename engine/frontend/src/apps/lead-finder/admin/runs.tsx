@@ -20,7 +20,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLeadFinderRound, useRejectReasons, useRunSummary, useRuns } from '@/api/hooks'
-import { useShownLink } from '@/auth/can'
+import { useShownLink, useIsHidden } from '@/auth/can'
 import type { Run } from '@/api/types'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
@@ -430,7 +430,10 @@ function RecentRuns({ runs }: { runs: Run[] }) {
 export default function AdminRunsTab() {
   const panelId = useId()
   const today = melbourneDate()
-  const round = useLeadFinderRound()
+  // With the Lead Finder hidden on the demo site, its round and its reject reasons aren't asked
+  // for, and the reasons' card is left out; the runs and their cost stay (PLAN-V39 T4-3).
+  const noLeadFinder = useIsHidden('lead_finder')
+  const round = useLeadFinderRound(!noLeadFinder)
   const [selected, setSelected] = useState<StatId>('round')
   // Enough days for this month and this round: 40 back covers both.
   const since = addDays(today, -40)
@@ -474,7 +477,7 @@ export default function AdminRunsTab() {
         </div>
       </Card>
       <RecentRuns runs={monthRuns} />
-      <RejectReasonsCard />
+      {noLeadFinder ? null : <RejectReasonsCard />}
     </div>
   )
 }
