@@ -23,7 +23,7 @@ made-up samples it adds at start live in `tests/e2e/samples.py`, whose `fill` ad
 - Three research reports are added at start for the Research tab (PLAN-V29 T3-3): Sample
   Headcount's own, fresh (from its lead, through the Lead Finder's report hook), one older than
   the days a report stays fresh ("Sample Logistics Pty Ltd", 45 days), and one that didn't finish
-  ("Sample Health Partners"). A research started in the tab runs with the FakeClaude, so its
+  ("Sample Allied Clinics"). A research started in the tab runs with the FakeClaude, so its
   findings arrive as a real one's do.
 - Three made-up active deals are added at start for the Deals tab (PLAN-V29 T5-5): one red, one
   amber with a ready review, and one green, for two made-up owners (`add_sample_deals`). The fake

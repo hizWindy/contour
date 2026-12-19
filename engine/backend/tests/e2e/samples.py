@@ -464,7 +464,7 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
 # --- Research reports (PLAN-V29 T3-3) ----------------------------------------------------------
 
 OLDER_REPORT = "Sample Logistics Pty Ltd"
-FAILED_REPORT = "Sample Health Partners"
+FAILED_REPORT = "Sample Allied Clinics"
 REPORT_AGE_DAYS = 45  # older than research_reuse_days (30): the tab says how old it is
 
 
