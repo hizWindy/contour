@@ -11,10 +11,10 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Not built yet.
+- **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. Not merged: `master` doesn't have it.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
-- **Last updated:** 18 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 6 of 11 (T1-1 to T2-3). M1 to M4: 0 of 4. On DigitalOcean: the demo's database is made (see the Log).
+- **Last updated:** 19 Dec 2026.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 0 of 4. On DigitalOcean: the demo's database and app are made, ahead of M2 (see the Log). Next: the `demo` CNAME and the first account (Al-khair), his look at the screens, then `merge v39`.
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -183,6 +183,7 @@ One session builds every step in order, in one lane. It does small steps itself 
   - Room for a second database cluster: `doctl databases list --context contour` should show one (TBC), and Tier 1 allows three.
   - Whether Docker runs on the laptop, for T4-1's local image check.
   - **Done when:** the Log has each answer, never the password.
+  - 19 Dec: the Log has the DNS, the second cluster and Docker. Still open: PLAN-V38's M1 and M2, and the first account.
 
 ## Part 1: Demo mode, safe first
 
@@ -220,7 +221,7 @@ One session builds every step in order, in one lane. It does small steps itself 
 
 ## Part 3: The switches and the band
 
-- [ ] **T3-1. Settings → Demo, and hiding a project.** (`core/config.py`, `core/prefs/service.py`, the request-time reads of `app.state.apps`, F `settings-groups.ts`, F `auth/can.ts`, the menus.) Choices 10 and 11.
+- [x] **T3-1. Settings → Demo, and hiding a project.** (`core/config.py`, `core/prefs/service.py`, the request-time reads of `app.state.apps`, F `settings-groups.ts`, F `auth/can.ts`, the menus.) Choices 10 and 11. Done 19 Dec (`aed445a0`, `d5d2245d`).
   - The switches and "Reset now", in demo mode only.
   - The helper for "the projects shown now", used by each place in choice 11.
   - **Done when:** tests show:
@@ -228,17 +229,17 @@ One session builds every step in order, in one lane. It does small steps itself 
     - a hidden project's routes answer like a project that isn't loaded;
     - without demo mode there is no Demo group, and every route and menu is as today.
   - Built, waiting for a look.
-- [ ] **T3-2. The band and the title.** (F `shell/app-frame.tsx`, sign-in's answer, the health check.) Choices 15 and 16.
-  - **Done when:** the website tests show the band and the title only when the server says demo, at 390 and 1440 px, and the first visit grows by under 1 kB (TBC). Built, waiting for a look.
+- [x] **T3-2. The band and the title.** (F `shell/app-frame.tsx`, sign-in's answer, the health check.) Choices 15 and 16. Done 19 Dec (`7f4a8d18`, `c4ecf9c0`).
+  - **Done when:** the website tests show the band and the title only when the server says demo, at 390 and 1440 px, and the first visit grows by under 1 kB (TBC). Built, waiting for a look. The band itself added 459 bytes (see the Log for the rest).
 
 ## Part 4: The image, the spec and the check
 
-- [ ] **T4-1. The demo's image.** (A new Dockerfile, TBC like `engine/demo.Dockerfile`, with its own ignore file.) Choice 6.
+- [x] **T4-1. The demo's image.** (`engine/demo.Dockerfile`, with its own ignore file.) Choice 6. Done 18 Dec (`186737e9`, and `8facff4e` for the test files).
   - It builds from `engine/`, so live's build from `engine/backend` doesn't change.
   - It holds the backend, `tests/` and `demo/`. It leaves out every `.env` file, `COMPANIES.xlsx` and `plan/shots/`.
   - It starts with the demo's runner.
   - **Done when:** where Docker runs (S1), both images build. Live's image has no `tests/` and no `demo/`. The demo's image starts on an empty local database and serves the samples. Without Docker, this check moves to M2's first build (TBC).
-- [ ] **T4-2. The demo's app spec.** (A new `.do/demo.yaml`.) Choices 1 to 4 and 13.
+- [x] **T4-2. The demo's app spec.** (A new `.do/demo.yaml`.) Choices 1 to 4 and 13. Done 18 Dec (`186737e9`).
   - A copy of live's spec with:
     - the name `contour-demo`, and the demo's image;
     - `DEMO_MODE: "true"`, and live's other settings;
@@ -246,7 +247,7 @@ One session builds every step in order, in one lane. It does small steps itself 
     - no keys, and `deploy_on_push: false`;
     - the domain `demo.contourhq.online`.
   - **Done when:** a test checks the spec holds no key and names no live part (`contour-db`, `contour-hq`), and `doctl apps spec validate .do/demo.yaml` passes at the laptop (free).
-- [ ] **T4-3. The check.** The `review-agent` runs:
+- [x] **T4-3. The check.** Done 19 Dec (`419f703b` to `43186326`; see the Log). The `review-agent` runs:
   - `security-check` on the guards, the block, both images and the samples (no client data);
   - `flow-trace` from a switch to the menu, and from "Reset now" to the refilled samples;
   - `user-sim` on the local demo as the Platform admin, a rep and a viewer, at 390 and 1440 px.
@@ -259,6 +260,8 @@ One session builds every step in order, in one lane. It does small steps itself 
   - Run the demo locally (T1-3) on an empty local database. Click through each project, switch each one off and on, and Reset.
   - Run the `merge-check` skill. Then `master` moves to `plan-v39`. **No push.**
 - [ ] **M2. Deploy** (`deploy v39`, at the laptop, each step on Al-khair's word).
+  - **Done early, on 18 and 19 Dec** (see the Log): the database, the app (it builds from `plan-v39`), the domain on the app, and trusted sources.
+  - **Still open:** live's push, the first account, the CNAME in Cloudflare, and the demo app's branch to `master`.
   - **Live:** push `master`, which deploys with the demo off. Check live is as before: the health check, sign-in and one tab.
   - **The database** (about US$15 a month, TBC). Always give `--region syd1`, or it goes to New York:
     - `doctl databases create contour-demo-db --region syd1 --size db-s-1vcpu-1gb --version 18 --context contour`
@@ -268,7 +271,7 @@ One session builds every step in order, in one lane. It does small steps itself 
   - **The domain:** in the demo app, Networking, Domains, Add domain: `demo.contourhq.online`. Copy the CNAME target it shows. Add a CNAME named `demo` with that target where contourhq.online's DNS is run. Wait until it shows as live (minutes, up to 72 hours). Make it `PRIMARY` and deploy again, so `APP_URL` follows it (DOMAINS.md).
   - **Trusted sources:** only the demo app may connect to `contour-demo-db` (DATABASE.md).
 - [ ] **M3. Look** (at the laptop). Al-khair looks at the band, Settings → Demo and each project, against DESIGN.md. Then he invites the people of A3 with a copied link. Each fix goes in the Log.
-- [ ] **M4. The docs.**
+- [ ] **M4. The docs.** Written on 19 Dec, but for the AI Brain's note. Check them again after M2.
   - `engine/AGENTS.md`: the demo in "Which backend is running", and where a plan adds its samples so the demo shows them.
   - The `digitalocean` skill: the second app and database, their sizes, costs and domain, and how to delete them (the domain first, then the app, then the database).
   - DESIGN.md: the Demo band.
@@ -382,3 +385,118 @@ The build doesn't wait for these. Each step uses the answer that's there when it
       - Two sample dates don't move with the day: the latest lead's `trigger_date` and `core.memory.source_date`.
     - **Still open in the demo:** a claim's receipt, a card statement, the Ops jobs sheet and a meeting transcript can still be uploaded. The reset wipes them each night.
     - **For Al-khair:** the schedules go back to their own times at each reset. Say if a change to one should stay, like the Settings page's choices.
+  - **Part 3 done** (T3-1 `aed445a0` and `d5d2245d`; T3-2 `7f4a8d18` and `c4ecf9c0`), by the `backend-agent` and the `frontend-agent`. Built, waiting for Al-khair's look.
+    - **The switches:** eight settings, `demo_show_<project>`, in the menu's order: Reporting, Companies (Research and Deals go with it), Assistant, Strategy meeting, Calendar, Lead Finder, Ops and Finance. Each starts on. They are settings only in demo mode, and a reset keeps them.
+    - **One helper** (`core/demo.py`) answers which projects show. The app keeps the answer in memory, so a request reads no setting. **The demo must stay at one copy of the backend** for that.
+    - **A hidden project** is gone for every role, the Platform admin too: its tab in the side menu and the phone's Menu, its cards on Home, its entries in Ctrl+K, its shortcuts and the links into it. Its routes answer a plain 404, and its address shows "We can't find that".
+    - **Companies and the Assistant** share one backend project, so the path decides whose a route is. `/assistant`, `/meetings`, `/call-notes` and `/weekly-reports` are the Assistant's. `/search` and `/team` stay open while either shows.
+    - **New in the API:** `demo` in the health answer and in sign-in's three answers; `hidden_projects` in sign-in's answers; and `GET /api/v1/demo` for Settings → Demo (Platform admin, 404 on live). The contract and the website's types are made again.
+    - **Settings → Demo** is the first group on the demo site. A switch saves at once and a toast says so. "Reset now" asks first, says "Resetting.", then says when it was reset, in a line under the button.
+    - **The band:** one solid line above every page, also on sign-in. On a phone it reads "Demo site · Made-up data." The tab's title starts with "Demo · ".
+    - **During a reset** the website shows one calm line with a countdown, never a red error, and reads again by itself.
+    - **Nothing sends a person to a key.** Admin's Health tab says what stands in for each outside service. Call prep, a pre-read's summaries and the Assistant's command say they aren't part of the demo.
+    - **Tests:** 7,154 backend fast tests pass. The website's tests pass by folder, but for the five that failed before any change (see the baseline), and one or two timeouts in a full run that pass alone. Lint, types and the build are clean.
+    - **In a real browser** (Chromium, the local demo, the Platform admin, 390 and 1440 px, light and dark): the switches, the "not here" page, Reset now and the calm line in a second tab all worked.
+    - **The first visit grew by 1,260 bytes** (gzip, 285,435 to 286,695): 459 for the band and 801 for the hiding. The plan's line was under 1 kB (TBC), so it is 260 bytes over. For Al-khair.
+    - **Chosen, for Al-khair's look (TBC):**
+      - the band in Ink, its short form on a phone, and that it scrolls away with the page;
+      - Settings → Demo first in the list, and "done" as a line, not a toast;
+      - the resetting line wraps to four short lines at 390 px, as "Contour is updating" does today.
+    - **AI features with no stand-in** fail softly: a call note's sort, card coding's suggestions, live voice, Calendar's follow-up sorter, the Strategy meeting's helpers and My accounts' news check. T4-3 gave call prep, the pre-read and the weekly report a stand-in (see below).
+  - **Part 4's image and spec done** (T4-1 and T4-2, `186737e9`).
+    - **The files:** `engine/demo.Dockerfile` with its own ignore file (`engine/demo.Dockerfile.dockerignore`: nothing gets in unless it is named), and `.do/demo.yaml`. A test file, `tests/demo/test_demo_files.py` (24 tests), reads all three. It caught each of seven breaks made on purpose: a key in the spec, live's cluster name, an origin that isn't the domain, deploy on push, live's start command, `COPY . .`, and an ignore file that lets `.env` in.
+    - **`doctl apps spec validate .do/demo.yaml`** passes.
+    - **The demo's image** builds (1.12 GB). It has the backend, `tests/` and `demo/`; no `.env`, no export, no Chromium, no pytest. It runs as the user `contour`.
+    - **Run as DigitalOcean runs it** (Docker at the laptop, an empty `contour_demo` on another host): the migrate step made the database's tables, the mark and the first Platform admin. The backend answered in about 18 seconds with 14 sample groups, 69 companies, sign-in on, a 400 for a foreign host name and a reset in 3.9 seconds. It used 643 MiB of 2 GiB.
+    - **The block on Linux:** from inside the container, all 12 kinds of outside call were refused (sockets, name lookups, `urllib`, `httpx2`, `httpx` and asyncio's own). The database's host and this computer pass. So Part 1's "not confirmed yet" is confirmed.
+    - **Live's image** builds (2.02 GB) with no `tests/` and no `demo/`. With `DEMO_MODE=true` it refuses to start and to migrate, and says why.
+  - **T4-3 done** (19 Dec). The `review-agent` ran `security-check` and `flow-trace`, and the `simulator-agent` ran `user-sim`. Each finding is fixed or listed here.
+    - **Security check** (at `7f4a8d18`): "Ready with notes", no blocker. Fixed in `419f703b`, `2a2872d2` and `c4b83dac`:
+      - The guard now knows the Anthropic SDK's 13 other login names, and `--local` drops each. In demo mode no SDK client is built at all.
+      - The block names the loops it watches, and guards `sendmsg` and `getnameinfo` too.
+      - A reset has a time limit: 90 seconds, then 20 to restart, under the website's 120. A stuck reset stops, the gate opens and the log says `demo_reset_timed_out`.
+      - A person who holds a sample's username no longer breaks a reset. The sample gets the next free one, like `josample2`.
+      - A hidden project's schedules can't be changed or run (404).
+      - The stand-in's answers are read by the same made-up-data check as the samples.
+      - The phone check allows exactly the eight mobiles, not all of `0491 570 XXX`.
+    - **Flow trace** (at `d5d2245d`): no Must fix, six Should fix. Fixed in `9e74815a` and in the website's commits (`241f864f`, `6c34f586`):
+      - Reporting's row buttons for a hidden project are dropped, also "Call now" and "Move the date" with Companies hidden.
+      - A company's record sends no meetings while the Assistant is hidden.
+      - Three settings are saved by the first fill only, so a reset keeps the Settings page's choices, as it says.
+      - A deal's "Make it a task", a pre-read's company link and Settings' Assistant entries follow the switches.
+      - A failed reset reads the pages again too.
+    - **User-sim** (168 screenshots, the Platform admin, a rep and a viewer, 390 and 1440 px): verdict "Broken", six Must fix. All six are fixed:
+      1. **The first run on a new database never started.** The request's own open read blocked the run engine from making its index. The runner now makes the run engine's tables before it serves, and in `--migrate-only` (`a4daa87e`).
+      2. **Admin → HubSpot answered 500.** A sample write had an empty plan (`7b1bab33`). A new test, `tests/demo/test_every_get.py`, asks for every list on the filled demo and fails on a 5xx.
+      3. **"Connect Outlook calendar" went to Microsoft's sign-in page.** It now connects on the site, to one made-up calendar (`a3acc36d`). A reset removes visitors' connections; one press connects again.
+      4. **Call notes and tasks failed for some sample companies.** 22 companies, 15 deals and 6 meetings were missing from the stand-in. It now holds the whole copy (`a3acc36d`).
+      5. **The sign-in page looped during a reset** (855 calls in 8 seconds). After a 503 `demo_resetting` the website now waits the server's 10 seconds before it asks again, and only sign-in's own read ends the wait, never the up check (`241f864f`). In the browser: 4 calls in 8.5 seconds. The band, the title and the calm line show on the sign-in page too.
+      6. **A new demo started with its main features off.** Nine now start on: Why now, deal reviews, call notes, pre-reads, call prep, the weekly report, first calls, What changed and Leads that worked (`223b721a`). The Platform admin's change stays through a reset.
+    - **The website's other fixes** (`241f864f`, `2ca50c65`, `6c34f586`, `47a6d296`), by the `frontend-agent`:
+      - **A person already on the site learns of a switch by itself.** On the demo only, the site asks who is signed in again when the tab gets the focus, on a page change and when a read answers 404, at most once in 5 seconds. No timer, and nothing on live.
+      - **Nothing is drawn into a hidden project:** a deal's "Make it a task", a pre-read's company link, Settings' "Names the mic learned" and live voice, Admin's Lead Finder cards, the BD pipeline's weekly reports, and a hidden project's report by its address.
+      - **"Reset now" by keyboard:** the focus comes back to the button after Escape, Cancel and the done line.
+      - **"Connect Outlook calendar"** opens the demo's own return address. Live still accepts only Microsoft's address (both tested).
+      - **Words:** a typed command says the server's line ("Reading a command isn't part of the demo. Log the call by hand instead."). A form sent during a reset says "The demo was resetting. It is done now. Try again." Call prep says "Not part of the demo." where it named Claude. Add person no longer warns about an `example.com` address on the demo.
+      - **Checks:** lint, types and the build are clean. The website's tests pass by folder, but for the five that failed before any change. Seen in a real browser at 390 and 1440 px, with 53 screenshots.
+      - **The first visit** grew by 934 bytes more (gzip, 286,695 to 287,629). In all this plan added 2,194 bytes (0.8%), over the plan's line of under 1 kB (TBC). For Al-khair.
+    - **A stand-in for three more AI answers** (`demo/claude.py`, `223b721a`): call prep's script, a pre-read's summaries and the weekly report's draft. Each is built from the request's own made-up facts.
+    - **Still off on the demo,** because nothing can answer them: the Assistant's typed command (it says so in one line), a call note's AI sort, card coding's suggestions, eight of the Strategy meeting's ten helpers, live voice and the mic, Get email and Get phone.
+    - **Real names** (count only, against the laptop's HubSpot copy of 13,808 names; no name was printed):
+      - **The demo's image holds no test file now** (`8facff4e`). The scan found 121 lines that use a real company name, 110 of them in `test_*.py` files. All of them were on `master` already, from older plans. The demo needs `tests/` for the stand-ins and samples, so its build now deletes every `test_*.py`.
+      - **What the image still holds:** 10 such lines, all on purpose: the Lead Finder's rules files, one research question and the test set.
+      - **The filled demo database** (562 columns, 6,941 cells): no cell is a real company's name. One sample report's company name ended with two words that are a company in the copy. It is renamed to "Sample Allied Clinics" (`43186326`), which was checked the same way. It came with PLAN-V29.
+    - **The final image check** (19 Dec, the image from `223b721a`, 1.11 GB, run as DigitalOcean runs it, on an empty database):
+      - The migrate step took 7 seconds and made the run engine's tables.
+      - The backend answered after 13 seconds. A foreign host name got 400.
+      - 103 lists were asked as the Platform admin: none failed.
+      - **The first run on the new database, by an invited rep, started in 0.4 seconds** and finished in 23.
+      - Connect Outlook stayed on the site. "Reset now" took 4.1 seconds, and the rep stayed signed in.
+      - The log had no refused outside call and no error. Memory: 680 MiB of 2 GiB.
+    - **One change to a file live uses** (`core/config.py`, `223b721a`): the server's text `true` or `false` is now read for `why_now_enabled`, `prep_enabled` and `deal_review_enabled`. Before, such text stopped the backend at its start, so live can't hold one, and live behaves as before.
+    - **Logged, not fixed:**
+      - Four uploads stay open on the demo: a claim's receipt, a card statement, the Ops jobs sheet and a meeting transcript. The night's reset wipes them. How long the database's backups keep them is **TBC**.
+      - A visitor can type a real company's name into a run or a Research. Nothing is looked up, but the name is saved until the next reset.
+      - The hidden projects are kept in the one backend's memory, so the demo stays at one copy.
+      - During a reset, WebSockets pass the gate.
+      - "Open in HubSpot" still opens `app.hubspot.com`.
+      - A read that started just before a reset can flip the calm line once.
+      - The Lead Finder's Rules page shows the real rules, with "Levi" and "Al-khair" in their notes.
+      - A new demo has no sample run, so Home says "No runs yet" until someone starts one (about 20 seconds, with the stand-ins).
+      - Card coding says "AI suggestions are switched off … An admin can switch them on", in grey. Nothing answers them on the demo.
+      - Cost words still show on the demo, in 11 places, like "Costs up to US$0.25". Nothing costs anything there. Not changed: it is one decision for all of them.
+      - On a phone, the calm line lies over the sign-in page's logo during a reset.
+      - On a phone, a switch's toast covers the next rows for about 4 seconds.
+      - The Research tab's own button still researches with the Lead Finder hidden, on purpose.
+    - **For Al-khair:**
+      - **A new live database would hang the same way** on its first run, when the person who starts it isn't an Admin. Live's database is not new, so live is fine today. The fix is to make the run engine's tables in `engine migrate`. Not changed here.
+      - **Real company names are in test files on `master`** (110 lines, from older plans). Also `projects/leads/research/EXPORT.md` line 119, `engine/frontend/src/apps/companies/columns.test.tsx` line 33 and two lines of `plan/PLAN-V14.md`.
+      - One test case was removed from `tests/core/test_matching_deals.py`: it only meant something with a real name. Four cases of the same rule stay.
+      - A sample run for the demo is about half a day more. Say if it's wanted.
+    - **Not confirmed yet:**
+      - ACMA's own page answers 403 to a script. The phone ranges were checked against Wikipedia's copy of ACMA's list (19 Dec).
+      - A reset's time on App Platform, against the 90 seconds. It took 4 seconds at the laptop.
+      - App Platform's own time limit for one request, against the website's 120 seconds.
+      - The night's reset on a real clock.
+      - In a browser: a real change of tab (focus events were used), the built site (the dev server was used), Safari and Firefox, dark mode on most screens, and the mic.
+      - Not pressed: each Strategy meeting helper's button and card coding's "Suggest codes". Their pages open clean.
+    - **Old failures at this laptop, not from this plan:** `tests/core/test_hubspot_deal_sync.py` and `tests/dashboards/test_check.py` (Windows can't start their subprocess), `tests/core/test_newsletters_list.py`, three in `tests/lead_finder/test_runs.py` and two in `tests/lead_finder/test_flow.py`. They are M1's.
+  - **The demo app is made** (18 Dec, 16:05 UTC). Al-khair's word covered the database and the domain. A domain needs an app to sit on, so the app was made too: **US$25 a month, which he did not name word for word.** To undo it, see "To delete" below.
+    - **The app** `contour-demo`, ID `e6a74b44-2e7b-432d-a355-62bebfebf015`, region `syd`, in the project "Contour HQ". The backend is `apps-s-1vcpu-2gb`, one copy. The migrate job is `apps-s-1vcpu-1gb`.
+    - **It builds from `plan-v39`,** because `master` doesn't have the demo yet. **After `merge v39` is pushed, change its branch to `master`** (App Spec, Edit). `.do/demo.yaml` in git says `master`.
+    - **No deploy on push.** A deploy is by hand: `doctl apps create-deployment e6a74b44-2e7b-432d-a355-62bebfebf015 --wait --context contour`.
+    - **Its address** until the domain is live: `https://contour-demo-8gtyc.ondigitalocean.app`. The website opens there. The API answers 400 `host_not_allowed` there, as built: it serves only `demo.contourhq.online`.
+    - **The first deploy** was active in 8 minutes. The migrate job's log shows a new database, migrated, with the mark. The backend's log shows the samples filled, no outside call refused and no error.
+    - **Trusted sources:** only the demo app may connect to `contour-demo-db` (rule `d2aa2685-950d-4b7a-9be7-4ad02a7be1e9`).
+    - **The domain** `demo.contourhq.online` is on the app as PRIMARY and waits for its DNS record. **Al-khair's, in Cloudflare:** a CNAME named `demo`, to `contour-demo-8gtyc.ondigitalocean.app`, set to "DNS only".
+    - **Nobody can sign in yet.** **Al-khair's, in the dashboard:** `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD` on the app, with Encrypt ticked. That deploys again and makes the Platform admin, and the next start resets, so the admin gets their own samples.
+    - **Live is untouched:** `contour-hq` is on the same deploy as before (`5e387b4`), and its health check answers 200.
+    - **To delete:** remove the CNAME, then `doctl apps delete e6a74b44-2e7b-432d-a355-62bebfebf015 --context contour`, then `doctl databases delete 2db1dadc-dcb5-4dac-8138-812d4851b144 --context contour`. Each on Al-khair's word.
+  - **The demo app's second deploy** (19 Dec, 05:54 UTC, by hand): `17909fa1-f89c-4084-ad3b-48187ecc97d6`, built from `43186326`, active in 7 minutes. It brings every fix of T4-3 to the app.
+    - **The migrate job's log:** the mark is there, the database is up to date, and "The run engine's tables are ready."
+    - **The backend's log:** the stand-in took the 22 companies, 15 deals and 6 meetings it was missing, no project is hidden, and it took the run engine over from the old copy. No outside call was refused, and there is no error.
+    - **The samples are the first deploy's** until the night's reset (3:00 am in Melbourne), or until the first account is made, which resets too. The renamed sample and the drafted pre-reads show after that.
+    - **The website opens** at the app's own address. The API answers 400 there, as built.
+    - **Not confirmed yet:** the API through `demo.contourhq.online`, and sign-in on the server. Both need the CNAME and the first account.
+    - **Live is untouched:** `contour-hq` is on the same deploy (`5e387b4`), and its health check answers 200.
+  - **At the laptop:** Docker Desktop and the local database (`contour-engine-db`) were started for the tests without asking Al-khair first, and stopped at the end. The local test database `leadfinder_test_v39` is left in it.

@@ -27,6 +27,7 @@ The run book is [engine/deploy/README.md](../../../engine/deploy/README.md) ("On
 - **Never read, print or store a token or password.** If sign-in is needed, Al-khair does it himself: `! doctl auth init --context contour`.
 - **The claude.ai DigitalOcean connector:** which account it is signed into is **TBC**. Use doctl instead.
 - **Since 25 Nov 2026, Windows App Control blocks `doctl.exe`** ("An Application Control policy has blocked this file"). Look through the connector instead: `apps/apps-get-deployment-status` with the app ID sees `contour-hq`, so for apps it reaches this account. It has no deploy action, so Al-khair presses Actions, Deploy in the dashboard.
+- **On 18 and 19 Dec 2026 `doctl.exe` ran again** at the laptop (PLAN-V39's Log made the demo's database and app with it). Whether the block is gone for good is **TBC**.
 
 ## What is live (20 Nov 2026)
 
@@ -38,6 +39,25 @@ The run book is [engine/deploy/README.md](../../../engine/deploy/README.md) ("On
 - **The project** "Contour HQ" holds the app and the database. The account's default project is "first-project".
 
 These facts change. Check them live before you state one (DOCTL.md, "Look").
+
+## The demo site (19 Dec 2026)
+
+A second app and a second database, made for [PLAN-V39](../../../plan/PLAN-V39.md) on 18 Dec 2026. It holds only made-up data and no keys. It shares nothing with live but the account and the project.
+
+- **The app:** `contour-demo`, ID `e6a74b44-2e7b-432d-a355-62bebfebf015`, region `syd`. It has `backend` (apps-s-1vcpu-2gb, one copy, US$25 a month), `web` (a static site) and `migrate` (a pre-deploy job, apps-s-1vcpu-1gb). Its spec is [.do/demo.yaml](../../../.do/demo.yaml), and its image is `engine/demo.Dockerfile`.
+- **The address:** `https://demo.contourhq.online`, once its DNS record is in (**TBC**: it waits for a CNAME named `demo`, to `contour-demo-8gtyc.ondigitalocean.app`, "DNS only", in Cloudflare, where contourhq.online's DNS is run). Until then the website opens at `https://contour-demo-8gtyc.ondigitalocean.app`, and the backend answers that address with 400 `host_not_allowed`.
+- **The database:** `contour-demo-db`, ID `2db1dadc-dcb5-4dac-8138-812d4851b144`, PostgreSQL 18, 1 node, `db-s-1vcpu-1gb`, 10 GiB, `syd1`, with the database `contour_demo`. About US$15 a month (**TBC**). Only the demo app is a trusted source. Its maintenance window is Tuesday 03:22 UTC, as DigitalOcean set it. How long its backups are kept is **TBC**.
+- **Deploys are by hand,** never on a push: `doctl apps create-deployment e6a74b44-2e7b-432d-a355-62bebfebf015 --wait --context contour`. A deploy restarts the demo and costs nothing more.
+- **Its branch:** it builds from `plan-v39` until `merge v39` is pushed. Then change it to `master` at Settings, App Spec, Edit. `.do/demo.yaml` in git already says `master`.
+- **No keys.** The demo refuses to start with a key or a login of an outside service set. The only values set by hand are `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`, by Al-khair in the dashboard, with Encrypt ticked.
+- **One copy only.** The demo keeps which projects are hidden in the backend's memory, so a second copy would disagree with the first.
+- **Changing its spec:** export the live spec, change that copy, and apply it. Applying `.do/demo.yaml` as it is would drop the two `FIRST_ADMIN_*` values, as on live.
+- **To delete it,** each on Al-khair's word, in this order:
+  1. Remove the `demo` CNAME in Cloudflare.
+  2. `doctl apps delete e6a74b44-2e7b-432d-a355-62bebfebf015 --context contour`
+  3. `doctl databases delete 2db1dadc-dcb5-4dac-8138-812d4851b144 --context contour`
+
+The "Ask first" rules hold for the demo too.
 
 ## Found on 20 Nov (for Al-khair to decide)
 
