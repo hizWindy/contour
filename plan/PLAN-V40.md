@@ -784,3 +784,13 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **The Engagement score** is "Not known yet" until our HubSpot copy holds a call or a meeting. A call counts when its outcome is "connected". A meeting counts when it has started and wasn't cancelled, a no-show or moved. Senior is by job title.
     - **The three checks:** `one_person` flags only when exactly one person was reached. `close_after_lease` uses the earliest lease end still ahead. On Today, a green deal whose only flag is an engagement one now shows its step.
     - **Words:** a lost point says "2 months" for 70 days, by the app's own rule. The plan's example says "70 days ago" (**TBC**, a look).
+  - **T1-5, the review of Part 1** (the `review-agent`, on a copy at `f9b79491`): ready to join, nothing that must be fixed first. The builder of Part 2 fixes these on lane D:
+    - **A history read that fails in a small sync was never tried again,** so a field's age stayed wrong for up to 7 days. The deals owed are now read at the next sync.
+    - **Engagement was "known" once our copy had either a call or a meeting.** With calls copied and meetings not, every deal would flag "No meeting in 90 days". Calls and meetings are now judged each on their own.
+    - **Fill in HubSpot didn't stamp the field's age,** so a gap a rep had just fixed would show as "not updated for a while".
+    - **An answer with no history in it was saved as "never set".** It now counts as a failed read: the old dates stay, with a warning.
+    - **Small:** Today's order counts only the flags that count, the two files' 90 days are checked against each other at start, and "Only one person" reads the same in both places.
+  - **T1-5, kept as built** (each **TBC**):
+    - **Today's count of deal steps grows.** A green deal whose only flag is an engagement one now shows a step, as this plan asks. A rep with 12 such deals sees up to 10 steps. The review's advice: count only deals with a flag that counts, and show green steps apart. Al-khair's look.
+    - **"Senior" by job title has false hits** (PLAN-V29's rule, now worth 15 points). "HR Business Partner" and "Head of Reception" count as senior, and "EA - CEO" counts as the CEO. It is Levi's rule (S2).
+    - **A call outcome a portal made itself never counts as "connected".** S1 counts the calls with no outcome name.
