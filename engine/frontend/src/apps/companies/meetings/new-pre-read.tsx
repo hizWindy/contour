@@ -399,7 +399,7 @@ function NewPreReadForm({
 }
 
 /**
- * The button in Meetings' header, and its dialog. An `ask` opens it by itself with its company
+ * The button in Meetings' header, Navy, and its dialog. An `ask` opens it by itself with its company
  * filled in, and the title takes the focus; `onAsked` then clears the ask from the address, so
  * Back or a reload doesn't open it again.
  */
@@ -434,8 +434,9 @@ export function NewPreRead({
         setOpen(next)
       }}
     >
+      {/* The Meetings page's one Navy button (Al-khair's ask of 20 Dec 2026). */}
       <DialogTrigger asChild>
-        <Button type="button" variant="outline">
+        <Button type="button">
           <FilePlus aria-hidden="true" />
           {NEW_PRE_READ}
         </Button>

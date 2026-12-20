@@ -13,14 +13,19 @@
  *   (`params.ts`).
  * - **A filter change** slides the highlight at once, and the new list fades in over 250ms, as a
  *   whole: the rows never move one by one.
- * - **Sync** (`sync.tsx`) reads HubSpot's meetings now. The line under the toolbar says when they
- *   were last read. Meetings that come with a read fade in once; the rest stay still.
+ * - **Sync** (`sync.tsx`) reads HubSpot's meetings now. It is in the header, beside New pre-read
+ *   (Al-khair's ask of 20 Dec 2026, waiting for his look), and the line under the header says when
+ *   they were last read. Meetings that come with a read fade in once; the rest stay still.
  * - **One status and one button a row** (`meeting-row.tsx`): Needs pre-read (Draft it), Drafting
  *   (Open), Draft ready (Check and send), Sent (Open), Draft failed (Open). Past rows say whether
  *   what was said is logged, with "Log meeting" (T3-11) while call notes are on: it opens the
  *   transcript box (`log-meeting.tsx`).
- * - **New pre-read** in the header, for a meeting that isn't in HubSpot (`new-pre-read.tsx`). The
+ * - **New pre-read** in the header, for a meeting that isn't in HubSpot (`new-pre-read.tsx`): the
+ *   page's one Navy button, before Sync, so the main one of the two is clear (20 Dec 2026). The
  *   Assistant's card opens it here by itself, with the company filled in (PLAN-V23 T4-2).
+ * - **On a phone** (20 Dec 2026, waiting for his look): the two buttons share the header's width,
+ *   and Upcoming or Past and whose meetings each fill their row, as the Owner list and the search
+ *   do, so no control leaves an empty space beside it.
  * - **The states:** loading (a still skeleton after 200ms), empty, and an error. While HubSpot's
  *   meetings can't be read yet, one quiet line says so in the server's words (`sentence`), the
  *   rows the server has still show, and New pre-read still works. My meetings and My team say why
@@ -32,8 +37,8 @@
  * The quiet line, the choices and New pre-read keep what the last list said while the next one
  * loads, so the toolbar under the line never jumps up and back.
  *
- * The page has no Navy button of its own: the work is on the rows, and each row's button is
- * quiet, so a list of drafts ready never shows five Navy buttons. New pre-read's dialog has one.
+ * New pre-read is the page's one Navy button. The work on the rows stays quiet, so a list of
+ * drafts ready never shows five Navy buttons. New pre-read's dialog has its own.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck, Info } from 'lucide-react'
@@ -65,7 +70,7 @@ import {
 import { warmOtherViews } from './prefetch'
 import { rowKey } from './rows'
 import { MeetingFormsOff, MeetingsPending, WaitingLine } from './states'
-import { SyncLine } from './sync'
+import { SyncButton, SyncLine } from './sync'
 import { MeetingsToolbar } from './toolbar'
 import { useMeetingsSync } from './use-sync'
 import {
@@ -298,18 +303,29 @@ function MeetingsContent() {
         tone="companies"
         title={MEETINGS_TITLE}
         description={onPhone ? undefined : MEETINGS_DESCRIPTION}
+        // On a phone the buttons share the whole width evenly, and go one under the other only when
+        // they can't fit side by side. Both grow from the same small width: from 0, New pre-read's
+        // padding counted on top, and it came out 16px wider than Sync.
+        actionsClassName="max-sm:w-full max-sm:*:flex-1 max-sm:*:basis-10"
         actions={
-          canWriteMeetings && formsOn && !off ? (
-            <NewPreRead
-              ask={ask}
-              onAsked={() => {
-                // Used: Back or a reload doesn't open it again.
-                void navigate(
-                  { pathname: location.pathname, search: location.search },
-                  { replace: true, state: null, preventScrollReset: true },
-                )
-              }}
-            />
+          canWriteMeetings && !off ? (
+            <>
+              {/* New pre-read waits for the list to say the forms are on. It comes before Sync, so
+                  on a laptop Sync, there from the start, stays where it is when it comes. */}
+              {formsOn ? (
+                <NewPreRead
+                  ask={ask}
+                  onAsked={() => {
+                    // Used: Back or a reload doesn't open it again.
+                    void navigate(
+                      { pathname: location.pathname, search: location.search },
+                      { replace: true, state: null, preventScrollReset: true },
+                    )
+                  }}
+                />
+              ) : null}
+              <SyncButton sync={sync} />
+            </>
           ) : undefined
         }
       />
@@ -317,17 +333,9 @@ function MeetingsContent() {
         <MeetingFormsOff />
       ) : (
         <>
+          {canWriteMeetings ? <SyncLine line={sync.line} /> : null}
           {line?.waiting ? <WaitingLine sentence={line.sentence} /> : null}
-          <div className="flex flex-col gap-2">
-            <MeetingsToolbar
-              view={view}
-              onChange={change}
-              who={who}
-              owners={owners}
-              sync={canWriteMeetings ? sync : undefined}
-            />
-            {canWriteMeetings ? <SyncLine line={sync.line} /> : null}
-          </div>
+          <MeetingsToolbar view={view} onChange={change} who={who} owners={owners} />
           <ListFade view={`${view.when}-${view.who}-${view.owner ?? ''}`}>{content}</ListFade>
         </>
       )}
