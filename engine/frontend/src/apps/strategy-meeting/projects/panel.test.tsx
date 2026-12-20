@@ -2,8 +2,9 @@
  * A project's panel (PLAN-V38 T2-3, choices 8 and 16): beside the list on a laptop and from the
  * bottom on a phone, its top, its facts, the Status and Win plan tabs and its foot; Edit for the
  * Run tick and for a rep on their own project, never for someone else's or a Viewer's; someone
- * else's change first; Take it off the list with Undo; and a project that went off the list. Made-up
- * names only.
+ * else's change first; "Take it off the list" beside Edit for the Run tick, with Undo, and gone
+ * from Edit (PLAN-V40 choice 39); and a project that went off the list. The four tabs, the Actions
+ * and Meetings tabs and Previous and Next are in `panel-tabs.test.tsx`. Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
@@ -415,14 +416,40 @@ describe('Edit', () => {
     expect(form).toHaveTextContent('4 of 5 Kept in HubSpot: change it there.')
     expect(within(form).getByRole('radiogroup', { name: 'Group' })).toBeInTheDocument()
   })
+})
 
-  it('takes a project off the list for the Run tick, with Undo', async () => {
+/** "Take it off the list", by its name for a screen reader. */
+function takeOffButton(dialog: HTMLElement, name: string): HTMLElement {
+  return within(dialog).getByRole('button', { name: `Take it off the list: ${name}` })
+}
+
+describe('Take it off the list', () => {
+  it("is beside Edit at the panel's top for the Run tick, and gone from Edit", async () => {
+    const { user } = show()
+    const dialog = await panel('Northwind Traders')
+    const edit = within(dialog).getByRole('button', {
+      name: 'Edit the group, Focus follow-up and rating',
+    })
+    const takeOff = takeOffButton(dialog, 'Northwind Traders')
+    expect(takeOff).toHaveTextContent('Take it off the list')
+    // One row, over the tabs: Edit, then Take it off the list.
+    const row = edit.closest('[data-slot="panel-changes"]')
+    expect(row).not.toBeNull()
+    expect(row).toContainElement(takeOff)
+    expect(edit.compareDocumentPosition(takeOff) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const tabs = within(dialog).getByRole('tablist')
+    expect(takeOff.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.click(edit)
+    const form = within(dialog).getByRole('form', { name: 'Edit: Northwind Traders' })
+    expect(within(form).queryByRole('button', { name: /Take it off the list/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /Take it off the list/ })).toBeNull()
+  })
+
+  it('takes a project off the list for the Run tick at once, with Undo', async () => {
     const { user, calls } = show()
     const dialog = await panel('Northwind Traders')
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
-    )
-    await user.click(within(dialog).getByRole('button', { name: 'Take it off the list' }))
+    await user.click(takeOffButton(dialog, 'Northwind Traders'))
 
     await waitFor(() => {
       expect(where()).toBe('/strategy-meeting')
@@ -455,6 +482,66 @@ describe('Edit', () => {
     expect(
       await screen.findByText('Northwind Traders is back on the list.', { exact: false }),
     ).toBeInTheDocument()
+    // One take off and one add in all: Undo acts once.
+    expect(changes(calls)).toHaveLength(2)
+  })
+
+  it('sends one request for a double click', async () => {
+    const { user, calls } = show()
+    const dialog = await panel('Northwind Traders')
+    await user.dblClick(takeOffButton(dialog, 'Northwind Traders'))
+    await waitFor(() => {
+      expect(where()).toBe('/strategy-meeting')
+    })
+    expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+  })
+
+  it('takes nothing off when someone else changed it first, and says so', async () => {
+    const project = findProject(keyProjects(), NORTHWIND)
+    if (!project) throw new Error('no Northwind')
+    const { user } = show({
+      more: {
+        [`${LIST_PATH}/${NORTHWIND}`]: (call: Call) =>
+          call.method === 'DELETE'
+            ? problem(409, 'project_changed', 'Changed by someone else', 'Read it again.')
+            : Response.json(projectPanel(project)),
+      },
+    })
+    const dialog = await panel('Northwind Traders')
+    await user.click(takeOffButton(dialog, 'Northwind Traders'))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Changed by someone else')
+    expect(where()).toContain(`project=${NORTHWIND}`)
+    expect(screen.queryByText('Northwind Traders is off the list.')).toBeNull()
+  })
+
+  it("says why in the server's words when Undo can't bring the deal back", async () => {
+    const { user } = show({
+      more: {
+        [LIST_PATH]: (call: Call) =>
+          call.method === 'POST'
+            ? problem(
+                404,
+                'deal_not_found',
+                "That deal isn't open in HubSpot's copy",
+                'It closed, or it was deleted.',
+              )
+            : undefined,
+      },
+    })
+    const dialog = await panel('Northwind Traders')
+    await user.click(takeOffButton(dialog, 'Northwind Traders'))
+    const toastLine = await screen.findByText('Northwind Traders is off the list.', {
+      exact: false,
+    })
+    await user.click(
+      within(toastLine.closest('[data-sonner-toast]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    expect(
+      await screen.findByText("That deal isn't open in HubSpot's copy", { exact: false }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Northwind Traders is back on the list.')).toBeNull()
   })
 })
 
@@ -499,7 +586,7 @@ function takeOffServer(
   }
 }
 
-/** Opens the project from its row, then takes it off the list from the panel's Edit. */
+/** Opens the project from its row, then takes it off the list from the panel's top. */
 async function takeOff(
   user: ReturnType<typeof show>['user'],
   id: string,
@@ -509,10 +596,7 @@ async function takeOff(
   await screen.findByRole('region', { name: 'Key projects by group' })
   await user.click(rowButton(id))
   const dialog = await panel(name)
-  await user.click(
-    within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
-  )
-  within(dialog).getByRole('button', { name: 'Take it off the list' }).focus()
+  takeOffButton(dialog, name).focus()
   await user.keyboard('{Enter}')
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -599,11 +683,10 @@ describe('who may change a project', () => {
   it("gives a Join tick Edit on their own project, without Take it off, and none on someone else's", async () => {
     const { user } = show({ signIn: person('staff', [JOIN]) })
     const dialog = await panel('Northwind Traders')
-    await user.click(
+    expect(
       within(dialog).getByRole('button', { name: 'Edit the group, Focus follow-up and rating' }),
-    )
-    expect(within(dialog).queryByRole('button', { name: 'Take it off the list' })).toBeNull()
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /Take it off the list/ })).toBeNull()
 
     await user.click(rowButton(SAMPLE_LEGAL))
     const theirs = await panel('Sample Legal')
@@ -627,6 +710,7 @@ describe('who may change a project', () => {
     const { calls } = show({ signIn: person('viewer', [JOIN, RUN]), list: viewerList })
     const dialog = await panel('Northwind Traders')
     expect(within(dialog).queryByRole('button', { name: /^Edit/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /Take it off the list/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Meeting settings' })).toBeNull()
     expect(changes(calls)).toEqual([])
   })

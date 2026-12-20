@@ -7,8 +7,15 @@
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import {
+  createBrowserRouter,
+  Link,
+  RouterProvider,
+  useLocation,
+  useSearchParams,
+} from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { sheetStepState } from '@/components/bottom-sheet/back-step'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { useClosePanel } from './close'
@@ -241,5 +248,116 @@ describe('a panel beside the list (a Key project)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
+  })
+})
+
+/**
+ * A page that changes the address while its sheet is open, as a Key project's panel does for its
+ * tab and its Previous and Next (PLAN-V40 choices 41 and 42): it carries the sheet's step.
+ */
+function Tabbed() {
+  const [params, setParams] = useSearchParams()
+  return (
+    <>
+      <PanelFrame
+        open={params.has('claim')}
+        onClose={() => {
+          setParams({}, { replace: true })
+        }}
+        title="Taxi to the Northwind site"
+        slot="claim-panel"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setParams({ claim: 'c1', part: 'notes' }, { replace: true, state: sheetStepState() })
+          }}
+        >
+          Notes
+        </button>
+        <Link to="/elsewhere">Elsewhere</Link>
+        <Done />
+      </PanelFrame>
+      <Where />
+    </>
+  )
+}
+
+function addressNow(): string {
+  return `${window.location.pathname}${window.location.search}`
+}
+
+/** The real browser router, on the test window's own history, as the app runs. */
+function showTabbed() {
+  window.history.replaceState(null, '', '/finance/claims?claim=c1')
+  const router = createBrowserRouter([
+    { path: '/finance/claims', element: <Tabbed /> },
+    { path: '/elsewhere', element: <Where /> },
+  ])
+  const view = renderWithProviders(<RouterProvider router={router} />, { withRouter: false })
+  return { ...view, router }
+}
+
+describe('a change of address while the sheet is open (a tab of the panel)', () => {
+  it("keeps the sheet's step, so closing takes it away and leaves no panel under it", async () => {
+    asPhone()
+    const { user, unmount } = showTabbed()
+    await waitFor(() => {
+      expect(sheetStep()).toBeDefined()
+    })
+    const push = vi.spyOn(window.history, 'pushState')
+    const back = vi.spyOn(window.history, 'back')
+
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    await waitFor(() => {
+      expect(addressNow()).toBe('/finance/claims?claim=c1&part=notes')
+    })
+    // Still the sheet's step, written in place: no new entry, and the sheet stays open.
+    expect(sheetStepState()).toBeDefined()
+    expect(push).not.toHaveBeenCalled()
+    expect(panel()).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => {
+      expect(addressNow()).toBe('/finance/claims')
+    })
+    // The step went by one Back, and the entry under it lost the panel: Back can't open it again.
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(sheetStepState()).toBeUndefined()
+    await waitFor(() => {
+      expect(panel()).not.toBeInTheDocument()
+    })
+    unmount()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('leaves for another page with the last address under it, so Back opens what was on screen', async () => {
+    asPhone()
+    const { user, unmount } = showTabbed()
+    await waitFor(() => {
+      expect(sheetStep()).toBeDefined()
+    })
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    await waitFor(() => {
+      expect(addressNow()).toBe('/finance/claims?claim=c1&part=notes')
+    })
+
+    await user.click(screen.getByRole('link', { name: 'Elsewhere' }))
+    await waitFor(() => {
+      expect(addressNow()).toBe('/elsewhere')
+    })
+
+    act(() => {
+      window.history.back()
+    })
+    await waitFor(() => {
+      expect(addressNow()).toBe('/finance/claims?claim=c1&part=notes')
+    })
+    expect(await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })).toBeVisible()
+    unmount()
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 30))
+    })
+    window.history.replaceState(null, '', '/')
   })
 })

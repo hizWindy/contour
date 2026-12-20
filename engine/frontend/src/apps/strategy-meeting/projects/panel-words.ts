@@ -1,8 +1,13 @@
 /**
- * A project's panel and its Edit (PLAN-V38 choice 16): the prototype's words with "AI" for
+ * A project's panel and its Edit (PLAN-V38 choice 16), and the panel's Actions and Meetings tabs
+ * and its Previous and Next (PLAN-V40 choices 39, 41 and 42): the prototype's words with "AI" for
  * "Claude", and this plan's own where it has none. Every word is Al-khair's to change at the look.
  */
-import type { StrategyGroupKey, StrategyHistory } from '@/api/hooks/strategy-projects'
+import type {
+  StrategyAgreedChange,
+  StrategyGroupKey,
+  StrategyHistory,
+} from '@/api/hooks/strategy-projects'
 import { formatShortDate, humanise } from '@/lib/format'
 import { BUSINESS_DEVELOPMENT, CLIENT_RELATIONS } from './words'
 
@@ -21,8 +26,102 @@ export const CONTRACT_BY = 'Contract by'
 export const LOCATION = 'Location'
 export const NOT_SET = 'Not set'
 
+/** The four tabs (PLAN-V40 choice 41). */
+export const PANEL_TABS = "The project's tabs"
 export const STATUS = 'Status'
+export const ACTIONS = 'Actions'
+export const MEETINGS = 'Meetings'
 export { WIN_PLAN } from '../kit/words'
+
+/** "Actions 3": a tab with its count, as a screen reader says it. */
+export function tabWithCount(name: string, count: number): string {
+  return `${name} ${String(count)}`
+}
+
+/** Previous and Next (choice 42). */
+export const STEP_THROUGH = 'Step through the projects'
+export const PREVIOUS_PROJECT = 'Previous project'
+export const NEXT_PROJECT = 'Next project'
+
+/** "2 of 14": where the open project is on the list as it shows, filters included. */
+export function placeWords(at: number, of: number): string {
+  return `${String(at)} of ${String(of)}`
+}
+
+/** The Actions tab. */
+export const ACTIONS_LOADING = "Loading the project's actions."
+export const ACTIONS_FAILED = "This project's actions couldn't be loaded right now."
+/** "No actions yet. They come from the meeting.", as a title and its line. */
+export const NO_ACTIONS_TITLE = 'No actions yet.'
+export const NO_ACTIONS_LINE = 'They come from the meeting.'
+export const PROJECT_ACTIONS = "The project's actions"
+export const EACH_IS_A_TASK =
+  'Each one is a HubSpot task, so ticking it here also ticks it on Tasks.'
+export const SHOW_ON_ACTIONS = 'Show these on Actions'
+
+/** "2 to do · 1 late · 3 done": the project's actions at a glance. */
+export function actionsSummary(open: number, late: number, done: number): string {
+  return [`${String(open)} to do`, late > 0 ? `${String(late)} late` : null, `${String(done)} done`]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** "The first 100 of 124. The rest are on Actions." */
+export function firstActions(shown: number, total: number): string {
+  return `The first ${String(shown)} of ${String(total)}. The rest are on Actions.`
+}
+
+/** The Meetings tab. */
+export const MEETINGS_LOADING = "Loading the project's meetings."
+export const MEETINGS_FAILED = "This project's meetings couldn't be loaded right now."
+export const NO_MEETINGS_YET = 'No meeting has talked about this project yet.'
+export const PROJECT_MEETINGS = "The project's meetings"
+export const SHOW_ALL = 'Show all'
+export const LOADING_THE_REST = 'Loading the rest…'
+export const ON_NOW = 'On now'
+export const WHAT_WAS_SAID = 'What was said'
+export const ACTIONS_AGREED = 'Actions agreed'
+export const CHANGES_AGREED = 'Changes agreed'
+/** A meeting that only agreed things for it, with no note. */
+export const NOTHING_SAID = 'No note was taken.'
+
+/** "Show all 8": how many meetings there are in all. */
+export function showAllWords(total: number): string {
+  return `${SHOW_ALL} ${String(total)}`
+}
+
+/** "The newest 5 of 8 meetings." */
+export function newestMeetings(shown: number, total: number): string {
+  return `The newest ${String(shown)} of ${String(total)} meetings.`
+}
+
+/** An agreed action's second line: "Jo Sample · by 18 Dec", then "Done", "Late" or "Closed". */
+export function agreedActionMeta(
+  owner: string | null,
+  dueOn: string,
+  status: 'open' | 'done' | 'closed',
+  late: boolean,
+  today: string,
+): string {
+  const state = status === 'done' ? 'Done' : status === 'closed' ? 'Closed' : late ? 'Late' : null
+  return [owner, `by ${formatShortDate(dueOn, today)}`, state].filter(Boolean).join(' · ')
+}
+
+/**
+ * An agreed change in plain words, with its values as the meeting's card showed them: "Close date:
+ * Wed 9 Dec 2026 to Fri 15 Jan 2027", "New date for "Send the proposal": Fri 18 Dec 2026", or
+ * "Closed "Send the proposal"".
+ */
+export function agreedChangeWords(change: StrategyAgreedChange): string {
+  const what = change.action_what ? `"${change.action_what}"` : 'an action'
+  const to = change.to_value ?? NOT_SET.toLowerCase()
+  if (change.kind === 'task_close') return `Closed ${what}`
+  if (change.kind === 'task_due') return `New date for ${what}: ${to}`
+  return `${change.field_label}: ${change.from_value ?? NOT_SET.toLowerCase()} to ${to}`
+}
+
+/** Where an agreed change is kept, after its words. */
+export const AGREED_WHERE = { hubspot: 'In HubSpot', contour: 'In Contour HQ' } as const
 export const STATUS_UPDATE = 'Status update'
 export const NO_UPDATE_YET = 'No update yet.'
 export const CHECK_DRAFT = "Check AI's draft in Status updates"
@@ -82,6 +181,11 @@ export const NOTHING_CHANGED = 'Nothing changed.'
 export const TAKE_OFF = 'Take it off the list'
 export const TAKING_OFF = 'Taking it off…'
 export const UNDO = 'Undo'
+
+/** "Take it off the list: Northwind Traders", for a screen reader. */
+export function takeOffLabel(company: string): string {
+  return `${TAKE_OFF}: ${company}`
+}
 export const CHANGED_TITLE = 'Changed by someone else'
 export const CHANGED_LINE =
   "The panel shows their change now. Make yours again if it's still needed."

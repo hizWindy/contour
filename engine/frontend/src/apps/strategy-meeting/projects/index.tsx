@@ -12,9 +12,13 @@
  * - **The list:** its two tabs, Everyone or Mine, the search with "Add to Key projects" beside it
  *   for the Run tick (PLAN-V40 choice 38), the sections and the rows (`list.tsx`), and the page's
  *   last lines: the deals not shown, and where a row is changed.
- * - **A project's panel** at `?project=<id>` (`panel.tsx`), and the Run tick's pop-ups: Set up, Add,
- *   Meeting settings and Keep the list right (a Viewer reads the last), whose code loads only when
- *   one is near.
+ * - **A project's panel** at `?project=<id>` (`panel.tsx`), with its tab at `?panel=`, and Previous
+ *   and Next through the list as it shows, filters included (PLAN-V40 choice 42): a step changes
+ *   the address, so Back steps back, and keeps the panel's tab. On a phone the panel is a sheet
+ *   with a history step of its own, so there a step changes the address in place and Back closes
+ *   the sheet, as it does on every sheet.
+ * - **The Run tick's pop-ups:** Set up, Add, Meeting settings and Keep the list right (a Viewer
+ *   reads the last), whose code loads only when one is near.
  * - **`?changed=1`** (the Strategy meeting report's Dates slipped, PLAN-V38 T7-1) opens it with
  *   "Show only these" on, when something changed since the last meeting.
  *
@@ -32,6 +36,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { prefetchListCheck } from '@/api/hooks/strategy-check'
 import {
+  projectPanelQueryOptions,
   useKeyProjects,
   type StrategyGroupKey,
   type StrategyProjects,
@@ -40,6 +45,7 @@ import {
 import { useCan, useCanWrite } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
+import { sheetStepState } from '@/components/bottom-sheet/back-step'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
@@ -59,9 +65,18 @@ import {
 import { firstUsable, listPlace, makeFocusKeeper, placesAround } from './focus-keeper'
 import { HeaderActions, UpToDate } from './header'
 import { KeyProjectList } from './list'
-import { copyIsStale, findProject, NO_FILTERS, STARTS_FOLDED, type Filters } from './model'
+import {
+  copyIsStale,
+  findProject,
+  NO_FILTERS,
+  shownIds,
+  STARTS_FOLDED,
+  stepsIn,
+  type Filters,
+} from './model'
 import { NowTile } from './now-tile'
 import { ProjectPanel } from './panel'
+import { closePanel, openPanel, PROJECT_PARAM } from './panel-tab'
 import { TalkFirst } from './talk-first'
 import { ChangedTile, CheckTile, QuarterTile } from './tiles'
 import {
@@ -163,7 +178,7 @@ function KeyProjects() {
   const noHubSpotUser = useNoHubSpotUser()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const openId = params.get('project')
+  const openId = params.get(PROJECT_PARAM)
   const tab: StrategyGroupKey = params.get('tab') === 'cr' ? 'cr' : 'bd'
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [folded, setFolded] = useState<ReadonlySet<StrategySectionKey>>(STARTS_FOLDED)
@@ -207,9 +222,8 @@ function KeyProjects() {
     setFilters(next)
   }
 
-  const openProject = (id: string): void => {
-    const active = document.activeElement
-    opener.current = active instanceof HTMLElement && active !== document.body ? active : null
+  /** The address with this project's panel open, and its row in sight: its section, its tab. */
+  const showProject = (id: string, keepTab: boolean): URLSearchParams => {
     const project = findProject(list, id)
     if (project && folded.has(project.section)) {
       setFolded((all) => {
@@ -218,27 +232,55 @@ function KeyProjects() {
         return open
       })
     }
-    if (id === openId) return
-    const next = new URLSearchParams(params)
-    next.set('project', id)
+    const next = openPanel(params, id, { keepTab })
     // Its row shows: on its group's tab.
     if (project?.group === 'cr') next.set('tab', 'cr')
     else if (project) next.delete('tab')
+    return next
+  }
+
+  const openProject = (id: string): void => {
+    const active = document.activeElement
+    opener.current = active instanceof HTMLElement && active !== document.body ? active : null
+    // From a row or a card the panel opens on Status.
+    const next = showProject(id, false)
+    if (id === openId) return
     void navigate({ search: `?${next.toString()}` }, { preventScrollReset: true })
   }
 
-  const closeProject = (): void => {
-    const next = new URLSearchParams(params)
-    next.delete('project')
-    setParams(next, { replace: true, preventScrollReset: true })
+  /**
+   * Previous or Next: the panel shows that project, on the tab it is on. A step back for the
+   * browser's Back button on a laptop. On a phone the panel's sheet has its own history step, so
+   * the address changes in place there, and Back closes the sheet.
+   */
+  const stepTo = (id: string): void => {
+    // The focus goes back to the row of the project that is open as the panel closes.
+    opener.current = null
+    const next = showProject(id, true)
+    const step = sheetStepState()
+    void navigate(
+      { search: `?${next.toString()}` },
+      { preventScrollReset: true, replace: step !== undefined, state: step },
+    )
+    // Its row comes into sight in the list beside the panel, once it is drawn.
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
+      if (typeof row?.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' })
+    })
   }
 
-  /** Taken off the list: its row goes once the list comes again, so the focus moves on from it. */
+  const closeProject = (): void => {
+    setParams(closePanel(params), { replace: true, preventScrollReset: true })
+  }
+
+  /**
+   * Taken off the list: its row goes once the list comes again, so the focus moves on from it.
+   * The panel closes itself right after, its own way (`take-off.tsx`).
+   */
   const takenOff = (): void => {
     const around = openId ? placesAround(openId) : []
     keeper.hold('take-off', () => [...around, listPlace(), setUpButton.current])
     opener.current = null
-    closeProject()
   }
 
   const returnFocus = (): HTMLElement | null => {
@@ -261,6 +303,16 @@ function KeyProjects() {
     // Once its deals are on the list, the first visit's Set up goes, and the list takes the focus.
     keeper.hold('pop-up', popUpPlaces)
   }
+
+  // Previous and Next follow the list as it shows: both groups' sections, the filters included.
+  const place = list ? stepsIn(shownIds(list, filters), openId) : null
+  const steps = place
+    ? {
+        ...place,
+        onStep: stepTo,
+        onNear: (id: string) => void client.prefetchQuery(projectPanelQueryOptions(id)),
+      }
+    : null
 
   const stale = list ? copyIsStale(list.copied_at, STALE_AFTER_HOURS) : false
   const empty = list !== undefined && list.count === 0
@@ -408,6 +460,7 @@ function KeyProjects() {
         onClose={closeProject}
         onTakenOff={takenOff}
         returnFocus={returnFocus}
+        steps={steps}
       />
 
       {canRun && list ? (

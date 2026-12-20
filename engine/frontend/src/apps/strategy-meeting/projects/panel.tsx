@@ -1,16 +1,27 @@
 /**
- * A project's panel (PLAN-V38 T2-3, choice 16), at `?project=<id>`: at the side on a laptop and a
- * tablet (576px), beside the list, and from the bottom on a phone (the shared `PanelFrame`).
+ * A project's panel (PLAN-V38 T2-3, choice 16; PLAN-V40 choices 39, 41 and 42), at `?project=<id>`:
+ * at the side on a laptop and a tablet (576px), beside the list, and from the bottom on a phone
+ * (the shared `PanelFrame`).
  *
- * - **Its top:** the group and the section with its colour mark, the company, the project and its
- *   place, the "Talk about it first" reasons (with AI's question when there is one) and four facts:
- *   the value, the rating, Strategy by (Location on Client relations, as the prototype has it) and
- *   Contract by.
- * - **Edit** for the Run tick, and for a rep on their own project (`edit.tsx`).
- * - **Two tabs.** Status: the update, the next action, what changed since the last meeting, the
- *   news that matters (T6-4, only when there is some), the description and the reps, where each
- *   fact is from and its history. Win plan: AI's win plan, or why there is none, then the handover
- *   note on a project in Client relations (`win-plan.tsx`, T6-1 and T6-2). All written ahead: the
+ * - **Its top:** Previous and Next with "2 of 14" on Key projects (`panel-steps.tsx`), the group
+ *   and the section with its colour mark, the company, the project and its place, the "Talk about
+ *   it first" reasons (with AI's question when there is one) and four facts: the value, the
+ *   rating, Strategy by (Location on Client relations, as the prototype has it) and Contract by.
+ * - **Edit** for the Run tick, and for a rep on their own project (`edit.tsx`), and beside it
+ *   **"Take it off the list"** for the Run tick, at once, with Undo (`take-off.tsx`).
+ * - **Four tabs,** on one row down to a 360px phone, by click and by the arrow keys, Home and End.
+ *   The open one is in the address (`?panel=actions`, `panel-tab.ts`), so Back, a link and a
+ *   reload keep it, and a step to the next project keeps it too.
+ *   - Status: the update, the next action, what changed since the last meeting, the news that
+ *     matters (only when there is some), the description and the reps, where each fact is from
+ *     and its history.
+ *   - Actions, with its count: the project's actions from every meeting, with their ticks
+ *     (`panel-actions.tsx`).
+ *   - Meetings, with its count: each meeting that talked about it (`panel-meetings.tsx`).
+ *   - Win plan: AI's win plan, or why there is none, then the handover note on a project in
+ *     Client relations (`win-plan.tsx`).
+ *
+ *   Actions and Meetings each ask for their rows when they open. The rest is written ahead: the
  *   panel never asks AI.
  * - **Its foot:** "Open the deal page" (with the Deals tick) and "Open in HubSpot" (not for someone
  *   with no HubSpot user).
@@ -18,8 +29,8 @@
  *   project that went off the list in plain words, and a failed read with Try again.
  */
 import { ExternalLink } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { toApiProblem } from '@/api/client'
 import {
   useProjectPanel,
@@ -32,6 +43,7 @@ import {
 import { useCan } from '@/auth/can'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { AiMadeMark } from '@/components/ai-working/ai-made'
+import { sheetStepState } from '@/components/bottom-sheet/back-step'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { TabIndicator } from '@/components/motion/tab-indicator'
@@ -57,9 +69,14 @@ import {
 import { UPDATES_PATH } from '../names'
 import { EditProject } from './edit'
 import { canEditHere } from './edit-body'
+import { ActionsTab } from './panel-actions'
+import { MeetingsTab } from './panel-meetings'
 import { Part } from './panel-part'
+import { Steps, type PanelSteps } from './panel-steps'
+import { asPanelTab, readPanelTab, writePanelTab, type PanelTab } from './panel-tab'
 import {
   ABOUT,
+  ACTIONS,
   CHANGED_LINE,
   CHANGED_TITLE,
   CHECK_DRAFT,
@@ -72,6 +89,7 @@ import {
   historyMeta,
   historyWords,
   LOCATION,
+  MEETINGS,
   NEW_TAB,
   NEXT_ACTION,
   NO_DESCRIPTION,
@@ -83,6 +101,7 @@ import {
   OPEN_IN_HUBSPOT,
   PANEL_FAILED,
   PANEL_LOADING,
+  PANEL_TABS,
   PROJECT_GONE,
   PROJECT_GONE_LINE,
   RATING,
@@ -91,12 +110,14 @@ import {
   STATUS,
   STATUS_UPDATE,
   STRATEGY_BY,
+  tabWithCount,
   TALK_ABOUT_IT_FIRST,
   updatedOn,
   VALUE,
   WHERE_FROM,
   WIN_PLAN,
 } from './panel-words'
+import { TakeOffButton } from './take-off'
 import { WinPlanTab } from './win-plan'
 import { askWords, NO_MEETING_YET } from './words'
 
@@ -306,20 +327,52 @@ function StatusTab({
   )
 }
 
-type PanelTab = 'status' | 'win-plan'
+/** A tab of the panel: its name, its count when it has one, and the line under the open one. */
+function PanelTabTrigger({
+  value,
+  open,
+  name,
+  count,
+  icon,
+}: {
+  value: PanelTab
+  open: PanelTab
+  name: string
+  count?: number
+  icon?: ReactNode
+}) {
+  return (
+    <TabsTrigger
+      value={value}
+      // "Actions 3" for a screen reader: the name and the count are two parts with a gap.
+      aria-label={count === undefined ? undefined : tabWithCount(name, count)}
+      // Four on one row down to a 360px phone: each as wide as its words, sharing what is left.
+      className="min-w-0 flex-auto px-1.5 touch:min-h-11 focus-visible:outline-offset-[-2px] sm:flex-none sm:px-3"
+    >
+      {icon}
+      {name}
+      {count === undefined ? null : (
+        <span className="text-caption font-normal text-muted-foreground tabular-nums">{count}</span>
+      )}
+      <TabIndicator group="project-panel" active={open === value} />
+    </TabsTrigger>
+  )
+}
 
 interface BodyProps {
   panel: StrategyProjectPanel
   sections: Partial<Record<StrategySectionKey, string>>
   today: string
   canRun: boolean
+  /** The open tab, from the address. */
+  tab: PanelTab
+  onTab: (tab: PanelTab) => void
   onTakenOff: () => void
   /** Reads the panel again (the win plan's Try again). */
   onRetry: () => void
 }
 
-function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps) {
-  const [tab, setTab] = useState<PanelTab>('status')
+function Body({ panel, sections, today, canRun, tab, onTab, onTakenOff, onRetry }: BodyProps) {
   const [editing, setEditing] = useState(false)
   const [changed, setChanged] = useState(false)
   // The form went (saved, cancelled or Esc): the focus goes back to Edit, not to the page's top.
@@ -327,6 +380,7 @@ function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps
   const project = panel.project
   const editable = project.can_change && canEditHere(panel.sources)
   const card = panel.card
+  const name = project.company_name ?? project.deal_name
   return (
     <div className="flex flex-col gap-5">
       {!project.in_copy ? (
@@ -347,7 +401,6 @@ function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps
           key={project.version}
           project={project}
           sources={panel.sources}
-          canRun={canRun}
           onDone={() => {
             backToEdit.current = true
             setEditing(false)
@@ -355,33 +408,46 @@ function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps
           onConflict={() => {
             setChanged(true)
           }}
-          onTakenOff={onTakenOff}
         />
       ) : (
         <div className="flex flex-col gap-3">
           <Facts project={project} today={today} />
-          {editable ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start touch:h-11"
-              aria-label={EDIT_LABEL}
-              data-edit-project=""
-              ref={(button) => {
-                if (button && backToEdit.current) {
-                  backToEdit.current = false
-                  button.focus()
-                }
-              }}
-              onClick={() => {
-                setChanged(false)
-                setEditing(true)
-              }}
-            >
-              <ICONS.edit aria-hidden="true" />
-              {EDIT}
-            </Button>
+          {editable || canRun ? (
+            <div data-slot="panel-changes" className="flex flex-wrap items-center gap-2">
+              {editable ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={EDIT_LABEL}
+                  data-edit-project=""
+                  ref={(button) => {
+                    if (button && backToEdit.current) {
+                      backToEdit.current = false
+                      button.focus()
+                    }
+                  }}
+                  onClick={() => {
+                    setChanged(false)
+                    setEditing(true)
+                  }}
+                >
+                  <ICONS.edit aria-hidden="true" />
+                  {EDIT}
+                </Button>
+              ) : null}
+              {canRun ? (
+                <TakeOffButton
+                  // Read again after someone else's change: it sends the version that is there now.
+                  key={project.version}
+                  project={project}
+                  onConflict={() => {
+                    setChanged(true)
+                  }}
+                  onTakenOff={onTakenOff}
+                />
+              ) : null}
+            </div>
           ) : null}
         </div>
       )}
@@ -389,28 +455,43 @@ function Body({ panel, sections, today, canRun, onTakenOff, onRetry }: BodyProps
       <Tabs
         value={tab}
         onValueChange={(value) => {
-          setTab(value === 'win-plan' ? 'win-plan' : 'status')
+          onTab(asPanelTab(value))
         }}
       >
-        <TabsList className="w-full justify-start">
-          <TabsTrigger
-            value="status"
-            className="flex-none touch:min-h-11 focus-visible:outline-offset-[-2px]"
-          >
-            {STATUS}
-            <TabIndicator group="project-panel" active={tab === 'status'} />
-          </TabsTrigger>
-          <TabsTrigger
+        <TabsList
+          aria-label={PANEL_TABS}
+          data-slot="panel-tabs"
+          className="w-full justify-start gap-0 sm:gap-1"
+        >
+          <PanelTabTrigger value="status" open={tab} name={STATUS} />
+          <PanelTabTrigger
+            value="actions"
+            open={tab}
+            name={ACTIONS}
+            count={panel.action_count ?? 0}
+          />
+          <PanelTabTrigger
+            value="meetings"
+            open={tab}
+            name={MEETINGS}
+            count={panel.meeting_count ?? 0}
+          />
+          <PanelTabTrigger
             value="win-plan"
-            className="flex-none touch:min-h-11 focus-visible:outline-offset-[-2px]"
-          >
-            <ICONS.winPlan aria-hidden="true" />
-            {WIN_PLAN}
-            <TabIndicator group="project-panel" active={tab === 'win-plan'} />
-          </TabsTrigger>
+            open={tab}
+            name={WIN_PLAN}
+            // Its icon from a tablet up: on a phone the four names take the row.
+            icon={<ICONS.winPlan aria-hidden="true" className="max-sm:hidden" />}
+          />
         </TabsList>
         <TabsContent value="status" className="min-w-0">
           <StatusTab panel={panel} sections={sections} today={today} />
+        </TabsContent>
+        <TabsContent value="actions" className="min-w-0">
+          <ActionsTab projectId={project.id} name={name} />
+        </TabsContent>
+        <TabsContent value="meetings" className="min-w-0">
+          <MeetingsTab projectId={project.id} />
         </TabsContent>
         <TabsContent value="win-plan" className="min-w-0">
           <WinPlanTab
@@ -464,10 +545,19 @@ export interface ProjectPanelProps {
   list: StrategyProjects | undefined
   canRun: boolean
   onClose: () => void
-  /** Taken off the list: the panel closes, and its row goes once the list comes again. */
+  /**
+   * Taken off the list, just before the panel closes: its row goes once the list comes again, so
+   * the page moves the focus on from it.
+   */
   onTakenOff?: () => void
   /** Where the focus goes as it closes: the project's row. */
   returnFocus: () => HTMLElement | null
+  /** Previous and Next, on Key projects. Null: the open project isn't on the list as it shows. */
+  steps?: PanelSteps | null
+}
+
+function nothing(): void {
+  // The page has nothing of its own to do.
 }
 
 export function ProjectPanel({
@@ -476,10 +566,21 @@ export function ProjectPanel({
   list,
   canRun,
   onClose,
-  onTakenOff = onClose,
+  onTakenOff = nothing,
   returnFocus,
+  steps = null,
 }: ProjectPanelProps) {
   const read = useProjectPanel(projectId)
+  const [params, setParams] = useSearchParams()
+  const tab = readPanelTab(params)
+  const setTab = (next: PanelTab): void => {
+    // In place: a tab isn't a step back. On a phone the sheet's history step stays the sheet's.
+    setParams((current) => writePanelTab(current, next), {
+      replace: true,
+      preventScrollReset: true,
+      state: sheetStepState(),
+    })
+  }
   const open = projectId !== null
   const panel = open ? read.data : undefined
   const project = panel?.project ?? (open ? start : null)
@@ -497,23 +598,32 @@ export function ProjectPanel({
         .filter(Boolean)
         .join(' · ')
     : ''
-  const eyebrow = project ? (
-    <p className="flex items-center gap-2 text-caption text-muted-foreground">
-      <SectionMark tone={SECTION_TONES[project.section]} />
-      <span className="min-w-0 text-pretty">
-        {GROUP_NAMES[project.group]} · {panel?.section_name ?? sections[project.section] ?? ''}
-      </span>
-    </p>
-  ) : null
+  const eyebrow =
+    project || steps ? (
+      <div className="flex flex-col gap-2">
+        {steps ? <Steps steps={steps} /> : null}
+        {project ? (
+          <p className="flex items-center gap-2 text-caption text-muted-foreground">
+            <SectionMark tone={SECTION_TONES[project.section]} />
+            <span className="min-w-0 text-pretty">
+              {GROUP_NAMES[project.group]} ·{' '}
+              {panel?.section_name ?? sections[project.section] ?? ''}
+            </span>
+          </p>
+        ) : null}
+      </div>
+    ) : null
 
   const body = !open ? null : panel ? (
     <Body
-      // Another project starts afresh: its form shut, its tab back on Status.
+      // Another project starts afresh: its form shut. Its tab is the address's.
       key={panel.project.id}
       panel={panel}
       sections={sections}
       today={today}
       canRun={canRun}
+      tab={tab}
+      onTab={setTab}
       onTakenOff={onTakenOff}
       onRetry={() => void read.refetch()}
     />
