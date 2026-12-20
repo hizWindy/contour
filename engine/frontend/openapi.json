@@ -33630,9 +33630,37 @@
             "title": "Ask Next",
             "type": "array"
           },
+          "ask_owner": {
+            "description": "PLAN-V40: up to 3 questions for a check-in with the deal's owner (AI is asked for 2 or 3), each with its sources. Show them as 'Ask {owner}' only when the person looking isn't the deal's owner (the page's `is_owner`). Empty on reviews made before PLAN-V40",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Ask Owner",
+            "type": "array"
+          },
+          "based_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V40: what the review read, made by code from the facts sent, like 'Based on 8 calls, 2 meetings, HubSpot and a research report from 3 Dec.' None on reviews made before PLAN-V40",
+            "title": "Based On"
+          },
+          "doesnt_match": {
+            "description": "PLAN-V40: up to 3 of the deal's fields that a call or the research disagrees with, each once, each citing a call or the report. Empty when none does, and on reviews made before PLAN-V40",
+            "items": {
+              "$ref": "#/components/schemas/ReviewMismatch"
+            },
+            "title": "Doesnt Match",
+            "type": "array"
+          },
           "dropped": {
             "default": 0,
-            "description": "Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill",
+            "description": "Lines left out: no source we have, a verdict that names another rating, a missing field's line about a field the deal doesn't miss, a doesn't-match line about a field the deal doesn't have or with no call or report behind it, or a bad fill",
             "title": "Dropped",
             "type": "integer"
           },
@@ -33669,6 +33697,14 @@
             "title": "Next Steps",
             "type": "array"
           },
+          "reasons": {
+            "description": "PLAN-V40: up to 3 reasons for the verdict, each with its sources, the strongest first. AI's, or with `verdict.from_checks` the top flags. Empty on reviews made before PLAN-V40",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
           "this_week": {
             "anyOf": [
               {
@@ -33680,8 +33716,19 @@
             ],
             "description": "What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32"
           },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V40: the verdict's word and sentence. None on reviews made before PLAN-V40: show their `where_it_stands`, as before"
+          },
           "where_it_stands": {
-            "description": "Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32",
+            "description": "Only on reviews made from PLAN-V32 to PLAN-V40: up to 3 short lines from the calls, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on every other review: since PLAN-V40 the verdict and its reasons take its place",
             "items": {
               "$ref": "#/components/schemas/ReviewLine"
             },
@@ -33875,6 +33922,44 @@
           "sources"
         ],
         "title": "ReviewLine",
+        "type": "object"
+      },
+      "ReviewMismatch": {
+        "description": "One of the deal's fields that a call or the research disagrees with (PLAN-V40 choice\n11), like \"Says March 2028, but the 19 Oct call says the lease ends June 2027\".",
+        "properties": {
+          "field": {
+            "description": "Our name for the deal's field, like close_date or amount: one that has a value. Never the stage",
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "description": "The field in words",
+            "examples": [
+              "Close date"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "sources",
+          "field",
+          "label"
+        ],
+        "title": "ReviewMismatch",
         "type": "object"
       },
       "ReviewMissing": {
@@ -34242,6 +34327,60 @@
           "sources"
         ],
         "title": "ReviewStep",
+        "type": "object"
+      },
+      "ReviewVerdict": {
+        "description": "The verdict's word and its one sentence (PLAN-V40 choices 8, 10 and 13). The word is the\nchecks'. The sentence is AI's when it cites a fact we have and names no other rating; else\nthere is none, or with too little to judge, code's \"Not enough to judge\". The reasons are the\nreview's `reasons`.",
+        "properties": {
+          "from_checks": {
+            "description": "true: the sentence isn't AI's, and the review's `reasons` are the top flags, each citing its check. Show the block as 'From the deal's checks', never as AI",
+            "title": "From Checks",
+            "type": "boolean"
+          },
+          "sources": {
+            "description": "The ids of the facts the sentence rests on. Empty when it isn't AI's",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The verdict in one sentence, about 20 words at most. With `thin`: 'Not enough to judge: no calls, meetings or research in 90 days.' null: AI's sentence was left out (no source we have, or it named another rating), so the block is the checks'",
+            "title": "Text"
+          },
+          "thin": {
+            "description": "true: no connected call, held meeting or fresh research report in the look-back (90 days, TBC), so there is too little to judge, and `text` says so",
+            "title": "Thin",
+            "type": "boolean"
+          },
+          "word": {
+            "description": "From the checks' rating when the review was made: on_track (green), needs_a_look (amber) or off_track (red). Never AI's. The deal's rating today is the page's `deal.rating`",
+            "enum": [
+              "on_track",
+              "needs_a_look",
+              "off_track"
+            ],
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "text",
+          "sources",
+          "from_checks",
+          "thin"
+        ],
+        "title": "ReviewVerdict",
         "type": "object"
       },
       "RivalOut": {

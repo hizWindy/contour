@@ -123,14 +123,17 @@ def sample_why(company: str | None) -> WhyNowAnswer:
 def sample_review() -> DealReviewAnswer:
     """A deal review as Claude would write it from a review's facts: each line cites the deal
     (F1, F2) or the newest call (C1), and the call gives the second contact talked to. PLAN-V32:
-    where the deal stands, a kind for each step, each step's why, the questions for the next call,
-    and a line for the deal overview, kept only for a deal whose stage needs it and has it empty."""
+    a kind for each step, each step's why, the questions for the next call, and a line for the
+    deal overview, kept only for a deal whose stage needs it and has it empty. PLAN-V40: the
+    verdict's sentence and its reasons first, and the questions for the deal's owner. No field
+    that doesn't match: which fields a deal has depends on the deal."""
 
     def line(text: str, *sources: str) -> ReviewLine:
         return ReviewLine(text=text, sources=list(sources))
 
     return DealReviewAnswer(
-        where_it_stands=[
+        verdict=line("The need is real, but the deal has no budget and no date yet.", "C1", "F2"),
+        reasons=[
             line("They need the second floor fitted out by March.", "C1"),
             line("No call names a budget yet.", "F2"),
         ],
@@ -161,9 +164,14 @@ def sample_review() -> DealReviewAnswer:
                 sources=["C1"],
             )
         ],
+        doesnt_match=[],
         ask_next=[
             line("Who signs the contract?", "F1"),
             line("What budget has the board set for the fitout?", "F2"),
+        ],
+        ask_owner=[
+            line("What is stopping a date for the next step?", "F1"),
+            line("Has the client named a budget on any call?", "F2"),
         ],
         fills=[AnswerFill(field="second_contact_talked_to", value="Yes", source="C1")],
         email=AnswerEmail(

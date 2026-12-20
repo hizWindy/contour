@@ -21739,8 +21739,23 @@ export interface components {
              */
             ask_next?: components["schemas"]["ReviewLine"][];
             /**
+             * Ask Owner
+             * @description PLAN-V40: up to 3 questions for a check-in with the deal's owner (AI is asked for 2 or 3), each with its sources. Show them as 'Ask {owner}' only when the person looking isn't the deal's owner (the page's `is_owner`). Empty on reviews made before PLAN-V40
+             */
+            ask_owner?: components["schemas"]["ReviewLine"][];
+            /**
+             * Based On
+             * @description PLAN-V40: what the review read, made by code from the facts sent, like 'Based on 8 calls, 2 meetings, HubSpot and a research report from 3 Dec.' None on reviews made before PLAN-V40
+             */
+            based_on?: string | null;
+            /**
+             * Doesnt Match
+             * @description PLAN-V40: up to 3 of the deal's fields that a call or the research disagrees with, each once, each citing a call or the report. Empty when none does, and on reviews made before PLAN-V40
+             */
+            doesnt_match?: components["schemas"]["ReviewMismatch"][];
+            /**
              * Dropped
-             * @description Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill
+             * @description Lines left out: no source we have, a verdict that names another rating, a missing field's line about a field the deal doesn't miss, a doesn't-match line about a field the deal doesn't have or with no call or report behind it, or a bad fill
              * @default 0
              */
             dropped: number;
@@ -21757,11 +21772,18 @@ export interface components {
              * @description Up to 3 next steps, the most useful first
              */
             next_steps: components["schemas"]["ReviewStep"][];
+            /**
+             * Reasons
+             * @description PLAN-V40: up to 3 reasons for the verdict, each with its sources, the strongest first. AI's, or with `verdict.from_checks` the top flags. Empty on reviews made before PLAN-V40
+             */
+            reasons?: components["schemas"]["ReviewLine"][];
             /** @description What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32 */
             this_week: components["schemas"]["ReviewAction"] | null;
+            /** @description PLAN-V40: the verdict's word and sentence. None on reviews made before PLAN-V40: show their `where_it_stands`, as before */
+            verdict?: components["schemas"]["ReviewVerdict"] | null;
             /**
              * Where It Stands
-             * @description Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32
+             * @description Only on reviews made from PLAN-V32 to PLAN-V40: up to 3 short lines from the calls, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on every other review: since PLAN-V40 the verdict and its reasons take its place
              */
             where_it_stands?: components["schemas"]["ReviewLine"][];
         };
@@ -21831,6 +21853,31 @@ export interface components {
         };
         /** ReviewLine */
         ReviewLine: {
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+        };
+        /**
+         * ReviewMismatch
+         * @description One of the deal's fields that a call or the research disagrees with (PLAN-V40 choice
+         *     11), like "Says March 2028, but the 19 Oct call says the lease ends June 2027".
+         */
+        ReviewMismatch: {
+            /**
+             * Field
+             * @description Our name for the deal's field, like close_date or amount: one that has a value. Never the stage
+             */
+            field: string;
+            /**
+             * Label
+             * @description The field in words
+             * @example Close date
+             */
+            label: string;
             /**
              * Sources
              * @description The ids of the facts it rests on, like F3 or C2
@@ -22004,6 +22051,41 @@ export interface components {
              * @description Why, in one short line, like 'They asked about Green Star on the 19 Oct call.' None when Claude gave none, or its why cited no fact we have (the step stays)
              */
             why?: string | null;
+        };
+        /**
+         * ReviewVerdict
+         * @description The verdict's word and its one sentence (PLAN-V40 choices 8, 10 and 13). The word is the
+         *     checks'. The sentence is AI's when it cites a fact we have and names no other rating; else
+         *     there is none, or with too little to judge, code's "Not enough to judge". The reasons are the
+         *     review's `reasons`.
+         */
+        ReviewVerdict: {
+            /**
+             * From Checks
+             * @description true: the sentence isn't AI's, and the review's `reasons` are the top flags, each citing its check. Show the block as 'From the deal's checks', never as AI
+             */
+            from_checks: boolean;
+            /**
+             * Sources
+             * @description The ids of the facts the sentence rests on. Empty when it isn't AI's
+             */
+            sources: string[];
+            /**
+             * Text
+             * @description The verdict in one sentence, about 20 words at most. With `thin`: 'Not enough to judge: no calls, meetings or research in 90 days.' null: AI's sentence was left out (no source we have, or it named another rating), so the block is the checks'
+             */
+            text: string | null;
+            /**
+             * Thin
+             * @description true: no connected call, held meeting or fresh research report in the look-back (90 days, TBC), so there is too little to judge, and `text` says so
+             */
+            thin: boolean;
+            /**
+             * Word
+             * @description From the checks' rating when the review was made: on_track (green), needs_a_look (amber) or off_track (red). Never AI's. The deal's rating today is the page's `deal.rating`
+             * @enum {string}
+             */
+            word: "on_track" | "needs_a_look" | "off_track";
         };
         /**
          * RivalOut

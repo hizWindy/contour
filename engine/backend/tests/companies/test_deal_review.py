@@ -25,6 +25,11 @@ the next call, with every unsourced line dropped and counted.
 PLAN-V32 T2-1: a review with no This week, or one dropped for no source, gets the top flag's
 action, marked as from the deal's checks and saved; with no flag, the stage's first playbook
 step; with neither, none.
+
+PLAN-V40 T2-1: the review reads the deal as its page does, with its company's connected calls,
+held meetings and lease ends, so it has the engagement checks too (a deal with no flag needs a
+held meeting with two people). The verdict and its reasons took the place of where the deal
+stands. The verdict's own tests are in test_deal_verdict_review.py.
 """
 
 import re
@@ -68,6 +73,7 @@ from core.hubspot.models import (
     HubSpotContact,
     HubSpotDeal,
     HubSpotDealContact,
+    HubSpotMeeting,
 )
 from core.searches.models import SearchLog
 from tests.lead_finder.samples import Call, FakeClaude, sample_review
@@ -212,7 +218,13 @@ async def test_no_email_or_phone_reaches_claude_and_names_stay_hidden_while_off(
     assert "CFO" in sent and "Pat Owner" in sent  # a role, and Contour's own owner, stay
     assert row.facts["names_ok"] is False and row.report_used is False
     # PLAN-V32 choice 8: the rating in plain words, never its code. The stats keep the code.
-    assert "The free checks rate the deal off track, with 6 flags." in facts
+    # PLAN-V40: the engagement checks (no meeting, one person reached) flag it too. They never
+    # count toward the rating, so they are named apart.
+    assert (
+        "The free checks rate the deal off track, with 6 flags. 2 engagement checks flag it "
+        "too, and never change the rating."
+    ) in facts
+    assert "Engagement check (not in the rating): No meeting in 90 days." in facts
     assert re.search(r"\b(red|amber|green)\b", facts, re.IGNORECASE) is None
     assert row.facts["rating"] == "red"
 
@@ -249,7 +261,10 @@ async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     await northwind(session)
     fake = FakeClaude(
         review_answer=DealReviewAnswer(
-            where_it_stands=[
+            verdict=line(
+                "{company} has a real need, and {person1} is the only one we talk to.", "C1"
+            ),
+            reasons=[
                 line("{company} needs two floors by March, said on the last call.", "C1"),
                 line("A line that rests on nothing."),
             ],
@@ -269,7 +284,9 @@ async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
                 AnswerMissing(field="close_date", text="No call gives a date yet.", sources=["C1"]),
                 AnswerMissing(field="deal_overview", text="It is filled.", sources=["F1"]),
             ],
+            doesnt_match=[],
             ask_next=[line("When must {company} be in the new floors?", "C1")],
+            ask_owner=[line("Who else at {company} have you met?", "C1")],
             fills=[
                 AnswerFill(field="second_contact_talked_to", value="Yes, the COO", source="C1"),
                 AnswerFill(field="decision_maker_tagged", value="Yes", source="C1"),  # filled
@@ -290,9 +307,15 @@ async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     out = review_out(row)
     assert out.status == "ready" and out.review is not None
     body = out.review
-    assert [item.text for item in body.where_it_stands] == [
+    assert body.where_it_stands == []
+    assert body.verdict is not None and body.verdict.from_checks is False
+    assert body.verdict.text == (
+        "Northwind has a real need, and Jo Sample is the only one we talk to."
+    )
+    assert [item.text for item in body.reasons] == [
         "Northwind needs two floors by March, said on the last call."
     ]
+    assert [item.text for item in body.ask_owner] == ["Who else at Northwind have you met?"]
     assert body.this_week is not None
     assert body.this_week.text == "Call Jo Sample at Northwind to agree the floors."
     assert body.this_week.kind == "call"
@@ -335,8 +358,18 @@ def with_this_week(this_week: AnswerAction) -> FakeClaude:
 
 async def calm(session: AsyncSession, *, stage: str = "Qualified Deal") -> None:
     """The Northwind deal with no flag: contacted this week, new to its stage, its decision maker
-    tagged, no competitor and two contacts."""
+    tagged, no competitor and two contacts. Since PLAN-V40 also a meeting held last week with
+    two of the client's people, so the engagement checks have nothing to say."""
     await northwind(session)
+    session.add(
+        HubSpotMeeting(
+            hubspot_id="401",
+            hubspot_company_id="101",
+            contact_ids=["201", "202"],
+            title="Northwind - the brief",
+            starts_at=ago(days=7),
+        )
+    )
     await session.execute(
         update(HubSpotDeal)
         .where(HubSpotDeal.hubspot_deal_id == "501")
@@ -359,7 +392,7 @@ async def calm(session: AsyncSession, *, stage: str = "Qualified Deal") -> None:
 async def test_no_this_week_gets_the_top_flags_action_marked_from_the_checks(
     session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
 ) -> None:
-    await northwind(session)  # six flags; the top one is "No contact for 20 days"
+    await northwind(session)  # six flags that count; the top one is "No contact for 20 days"
     dropped: list[int] = []
     for this_week in (NO_THIS_WEEK, NO_SOURCE):
         fake = with_this_week(this_week)
