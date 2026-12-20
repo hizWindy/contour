@@ -66,7 +66,7 @@ export function MoreText({ text, lines, about, quote = false, className }: MoreT
           variant="ghost"
           size="xs"
           // In line with the text's left edge. A fingertip gets its 44px (DESIGN.md "Touch").
-          className="-ml-2 text-muted-foreground touch:h-11 touch:text-ui"
+          className="-ml-2 text-muted-foreground touch:h-11 touch:min-w-11 touch:text-ui"
           aria-expanded={open}
           aria-controls={textId}
           onClick={() => {

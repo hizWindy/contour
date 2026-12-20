@@ -22,6 +22,11 @@
  * staff count, so About doesn't. LinkedIn's count shows only when it differs, and a lone office's
  * count only when it isn't one of those two. The last call note is Activity's first note.
  *
+ * **On a phone** (choice 24, PLAN-V40 T4-3) the order is the order of the work: the four boxes 2
+ * by 2, People, Activity and Deals open, then the facts column's parts (About, Offices, Growth and
+ * the Lead Finder) each folded closed behind its own heading, a 44px button. A tap opens one. The
+ * phone is the screen here, not the box: a tablet and the dialog show the facts open.
+ *
  * People and calls wait for HubSpot access to contacts and calls (PLAN-V10 C1). Call notes are
  * quotes from a source, so they are in the serif (DESIGN.md "Type").
  *
@@ -31,6 +36,7 @@
 import {
   Activity as ActivityIcon,
   Building2,
+  ChevronDown,
   ExternalLink,
   HardHat,
   Hourglass,
@@ -58,10 +64,12 @@ import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { formatDate, formatM2, formatNumber, melbourneDate } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
 import { websiteHref } from '@/lib/safe-href'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { JobLineList } from '@/apps/ops/job-lines'
 import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
 import { JOBS } from '@/apps/ops/names'
@@ -85,6 +93,7 @@ function Section({
   title,
   icon: Icon,
   count,
+  fold = false,
   children,
 }: {
   id: string
@@ -92,19 +101,42 @@ function Section({
   icon?: LucideIcon
   /** How many it holds, after its title: "People (3)". The part's name stays "People". */
   count?: number
+  /** Folded closed behind its heading, which opens it: a facts part on a phone (choice 24). */
+  fold?: boolean
   children: ReactNode
 }) {
+  const heading = (
+    <>
+      {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : null}
+      <span id={id}>{title}</span>
+      {count ? (
+        <span className="font-normal text-muted-foreground tabular-nums">
+          ({formatNumber(count)})
+        </span>
+      ) : null}
+    </>
+  )
+  if (fold) {
+    return (
+      <section aria-labelledby={id} data-fold="" className="border-t">
+        <Collapsible>
+          <h3 className="text-body font-semibold text-foreground">
+            <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-sm py-3 text-left">
+              {heading}
+              <ChevronDown
+                aria-hidden="true"
+                className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-(--ease) group-data-[state=open]:rotate-180"
+              />
+            </CollapsibleTrigger>
+          </h3>
+          <CollapsibleContent className="flex flex-col gap-3 pb-5">{children}</CollapsibleContent>
+        </Collapsible>
+      </section>
+    )
+  }
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 border-t pt-5">
-      <h3 className="flex items-center gap-2 text-body font-semibold text-foreground">
-        {Icon ? <Icon aria-hidden="true" className="size-4 text-muted-foreground" /> : null}
-        <span id={id}>{title}</span>
-        {count ? (
-          <span className="font-normal text-muted-foreground tabular-nums">
-            ({formatNumber(count)})
-          </span>
-        ) : null}
-      </h3>
+      <h3 className="flex items-center gap-2 text-body font-semibold text-foreground">{heading}</h3>
       {children}
     </section>
   )
@@ -182,14 +214,14 @@ function factsOf(company: CompanyDetail): FactLine[] {
   return facts
 }
 
-function About({ company }: { company: CompanyDetail }) {
+function About({ company, fold }: { company: CompanyDetail; fold: boolean }) {
   const description = company.description?.trim()
   const facts = factsOf(company)
   if (!description && facts.length === 0) {
     return null
   }
   return (
-    <Section id="company-about" title="About" icon={Building2}>
+    <Section id="company-about" title="About" icon={Building2} fold={fold}>
       {description ? (
         <MoreText
           text={description}
@@ -377,11 +409,11 @@ function NoteRow({ note }: { note: CompanyNote }) {
   )
 }
 
-function LeadSection({ company }: { company: CompanyDetail }) {
+function LeadSection({ company, fold }: { company: CompanyDetail; fold: boolean }) {
   const lead = company.lead
   if (!lead) return null
   return (
-    <Section id="company-lead" title={lead.title} icon={Target}>
+    <Section id="company-lead" title={lead.title} icon={Target} fold={fold}>
       <div className="flex flex-wrap items-center gap-3">
         <ResultBadge result={lead.result} />
         <span className="text-ui tabular-nums">
@@ -404,7 +436,7 @@ function LeadSection({ company }: { company: CompanyDetail }) {
       ) : null}
       <Link
         to={lead.link}
-        className="inline-flex w-fit items-center gap-1 text-ui underline underline-offset-4"
+        className="inline-flex w-fit items-center gap-1 rounded-sm text-ui underline underline-offset-4 touch:min-h-11"
       >
         <ExternalLink aria-hidden="true" className="size-4" />
         Open the lead card
@@ -442,6 +474,15 @@ function missingParts(company: CompanyDetail): string[] {
 const COLUMNS =
   'grid grid-cols-1 gap-x-8 gap-y-5 company-wide:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
 const COLUMN = 'flex min-w-0 flex-col gap-5'
+/**
+ * A part starts with a 1px line, but not the first one under the four boxes: the boxes' own edge
+ * is the line there. The facts are under the boxes only when the columns are side by side. A
+ * record with no facts at all has no second column to draw.
+ */
+const WORK_COLUMN = `${COLUMN} *:first:border-t-0 *:first:pt-0`
+const FACTS_COLUMN = `${COLUMN} empty:hidden company-wide:*:first:border-t-0 company-wide:*:first:pt-0`
+/** The facts on a phone: folded parts one under the other, a 1px line between and after them. */
+const FOLDED_COLUMN = 'flex min-w-0 flex-col border-b empty:hidden'
 
 export interface CompanyViewProps {
   company: CompanyDetail
@@ -463,6 +504,8 @@ export function CompanyView({
   const jobs = useCompanyJobLines(company.source === 'hubspot' ? company.key : null)
   const growth = growthToShow(company)
   const lone = company.offices.length === 1
+  // A phone folds the facts closed, so the work is what the first screens show (choice 24).
+  const fold = useMediaQuery(PHONE)
   return (
     <div data-slot="company-view" className="@container/company">
       <div className="flex flex-col gap-5">
@@ -470,7 +513,7 @@ export function CompanyView({
         {boxes ? <QuickBoxes company={company} today={today} /> : null}
         <div className={COLUMNS}>
           {/* The work: who to call, and what happened last. */}
-          <div data-slot="company-work" className={COLUMN}>
+          <div data-slot="company-work" className={WORK_COLUMN}>
             <People company={company} waiting={waiting} onPrep={onPrep} />
             <Section id="company-activity" title={ACTIVITY} icon={ActivityIcon}>
               <CompanyActivity
@@ -511,10 +554,10 @@ export function CompanyView({
             </p>
           </div>
           {/* The facts: what the company is, where it sits and how it is growing. */}
-          <div data-slot="company-facts" className={COLUMN}>
-            <About company={company} />
+          <div data-slot="company-facts" className={fold ? FOLDED_COLUMN : FACTS_COLUMN}>
+            <About company={company} fold={fold} />
             {company.offices.length > 0 ? (
-              <Section id="company-offices" title="Offices" icon={MapPin}>
+              <Section id="company-offices" title="Offices" icon={MapPin} fold={fold}>
                 <ul aria-labelledby="company-offices" className={ROW_LIST}>
                   {company.offices.map((office, index) => (
                     <OfficeRow
@@ -535,11 +578,11 @@ export function CompanyView({
               </Section>
             ) : null}
             {growth ? (
-              <Section id="company-growth" title={GROWTH_TITLE} icon={TrendingUp}>
+              <Section id="company-growth" title={GROWTH_TITLE} icon={TrendingUp} fold={fold}>
                 <GrowthPart growth={growth} />
               </Section>
             ) : null}
-            <LeadSection company={company} />
+            <LeadSection company={company} fold={fold} />
           </div>
         </div>
       </div>
@@ -577,7 +620,7 @@ export function CompanyViewPending({
           ) : null}
           <div className={COLUMNS}>
             {[2, 1].map((sections, column) => (
-              <div key={column} className={COLUMN}>
+              <div key={column} className={column === 0 ? WORK_COLUMN : FACTS_COLUMN}>
                 {Array.from({ length: sections }, (_, index) => (
                   <div key={index} className="flex flex-col gap-3 border-t pt-5">
                     <Skeleton className="h-5 w-28" />

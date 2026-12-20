@@ -1,16 +1,18 @@
 /**
  * A company's record with the work first (PLAN-V40 Part 4): two columns by the view's own box
- * (T4-1), and Activity, the one quiet line and each fact once (T4-2). jsdom draws nothing, so
- * these check the order, the words and the classes; `scripts/company-page.js` checks the real
- * columns in Chromium at every size, and the dialog at 768px. Made-up names only.
+ * (T4-1), Activity, the one quiet line and each fact once (T4-2), and a phone, where the facts
+ * are folded closed (T4-3). jsdom draws nothing, so these check the order, the words and the
+ * classes; `scripts/company-page.js` checks the real columns in Chromium at every size, the
+ * dialog at 768px and what a finger can hit. Made-up names only.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { CompanyCall, CompanyDetail, MeetingItem } from '@/api/types'
+import type { CompanyCall, CompanyDetail, GrowthPart, MeetingItem } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
+import { asPhone, asWidth } from '@/test/screen'
 import { CallNote, CompanyView, CompanyViewPending } from './company-view'
 
 const TODAY = '2026-12-21'
@@ -467,5 +469,189 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     )
     expect(activityRows()).toHaveLength(2)
     expect(screen.getAllByText('Waiting for HubSpot access to contacts and calls.')).toHaveLength(2)
+  })
+})
+
+const GROWTH: GrowthPart = {
+  state: 'numbers',
+  problem: null,
+  numbers: {
+    source: 'core_signal',
+    source_name: 'Core Signal',
+    read_at: '2026-11-27T01:00:00Z',
+    read_on: '2026-11-27',
+    headcount_now: 58,
+    headcount_12m_ago: 50,
+    headcount_change_12m: 16,
+    headcount_au: 58,
+    au_scope: 'australia',
+    headcount_line: [
+      { month: '2026-10-01', count: 56 },
+      { month: '2026-11-01', count: 58 },
+    ],
+    open_jobs: 3,
+    open_jobs_trend: 'up',
+    open_jobs_line: [],
+    words: '58 staff, up 16% in 12 months (Core Signal, 27 Nov)',
+  },
+}
+
+const LEAD: NonNullable<CompanyDetail['lead']> = {
+  lead_id: '00000000-0000-4000-8000-000000000001',
+  title: 'Lead Finder',
+  result: 'good',
+  result_label: 'Good lead',
+  score: 7,
+  score_checked: 9,
+  found_at: '2026-12-01T01:00:00Z',
+  summary: 'A made-up lead with a lease ending soon.',
+  best_sign: 'Lease ends in 2027',
+  sign_date: '2026-11-20',
+  status: 'new',
+  link: '/lead-finder/leads/00000000-0000-4000-8000-000000000001',
+}
+
+/** A company with every facts part: About, Offices, Growth and the Lead Finder. */
+function full(): CompanyDetail {
+  return northwind({ growth: GROWTH, lead: LEAD })
+}
+
+describe("a company's record on a phone (PLAN-V40 T4-3)", () => {
+  it('reads in the order of the work: the boxes, People, Activity, Deals, then the facts', () => {
+    asPhone()
+    mockApi({})
+    renderWithProviders(<CompanyView company={full()} today={TODAY} />)
+    const order = [
+      screen.getByText('Next lease end'),
+      screen.getByRole('region', { name: 'People' }),
+      screen.getByRole('region', { name: 'Activity' }),
+      screen.getByRole('region', { name: 'Deals' }),
+      screen.getByRole('region', { name: 'About' }),
+      screen.getByRole('region', { name: 'Offices' }),
+      screen.getByRole('region', { name: 'Growth' }),
+      screen.getByRole('region', { name: 'Lead Finder' }),
+    ]
+    order.slice(1).forEach((part, index) => {
+      expect(
+        order[index].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
+    // The four boxes are 2 by 2 under 640px, and 4 across from there.
+    expect(screen.getByText('Next lease end').parentElement?.parentElement).toHaveClass(
+      'grid-cols-2',
+      'sm:grid-cols-4',
+    )
+  })
+
+  it('folds the facts closed, each behind its own heading, and leaves the work open', () => {
+    asPhone()
+    mockApi({})
+    renderWithProviders(<CompanyView company={full()} today={TODAY} onPrep={() => undefined} />)
+    for (const name of ['About', 'Offices', 'Growth', 'Lead Finder']) {
+      const heading = screen.getByRole('heading', { level: 3, name })
+      const button = within(heading).getByRole('button', { name })
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      // A fingertip's 44px, the whole width of the page.
+      expect(button).toHaveClass('min-h-11', 'w-full')
+    }
+    // Nothing of the facts shows while they are folded.
+    expect(screen.queryByText(/A made-up financial services firm/)).toBeNull()
+    expect(screen.queryByText('1 Sample Street', { exact: false })).toBeNull()
+    expect(screen.queryByText(/58 staff/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open the lead card' })).toBeNull()
+    // The work is open: who to call, what happened last and the deal.
+    for (const name of ['People', 'Activity', 'Deals']) {
+      const heading = screen.getByRole('heading', { level: 3, name: new RegExp(`^${name}`) })
+      expect(within(heading).queryByRole('button')).toBeNull()
+    }
+    expect(screen.getByRole('button', { name: /^Prep a call\s*with Dana Sample$/ })).toBeVisible()
+    expect(activityRows()).toHaveLength(3)
+    expect(screen.getByText('Melbourne fit-out')).toBeVisible()
+    // The quiet line stays at the foot of the work, above the folded facts.
+    expect(column('work')).toContainElement(screen.getByText(/^Not on record yet:/))
+  })
+
+  it('opens a folded part with a tap or the keyboard, and folds it again', async () => {
+    asPhone()
+    mockApi({})
+    const { user } = renderWithProviders(<CompanyView company={full()} today={TODAY} />)
+    const about = screen.getByRole('button', { name: 'About' })
+    await user.click(about)
+    expect(about).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/A made-up financial services firm/)).toBeVisible()
+    expect(screen.getByRole('link', { name: /^northwind\.example\.com/ })).toBeVisible()
+    // The others stay as they were: each part folds by itself.
+    expect(screen.getByRole('button', { name: 'Offices' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+
+    await user.tab()
+    expect(screen.getByRole('link', { name: /^northwind\.example\.com/ })).toHaveFocus()
+    await user.tab()
+    const offices = screen.getByRole('button', { name: 'Offices' })
+    expect(offices).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(offices).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Level 5, 1 Sample Street, Melbourne')).toBeVisible()
+    expect(screen.getByText('Lease end')).toBeVisible()
+    await user.keyboard(' ')
+    expect(offices).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Level 5, 1 Sample Street, Melbourne')).toBeNull()
+    expect(offices).toHaveFocus()
+
+    await user.click(about)
+    expect(screen.queryByText(/A made-up financial services firm/)).toBeNull()
+  })
+
+  it('gives a finger 44px on what it taps inside the parts', async () => {
+    asPhone()
+    mockApi({})
+    const long = 'Northwind is a made-up firm that looks after superannuation funds. '.repeat(6)
+    const { user } = renderWithProviders(
+      <CompanyView company={full()} today={TODAY} onPrep={() => undefined} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'About' }))
+    expect(screen.getByRole('link', { name: /^northwind\.example\.com/ })).toHaveClass(
+      'touch:min-h-11',
+    )
+    await user.click(screen.getByRole('button', { name: 'Growth' }))
+    expect(screen.getByText('Show the months')).toHaveClass('touch:py-3')
+    await user.click(screen.getByRole('button', { name: 'Lead Finder' }))
+    expect(screen.getByRole('link', { name: 'Open the lead card' })).toHaveClass('touch:min-h-11')
+    expect(screen.getByRole('button', { name: /^Prep a call\s*with Dana Sample$/ })).toHaveClass(
+      'touch:h-11',
+    )
+    // "More" under a long text: 44px each way.
+    renderWithProviders(<CallNote text={long} lines={2} about="of the call note" />)
+    expect(screen.getByRole('button', { name: /^More\s*of the call note$/ })).toHaveClass(
+      'touch:h-11',
+      'touch:min-w-11',
+    )
+  })
+
+  it('shows the facts open, with no fold, on a tablet and a laptop', () => {
+    asWidth(768)
+    mockApi({})
+    renderWithProviders(<CompanyView company={full()} today={TODAY} />)
+    for (const name of ['About', 'Offices', 'Growth', 'Lead Finder']) {
+      const heading = screen.getByRole('heading', { level: 3, name })
+      expect(within(heading).queryByRole('button')).toBeNull()
+    }
+    expect(screen.getByText(/A made-up financial services firm/)).toBeVisible()
+    expect(screen.getByText('Level 5, 1 Sample Street, Melbourne')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open the lead card' })).toBeVisible()
+  })
+
+  it('has no line above the first part under the boxes, and no empty facts column', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={company()} today={TODAY} />)
+    expect(column('work')).toHaveClass('*:first:border-t-0', '*:first:pt-0')
+    // The facts are under the boxes only when the columns are side by side.
+    expect(column('facts')).toHaveClass(
+      'company-wide:*:first:border-t-0',
+      'company-wide:*:first:pt-0',
+      'empty:hidden',
+    )
   })
 })

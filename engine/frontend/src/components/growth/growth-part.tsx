@@ -40,7 +40,8 @@ function MonthsTable({ points }: { points: readonly MonthCount[] }) {
   const table = monthTable(points)
   return (
     <details className="text-ui">
-      <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground hover:text-foreground">
+      {/* 44px tall under a finger (DESIGN.md "Touch"): the room is above and below its words. */}
+      <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground hover:text-foreground touch:py-3">
         {SHOW_MONTHS}
       </summary>
       {/* A wide table scrolls inside its own box on a phone, never the page. */}

@@ -3,7 +3,8 @@
  * screen, and the page keeps room for it, so what the keyboard lands on is never under it (WCAG
  * 2.2 2.4.11). The bar is there from the first frame, greyed out until the company is in, so the
  * page's top doesn't jump (PLAN-V33 T5-4). Its jobs in Ops show after its deals, only while it
- * has any (PLAN-V35 T4-4). Made-up names only.
+ * has any (PLAN-V35 T4-4). On a phone the page reads in the order of the work, the facts folded
+ * closed under it, and the bar stays (PLAN-V40 T4-3). Made-up names only.
  */
 import type { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
@@ -266,9 +267,70 @@ describe("a company's own page", () => {
   it('on a phone makes the website link 44px tall, its words level with the facts beside it (PLAN-V33 T5-5)', async () => {
     asPhone()
     mockServer()
-    renderPage()
+    const { user } = renderPage()
+    // About is folded closed on a phone (PLAN-V40 T4-3): a tap opens it.
+    await user.click(await screen.findByRole('button', { name: 'About' }))
     const website = await screen.findByRole('link', { name: /^samplelogistics\.com\.au/ })
     expect(website).toHaveClass('touch:min-h-11', 'touch:pb-6')
+  })
+
+  it('on a phone reads the boxes, People, Activity and Deals, then the folded facts, with the bar still at the bottom (PLAN-V40 T4-3)', async () => {
+    asPhone()
+    mockServer({
+      notes: notesOn(),
+      company: detail({
+        description: 'A made-up logistics firm in Perth.',
+        deals: [DEAL],
+        people: [
+          { id: '201', name: 'Dana Sample', title: 'COO', phone: null, last_activity: null },
+        ],
+        offices: [
+          {
+            label: 'Perth',
+            city: 'Perth',
+            street: '1 Sample Street',
+            level: null,
+            lease_end: '2027-06-30',
+            moved_in: null,
+            office_m2: null,
+            linkedin_staff: null,
+            quality: null,
+          },
+        ],
+      }),
+    })
+    renderPage('/companies/101', signInKnown())
+    const people = await screen.findByRole('region', { name: 'People' })
+    const order = [
+      screen.getByText('Next lease end'),
+      people,
+      screen.getByRole('region', { name: 'Activity' }),
+      screen.getByRole('region', { name: 'Deals' }),
+      screen.getByRole('button', { name: 'About' }),
+      screen.getByRole('button', { name: 'Offices' }),
+    ]
+    order.slice(1).forEach((part, index) => {
+      expect(
+        order[index].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
+    // The facts are folded closed: their headings only.
+    expect(screen.getByRole('button', { name: 'About' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Offices' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.queryByText('A made-up logistics firm in Perth.')).toBeNull()
+    // The bar is still fixed at the bottom, with Prep a call and Log call, and the page keeps its
+    // room for it.
+    const bar = document.querySelector<HTMLElement>('[data-slot=prep-bar]')
+    expect(bar).toHaveClass('fixed', 'bottom-0')
+    expect(within(bar as HTMLElement).getByRole('button', { name: 'Prep a call' })).toBeEnabled()
+    await waitFor(() => {
+      expect(within(bar as HTMLElement).getByRole('button', { name: 'Log call' })).toBeEnabled()
+    })
+    expect(document.querySelector('[data-slot=company-page]')).toHaveClass('max-sm:pb-20')
+    expect(document.documentElement.style.scrollPaddingBottom).toBe('7rem')
   })
 
   it('uses the whole page, not a narrow column: the view lays itself out by its own box (PLAN-V40 T4-1)', async () => {

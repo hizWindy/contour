@@ -80,13 +80,18 @@ export function JobLineList({ lines, companyId }: { lines: JobLines; companyId: 
     <div data-slot="job-lines" className="flex flex-col gap-2">
       <ul className="flex flex-col gap-2">
         {lines.jobs.map((job) => (
-          <li key={job.id} className="flex items-start gap-2 rounded-lg border bg-card p-3">
+          <li
+            key={job.id}
+            className="relative flex items-start gap-2 rounded-lg border bg-card p-3"
+          >
             <LineIcon job={job} />
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-semibold text-foreground">
                 {job.site_address.trim() || job.client_name}
               </span>
-              <LineLink job={job} className="text-ui" />
+              {/* Under a finger the whole row opens the job: a line of words is too small to hit
+                  (DESIGN.md "Touch"). */}
+              <LineLink job={job} className="text-ui touch:after:absolute touch:after:inset-0" />
             </div>
           </li>
         ))}
@@ -94,7 +99,7 @@ export function JobLineList({ lines, companyId }: { lines: JobLines; companyId: 
       {more > 0 ? (
         <Link
           to={jobsHref({ company: companyId })}
-          className="w-fit rounded-sm text-ui text-link underline-offset-4 hover:underline"
+          className="inline-flex w-fit items-center rounded-sm text-ui text-link underline-offset-4 hover:underline touch:min-h-11"
         >
           {moreJobsInOps(more)}
         </Link>
