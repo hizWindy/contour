@@ -116,6 +116,29 @@ export function companyPlace(company: {
     .join(' · ')
 }
 
+// A company's record, the work first (PLAN-V40 Part 4). "Activity", "Show all" and "Not on record
+// yet: …" are the plan's words; the rest is the lane's first draft (TBC at the look).
+
+export const PEOPLE = 'People'
+export const NO_PEOPLE_ON_RECORD = 'No people on record in HubSpot.'
+export const ACTIVITY = 'Activity'
+export const NO_ACTIVITY = 'No calls or meetings on record in HubSpot.'
+export const CALL = 'Call'
+export const MEETING = 'Meeting'
+export const SHOW_ALL = 'Show all'
+export const SHOW_LESS = 'Show less'
+export const MORE = 'More'
+export const LESS = 'Less'
+export const LEASE_END = 'Lease end'
+
+/**
+ * The one quiet line for what a company's record doesn't hold yet (choice 22): "Not on record yet:
+ * growth, deals, news and research, connections."
+ */
+export function notOnRecord(parts: readonly string[]): string {
+  return `Not on record yet: ${parts.join(', ')}.`
+}
+
 // A new sign (PLAN-V36 choice 9): fresh news on a HubSpot company a Find new leads run left out.
 // "New sign" is the plan's word; the rest is the lane's first draft (TBC).
 

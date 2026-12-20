@@ -1,13 +1,14 @@
 /**
  * A company's record with the work first (PLAN-V40 Part 4): two columns by the view's own box
- * (T4-1). jsdom draws nothing, so these check the order and the classes; `scripts/company-page.js`
- * checks the real columns in Chromium at every size, and the dialog at 768px. Made-up names only.
+ * (T4-1), and Activity, the one quiet line and each fact once (T4-2). jsdom draws nothing, so
+ * these check the order, the words and the classes; `scripts/company-page.js` checks the real
+ * columns in Chromium at every size, and the dialog at 768px. Made-up names only.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { CompanyDetail } from '@/api/types'
+import type { CompanyCall, CompanyDetail, MeetingItem } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { CallNote, CompanyView, CompanyViewPending } from './company-view'
@@ -97,8 +98,67 @@ function column(name: 'work' | 'facts'): HTMLElement {
   return found
 }
 
-function titles(inside: HTMLElement): (string | null)[] {
-  return [...inside.querySelectorAll('h3')].map((title) => title.textContent)
+/** The parts' names in a column, top to bottom. */
+function parts(inside: HTMLElement): (string | null)[] {
+  return within(inside)
+    .getAllByRole('region')
+    .map(
+      (part) =>
+        document.getElementById(part.getAttribute('aria-labelledby') ?? '')?.textContent ?? null,
+    )
+}
+
+function meeting(id: string, changes: Partial<MeetingItem['meeting']> = {}): MeetingItem {
+  return {
+    meeting: {
+      id,
+      title: 'Workplace strategy catch-up',
+      starts_at: '2026-12-18T02:00:00Z',
+      where: 'online',
+      more_companies: false,
+      ...changes,
+    },
+    company_name: 'Northwind Pty Ltd',
+    form: null,
+    group: null,
+    mine: true,
+    notes_logged: false,
+    owner_name: 'Jo Sample',
+    typed: false,
+  }
+}
+
+function call(id: string, changes: Partial<CompanyCall> = {}): CompanyCall {
+  return {
+    id,
+    called_at: '2026-11-27T01:00:00Z',
+    person: 'Dana Sample',
+    owner: 'Jo Sample',
+    minutes: null,
+    outcome: 'No answer',
+    note: null,
+    hubspot_url: null,
+    ...changes,
+  }
+}
+
+/** The company the plan describes: 3 people, 2 meetings and 1 call. */
+function northwind(changes: Partial<CompanyDetail> = {}): CompanyDetail {
+  return company({
+    meetings: [
+      meeting('m1'),
+      meeting('m2', {
+        title: 'Intro meeting',
+        starts_at: '2026-12-09T02:00:00Z',
+        where: 'unknown',
+      }),
+    ],
+    ...changes,
+  })
+}
+
+function activityRows(): HTMLElement[] {
+  return within(screen.getByRole('region', { name: 'Activity' })).getAllByRole('listitem')
 }
 
 describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
@@ -126,9 +186,8 @@ describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
   it('puts the work first, then the facts: one column reads in that order too', () => {
     mockApi({})
     renderWithProviders(<CompanyView company={company()} today={TODAY} />)
-    expect(titles(column('work')).slice(0, 1)).toEqual(['People'])
-    expect(titles(column('work'))).toContain('Deals')
-    expect(titles(column('facts'))).toEqual(['About', 'Offices'])
+    expect(parts(column('work'))).toEqual(['People', 'Activity', 'Deals'])
+    expect(parts(column('facts'))).toEqual(['About', 'Offices'])
     // In the page's own order, the work column comes before the facts column.
     expect(
       column('work').compareDocumentPosition(column('facts')) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -152,5 +211,261 @@ describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
   it('breaks a long word in a call note, like a meeting link, so the page never scrolls sideways', () => {
     renderWithProviders(<CallNote text={`See https://example.test/${'a1b2c3'.repeat(60)}`} />)
     expect(screen.getByText(/^See https/)).toHaveClass('[overflow-wrap:anywhere]')
+  })
+})
+
+describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2)", () => {
+  it('lists meetings and calls in one list, newest first', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={northwind()} today={TODAY} />)
+    const activity = screen.getByRole('region', { name: 'Activity' })
+    // One list, named by the part: no Meetings or Call history part beside it.
+    expect(within(activity).getAllByRole('list')).toHaveLength(1)
+    expect(within(activity).getByRole('list', { name: 'Activity' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Meetings' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Call history' })).toBeNull()
+    const rows = activityRows()
+    expect(rows.map((row) => row.getAttribute('data-kind'))).toEqual(['meeting', 'meeting', 'call'])
+    // The date, the kind, who and how it went.
+    expect(rows[0]).toHaveTextContent('18 Dec · Meeting, Teams · Jo Sample')
+    expect(rows[0]).toHaveTextContent('No notes yet')
+    expect(rows[0]).toHaveTextContent('Workplace strategy catch-up')
+    expect(rows[1]).toHaveTextContent('9 Dec · Meeting · Jo Sample')
+    expect(rows[2]).toHaveTextContent('27 Nov · Call · Dana Sample · by Jo Sample · No answer')
+    // A meeting keeps its way in: Meetings' Past, found by the company's name.
+    expect(
+      within(rows[0]).getByRole('link', {
+        name: 'Open Meetings: Workplace strategy catch-up, 18 Dec',
+      }),
+    ).toHaveAttribute('href', '/assistant/meetings?when=past&q=Northwind+Pty+Ltd')
+  })
+
+  it("shows a call's note in the serif, 2 lines with More", async () => {
+    mockApi({})
+    const note = `Rang the switchboard. ${'Reception said the lease is under review. '.repeat(8)}`
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ calls: [call('c1', { note })] })} today={TODAY} />,
+    )
+    const quote = screen.getByText(/^Rang the switchboard\./)
+    expect(quote.tagName).toBe('BLOCKQUOTE')
+    expect(quote).toHaveClass('font-serif', 'line-clamp-2', '[overflow-wrap:anywhere]')
+    const more = screen.getByRole('button', { name: /^More\s*of the call note from 27 Nov$/ })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    await user.click(more)
+    expect(quote).not.toHaveClass('line-clamp-2')
+    const less = screen.getByRole('button', { name: /^Less\s*of the call note from 27 Nov$/ })
+    expect(less).toBe(more)
+    expect(less).toHaveAttribute('aria-expanded', 'true')
+    expect(less).toHaveFocus()
+  })
+
+  it('shows 5 rows, then "Show all" opens the rest and "Show less" folds them', async () => {
+    mockApi({})
+    const calls = Array.from({ length: 6 }, (_, index) =>
+      call(`c${String(index)}`, { called_at: `2026-11-${String(10 + index)}T01:00:00Z` }),
+    )
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ calls })} today={TODAY} />,
+    )
+    expect(activityRows()).toHaveLength(5)
+    // Newest first: the two meetings in December, then the newest calls.
+    expect(activityRows()[2]).toHaveTextContent('15 Nov · Call')
+    const all = screen.getByRole('button', { name: /^Show all\s*8 calls and meetings$/ })
+    expect(all).toHaveTextContent(/^Show all/)
+    expect(all).toHaveAttribute('aria-expanded', 'false')
+    await user.click(all)
+    expect(activityRows()).toHaveLength(8)
+    expect(activityRows()[7]).toHaveTextContent('10 Nov · Call')
+    const less = screen.getByRole('button', { name: 'Show less' })
+    expect(less).toBe(all)
+    expect(less).toHaveFocus()
+    await user.click(less)
+    expect(activityRows()).toHaveLength(5)
+  })
+
+  it('has no "Show all" with 5 rows or fewer', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={northwind()} today={TODAY} />)
+    expect(activityRows()).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull()
+  })
+
+  it('shows the first 5 people, then "Show all", and each keeps its "Prep a call"', async () => {
+    mockApi({})
+    const people = Array.from({ length: 7 }, (_, index) => ({
+      id: String(300 + index),
+      name: `Person ${String(index + 1)} Sample`,
+      title: 'Manager',
+      phone: null,
+      last_activity: null,
+    }))
+    const prepped: string[] = []
+    const { user } = renderWithProviders(
+      <CompanyView
+        company={northwind({ people })}
+        today={TODAY}
+        onPrep={(person) => prepped.push(person.name)}
+      />,
+    )
+    const section = within(screen.getByRole('region', { name: 'People' }))
+    expect(section.getByRole('heading', { level: 3 })).toHaveTextContent('People(7)')
+    expect(section.getAllByRole('listitem')).toHaveLength(5)
+    await user.click(section.getByRole('button', { name: /^Show all\s*7 people$/ }))
+    expect(section.getAllByRole('listitem')).toHaveLength(7)
+    await user.click(section.getByRole('button', { name: /^Prep a call\s*with Person 7 Sample$/ }))
+    expect(prepped).toEqual(['Person 7 Sample'])
+  })
+
+  it('says the empty parts in one quiet line at the foot of the work, with no heading each', () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={northwind({
+          deals: [],
+          growth: { state: 'none', numbers: null, problem: null },
+        })}
+        today={TODAY}
+      />,
+    )
+    const line = screen.getByText(/^Not on record yet:/)
+    expect(line).toHaveTextContent(
+      'Not on record yet: growth, deals, news and research, connections.',
+    )
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(column('work').lastElementChild).toBe(line)
+    for (const name of ['Growth', 'Deals', 'News and research', 'Connections']) {
+      expect(screen.queryByRole('heading', { name })).toBeNull()
+    }
+    expect(parts(column('work'))).toEqual(['People', 'Activity'])
+    expect(parts(column('facts'))).toEqual(['About', 'Offices'])
+  })
+
+  it('names every missing fact in that line, and still says who to call and what happened', () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={company({
+          industry: null,
+          staff: null,
+          linkedin_staff: null,
+          description: null,
+          domain: null,
+          lifecycle_stage: null,
+          state: null,
+          offices: [],
+          deals: [],
+          people: [],
+          calls: [],
+        })}
+        today={TODAY}
+      />,
+    )
+    expect(screen.getByText(/^Not on record yet:/)).toHaveTextContent(
+      'Not on record yet: industry, staff count, description, website, lifecycle stage, state, offices, deals, news and research, connections.',
+    )
+    // The page's two answers always show, and say so when empty.
+    expect(
+      within(screen.getByRole('region', { name: 'People' })).getByText(
+        'No people on record in HubSpot.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Activity' })).getByText(
+        'No calls or meetings on record in HubSpot.',
+      ),
+    ).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=company-facts]')).toBeEmptyDOMElement()
+  })
+
+  it('leaves the staff count to the header: none in About, and none on a lone office', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={northwind()} today={TODAY} />)
+    // The header above the view says "Financial Services · Melbourne · 50 staff".
+    expect(view()).not.toHaveTextContent(/staff/i)
+    expect(view()).not.toHaveTextContent('Financial Services')
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    expect(about.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'Website',
+      'Lifecycle stage',
+      'State',
+    ])
+  })
+
+  it("shows LinkedIn's count only when it differs, and an office's count when it has more than one", () => {
+    mockApi({})
+    const office = northwind().offices[0]
+    if (!office) throw new Error('The sample company has an office.')
+    renderWithProviders(
+      <CompanyView
+        company={northwind({
+          linkedin_staff: 51,
+          offices: [
+            { ...office, linkedin_staff: 40 },
+            { ...office, label: 'Sydney', city: 'Sydney', linkedin_staff: 11 },
+          ],
+        })}
+        today={TODAY}
+      />,
+    )
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    expect(about.getByText('Staff in Australia (LinkedIn)').nextElementSibling).toHaveTextContent(
+      /^51$/,
+    )
+    const offices = within(screen.getByRole('region', { name: 'Offices' })).getAllByRole('listitem')
+    expect(offices[0]).toHaveTextContent('40 staff')
+    expect(offices[1]).toHaveTextContent('11 staff')
+    // Each office says which lease the date is.
+    expect(offices[0]).toHaveTextContent('Lease endNone on record')
+  })
+
+  it('shows the last call note once, in Activity, with no line of its own at the top', () => {
+    mockApi({})
+    const note = 'Rang the switchboard. Left a message with reception.'
+    renderWithProviders(
+      <CompanyView
+        company={northwind({ last_talk_note: note, calls: [call('c1', { note })] })}
+        today={TODAY}
+      />,
+    )
+    expect(screen.getAllByText(note)).toHaveLength(1)
+    expect(screen.getByRole('region', { name: 'Activity' })).toContainElement(
+      screen.getByText(note),
+    )
+    expect(screen.queryByText('The last call note')).toBeNull()
+  })
+
+  it('holds About to 3 lines, then More', async () => {
+    mockApi({})
+    const description = 'Northwind looks after superannuation funds and their members. '.repeat(6)
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ description })} today={TODAY} />,
+    )
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    const text = about.getByText(/^Northwind looks after/)
+    expect(text).toHaveClass('line-clamp-3')
+    await user.click(about.getByRole('button', { name: /^More\s*about the company$/ }))
+    expect(text).not.toHaveClass('line-clamp-3')
+    expect(about.getByRole('button', { name: /^Less\s*about the company$/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  })
+
+  it('has no More under a short description', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={northwind()} today={TODAY} />)
+    expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
+  })
+
+  it('waits for HubSpot access to calls under any meetings, and for people', () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={northwind({ people_status: 'waiting', people: [], calls: [] })}
+        today={TODAY}
+      />,
+    )
+    expect(activityRows()).toHaveLength(2)
+    expect(screen.getAllByText('Waiting for HubSpot access to contacts and calls.')).toHaveLength(2)
   })
 })

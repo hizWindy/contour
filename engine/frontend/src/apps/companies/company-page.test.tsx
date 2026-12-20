@@ -16,7 +16,7 @@ import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import CompanyPage from './company-page'
 
-function detail(): CompanyDetail {
+function detail(changes: Partial<CompanyDetail> = {}): CompanyDetail {
   return {
     key: '101',
     source: 'hubspot',
@@ -43,7 +43,21 @@ function detail(): CompanyDetail {
     calls: [],
     people_status: 'ready',
     lead: null,
+    ...changes,
   }
+}
+
+/** One open deal, as the company's record lists it. */
+const DEAL: CompanyDetail['deals'][number] = {
+  name: 'Perth fit-out',
+  stage: 'Qualified Deal',
+  state: 'open',
+  pipeline: 'Sales Pipeline',
+  amount_aud: '1500000',
+  close_date: '2027-03-01',
+  owner: 'Levi',
+  next_step: 'Site visit',
+  hubspot_url: null,
 }
 
 /** Call notes' switches, on. */
@@ -69,14 +83,20 @@ function mockServer({
   notes,
   companyIn,
   jobs,
-}: { notes?: CallNoteOptions; companyIn?: Promise<void>; jobs?: JobLines } = {}): void {
+  company = detail(),
+}: {
+  notes?: CallNoteOptions
+  companyIn?: Promise<void>
+  jobs?: JobLines
+  company?: CompanyDetail
+} = {}): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (request: Request) => {
       const path = new URL(request.url).pathname
       if (path === '/api/v1/companies/101') {
         await companyIn
-        return Response.json(detail())
+        return Response.json(company)
       }
       if (path === '/api/v1/companies/call-notes/options' && notes) return Response.json(notes)
       // The company's jobs in Ops (PLAN-V35 T4-4), when the test gives some.
@@ -150,7 +170,7 @@ function jobsOf(changes: Partial<JobLines> = {}): JobLines {
 
 describe("a company's own page", () => {
   it('lists the company’s jobs in Ops after its deals, each open to its job (PLAN-V35 T4-4)', async () => {
-    mockServer({ jobs: jobsOf() })
+    mockServer({ jobs: jobsOf(), company: detail({ deals: [DEAL] }) })
     renderPage()
     const jobs = await screen.findByRole('region', { name: 'Jobs' })
     expect(jobs).toHaveTextContent('Level 3, 1 Sample Street, Perth')
@@ -165,14 +185,14 @@ describe("a company's own page", () => {
   it('says nothing about jobs when the company has none, or the server says they can’t be seen', async () => {
     mockServer({ jobs: jobsOf({ jobs: [], total: 0 }) })
     const first = renderPage()
-    await screen.findByRole('region', { name: 'Deals' })
+    await screen.findByRole('region', { name: 'People' })
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Jobs' })).not.toBeInTheDocument()
     })
     first.unmount()
     mockServer({ jobs: jobsOf({ can_see: false }) })
     renderPage()
-    await screen.findByRole('region', { name: 'Deals' })
+    await screen.findByRole('region', { name: 'People' })
     // One more turn, so an answer that would draw has drawn.
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(screen.queryByRole('region', { name: 'Jobs' })).not.toBeInTheDocument()
@@ -259,6 +279,33 @@ describe("a company's own page", () => {
     expect(page).toContainElement(document.querySelector<HTMLElement>('[data-slot=company-view]'))
     // No width of its own: the app's frame stops the page at 1440px.
     expect(page?.className).not.toMatch(/max-w-/)
+  })
+
+  it('says the staff count once, in the header, when every source agrees (PLAN-V40 T4-2)', async () => {
+    mockServer({
+      company: detail({
+        linkedin_staff: 300,
+        offices: [
+          {
+            label: 'Perth',
+            city: 'Perth',
+            street: '1 Sample Street',
+            level: 'Level 3',
+            lease_end: '2027-06-30',
+            moved_in: null,
+            office_m2: '1200',
+            linkedin_staff: 300,
+            quality: null,
+          },
+        ],
+      }),
+    })
+    renderPage()
+    await screen.findByRole('region', { name: 'Offices' })
+    expect(screen.getByText('Logistics and Supply Chain · Perth · 300 staff')).toBeInTheDocument()
+    // Before: the header, About's Staff, LinkedIn's count and the office's, four times.
+    expect(document.body.textContent.match(/\b300\b/g)).toHaveLength(1)
+    expect(document.body.textContent.match(/staff/gi)).toHaveLength(1)
   })
 
   it('on a laptop has no bar at the bottom, so the page keeps no room for one', async () => {

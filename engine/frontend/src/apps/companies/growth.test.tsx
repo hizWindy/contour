@@ -51,6 +51,18 @@ const FAILED: GrowthPart = {
     "Core Signal's record for samplefreight.example.com is Southwind Holdings, another company, so its numbers aren't shown.",
 }
 
+const OFFICE: CompanyDetail['offices'][number] = {
+  label: 'Melbourne',
+  city: 'Melbourne',
+  street: '1 Sample Street',
+  level: null,
+  lease_end: null,
+  moved_in: null,
+  office_m2: null,
+  linkedin_staff: null,
+  quality: null,
+}
+
 function company(growth?: GrowthPart): CompanyDetail {
   return {
     key: '990000103',
@@ -110,13 +122,16 @@ function facts(growth?: GrowthPart): PrepFacts {
 describe('the company page’s Growth part', () => {
   it('shows the numbers with the facts, after About and Offices, with the line and the headcount in Australia and New Zealand', () => {
     mockApi({})
-    renderWithProviders(<CompanyView company={company(NUMBERS)} today="2026-12-02" />)
+    renderWithProviders(
+      <CompanyView company={{ ...company(NUMBERS), offices: [OFFICE] }} today="2026-12-02" />,
+    )
     // The facts column (PLAN-V40 choice 20): About, Offices with each lease, then Growth.
     const facts = document.querySelector('[data-slot=company-facts]')
     const regions = [...(facts?.querySelectorAll('section') ?? [])].map((region) =>
       region.getAttribute('aria-labelledby'),
     )
     expect(regions).toEqual(['company-about', 'company-offices', 'company-growth'])
+    expect(screen.getByText(/^Not on record yet:/)).not.toHaveTextContent('growth')
     const growth = within(screen.getByRole('region', { name: 'Growth' }))
     expect(
       growth.getByText('240 staff, up 22% in 12 months (Core Signal, 27 Nov)'),
@@ -128,14 +143,11 @@ describe('the company page’s Growth part', () => {
     expect(growth.getByText('9, down on 3 months ago')).toBeInTheDocument()
   })
 
-  it('says calmly when there are none', () => {
+  it('names growth in the one quiet line when there are none, with no part of its own (PLAN-V40 choice 22)', () => {
     mockApi({})
     renderWithProviders(<CompanyView company={company(NONE)} today="2026-12-02" />)
-    expect(
-      within(screen.getByRole('region', { name: 'Growth' })).getByText(
-        'No growth numbers from Core Signal for this company.',
-      ),
-    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Growth' })).toBeNull()
+    expect(screen.getByText(/^Not on record yet:/)).toHaveTextContent(/\bgrowth\b/)
   })
 
   it('says why the numbers are not shown', () => {
@@ -162,6 +174,8 @@ describe('the company page’s Growth part', () => {
     mockApi({})
     renderWithProviders(<CompanyView company={company()} today="2026-12-02" />)
     expect(screen.queryByRole('region', { name: 'Growth' })).toBeNull()
+    // Nothing is known about it, so the quiet line doesn't name it either.
+    expect(screen.getByText(/^Not on record yet:/)).not.toHaveTextContent('growth')
   })
 })
 

@@ -310,13 +310,17 @@ describe("a company's record", () => {
       group: null,
     })
     renderWithProviders(<CompanyView company={company([next, later, before])} today="2026-11-18" />)
-    const section = within(screen.getByRole('region', { name: 'Meetings' }))
+    // Since PLAN-V40 T4-2 its meetings are in Activity: what is booked, then what happened.
+    const section = within(screen.getByRole('region', { name: 'Activity' }))
     const coming = within(section.getByRole('list', { name: 'Coming up' }))
     const past = within(section.getByRole('list', { name: 'Past' }))
-    expect(coming.getAllByRole('listitem')).toHaveLength(2)
+    const rows = coming.getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
 
     // A draft ready: its pre-read, to check and send. Whose meeting it is, when the server knows.
-    expect(coming.getByText('Tomorrow, 11:00 am · Teams · Mia Sample')).toBeInTheDocument()
+    expect(rows[0]).toHaveTextContent('Tomorrow, 11:00 am · Meeting, Teams · Mia Sample')
+    expect(rows[0]).toHaveTextContent('Fit-out budget')
+    expect(rows[1]).toHaveTextContent('Tue 24 Nov, 3:00 pm · Meeting, in person')
     expect(coming.getByText('Draft ready')).toBeInTheDocument()
     expect(
       coming.getByRole('link', { name: 'Check and send: Fit-out budget, Tomorrow, 11:00 am' }),
@@ -326,7 +330,8 @@ describe("a company's record", () => {
     expect(
       coming.getByRole('link', { name: 'Open Meetings: Site visit, Tue 24 Nov, 3:00 pm' }),
     ).toHaveAttribute('href', '/assistant/meetings?q=Sample+Logistics+Pty+Ltd')
-    // A past one says whether its notes are logged, and opens Meetings' Past.
+    // A past one has its day, says whether its notes are logged, and opens Meetings' Past.
+    expect(past.getByRole('listitem')).toHaveTextContent('13 Nov · Meeting, Teams')
     expect(past.getByText('No notes yet')).toBeInTheDocument()
     expect(past.getByRole('link', { name: /^Open Meetings: Lease review/ })).toHaveAttribute(
       'href',
@@ -347,17 +352,20 @@ describe("a company's record", () => {
     })
     renderWithProviders(<CompanyView company={company([booked, other])} today="2026-11-18" />)
     const coming = within(
-      within(screen.getByRole('region', { name: 'Meetings' })).getByRole('list', {
+      within(screen.getByRole('region', { name: 'Activity' })).getByRole('list', {
         name: 'Coming up',
       }),
     )
-    expect(coming.getByText('Tomorrow, 11:00 am · Teams · Booked here')).toBeInTheDocument()
-    expect(coming.getAllByText(/Booked here/)).toHaveLength(1)
+    const rows = coming.getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Tomorrow, 11:00 am · Meeting, Teams · Booked here')
+    expect(rows[1]).not.toHaveTextContent('Booked here')
   })
 
-  it('has no Meetings section while it has none: forms off, or meetings not read yet', () => {
+  it('says so in Activity while it has no meetings and no calls: forms off, or meetings not read yet', () => {
     renderWithProviders(<CompanyView company={company([])} today="2026-11-18" />)
+    const activity = within(screen.getByRole('region', { name: 'Activity' }))
+    expect(activity.getByText('No calls or meetings on record in HubSpot.')).toBeInTheDocument()
+    expect(activity.queryByRole('list')).toBeNull()
     expect(screen.queryByRole('region', { name: 'Meetings' })).toBeNull()
-    expect(screen.getByRole('region', { name: 'Deals' })).toBeInTheDocument()
   })
 })

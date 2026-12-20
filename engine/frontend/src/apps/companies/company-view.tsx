@@ -3,42 +3,49 @@
  * work comes first (PLAN-V40 Part 4): the four boxes (the next lease end, the last talk, the deal
  * and the owner), then two columns once the view's own box has room.
  *
- * - **Left, about 60%, the work:** People, Meetings (PLAN-V17 T3-11: its next and last three,
- *   while it has any), Call history, Deals, Jobs (PLAN-V35 T4-4: its jobs in Ops, only for someone
- *   with the Ops tick and only while it has any), News and research and Connections.
- * - **Right, about 40%, the facts:** About, Offices with each lease, Growth (Core Signal's saved
- *   numbers, PLAN-V30 T1-1, the same part as the lead card's) and, for people with the Lead Finder
- *   tick, the Lead Finder.
+ * - **Left, about 60%, the work:** People (the first 5, then "Show all"), Activity (its meetings
+ *   and calls in one list, `activity.tsx`), Deals, Jobs (PLAN-V35 T4-4: its jobs in Ops, only for
+ *   someone with the Ops tick and only while it has any) and News and research.
+ * - **Right, about 40%, the facts:** About (3 lines, then "More", and the facts the header doesn't
+ *   say), Offices with each lease, Growth (Core Signal's saved numbers, PLAN-V30 T1-1, the same
+ *   part as the lead card's) and, for people with the Lead Finder tick, the Lead Finder.
  *
  * The box decides, not the screen (`@container/company`, and `company-wide` in `index.css`): two
  * columns from 56rem (896px) of box, so the full page has them on a laptop with the menu open or
  * folded, and the 768px dialog, a tablet and a phone keep one column, in the same order.
  *
- * People and Call history wait for HubSpot access to contacts and calls (PLAN-V10 C1). Call notes
- * are quotes from a source, so they are in the serif (DESIGN.md "Type"). A long word in one, like
- * a meeting link, breaks onto the next line, so the page never scrolls sideways.
+ * **Empty parts are one quiet line** at the foot of the left column (choice 22): "Not on record
+ * yet: growth, deals, news and research, connections." A part with nothing in it has no heading.
+ * People and Activity are the page's two answers, so they always show, and say so when empty.
+ *
+ * **Each fact once** (choice 23): the header above the view says the industry, the city and the
+ * staff count, so About doesn't. LinkedIn's count shows only when it differs, and a lone office's
+ * count only when it isn't one of those two. The last call note is Activity's first note.
+ *
+ * People and calls wait for HubSpot access to contacts and calls (PLAN-V10 C1). Call notes are
+ * quotes from a source, so they are in the serif (DESIGN.md "Type").
  *
  * Research's button (PLAN-V29 T3-4; PLAN-V36 T4-1) isn't here: it sits at the top, by the
  * company's name, with the header's buttons (`CompanyActions` in `company-dialog.tsx`).
  */
 import {
+  Activity as ActivityIcon,
   Building2,
-  CalendarCheck,
   ExternalLink,
   HardHat,
   Hourglass,
   Link2,
   MapPin,
+  Newspaper,
   Phone,
   PhoneCall,
   Target,
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type {
-  CompanyCall,
   CompanyDeal,
   CompanyDetail,
   CompanyNote,
@@ -46,7 +53,7 @@ import type {
   CompanyPerson,
 } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
-import { GROWTH_TITLE, GrowthPart, growthOfPart } from '@/components/growth'
+import { GROWTH_TITLE, GrowthPart, growthOfPart, type GrowthView } from '@/components/growth'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -55,30 +62,48 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { formatDate, formatM2, formatNumber, melbourneDate } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
 import { websiteHref } from '@/lib/safe-href'
-import { cn } from '@/lib/utils'
 import { JobLineList } from '@/apps/ops/job-lines'
 import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
 import { JOBS } from '@/apps/ops/names'
-import { WAITING_FOR_PEOPLE } from './words'
+import { CompanyActivity, ROW_LIST, ShowAll } from './activity'
+import { ROWS_SHOWN, shownRows } from './activity-rows'
 import { DealMark, LastTalk, LeaseEnd, NotInHubSpot, StageMark } from './marks'
-import { CompanyMeetings } from './meetings/company-meetings'
+import { MoreText } from './more-text'
+import {
+  ACTIVITY,
+  LEASE_END,
+  NO_PEOPLE_ON_RECORD,
+  notOnRecord,
+  PEOPLE,
+  WAITING_FOR_PEOPLE,
+} from './words'
+
+export { CallNote } from './call-note'
 
 function Section({
   id,
   title,
   icon: Icon,
+  count,
   children,
 }: {
   id: string
   title: string
   icon?: LucideIcon
+  /** How many it holds, after its title: "People (3)". The part's name stays "People". */
+  count?: number
   children: ReactNode
 }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 border-t pt-5">
-      <h3 id={id} className="flex items-center gap-2 text-body font-semibold text-foreground">
+      <h3 className="flex items-center gap-2 text-body font-semibold text-foreground">
         {Icon ? <Icon aria-hidden="true" className="size-4 text-muted-foreground" /> : null}
-        {title}
+        <span id={id}>{title}</span>
+        {count ? (
+          <span className="font-normal text-muted-foreground tabular-nums">
+            ({formatNumber(count)})
+          </span>
+        ) : null}
       </h3>
       {children}
     </section>
@@ -123,82 +148,108 @@ export function QuickBoxes({ company, today }: { company: CompanyDetail; today: 
   )
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-ui">{children}</dd>
-    </div>
-  )
+interface FactLine {
+  label: string
+  value: ReactNode
+}
+
+/**
+ * The facts the header above the view doesn't say already (choice 23): the website, the lifecycle
+ * stage, the state and, only when it differs from the header's staff count, LinkedIn's count in
+ * Australia. A fact with no value is left out, and named in the quiet line instead.
+ */
+function factsOf(company: CompanyDetail): FactLine[] {
+  const website = websiteHref(company.domain)
+  const linkedin = company.linkedin_staff
+  const facts: FactLine[] = []
+  if (website) {
+    // 44px tall on touch, its words at the top, level with the facts beside it: the room to tap
+    // is below them (PLAN-V33 T5-5). A long address runs onto the next line.
+    facts.push({
+      label: 'Website',
+      value: <SourceLink href={website} wrap className="touch:pb-6" />,
+    })
+  }
+  if (company.lifecycle_stage) {
+    facts.push({ label: 'Lifecycle stage', value: company.lifecycle_stage })
+  }
+  if (company.state) {
+    facts.push({ label: 'State', value: company.state })
+  }
+  if (linkedin !== null && linkedin !== company.staff) {
+    facts.push({ label: 'Staff in Australia (LinkedIn)', value: formatNumber(linkedin) })
+  }
+  return facts
 }
 
 function About({ company }: { company: CompanyDetail }) {
-  const website = websiteHref(company.domain)
-  return (
-    <Section id="company-about" title="About" icon={Building2}>
-      {company.description ? (
-        <p className="max-w-prose text-body [overflow-wrap:anywhere] whitespace-pre-line">
-          {company.description}
-        </p>
-      ) : (
-        <Quiet>No description in HubSpot.</Quiet>
-      )}
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-        <Fact label="Website">
-          {/* 44px tall on touch, its words at the top, level with the facts beside it: the room
-              to tap is below them (PLAN-V33 T5-5). */}
-          {website ? (
-            <SourceLink href={website} className="touch:pb-6" />
-          ) : (
-            <span className="text-muted-foreground">None on record</span>
-          )}
-        </Fact>
-        <Fact label="Industry">{company.industry ?? 'Unknown'}</Fact>
-        <Fact label="Staff">
-          {company.staff === null ? 'Unknown' : formatNumber(company.staff)}
-        </Fact>
-        <Fact label="Staff in Australia (LinkedIn)">
-          {company.linkedin_staff === null ? 'Unknown' : formatNumber(company.linkedin_staff)}
-        </Fact>
-        <Fact label="Lifecycle stage">{company.lifecycle_stage ?? 'Unknown'}</Fact>
-        <Fact label="State">{company.state ?? 'Unknown'}</Fact>
-      </dl>
-    </Section>
-  )
-}
-
-/** Core Signal's newest saved numbers, read free (PLAN-V30 T1-1): numbers, none, or why not. */
-function Growth({ company }: { company: CompanyDetail }) {
-  const growth = growthOfPart(company.growth)
-  if (!growth) {
+  const description = company.description?.trim()
+  const facts = factsOf(company)
+  if (!description && facts.length === 0) {
     return null
   }
   return (
-    <Section id="company-growth" title={GROWTH_TITLE} icon={TrendingUp}>
-      <GrowthPart growth={growth} />
+    <Section id="company-about" title="About" icon={Building2}>
+      {description ? (
+        <MoreText
+          text={description}
+          lines={3}
+          about="about the company"
+          className="max-w-prose text-body"
+        />
+      ) : null}
+      {facts.length > 0 ? (
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {facts.map((fact) => (
+            <div key={fact.label} className="flex min-w-0 flex-col">
+              <dt className="text-caption text-muted-foreground">{fact.label}</dt>
+              <dd className="min-w-0 text-ui [overflow-wrap:anywhere]">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
     </Section>
   )
 }
 
-function OfficeRow({ office, today }: { office: CompanyOffice; today: string }) {
+/**
+ * Core Signal's newest saved numbers, read free (PLAN-V30 T1-1), when there is something to say:
+ * the numbers, why a read failed, or why none were read (a HubSpot company held back until Levi's
+ * OK). Plain "none" has nothing to say, so it is in the quiet line.
+ */
+function growthToShow(company: CompanyDetail): GrowthView | null {
+  const growth = growthOfPart(company.growth)
+  return growth && !(growth.state === 'none' && !growth.problem) ? growth : null
+}
+
+function OfficeRow({
+  office,
+  staff,
+  today,
+}: {
+  office: CompanyOffice
+  /** Its headcount, or null when the page says that number already. */
+  staff: number | null
+  today: string
+}) {
   const where = [office.level, office.street, office.city].filter(Boolean).join(', ')
   const size = office.office_m2 === null ? null : formatM2(Number(office.office_m2))
   const more = [
     size,
     office.quality,
-    office.linkedin_staff === null ? null : `${formatNumber(office.linkedin_staff)} staff`,
+    staff === null ? null : `${formatNumber(staff)} staff`,
   ].filter(Boolean)
   return (
-    <li className="flex flex-col gap-1 rounded-lg border bg-card p-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 flex-col">
+    <li className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
         <span className="font-semibold">{office.label}</span>
         {where ? <span className="text-caption text-muted-foreground">{where}</span> : null}
         {more.length > 0 ? (
           <span className="text-caption text-muted-foreground">{more.join(' · ')}</span>
         ) : null}
       </div>
-      <div className="shrink-0">
-        <span className="sr-only">Lease end: </span>
+      <div className="flex shrink-0 flex-col sm:items-end">
+        <span className="text-caption text-muted-foreground">{LEASE_END}</span>
         <LeaseEnd date={office.lease_end} today={today} stacked={false} />
       </div>
     </li>
@@ -217,15 +268,17 @@ function DealRow({ deal }: { deal: CompanyDeal }) {
     deal.stage,
   ].filter(Boolean)
   return (
-    <li className="flex flex-col gap-1 rounded-lg border bg-card p-3">
+    <li className="flex flex-col gap-1 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 font-semibold">{deal.name}</span>
+        <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{deal.name}</span>
         <StageMark state={deal.state} />
       </div>
       {facts.length > 0 ? (
         <span className="text-caption text-muted-foreground">{facts.join(' · ')}</span>
       ) : null}
-      {deal.next_step ? <p className="text-ui">Next step: {deal.next_step}</p> : null}
+      {deal.next_step ? (
+        <p className="[overflow-wrap:anywhere]">Next step: {deal.next_step}</p>
+      ) : null}
       {deal.hubspot_url && opens ? (
         <SourceLink href={deal.hubspot_url} label="Open the deal in HubSpot" className="w-fit" />
       ) : null}
@@ -241,10 +294,10 @@ function PersonRow({
   onPrep?: (person: CompanyPerson) => void
 }) {
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate font-semibold">{person.name}</span>
-        <span className="truncate text-caption text-muted-foreground">
+    <li className="flex items-center justify-between gap-3 px-3 py-2">
+      <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
+        <span className="font-semibold">{person.name}</span>
+        <span className="text-caption text-muted-foreground">
           {[person.title, person.phone].filter(Boolean).join(' · ') || 'No title on record'}
         </span>
       </div>
@@ -266,40 +319,55 @@ function PersonRow({
   )
 }
 
-/** A call note is a quote from a source: in the serif, with a line at its side. */
-export function CallNote({ text, className }: { text: string; className?: string }) {
+/** Who to call: the first 5, then "Show all", so what happened last stays on the first screen. */
+function People({
+  company,
+  waiting,
+  onPrep,
+}: {
+  company: CompanyDetail
+  waiting: boolean
+  onPrep?: (person: CompanyPerson) => void
+}) {
+  const [all, setAll] = useState(false)
+  const listId = useId()
+  const { people } = company
   return (
-    <blockquote
-      className={cn(
-        'border-l-2 border-border pl-3 font-serif text-ui [overflow-wrap:anywhere] whitespace-pre-line text-foreground',
-        className,
-      )}
+    <Section
+      id="company-people"
+      title={PEOPLE}
+      icon={Phone}
+      count={waiting ? undefined : people.length}
     >
-      {text}
-    </blockquote>
-  )
-}
-
-function CallRow({ call }: { call: CompanyCall }) {
-  const facts = [
-    call.called_at ? formatDate(call.called_at) : 'Date not known',
-    call.person,
-    call.owner ? `by ${call.owner}` : null,
-    call.outcome,
-    call.minutes === null ? null : `${formatNumber(call.minutes)} min`,
-  ].filter(Boolean)
-  return (
-    <li className="flex flex-col gap-2 rounded-lg border bg-card p-3">
-      <span className="text-caption text-muted-foreground">{facts.join(' · ')}</span>
-      {call.note ? <CallNote text={call.note} /> : <Quiet>No note.</Quiet>}
-    </li>
+      {waiting ? (
+        <Quiet icon={Hourglass}>{WAITING_FOR_PEOPLE}</Quiet>
+      ) : people.length > 0 ? (
+        <>
+          <ul id={listId} aria-labelledby="company-people" className={ROW_LIST}>
+            {shownRows(people, all).map((person) => (
+              <PersonRow key={person.id} person={person} onPrep={onPrep} />
+            ))}
+          </ul>
+          {people.length > ROWS_SHOWN ? (
+            <ShowAll
+              open={all}
+              onChange={setAll}
+              controls={listId}
+              what={`${formatNumber(people.length)} people`}
+            />
+          ) : null}
+        </>
+      ) : (
+        <Quiet>{NO_PEOPLE_ON_RECORD}</Quiet>
+      )}
+    </Section>
   )
 }
 
 function NoteRow({ note }: { note: CompanyNote }) {
   return (
-    <li className="flex flex-col gap-1 rounded-lg border bg-card p-3">
-      <p className="text-ui [overflow-wrap:anywhere]">{note.text}</p>
+    <li className="flex flex-col gap-1 px-3 py-2.5">
+      <p className="[overflow-wrap:anywhere]">{note.text}</p>
       <span className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
         {note.url ? <SourceLink href={note.url} /> : null}
         {note.date ? <span>{formatDate(note.date)}</span> : null}
@@ -346,6 +414,27 @@ function LeadSection({ company }: { company: CompanyDetail }) {
 }
 
 /**
+ * What the record doesn't hold yet, in the page's own order, for the one quiet line (choice 22).
+ * Connections waits for the customer list from Levi, so it is always one of them for now.
+ */
+function missingParts(company: CompanyDetail): string[] {
+  const growth = growthOfPart(company.growth)
+  return [
+    company.industry ? null : 'industry',
+    company.staff === null ? 'staff count' : null,
+    company.description?.trim() ? null : 'description',
+    websiteHref(company.domain) ? null : 'website',
+    company.lifecycle_stage ? null : 'lifecycle stage',
+    company.state ? null : 'state',
+    company.offices.length > 0 ? null : 'offices',
+    growth?.state === 'none' && !growth.problem ? 'growth' : null,
+    company.deals.length > 0 ? null : 'deals',
+    company.notes.length > 0 ? null : 'news and research',
+    'connections',
+  ].filter((part): part is string => part !== null)
+}
+
+/**
  * The two columns: one under 56rem (896px) of the view's own box, and about 60% and 40% from
  * there. `minmax(0, ...)` lets a column shrink under its longest word, so nothing pushes the page
  * wider than the screen.
@@ -370,106 +459,86 @@ export function CompanyView({
   boxes = true,
 }: CompanyViewProps) {
   const waiting = company.people_status === 'waiting'
-  const meetings = company.meetings ?? []
   // Its jobs in Ops: a job's client is a HubSpot company, so a lead not in HubSpot yet has none.
   const jobs = useCompanyJobLines(company.source === 'hubspot' ? company.key : null)
+  const growth = growthToShow(company)
+  const lone = company.offices.length === 1
   return (
     <div data-slot="company-view" className="@container/company">
       <div className="flex flex-col gap-5">
         {boxes && company.source === 'lead' ? <NotInHubSpot /> : null}
         {boxes ? <QuickBoxes company={company} today={today} /> : null}
-        {company.last_talk_note ? (
-          <div className="flex flex-col gap-1">
-            <span className="text-caption text-muted-foreground">The last call note</span>
-            <CallNote text={company.last_talk_note} />
-          </div>
-        ) : null}
         <div className={COLUMNS}>
           {/* The work: who to call, and what happened last. */}
           <div data-slot="company-work" className={COLUMN}>
-            <Section id="company-people" title="People" icon={Phone}>
-              {waiting ? (
-                <Quiet icon={Hourglass}>{WAITING_FOR_PEOPLE}</Quiet>
-              ) : company.people.length > 0 ? (
-                <ul className="flex flex-col gap-2">
-                  {company.people.map((person) => (
-                    <PersonRow key={person.id} person={person} onPrep={onPrep} />
-                  ))}
-                </ul>
-              ) : (
-                <Quiet>No people on record in HubSpot.</Quiet>
-              )}
+            <People company={company} waiting={waiting} onPrep={onPrep} />
+            <Section id="company-activity" title={ACTIVITY} icon={ActivityIcon}>
+              <CompanyActivity
+                meetings={company.meetings ?? []}
+                calls={company.calls}
+                companyName={company.name}
+                today={today}
+                waiting={waiting}
+                labelledBy="company-activity"
+              />
             </Section>
-            {/* None while pre-meeting forms are off or HubSpot's meetings aren't read: no section then. */}
-            {meetings.length > 0 ? (
-              <Section id="company-meetings" title="Meetings" icon={CalendarCheck}>
-                <CompanyMeetings meetings={meetings} companyName={company.name} today={today} />
-              </Section>
-            ) : null}
-            <Section id="company-calls" title="Call history" icon={PhoneCall}>
-              {waiting ? (
-                <Quiet icon={Hourglass}>{WAITING_FOR_PEOPLE}</Quiet>
-              ) : company.calls.length > 0 ? (
-                <ul className="flex flex-col gap-2">
-                  {company.calls.map((call) => (
-                    <CallRow key={call.id} call={call} />
-                  ))}
-                </ul>
-              ) : (
-                <Quiet>No calls logged in HubSpot.</Quiet>
-              )}
-            </Section>
-            <Section id="company-deals" title="Deals" icon={Link2}>
-              {company.deals.length > 0 ? (
-                <ul className="flex flex-col gap-2">
+            {company.deals.length > 0 ? (
+              <Section id="company-deals" title="Deals" icon={Link2}>
+                <ul aria-labelledby="company-deals" className={ROW_LIST}>
                   {company.deals.map((deal, index) => (
                     <DealRow key={`${deal.name}-${String(index)}`} deal={deal} />
                   ))}
                 </ul>
-              ) : (
-                <Quiet>No deals on record.</Quiet>
-              )}
-            </Section>
+              </Section>
+            ) : null}
             {/* Nothing at all without the Ops tick, or while the company has no job. */}
             {jobs ? (
               <Section id="company-jobs" title={JOBS} icon={HardHat}>
                 <JobLineList lines={jobs} companyId={company.key} />
               </Section>
             ) : null}
-            <Section id="company-news" title="News and research">
-              {company.notes.length > 0 ? (
-                <ul className="flex flex-col gap-2">
+            {company.notes.length > 0 ? (
+              <Section id="company-news" title="News and research" icon={Newspaper}>
+                <ul aria-labelledby="company-news" className={ROW_LIST}>
                   {company.notes.map((note, index) => (
                     <NoteRow key={`${note.url ?? ''}-${String(index)}`} note={note} />
                   ))}
                 </ul>
-              ) : (
-                <Quiet>No notes from the last 30 days. A call prep looks for news.</Quiet>
-              )}
-            </Section>
-            <Section id="company-connections" title="Connections">
-              <Quiet icon={Hourglass}>Waiting for the customer list from Levi.</Quiet>
-            </Section>
+              </Section>
+            ) : null}
+            <p data-slot="not-on-record" className="border-t pt-4 text-ui text-muted-foreground">
+              {notOnRecord(missingParts(company))}
+            </p>
           </div>
           {/* The facts: what the company is, where it sits and how it is growing. */}
           <div data-slot="company-facts" className={COLUMN}>
             <About company={company} />
-            <Section id="company-offices" title="Offices" icon={MapPin}>
-              {company.offices.length > 0 ? (
-                <ul className="flex flex-col gap-2">
+            {company.offices.length > 0 ? (
+              <Section id="company-offices" title="Offices" icon={MapPin}>
+                <ul aria-labelledby="company-offices" className={ROW_LIST}>
                   {company.offices.map((office, index) => (
                     <OfficeRow
                       key={`${office.label}-${String(index)}`}
                       office={office}
+                      // A lone office's headcount is the company's: said once already.
+                      staff={
+                        lone &&
+                        (office.linkedin_staff === company.staff ||
+                          office.linkedin_staff === company.linkedin_staff)
+                          ? null
+                          : office.linkedin_staff
+                      }
                       today={today}
                     />
                   ))}
                 </ul>
-              ) : (
-                <Quiet>No offices on record.</Quiet>
-              )}
-            </Section>
-            <Growth company={company} />
+              </Section>
+            ) : null}
+            {growth ? (
+              <Section id="company-growth" title={GROWTH_TITLE} icon={TrendingUp}>
+                <GrowthPart growth={growth} />
+              </Section>
+            ) : null}
             <LeadSection company={company} />
           </div>
         </div>
