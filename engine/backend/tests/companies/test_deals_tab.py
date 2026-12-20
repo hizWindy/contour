@@ -247,6 +247,7 @@ async def test_the_list_is_newest_first_and_next_deal_follows_it(
             "id": "close_date_passed",
             "words": "The close date passed 20 days ago",
             "action": "Agree a new close date with the client, then change it in HubSpot",
+            "counts": True,  # PLAN-V40: it counts toward the rating
         },
         "owner_id": "o1",
         "owner": "Mia Sample",
@@ -262,6 +263,12 @@ async def test_the_list_is_newest_first_and_next_deal_follows_it(
             "few_contacts",
         ],
         "stage_entered": "2026-09-01",
+        # PLAN-V40 T1-4: 3 of its 8 checklist items are done (the owner, the amount and the
+        # close date are filled). Our copy has no calls or meetings, so engagement isn't known.
+        "scores": {
+            "admin": {"value": 38, "band": "weak"},
+            "engagement": {"value": None, "band": None},
+        },
     }
     buttons = {row["deal_id"]: row["next_step"] for row in everyone["items"]}
     assert buttons == {"501": "fix_close_date", "502": "open", "503": "open", "506": "add_contact"}

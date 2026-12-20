@@ -6,19 +6,23 @@ deal's page and its review. The routes are in api_deals.py.
   our copy only. It is the Deals tab's own, behind its tick: `GET /companies/team` stays as it is
   for pre-reads and follow-ups.
 - **The list** (`deal_list`): the active deals of one owner (or everyone's), each with its checks
-  (`checks.py`, free), in one of two orders (PLAN-V31 choice 32): newest first by HubSpot's
-  created date (the default; a deal with no created date last), or by rating, red, then amber,
-  then green, newest first inside each; then the name and the id. `q` (words in a name) and
+  (`checks.py`, free) and its two scores (`scores.py`, free, PLAN-V40), in one of four orders:
+  newest first by HubSpot's created date (the default; a deal with no created date last); by
+  rating, red, then amber, then green (PLAN-V31 choice 32); the lowest Admin score first; or the
+  lowest Engagement score first, a deal whose engagement isn't known last (PLAN-V40 choice 19).
+  Newest first inside each; then the name and the id. `q` (words in a name) and
   `flag` (one of the rules' flags, T4-2) narrow it, then `rating`. It is worked out whole, then
   paged, so "Next deal" (J and K) follows the same order (`deal_page`'s `previous` and `next`),
-  and each rating group's count and open value are the whole list's (`groups`). The checks run
-  in a thread: many deals at once.
+  and each rating group's count and open value are the whole list's (`groups`). The checks and
+  the scores run in a thread: many deals at once.
 - **A row's next-step button** (`NEXT_STEPS`, choice 35) comes from its top flag: Call now,
   Set a next step, Fix the close date, Add a contact, or Open.
 - **Today and the Assistant** keep the most urgent order (`urgent`): red first, then more flags,
   the more important top flag (the rules' order) and the sooner close date (none last).
-- **One deal** (`deal_page`): its facts, checks, the stage's missing fields and next steps, its
-  review and its fills. Free: it never starts a review, so the website may fetch it ahead (on a
+- **One deal** (`deal_page`): its facts, checks, both scores with their lost points, its four
+  field ages (`stale`), the stage's missing fields and next steps, its review and its fills. The
+  scores are the same for everyone who may see the deal. Free: it never starts a review, so the
+  website may fetch it ahead (on a
   pointer resting on a row) without spending anything. Since PLAN-V32 (T2-3) each contact has
   their last call and how it went (`store.last_calls`, one query), and a person with the
   Research tick gets the company's news since the last contact (`since.py`, by code).
@@ -68,14 +72,22 @@ from apps.companies.deals.schemas import (
     DealPage,
     DealPerson,
     DealRow,
+    DealRowScores,
+    DealScore,
+    DealScores,
     DealSort,
     GroupTotal,
+    LostPoint,
     MissingOut,
     NextStep,
     OwnerChoice,
     RatingCounts,
     RatingGroups,
+    ScoreMark,
+    StaleField,
 )
+from apps.companies.deals.scores import DealScores as Scored
+from apps.companies.deals.scores import Score, score_deal
 from apps.companies.deals.since import since_last_contact
 from apps.companies.deals.store import DealRecord, LastCall
 from apps.companies.deals.update import deal_not_found, fills_of, review_not_found
@@ -91,8 +103,8 @@ RATING_ORDER: Final = {"red": 0, "amber": 1, "green": 2}
 EVERYONE: Final = "everyone"
 ME: Final = "me"
 CENT: Final = Decimal("0.01")
-# The list's two orders (`DealSort`), and the most urgent one Today and the Assistant keep.
-ListOrder = Literal["newest", "rating", "urgent"]
+# The list's four orders (`DealSort`), and the most urgent one Today and the Assistant keep.
+ListOrder = Literal["newest", "rating", "admin", "engagement", "urgent"]
 
 # Each top flag's next-step button (PLAN-V31 choice 35). A deal with no flag: open.
 NEXT_STEPS: Final[Mapping[CheckId, NextStep]] = {
@@ -177,15 +189,33 @@ def known_flag(value: str | None) -> CheckId | None:
 
 @dataclass(frozen=True)
 class Rated:
-    """One deal with its facts and checks, and its row on the list."""
+    """One deal with its facts, checks and scores, and its row on the list."""
 
     record: DealRecord
     facts: DealFacts
     checks: DealChecks
+    scores: Scored
     row: DealRow
 
 
-def _row(record: DealRecord, facts: DealFacts, checks: DealChecks, today: date) -> DealRow:
+def _mark(score: Score) -> ScoreMark:
+    return ScoreMark(value=score.value, band=score.band)
+
+
+def _score(score: Score) -> DealScore:
+    return DealScore(
+        value=score.value,
+        band=score.band,
+        got=score.got,
+        of=score.of,
+        lost=[LostPoint(**point.model_dump()) for point in score.lost],
+        note=score.note,
+    )
+
+
+def _row(
+    record: DealRecord, facts: DealFacts, checks: DealChecks, scores: Scored, today: date
+) -> DealRow:
     deal = record.deal
     top = checks.top
     return DealRow(
@@ -201,7 +231,7 @@ def _row(record: DealRecord, facts: DealFacts, checks: DealChecks, today: date) 
         last_contact=facts.last_contact,
         rating=checks.rating,
         flags=checks.flags,
-        top_flag=DealFlag(id=top.id, words=top.words or "", action=top.action)
+        top_flag=DealFlag(id=top.id, words=top.words or "", action=top.action, counts=top.counts)
         if top is not None
         else None,
         owner_id=deal.owner_id,
@@ -211,22 +241,28 @@ def _row(record: DealRecord, facts: DealFacts, checks: DealChecks, today: date) 
         next_step=NEXT_STEPS[top.id] if top is not None else "open",
         flag_ids=[result.id for result in checks.results if result.state == "flag"],
         stage_entered=facts.stage_entered,
+        scores=DealRowScores(admin=_mark(scores.admin), engagement=_mark(scores.engagement)),
     )
 
 
-def _check_all(facts: Sequence[DealFacts], today: date, quiet_days: int) -> list[DealChecks]:
-    """Every deal's checks: pure code on the facts alone, so it runs in a thread."""
-    return [check_deal(item, today=today, quiet_days=quiet_days) for item in facts]
+def _check_all(
+    facts: Sequence[DealFacts], today: date, quiet_days: int
+) -> list[tuple[DealChecks, Scored]]:
+    """Every deal's checks and scores: pure code on the facts alone, so it runs in a thread."""
+    return [
+        (check_deal(item, today=today, quiet_days=quiet_days), score_deal(item, today=today))
+        for item in facts
+    ]
 
 
 async def rate_all(records: Sequence[DealRecord], today: date, quiet_days: int) -> list[Rated]:
-    """Every deal's facts (read from its rows here), checks (in a thread, as a long list keeps
-    the event loop busy) and row."""
+    """Every deal's facts (read from its rows here), checks and scores (in a thread, as a long
+    list keeps the event loop busy) and row."""
     facts = [record.facts for record in records]
-    checks = await asyncio.to_thread(_check_all, facts, today, quiet_days)
+    judged = await asyncio.to_thread(_check_all, facts, today, quiet_days)
     return [
-        Rated(record, fact, check, _row(record, fact, check, today))
-        for record, fact, check in zip(records, facts, checks, strict=True)
+        Rated(record, fact, checks, scores, _row(record, fact, checks, scores, today))
+        for record, fact, (checks, scores) in zip(records, facts, judged, strict=True)
     ]
 
 
@@ -270,13 +306,30 @@ def _rating_key(item: Rated) -> tuple[int, bool, int, str, str]:
     return (RATING_ORDER[row.rating], *_newest(row), row.name.casefold(), row.deal_id)
 
 
+ScoreKey = tuple[bool, int, bool, int, str, str]
+
+
+def _lowest_key(score: Literal["admin", "engagement"]) -> Callable[[Rated], ScoreKey]:
+    """The lowest score first (PLAN-V40 choice 19); a deal whose score can't be judged yet last;
+    newest first inside each score; then the name and the id."""
+
+    def key(item: Rated) -> ScoreKey:
+        row = item.row
+        value = (item.scores.admin if score == "admin" else item.scores.engagement).value
+        return (value is None, value or 0, *_newest(row), row.name.casefold(), row.deal_id)
+
+    return key
+
+
 def order_of(rated: Sequence[Rated], sort: ListOrder = "urgent") -> list[Rated]:
-    """The deals in one of the list's orders (`newest` or `rating`), or the most urgent first
-    (`urgent`, Today's and the Assistant's)."""
+    """The deals in one of the list's orders (`newest`, `rating`, `admin` or `engagement`), or
+    the most urgent first (`urgent`, Today's and the Assistant's)."""
     if sort == "newest":
         return sorted(rated, key=_newest_key)
     if sort == "rating":
         return sorted(rated, key=_rating_key)
+    if sort == "admin" or sort == "engagement":
+        return sorted(rated, key=_lowest_key(sort))
     ranks = {rule.id: rank for rank, rule in enumerate(load_rules().checks)}
     return sorted(rated, key=_urgent_key(ranks))
 
@@ -551,7 +604,7 @@ async def deal_page(
         if not record.active:
             raise deal_not_active()
         [item] = await rate_all([record], found.today, settings.today_quiet_days)
-    record, facts, checks = item.record, item.facts, item.checks
+    record, facts, checks, scores = item.record, item.facts, item.checks, item.scores
     playbook = load_playbook()
     play = playbook.play(facts.pipeline, facts.stage)
     missing = playbook.missing(facts, play)
@@ -595,9 +648,17 @@ async def deal_page(
         contacts=_people(record, calls),
         since_last_contact=since,
         checks=[
-            DealCheck(id=result.id, state=result.state, words=result.words, action=result.action)
+            DealCheck(
+                id=result.id,
+                state=result.state,
+                words=result.words,
+                action=result.action,
+                counts=result.counts,
+            )
             for result in checks.results
         ],
+        scores=DealScores(admin=_score(scores.admin), engagement=_score(scores.engagement)),
+        stale=[StaleField(**age.model_dump()) for age in scores.stale],
         missing=[MissingOut(id=field.id, label=field.label) for field in missing],
         missing_words=missing_words(missing),
         next_steps=list(play.next_steps),

@@ -68,8 +68,10 @@ Sort = Annotated[
     Query(
         description=(
             "newest (the default, left out of the address): HubSpot's created date, newest "
-            "first, deals with none last. rating: red, then amber, then green, newest first "
-            "inside each. Then the name and the id"
+            "first, deals with none last. rating: red, then amber, then green. admin: the "
+            "lowest Admin score first. engagement: the lowest Engagement score first, a deal "
+            "whose engagement isn't known yet last. Newest first inside each. Then the name and "
+            "the id"
         )
     ),
 ]
@@ -80,7 +82,8 @@ Flag = Annotated[
             "Only deals with this flag among their flags, like close_date_passed (Reporting's "
             "Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, "
             "no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, "
-            "incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`"
+            "incumbent_or_competitor, few_contacts, no_meeting, one_person, close_after_lease. "
+            "Any other is a 422 `unknown_flag`"
         )
     ),
 ]
@@ -131,9 +134,12 @@ RunnerDep = Annotated[ReviewRunner, Depends(deal_review_runner)]
         "default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its "
         "company, stage, days in stage and the day it entered it, amount, close date, last "
         "contact, HubSpot's created date, its rating from the free checks, its flags, its top "
-        "flag and its next-step button (`next_step`). `sort`: `newest` (the default) is "
-        "HubSpot's created date, newest first, deals with none last; `rating` is red, then "
-        "amber, then green, newest first inside each; then the name and the id: the order Next "
+        "flag, its next-step button (`next_step`) and its two scores (`scores`: Admin and "
+        "Engagement, each a number from 0 to 100 and a word, PLAN-V40). `sort`: `newest` (the "
+        "default) is HubSpot's created date, newest first, deals with none last; `rating` is "
+        "red, then amber, then green; `admin` is the lowest Admin score first; `engagement` is "
+        "the lowest Engagement score first, a deal whose engagement isn't known yet last; "
+        "newest first inside each; then the name and the id: the order Next "
         "deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the "
         "checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating "
         "group's count and open value for the whole list after `q` and `flag`, before `rating`; "
@@ -199,7 +205,11 @@ async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners
         "own fields with a value, the contacts on it with each one's last call and its outcome "
         "(null while our copy has no HubSpot contacts), every check (most important first), the "
         "stage's missing fields and good next steps (from the playbook), its review and the "
-        "review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's "
+        "review's fills. `scores` (PLAN-V40): the Admin and the Engagement score, each with its "
+        "number, its word and the points it lost in words. `stale`: when the next step, the "
+        "overview, the amount and the close date last changed in HubSpot, each with its limit. "
+        "Both are free, made by code, and the same for a Viewer. "
+        "`since_last_contact` (PLAN-V32): the company's news since the deal's "
         "last contact, from its fresh research report, only with the Research tick, else null. "
         "Free: it never starts a review and never asks Claude, so the website may fetch it "
         "ahead. `review` is the one running, else a "

@@ -1293,7 +1293,7 @@ export interface paths {
         };
         /**
          * The active deals, newest first
-         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag and its next-step button (`next_step`). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green, newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag, its next-step button (`next_step`) and its two scores (`scores`: Admin and Engagement, each a number from 0 to 100 and a word, PLAN-V40). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green; `admin` is the lowest Admin score first; `engagement` is the lowest Engagement score first, a deal whose engagement isn't known yet last; newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_deals"];
         put?: never;
@@ -1333,7 +1333,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `scores` (PLAN-V40): the Admin and the Engagement score, each with its number, its word and the points it lost in words. `stale`: when the next step, the overview, the amount and the close date last changed in HubSpot, each with its limit. Both are free, made by code, and the same for a Viewer. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -12888,13 +12888,18 @@ export interface components {
              */
             action: string | null;
             /**
+             * Counts
+             * @description false: its flag never counts toward the rating (PLAN-V40: the engagement checks no_meeting, one_person and close_after_lease, TBC). It still shows, with its action
+             */
+            counts?: boolean;
+            /**
              * Id
              * @enum {string}
              */
             id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             /**
              * State
-             * @description flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: our copy lacks the fact yet. Only a flag counts
+             * @description flag: it flags the deal, and counts toward the rating when `counts` is true. clear: nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: our copy lacks the fact yet (for an engagement check: no calls and no meetings copied). Only a flag counts
              * @enum {string}
              */
             state: "flag" | "clear" | "needs_contacts" | "not_known";
@@ -13062,6 +13067,11 @@ export interface components {
              */
             action: string | null;
             /**
+             * Counts
+             * @description false: its flag never counts toward the rating (PLAN-V40: the engagement checks no_meeting, one_person and close_after_lease, TBC). It still shows, with its action
+             */
+            counts?: boolean;
+            /**
              * Id
              * @enum {string}
              */
@@ -13132,7 +13142,7 @@ export interface components {
             checked_on: string;
             /**
              * Checks
-             * @description Every check, most important first
+             * @description Every check, most important first. The ones that don't count come last
              */
             checks: components["schemas"]["DealCheck"][];
             /**
@@ -13193,6 +13203,8 @@ export interface components {
              * @description Why a review can't start, in plain words
              */
             review_note: string | null;
+            /** @description PLAN-V40: the Admin and the Engagement score, each with its number, its word and the points it lost. The same for everyone who may see the deal */
+            scores?: components["schemas"]["DealScores"];
             /** @description The company's news since the deal's last contact, from its fresh research report (30 days), by code with no Claude. Only for a person with the Research tick. null: no tick, no fresh report, or no news since */
             since_last_contact?: components["schemas"]["SinceLastContact"] | null;
             /** Stage Entered */
@@ -13202,6 +13214,11 @@ export interface components {
              * @description False: the playbook doesn't list the stage
              */
             stage_listed: boolean;
+            /**
+             * Stale
+             * @description PLAN-V40: when the next step, the deal overview, the amount and the close date last changed in HubSpot, each with its limit, always these four in this order. The ones with `stale` true are 'Not updated for a while'
+             */
+            stale?: components["schemas"]["StaleField"][];
             /**
              * Total
              * @description How many deals the list has
@@ -13457,7 +13474,10 @@ export interface components {
              * @description Every check that flags the deal, most important first (the first is `top_flag`). stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the stale badge. close_date_passed: the close date has passed
              */
             flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease")[];
-            /** Flags */
+            /**
+             * Flags
+             * @description How many checks flag the deal, counting or not
+             */
             flags: number;
             /** Hubspot Url */
             hubspot_url: string | null;
@@ -13470,7 +13490,7 @@ export interface components {
             name: string;
             /**
              * Next Step
-             * @description The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not the deal's own next step text (that is the deal page's `next_step`)
+             * @description The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. PLAN-V40: call_now for no_meeting and one_person, fix_close_date for close_after_lease. Not the deal's own next step text (that is the deal page's `next_step`)
              * @enum {string}
              */
             next_step?: "call_now" | "set_next_step" | "fix_close_date" | "add_contact" | "open";
@@ -13488,10 +13508,12 @@ export interface components {
             pipeline: string | null;
             /**
              * Rating
-             * @description red from 2 flags, amber from 1, green with none (TBC)
+             * @description red from 2 flags that count, amber from 1, green with none (TBC). A check with `counts` false never moves it
              * @enum {string}
              */
             rating: "green" | "amber" | "red";
+            /** @description PLAN-V40: the Admin and the Engagement score, each with its number and its word, for 'Off track · Admin 70 · Engagement 30'. The deal's page has their lost points */
+            scores?: components["schemas"]["DealRowScores"];
             /**
              * Stage
              * @description The stage's label, like 'Qualified Deal'
@@ -13504,6 +13526,66 @@ export interface components {
             stage_entered?: string | null;
             /** @description The most important flag, if any */
             top_flag: components["schemas"]["DealFlag"] | null;
+        };
+        /**
+         * DealRowScores
+         * @description Both scores of a deal, for its row.
+         */
+        DealRowScores: {
+            /** @description How much of the deal's HubSpot checklist is done */
+            admin: components["schemas"]["ScoreMark"];
+            /** @description How much the client is talking to us */
+            engagement: components["schemas"]["ScoreMark"];
+        };
+        /**
+         * DealScore
+         * @description One score of a deal, with what it lost.
+         */
+        DealScore: {
+            /**
+             * Band
+             * @description strong from 75, fair from 50, weak below (TBC). null with no value
+             * @example weak
+             */
+            band: ("strong" | "fair" | "weak") | null;
+            /**
+             * Got
+             * @description Admin: the checklist items done. Engagement: its points
+             * @example 30
+             */
+            got: number;
+            /**
+             * Lost
+             * @description What it is missing, each in words with its points. Empty at 100
+             */
+            lost: components["schemas"]["LostPoint"][];
+            /**
+             * Note
+             * @description Why it has no value, in plain words. null with a value
+             */
+            note: string | null;
+            /**
+             * Of
+             * @description Admin: the checklist items that could be judged (an item we can't judge yet, like a field with no age, isn't counted). Engagement: 100
+             * @example 100
+             */
+            of: number;
+            /**
+             * Value
+             * @description From 0 to 100. null: it can't be judged yet, and `note` says why
+             * @example 30
+             */
+            value: number | null;
+        };
+        /**
+         * DealScores
+         * @description Both scores of a deal, each with its lost points (PLAN-V40 choices 1 to 3).
+         */
+        DealScores: {
+            /** @description The share of the deal's checklist that's done, each item the same weight: each must-have field for its stage, the close date not passed, something booked ahead, and the next step and the overview changed within their days */
+            admin: components["schemas"]["DealScore"];
+            /** @description Out of 100, from the connected calls and the held meetings with the deal's company: the last real contact (40), meetings held in 90 days (25), client people reached (20) and a senior person reached (15). Every number TBC */
+            engagement: components["schemas"]["DealScore"];
         };
         /**
          * DecisionMaker
@@ -17658,6 +17740,53 @@ export interface components {
              * @example a few words in a row
              */
             password: string;
+        };
+        /**
+         * LostPoint
+         * @description One thing a score is missing (PLAN-V40 choice 16). Never a name or the deal's own text.
+         */
+        LostPoint: {
+            /**
+             * Detail
+             * @description What we found, in a few words
+             * @example none
+             */
+            detail: string;
+            /**
+             * Field
+             * @description Our name for the deal field it is about, like amount or next_step, if one
+             */
+            field: string | null;
+            /**
+             * Got
+             * @description The points it got. An Admin item is worth 1
+             * @example 0
+             */
+            got: number;
+            /**
+             * Kind
+             * @description What it is about. The Admin score's: missing (a must-have field is empty), close_date_passed, nothing_booked (no next activity date today or later) and not_updated (a field with a limit last changed too long ago). The Engagement score's: last_contact, meetings, people and senior
+             * @enum {string}
+             */
+            kind: "missing" | "close_date_passed" | "nothing_booked" | "not_updated" | "last_contact" | "meetings" | "people" | "senior";
+            /**
+             * Label
+             * @description A few words for what it is
+             * @example Meetings, 90 days
+             */
+            label: string;
+            /**
+             * Of
+             * @description The points it could get
+             * @example 25
+             */
+            of: number;
+            /**
+             * Words
+             * @description All of it in one line
+             * @example No meeting in 90 days
+             */
+            words: string;
         };
         /** MapOut */
         MapOut: {
@@ -23434,6 +23563,24 @@ export interface components {
             /** Max */
             max: number;
         };
+        /**
+         * ScoreMark
+         * @description A score as a list row shows it (PLAN-V40 choice 19): its number and its word.
+         */
+        ScoreMark: {
+            /**
+             * Band
+             * @description strong from 75, fair from 50, weak below (TBC). null with no value
+             * @example fair
+             */
+            band: ("strong" | "fair" | "weak") | null;
+            /**
+             * Value
+             * @description From 0 to 100. null: it can't be judged yet (the Engagement score, while our copy has no calls and no meetings)
+             * @example 70
+             */
+            value: number | null;
+        };
         /** ScorePart */
         ScorePart: {
             /**
@@ -24686,6 +24833,47 @@ export interface components {
             value: string;
             /** Value Text */
             value_text: string;
+        };
+        /**
+         * StaleField
+         * @description When one of the deal's fields last changed in HubSpot, and its limit (PLAN-V40 choices 4
+         *     and 5), for "Not updated for a while".
+         */
+        StaleField: {
+            /**
+             * Changed On
+             * @description The day HubSpot last changed it (Melbourne day), from its field history. null: our copy has no age for it yet (the next HubSpot sync that reads the deal fills it)
+             * @example 2026-10-12
+             */
+            changed_on: string | null;
+            /**
+             * Days
+             * @description Days since it changed. null with no day
+             * @example 70
+             */
+            days: number | null;
+            /**
+             * Id
+             * @description Our name for the field
+             * @enum {string}
+             */
+            id: "next_step" | "deal_overview" | "amount" | "close_date";
+            /**
+             * Label
+             * @example Next step
+             */
+            label: string;
+            /**
+             * Limit Days
+             * @description It is not updated for a while after this many days: 30 for the next step, 90 for the overview (TBC). null: no limit yet (the amount and the close date)
+             * @example 30
+             */
+            limit_days: number | null;
+            /**
+             * Stale
+             * @description true: the field has a value and last changed more than its limit ago. An empty field is never stale: it is missing
+             */
+            stale: boolean;
         };
         /**
          * StarIn
@@ -41275,9 +41463,9 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
-                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
-                sort?: "newest" | "rating";
-                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green. admin: the lowest Admin score first. engagement: the lowest Engagement score first, a deal whose engagement isn't known yet last. Newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating" | "admin" | "engagement";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts, no_meeting, one_person, close_after_lease. Any other is a 422 `unknown_flag` */
                 flag?: string | null;
                 limit?: number;
                 offset?: number;
@@ -41526,9 +41714,9 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
-                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
-                sort?: "newest" | "rating";
-                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green. admin: the lowest Admin score first. engagement: the lowest Engagement score first, a deal whose engagement isn't known yet last. Newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating" | "admin" | "engagement";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts, no_meeting, one_person, close_after_lease. Any other is a 422 `unknown_flag` */
                 flag?: string | null;
             };
             header?: never;
