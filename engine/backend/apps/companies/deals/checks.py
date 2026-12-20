@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from core.hubspot.mapping import FieldMap, load_field_map
+from core.hubspot.mapping import FieldMap, load_field_map, read_field_ages
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotDeal
 
 RULES_FILE: Final = Path(__file__).with_name("rules.yaml")
@@ -280,9 +280,46 @@ class DealContact(BaseModel):
     last_contact: date | None = None
 
 
+class Reached(BaseModel):
+    """One client person a connected call or a held meeting reached: the day of the newest one,
+    and their senior role by `senior_titles`, like "the CFO". Never a name or an id."""
+
+    model_config = ConfigDict(frozen=True)
+
+    last: date
+    senior: str | None = None
+
+
+class EngagementFacts(BaseModel):
+    """How much the client is talking to us (PLAN-V40 choices 2 and 7), from our copy of
+    HubSpot's calls and meetings with the deal's company. Only a connected call counts, and only
+    a held meeting: one in the past that wasn't cancelled, a no-show or moved. Emails don't
+    count: our copy doesn't hold them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    last_call: date | None = Field(None, description="The newest connected call")
+    meetings: tuple[date, ...] = Field((), description="Each held meeting's day, newest first")
+    people: tuple[Reached, ...] = Field(
+        (), description="Each client person on those calls and meetings, the newest reached first"
+    )
+
+    @property
+    def last_contact(self) -> date | None:
+        """The last real contact: the newest connected call or held meeting."""
+        return last_contact_day(self.last_call, self.meetings[0] if self.meetings else None)
+
+    def meetings_since(self, day: date) -> int:
+        return sum(held >= day for held in self.meetings)
+
+    def people_since(self, day: date) -> tuple[Reached, ...]:
+        return tuple(person for person in self.people if person.last >= day)
+
+
 class DealFacts(BaseModel):
-    """What the checks and the playbook read about one deal, from our copy of HubSpot. Days are
-    Melbourne days. Not for the website as it is: `custom` holds the deal's own texts."""
+    """What the checks, the playbook and the scores read about one deal, from our copy of
+    HubSpot. Days are Melbourne days. Not for the website as it is: `custom` holds the deal's
+    own texts."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -302,6 +339,16 @@ class DealFacts(BaseModel):
         None, description="The contacts on the deal. None: our copy has no contacts yet"
     )
     custom: Mapping[str, str] = Field(default_factory=dict)  # Contour's own fields, by our name
+    field_changed: Mapping[str, date] = Field(
+        default_factory=dict,
+        description=(
+            "The day HubSpot last changed the next step, the overview, the amount and the close "
+            "date, by our names (PLAN-V40 T1-1). A field with no age yet isn't in it"
+        ),
+    )
+    engagement: EngagementFacts | None = Field(
+        None, description="None: our copy holds no calls and no meetings yet, so nothing is judged"
+    )
 
 
 def melbourne_day(moment: datetime | None) -> date | None:
@@ -347,6 +394,10 @@ def deal_facts(
             for contact in contacts
         ),
         custom=dict(deal.custom_fields or {}),
+        field_changed={
+            name: moment.astimezone(MELBOURNE).date()
+            for name, moment in read_field_ages(deal.field_changed_at).items()
+        },
     )
 
 

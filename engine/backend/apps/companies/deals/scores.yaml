@@ -1,0 +1,101 @@
+# The deal's two scores (PLAN-V40 T1-2, choices 1 to 4). Free: pure code in scores.py, no AI, no
+# HubSpot call. Every number, list and sentence here is a draft, TBC with Levi (S2).
+#
+# - The Admin score: how much of the deal's HubSpot checklist is done, from 0 to 100.
+# - The Engagement score: how much the client is talking to us, from 0 to 100.
+# - Each score has a word (its band), and its lost points in words.
+#
+# Code fills the blanks in a sentence: {field} ("next step"), {span} ("70 days", "4 months"),
+# {days} (the look-back, 90), {meetings} ("1 meeting") and {people} ("1 person"). Never a name.
+#
+# The backend checks this file when it starts, and won't start if it is wrong.
+
+# A score's word: 75 or more is Strong, 50 to 74 is Fair, under 50 is Weak.
+bands:
+  strong_from: 75
+  fair_from: 50
+
+# The Admin score is the share of the deal's checklist that's done, each item the same weight.
+# The items: each must-have field for the deal's stage (playbook.yaml), the close date not
+# passed, something booked ahead (a next activity date today or later), and each field under
+# stale_after_days changed within its days.
+# An item that can't be judged yet doesn't count either way: a field with no age yet, an empty
+# field's age (it is missing, not old), and a close date that isn't set.
+admin:
+  # Not updated for a while: a field with a value, last changed more than this many days ago.
+  # The amount's and the close date's ages are read too. They have no limit until Levi sets one:
+  # add `amount: 180` or `close_date: 180` here to give them one.
+  stale_after_days:
+    next_step: 30
+    deal_overview: 90
+  words:
+    # Each lost item has its sentence, and a few words for a table ("_detail", in lower case).
+    missing: "Missing: {field}"
+    missing_detail: "empty"
+    close_date_passed: "The close date passed {span} ago"
+    close_date_passed_detail: "passed {span} ago"
+    nothing_booked: Nothing booked ahead
+    nothing_booked_label: Next activity
+    nothing_booked_detail: "none ahead"
+    not_updated: "The {field} hasn't changed for {span}"
+    not_updated_detail: "last changed {span} ago"
+
+# The Engagement score, out of 100. Each part gives the points of the first step it meets, and
+# none when it meets no step. The parts' most points must add up to 100.
+engagement:
+  days: 90 # how far back meetings, people reached and a senior person count
+
+  # What counts, by HubSpot's own words, compared without case (TBC at S1: the real labels).
+  # Only a call with one of these outcomes counts ("No answer" doesn't).
+  connected_outcomes: ["connected"]
+  # A meeting in the past counts as held unless its outcome is one of these. One still marked
+  # "Scheduled" counts (TBC: reps may not update it).
+  not_held_outcomes: ["canceled", "cancelled", "no_show", "no show", "rescheduled"]
+
+  # The last real contact: a connected call or a held meeting.
+  last_contact:
+    label: Last real contact
+    steps:
+      - within_days: 14
+        points: 40
+      - within_days: 30
+        points: 20
+    detail: "{span} ago"
+    detail_none: "none on record"
+    words: "The last real contact was {span} ago"
+    words_none: No connected call or held meeting on record
+
+  # Meetings held in the last {days} days.
+  meetings:
+    label: "Meetings, {days} days"
+    steps:
+      - at_least: 2
+        points: 25
+      - at_least: 1
+        points: 15
+    detail_none: "none"
+    words: "Only {meetings} in {days} days"
+    words_none: "No meeting in {days} days"
+
+  # Client people reached in the last {days} days: the contacts on the connected calls and the
+  # held meetings.
+  people:
+    label: People reached
+    steps:
+      - at_least: 2
+        points: 20
+      - at_least: 1
+        points: 10
+    detail_none: "none"
+    words: "Only {people} reached in {days} days"
+    words_none: "No one reached in {days} days"
+
+  # A senior person reached in the last {days} days, by senior_titles in rules.yaml.
+  senior:
+    label: A senior person
+    points: 15
+    detail_none: "none"
+    words_none: "No senior person reached in {days} days"
+
+  # What the Engagement score says while our copy holds no calls and no meetings at all.
+  not_known: Not known yet. Our HubSpot copy has no calls or meetings.
