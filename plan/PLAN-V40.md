@@ -13,7 +13,7 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 - **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 5 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 9 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -533,17 +533,21 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 
 ## Part 1: Field ages and the scores
 
-- [ ] **T1-1. Field ages.** (`core/hubspot/client.py`: a batch read with field history; `core/hubspot/sync.py`; `core/hubspot/models.py`; the migration `0055_v40_deal_field_ages`; `engine/schema/SCHEMA-0055.md`; the tests' table lists.) Choice 5.
+- [x] **T1-1. Field ages.** (`core/hubspot/client.py`: a batch read with field history; `core/hubspot/sync.py`; `core/hubspot/models.py`; the migration `0055_v40_deal_field_ages`; `engine/schema/SCHEMA-0055.md`; the tests' table lists.) Choice 5.
   - Use the `db-migration` skill.
   - **Done when:** the migration goes up, down and up; there is one head; and tests with a fake HubSpot show a changed deal gets its dates, an unchanged one isn't read again, and a failed history read keeps the old dates and doesn't stop the sync.
-- [ ] **T1-2. The scores.** (New `apps/companies/deals/scores.py` and `scores.yaml`, checked when the backend starts, like `rules.yaml`.) Choices 1 to 4.
+  - Done on 21 Dec 2026 (`0292544b`). The history read is tried on the fake HubSpot only: the real one waits for S1.
+- [x] **T1-2. The scores.** (New `apps/companies/deals/scores.py` and `scores.yaml`, checked when the backend starts, like `rules.yaml`.) Choices 1 to 4.
   - **Done when:** tests cover each stage's checklist, an item that can't be judged, each engagement band, the 75 and 50 edges, and a `scores.yaml` with a mistake that stops the backend starting.
-- [ ] **T1-3. The engagement facts and the three checks.** (`checks.py`, `rules.yaml`, `service.py`.) Choices 6 and 7.
+  - Done on 21 Dec 2026 (`47d3f5ad`).
+- [x] **T1-3. The engagement facts and the three checks.** (`checks.py`, `rules.yaml`, `service.py`.) Choices 6 and 7.
   - **Done when:** tests show each new check flags and clears, sits last, and never counts toward the rating; the list loads its engagement facts in two queries, not one a deal; and Today's and the Assistant's tests still pass.
-- [ ] **T1-4. The API.** (`apps/companies/deals/schemas.py`, `api_deals.py`, `service.py`, the contract.) Choices 4 and 19.
+  - Done on 21 Dec 2026 (`fecc240d`).
+- [x] **T1-4. The API.** (`apps/companies/deals/schemas.py`, `api_deals.py`, `service.py`, the contract.) Choices 4 and 19.
   - A deal gets `scores` (each with its value, band and lost points) and `stale` (each field with its last change and its limit). Each list row gets both scores. The list takes `sort=admin` and `sort=engagement`, lowest first.
   - Use the `api-change` skill. Then `uv run engine openapi` and `npm run types`.
   - **Done when:** the contract tests pass; a Viewer sees the same scores; and with sign-in off, the list works as today.
+  - Done on 21 Dec 2026 (`f9b79491`).
 - [ ] **T1-5. The check of Part 1.** The `review-agent` runs `flow-trace` and `security-check` on Part 1.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -774,3 +778,9 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **T6-6:** a project's flags sit in a short line under its row, so dates and money stay real values. The frozen part is rows 1 to 10. An empty section has no Total row. The text rule is a new `core/xlsx_safe.py`.
     - **Not confirmed:** the file opened in Excel itself (M1, the laptop). The tests read it back with `openpyxl` only.
   - **The lanes' lock changed.** `heavy.sh` made lanes wait 50 to 70 minutes for small jobs. From here it holds only a whole suite or a full build.
+  - **Part 1 is built** (T1-1 to T1-4, lane D, `0292544b` to `f9b79491`), not joined yet. Ruff and mypy are clean. Fast tests: 6,998 passed, 0 failed. The database tests it ran: 1,504 passed, and 1 failed for the memory model (this computer's). One migration head, `0055_v40_deal_field_ages`. T1-5 and Part 2's backend started together. What the build chose:
+    - **Field history** (**TBC**, S1): one batch read with `propertiesWithHistory`, 50 deals a request, for the next step, the overview, the amount and the close date. Only active deals are read: all of them in a full copy, only the changed ones otherwise. A failed batch ends the read with one warning, and the dates already read stay.
+    - **The Admin score:** a date of today counts as booked ahead, and a close date of today hasn't passed. An empty field is missing, never also stale. Rounding is half up.
+    - **The Engagement score** is "Not known yet" until our HubSpot copy holds a call or a meeting. A call counts when its outcome is "connected". A meeting counts when it has started and wasn't cancelled, a no-show or moved. Senior is by job title.
+    - **The three checks:** `one_person` flags only when exactly one person was reached. `close_after_lease` uses the earliest lease end still ahead. On Today, a green deal whose only flag is an engagement one now shows its step.
+    - **Words:** a lost point says "2 months" for 70 days, by the app's own rule. The plan's example says "70 days ago" (**TBC**, a look).
