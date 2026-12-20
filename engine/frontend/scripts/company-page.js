@@ -1,0 +1,1098 @@
+/**
+ * PLAN-V40 Part 4's browser check (T4-4): a company's page with the work first.
+ *
+ *   node scripts/company-page.js                      # from engine/frontend
+ *   SHOTS=/some/folder node scripts/company-page.js   # and a screenshot of each size there
+ *
+ * It builds the website as people get it (into the system's temporary folder, so `dist` is left
+ * alone), serves it on a free port and opens `/companies/101` in Chromium. There is no backend:
+ * every API call is answered here with made-up companies, built on the guide's sample company
+ * (`src/apps/companies/guide-fixtures.ts`), and the server's `/api` proxy points at a closed port.
+ * Two companies: **the plan's** (3 people, 2 meetings and 1 call, an About and one office) and
+ * **a full one** (8 people, a booked meeting, 8 past calls and meetings, deals, jobs, news,
+ * offices, growth, a lead card, and a long link with no spaces in a call note). It checks:
+ *
+ * 1. **A laptop (1280 by 800, 1440 by 900 and 1920 by 1080):** the four boxes in one row across
+ *    the top, then two columns side by side, the work about 60% and the facts about 40%; People,
+ *    Activity, Deals, Jobs and News and research on the left, About, Offices, Growth and the Lead
+ *    Finder on the right; the page uses the whole width, and stops at 1440px on a wider screen;
+ *    its left edge isn't under the side menu; no bar at the bottom.
+ * 2. **At 1440 by 900, the plan's company without scrolling:** its 3 people, its latest activity
+ *    (the 2 meetings and the call) and its facts (About and Offices) all end above the screen's
+ *    bottom edge.
+ * 3. **Between (1024 by 768 and 768 by 1024):** one column, the work then the facts, open; at
+ *    768px, under a finger, every control 44px or more.
+ * 4. **A phone (390 by 844, 375 by 667 and 360 by 740):** the boxes 2 by 2, then People, Activity
+ *    and Deals, then the facts folded closed; a tap opens one; the bar with Log call and Prep a
+ *    call is fixed at the bottom, at the page's top and at its end, where it covers nothing; and
+ *    every control is 44px or more each way, with the facts open.
+ * 5. **The 768px dialog** on the Companies page (at 1440 by 900 and 768 by 1024): one column, the
+ *    facts open; and on a phone, where it fills the screen, the facts folded.
+ * 6. **Every size, both companies:** nothing scrolls sideways, nothing runs past the edge and
+ *    nothing is cut off, the long link too; Activity shows 5 rows, then "Show all".
+ *
+ * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
+ * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
+ * nothing is sent anywhere.
+ */
+import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { build, createServer, preview } from 'vite'
+
+// Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
+const require = createRequire(import.meta.url)
+const { chromium } = require('playwright')
+
+const ROOT = resolve(import.meta.dirname, '..')
+const SHOTS = process.env.SHOTS ?? null
+const LAPTOPS = [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+]
+/** Narrower than two columns need, wider than a phone: one column, the facts open. */
+const BETWEEN = [
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+]
+const PHONES = [
+  { width: 390, height: 844 },
+  { width: 375, height: 667 },
+  { width: 360, height: 740 },
+]
+/** The size the plan asks to hold the work without scrolling. */
+const FIRST_SCREEN = { width: 1440, height: 900 }
+/** The app's widest content (`--content-max` in tokens.css). */
+const CONTENT_MAX = 1440
+/** The dialog's most width (`sm:max-w-3xl` in company-dialog.tsx). */
+const DIALOG_MAX = 768
+/** A control's smallest size on touch (DESIGN.md "Touch"). */
+const TAP = 44
+/** How many rows a list shows before "Show all" (`ROWS_SHOWN` in activity-rows.ts). */
+const ROWS_SHOWN = 5
+const KEY = '101'
+const NAME = 'Northwind Pty Ltd'
+/** The page's own box, beside the side menu (`MAIN_ID` in shell/in-frame.ts). */
+const MAIN = '#page'
+const WORK = ['People', 'Activity', 'Deals', 'Jobs', 'News and research']
+const FACTS = ['About', 'Offices', 'Growth', 'Lead Finder']
+
+// Any call that slips past the routes here fails at once, and never reaches a backend.
+process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
+
+const failures = []
+function check(ok, words) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${words}`)
+  if (!ok) failures.push(words)
+}
+
+const near = (a, b, by = 1.5) => Math.abs(a - b) <= by
+
+// The guide's sample company and the ticks, read from the source by Vite (no port, no page).
+const source = await createServer({
+  root: ROOT,
+  logLevel: 'error',
+  appType: 'custom',
+  server: { middlewareMode: true, hmr: false, ws: false },
+})
+const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
+const { detail } = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
+
+// The website as people get it: built, then served.
+const OUT = join(tmpdir(), 'contour-company-page-check')
+await build({ root: ROOT, logLevel: 'error', build: { outDir: OUT, emptyOutDir: true } })
+const server = await preview({
+  root: ROOT,
+  logLevel: 'error',
+  build: { outDir: OUT },
+  preview: { host: '127.0.0.1', port: 5313, strictPort: false },
+})
+const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5313/'
+
+/** Someone with every tick: call prep, call notes, Ops and the Lead Finder. */
+const ME = {
+  auth_required: true,
+  user: {
+    id: '11111111-2222-3333-4444-555555555555',
+    email: 'jo@example.test',
+    username: 'jo',
+    name: 'Jo Sample',
+    position: null,
+    role: 'admin',
+    apps: ['companies', 'lead_finder', 'ops'],
+    features: ALL_FEATURES,
+    hubspot: 'linked',
+  },
+  session: null,
+  platform_admin_name: 'Jo Sample',
+  first_sign_in: false,
+}
+
+const DAY = 86_400_000
+const daysFromNow = (days) => new Date(Date.now() + days * DAY).toISOString()
+const dayFromNow = (days) => daysFromNow(days).slice(0, 10)
+
+/** A link with no spaces, as a Teams invite pasted into a note has: 340 characters. */
+const LONG_LINK = `https://teams.example.test/l/meetup-join/${'a1b2c3d4e5'.repeat(30)}`
+
+function person(id, name, title, phone = null) {
+  return { id, name, title, phone, last_activity: null }
+}
+
+function meeting(id, title, days, where, changes = {}) {
+  return {
+    meeting: { id, title, starts_at: daysFromNow(days), where, more_companies: false },
+    company_name: NAME,
+    form: null,
+    group: null,
+    mine: true,
+    notes_logged: false,
+    owner_name: 'Jo Sample',
+    typed: false,
+    ...changes,
+  }
+}
+
+function call(id, days, who, outcome, note) {
+  return {
+    id,
+    called_at: daysFromNow(days),
+    person: who,
+    owner: 'Jo Sample',
+    minutes: null,
+    outcome,
+    note,
+    hubspot_url: null,
+  }
+}
+
+function office(label, street, changes = {}) {
+  return {
+    label,
+    city: label,
+    street,
+    level: 'Level 5',
+    lease_end: null,
+    moved_in: null,
+    office_m2: null,
+    linkedin_staff: null,
+    quality: null,
+    ...changes,
+  }
+}
+
+/** The plan's company: 3 people, 2 meetings and 1 call, an About and one office. */
+const PLAIN = detail({
+  key: KEY,
+  name: NAME,
+  domain: 'northwind.example.com',
+  city: 'Melbourne',
+  state: 'VIC',
+  industry: 'Financial Services',
+  staff: 50,
+  linkedin_staff: 51,
+  description:
+    'Northwind is a made-up financial services firm with one office in Melbourne. It looks after superannuation funds and their members, and has grown through two mergers since 2019. Its people work three days a week in the office.',
+  owner: 'Jo Sample',
+  lifecycle_stage: 'Lead',
+  last_talk: dayFromNow(-3),
+  last_talk_note: 'Rang the switchboard. No answer, left a message with reception.',
+  next_lease_end: null,
+  deal: 'none',
+  hubspot_url: 'https://app.hubspot.example/contacts/1/company/101',
+  offices: [office('Melbourne', '1 Sample Street', { linkedin_staff: 51 })],
+  deals: [],
+  notes: [],
+  people: [
+    person('201', 'Dana Sample', 'Chief Operating Officer', '+61 3 9000 0001'),
+    person('202', 'Ravi Sample', 'Chief Executive Officer', '+61 3 9000 0002'),
+    person('203', 'Mia Sample', null),
+  ],
+  calls: [
+    call(
+      '301',
+      -24,
+      'Dana Sample',
+      'No answer',
+      'Rang the switchboard. No answer, left a message with reception.',
+    ),
+  ],
+  meetings: [
+    meeting('m1', 'Workplace strategy catch-up', -3, 'online'),
+    meeting('m2', 'Intro meeting', -12, 'unknown'),
+  ],
+  people_status: 'ready',
+  lead: null,
+  growth: { state: 'none', numbers: null, problem: null },
+})
+
+/** A company with every part, long lists and a long link: the hardest the page has to hold. */
+const FULL = {
+  ...PLAIN,
+  next_lease_end: dayFromNow(200),
+  deal: 'open',
+  last_talk_note: `Dana sent the invite: ${LONG_LINK}`,
+  offices: [
+    office('Melbourne', '1 Sample Street', {
+      lease_end: dayFromNow(200),
+      office_m2: '1200',
+      linkedin_staff: 38,
+      quality: 'A grade',
+    }),
+    office('Sydney', '20 Sample Avenue', {
+      lease_end: dayFromNow(900),
+      office_m2: '450',
+      linkedin_staff: 13,
+    }),
+  ],
+  deals: [
+    {
+      name: 'Northwind Melbourne fit-out',
+      stage: 'Qualified Deal',
+      state: 'open',
+      pipeline: 'Sales Pipeline',
+      amount_aud: '1500000',
+      close_date: dayFromNow(90),
+      owner: 'Jo Sample',
+      next_step: 'Site visit with the design team',
+      hubspot_url: 'https://app.hubspot.example/contacts/1/deal/501',
+    },
+    {
+      name: 'Northwind Sydney refresh',
+      stage: 'Closed Lost',
+      state: 'lost',
+      pipeline: 'Sales Pipeline',
+      amount_aud: '250000',
+      close_date: dayFromNow(-200),
+      owner: 'Jo Sample',
+      next_step: null,
+      hubspot_url: null,
+    },
+  ],
+  notes: [
+    {
+      text: 'Northwind to merge with a made-up fund, the combined team moving to one Melbourne office.',
+      url: `https://news.example.test/${'northwind-merger-'.repeat(8)}story`,
+      date: dayFromNow(-9),
+      found_by: 'lead_finder',
+    },
+    {
+      text: 'Its chief executive spoke about a return to the office four days a week.',
+      url: null,
+      date: dayFromNow(-20),
+      found_by: 'call_prep',
+    },
+  ],
+  people: [
+    ...PLAIN.people,
+    person('204', 'Sam Sample', 'Head of Property and Workplace', '+61 3 9000 0004'),
+    person('205', 'Lee Sample', 'Chief Financial Officer'),
+    person('206', 'Kim Sample', 'Office Manager', '+61 3 9000 0006'),
+    person('207', 'Pat Sample', 'Executive Assistant to the Chief Executive Officer'),
+    person('208', 'Alex Sample', 'Facilities Lead'),
+  ],
+  calls: [
+    call('301', -2, 'Dana Sample', 'Connected', `Dana sent the invite: ${LONG_LINK}`),
+    call(
+      '302',
+      -8,
+      'Ravi Sample',
+      'Connected',
+      'Ravi said the board wants one floor instead of two. The lease on Sample Street ends next year, and they would rather move than renew if the numbers work. He asked for two test fits and a rough cost before their March board meeting. Dana runs the project from their side.',
+    ),
+    call('303', -15, 'Dana Sample', 'No answer', null),
+    call('304', -30, 'Sam Sample', 'Left voicemail', 'Left a voicemail about the lease.'),
+    call('305', -45, null, 'No answer', null),
+  ],
+  meetings: [
+    meeting('m0', 'Test fit walk-through', 2, 'in_person', { group: 'this_week' }),
+    meeting('m1', 'Workplace strategy catch-up', -3, 'online', { notes_logged: true }),
+    meeting('m2', 'Intro meeting', -12, 'unknown'),
+    meeting('m3', 'First coffee', -60, 'in_person'),
+  ],
+  growth: {
+    state: 'numbers',
+    problem: null,
+    numbers: {
+      source: 'core_signal',
+      source_name: 'Core Signal',
+      read_at: daysFromNow(-20),
+      read_on: dayFromNow(-20),
+      headcount_now: 58,
+      headcount_12m_ago: 50,
+      headcount_change_12m: 16,
+      headcount_au: 58,
+      au_scope: 'australia',
+      headcount_line: [
+        { month: '2026-07-01', count: 52 },
+        { month: '2026-08-01', count: 54 },
+        { month: '2026-09-01', count: 55 },
+        { month: '2026-10-01', count: 56 },
+        { month: '2026-11-01', count: 58 },
+      ],
+      open_jobs: 6,
+      open_jobs_trend: 'up',
+      open_jobs_line: [],
+      words: '58 staff, up 16% in 12 months (Core Signal)',
+    },
+  },
+  lead: {
+    lead_id: '00000000-0000-4000-8000-000000000001',
+    title: 'Lead Finder',
+    result: 'good',
+    result_label: 'Good lead',
+    status: 'new',
+    score: 7,
+    score_checked: 9,
+    found_at: daysFromNow(-20),
+    summary:
+      'A made-up lead: a merger, a lease that ends next year and a chief executive who wants people back in the office.',
+    best_sign: 'Lease ends next year',
+    sign_date: dayFromNow(-25),
+    link: '/lead-finder/leads/00000000-0000-4000-8000-000000000001',
+  },
+}
+
+/** The full company's jobs in Ops: 2 listed of 25, so the link to the rest shows. */
+const JOBS = {
+  jobs: [
+    {
+      id: '3f2b9c1d-0000-4000-8000-000000000001',
+      client_name: NAME,
+      site_address: 'Level 5, 1 Sample Street, Melbourne',
+      stage: 'on_site',
+      stage_label: 'On site',
+      done: false,
+      handover_day: dayFromNow(30),
+      late: false,
+      days_late: 0,
+      over_budget: false,
+      status_label: 'On time',
+      line: 'On site. Handover due in 30 days. On time.',
+      link: '/ops/jobs?job=3f2b9c1d-0000-4000-8000-000000000001',
+    },
+    {
+      id: '3f2b9c1d-0000-4000-8000-000000000002',
+      client_name: NAME,
+      site_address: '',
+      stage: 'design',
+      stage_label: 'Design',
+      done: false,
+      handover_day: null,
+      late: true,
+      days_late: 4,
+      over_budget: false,
+      status_label: '4 days late',
+      line: 'Design. 4 days late.',
+      link: '/ops/jobs?job=3f2b9c1d-0000-4000-8000-000000000002',
+    },
+  ],
+  total: 25,
+  can_see: true,
+}
+
+/** Call notes' switches, on, so "Log call" is in the phone's bar. */
+const NOTE_OPTIONS = {
+  enabled: true,
+  ai_enabled: false,
+  sending_ready: false,
+  waiting_for: 'Waiting for HubSpot write access.',
+  outcomes: ['Connected', 'No answer'],
+  fields: [],
+  soft_seconds: 180,
+  max_chars: 6000,
+  voice_tool: 'browser_model',
+}
+
+/** The company as a row of the Companies list, for the dialog. */
+function rowOf(company) {
+  return {
+    key: company.key,
+    name: company.name,
+    domain: company.domain,
+    city: company.city,
+    industry: company.industry,
+    staff: company.staff,
+    owner: company.owner,
+    last_talk: company.last_talk,
+    next_lease_end: company.next_lease_end,
+    deal: company.deal,
+    source: company.source,
+    lead_result: null,
+    lead_score: null,
+  }
+}
+
+/** Answers the website's API calls for one company. Anything else gets a 404 here. */
+function answerWith(company) {
+  return async (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname.replace(/^\/api\/v1/, '')
+    const json = (body, status = 200) => route.fulfill({ status, json: body })
+    if (path === '/auth/me') return json(ME)
+    if (path === `/companies/${KEY}`) return json(company)
+    if (path === '/companies/call-notes/options') return json(NOTE_OPTIONS)
+    if (path === `/client-jobs/by-company/${KEY}`) {
+      return json(company === FULL ? JOBS : { jobs: [], total: 0, can_see: true })
+    }
+    if (path === '/companies') {
+      return json({ total: 1, items: [rowOf(company)], leads_shown: false })
+    }
+    if (path === '/companies/facets') {
+      return json({
+        cities: [{ value: company.city, count: 1 }],
+        owners: [{ value: company.owner, count: 1 }],
+        leads_shown: false,
+      })
+    }
+    if (path === '/companies/preps/today') return json([])
+    return json(
+      {
+        title: 'Not found',
+        status: 404,
+        detail: 'Not in this check.',
+        code: null,
+        request_id: 'T4',
+      },
+      404,
+    )
+  }
+}
+
+async function newPage(browser, size, company, theme = 'light') {
+  // A finger under a laptop's width, as on a phone and a tablet.
+  const touch = size.width < 1024
+  const context = await browser.newContext({
+    viewport: size,
+    colorScheme: theme,
+    isMobile: touch,
+    hasTouch: touch,
+    // The built site has a service worker; the answers here must be the only ones.
+    serviceWorkers: 'block',
+  })
+  await context.addInitScript((dark) => {
+    window.localStorage.setItem('lead-finder-theme', dark ? 'dark' : 'light')
+  }, theme === 'dark')
+  const page = await context.newPage()
+  await page.route('**/api/v1/**', answerWith(company))
+  return { context, page }
+}
+
+/** Waits until the website is the person's: the splash has lifted and nothing moves. */
+async function settle(page) {
+  await page.evaluate(() => document.fonts.ready)
+  // The splash plays over the page as the website opens, then lifts away.
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 30_000 })
+  // The motion kit's first frames.
+  await page.waitForTimeout(500)
+}
+
+async function openPage(page) {
+  await page.goto(`${base}companies/${KEY}`, { timeout: 120_000 })
+  await page.getByRole('heading', { level: 1, name: NAME }).waitFor({ timeout: 60_000 })
+  await page.locator('[data-slot=company-view]').waitFor({ timeout: 30_000 })
+  await settle(page)
+}
+
+/** The Companies page with the company's dialog open, as a click on its row leaves it. */
+async function openDialog(page) {
+  await page.goto(`${base}companies?company=${KEY}`, { timeout: 120_000 })
+  const dialog = page.getByRole('dialog', { name: NAME })
+  await dialog.waitFor({ timeout: 60_000 })
+  await dialog.locator('[data-slot=company-view]').waitFor({ timeout: 30_000 })
+  await settle(page)
+}
+
+async function shot(page, name, whole = true) {
+  if (!SHOTS) return
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+}
+
+/**
+ * Where the view's parts are inside `root` (the page's own box, or the dialog), what scrolls
+ * sideways or is cut off there, and, with `taps`, every control a finger can't hit in 44px.
+ */
+function measure(page, root = MAIN, taps = false) {
+  return page.evaluate(
+    ({ root, taps, tap }) => {
+      const doc = document.documentElement
+      const inside = document.querySelector(root)
+      const view = inside?.querySelector('[data-slot=company-view]')
+      if (!inside || !view) return null
+      const boxOf = (element) => {
+        if (!element) return null
+        const rect = element.getBoundingClientRect()
+        return {
+          left: rect.left,
+          right: rect.right,
+          top: rect.top,
+          bottom: rect.bottom,
+          width: rect.width,
+          height: rect.height,
+        }
+      }
+      const shown = (element) =>
+        !element.closest('.sr-only') &&
+        element.checkVisibility({ checkVisibilityCSS: true }) &&
+        element.getBoundingClientRect().width > 1 &&
+        element.getBoundingClientRect().height > 1
+      const nameOf = (element) => {
+        const words = (element.getAttribute('aria-label') ?? element.textContent ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 40)
+        return `${element.tagName.toLowerCase()} "${words}"`
+      }
+
+      // Each part of the view, top to bottom: its name, its column and whether it is folded.
+      const parts = [...view.querySelectorAll('section[aria-labelledby]')].map((section) => {
+        const title = document.getElementById(section.getAttribute('aria-labelledby') ?? '')
+        const fold = section.querySelector('h3 button[aria-expanded]')
+        return {
+          name: title?.textContent ?? '',
+          column: section.closest('[data-slot=company-work]') ? 'work' : 'facts',
+          folded: fold ? fold.getAttribute('aria-expanded') === 'false' : null,
+          ...boxOf(section),
+        }
+      })
+      const rows = (selector) => [...view.querySelectorAll(selector)].map(boxOf)
+
+      // What runs past the root's edges, and text cut off inside its own box. Not inside a part
+      // that scrolls sideways on purpose (`overflow-x-auto`: the months table on a phone).
+      const edge = inside.getBoundingClientRect()
+      const left = Math.max(edge.left, 0)
+      const right = Math.min(edge.right, doc.clientWidth)
+      const ON_PURPOSE = '.overflow-x-auto'
+      const cut = []
+      // A box that scrolls sideways without being asked to, like a dialog's body.
+      const sideways = []
+      for (const element of [inside, ...inside.querySelectorAll('*')]) {
+        if (element.matches(ON_PURPOSE)) continue
+        if (!['auto', 'scroll'].includes(getComputedStyle(element).overflowX)) continue
+        if (element.scrollWidth > element.clientWidth + 1) sideways.push(nameOf(element))
+      }
+      for (const element of inside.querySelectorAll('*')) {
+        if (!shown(element) || element.parentElement?.closest(ON_PURPOSE)) continue
+        // A bar fixed to the screen's edges is measured against the screen, by its own check.
+        if (element.closest('[data-slot=prep-bar]')) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.right > right + 1 || rect.left < left - 1) {
+          cut.push(`${nameOf(element)} runs past the edge`)
+        } else if (
+          ['hidden', 'clip'].includes(getComputedStyle(element).overflowX) &&
+          element.scrollWidth > element.clientWidth + 1
+        ) {
+          cut.push(`${nameOf(element)} is cut off`)
+        }
+      }
+
+      // What a finger can hit through each control's middle, across and down: it looks up to FAR
+      // px each way, to about 1px (as `scripts/phone-home.js` measures it).
+      const small = []
+      let controls = 0
+      if (taps) {
+        const CONTROLS =
+          'a[href], button, summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"])'
+        const FAR = 60
+        const SNAP = 1.25
+        const extent = (hits, x, y, dx, dy) => {
+          let last = 0
+          for (let step = 1; step <= FAR; step += 1) {
+            if (hits(document.elementFromPoint(x + dx * step, y + dy * step))) {
+              last = step
+              continue
+            }
+            let low = last
+            let high = step
+            for (let round = 0; round < 4; round += 1) {
+              const middle = (low + high) / 2
+              if (hits(document.elementFromPoint(x + dx * middle, y + dy * middle))) low = middle
+              else high = middle
+            }
+            return (low + high) / 2
+          }
+          return FAR
+        }
+        // A link inside running text keeps the text's height (WCAG's inline exception).
+        const inRunningText = (element) => {
+          if (element.tagName !== 'A') return false
+          for (
+            let child = element, up = element.parentElement;
+            up;
+            child = up, up = up.parentElement
+          ) {
+            const display = getComputedStyle(up).display
+            if (display.includes('flex') || display.includes('grid')) return false
+            const words = [...up.childNodes].some(
+              (node) =>
+                node !== child &&
+                (node.nodeType === Node.TEXT_NODE
+                  ? (node.textContent ?? '').trim() !== ''
+                  : node instanceof HTMLElement &&
+                    getComputedStyle(node).display.startsWith('inline') &&
+                    (node.textContent ?? '').trim() !== ''),
+            )
+            if (words) return true
+            if (!display.startsWith('inline')) return false
+          }
+          return false
+        }
+        const all = [...inside.querySelectorAll(CONTROLS)].filter(
+          (element) =>
+            shown(element) &&
+            !element.matches('[aria-disabled="true"]') &&
+            !(
+              element.parentElement?.closest(CONTROLS) &&
+              shown(element.parentElement.closest(CONTROLS))
+            ),
+        )
+        const startY = window.scrollY
+        for (const element of all) {
+          if (inRunningText(element)) continue
+          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+          const rect = element.getBoundingClientRect()
+          const x = rect.left + rect.width / 2
+          const y = rect.top + rect.height / 2
+          const hits = (node) => node !== null && element.contains(node)
+          controls += 1
+          if (!hits(document.elementFromPoint(x, y))) {
+            small.push(`${nameOf(element)} can't be hit in its middle`)
+            continue
+          }
+          const side = (found, to) => (Math.abs(found - to) <= SNAP ? to : found)
+          const width =
+            side(extent(hits, x, y, -1, 0), x - rect.left) +
+            side(extent(hits, x, y, 1, 0), rect.right - x)
+          const height =
+            side(extent(hits, x, y, 0, -1), y - rect.top) +
+            side(extent(hits, x, y, 0, 1), rect.bottom - y)
+          if (width < tap - 0.5 || height < tap - 0.5) {
+            small.push(`${nameOf(element)} ${width.toFixed(1)} by ${height.toFixed(1)}px`)
+          }
+        }
+        window.scrollTo({ top: startY, behavior: 'instant' })
+      }
+
+      const bar = document.querySelector('[data-slot=prep-bar]')
+      return {
+        screen: { width: window.innerWidth, height: window.innerHeight },
+        root: boxOf(inside),
+        view: boxOf(view),
+        work: boxOf(view.querySelector('[data-slot=company-work]')),
+        facts: boxOf(view.querySelector('[data-slot=company-facts]')),
+        boxes: [...(view.querySelector('[data-slot=company-boxes]')?.children ?? [])].map(boxOf),
+        parts,
+        people: rows('section[aria-labelledby=company-people] li'),
+        activity: rows('[data-slot=activity-row]'),
+        quiet: boxOf(view.querySelector('[data-slot=not-on-record]')),
+        pageSideways: doc.scrollWidth > doc.clientWidth + 1,
+        sideways,
+        // The view's top left corner is what a click there hits: nothing lies over its edge.
+        leftShown: (() => {
+          const corner = (
+            view.querySelector('[data-slot=company-boxes]') ?? view
+          ).getBoundingClientRect()
+          const hit = document.elementFromPoint(corner.left + 2, corner.top + 2)
+          return hit !== null && view.contains(hit)
+        })(),
+        cut,
+        small,
+        controls,
+        bar: bar
+          ? {
+              ...boxOf(bar),
+              position: getComputedStyle(bar).position,
+              buttons: [...bar.querySelectorAll('button')].map((button) => ({
+                name: (button.textContent ?? '').trim(),
+                disabled: button.disabled,
+              })),
+            }
+          : null,
+        scrollY: window.scrollY,
+        pageHeight: doc.scrollHeight,
+      }
+    },
+    { root, taps, tap: TAP },
+  )
+}
+
+const namesOf = (found, column) =>
+  found.parts.filter((part) => part.column === column).map((part) => part.name.replace(/\(.*$/, ''))
+
+/** Nothing sideways, past the edge or cut off (check 6). */
+function checkFits(found, where) {
+  check(
+    !found.pageSideways && found.sideways.length === 0,
+    `${where}: nothing scrolls sideways${found.sideways.length > 0 ? ` (${found.sideways.slice(0, 3).join('; ')})` : ''}`,
+  )
+  check(
+    found.cut.length === 0,
+    `${where}: nothing runs past the edge or is cut off${found.cut.length > 0 ? ` (${found.cut.slice(0, 4).join('; ')})` : ''}`,
+  )
+}
+
+/** The parts in the plan's order, each in its column: the work, then the facts. */
+function checkOrder(found, where, company) {
+  const full = company === FULL
+  const work = full ? WORK : ['People', 'Activity']
+  const facts = full ? FACTS : ['About', 'Offices']
+  check(
+    namesOf(found, 'work').join(', ') === work.join(', '),
+    `${where}: the work is ${work.join(', ')} (${namesOf(found, 'work').join(', ')})`,
+  )
+  check(
+    namesOf(found, 'facts').join(', ') === facts.join(', '),
+    `${where}: the facts are ${facts.join(', ')} (${namesOf(found, 'facts').join(', ')})`,
+  )
+  check(
+    found.quiet !== null && found.quiet.bottom <= found.work.bottom + 1,
+    `${where}: "Not on record yet" is one line at the foot of the work`,
+  )
+}
+
+/** Activity's first rows, then "Show all" (the full company has 8 past rows and one booked). */
+async function checkShowAll(page, where) {
+  const rows = page.locator('[data-slot=activity-list] [data-slot=activity-row]')
+  const before = await rows.count()
+  const button = page.getByRole('button', { name: /^Show all\s*8 calls and meetings$/ })
+  await button.click()
+  const after = await rows.count()
+  check(
+    before === ROWS_SHOWN && after === 8,
+    `${where}: Activity shows ${ROWS_SHOWN.toString()} rows, then "Show all" shows all 8 (${before.toString()}, then ${after.toString()})`,
+  )
+}
+
+/** Checks 1, 2 and 6 at one laptop size. */
+async function checkLaptop(browser, size, company) {
+  const label = company === FULL ? 'the full company' : "the plan's company"
+  const where = `${size.width.toString()} by ${size.height.toString()}, ${label}`
+  const { context, page } = await newPage(browser, size, company)
+  try {
+    await openPage(page)
+    const found = await measure(page)
+    if (!found) {
+      check(false, `${where}: the company's view is on the page`)
+      return
+    }
+    await shot(
+      page,
+      `page-${size.width.toString()}x${size.height.toString()}-${company === FULL ? 'full' : 'plain'}`,
+    )
+
+    // The four boxes in one row, across the whole view, above both columns.
+    const [first] = found.boxes
+    const last = found.boxes.at(-1)
+    check(
+      found.boxes.length === 4 &&
+        found.boxes.every((box) => near(box.top, first.top)) &&
+        near(first.left, found.view.left) &&
+        near(last.right, found.view.right) &&
+        last.bottom <= found.work.top,
+      `${where}: the four boxes are one row across the top`,
+    )
+    // Two columns, side by side, about 60% and 40%.
+    const share = found.work.width / (found.work.width + found.facts.width)
+    check(
+      near(found.work.top, found.facts.top) && found.facts.left >= found.work.right + 16,
+      `${where}: two columns, the work on the left and the facts on the right`,
+    )
+    check(
+      share > 0.57 && share < 0.63,
+      `${where}: the work has about 60% of the width (${(share * 100).toFixed(0)}%, ${found.work.width.toFixed(0)}px and ${found.facts.width.toFixed(0)}px)`,
+    )
+    // The whole page's width, up to the app's 1440px, and never under the side menu.
+    const room = Math.min(found.root.width, CONTENT_MAX)
+    check(
+      found.view.width >= room - 64 && found.root.width <= CONTENT_MAX + 1,
+      `${where}: the page uses its whole width, up to ${CONTENT_MAX.toString()}px (the view is ${found.view.width.toFixed(0)}px of ${found.root.width.toFixed(0)}px)`,
+    )
+    check(
+      found.leftShown && found.view.left >= found.root.left && found.view.right <= found.root.right,
+      `${where}: its left edge is on the page, clear of the side menu`,
+    )
+    checkOrder(found, where, company)
+    check(found.bar === null, `${where}: no bar at the bottom on a laptop`)
+    checkFits(found, where)
+
+    // Check 2: the plan's company, on the first screen.
+    if (company === PLAIN && size.width === FIRST_SCREEN.width) {
+      const bottom = found.screen.height
+      const people = Math.max(...found.people.map((row) => row.bottom))
+      const activity = Math.max(...found.activity.map((row) => row.bottom))
+      const facts = Math.max(
+        ...found.parts.filter((part) => part.column === 'facts').map((part) => part.bottom),
+      )
+      check(
+        found.scrollY === 0 && found.people.length === 3 && people <= bottom,
+        `${where}: its 3 people show without scrolling (they end at ${people.toFixed(0)}px of ${bottom.toString()}px)`,
+      )
+      check(
+        found.activity.length === 3 && activity <= bottom,
+        `${where}: its latest activity, 2 meetings and 1 call, shows without scrolling (it ends at ${activity.toFixed(0)}px)`,
+      )
+      check(
+        facts <= bottom,
+        `${where}: its facts, About and Offices, show without scrolling (they end at ${facts.toFixed(0)}px)`,
+      )
+    }
+    if (company === FULL) await checkShowAll(page, where)
+  } finally {
+    await context.close()
+  }
+}
+
+/** Checks 3 and 6 at a size between a phone and two columns. */
+async function checkBetween(browser, size, company) {
+  const label = company === FULL ? 'the full company' : "the plan's company"
+  const where = `${size.width.toString()} by ${size.height.toString()}, ${label}`
+  const { context, page } = await newPage(browser, size, company)
+  try {
+    await openPage(page)
+    const found = await measure(page, MAIN, size.width < 1024 && company === FULL)
+    if (!found) {
+      check(false, `${where}: the company's view is on the page`)
+      return
+    }
+    await shot(
+      page,
+      `page-${size.width.toString()}x${size.height.toString()}-${company === FULL ? 'full' : 'plain'}`,
+    )
+    check(
+      found.facts.top >= found.work.bottom && near(found.facts.left, found.work.left),
+      `${where}: one column, the work then the facts`,
+    )
+    check(
+      found.parts.every((part) => part.folded === null),
+      `${where}: every part is open, with no fold`,
+    )
+    checkOrder(found, where, company)
+    checkFits(found, where)
+    if (size.width < 1024 && company === FULL) {
+      check(
+        found.small.length === 0,
+        `${where}: all ${found.controls.toString()} controls are ${TAP.toString()}px or more under a finger${found.small.length > 0 ? ` (${found.small.slice(0, 6).join('; ')})` : ''}`,
+      )
+    }
+  } finally {
+    await context.close()
+  }
+}
+
+/** Checks 4 and 6 on one phone. */
+async function checkPhone(browser, size, company) {
+  const label = company === FULL ? 'the full company' : "the plan's company"
+  const where = `${size.width.toString()} by ${size.height.toString()}, ${label}`
+  const { context, page } = await newPage(browser, size, company)
+  try {
+    await openPage(page)
+    const found = await measure(page)
+    if (!found) {
+      check(false, `${where}: the company's view is on the page`)
+      return
+    }
+    await shot(
+      page,
+      `page-${size.width.toString()}x${size.height.toString()}-${company === FULL ? 'full' : 'plain'}`,
+    )
+
+    // The boxes 2 by 2.
+    const tops = [...new Set(found.boxes.map((box) => Math.round(box.top)))]
+    check(
+      found.boxes.length === 4 &&
+        tops.length === 2 &&
+        near(found.boxes[0].top, found.boxes[1].top) &&
+        near(found.boxes[2].top, found.boxes[3].top),
+      `${where}: the four boxes are 2 by 2`,
+    )
+    // One column, in the order of the work: the boxes, People, Activity, Deals, then the facts.
+    const order = found.parts.map((part) => part.name.replace(/\(.*$/, ''))
+    const wanted =
+      company === FULL ? [...WORK, ...FACTS] : ['People', 'Activity', 'About', 'Offices']
+    const stacked = found.parts.every(
+      (part, index) => index === 0 || part.top >= found.parts[index - 1].bottom - 1,
+    )
+    check(
+      order.join(', ') === wanted.join(', ') &&
+        stacked &&
+        found.parts[0].top >= Math.max(...found.boxes.map((box) => box.bottom)) &&
+        found.parts.every((part) => near(part.left, found.view.left)),
+      `${where}: one column in the order of the work, the boxes then ${wanted.join(', ')} (${order.join(', ')})`,
+    )
+    const facts = found.parts.filter((part) => part.column === 'facts')
+    const work = found.parts.filter((part) => part.column === 'work')
+    check(
+      facts.length > 0 && facts.every((part) => part.folded === true && part.height <= 60),
+      `${where}: the facts are folded closed, a heading each (${facts.map((part) => `${part.name} ${part.height.toFixed(0)}px`).join(', ')})`,
+    )
+    check(
+      work.every((part) => part.folded === null),
+      `${where}: the work is open`,
+    )
+    check(
+      found.quiet !== null && found.quiet.bottom <= facts[0].top + 1,
+      `${where}: "Not on record yet" is one line at the foot of the work, above the facts`,
+    )
+
+    // The bar: fixed at the bottom of the screen, the whole width, with both buttons.
+    const barAt = (bar, screen) =>
+      bar !== null &&
+      bar.position === 'fixed' &&
+      near(bar.bottom, screen.height) &&
+      near(bar.left, 0) &&
+      near(bar.width, screen.width)
+    check(
+      barAt(found.bar, found.screen) &&
+        found.bar.buttons.map((button) => button.name).join(', ') === 'Log call, Prep a call' &&
+        found.bar.buttons.every((button) => !button.disabled),
+      `${where}: the bar with Log call and Prep a call is fixed at the bottom of the screen`,
+    )
+    checkFits(found, where)
+
+    // A tap opens a folded part, and another folds it again.
+    const about = page.getByRole('button', { name: 'About', exact: true })
+    await about.tap()
+    const opened = await about.getAttribute('aria-expanded')
+    const text = await page.getByText(/^Northwind is a made-up/).isVisible()
+    await about.tap()
+    const closed = await about.getAttribute('aria-expanded')
+    check(
+      opened === 'true' && text && closed === 'false',
+      `${where}: a tap opens About, and another folds it again`,
+    )
+
+    // With every part open: still nothing sideways, and 44px under a finger.
+    for (const part of facts) {
+      await page.getByRole('button', { name: part.name, exact: true }).tap()
+    }
+    if (company === FULL) {
+      await checkShowAll(page, where)
+      await page.getByText('Show the months').tap()
+    }
+    await page.waitForTimeout(300)
+    const open = await measure(page, MAIN, true)
+    await shot(
+      page,
+      `page-${size.width.toString()}x${size.height.toString()}-${company === FULL ? 'full' : 'plain'}-open`,
+    )
+    check(
+      open.parts.every((part) => part.folded !== true),
+      `${where}, every part open: each folded part opened`,
+    )
+    checkFits(open, `${where}, every part open`)
+    check(
+      open.small.length === 0,
+      `${where}, every part open: all ${open.controls.toString()} controls are ${TAP.toString()}px or more under a finger${open.small.length > 0 ? ` (${open.small.slice(0, 6).join('; ')})` : ''}`,
+    )
+
+    // At the page's end: the bar hasn't moved, and nothing is under it.
+    await page.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+    })
+    await page.waitForTimeout(200)
+    const end = await measure(page)
+    const lastPart = Math.max(...end.parts.map((part) => part.bottom))
+    check(
+      barAt(end.bar, end.screen) && end.scrollY > 0,
+      `${where}: the bar stays at the bottom of the screen at the page's end`,
+    )
+    check(
+      lastPart <= end.bar.top + 1,
+      `${where}: the page ends above the bar (its last part ends at ${lastPart.toFixed(0)}px, the bar starts at ${end.bar.top.toFixed(0)}px)`,
+    )
+  } finally {
+    await context.close()
+  }
+}
+
+/** Check 5: the dialog on the Companies page. */
+async function checkDialog(browser, size, company) {
+  const label = company === FULL ? 'the full company' : "the plan's company"
+  const where = `the dialog at ${size.width.toString()} by ${size.height.toString()}, ${label}`
+  const phone = size.width < 640
+  const { context, page } = await newPage(browser, size, company)
+  try {
+    await openDialog(page)
+    const found = await measure(page, '[role=dialog]')
+    if (!found) {
+      check(false, `${where}: the company's view is in the dialog`)
+      return
+    }
+    await shot(
+      page,
+      `dialog-${size.width.toString()}x${size.height.toString()}-${company === FULL ? 'full' : 'plain'}`,
+      false,
+    )
+    if (phone) {
+      check(
+        near(found.root.width, found.screen.width) && near(found.root.height, found.screen.height),
+        `${where}: it fills the screen`,
+      )
+    } else {
+      check(
+        found.root.width <= DIALOG_MAX + 1 &&
+          found.root.width >= Math.min(DIALOG_MAX, found.screen.width) - 40,
+        `${where}: it is ${DIALOG_MAX.toString()}px wide at most (${found.root.width.toFixed(0)}px, its view ${found.view.width.toFixed(0)}px)`,
+      )
+    }
+    check(
+      found.facts.top >= found.work.bottom && near(found.facts.left, found.work.left),
+      `${where}: one column, the work then the facts`,
+    )
+    const facts = found.parts.filter((part) => part.column === 'facts')
+    check(
+      phone
+        ? facts.every((part) => part.folded === true)
+        : found.parts.every((part) => part.folded === null),
+      phone
+        ? `${where}: the facts are folded closed, as on the page`
+        : `${where}: every part is open, with no fold`,
+    )
+    checkOrder(found, where, company)
+    checkFits(found, where)
+  } finally {
+    await context.close()
+  }
+}
+
+/** With SHOTS: the page in dark, on a laptop and a phone. Nothing is checked. */
+async function darkShots(browser) {
+  if (!SHOTS) return
+  for (const size of [FIRST_SCREEN, PHONES[0]]) {
+    const { context, page } = await newPage(browser, size, FULL, 'dark')
+    try {
+      await openPage(page)
+      await shot(page, `page-${size.width.toString()}x${size.height.toString()}-full-dark`)
+    } finally {
+      await context.close()
+    }
+  }
+}
+
+const browser = await chromium.launch()
+try {
+  for (const company of [PLAIN, FULL]) {
+    for (const size of LAPTOPS) await checkLaptop(browser, size, company)
+    for (const size of BETWEEN) await checkBetween(browser, size, company)
+    for (const size of PHONES) await checkPhone(browser, size, company)
+  }
+  for (const size of [FIRST_SCREEN, BETWEEN[1], PHONES[0]]) {
+    await checkDialog(browser, size, FULL)
+  }
+  await checkDialog(browser, FIRST_SCREEN, PLAIN)
+  await darkShots(browser)
+} finally {
+  await browser.close()
+  await server.close()
+  await source.close()
+}
+
+if (failures.length > 0) {
+  console.log(`\n${failures.length.toString()} check(s) failed.`)
+  process.exitCode = 1
+} else {
+  console.log('\nAll checks passed.')
+}

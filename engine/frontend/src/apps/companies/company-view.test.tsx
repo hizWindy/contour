@@ -512,8 +512,8 @@ const LEAD: NonNullable<CompanyDetail['lead']> = {
 }
 
 /** A company with every facts part: About, Offices, Growth and the Lead Finder. */
-function full(): CompanyDetail {
-  return northwind({ growth: GROWTH, lead: LEAD })
+function full(changes: Partial<CompanyDetail> = {}): CompanyDetail {
+  return northwind({ growth: GROWTH, lead: LEAD, ...changes })
 }
 
 describe("a company's record on a phone (PLAN-V40 T4-3)", () => {
@@ -628,6 +628,37 @@ describe("a company's record on a phone (PLAN-V40 T4-3)", () => {
       'touch:h-11',
       'touch:min-w-11',
     )
+  })
+
+  it("wraps a deal's HubSpot link and a news line on a narrow phone, with nothing cut short", () => {
+    asPhone()
+    mockApi({})
+    const [deal] = company().deals
+    renderWithProviders(
+      <CompanyView
+        company={full({
+          deals: deal ? [{ ...deal, hubspot_url: 'https://app.hubspot.example/deal/501' }] : [],
+          notes: [
+            {
+              text: 'Northwind to merge with a made-up fund.',
+              url: 'https://news.example.test/story',
+              date: '2026-12-11',
+              found_by: 'lead_finder',
+            },
+          ],
+        })}
+        today={TODAY}
+      />,
+    )
+    // At 360px the link's two parts go one under the other (it was cut off with "…").
+    const link = screen.getByRole('link', { name: /^Open the deal in HubSpot/ })
+    expect(link).toHaveClass('flex-wrap', 'touch:min-h-11')
+    expect(within(link).getByText('Open the deal in HubSpot')).toHaveClass(
+      '[overflow-wrap:anywhere]',
+    )
+    // The news line keeps a gap between its lines, so the words under the link leave it 44px.
+    const source = screen.getByRole('link', { name: /^news\.example\.test/ })
+    expect(source.parentElement).toHaveClass('flex-wrap', 'gap-y-1')
   })
 
   it('shows the facts open, with no fold, on a tablet and a laptop', () => {

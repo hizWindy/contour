@@ -163,7 +163,7 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
 /** The four boxes at the top: what a caller checks first. */
 export function QuickBoxes({ company, today }: { company: CompanyDetail; today: string }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div data-slot="company-boxes" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Box label="Next lease end">
         <LeaseEnd date={company.next_lease_end} today={today} />
       </Box>
@@ -312,7 +312,13 @@ function DealRow({ deal }: { deal: CompanyDeal }) {
         <p className="[overflow-wrap:anywhere]">Next step: {deal.next_step}</p>
       ) : null}
       {deal.hubspot_url && opens ? (
-        <SourceLink href={deal.hubspot_url} label="Open the deal in HubSpot" className="w-fit" />
+        // On a narrow phone its two parts go one under the other, never cut short.
+        <SourceLink
+          href={deal.hubspot_url}
+          label="Open the deal in HubSpot"
+          wrap
+          className="w-fit"
+        />
       ) : null}
     </li>
   )
@@ -400,7 +406,8 @@ function NoteRow({ note }: { note: CompanyNote }) {
   return (
     <li className="flex flex-col gap-1 px-3 py-2.5">
       <p className="[overflow-wrap:anywhere]">{note.text}</p>
-      <span className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+      {/* A gap between its lines when it wraps, so the words under the link leave it its 44px. */}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
         {note.url ? <SourceLink href={note.url} /> : null}
         {note.date ? <span>{formatDate(note.date)}</span> : null}
         <span>Saved by {note.found_by === 'lead_finder' ? 'the Lead Finder' : 'call prep'}</span>

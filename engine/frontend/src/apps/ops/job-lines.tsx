@@ -72,18 +72,17 @@ export function DealJobLine({ dealId, className }: { dealId: string; className?:
 
 /**
  * A company's jobs, one row each: the site (or the client's name, with no site typed), then the
- * line. When the company has more than the 20 listed, a link opens them all in Ops.
+ * line. Flat rows in one box, split by 1px lines, like the record's other lists (PLAN-V40 Part 4;
+ * `ROW_LIST` in `apps/companies/activity.tsx`). When the company has more than the 20 listed, a
+ * link opens them all in Ops.
  */
 export function JobLineList({ lines, companyId }: { lines: JobLines; companyId: string }) {
   const more = lines.total - lines.jobs.length
   return (
     <div data-slot="job-lines" className="flex flex-col gap-2">
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-ui">
         {lines.jobs.map((job) => (
-          <li
-            key={job.id}
-            className="relative flex items-start gap-2 rounded-lg border bg-card p-3"
-          >
+          <li key={job.id} className="relative flex items-start gap-2 px-3 py-2.5">
             <LineIcon job={job} />
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-semibold text-foreground">
@@ -91,7 +90,7 @@ export function JobLineList({ lines, companyId }: { lines: JobLines; companyId: 
               </span>
               {/* Under a finger the whole row opens the job: a line of words is too small to hit
                   (DESIGN.md "Touch"). */}
-              <LineLink job={job} className="text-ui touch:after:absolute touch:after:inset-0" />
+              <LineLink job={job} className="touch:after:absolute touch:after:inset-0" />
             </div>
           </li>
         ))}
