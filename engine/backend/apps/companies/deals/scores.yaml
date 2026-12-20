@@ -6,7 +6,8 @@
 # - Each score has a word (its band), and its lost points in words.
 #
 # Code fills the blanks in a sentence: {field} ("next step"), {span} ("70 days", "4 months"),
-# {days} (the look-back, 90), {meetings} ("1 meeting") and {people} ("1 person"). Never a name.
+# {days} (the look-back, 90), {meetings} ("one meeting", "3 meetings") and {people} ("one
+# person", "3 people"). One is a word, as in rules.yaml's checks. Never a name.
 #
 # The backend checks this file when it starts, and won't start if it is wrong.
 

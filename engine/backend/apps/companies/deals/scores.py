@@ -382,7 +382,9 @@ def _field_words(name: str, playbook: Playbook) -> str:
 
 
 def _some(count: int, one: str, many: str) -> str:
-    return f"1 {one}" if count == 1 else f"{count} {many}"
+    """A count in a sentence: "one person", "3 people". One is a word, as the checks write it
+    ("Only one person reached in 90 days"), so a check and a lost point say the same thing."""
+    return f"one {one}" if count == 1 else f"{count} {many}"
 
 
 # --- Field ages --------------------------------------------------------------------------------

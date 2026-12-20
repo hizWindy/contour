@@ -227,7 +227,7 @@ async def test_each_row_has_both_scores_and_a_deal_has_their_lost_points_and_its
     assert [p["words"] for p in engagement["lost"]] == [
         "The last real contact was 22 days ago",
         "No meeting in 90 days",
-        "Only 1 person reached in 90 days",
+        "Only one person reached in 90 days",
         "No senior person reached in 90 days",
     ]
     assert [p["kind"] for p in engagement["lost"]] == [

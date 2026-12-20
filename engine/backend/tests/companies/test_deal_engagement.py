@@ -95,6 +95,16 @@ def test_no_meeting_flags_with_no_held_meeting_in_90_days_and_clears_with_one() 
     assert run(engagement=talk(meetings=(0,), people=(3, 10)))["no_meeting"].state == "clear"
 
 
+def test_the_check_and_the_lost_point_say_one_person_in_the_same_words() -> None:
+    """PLAN-V40 T1-5, finding 12a: the check said "Only one person..." and the Engagement
+    score's lost point "Only 1 person...". Both say "one" now."""
+    facts = GOOD.model_copy(update={"engagement": talk(meetings=(5,), people=(5,))})
+    check = run(engagement=facts.engagement)["one_person"]
+    lost = {p.kind: p.words for p in score_deal(facts, today=TODAY).engagement.lost}
+    assert check.words == lost["people"] == "Only one person reached in 90 days"
+    assert lost["meetings"] == "Only one meeting in 90 days"
+
+
 def test_one_person_flags_when_one_person_was_reached_and_clears_with_two() -> None:
     reach = "Reach a second person at the client"
     one = run(engagement=talk(meetings=(5,), people=(5,)))["one_person"]

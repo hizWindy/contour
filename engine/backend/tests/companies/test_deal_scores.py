@@ -344,7 +344,7 @@ def test_the_plans_example_is_engagement_30_and_weak() -> None:
     assert [p.words for p in score.lost] == [
         "The last real contact was 22 days ago",
         "No meeting in 90 days",
-        "Only 1 person reached in 90 days",
+        "Only one person reached in 90 days",
         "No senior person reached in 90 days",
     ]
 
@@ -427,7 +427,7 @@ def test_meetings_people_and_a_senior_person_count_inside_90_days_only() -> None
     assert got(talk(people=(5,)), "senior", 15) == 0  # nobody senior
     assert got(talk(people=((91, "the CEO"), 5)), "senior", 15) == 0  # the senior one: too long ago
     one = next(p for p in engaged(talk(meetings=(5,))).lost if p.kind == "meetings")
-    assert (one.detail, one.words) == ("1", "Only 1 meeting in 90 days")
+    assert (one.detail, one.words) == ("1", "Only one meeting in 90 days")
 
 
 def test_with_no_calls_and_no_meetings_copied_the_score_says_so_and_never_guesses() -> None:

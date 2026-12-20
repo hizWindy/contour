@@ -118,7 +118,7 @@ async def test_the_review_reads_the_scores_the_field_ages_and_the_engagement_che
         in facts
     )
     assert "(Deal checks): Engagement score: " in facts
-    assert "(Deal checks): Engagement score lost: Only 1 meeting in 90 days (15 of 25)." in facts
+    assert "(Deal checks): Engagement score lost: Only one meeting in 90 days (15 of 25)." in facts
     assert "Next step last changed in HubSpot on " in facts
     assert "2 months ago. Not updated for a while: its limit is 30 days." in facts
     assert "Deal overview last changed in HubSpot on " in facts
