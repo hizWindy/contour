@@ -638,6 +638,26 @@ def field_ages(changed: Mapping[str, datetime], names: Mapping[DealAge, str]) ->
     }
 
 
+def stamp_field_ages(
+    saved: Mapping[str, Any] | None,
+    written: Iterable[str],
+    names: Mapping[DealAge, str],
+    at: datetime,
+) -> dict[str, Any]:
+    """A deal's `field_changed_at` after Contour itself wrote some of its fields to HubSpot at
+    `at` (PLAN-V40 T1-5): each of the four aged fields among `written` (HubSpot's field names)
+    now last changed at `at`, and everything else stays as it was. `names` is our name ->
+    HubSpot's field (`FieldMap.deal_age_properties`). Without this, a field filled through
+    Contour keeps its old age, and reads "not updated for a while", until the next sync reads
+    the deal. Every writer of a deal's fields into our copy goes through here."""
+    wrote = set(written)
+    found: dict[str, Any] = dict(saved or {})
+    for ours, name in names.items():
+        if name in wrote:
+            found[ours] = at.astimezone(UTC).isoformat()
+    return found
+
+
 def read_field_ages(saved: Mapping[str, Any] | None) -> dict[DealAge, datetime]:
     """A deal's `field_changed_at` as times in UTC, by our name. A key we don't know, or a value
     that isn't a time, is left out: nothing here is ever guessed."""
