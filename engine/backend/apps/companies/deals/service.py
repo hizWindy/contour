@@ -17,8 +17,9 @@ deal's page and its review. The routes are in api_deals.py.
   the scores run in a thread: many deals at once.
 - **A row's next-step button** (`NEXT_STEPS`, choice 35) comes from its top flag: Call now,
   Set a next step, Fix the close date, Add a contact, or Open.
-- **Today and the Assistant** keep the most urgent order (`urgent`): red first, then more flags,
-  the more important top flag (the rules' order) and the sooner close date (none last).
+- **Today and the Assistant** keep the most urgent order (`urgent`): red first, then more flags
+  that count toward the rating, the more important top flag (the rules' order), more flags of
+  any kind, and the sooner close date (none last).
 - **One deal** (`deal_page`): its facts, checks, both scores with their lost points, its four
   field ages (`stale`), the stage's missing fields and next steps, its review and its fills. The
   scores are the same for everyone who may see the deal. Free: it never starts a review, so the
@@ -272,20 +273,27 @@ def _newest(row: DealRow) -> tuple[bool, int]:
     return (created is None, -created.toordinal() if created is not None else 0)
 
 
-UrgentKey = tuple[int, int, int, date, str, str]
+UrgentKey = tuple[int, int, int, int, date, str, str]
 
 
 def _urgent_key(ranks: Mapping[CheckId, int]) -> Callable[[Rated], UrgentKey]:
-    """Red first, then amber, then green; more flags first; the more important top flag first
-    (the rules' order); the sooner close date (none last); then the name and the id."""
+    """Red first, then amber, then green; more flags that count first; the more important top
+    flag first (the rules' order); more flags of any kind first; the sooner close date (none
+    last); then the name and the id.
+
+    A flag that never counts toward the rating (an engagement check, PLAN-V40 choice 6) never
+    moves a deal ahead of one whose counting flags are more, or more important: an amber deal
+    with few contacts and two engagement flags stays behind an amber deal with no contact."""
 
     def key(item: Rated) -> UrgentKey:
         row = item.row
         top = ranks.get(row.top_flag.id, len(ranks)) if row.top_flag is not None else len(ranks)
+        counting = sum(result.counts for result in item.checks.results if result.state == "flag")
         return (
             RATING_ORDER[row.rating],
-            -row.flags,
+            -counting,
             top,
+            -row.flags,
             row.close_date or date.max,
             row.name.casefold(),
             row.deal_id,
