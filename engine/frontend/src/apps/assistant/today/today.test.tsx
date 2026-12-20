@@ -202,8 +202,11 @@ describe('the tiles, in order (choice 21)', () => {
     openToday({ answer: bentoDay() })
     await tile('Next up')
     expect(tilesInOrder()).toEqual(['my-week', 'next-up', 'your-day', 'tasks', 'waiting', 'worth'])
-    // My week is a strip the whole width, above every tile (Al-khair's ask, 20 Dec 2026).
-    expect(screen.getByRole('region', { name: 'My week' })).toHaveClass('@4xl/today:col-span-6')
+    // My week is a strip the whole width, above every tile (Al-khair's ask, 20 Dec 2026), its
+    // title small beside its numbers.
+    const week = screen.getByRole('region', { name: 'My week' })
+    expect(week).toHaveClass('@4xl/today:col-span-6')
+    expect(within(week).getByRole('heading', { name: 'My week' })).toHaveClass('text-ui')
     // The bento's six columns: Your day tall beside Next up and the two small tiles, Worth a call
     // wide and last.
     expect(document.querySelector('[data-slot="today-tiles"]')).toHaveClass(
@@ -215,11 +218,18 @@ describe('the tiles, in order (choice 21)', () => {
     )
   })
 
-  it('on a phone (390px): My week, Next up, the small number tiles side by side, Your day, then Worth a call (TBC)', async () => {
+  it('on a phone (390px): Next up first, then My week and the small number tiles side by side, Your day, then Worth a call (TBC)', async () => {
     asPhone()
     openToday({ answer: bentoDay() })
     await tile('Next up')
-    expect(tilesInOrder()).toEqual(['my-week', 'next-up', 'tasks', 'waiting', 'your-day', 'worth'])
+    expect(tilesInOrder()).toEqual(['next-up', 'my-week', 'tasks', 'waiting', 'your-day', 'worth'])
+    // My week is a tile there, not the strip (Al-khair's second ask of 20 Dec 2026): the whole
+    // width of the number tiles, its title on top as big as theirs.
+    const week = screen.getByRole('region', { name: 'My week' })
+    expect(week).toHaveClass('col-span-2')
+    expect(week).not.toHaveClass('@4xl/today:col-span-6')
+    expect(within(week).getByRole('heading', { name: 'My week' })).toHaveClass('text-section')
+    expect(week.parentElement).toBe(screen.getByRole('region', { name: 'Tasks' }).closest('.grid'))
     // Tasks is its number there, with "See all tasks": the tasks themselves are on the Tasks tab.
     const tasks = await tile('Tasks')
     expect(document.querySelector('[data-slot="tasks-count"]')).toHaveTextContent('2 today')
@@ -735,8 +745,8 @@ describe('every state', () => {
 
   it.each([
     ['a laptop', asLaptop, ['my-week', 'next-up', 'your-day', 'tasks', 'waiting']],
-    // My week, Next up, then the room of its buttons and Sync, as the tiles come: nothing jumps.
-    ['a phone (390px)', asPhone, ['my-week', 'next-up', 'tools', 'tasks', 'waiting', 'your-day']],
+    // Next up, the room of its buttons and Sync, then My week, as the tiles come: nothing jumps.
+    ['a phone (390px)', asPhone, ['next-up', 'tools', 'my-week', 'tasks', 'waiting', 'your-day']],
   ])('loading on %s: the shapes come in the order of the tiles', (_, size, order) => {
     size()
     vi.stubGlobal(
@@ -897,15 +907,15 @@ describe('on a phone (choice 26)', () => {
     expect(within(tools).getByRole('button', { name: 'Email the team' })).toBeInTheDocument()
     expect(within(tools).getByRole('button', { name: /^Sync/ })).toBeInTheDocument()
     expect(within(tools).getByText('Checked 8:12 am')).toBeInTheDocument()
-    // Right under Next up (My week's strip comes first), before the small tiles. One of each: no
-    // second set in the header.
+    // Right under Next up, before My week and the small tiles. One of each: no second set in the
+    // header.
     const order = [
       ...document.querySelectorAll('[data-slot="today-tile"], [data-slot="today-tools"]'),
     ]
     expect(order.slice(0, 4).map((one) => one.getAttribute('data-tile') ?? 'tools')).toEqual([
-      'my-week',
       'next-up',
       'tools',
+      'my-week',
       'tasks',
     ])
     expect(screen.getAllByRole('button', { name: /^Sync/ })).toHaveLength(1)

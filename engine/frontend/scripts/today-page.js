@@ -15,14 +15,14 @@
  *    nothing scrolls sideways and nothing is cut off; Next up, with its main button, shows
  *    without a scroll; and a task's panel opens from the right, 576px wide, with the tiles still
  *    beside it;
- * 2. on a phone (390 by 844): My week first, then Next up, with the small number tiles side by
- *    side under it, the Assistant's five pages as tabs at the top, Next up and its main button above the
- *    pinned Speak bar without a scroll, nothing sideways or cut off, every button, box,
- *    link-button and tab at least 44px each way, and a task as a sheet from the bottom;
+ * 2. on a phone (390 by 844): Next up first, then My week as a tile the whole width (its title
+ *    on top) with the small number tiles side by side under it, the Assistant's five pages as tabs
+ *    at the top, Next up and its main button above the pinned Speak bar without a scroll, nothing
+ *    sideways or cut off, every button, box, link-button and tab at least 44px each way, and a
+ *    task as a sheet from the bottom;
  * 3. on smaller phones (375 by 667 and 360 by 740), and with a long task first in Next up at all
- *    three phone sizes: Next up's main button above the Speak bar without a scroll (on 375 by 667,
- *    where My week's strip comes first since 20 Dec 2026, the strip and Next up's title), its
- *    title in two lines at most, and nothing sideways or cut off;
+ *    three phone sizes: Next up's main button above the Speak bar without a scroll, its title in
+ *    two lines at most, and nothing sideways or cut off;
  * 4. with what a made-up project adds to Today (PLAN-V35 T1-4), at 1440 by 900 and on a phone: its
  *    late item leads Next up with its own word on the main button, its waiting item is a row of
  *    Waiting on you with its button, and nothing is sideways, cut off or under 44px;
@@ -65,9 +65,10 @@ const TAP = 44
 const NOW = new Date('2026-11-19T09:00:00+11:00')
 /** A rep's browser, in Melbourne: the greeting reads the browser's own hour, as Home's does. */
 const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
-// My week is a strip above every tile since 20 Dec 2026 (Al-khair's ask).
+// My week is a strip above every tile on a laptop, and a tile under Next up on a phone (Al-khair's
+// asks of 20 Dec 2026).
 const LAPTOP_ORDER = ['my-week', 'next-up', 'your-day', 'tasks', 'waiting', 'worth']
-const PHONE_ORDER = ['my-week', 'next-up', 'tasks', 'waiting', 'your-day', 'worth']
+const PHONE_ORDER = ['next-up', 'my-week', 'tasks', 'waiting', 'your-day', 'worth']
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -855,29 +856,41 @@ async function nextUpShows(page, at) {
 }
 
 /**
- * The smallest phone (375 by 667): My week's strip comes first (Al-khair's ask, 20 Dec 2026), so
- * Next up's main button can need a short scroll there. Without one, the strip shows whole, and Next
- * up's title shows above the Speak bar.
+ * A phone's My week (Al-khair's second ask of 20 Dec 2026): a tile under Next up and its buttons,
+ * the whole width of the number tiles, its title on top of its numbers, and Tasks and Waiting on
+ * you under it.
  */
-async function weekAndNextUpShow(page, at) {
+async function weekTileShows(page, at) {
   const seen = await page.evaluate(() => {
     const rect = (element) => (element ? element.getBoundingClientRect() : null)
-    const bar = document.querySelector('[data-slot=speak-bar]')
+    const week = document.querySelector('[data-tile=my-week]')
     return {
-      week: rect(document.querySelector('[data-tile=my-week]')),
-      title: rect(document.querySelector('[data-slot=next-up-title]')),
-      end: bar && !bar.hidden ? bar.getBoundingClientRect().top : window.innerHeight,
-      scrolled: window.scrollY,
+      week: rect(week),
+      title: rect(week?.querySelector('h2') ?? null),
+      first: rect(week?.querySelector('[data-week-line]') ?? null),
+      tools: rect(document.querySelector('[data-slot=today-tools]')),
+      next: rect(document.querySelector('[data-tile=next-up]')),
+      tasks: rect(document.querySelector('[data-tile=tasks]')),
+      waiting: rect(document.querySelector('[data-tile=waiting]')),
     }
   })
+  const { week, title, first, tools, next, tasks, waiting } = seen
   check(
-    seen.scrolled === 0 &&
-      seen.week !== null &&
-      seen.week.top >= 0 &&
-      seen.week.bottom <= seen.end &&
-      seen.title !== null &&
-      seen.title.bottom <= seen.end,
-    `${at}: My week, then Next up's title, show without a scroll (the title ends at ${seen.title ? Math.round(seen.title.bottom).toString() : 'none'}px, the room at ${Math.round(seen.end).toString()}px)`,
+    week !== null &&
+      next !== null &&
+      tools !== null &&
+      week.top > next.bottom &&
+      week.top > tools.bottom &&
+      tasks !== null &&
+      waiting !== null &&
+      tasks.top > week.bottom &&
+      Math.abs(week.left - tasks.left) < 1 &&
+      Math.abs(week.right - waiting.right) < 1,
+    `${at}: My week sits under Next up and its buttons, the whole width of Tasks and Waiting on you, above them`,
+  )
+  check(
+    title !== null && first !== null && title.bottom <= first.top,
+    `${at}: My week's title is on top of its numbers`,
   )
 }
 
@@ -979,8 +992,8 @@ async function phoneAt(browser, size, day, name, more = null) {
   })
   await page.route('**/api/v1/**', answerWith(day))
   await open(page)
-  if (size.height < 700) await weekAndNextUpShow(page, at)
-  else await nextUpShows(page, at)
+  await nextUpShows(page, at)
+  await weekTileShows(page, at)
   if (more) await more(page, at)
   const lines = await titleLines(page)
   check(
@@ -1039,6 +1052,7 @@ try {
     `on a phone: the five pages as tabs at the top, each ${TAP.toString()}px tall, Today marked (${tabs.map((tab) => `${tab.words ?? ''} ${Math.round(tab.height).toString()}px`).join(', ')})`,
   )
   await nextUpShows(phone, 'on a phone')
+  await weekTileShows(phone, 'on a phone')
   report('on a phone, the tiles', await measure(phone, '#page', true), true)
   await shot(phone, 'today-phone')
   await phone.close()
