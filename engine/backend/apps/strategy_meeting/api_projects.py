@@ -39,8 +39,8 @@ from apps.strategy_meeting import (
     project_past,
     project_texts,
 )
-from apps.strategy_meeting.actions import Viewer
 from apps.strategy_meeting.api import runs
+from apps.strategy_meeting.api_actions import viewer_of
 from apps.strategy_meeting.deal_store import SEARCH_MAX
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.project_list import Person
@@ -98,14 +98,6 @@ def may_of(auth: AuthContext | None) -> Callable[[str], bool]:
         return can_feature(auth, feature) and not is_viewer(auth.user.role)
 
     return may
-
-
-def viewer_of(auth: AuthContext | None) -> Viewer:
-    """Who is asking, as an action's row needs them: their own actions, or anyone's with the Run
-    tick, and never a Viewer. Every caller here has a Strategy meeting tick (`READ`). No head
-    starts: the Actions page shows those."""
-    person = person_of(auth)
-    return Viewer(user_id=person.user_id, runs=person.runs, may_own=not person.read_only)
 
 
 @router.get(
@@ -276,7 +268,8 @@ async def strategy_project(
         "The panel's Actions tab: this project's actions from every meeting. The open ones come "
         "first, the soonest due on top (so the late ones lead), then the done and closed ones, "
         "the newest first. Each row is the Actions page's own, so its tick, Undo and close are "
-        "the Actions routes, with the same rule for whose action it is (`can_change`). A project "
+        "the Actions routes, with the same rule for whose action it is (`can_change`); a row "
+        "has no head start here (`head_start` null: the Actions page shows those). A project "
         "that was taken off the list still reads its actions (`project.on_list` false). From "
         "Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` "
         "for an id that never was a project. " + NO_TICK

@@ -113257,7 +113257,7 @@
     },
     "/strategy-meeting/projects/{project_id}/actions": {
       "get": {
-        "description": "The panel's Actions tab: this project's actions from every meeting. The open ones come first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. Each row is the Actions page's own, so its tick, Undo and close are the Actions routes, with the same rule for whose action it is (`can_change`). A project that was taken off the list still reads its actions (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "The panel's Actions tab: this project's actions from every meeting. The open ones come first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. Each row is the Actions page's own, so its tick, Undo and close are the Actions routes, with the same rule for whose action it is (`can_change`); a row has no head start here (`head_start` null: the Actions page shows those). A project that was taken off the list still reads its actions (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_project_actions",
         "parameters": [
           {
