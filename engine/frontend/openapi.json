@@ -112499,18 +112499,19 @@
     },
     "/strategy-meeting/projects/export": {
       "get": {
-        "description": "The whole list as a CSV file in the sheet's 14 columns, section by section, each section closed by its total. Money in dollars, like 2100000.00. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "The whole list as an Excel file (`key-projects-2026-12-21.xlsx`) with two sheets. \"Key projects\", to read and print: the title, the next meeting, when HubSpot was copied and who exported it, four totals, then each group and section with its rows and a Total, in 13 columns. \"Data\": one plain table in the sheet's 14 columns, one row a project, for filters and pivot tables. Money is a number and a day is a date. A Total is a number, the same sum the page shows, never a formula. Text that a spreadsheet could read as a formula is written as text. It prints on A4, on its side, one page wide. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_projects_export",
         "responses": {
           "200": {
             "content": {
-              "text/csv": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
+                  "format": "binary",
                   "type": "string"
                 }
               }
             },
-            "description": "The CSV file"
+            "description": "The Excel file"
           },
           "400": {
             "content": {

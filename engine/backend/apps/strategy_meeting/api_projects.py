@@ -2,7 +2,7 @@
 
 - `GET /projects`: the page, for either tick: the tiles' numbers, "Talk about these first", the
   two tabs and their sections, what changed, how fresh the copy is, and the deals not shown.
-- `GET /projects/export`: the list as a CSV file, for either tick (choice 17).
+- `GET /projects/export`: the list as an Excel file, for either tick (PLAN-V40 T6-6).
 - `GET /projects/suggested`: the suggested first list, for the Run tick (choice 9).
 - `GET /projects/deals`: open deals to add, by name, for the Run tick.
 - `POST /projects/set-up`: puts the picked deals on the list, for the Run tick.
@@ -24,6 +24,7 @@ or HubSpot. A route checks the request and calls a service (`project_list.py`, `
 `project_texts.py`, `project_past.py`, `handover.py`, `export.py`).
 """
 
+import asyncio
 import uuid
 from collections.abc import Callable
 from typing import Annotated, Final
@@ -127,16 +128,20 @@ async def strategy_projects(
     response_class=Response,
     summary="Export to Excel",
     description=(
-        "The whole list as a CSV file in the sheet's 14 columns, section by section, each "
-        "section closed by its total. Money in dollars, like 2100000.00. A cell that a "
-        "spreadsheet could read as a formula gets a ' in front. It downloads and is never "
-        "cached. " + NO_TICK
+        "The whole list as an Excel file (`key-projects-2026-12-21.xlsx`) with two sheets. "
+        '"Key projects", to read and print: the title, the next meeting, when HubSpot was '
+        "copied and who exported it, four totals, then each group and section with its rows "
+        'and a Total, in 13 columns. "Data": one plain table in the sheet\'s 14 columns, one '
+        "row a project, for filters and pivot tables. Money is a number and a day is a date. A "
+        "Total is a number, the same sum the page shows, never a formula. Text that a "
+        "spreadsheet could read as a formula is written as text. It prints on A4, on its side, "
+        "one page wide. It downloads and is never cached. " + NO_TICK
     ),
     dependencies=[READ],
     responses={
         200: {
-            "description": "The CSV file",
-            "content": {"text/csv": {"schema": {"type": "string"}}},
+            "description": "The Excel file",
+            "content": {export.MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
         }
     },
 )
@@ -144,10 +149,12 @@ async def strategy_projects_export(
     db: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
 ) -> Response:
     listing = await project_list.read_list(db, settings, now, person_of(auth))
+    await db.commit()  # the read is done: no database connection waits on the file
+    made = await asyncio.to_thread(
+        export.content, listing.page, exported_by=auth.user.name if auth is not None else None
+    )
     return Response(
-        content=export.content(listing.page),
-        media_type=export.MEDIA_TYPE,
-        headers=export.headers(listing.page.today),
+        content=made, media_type=export.MEDIA_TYPE, headers=export.headers(listing.page.today)
     )
 
 
