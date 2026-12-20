@@ -10,10 +10,10 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
+- **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 0 of 3. Parts 1 to 6: 0 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 0 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -514,11 +514,12 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the cloud session).
+- [x] **S0. The branch and the computer** (the cloud session).
   - `plan-v40` is on GitHub with this plan: `git fetch origin`, `git switch plan-v40`, `git pull`.
   - Set up the computer, as in PLAN-V29. Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0054_v38_strategy_meeting`. If not, shift this plan's number.
   - **Done when:** the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 21 Dec 2026.** The baseline is in the Log. The newest migration is still `0054_v38_strategy_meeting`.
 - [ ] **S1. At the laptop (Al-khair, any time).** The build doesn't wait for these. Going live (M2 and M3) does.
   - First, PLAN-V38's open laptop steps (its M1's laptop half and M2's checks), so a problem traces back to one plan.
   - **The data count** (free, read only). Start Docker and the dev database (`docker compose up -d` in `engine/`). Then count, for the active deals: a lease date, an office size, connected calls and held meetings in 90 days, the call outcome labels, the meeting outcomes, and closed won and lost deals. Numbers only, no names. They show which checks will fire, and set the limits.
@@ -748,3 +749,10 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - Only the Export button reads the export route, so the CSV can go (choice 49).
   - **Nothing is built.** Al-khair's word on 20 Dec was "dont modify yet". This entry changes the plan, its line in the root `AGENTS.md` and the canvas copy only.
   - **Pushed to `plan-v40`.** `master` isn't touched.
+- 21 Dec 2026, `implement v40`, in a cloud session. Al-khair's words: "implement v40 and then after that push it to the github and then merge it cleanly to the main branch". So after the build, `plan-v40` is joined into `master` and pushed in the cloud, as for PLAN-V31 to PLAN-V38. That push deploys.
+  - **S0, the computer:** Python 3.12.13, PostgreSQL 16 with pgvector on port 5433 (no Docker in the cloud), and the website's packages.
+  - **S0, the baseline,** on `plan-v40` at `e81ec112`:
+    - Backend: Ruff and mypy clean (1,123 files). Fast tests: 6,907 passed, 45 skipped, 0 failed.
+    - Website: lint and types clean. Tests: 440 files, 7,682 passed, 0 failed.
+    - The database tests weren't run for the baseline. Here they fail only for the memory model and the companies file, as in PLAN-V35 and PLAN-V38.
+  - **Three lanes** started the same hour, each in its own worktree: D (Part 1 first), C (Part 4) and K (Part 6, its backend first).
