@@ -244,10 +244,11 @@ def prompt() -> Prompt:
 # page gives each its own button: Draft the email, Call, or Make it a task.
 ActionKind = Literal["email", "task", "call"]
 # The flags whose action is a call when This week comes from the checks (PLAN-V32 choice 20): the
-# two whose row button is Call now (`service.NEXT_STEPS`) and a senior contact not contacted.
-# Every other flag's action, and a playbook step, is a task.
+# ones whose row button is Call now (`service.NEXT_STEPS`) and a senior contact not contacted.
+# Since PLAN-V40 that includes two engagement checks: a meeting is booked, and a second person
+# reached, by a call. Every other flag's action, and a playbook step, is a task.
 CALL_FLAGS: Final[frozenset[CheckId]] = frozenset(
-    {"no_contact", "stuck_in_stage", "senior_not_contacted"}
+    {"no_contact", "stuck_in_stage", "senior_not_contacted", "no_meeting", "one_person"}
 )
 SOURCES_HELP: Final = (
     "The ids of the facts this line rests on, like F3 or C2. A line with none is removed."

@@ -116,6 +116,10 @@ def test_every_flag_has_its_next_step_button() -> None:
         "no_decision_maker": "add_contact",
         "incumbent_or_competitor": "open",
         "few_contacts": "add_contact",
+        # PLAN-V40 choice 6: the three engagement checks.
+        "no_meeting": "call_now",
+        "one_person": "call_now",
+        "close_after_lease": "fix_close_date",
     }
 
 

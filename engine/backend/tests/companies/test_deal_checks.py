@@ -23,6 +23,8 @@ from apps.companies.deals.checks import (
     CheckResult,
     DealContact,
     DealFacts,
+    EngagementFacts,
+    Reached,
     check_deal,
     deal_facts,
     last_contact_day,
@@ -53,6 +55,15 @@ GOOD = DealFacts(
         DealContact(title="Chief Financial Officer", last_contact=TODAY - timedelta(days=5)),
     ),
     custom={"decision_maker_tagged": "Yes", "strong_incumbent": "No"},
+    # PLAN-V40: a meeting this month, and two people reached, so the engagement checks are clear.
+    engagement=EngagementFacts(
+        last_call=TODAY - timedelta(days=3),
+        meetings=(TODAY - timedelta(days=10),),
+        people=(
+            Reached(last=TODAY - timedelta(days=3), senior="the CFO"),
+            Reached(last=TODAY - timedelta(days=10)),
+        ),
+    ),
 )
 
 
@@ -305,7 +316,10 @@ def test_every_check_at_once_is_red_with_eight_flags() -> None:
         custom={"strong_incumbent": "Yes"},
     )
     checks = check_deal(worst, today=TODAY, quiet_days=QUIET)
-    assert (checks.rating, checks.flags) == ("red", len(CHECK_IDS))
+    # The eight checks that count. The three engagement checks (PLAN-V40) have their own tests
+    # in test_deal_engagement.py: here our copy has no calls or meetings, so two can't say.
+    assert (checks.rating, checks.flags) == ("red", 8)
+    assert [r.id for r in checks.results if r.state == "flag"] == list(CHECK_IDS[:8])
     assert checks.top is not None and checks.top.id == "close_date_passed"
 
 

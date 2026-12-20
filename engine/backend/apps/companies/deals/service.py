@@ -104,6 +104,11 @@ NEXT_STEPS: Final[Mapping[CheckId, NextStep]] = {
     "no_decision_maker": "add_contact",
     "incumbent_or_competitor": "open",
     "few_contacts": "add_contact",
+    # The engagement checks (PLAN-V40 choice 6): a meeting is booked by a call, a second person
+    # is reached by one, and a close date past the lease end is fixed in HubSpot.
+    "no_meeting": "call_now",
+    "one_person": "call_now",
+    "close_after_lease": "fix_close_date",
 }
 
 # The words (PLAN-V15 "Words for errors": what happened, then what to do).
@@ -357,7 +362,9 @@ async def ordered(
     owner_id, everyone, owner_name, empty = await _owner_of(session, access, owner)
     records: list[DealRecord] = []
     if empty is None and (everyone or visibility.may_see_deal(access, owner_id)):
-        records = await store.active_records(session, owner_id=None if everyone else owner_id)
+        records = await store.active_records(
+            session, owner_id=None if everyone else owner_id, now=now
+        )
         records = [item for item in records if visibility.may_see_deal(access, item.deal.owner_id)]
     await session.commit()  # it only read: nothing is held while the checks run
     rated = order_of(await rate_all(records, today, settings.today_quiet_days), sort)
@@ -538,7 +545,7 @@ async def deal_page(
     if position is not None:
         item = found.rows[position]
     else:  # not in this list (another owner's, say): read on its own
-        record = await store.one_deal(session, deal_id)
+        record = await store.one_deal(session, deal_id, now=now)
         if record is None or not visibility.may_see_deal(access, record.deal.owner_id):
             raise deal_not_found()
         if not record.active:

@@ -14476,7 +14476,10 @@
               "senior_not_contacted",
               "no_decision_maker",
               "incumbent_or_competitor",
-              "few_contacts"
+              "few_contacts",
+              "no_meeting",
+              "one_person",
+              "close_after_lease"
             ],
             "title": "Id",
             "type": "string"
@@ -14830,7 +14833,10 @@
               "senior_not_contacted",
               "no_decision_maker",
               "incumbent_or_competitor",
-              "few_contacts"
+              "few_contacts",
+              "no_meeting",
+              "one_person",
+              "close_after_lease"
             ],
             "title": "Id",
             "type": "string"
@@ -15742,7 +15748,10 @@
                 "senior_not_contacted",
                 "no_decision_maker",
                 "incumbent_or_competitor",
-                "few_contacts"
+                "few_contacts",
+                "no_meeting",
+                "one_person",
+                "close_after_lease"
               ],
               "type": "string"
             },
@@ -51682,7 +51691,10 @@
               "senior_not_contacted",
               "no_decision_maker",
               "incumbent_or_competitor",
-              "few_contacts"
+              "few_contacts",
+              "no_meeting",
+              "one_person",
+              "close_after_lease"
             ],
             "title": "Check",
             "type": "string"
@@ -51702,7 +51714,7 @@
             "description": "PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read"
           },
           "flags": {
-            "description": "How many of the deal's checks flag it",
+            "description": "How many of the deal's checks flag it, counting or not",
             "title": "Flags",
             "type": "integer"
           },
@@ -51727,10 +51739,11 @@
             "type": "string"
           },
           "rating": {
-            "description": "red from 2 flags, amber from 1 (TBC)",
+            "description": "red from 2 flags that count, amber from 1 (TBC). green: only checks that don't count toward the rating flag it (PLAN-V40)",
             "enum": [
               "red",
-              "amber"
+              "amber",
+              "green"
             ],
             "title": "Rating",
             "type": "string"

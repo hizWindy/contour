@@ -19,15 +19,23 @@ database and no HubSpot call, so the same deal always gets the same answer.
   isn't known yet.
 - **The rating** counts the flags: red from 2, amber from 1, green with none (TBC). A deal's top
   flag is its first, for the Deals list and Today.
+- **Three engagement checks** (PLAN-V40 choices 6 and 7) come last: no held meeting in 90 days,
+  only one person reached in 90 days, and a close date after the lease ends. They read the
+  engagement facts (`EngagementFacts`, from `engagement_facts`) and the company's lease ends.
+  Each has `counts: false` in `rules.yaml`: it shows and has its action, but never counts toward
+  the rating, so it is a deal's top flag only when nothing else flags. While our copy holds no
+  calls and no meetings at all, the first two can't say yet.
 
 The checks are for active deals: a stage HubSpot doesn't mark closed (`core.hubspot.deals`).
 """
 
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 from string import Formatter
 from typing import Final, Literal, Self, get_args
@@ -51,6 +59,9 @@ CheckId = Literal[
     "no_decision_maker",
     "incumbent_or_competitor",
     "few_contacts",
+    "no_meeting",
+    "one_person",
+    "close_after_lease",
 ]
 CHECK_IDS: Final[tuple[CheckId, ...]] = get_args(CheckId)
 # flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy has no
@@ -70,6 +81,9 @@ BLANKS: Final[Mapping[CheckId, frozenset[str]]] = {
     "no_decision_maker": frozenset(),
     "incumbent_or_competitor": frozenset(),
     "few_contacts": frozenset({"contacts"}),
+    "no_meeting": frozenset({"days"}),
+    "one_person": frozenset({"days"}),
+    "close_after_lease": frozenset({"month"}),
 }
 NEEDS: Final[Mapping[CheckId, frozenset[str]]] = {
     "close_date_passed": frozenset(),
@@ -80,7 +94,24 @@ NEEDS: Final[Mapping[CheckId, frozenset[str]]] = {
     "no_decision_maker": frozenset(),
     "incumbent_or_competitor": frozenset({"words_text"}),
     "few_contacts": frozenset({"most", "words_none"}),
+    "no_meeting": frozenset({"days"}),
+    "one_person": frozenset({"days", "most"}),
+    "close_after_lease": frozenset(),
 }
+MONTHS: Final = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
 
 # --- The rules file ----------------------------------------------------------------------------
@@ -107,6 +138,8 @@ class CheckRule(BaseModel):
     action_none: str | None = Field(None, min_length=1, max_length=120)
     days: int | None = Field(None, ge=1, le=3650)
     most: int | None = Field(None, ge=0, le=20)
+    # False: the check shows and has its action, but never counts toward the rating (PLAN-V40).
+    counts: bool = True
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -143,6 +176,8 @@ class _Waiting(BaseModel):
 
     needs_contacts: str = Field(min_length=1, max_length=120)
     not_known: str = Field(min_length=1, max_length=120)
+    # What an engagement check says while our copy holds no calls and no meetings (PLAN-V40).
+    no_calls: str = Field(min_length=1, max_length=120)
 
 
 class _Fields(BaseModel):
@@ -240,6 +275,14 @@ class DealRules(BaseModel):
         lacking = [item for item in CHECK_IDS if item not in ids]
         if lacking:
             raise ValueError(f"the check {lacking[0]} isn't listed")
+        # A check that doesn't count sits after every check that does, so a deal's top flag is
+        # one that counts whenever it has one.
+        for before, rule in pairwise(value):
+            if rule.counts and not before.counts:
+                raise ValueError(
+                    f"the check {rule.id} counts toward the rating, so it must come before the "
+                    "checks with `counts: false`"
+                )
         return value
 
     def rule(self, check_id: CheckId) -> CheckRule:
@@ -349,6 +392,9 @@ class DealFacts(BaseModel):
     engagement: EngagementFacts | None = Field(
         None, description="None: our copy holds no calls and no meetings yet, so nothing is judged"
     )
+    lease_ends: tuple[date, ...] = Field(
+        (), description="The lease end of each of the company's offices that has one"
+    )
 
 
 def melbourne_day(moment: datetime | None) -> date | None:
@@ -361,17 +407,67 @@ def last_contact_day(*days: date | None) -> date | None:
     return max(known) if known else None
 
 
+@dataclass(frozen=True)
+class Touch:
+    """One connected call or one held meeting with a company, as our copy has it, with one
+    person on it. A meeting with three people is three of these, and one with nobody is one with
+    no contact. The contact's id only counts a person once: it never reaches the facts."""
+
+    at: datetime
+    meeting: str | None = None  # the meeting's HubSpot id; None for a call
+    contact: str | None = None  # HubSpot's contact id
+    title: str | None = None  # their job title, for `senior_titles`
+
+
+def engagement_facts(
+    touches: Iterable[Touch] | None, rules: "DealRules | None" = None
+) -> EngagementFacts | None:
+    """The engagement facts of one company from its connected calls and held meetings
+    (`store.company_touches`). None stays None: our copy holds no calls and no meetings at all,
+    so nothing is judged. A person on a call and in a meeting is one person, with the newer day."""
+    if touches is None:
+        return None
+    rules = rules or load_rules()
+    last_call: date | None = None
+    meetings: dict[str, date] = {}
+    people: dict[str, tuple[date, str | None]] = {}
+    for touch in touches:
+        day = touch.at.astimezone(MELBOURNE).date()
+        if touch.meeting is None:
+            last_call = last_contact_day(last_call, day)
+        else:
+            meetings[touch.meeting] = day
+        if touch.contact:
+            before = people.get(touch.contact)
+            if before is None or day > before[0]:
+                role = senior_role(touch.title, rules)
+                people[touch.contact] = (day, role[0] if role is not None else None)
+    # The newest reached first, and a senior person first on the same day.
+    reached = sorted(
+        people.values(),
+        key=lambda person: (-person[0].toordinal(), person[1] is None, person[1] or ""),
+    )
+    return EngagementFacts(
+        last_call=last_call,
+        meetings=tuple(sorted(meetings.values(), reverse=True)),
+        people=tuple(Reached(last=day, senior=role) for day, role in reached),
+    )
+
+
 def deal_facts(
     deal: HubSpotDeal,
     *,
     company: HubSpotCompany | None,
     contacts: Sequence[HubSpotContact] | None,
+    engagement: EngagementFacts | None = None,
+    lease_ends: Sequence[date] = (),
 ) -> DealFacts:
     """The facts of one deal from our copy. `contacts` are the contacts on the deal, or None when
     our copy holds no contacts at all yet (the key can't read them): the checks that need them
     then wait instead of guessing. The last contact is counted as Today counts it
     (`store.deals_to_nudge`): the newest of the deal's last contacted, and its company's last
-    contacted and last activity."""
+    contacted and last activity. `engagement` and `lease_ends` are the company's (PLAN-V40
+    T1-3): left out, the three engagement checks can't say, or have nothing to say."""
     return DealFacts(
         pipeline=deal.pipeline,
         stage=deal.stage,
@@ -398,6 +494,8 @@ def deal_facts(
             name: moment.astimezone(MELBOURNE).date()
             for name, moment in read_field_ages(deal.field_changed_at).items()
         },
+        engagement=engagement,
+        lease_ends=tuple(sorted(set(lease_ends))),
     )
 
 
@@ -414,15 +512,19 @@ class CheckResult(BaseModel):
     state: CheckState
     words: str | None = None
     action: str | None = None
+    counts: bool = Field(True, description="False: its flag never counts toward the rating")
 
 
 class DealChecks(BaseModel):
-    """Every check on one deal, most important first, and the rating they make."""
+    """Every check on one deal, most important first, and the rating they make. The rating
+    counts only the flags of checks that count (`counts`). `flags` and `top` are of them all."""
 
     model_config = ConfigDict(frozen=True)
 
     rating: Rating
-    flags: int = Field(description="How many checks flag the deal")
+    flags: int = Field(
+        description="How many checks flag the deal, counting toward the rating or not"
+    )
     top: CheckResult | None = Field(None, description="The first flag: the most important one")
     results: tuple[CheckResult, ...]
 
@@ -450,16 +552,24 @@ def _flag(rule: CheckRule, *, none: bool = False, text: bool = False, **blanks: 
         state="flag",
         words=(words or rule.words).format(**blanks),
         action=action.format(**blanks),
+        counts=rule.counts,
     )
 
 
 def _clear(rule: CheckRule) -> CheckResult:
-    return CheckResult(id=rule.id, state="clear")
+    return CheckResult(id=rule.id, state="clear", counts=rule.counts)
 
 
 def _waiting(rule: CheckRule, rules: DealRules, state: CheckState) -> CheckResult:
     words = rules.waiting.needs_contacts if state == "needs_contacts" else rules.waiting.not_known
-    return CheckResult(id=rule.id, state=state, words=words)
+    return CheckResult(id=rule.id, state=state, words=words, counts=rule.counts)
+
+
+def _no_calls_yet(rule: CheckRule, rules: DealRules) -> CheckResult:
+    """An engagement check while our copy holds no calls and no meetings at all."""
+    return CheckResult(
+        id=rule.id, state="not_known", words=rules.waiting.no_calls, counts=rule.counts
+    )
 
 
 def _has(text: str, phrase: str) -> bool:
@@ -589,6 +699,50 @@ def _few_contacts(
     return _flag(rule, none=True) if count == 0 else _flag(rule, contacts=_contacts(count))
 
 
+def _no_meeting(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """No held meeting with the company in the last `days` days."""
+    if facts.engagement is None:
+        return _no_calls_yet(rule, rules)
+    days = rule.days or 0
+    if facts.engagement.meetings_since(today - timedelta(days=days)):
+        return _clear(rule)
+    return _flag(rule, days=str(days))
+
+
+def _one_person(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """The connected calls and held meetings of the last `days` days reached `most` people or
+    fewer (one), and at least one: with nobody reached, there is no second person to ask for,
+    and the other checks say the client is quiet."""
+    if facts.engagement is None:
+        return _no_calls_yet(rule, rules)
+    days = rule.days or 0
+    reached = len(facts.engagement.people_since(today - timedelta(days=days)))
+    if reached == 0 or reached > (rule.most or 0):
+        return _clear(rule)
+    return _flag(rule, days=str(days))
+
+
+def lease_end_ahead(facts: DealFacts, today: date) -> date | None:
+    """The earliest lease end still ahead among the company's offices (TBC: which office)."""
+    ahead = [day for day in facts.lease_ends if day >= today]
+    return min(ahead) if ahead else None
+
+
+def _close_after_lease(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """The close date is after the earliest lease end still ahead. With no close date, or no
+    lease end ahead, there is nothing to compare."""
+    lease = lease_end_ahead(facts, today)
+    if facts.close_date is None or lease is None or facts.close_date <= lease:
+        return _clear(rule)
+    return _flag(rule, month=f"{MONTHS[lease.month - 1]} {lease.year}")
+
+
 CHECKS: Final[Mapping[CheckId, Check]] = {
     "close_date_passed": _close_date_passed,
     "no_next_step": _no_next_step,
@@ -598,6 +752,9 @@ CHECKS: Final[Mapping[CheckId, Check]] = {
     "no_decision_maker": _no_decision_maker,
     "incumbent_or_competitor": _incumbent_or_competitor,
     "few_contacts": _few_contacts,
+    "no_meeting": _no_meeting,
+    "one_person": _one_person,
+    "close_after_lease": _close_after_lease,
 }
 
 
@@ -616,7 +773,7 @@ def check_deal(
     results = tuple(CHECKS[rule.id](facts, today, rules, rule, quiet_days) for rule in rules.checks)
     flags = [result for result in results if result.state == "flag"]
     return DealChecks(
-        rating=rating_of(len(flags), rules),
+        rating=rating_of(sum(result.counts for result in flags), rules),
         flags=len(flags),
         top=flags[0] if flags else None,
         results=results,

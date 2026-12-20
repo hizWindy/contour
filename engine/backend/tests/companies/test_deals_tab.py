@@ -402,7 +402,13 @@ async def test_one_deal_has_its_facts_checks_playbook_and_review_state(
     ]
     assert page["contacts"] is None  # our copy has no HubSpot contacts yet
     states = {check["id"]: check["state"] for check in page["checks"]}
-    assert len(page["checks"]) == 8 and states["incumbent_or_competitor"] == "flag"
+    # Eight checks, and the three engagement checks of PLAN-V40 after them.
+    assert len(page["checks"]) == 11 and states["incumbent_or_competitor"] == "flag"
+    assert [check["id"] for check in page["checks"]][8:] == [
+        "no_meeting",
+        "one_person",
+        "close_after_lease",
+    ]
     assert states["senior_not_contacted"] == "needs_contacts"
     assert page["missing"] == [{"id": "deal_overview", "label": "deal overview"}]
     assert page["missing_words"] == "Missing: deal overview"

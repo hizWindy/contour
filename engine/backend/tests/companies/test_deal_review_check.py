@@ -509,7 +509,9 @@ def test_with_nothing_from_the_checks_this_week_stays_empty() -> None:
 def test_the_call_flags_are_the_call_now_ones_and_a_senior_not_contacted() -> None:
     """The same calls as the Deals list's row buttons, and the senior contact's "Call the CFO"."""
     call_now = {flag for flag, button in NEXT_STEPS.items() if button == "call_now"}
-    assert call_now == {"no_contact", "stuck_in_stage"}
+    # PLAN-V40 added two engagement checks: a meeting is booked, and a second person reached,
+    # by a call.
+    assert call_now == {"no_contact", "stuck_in_stage", "no_meeting", "one_person"}
     assert call_now | {"senior_not_contacted"} == CALL_FLAGS
 
 

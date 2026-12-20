@@ -12891,7 +12891,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
+            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             /**
              * State
              * @description flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: our copy lacks the fact yet. Only a flag counts
@@ -13065,7 +13065,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
+            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             /**
              * Words
              * @description What a person reads, like 'No contact for 3 months'
@@ -13456,7 +13456,7 @@ export interface components {
              * Flag Ids
              * @description Every check that flags the deal, most important first (the first is `top_flag`). stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the stale badge. close_date_passed: the close date has passed
              */
-            flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts")[];
+            flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease")[];
             /** Flags */
             flags: number;
             /** Hubspot Url */
@@ -30206,13 +30206,13 @@ export interface components {
              * @description Its top check: the Deals tab's top flag
              * @enum {string}
              */
-            check: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
+            check: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             company: components["schemas"]["TodayCompany"];
             /** @description PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read */
             context?: components["schemas"]["TodayContext"] | null;
             /**
              * Flags
-             * @description How many of the deal's checks flag it
+             * @description How many of the deal's checks flag it, counting or not
              */
             flags: number;
             /** Hubspot Url */
@@ -30226,10 +30226,10 @@ export interface components {
             name: string;
             /**
              * Rating
-             * @description red from 2 flags, amber from 1 (TBC)
+             * @description red from 2 flags that count, amber from 1 (TBC). green: only checks that don't count toward the rating flag it (PLAN-V40)
              * @enum {string}
              */
-            rating: "red" | "amber";
+            rating: "red" | "amber" | "green";
             /**
              * Stage
              * @description HubSpot's stage, like Qualified Deal
