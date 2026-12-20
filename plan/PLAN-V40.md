@@ -13,7 +13,7 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 - **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 4 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 5 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -617,10 +617,11 @@ The canvas copy in `design/prototypes/key-projects/` is the reference for each s
 
 - [ ] **T6-1. The buttons at the top.** (F `apps/strategy-meeting/projects/list.tsx`, `header.tsx`, `export.tsx`, `set-up.tsx`, `words.ts`, `pop-up-words.ts`.) Choices 38 and 40.
   - **Done when:** tests show "Add to Key projects" beside the search for the Run tick only, and gone from the foot; "Export to Excel" in the header for either tick; "Up to date…" under the subtitle; an add's message with Undo, which takes that deal off; and nothing scrolling sideways at 390 and 360px. Built, waiting for a look.
-- [ ] **T6-2. One project's actions and meetings.** (`apps/strategy_meeting/api_projects.py`, `project_texts.py`, `action_store.py`, `note_store.py`, `agreed_store.py`, `schemas.py`, the contract.) Choice 41.
+- [x] **T6-2. One project's actions and meetings.** (`apps/strategy_meeting/api_projects.py`, `project_texts.py`, `action_store.py`, `note_store.py`, `agreed_store.py`, `schemas.py`, the contract.) Choice 41.
   - The panel's read gains the two lists (TBC: two routes of their own, if that keeps the panel's first read quick). No new table, so no migration.
   - Use the `api-change` skill. Then `uv run engine openapi` and `npm run types`.
   - **Done when:** tests show a project's actions from every meeting, the open ones first; its meetings newest first, each with its notes, actions and changes; nothing from another project; a project that's off the list still reading its past; the same access as the panel today; and no AI or HubSpot request.
+  - Done on 21 Dec 2026 (`41a07e6c`, `52e98066`). Two routes of their own, and two counts on the panel (see the Log).
 - [ ] **T6-3. The panel.** (F `projects/panel.tsx`, `edit.tsx`, `panel-words.ts`, and new files for the two tabs.) Choices 39, 41 and 42.
   - **Done when:** tests show "Take it off the list" beside Edit for the Run tick, with Undo, and gone from Edit; the four tabs with their counts, by click and by keyboard; a tick on the Actions tab working as on the Actions page; Previous and Next following the list's order and its filters, each off at its end; and each tab's empty, loading and failed state. Built, waiting for a look.
 - [ ] **T6-4. Actions' search, and names that open the panel.** (`api_actions.py`, `actions.py`, the contract; F `actions/index.tsx`, `params.ts`, `row.tsx`, `updates/`, `minutes/`.) Choices 43 and 44.
@@ -766,3 +767,10 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **The lists:** a booked meeting sits above Activity under "Coming up". Activity and People each show 5, then "Show all". Each list is one box of flat rows. Jobs too.
     - **The facts:** the right column reads About, Offices, Growth, the Lead Finder. The quiet line also names missing facts (like industry or website), so "Unknown" is gone. A phone folds the Lead Finder too.
     - **Not done:** the facts column doesn't stick while the left scrolls. A facts column taller than the screen would be cut off.
+  - **Part 6's backend is built** (lane K, `41a07e6c` to `289c4d48`), not joined yet: T6-2, and the backend halves of T6-4, T6-5 and T6-6. Its website half started. Ruff and mypy are clean. Fast tests: 6,923 passed, 0 failed. No migration and no new package. What the build chose:
+    - **T6-2:** two reads of their own, `GET /projects/{id}/actions` and `/meetings`, so the panel's first read stays quick. The panel gains two counts. A meeting under way is listed too.
+    - **T6-4:** every word of the search must match, in the action's words, the project, the company or the owner's name.
+    - **T6-5:** the `only` list names the strategy date, the contract date or the next action. It saves the rep's own value, never AI's fill. A card's save doesn't mark the whole update saved. A saved update opened in Edit and left unchanged now stays "saved" (it became a draft in PLAN-V38; **TBC**, a look).
+    - **T6-6:** a project's flags sit in a short line under its row, so dates and money stay real values. The frozen part is rows 1 to 10. An empty section has no Total row. The text rule is a new `core/xlsx_safe.py`.
+    - **Not confirmed:** the file opened in Excel itself (M1, the laptop). The tests read it back with `openpyxl` only.
+  - **The lanes' lock changed.** `heavy.sh` made lanes wait 50 to 70 minutes for small jobs. From here it holds only a whole suite or a full build.
