@@ -8,7 +8,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
-import { Route, Routes, useLocation } from 'react-router'
+import { Link, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { JobLines } from '@/api/hooks/ops'
 import { queryKeys } from '@/api/query'
@@ -376,6 +376,52 @@ describe("a company's own page", () => {
     await screen.findByRole('heading', { level: 1, name: 'Sample Logistics Pty Ltd' })
     expect(document.querySelector('[data-slot=prep-bar]')).toBeNull()
     expect(document.documentElement.style.scrollPaddingBottom).toBe('')
+  })
+
+  it('starts each company folded: "Show all" and "More" never carry over to the next one (PLAN-V40 T4-5)', async () => {
+    const people = Array.from({ length: 7 }, (_, index) => ({
+      id: String(300 + index),
+      name: `Person ${String(index + 1)} Sample`,
+      title: 'Manager',
+      phone: null,
+      last_activity: null,
+    }))
+    const description =
+      'A made-up firm that moves freight around Australia by road and rail. '.repeat(6)
+    mockServer({ company: detail({ people, description }) })
+    // The second company is in the cache already, as after a hover on its row: no page load.
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(
+      queryKeys.companies.detail('102'),
+      detail({ key: '102', name: 'Sample Freight Pty Ltd', people, description }),
+    )
+    const { user } = renderWithProviders(
+      <>
+        <Routes>
+          <Route path="/companies/:key" element={<CompanyPage />} />
+        </Routes>
+        <Link to="/companies/102">The next company</Link>
+      </>,
+      { route: '/companies/101', queryClient },
+    )
+    const first = within(await screen.findByRole('region', { name: 'People' }))
+    await user.click(first.getByRole('button', { name: /^Show all\s*7 people$/ }))
+    expect(first.getAllByRole('listitem')).toHaveLength(7)
+    await user.click(screen.getByRole('button', { name: /^More\s*about the company$/ }))
+    expect(screen.getByRole('button', { name: /^Less\s*about the company$/ })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'The next company' }))
+    await screen.findByRole('heading', { level: 1, name: 'Sample Freight Pty Ltd' })
+    const second = within(screen.getByRole('region', { name: 'People' }))
+    expect(second.getAllByRole('listitem')).toHaveLength(5)
+    expect(second.getByRole('button', { name: /^Show all\s*7 people$/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.getByRole('button', { name: /^More\s*about the company$/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
   })
 
   it('opens call prep with ?prep=1 (research in the Assistant, PLAN-V27 T4-2), then drops it', async () => {

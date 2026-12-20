@@ -157,7 +157,9 @@ function CompanyPageContent() {
             onRetry={() => void company.refetch()}
           />
         ) : company.data ? (
-          <div className="animate-in duration-150 fade-in-0">
+          // A new view for each company, as the dialog has: "Show all", "More" and an opened fold
+          // never carry over to the next one, which React Router shows in this same page.
+          <div key={company.data.key} className="animate-in duration-150 fade-in-0">
             <CompanyView
               company={company.data}
               onPrep={
