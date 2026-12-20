@@ -6,13 +6,16 @@
  *   what changed since the last working day began, each count a link. Then "See all tasks", "Add
  *   task" and "Email the team" (the review card, empty: no AI reads anything) and Sync, which
  *   reads the HubSpot tasks again (at most once a minute), with "Checked 8:12 am" under it.
+ * - **My week first** (`my-week.tsx`; Al-khair's ask of 20 Dec 2026, waiting for his look): a
+ *   slim strip the whole width, above every tile, on a laptop and on a phone, so the week's
+ *   numbers are read first. It is never one of the small tiles now.
  * - **The tiles, in order on a laptop** (choice 21): Next up (`next-up.tsx`) wide and first, Your
  *   day (`your-day.tsx`) tall beside it, then Tasks (`tasks-tile.tsx`), Waiting on you
- *   (`waiting.tsx`), My week (`my-week.tsx`), and Worth a call this month (`worth-a-call.tsx`) wide
- *   and last. They are laid out by the room the page has (a container query), so the side menu
- *   open or shut changes nothing: one column, two from 576px, and the bento from 896px.
- * - **On a phone** (choice 26, TBC at the look): one column, Next up first, then the small number
- *   tiles side by side (Tasks and Waiting on you, then My week), Your day, and Worth a call. The
+ *   (`waiting.tsx`), and Worth a call this month (`worth-a-call.tsx`) wide and last. They are laid
+ *   out by the room the page has (a container query), so the side menu open or shut changes
+ *   nothing: one column, two from 576px, and the bento from 896px.
+ * - **On a phone** (choice 26, TBC at the look): one column, My week, then Next up, then the small
+ *   number tiles side by side (Tasks and Waiting on you), Your day, and Worth a call. The
  *   four Assistant pages are tabs at the top (`../tabs.tsx`), a task opens as a sheet, and
  *   "Speak" is pinned at the bottom (`speak-bar.tsx`).
  * - **A phone's header keeps its words** (TBC at the look): "Add task" and "Email the team", then
@@ -23,8 +26,8 @@
  *   helpers add shows in Next up (and "Then:") or in Waiting on you, by the item's place and
  *   `nextUpList`'s fixed order. Each has its own words and one button to its own page. With no
  *   items, the page is what it was before them.
- * - **Empty tiles** shrink to one quiet line, or go (Worth a call, My week with no numbers). A
- *   clear day says "Nothing needs you today." (choice 27).
+ * - **Empty tiles** shrink to one quiet line, or go (Worth a call, and My week's strip with no
+ *   numbers). A clear day says "Nothing needs you today." (choice 27).
  * - **Colour only for urgency** (choice 28): an overdue task's Ochre, always with its clock and its
  *   words, and an Off track step's mark, with its icon and words. Next up's main button is the
  *   page's one Navy button; the other tiles' buttons are quiet.
@@ -230,12 +233,15 @@ function layoutOf(yourDay: boolean, small: number, worth: boolean, calls = false
 
 const GRID = 'grid grid-cols-1 gap-6 @xl/today:grid-cols-2 @4xl/today:grid-cols-6'
 
+/** A tile the whole width of the grid, as My week's strip is, first on the page. */
+const WHOLE = '@xl/today:col-span-2 @4xl/today:col-span-6'
+
 /**
  * The page's shape while Today loads: its tiles, still, after 200ms, in the order they come, so
  * nothing jumps when Today answers (DESIGN.md "Check before showing any screen" 10).
  */
 function TodayPending({ phone, canSend }: { phone: boolean; canSend: boolean }) {
-  const layout = layoutOf(true, 3, true)
+  const layout = layoutOf(true, 2, true)
   const tile = (count: number, name: string, className?: string) => (
     <div
       data-slot="today-pending"
@@ -246,11 +252,12 @@ function TodayPending({ phone, canSend }: { phone: boolean; canSend: boolean }) 
     </div>
   )
   if (phone) {
-    // A phone's order (`TodayTiles`): Next up, the room of the header's buttons and of the Checked
-    // line with Sync (`PhoneTools`), the small tiles two by two, then Your day.
+    // A phone's order (`TodayTiles`): My week, Next up, the room of the header's buttons and of
+    // the Checked line with Sync (`PhoneTools`), the small tiles two by two, then Your day.
     return (
       <Pending label={LOADING_TODAY}>
         <div className="flex flex-col gap-4">
+          {tile(2, 'my-week')}
           {tile(5, 'next-up')}
           <div data-slot="today-pending" data-tile="tools" className="flex flex-col gap-3">
             {canSend ? (
@@ -267,7 +274,6 @@ function TodayPending({ phone, canSend }: { phone: boolean; canSend: boolean }) 
           <div className="grid grid-cols-2 gap-3">
             {tile(3, 'tasks')}
             {tile(3, 'waiting')}
-            {tile(2, 'my-week', 'col-span-2')}
           </div>
           {tile(7, 'your-day')}
         </div>
@@ -278,11 +284,11 @@ function TodayPending({ phone, canSend }: { phone: boolean; canSend: boolean }) 
     <Pending label={LOADING_TODAY}>
       <div className="@container/today">
         <div className={GRID}>
+          {tile(1, 'my-week', cn(WHOLE, 'p-4'))}
           {tile(5, 'next-up', layout.next)}
           {tile(7, 'your-day', layout.day)}
           {tile(3, 'tasks', layout.smallAt(0))}
           {tile(3, 'waiting', layout.smallAt(1))}
-          {tile(2, 'my-week', layout.smallAt(2))}
         </div>
       </div>
     </Pending>
@@ -668,7 +674,8 @@ function TodayTiles({
   const showDay = sees(today, 'meetings')
   const showTasks = sees(today, 'tasks')
   const showWaiting = seesWaiting(today, onTile)
-  const smallCount = [showTasks, showWaiting, week !== null].filter(Boolean).length
+  // My week is a strip of its own, first on the page (20 Dec 2026): not one of the small tiles.
+  const smallCount = [showTasks, showWaiting].filter(Boolean).length
   const layout = layoutOf(showDay, smallCount, worth.length > 0, callRows.length > 0)
   // Next up's task, for Done (choice 22): never for a Viewer, who can't change HubSpot.
   const nextTask = next?.then === 'done' && next.row.kind === 'task' ? next.row.task : null
@@ -772,12 +779,8 @@ function TodayTiles({
       ),
     })
   }
-  if (week) {
-    small.push({
-      key: 'week',
-      node: (className) => <MyWeekTile className={className} week={week} />,
-    })
-  }
+  // First on the page, the whole width of the bento (Al-khair's ask, 20 Dec 2026).
+  const weekStrip = week ? <MyWeekTile className={phone ? undefined : WHOLE} week={week} /> : null
 
   const logOf = (row: TodayRow): (() => void) | null => {
     const company = companyOf(row)
@@ -812,6 +815,7 @@ function TodayTiles({
     <>
       {phone ? (
         <div data-slot="today-tiles" className="flex flex-col gap-4">
+          {weekStrip}
           {nextUp}
           {tools}
           {small.length > 0 ? (
@@ -836,6 +840,7 @@ function TodayTiles({
       ) : (
         <div className="@container/today">
           <div data-slot="today-tiles" className={GRID}>
+            {weekStrip}
             {nextUp}
             {yourDay}
             {small.map(({ key, node }, index) => (

@@ -9,24 +9,26 @@
  * tests' day and time (Thursday 19 November 2026, 9:00 am Melbourne time), opens /assistant in
  * Chromium, and checks:
  *
- * 1. at 1440 by 900 and 1280 by 800: the tiles in order (Next up, Your day, Tasks, Waiting on you,
- *    My week, Worth a call this month); Your day beside Next up, Worth a call wide and last;
+ * 1. at 1440 by 900 and 1280 by 800: the tiles in order (My week's strip the whole width first,
+ *    then Next up, Your day, Tasks, Waiting on you, Worth a call this month); Your day beside Next
+ *    up, Worth a call wide and last;
  *    nothing scrolls sideways and nothing is cut off; Next up, with its main button, shows
  *    without a scroll; and a task's panel opens from the right, 576px wide, with the tiles still
  *    beside it;
- * 2. on a phone (390 by 844): the same order with the small number tiles side by side under Next
- *    up, the Assistant's five pages as tabs at the top, Next up and its main button above the
+ * 2. on a phone (390 by 844): My week first, then Next up, with the small number tiles side by
+ *    side under it, the Assistant's five pages as tabs at the top, Next up and its main button above the
  *    pinned Speak bar without a scroll, nothing sideways or cut off, every button, box,
  *    link-button and tab at least 44px each way, and a task as a sheet from the bottom;
  * 3. on smaller phones (375 by 667 and 360 by 740), and with a long task first in Next up at all
- *    three phone sizes: Next up's main button above the Speak bar without a scroll, its title in
- *    two lines at most, and nothing sideways or cut off;
+ *    three phone sizes: Next up's main button above the Speak bar without a scroll (on 375 by 667,
+ *    where My week's strip comes first since 20 Dec 2026, the strip and Next up's title), its
+ *    title in two lines at most, and nothing sideways or cut off;
  * 4. with what a made-up project adds to Today (PLAN-V35 T1-4), at 1440 by 900 and on a phone: its
  *    late item leads Next up with its own word on the main button, its waiting item is a row of
  *    Waiting on you with its button, and nothing is sideways, cut off or under 44px;
  * 5. with this morning's first calls (PLAN-V35 T5-3), at 1440 by 900, 1280 by 800 and on a phone:
- *    the First calls tile after the small tiles and before Worth a call, which takes the next
- *    row; each call's company, why now and first line; AI's words marked; the server's note when
+ *    the First calls tile the whole width after the small tiles and before Worth a call, which
+ *    takes the next row; each call's company, why now and first line; AI's words marked; the server's note when
  *    our own rules wrote the lines; J reaches a call, and Enter opens the company's call prep;
  *    Prep a call opens call prep with "Today's first line" in it, on a laptop and on a phone; and
  *    nothing is sideways, cut off or under 44px. Every other step runs with no first calls, so
@@ -63,8 +65,9 @@ const TAP = 44
 const NOW = new Date('2026-11-19T09:00:00+11:00')
 /** A rep's browser, in Melbourne: the greeting reads the browser's own hour, as Home's does. */
 const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
-const LAPTOP_ORDER = ['next-up', 'your-day', 'tasks', 'waiting', 'my-week', 'worth']
-const PHONE_ORDER = ['next-up', 'tasks', 'waiting', 'my-week', 'your-day', 'worth']
+// My week is a strip above every tile since 20 Dec 2026 (Al-khair's ask).
+const LAPTOP_ORDER = ['my-week', 'next-up', 'your-day', 'tasks', 'waiting', 'worth']
+const PHONE_ORDER = ['my-week', 'next-up', 'tasks', 'waiting', 'your-day', 'worth']
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -464,13 +467,17 @@ async function firstCallsLaptopAt(browser, size) {
   const week = placed['my-week']
   const worth = placed.worth
   const next = placed['next-up']
+  const tasks = placed.tasks
   check(
     calls !== undefined &&
       week !== undefined &&
-      Math.abs(calls.y - week.y) < 1 &&
-      calls.x > week.right &&
-      calls.width > week.width,
-    `${at}: First calls sits beside My week, and is the wider one`,
+      next !== undefined &&
+      tasks !== undefined &&
+      week.y + week.height <= next.y &&
+      Math.abs(week.width - calls.width) < 1 &&
+      Math.abs(calls.x - next.x) < 1 &&
+      calls.y >= tasks.y + tasks.height,
+    `${at}: My week's strip is first, and First calls takes the whole row under the small tiles`,
   )
   check(
     calls !== undefined &&
@@ -478,7 +485,7 @@ async function firstCallsLaptopAt(browser, size) {
       next !== undefined &&
       worth.y >= calls.y + calls.height &&
       Math.abs(worth.x - next.x) < 1 &&
-      worth.width > calls.width &&
+      Math.abs(worth.width - calls.width) < 1 &&
       Object.values(placed).every((one) => one.y <= worth.y),
     `${at}: Worth a call takes the whole next row, and is still last`,
   )
@@ -735,6 +742,9 @@ async function open(page) {
   // The tests' day and time, so Next up, the now line and the due lines read as the tests have them.
   await page.clock.setFixedTime(NOW)
   await page.goto(`${base}assistant`)
+  // The splash plays as the website opens (`src/pwa/splash/`), then lifts away: the checks and
+  // the shots see the page, not the splash.
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 15_000 })
   await page.locator('[data-tile=next-up]').waitFor({ timeout: 30_000 })
   await page.locator('[data-tile=worth] article').first().waitFor({ timeout: 30_000 })
   // Log a call comes with the call notes' switches; then the tiles fade in.
@@ -844,6 +854,33 @@ async function nextUpShows(page, at) {
   )
 }
 
+/**
+ * The smallest phone (375 by 667): My week's strip comes first (Al-khair's ask, 20 Dec 2026), so
+ * Next up's main button can need a short scroll there. Without one, the strip shows whole, and Next
+ * up's title shows above the Speak bar.
+ */
+async function weekAndNextUpShow(page, at) {
+  const seen = await page.evaluate(() => {
+    const rect = (element) => (element ? element.getBoundingClientRect() : null)
+    const bar = document.querySelector('[data-slot=speak-bar]')
+    return {
+      week: rect(document.querySelector('[data-tile=my-week]')),
+      title: rect(document.querySelector('[data-slot=next-up-title]')),
+      end: bar && !bar.hidden ? bar.getBoundingClientRect().top : window.innerHeight,
+      scrolled: window.scrollY,
+    }
+  })
+  check(
+    seen.scrolled === 0 &&
+      seen.week !== null &&
+      seen.week.top >= 0 &&
+      seen.week.bottom <= seen.end &&
+      seen.title !== null &&
+      seen.title.bottom <= seen.end,
+    `${at}: My week, then Next up's title, show without a scroll (the title ends at ${seen.title ? Math.round(seen.title.bottom).toString() : 'none'}px, the room at ${Math.round(seen.end).toString()}px)`,
+  )
+}
+
 /** Next up's title, in lines: at most 2 on a phone. */
 function titleLines(page) {
   return page.evaluate(() => {
@@ -942,7 +979,8 @@ async function phoneAt(browser, size, day, name, more = null) {
   })
   await page.route('**/api/v1/**', answerWith(day))
   await open(page)
-  await nextUpShows(page, at)
+  if (size.height < 700) await weekAndNextUpShow(page, at)
+  else await nextUpShows(page, at)
   if (more) await more(page, at)
   const lines = await titleLines(page)
   check(

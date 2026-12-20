@@ -202,8 +202,9 @@ describe('with no first calls', () => {
     expect(tilesInOrder()).toEqual(before.tiles)
     expect(tilesInOrder()).not.toContain('first-calls')
     expect(places()).toEqual(before.places)
-    // Worth a call stays beside the third small tile, as it was.
-    expect(tileOf('worth')).toHaveClass('@4xl/today:col-span-4')
+    // Worth a call takes the whole row under the small tiles, as it did (My week is the strip at
+    // the top since 20 Dec 2026, so two small tiles fill their row).
+    expect(tileOf('worth')).toHaveClass('@4xl/today:col-span-6')
   })
 })
 
@@ -216,7 +217,8 @@ describe('the tile', () => {
     const tiles = tilesInOrder()
     expect(tiles.slice(-2)).toEqual(['first-calls', 'worth'])
     expect(tiles).toHaveLength(7)
-    expect(tileOf('first-calls')).toHaveClass('@4xl/today:col-span-4')
+    // The two small tiles fill their row, so First calls takes the next one whole.
+    expect(tileOf('first-calls')).toHaveClass('@4xl/today:col-span-6')
     expect(tileOf('worth')).toHaveClass('@4xl/today:col-span-6')
     expect(tileOf('first-calls')).toHaveClass('@container')
   })

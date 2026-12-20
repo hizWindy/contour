@@ -3,14 +3,19 @@
  * the targets for the BD team, and the tasks I ticked done today. My own numbers only: the server
  * sends no one else's, and there is never a ranking.
  *
+ * - **First on Today** (20 Dec 2026, Al-khair's ask, waiting for his look): a slim strip above
+ *   Next up, so the week's numbers are the first thing read. Once the strip has room (48rem), its
+ *   title and its numbers sit on one line; narrower, the numbers are one under the other beside
+ *   the title, so the strip stays low on a phone.
  * - **The number is big,** its words after it: "12 of 14 calls this week". With no target (not in
  *   the BD team), "12 calls this week".
  * - **Tasks done today** shows only when HubSpot counted them.
- * - **No numbers** (sign-in off, no HubSpot user, or they couldn't be read): the tile goes (TBC).
+ * - **No numbers** (sign-in off, no HubSpot user, or they couldn't be read): the strip goes (TBC).
  */
 import { CalendarCheck, CircleCheck, Phone, type LucideIcon } from 'lucide-react'
+import { useId } from 'react'
 import type { TodayWeek } from '@/api/types'
-import { Tile } from './tile'
+import { cn } from '@/lib/utils'
 import { callsWeekWords, firstMeetingsWords, MY_WEEK, tasksDoneWords } from './words'
 
 interface WeekLine {
@@ -49,27 +54,48 @@ function weekLines(week: TodayWeek): WeekLine[] {
 }
 
 export function MyWeekTile({ week, className }: { week: TodayWeek; className?: string }) {
+  const titleId = useId()
   return (
-    <Tile name="my-week" title={MY_WEEK} className={className}>
-      <ul className="flex flex-col gap-3 px-4 pb-4 sm:px-6">
-        {weekLines(week).map((line) => {
-          const Icon = line.icon
-          const number = String(line.count)
-          // The words start with the number: it shows big, the rest after it.
-          const rest = line.words.slice(number.length)
-          return (
-            <li key={line.id} className="flex items-start gap-3 text-ui text-muted-foreground">
-              <Icon aria-hidden="true" className="mt-1.5 size-4 shrink-0" />
-              <span className="min-w-0 break-words">
-                <span className="text-section font-semibold text-foreground tabular-nums">
-                  {number}
+    // A tile of Today's, as the tests and the browser check find them (`data-slot`), solid.
+    <section
+      aria-labelledby={titleId}
+      data-slot="today-tile"
+      data-tile="my-week"
+      className={cn('@container min-w-0 rounded-lg border bg-card', className)}
+    >
+      {/* Its title beside its numbers: on one line once there is room, else the numbers one
+          under the other, so the strip stays low on a phone and Next up stays in view. */}
+      <div className="flex items-start gap-4 px-4 py-2 sm:px-6 @3xl:items-center @3xl:gap-8 @3xl:py-3">
+        <h2
+          id={titleId}
+          className="shrink-0 pt-0.5 text-ui font-semibold text-foreground @3xl:pt-0"
+        >
+          {MY_WEEK}
+        </h2>
+        <ul className="flex min-w-0 flex-col gap-0.5 @3xl:flex-row @3xl:flex-wrap @3xl:gap-x-8 @3xl:gap-y-1">
+          {weekLines(week).map((line) => {
+            const Icon = line.icon
+            const number = String(line.count)
+            // The words start with the number: it shows big, the rest after it.
+            const rest = line.words.slice(number.length)
+            return (
+              <li
+                key={line.id}
+                data-week-line={line.id}
+                className="flex min-w-0 items-center gap-2 text-ui text-muted-foreground"
+              >
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                <span className="min-w-0 break-words">
+                  <span className="text-section leading-5 font-semibold text-foreground tabular-nums">
+                    {number}
+                  </span>
+                  {rest}
                 </span>
-                {rest}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-    </Tile>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </section>
   )
 }
