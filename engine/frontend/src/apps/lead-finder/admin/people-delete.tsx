@@ -25,7 +25,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { cn } from '@/lib/utils'
 import {
   CANCEL,
   DELETE,
@@ -38,6 +37,7 @@ import {
   deletedTitle,
 } from './people-delete-words'
 import { DELETED_TOGGLE, type Deletes } from './people-deletes'
+import { RowTip, TOOL_SIZE } from './people-tools'
 
 /**
  * Delete, then the one confirm (choice 12). The box stays open while the Delete goes, and closes
@@ -64,18 +64,34 @@ export function DeletePerson({
         if (!busy) setOpen(next)
       }}
     >
-      <AlertDialogTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={cn(inSheet && 'text-destructive-ink')}
-          aria-label={`${DELETE} ${person.name}`}
-        >
-          <Trash2 aria-hidden="true" />
-          {DELETE}
-        </Button>
-      </AlertDialogTrigger>
+      {inSheet ? (
+        <AlertDialogTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-destructive-ink"
+            aria-label={`${DELETE} ${person.name}`}
+          >
+            <Trash2 aria-hidden="true" />
+            {DELETE}
+          </Button>
+        </AlertDialogTrigger>
+      ) : (
+        // In the row, one of its quick actions: an icon, with its name in a tooltip (20 Dec 2026).
+        <RowTip tip={DELETE}>
+          <AlertDialogTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size={TOOL_SIZE}
+              aria-label={`${DELETE} ${person.name}`}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </AlertDialogTrigger>
+        </RowTip>
+      )}
       <AlertDialogContent
         onCloseAutoFocus={(event) => {
           if (done.current) event.preventDefault()

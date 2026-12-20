@@ -1,7 +1,7 @@
 /**
  * The role words (PLAN-V19 T3-2): "Platform admin", "Admin", "Staff", "Viewer".
  */
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AdminPeopleTab from '@/apps/lead-finder/admin/people'
 import { SAMPLE_USER, signedIn, stubAuthBackend } from '@/test/fake-auth'
@@ -107,7 +107,16 @@ describe('the role words', () => {
     expect(within(rows[1]).getByText('Sales Manager')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Admin')).toBeInTheDocument()
     expect(within(rows[2]).getByText('Staff')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Call logs')).toBeInTheDocument()
+    // The row counts the ticks, and "View access" names them (20 Dec 2026).
+    expect(within(rows[2]).getByText(/^1 of \d+ ticks$/)).toBeInTheDocument()
+    await user.click(within(rows[2]).getByRole('button', { name: "View Marcus Lee's access" }))
+    const view = await screen.findByRole('dialog', { name: "Marcus Lee's access" })
+    const on = [...view.querySelectorAll('[data-on="true"]')].map((tick) => tick.textContent)
+    expect(on).toEqual(['Call logs, on'])
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
 
     await user.click(screen.getByRole('button', { name: 'Edit Al-khair M. Pama' }))
     expect(

@@ -31,10 +31,15 @@
  * bottom of Edit person (not your own row, not the Platform admin's), a folded "Deleted (2)" list
  * under the table with Restore, and Add person's "Restore Jo instead" for a deleted person's
  * email.
+ *
+ * 20 Dec 2026 (Al-khair's ask, waiting for his look): the table fits its box with no scroll to the
+ * side. A row's buttons are icons with their names in tooltips, in one order on every row
+ * (`people-tools.tsx`), Role and Access share a column, and Access is a short count with "View
+ * access", a pop-up of the ticks (`people-access-view.tsx`). "Last signed in" and the HubSpot user
+ * show once the box has room (`PeopleTable`).
  */
 import {
   Eye,
-  History,
   KeyRound,
   Lock,
   LockOpen,
@@ -45,7 +50,6 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { isApiProblem } from '@/api/client'
 import {
@@ -109,6 +113,7 @@ import {
 } from '@/components/ui/table'
 import { formatRelative, formatTime } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { firstName } from '@/shell/home-words'
 import { ROLE_NAMES, roleName } from '@/shell/roles'
@@ -136,20 +141,27 @@ import {
   ShowPassword,
   SignInLines,
 } from './people-extras'
+import { AccessCell } from './people-access-view'
 import { DeletePerson, DeletedPeople } from './people-delete'
 import { RESTORING, canDelete, isDeleted, restoreInstead } from './people-delete-words'
 import { editMark, useDeletes, type Deletes } from './people-deletes'
-import { InviteNote, InviteSentBox, OutsideWarning } from './people-invite'
+import {
+  CopyRowLink,
+  InviteNote,
+  InviteSentBox,
+  OutsideWarning,
+  SendRowInvite,
+} from './people-invite'
 import {
   ADD_WAYS,
   HOW_THEY_GET_IN,
+  canInvite,
   inviteStatus,
   isOutside,
   type AddWay,
 } from './people-invite-words'
 import { OutlookCalendarLine } from './people-outlook'
 import {
-  accessOf,
   daysOf,
   endsWords,
   hasEnded,
@@ -158,6 +170,8 @@ import {
   type DaysChoice,
   type SignIn,
 } from './people-rules'
+import { canCopyInvite, toolSlots, type ToolSlots } from './people-tool-slots'
+import { ActivityTool, EDIT_TIP, RowTip, TOOL_SIZE, ToolSlot } from './people-tools'
 import { WeeklyReportLine } from './people-weekly-report'
 
 /** Each person's live voice switch (PLAN-V28 T1-1, "Words on screen"; the hint is TBC). */
@@ -585,18 +599,20 @@ function EditPerson({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={`Edit ${person.name}`}
-          {...editMark(person.id)}
-        >
-          <Pencil aria-hidden="true" />
-          Edit
-        </Button>
-      </SheetTrigger>
+      {/* One of the row's quick actions: an icon, with its name in a tooltip (20 Dec 2026). */}
+      <RowTip tip={EDIT_TIP}>
+        <SheetTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size={TOOL_SIZE}
+            aria-label={`Edit ${person.name}`}
+            {...editMark(person.id)}
+          >
+            <Pencil aria-hidden="true" />
+          </Button>
+        </SheetTrigger>
+      </RowTip>
       <SheetContent className="flex flex-col gap-6 overflow-y-auto pb-6">
         <SheetHeader>
           <SheetTitle>{person.name}</SheetTitle>
@@ -861,6 +877,103 @@ function EditPerson({
   )
 }
 
+/** A person's role, and whether they can sign in and until when. */
+function RoleBadges({ person }: { person: Person }) {
+  return (
+    <span className="flex max-w-44 flex-wrap items-center gap-1">
+      <RoleBadge role={person.role} />
+      {!person.active ? <Badge variant="outline">Can&apos;t sign in</Badge> : null}
+      {person.expires_at ? (
+        <Badge variant={hasEnded(person) ? 'drop' : 'outline'}>
+          {endsWords(person.expires_at)}
+        </Badge>
+      ) : null}
+    </span>
+  )
+}
+
+/**
+ * The name, "You", the position and the email, then a lock or an invite that waits. At most 13rem
+ * wide in its column, and the row's whole width on a phone (`wide`).
+ */
+function NameBlock({
+  person,
+  self,
+  wide = false,
+}: {
+  person: Person
+  self: boolean
+  wide?: boolean
+}) {
+  return (
+    <span className={cn('flex min-w-0 flex-col', !wide && 'max-w-52')}>
+      <span className="flex flex-wrap items-center gap-x-2 font-semibold">
+        {person.name}
+        {self ? <span className="text-caption font-normal text-muted-foreground">You</span> : null}
+      </span>
+      {person.position ? (
+        <span className="truncate text-caption text-muted-foreground">{person.position}</span>
+      ) : null}
+      <span className="truncate text-caption text-muted-foreground">{person.email}</span>
+      <LockedNote person={person} />
+      <InviteNote person={person} />
+    </span>
+  )
+}
+
+/**
+ * A row's quick actions, in the same order on every row (`people-tools.tsx`). They wrap into rows
+ * of three on touch, where each is 44px, and in a narrow table.
+ */
+function RowTools({
+  person,
+  self,
+  slots,
+  taken,
+  deletes,
+  phone,
+}: {
+  person: Person
+  self: boolean
+  slots: ToolSlots
+  taken: ReadonlyMap<string, string>
+  deletes: Deletes
+  phone: boolean
+}) {
+  return (
+    <span
+      data-slot="row-tools"
+      className={cn(
+        'flex gap-1',
+        phone
+          ? 'flex-wrap justify-start'
+          : // One line with a mouse; rows of three (32px or 44px each) in a narrow table or on touch.
+            'ml-auto justify-end @max-[40rem]/people:w-[6.5rem] @max-[40rem]/people:flex-wrap touch:w-[8.75rem] touch:flex-wrap',
+      )}
+    >
+      <ActivityTool person={person} />
+      <ShowPassword person={person} />
+      {slots.copy ? canCopyInvite(person) ? <CopyRowLink person={person} /> : <ToolSlot /> : null}
+      {slots.send ? canInvite(person) ? <SendRowInvite person={person} /> : <ToolSlot /> : null}
+      <EditPerson person={person} self={self} taken={taken} deletes={deletes} />
+      {slots.remove ? (
+        canDelete(person, self) ? (
+          <DeletePerson person={person} deletes={deletes} />
+        ) : (
+          <ToolSlot />
+        )
+      ) : null}
+    </span>
+  )
+}
+
+/**
+ * Everyone with an account (20 Dec 2026, Al-khair's ask, waiting for his look): the whole row fits
+ * the table's box, with no scroll to the side. Name, Role and access, and the quick actions always
+ * show; "Last signed in" and the HubSpot user join as the box grows (`people-seen` and
+ * `people-hubspot` in `index.css`). Access is a short count with "View access" (`people-access-view.tsx`).
+ * On a phone a row is one cell: who they are, the role and access, then the quick actions.
+ */
 function PeopleTable({
   people,
   myId,
@@ -872,88 +985,85 @@ function PeopleTable({
   taken: ReadonlyMap<string, string>
   deletes: Deletes
 }) {
+  const phone = useMediaQuery(PHONE)
+  const slots = toolSlots(people, myId)
+  const seen = 'hidden people-seen:table-cell'
+  const hubspot = 'hidden people-hubspot:table-cell'
   return (
-    <Table compact aria-label="People">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Role</TableHead>
-          <TableHead className="max-md:hidden">Access</TableHead>
-          <TableHead className="max-lg:hidden">{HUBSPOT_USER}</TableHead>
-          <TableHead className="max-sm:hidden">Last signed in</TableHead>
-          <TableHead>
-            <span className="sr-only">Edit</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {people.map((person) => {
-          const self = person.id === myId
-          return (
-            <TableRow key={person.id}>
-              <TableCell className="max-w-64">
-                <span className="flex flex-col">
-                  <span className="flex flex-wrap items-center gap-2 font-semibold">
-                    {person.name}
-                    {self ? (
-                      <span className="text-caption font-normal text-muted-foreground">You</span>
-                    ) : null}
-                  </span>
-                  {person.position ? (
-                    <span className="truncate text-caption text-muted-foreground">
-                      {person.position}
+    <div className="@container/people">
+      <Table compact aria-label="People">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            {phone ? null : (
+              <>
+                <TableHead>Role and access</TableHead>
+                <TableHead className={seen}>Last signed in</TableHead>
+                <TableHead className={hubspot}>{HUBSPOT_USER}</TableHead>
+                <TableHead className="w-px">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </>
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {people.map((person) => {
+            const self = person.id === myId
+            const tools = (
+              <RowTools
+                person={person}
+                self={self}
+                slots={slots}
+                taken={taken}
+                deletes={deletes}
+                phone={phone}
+              />
+            )
+            if (phone) {
+              return (
+                <TableRow key={person.id}>
+                  <TableCell className="whitespace-normal">
+                    <span className="flex flex-col gap-2">
+                      <NameBlock person={person} self={self} wide />
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <RoleBadges person={person} />
+                        <AccessCell person={person} self={self} />
+                      </span>
+                      {tools}
                     </span>
-                  ) : null}
-                  <span className="truncate text-caption text-muted-foreground">
-                    {person.email}
+                  </TableCell>
+                </TableRow>
+              )
+            }
+            return (
+              <TableRow key={person.id}>
+                <TableCell>
+                  <NameBlock person={person} self={self} />
+                </TableCell>
+                <TableCell>
+                  <span className="flex flex-col items-start gap-1">
+                    <RoleBadges person={person} />
+                    <AccessCell person={person} self={self} />
                   </span>
-                  <LockedNote person={person} />
-                  <InviteNote person={person} />
-                </span>
-              </TableCell>
-              <TableCell>
-                <span className="flex flex-wrap items-center gap-2">
-                  <RoleBadge role={person.role} />
-                  {!person.active ? <Badge variant="outline">Can&apos;t sign in</Badge> : null}
-                  {person.expires_at ? (
-                    <Badge variant={hasEnded(person) ? 'drop' : 'outline'}>
-                      {endsWords(person.expires_at)}
-                    </Badge>
-                  ) : null}
-                </span>
-              </TableCell>
-              <TableCell className="max-md:hidden">{accessOf(person)}</TableCell>
-              <TableCell className="max-lg:hidden">
-                <HubSpotUserCell person={person} />
-              </TableCell>
-              <TableCell className="text-muted-foreground max-sm:hidden">
-                {person.last_signed_in_at
-                  ? formatRelative(person.last_signed_in_at)
-                  : (inviteStatus(person) ?? 'Not yet')}
-              </TableCell>
-              <TableCell className="text-right">
-                <span className="flex flex-wrap justify-end gap-1">
-                  <Button asChild variant="ghost" size="sm">
-                    <Link
-                      to={`/admin/people/${person.id}`}
-                      aria-label={`${person.name}'s activity`}
-                    >
-                      <History aria-hidden="true" />
-                      Activity
-                    </Link>
-                  </Button>
-                  <ShowPassword person={person} />
-                  <EditPerson person={person} self={self} taken={taken} deletes={deletes} />
-                  {canDelete(person, self) ? (
-                    <DeletePerson person={person} deletes={deletes} />
-                  ) : null}
-                </span>
-              </TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
+                </TableCell>
+                <TableCell className={cn(seen, 'whitespace-normal text-muted-foreground')}>
+                  <span className="block max-w-32">
+                    {person.last_signed_in_at
+                      ? formatRelative(person.last_signed_in_at)
+                      : (inviteStatus(person) ?? 'Not yet')}
+                  </span>
+                </TableCell>
+                <TableCell className={hubspot}>
+                  <HubSpotUserCell person={person} />
+                </TableCell>
+                <TableCell className="text-right">{tools}</TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </div>
   )
 }
 

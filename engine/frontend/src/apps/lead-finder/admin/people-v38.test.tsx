@@ -181,15 +181,26 @@ describe('the Access column', () => {
     )
   })
 
-  it('shows in the list, in the menu’s order', async () => {
+  it('shows in "View access", in the menu’s order', async () => {
     asLaptop()
     servePeople([
       { ...JO, features: ['strategy_meeting.run', 'companies.call_logs', 'calendar.book'] },
     ])
-    renderWithProviders(<AdminPeopleTab />)
+    const { user } = renderWithProviders(<AdminPeopleTab />)
     const table = await screen.findByRole('table', { name: 'People' })
     const row = within(table).getByText('Jo Sample').closest('tr')
     expect(row).not.toBeNull()
-    if (row) expect(within(row).getByText(`Call logs, ${RUN}, Calendar`)).toBeInTheDocument()
+    if (!row) return
+    expect(within(row).getByText(`3 of ${String(ALL_FEATURES.length)} ticks`)).toBeInTheDocument()
+    await user.click(within(row).getByRole('button', { name: "View Jo Sample's access" }))
+    const view = await screen.findByRole('dialog', { name: "Jo Sample's access" })
+    const on = [...view.querySelectorAll('[data-on="true"]')].map((item) =>
+      (item.textContent ?? '').replace(/, on$/, ''),
+    )
+    expect(on).toEqual(['Call logs', RUN, 'Book meetings in Outlook'])
+    // The Strategy meeting's other tick shows as off beside it.
+    expect(view.querySelector('[data-group="strategy_meeting"]')).toHaveTextContent(
+      `Strategy meeting${JOIN}, off${RUN}, on`,
+    )
   })
 })

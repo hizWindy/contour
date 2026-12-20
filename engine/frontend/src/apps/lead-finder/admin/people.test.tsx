@@ -182,13 +182,22 @@ afterEach(() => {
 describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
-])("each person's HubSpot user (PLAN-V23 T3-4), on %s", (_width, size) => {
+])("each person's HubSpot user (PLAN-V23 T3-4), on %s", (width, size) => {
   it('shows in the table: the user and how it was found, "No HubSpot user" or "Not set"', async () => {
     size()
     stubServer()
     renderWithProviders(<AdminPeopleTab />)
     const table = await screen.findByRole('table', { name: 'People' })
-    expect(within(table).getByRole('columnheader', { name: 'HubSpot user' })).toBeInTheDocument()
+    if (width.includes('phone')) {
+      // A phone's row is who they are, the role and access, and the quick actions: the HubSpot
+      // user is one tap away, in Edit person (DESIGN.md "Phone"; the next test).
+      expect(within(table).queryByRole('columnheader', { name: 'HubSpot user' })).toBeNull()
+      expect(within(table).queryByText('Matched by email')).toBeNull()
+      return
+    }
+    // From 59rem the column shows (`people-hubspot` in index.css); the test window has no width.
+    const head = within(table).getByRole('columnheader', { name: 'HubSpot user' })
+    expect(head).toHaveClass('hidden', 'people-hubspot:table-cell')
     const [mia, jo, alex, kim] = within(table).getAllByRole('row').slice(1)
     expect(mia).toHaveTextContent('Mia SampleMatched by email')
     expect(jo).toHaveTextContent('Sam SampleSet by hand')

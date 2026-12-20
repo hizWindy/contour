@@ -123,8 +123,9 @@ function nameInList(group: FeatureGroup, item: FeatureItem): string {
 }
 
 /**
- * What a person can use, summarised in plain words for the People list, in the menu's order. A
- * project with every tick on is named by its project, like "Finance"; else its ticks are named.
+ * What a person can use, in plain words, in the menu's order. A project with every tick on is
+ * named by its project, like "Finance"; else its ticks are named. Since 20 Dec 2026 the People list
+ * says `accessShort` instead, and the words are one click away in "View access".
  */
 export function accessOf(person: Pick<Person, 'role' | 'features' | 'apps'>): string {
   if (person.role === 'platform_admin' || person.role === 'admin') return 'Everything'
@@ -141,4 +142,32 @@ export function accessOf(person: Pick<Person, 'role' | 'features' | 'apps'>): st
     }
   }
   return parts.join(', ')
+}
+
+/**
+ * The People list's short Access (20 Dec 2026, Al-khair's ask, waiting for his look): "Everything",
+ * "None yet", or how many ticks are on, like "5 of 23 ticks". "View access" lists them.
+ */
+export function accessShort(person: Pick<Person, 'role' | 'features' | 'apps'>): string {
+  const on = personFeatures(person).length
+  if (on === ALL_FEATURES.length) return 'Everything'
+  if (on === 0) return 'None yet'
+  return `${String(on)} of ${String(ALL_FEATURES.length)} ticks`
+}
+
+/** "View access"'s line under its title: who decides the ticks, and how many are on. */
+export function accessLine(
+  person: Pick<Person, 'role' | 'features' | 'apps'>,
+  self: boolean,
+): string {
+  if (person.role === 'platform_admin') {
+    return self
+      ? 'You are the Platform admin, so you have every tick.'
+      : 'The Platform admin has every tick.'
+  }
+  if (person.role === 'admin') return 'An Admin has every tick.'
+  const on = personFeatures(person).length
+  if (on === ALL_FEATURES.length) return 'Every tick is on.'
+  if (on === 0) return 'No ticks are on yet.'
+  return `${String(on)} of ${String(ALL_FEATURES.length)} ticks are on.`
 }

@@ -123,6 +123,13 @@ function tick(sheet: HTMLElement, group: string, name: string): HTMLElement {
   return within(within(sheet).getByRole('group', { name: group })).getByRole('checkbox', { name })
 }
 
+/** The ticks "View access" shows as on, in its order. */
+function onTicks(view: HTMLElement): (string | null)[] {
+  return [...view.querySelectorAll('[data-on="true"]')].map((item) =>
+    (item.textContent ?? '').replace(/, on$/, ''),
+  )
+}
+
 function patches(calls: readonly Call[]): unknown[] {
   return calls.filter((call) => call.method === 'PATCH').map((call) => call.body)
 }
@@ -218,10 +225,14 @@ describe.each([
         })
       })
       await user.click(await within(sheet).findByRole('button', { name: 'Done' }))
-      // The list names the project: Calendar's one tick is all of Calendar.
+      // The list counts the one tick, and "View access" names it (20 Dec 2026).
       const row = (await screen.findByText('Pat Sample')).closest('tr')
       expect(row).not.toBeNull()
-      if (row) expect(within(row).getByText('Calendar')).toBeInTheDocument()
+      if (!row) return
+      expect(within(row).getByText(`1 of ${String(ALL_FEATURES.length)} ticks`)).toBeInTheDocument()
+      await user.click(within(row).getByRole('button', { name: "View Pat Sample's access" }))
+      const view = await screen.findByRole('dialog', { name: "Pat Sample's access" })
+      expect(onTicks(view)).toEqual(['Book meetings in Outlook'])
     })
   })
 
@@ -433,25 +444,35 @@ describe('the Access column', () => {
     )
   })
 
-  it('shows in the list for each person, a Viewer with new ticks too', async () => {
+  it('shows a short count for each person, and "View access" names the ticks, a Viewer\'s new ones too', async () => {
     asLaptop()
     servePeople([
       { ...JO, features: ['companies.call_logs', 'finance.approve', 'finance.card_coding'] },
       { ...VAL, features: ['companies.companies', 'ops.jobs', 'dashboards.ops'] },
       ARIA,
     ])
-    renderWithProviders(<AdminPeopleTab />)
+    const { user } = renderWithProviders(<AdminPeopleTab />)
     const table = await screen.findByRole('table', { name: 'People' })
     const rowOf = (name: string): HTMLElement => {
       const row = within(table).getByText(name).closest('tr')
       if (!row) throw new Error(`no row for ${name}`)
       return row
     }
-    expect(within(table).getByRole('columnheader', { name: 'Access' })).toBeInTheDocument()
-    expect(within(rowOf('Jo Sample')).getByText('Call logs, Finance')).toBeInTheDocument()
-    expect(
-      within(rowOf('Val Sample')).getByText('Ops in Reporting, Companies, Ops'),
-    ).toBeInTheDocument()
+    const total = String(ALL_FEATURES.length)
+    expect(within(table).getByRole('columnheader', { name: 'Role and access' })).toBeInTheDocument()
+    expect(within(rowOf('Jo Sample')).getByText(`3 of ${total} ticks`)).toBeInTheDocument()
+    expect(within(rowOf('Val Sample')).getByText(`3 of ${total} ticks`)).toBeInTheDocument()
     expect(within(rowOf('Aria Sample')).getByText('Everything')).toBeInTheDocument()
+
+    await user.click(
+      within(rowOf('Val Sample')).getByRole('button', { name: "View Val Sample's access" }),
+    )
+    const view = await screen.findByRole('dialog', { name: "Val Sample's access" })
+    expect(view).toHaveAccessibleDescription(`3 of ${total} ticks are on.`)
+    // Reporting's "Ops" sits in Reporting's row, so it is never taken for the Ops project.
+    expect(onTicks(view)).toEqual(['Ops', 'Companies', 'See and update jobs'])
+    const reporting = view.querySelector('[data-group="dashboards"]')
+    expect(reporting).toHaveTextContent('ReportingOverview, offBD pipeline, off')
+    expect(view.querySelector('[data-group="deals"]')).toHaveTextContent('DealsOff')
   })
 })

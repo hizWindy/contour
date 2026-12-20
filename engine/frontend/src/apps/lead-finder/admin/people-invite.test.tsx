@@ -304,7 +304,7 @@ describe("a row's invite", () => {
     const { user } = renderWithProviders(<AdminPeopleTab />, { userEventOptions: { delay: null } })
 
     const status = `Invited ${formatShortDate(jo.invite?.sent_at)} · hasn't joined yet`
-    // In the "Last signed in" column, and under the email for a phone (hidden on a laptop).
+    // In the "Last signed in" column, and under the email while the table is too narrow for it.
     expect(await screen.findAllByText(status)).toHaveLength(2)
     const rows = screen.getAllByRole('row')
     const joRow = rows.find((row) => within(row).queryByText('Jo Sample')) as HTMLElement
@@ -403,7 +403,9 @@ describe("a row's invite", () => {
     await waitFor(() => {
       expect(screen.getAllByText(status).length).toBeGreaterThan(0)
     })
-    const inName = screen.getAllByText(status).find((node) => node.classList.contains('sm:hidden'))
+    const inName = screen
+      .getAllByText(status)
+      .find((node) => node.classList.contains('people-seen:hidden'))
     expect(inName).toBeDefined()
     expect(screen.getByRole('button', { name: `${SEND_AGAIN} to Jo` })).toBeInTheDocument()
   })
