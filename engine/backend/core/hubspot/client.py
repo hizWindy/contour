@@ -36,7 +36,10 @@ What it does for every caller, so no project needs its own copy:
 - **Field history** (PLAN-V40 T1-1): `field_history` says when each of a few fields last
   changed on many records, from HubSpot's batch read with `propertiesWithHistory`. Only the times
   are kept, never a past value. The request's shape and its batch size are in one place
-  (`history_request`, `HISTORY_BATCH_SIZE`), both TBC until one real read at the laptop.
+  (`history_request`, `HISTORY_BATCH_SIZE`), both TBC until one real read at the laptop. A
+  record that comes back with no `propertiesWithHistory` at all fails its request
+  (`HubSpotNoHistory`, PLAN-V40 T1-5): HubSpot ignored the question, which is not the same as
+  "never set", so nothing is read from that answer.
 
 API versions have dates, like 2026-09 (`HUBSPOT_API_VERSION`). "v3" uses HubSpot's older paths,
 which still work until a date HubSpot hasn't published.
@@ -168,6 +171,18 @@ class HubSpotNotFound(HubSpotError):
 
 class HubSpotRejected(HubSpotError):
     """HubSpot refused the request itself (400, 409 or 422), like a value a field doesn't take."""
+
+
+class HubSpotNoHistory(HubSpotError):
+    """A read that asked for field history got a record back with no history part at all
+    (PLAN-V40 T1-5): HubSpot ignored the question. That is not "never set", so the whole answer
+    is refused, and the caller keeps the dates it has."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "HubSpot sent no field history",
+            "HubSpot answered without the history of the fields asked for, so no date was changed.",
+        )
 
 
 class HubSpotWriteUncertain(HubSpotError):
@@ -382,7 +397,8 @@ class HubSpot(Protocol):
     ) -> dict[str, dict[str, datetime]]:
         """record id -> field -> when HubSpot last changed it (PLAN-V40 T1-1), from the field's
         history. A record HubSpot doesn't have is left out. A record it has is always there, and
-        a field with no history (never set) isn't listed. Times only: never a past value."""
+        a field with no history (never set) isn't listed. Times only: never a past value. Raises
+        `HubSpotNoHistory` when a record's answer has no history part at all."""
         ...
 
     async def owners(self, *, archived: bool = False) -> list[Owner]: ...
@@ -703,10 +719,12 @@ def _moment(value: Any) -> datetime | None:
 
 class _HistoryObject(_Reply):
     """One record of a batch read with field history. Only each entry's time is read: a past
-    value (a next step can hold an email address) is never kept."""
+    value (a next step can hold an email address) is never kept. `changed` is None when the
+    answer has no `propertiesWithHistory` for the record (or not an object): HubSpot didn't
+    answer the question. An empty object is an answer: none of the fields was ever set."""
 
     id: str
-    changed: dict[str, list[datetime]] = Field(default_factory=dict, alias="propertiesWithHistory")
+    changed: dict[str, list[datetime]] | None = Field(None, alias="propertiesWithHistory")
 
     @field_validator("id", mode="before")
     @classmethod
@@ -715,10 +733,10 @@ class _HistoryObject(_Reply):
 
     @field_validator("changed", mode="before")
     @classmethod
-    def _times(cls, value: Any) -> dict[str, list[datetime]]:
+    def _times(cls, value: Any) -> dict[str, list[datetime]] | None:
         """field -> the times it changed. An entry that isn't a change with a time is left out."""
         if not isinstance(value, dict):
-            return {}
+            return None
         found: dict[str, list[datetime]] = {}
         for name, entries in value.items():
             if not isinstance(entries, list):
@@ -735,7 +753,7 @@ class _HistoryObject(_Reply):
 
     def last_changes(self) -> dict[str, datetime]:
         """field -> its newest change, whatever order HubSpot lists a field's history in."""
-        return {name: max(times) for name, times in self.changed.items()}
+        return {name: max(times) for name, times in (self.changed or {}).items()}
 
 
 class _HistoryBatch(_Reply):
@@ -1025,7 +1043,9 @@ class HttpHubSpot:
     ) -> dict[str, dict[str, datetime]]:
         """HubSpot's batch read with field history, `HISTORY_BATCH_SIZE` ids a request. It is a
         read, so a busy answer, a server error or a slow answer is tried again like any read. An
-        answer that lists some ids as not found (207) keeps the ones it found."""
+        answer that lists some ids as not found (207) keeps the ones it found. An answer with a
+        record that has no history part at all raises `HubSpotNoHistory`, and nothing of it is
+        kept: if HubSpot ignores `propertiesWithHistory`, every field would read "never set"."""
         wanted = list(dict.fromkeys(_id(item) for item in ids))
         names = list(dict.fromkeys(_field_name(name) for name in fields))
         if not wanted or not names:
@@ -1035,7 +1055,11 @@ class HttpHubSpot:
         for start in range(0, len(wanted), HISTORY_BATCH_SIZE):
             chunk = wanted[start : start + HISTORY_BATCH_SIZE]
             data = await self._call("POST", path, body=history_request(chunk, names))
-            for record in _parse(_HistoryBatch, data).results:
+            records = _parse(_HistoryBatch, data).results
+            if any(record.changed is None for record in records):
+                log.warning("hubspot_field_history_missing", extra={"records": len(records)})
+                raise HubSpotNoHistory
+            for record in records:
                 changes = record.last_changes()
                 found[record.id] = {name: changes[name] for name in names if name in changes}
         return found

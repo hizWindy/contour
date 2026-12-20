@@ -28,6 +28,7 @@ from core.config import get_settings
 from core.hubspot.client import (
     HISTORY_BATCH_SIZE,
     HubSpotMissingScope,
+    HubSpotNoHistory,
     HubSpotUnavailable,
     ObjectType,
     history_request,
@@ -111,8 +112,8 @@ async def test_field_history_posts_one_batch_read_and_keeps_each_fields_newest_t
                             "dealname": [{"value": "x", "timestamp": "2026-01-01T00:00:00Z"}],
                         },
                     },
-                    # A record with no history at all is still an answer for it.
-                    {"id": 502, "properties": {}},
+                    # A record whose fields were never set: an empty history is still an answer.
+                    {"id": 502, "properties": {}, "propertiesWithHistory": {}},
                 ],
             },
         )
@@ -150,7 +151,7 @@ async def test_field_history_keeps_times_only_and_passes_over_an_odd_entry() -> 
                             CLOSE: [{"value": "2027-03-31", "timestamp": None}],
                         },
                     },
-                    {"id": "502", "propertiesWithHistory": "not a map"},
+                    {"id": "502", "propertiesWithHistory": {}},
                 ]
             },
         )
@@ -159,6 +160,34 @@ async def test_field_history_keeps_times_only_and_passes_over_an_odd_entry() -> 
 
     assert found == {"501": {NEXT_STEP: OCT}, "502": {}}
     assert "northwind" not in repr(found)  # a past value is never kept
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        {"id": "502", "properties": {}},  # no history part at all
+        {"id": "502", "propertiesWithHistory": None},
+        {"id": "502", "propertiesWithHistory": "not a map"},
+    ],
+)
+async def test_an_answer_with_no_history_part_is_refused_never_read_as_never_set(
+    second: dict[str, Any],
+) -> None:
+    """PLAN-V40 T1-5, finding 4. The request's shape is written from memory. If HubSpot ignores
+    `propertiesWithHistory`, every record comes back without it: read as "never set", a full
+    copy would replace every deal's dates with nothing and show no warning. The whole answer is
+    refused instead, the first record's good history with it."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        first = {
+            "id": "501",
+            "propertiesWithHistory": {NEXT_STEP: [{"value": "x", "timestamp": iso(OCT)}]},
+        }
+        return answer(200, {"results": [first, second]})
+
+    with pytest.raises(HubSpotNoHistory) as refused:
+        await make(handler).field_history("deals", ["501", "502"], [NEXT_STEP])
+    assert refused.value.title == "HubSpot sent no field history"
 
 
 async def test_field_history_asks_50_ids_a_request_and_reads_a_partly_found_answer() -> None:
@@ -297,6 +326,7 @@ async def test_the_first_failed_request_ends_the_read_and_keeps_what_was_read() 
     [
         (HubSpotMissingScope(["crm.objects.deals.read"]), DEAL_AGES_WAITING),
         (HubSpotUnavailable("HubSpot is busy", "Try again."), DEAL_AGES_FAILED),
+        (HubSpotNoHistory(), DEAL_AGES_FAILED),  # HubSpot ignored the question (T1-5)
         (RuntimeError("an answer nobody expected"), DEAL_AGES_FAILED),
     ],
 )
@@ -454,6 +484,26 @@ async def test_a_failed_history_read_keeps_the_old_dates_and_doesnt_stop_the_syn
     out = await sync(session_factory, fake, mode="full")
     assert DEAL_AGES_FAILED not in out.warnings and DEAL_AGES_WAITING not in out.warnings
     assert (await ages(session, "501"))["next_step"] == iso(DEC)
+
+
+@pytest.mark.integration
+async def test_an_answer_with_no_history_never_wipes_the_dates_of_a_full_copy(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    """PLAN-V40 T1-5, finding 4: if HubSpot answers the history read without any history, a full
+    copy must not replace every active deal's dates with nothing. The sync warns, and the dates
+    stay until a read that does answer."""
+    fake = with_history()
+    await sync(session_factory, fake)
+    before = {deal_id: await ages(session, deal_id) for deal_id in ("501", "502", "504")}
+    assert before["501"] and before["502"]
+
+    fake.fail["field_history_deals"] = [HubSpotNoHistory()]
+    out = await sync(session_factory, fake, mode="full")
+
+    assert (out.status, out.error, out.deals_saved) == ("done", None, 4)
+    assert DEAL_AGES_FAILED in out.warnings
+    assert {i: await ages(session, i) for i in before} == before  # nothing was wiped
 
 
 @pytest.mark.integration
