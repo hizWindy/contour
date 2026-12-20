@@ -13,7 +13,7 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 - **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 0 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 4 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -578,14 +578,18 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 
 ## Part 4: The company page (Fable may improve the layout)
 
-- [ ] **T4-1. Two columns by the box.** (F `apps/companies/company-view.tsx`, `company-page.tsx`, `styles/index.css`.) Choices 20 and 25.
+- [x] **T4-1. Two columns by the box.** (F `apps/companies/company-view.tsx`, `company-page.tsx`, `styles/index.css`.) Choices 20 and 25.
   - **Done when:** the full page shows two columns from about 1024px of box, up to 1440px; the dialog keeps one column; and nothing scrolls sideways. Built, waiting for a look.
-- [ ] **T4-2. Activity, the empty line and each fact once.** (F `company-view.tsx`.) Choices 21 to 23.
+  - Done on 21 Dec 2026 (`c1d64304`). Two columns start at 896px of box, not 1024 (see the Log). Built, waiting for a look.
+- [x] **T4-2. Activity, the empty line and each fact once.** (F `company-view.tsx`.) Choices 21 to 23.
   - **Done when:** tests show meetings and calls in one list, newest first, with "Show all"; one line for the empty parts; one staff count; and the last call note once. Built, waiting for a look.
-- [ ] **T4-3. A phone.** (F `company-view.tsx`, `company-page.tsx`.) Choice 24.
+  - Done on 21 Dec 2026 (`ed45d397`). Built, waiting for a look.
+- [x] **T4-3. A phone.** (F `company-view.tsx`, `company-page.tsx`.) Choice 24.
   - **Done when:** at 390, 375 and 360px the order is the boxes, People, Activity, Deals, then the folded facts; the fixed bar stays; and targets are 44px on touch. Built, waiting for a look.
-- [ ] **T4-4. The check script and DESIGN.md.** (A new `scripts/company-page.js`; `engine/DESIGN.md`.)
+  - Done on 21 Dec 2026 (`5ab88919`). Built, waiting for a look.
+- [x] **T4-4. The check script and DESIGN.md.** (A new `scripts/company-page.js`; `engine/DESIGN.md`.)
   - **Done when:** at 1440 by 900, the people, the latest activity and the facts show without scrolling, for a company like the screenshots' (3 people, 2 meetings and 1 call); the script passes at every size in "Screen sizes"; and DESIGN.md says how the page is laid out, with any change Fable made.
+  - Done on 21 Dec 2026 (`af4101bf`). `node scripts/company-page.js`: 226 checks passed. At 1440 by 900 the page is 922px tall (it was 1,898px).
 - [ ] **T4-5. The check of Part 4.** `user-sim` at each size and by keyboard alone, `design-review`, and `speed-check`.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -756,3 +760,9 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - Website: lint and types clean. Tests: 440 files, 7,682 passed, 0 failed.
     - The database tests weren't run for the baseline. Here they fail only for the memory model and the companies file, as in PLAN-V35 and PLAN-V38.
   - **Three lanes** started the same hour, each in its own worktree: D (Part 1 first), C (Part 4) and K (Part 6, its backend first).
+  - **Part 4 is built** (T4-1 to T4-4, lane C, `c1d64304` to `af4101bf`), not joined yet. The website's checks pass on the lane: lint, types, 442 test files (7,713 tests) and the build. T4-5 is next. What the build chose:
+    - **Two columns start at 896px of box, not "about 1024px"** (**TBC**, Al-khair's look). At 1280px with the menu open the box is 976px, so 1024 would leave that laptop in one column. The split is 3 to 2.
+    - **The page did scroll sideways** (choice 20's "To check"): a long link with no spaces in a call note made it 2,775px wide. Long words now break. Whether this was the 21 Dec screenshot's cut-off is not confirmed.
+    - **The lists:** a booked meeting sits above Activity under "Coming up". Activity and People each show 5, then "Show all". Each list is one box of flat rows. Jobs too.
+    - **The facts:** the right column reads About, Offices, Growth, the Lead Finder. The quiet line also names missing facts (like industry or website), so "Unknown" is gone. A phone folds the Lead Finder too.
+    - **Not done:** the facts column doesn't stick while the left scrolls. A facts column taller than the screen would be cut off.
