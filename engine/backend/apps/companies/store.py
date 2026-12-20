@@ -576,7 +576,9 @@ async def company_detail(
     customer = "won" in kinds or (company.lifecycle_stage or "").lower() == "customer"
     deal_state: DealState = "open" if "open" in kinds else "customer" if customer else "none"
     ready = await people_ready(session)
-    calls = await calls_of(session, key) if ready else []
+    # One more than it shows, to know whether it has older ones (PLAN-V40 T4-5).
+    found_calls = await calls_of(session, key, MAX_CALLS + 1) if ready else []
+    calls = found_calls[:MAX_CALLS]
     lead: CompanyLead | None = None
     lead_info: CompanyLeadInfo | None = None
     for hook in hooks:
@@ -652,6 +654,7 @@ async def company_detail(
         notes=await notes_about(session, [company.name], now),
         people=people,
         calls=calls,
+        calls_more=len(found_calls) > MAX_CALLS,
         people_status="ready" if ready else "waiting",
         lead=lead,
         relationship=stage,

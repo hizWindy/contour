@@ -186,7 +186,9 @@ class Relationship(Out):
 class CompanyDetail(Out):
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("relationship", "meetings", "growth"),
+        json_schema_extra=optional_in_types(
+            "relationship", "meetings", "growth", "calls_more", "meetings_more"
+        ),
     )
 
     key: str
@@ -212,6 +214,12 @@ class CompanyDetail(Out):
     notes: list[CompanyNote] = Field(description="Saved notes under 30 days old, newest first")
     people: list[CompanyPerson]
     calls: list[CompanyCall] = Field(description="The newest calls first, at most 20")
+    calls_more: bool = Field(
+        False,
+        description="True when it has more calls in our copy than the 20 in `calls` "
+        "(PLAN-V40 T4-5): its record then says the older ones are in HubSpot. False by default",
+        json_schema_extra=no_default_in_types,
+    )
     people_status: PeopleStatus = Field(
         description="waiting: HubSpot can't give contacts and calls yet (its scopes)"
     )
@@ -222,8 +230,15 @@ class CompanyDetail(Out):
     )
     meetings: list["MeetingItem"] = Field(
         default_factory=list,
-        description="Its next three meetings, soonest first, then its last three, newest first "
-        "(PLAN-V17). A past one has no group. Empty while meetings are off or not read yet",
+        description="Its next three meetings, soonest first, then its last 20, newest first "
+        "(PLAN-V17; 20 since PLAN-V40 T4-5). A past one has no group. Each says whether the "
+        "Meetings page lists it (`in_meetings`). Empty while meetings are off or not read yet",
+    )
+    meetings_more: bool = Field(
+        False,
+        description="True when it has older past meetings in our copy than the 20 in `meetings` "
+        "(PLAN-V40 T4-5). False by default",
+        json_schema_extra=no_default_in_types,
     )
     growth: GrowthPart = Field(
         default_factory=no_growth,
@@ -1116,7 +1131,7 @@ class MeetingItem(Out):
     """One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is."""
 
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("owner_name", "mine", "booked_here")
+        json_schema_extra=optional_in_types("owner_name", "mine", "booked_here", "in_meetings")
     )
 
     meeting: Meeting
@@ -1147,6 +1162,14 @@ class MeetingItem(Out):
         description="True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): "
         'the list shows a "Booked here" mark. False for a typed one, and in the Assistant\'s '
         "lists",
+        json_schema_extra=no_default_in_types,
+    )
+    in_meetings: bool = Field(
+        True,
+        description="True when the Meetings page lists it: it starts in the next 7 days or the "
+        "last 30 (PLAN-V40 T4-5). True by default, and always in Meetings' own lists. A "
+        "company's record can carry one from outside those days: then its row has no link to "
+        "Meetings",
         json_schema_extra=no_default_in_types,
     )
 
