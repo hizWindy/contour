@@ -23,18 +23,23 @@
  *   "Booked here" mark, the same calendar with a tick as in the week view (`booked_here`).
  * - **A meeting that comes with a read of HubSpot** (Sync) fades and rises 4px once (`fresh`). No
  *   other row ever moves.
+ * - **A row with a button is clickable** (Al-khair's ask, 20 Dec 2026, waiting for his look): the
+ *   pointer, the row's hover tint and a chevron at its end say so, and a click anywhere on it
+ *   does what its one button does (`data-row-action`). It is the mouse's way in, as a deal's row
+ *   is; the keyboard and a screen reader have the button itself. A row with no button looks and
+ *   acts as before.
  *
  * Each button's name ends with the meeting ("Draft it: Sample Logistics Pty Ltd, 10:00 am") for a
  * screen reader, which hears many such buttons in a list.
  */
-import { CalendarCheck, MapPin, UserRound, Video } from 'lucide-react'
+import { CalendarCheck, ChevronRight, MapPin, UserRound, Video } from 'lucide-react'
 import { m } from 'motion/react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { MeetingItem, MeetingWho } from '@/api/types'
 import { BOOKED_HERE } from '@/apps/calendar/words'
 import { springs, useStill } from '@/components/motion'
 import { cn } from '@/lib/utils'
-import { RowAction, StatusLine } from './row-parts'
+import { ROW_ACTION, RowAction, StatusLine } from './row-parts'
 import { rowStatus, type RowStatus } from './rows'
 import { useDraftIt } from './use-draft-it'
 import { whereWords, WHOSE, YOU } from './words'
@@ -63,8 +68,26 @@ interface RowShellProps {
   'data-slot': string
   'data-status': RowStatus
   className: string
+  onClick: (event: MouseEvent<HTMLLIElement>) => void
   children: ReactNode
 }
+
+/**
+ * A click on the row, but not on its button or a link: the row's one button does its work (Draft
+ * it, Open, Check and send, Log meeting). Text being selected isn't a click.
+ */
+function clickRow(event: MouseEvent<HTMLLIElement>): void {
+  if ((event.target as Element).closest('a, button')) return
+  if (window.getSelection()?.type === 'Range') return
+  event.currentTarget.querySelector<HTMLElement>(`[${ROW_ACTION}]`)?.click()
+}
+
+/**
+ * Only a row with a button looks clickable: the pointer, the hover tint and the chevron (its
+ * `group`'s). `has-[]` reads whether the button is there, so the row and the button never disagree.
+ */
+const CLICKABLE =
+  'group/meeting transition-colors has-[[data-row-action]]:cursor-pointer has-[[data-row-action]]:hover:bg-muted/60'
 
 /** The row itself: a plain list item, or one that fades and rises once as it comes. */
 function RowShell({ fresh, ...props }: { fresh: boolean } & RowShellProps) {
@@ -101,11 +124,16 @@ export function MeetingRow({
   const owner = whoseWords(item, who)
 
   return (
+    // A click on the row is the mouse's way in; the keyboard has the row's button.
     <RowShell
       fresh={fresh}
       data-slot="meeting-row"
       data-status={status}
-      className="flex flex-col gap-2 px-4 py-3 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
+      onClick={clickRow}
+      className={cn(
+        'flex flex-col gap-2 px-4 py-3 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4',
+        CLICKABLE,
+      )}
     >
       <p
         className={cn(
@@ -164,14 +192,22 @@ export function MeetingRow({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:w-80 sm:shrink-0 sm:flex-nowrap">
         <StatusLine status={status} form={item.form} />
-        <RowAction
-          item={item}
-          status={status}
-          past={past}
-          draftIt={draftIt}
-          context={`: ${item.company_name}, ${when}`}
-          onLogMeeting={onLogMeeting}
-        />
+        <span className="flex shrink-0 items-center gap-2">
+          <RowAction
+            item={item}
+            status={status}
+            past={past}
+            draftIt={draftIt}
+            context={`: ${item.company_name}, ${when}`}
+            onLogMeeting={onLogMeeting}
+          />
+          {/* The row opens something: shown only beside a button, as a list on a phone shows it. */}
+          <ChevronRight
+            aria-hidden="true"
+            data-slot="row-chevron"
+            className="hidden size-4 shrink-0 text-muted-foreground group-has-[[data-row-action]]/meeting:block"
+          />
+        </span>
       </div>
     </RowShell>
   )
