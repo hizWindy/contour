@@ -33,6 +33,10 @@ What it does for every caller, so no project needs its own copy:
   in memory (`core.hubspot.owners`). The emails are never saved, logged or shown.
 - **Owners' teams** (PLAN-V18 T1-3): `owners` also keeps the HubSpot teams each owner is in,
   as HubSpot's owners list gives them (its id, its name, and whether it is the main one).
+- **Field history** (PLAN-V40 T1-1): `field_history` says when each of a few fields last
+  changed on many records, from HubSpot's batch read with `propertiesWithHistory`. Only the times
+  are kept, never a past value. The request's shape and its batch size are in one place
+  (`history_request`, `HISTORY_BATCH_SIZE`), both TBC until one real read at the laptop.
 
 API versions have dates, like 2026-09 (`HUBSPOT_API_VERSION`). "v3" uses HubSpot's older paths,
 which still work until a date HubSpot hasn't published.
@@ -44,7 +48,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Any, Literal, Protocol, Self
 
@@ -60,6 +64,10 @@ PAGE_SIZE = 100  # the most HubSpot gives in one list page
 SEARCH_PAGE_SIZE = 200  # the most HubSpot gives in one search page (a caller asks for it)
 SEARCH_RESULTS_CAP = 10_000  # HubSpot's search never pages past this many results
 BATCH_SIZE = 100  # the most ids in one batch request
+# The most records in one batch read that asks for field history (PLAN-V40 T1-1). HubSpot's docs
+# give 50 for a read with `propertiesWithHistory`, half a plain batch (written from memory in a
+# cloud session that can't open the docs: TBC at the laptop, S1).
+HISTORY_BATCH_SIZE = 50
 MAX_TRIES = 3  # a busy answer, a server error or a slow read: tried at most 3 times in all
 MAX_WAIT_SECONDS = 10.0
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
@@ -369,6 +377,14 @@ class HubSpot(Protocol):
         """deal id -> its primary company's id, for deals that have one."""
         ...
 
+    async def field_history(
+        self, object_type: ObjectType, ids: Sequence[str], fields: Sequence[str]
+    ) -> dict[str, dict[str, datetime]]:
+        """record id -> field -> when HubSpot last changed it (PLAN-V40 T1-1), from the field's
+        history. A record HubSpot doesn't have is left out. A record it has is always there, and
+        a field with no history (never set) isn't listed. Times only: never a past value."""
+        ...
+
     async def owners(self, *, archived: bool = False) -> list[Owner]: ...
 
     async def owner_emails(self) -> dict[str, str]:
@@ -666,6 +682,66 @@ class _AssocBatch(_Reply):
     results: list[_AssocResult] = Field(default_factory=list)
 
 
+def _moment(value: Any) -> datetime | None:
+    """A time HubSpot sent, in UTC: ISO text, or milliseconds since 1970. None for anything
+    else, so one odd entry never stops a read."""
+    try:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int | float):
+            return datetime.fromtimestamp(value / 1000, tz=UTC)
+        if not isinstance(value, str) or not value.strip():
+            return None
+        text = value.strip()
+        if text.isascii() and text.isdigit():
+            return datetime.fromtimestamp(int(text) / 1000, tz=UTC)
+        found = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except (ValueError, OverflowError, OSError):
+        return None
+    return found.replace(tzinfo=UTC) if found.tzinfo is None else found.astimezone(UTC)
+
+
+class _HistoryObject(_Reply):
+    """One record of a batch read with field history. Only each entry's time is read: a past
+    value (a next step can hold an email address) is never kept."""
+
+    id: str
+    changed: dict[str, list[datetime]] = Field(default_factory=dict, alias="propertiesWithHistory")
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _text_id(cls, value: Any) -> Any:
+        return str(value) if isinstance(value, int) else value
+
+    @field_validator("changed", mode="before")
+    @classmethod
+    def _times(cls, value: Any) -> dict[str, list[datetime]]:
+        """field -> the times it changed. An entry that isn't a change with a time is left out."""
+        if not isinstance(value, dict):
+            return {}
+        found: dict[str, list[datetime]] = {}
+        for name, entries in value.items():
+            if not isinstance(entries, list):
+                continue
+            times = [
+                moment
+                for entry in entries
+                if isinstance(entry, dict)
+                and (moment := _moment(entry.get("timestamp"))) is not None
+            ]
+            if times:
+                found[str(name)] = times
+        return found
+
+    def last_changes(self) -> dict[str, datetime]:
+        """field -> its newest change, whatever order HubSpot lists a field's history in."""
+        return {name: max(times) for name, times in self.changed.items()}
+
+
+class _HistoryBatch(_Reply):
+    results: list[_HistoryObject] = Field(default_factory=list)
+
+
 def _parse[M: _Reply](model: type[M], data: Any) -> M:
     try:
         return model.model_validate(data)
@@ -944,6 +1020,26 @@ class HttpHubSpot:
                 found[deal_id] = company
         return found
 
+    async def field_history(
+        self, object_type: ObjectType, ids: Sequence[str], fields: Sequence[str]
+    ) -> dict[str, dict[str, datetime]]:
+        """HubSpot's batch read with field history, `HISTORY_BATCH_SIZE` ids a request. It is a
+        read, so a busy answer, a server error or a slow answer is tried again like any read. An
+        answer that lists some ids as not found (207) keeps the ones it found."""
+        wanted = list(dict.fromkeys(_id(item) for item in ids))
+        names = list(dict.fromkeys(_field_name(name) for name in fields))
+        if not wanted or not names:
+            return {}
+        path = self._path("crm/objects", f"/{object_type}/batch/read")
+        found: dict[str, dict[str, datetime]] = {}
+        for start in range(0, len(wanted), HISTORY_BATCH_SIZE):
+            chunk = wanted[start : start + HISTORY_BATCH_SIZE]
+            data = await self._call("POST", path, body=history_request(chunk, names))
+            for record in _parse(_HistoryBatch, data).results:
+                changes = record.last_changes()
+                found[record.id] = {name: changes[name] for name in names if name in changes}
+        return found
+
     async def owners(self, *, archived: bool = False) -> list[Owner]:
         return [o.as_owner(archived=archived) async for o in self._owner_records(archived=archived)]
 
@@ -1208,6 +1304,20 @@ def _property(item: _Property) -> PropertyInfo:
         hubspot_defined=item.hubspot_defined,
         choices=tuple(Choice(c.label, c.value) for c in item.options),
     )
+
+
+def history_request(ids: Sequence[str], fields: Sequence[str]) -> dict[str, Any]:
+    """The body of a batch read that asks for field history (PLAN-V40 T1-1): the one place that
+    says how it is asked. HubSpot's batch read takes `inputs` (each record's id), `properties`
+    and `propertiesWithHistory`; its answer lists, for each record, `propertiesWithHistory` as
+    field -> the values it has had, each with its `timestamp` (written from HubSpot's docs as
+    remembered: TBC at the laptop, S1). The fields are named in `properties` too, because the
+    batch read's form lists `properties` as needed."""
+    return {
+        "inputs": [{"id": record} for record in ids],
+        "properties": list(fields),
+        "propertiesWithHistory": list(fields),
+    }
 
 
 def _field_name(value: str) -> str:

@@ -38,6 +38,11 @@ touches no real data. It follows the `HubSpot` protocol (core/hubspot/client.py)
   (`CONTACTS_WRITE_SCOPE`, which `grant_writes` gives). Like HubSpot, it keeps one contact an
   email: a new contact with an email it has already is refused (409 CONFLICT). `add_link` links a
   record it has to another, once, both ways as `linked` reads them.
+- Field history (PLAN-V40 T1-1): a record keeps when each field changed (`history`, set by a
+  test, or by `changed_on`; a change through `update_object` adds one too). `field_history`
+  answers with each field's newest change, for the records it has, and `history_asked` lists the
+  ids of each request, so a test can see which deals were read. A test queues a failure in
+  `fail["field_history_deals"]`.
 """
 
 import fnmatch
@@ -208,6 +213,12 @@ class FakeRecord:
     contacts: tuple[str, ...] = ()  # for an activity or a deal: the people on it
     deals: tuple[str, ...] = ()  # for an activity: its deals
     hidden_for: int = 0  # searches of its kind still to pass before it shows in them
+    # field -> the times it changed, in any order (PLAN-V40 T1-1): HubSpot's field history.
+    history: dict[str, list[datetime]] = field(default_factory=dict)
+
+    def changed_on(self, name: str, *times: datetime) -> None:
+        """The field changed at these times, as HubSpot's history would list them."""
+        self.history.setdefault(name, []).extend(times)
 
     def links_to(self, kind: str) -> tuple[str, ...]:
         return {"companies": self.companies, "contacts": self.contacts, "deals": self.deals}.get(
@@ -258,6 +269,8 @@ class FakeHubSpot:
     fail_after: dict[str, list[HubSpotError]] = field(default_factory=dict)
     search_lag: int = 0
     calls: list[str] = field(default_factory=list)
+    # The ids of each field history request, in order (PLAN-V40 T1-1).
+    history_asked: list[tuple[str, ...]] = field(default_factory=list)
     time_zone: str = "Australia/Melbourne"
     closed: bool = False
     _ids: "count[int]" = field(default_factory=lambda: count(900_000_001))
@@ -477,6 +490,20 @@ class FakeHubSpot:
                 found[deal_id] = company
         return found
 
+    async def field_history(
+        self, object_type: ObjectType, ids: Sequence[str], fields: Sequence[str]
+    ) -> dict[str, dict[str, datetime]]:
+        self._call(f"field_history_{object_type}", SCOPE_FOR[object_type])
+        self.history_asked.append(tuple(ids))
+        found: dict[str, dict[str, datetime]] = {}
+        for record_id in dict.fromkeys(ids):
+            record = self._store(object_type).get(record_id)
+            if record is not None:  # a record HubSpot doesn't have is left out
+                found[record_id] = {
+                    name: max(times) for name in fields if (times := record.history.get(name))
+                }
+        return found
+
     async def owners(self, *, archived: bool = False) -> list[Owner]:
         self._call("owners_archived" if archived else "owners", "crm.objects.owners.read")
         return list(self.owners_archived if archived else self.owners_active)
@@ -580,6 +607,8 @@ class FakeHubSpot:
             raise HubSpotNotFound("Not in HubSpot", "HubSpot has no record with this id.")
         record.properties.update(properties)
         record.updated_at = datetime.now(UTC)
+        for name in properties:  # HubSpot's field history gains an entry for each field written
+            record.changed_on(name, record.updated_at)
         self._after(f"update_{object_type}")
         return record.as_object(list(properties), False)
 

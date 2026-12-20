@@ -6,12 +6,12 @@ The export and the sync share the same savers (`upsert_companies`, `replace_offi
 Postgres takes at most 65,535 values in one statement, and Contour has about 14,000 companies.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, func, select
+from sqlalchemy import bindparam, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -187,6 +187,25 @@ async def replace_deal_contacts(
     rows = [link.model_dump() for link in links]
     for chunk in _chunks(rows):
         await session.execute(insert(HubSpotDealContact).values(list(chunk)))
+    return len(rows)
+
+
+async def save_deal_field_ages(session: AsyncSession, ages: Mapping[str, Mapping[str, str]]) -> int:
+    """Saves when each deal's fields last changed (PLAN-V40 T1-1): deal id -> our field name ->
+    the time, which replaces the deal's `field_changed_at`. A deal that isn't listed keeps what it
+    has, and one our copy doesn't hold is passed over. Nothing else on the deal changes, its
+    `imported_at` neither. The caller commits. Returns how many deals were listed."""
+    statement = (
+        update(HubSpotDeal)
+        .where(HubSpotDeal.hubspot_deal_id == bindparam("deal"))
+        .values(field_changed_at=bindparam("ages"))
+    )
+    rows = [{"deal": deal_id, "ages": dict(found)} for deal_id, found in ages.items()]
+    # On the session's own connection: one statement run for a list of deals. Through the session
+    # itself, a list of rows means SQLAlchemy's update by primary key, which wants no WHERE.
+    connection = await session.connection()
+    for chunk in _chunks(rows):
+        await connection.execute(statement, list(chunk))
     return len(rows)
 
 
