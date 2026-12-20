@@ -45766,6 +45766,73 @@
         "title": "StrategyPickIn",
         "type": "object"
       },
+      "StrategyProjectActionsOut": {
+        "description": "One project's actions from every meeting, for its panel's Actions tab. Each row is the\nActions page's own, so a tick works the same way, with the same rule for whose it is.",
+        "properties": {
+          "done": {
+            "description": "The done and closed ones",
+            "minimum": 0.0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "items": {
+            "description": "The open ones first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. `head_start` is always null here: the Actions page shows it",
+            "items": {
+              "$ref": "#/components/schemas/StrategyActionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "late": {
+            "description": "Of the open ones, those due before today",
+            "minimum": 0.0,
+            "title": "Late",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Of those, the open ones",
+            "minimum": 0.0,
+            "title": "Open",
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/StrategyProjectRefOut"
+          },
+          "today": {
+            "description": "Melbourne's day",
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "total": {
+            "description": "Every action it has, past this page too",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project",
+          "today",
+          "items",
+          "total",
+          "open",
+          "late",
+          "done",
+          "limit",
+          "offset"
+        ],
+        "title": "StrategyProjectActionsOut",
+        "type": "object"
+      },
       "StrategyProjectAddIn": {
         "additionalProperties": false,
         "description": "A deal to add to the list.",
@@ -45806,6 +45873,286 @@
           "hubspot_deal_id"
         ],
         "title": "StrategyProjectAddIn",
+        "type": "object"
+      },
+      "StrategyProjectAgreedActionOut": {
+        "description": "An action a meeting agreed for the project, as it stands now.",
+        "properties": {
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "description": "Open, and due before today (Melbourne's)",
+            "title": "Late",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the account is gone"
+          },
+          "status": {
+            "description": "As it is now: open, done or closed",
+            "enum": [
+              "open",
+              "done",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "what": {
+            "examples": [
+              "Call their CFO about the new strategy date"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "what",
+          "owner",
+          "due_on",
+          "status",
+          "late"
+        ],
+        "title": "StrategyProjectAgreedActionOut",
+        "type": "object"
+      },
+      "StrategyProjectAgreedChangeOut": {
+        "description": "A change a meeting agreed for the project: one of its deal's fields, or one of its\nactions' task (a new due day, or closed).",
+        "properties": {
+          "action_what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A task change's action, in its words. Else null",
+            "title": "Action What"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A deal change's field, like close_date. Else null",
+            "title": "Field"
+          },
+          "field_label": {
+            "examples": [
+              "Close date",
+              "Task's due date",
+              "Close the task"
+            ],
+            "title": "Field Label",
+            "type": "string"
+          },
+          "from_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As the card shows it",
+            "examples": [
+              "Wed 9 Dec 2026",
+              "A$2,400,000"
+            ],
+            "title": "From Value"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "deal",
+              "task_due",
+              "task_close"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "to_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Fri 15 Jan 2027"
+            ],
+            "title": "To Value"
+          },
+          "where": {
+            "description": "hubspot: it goes to HubSpot with the minutes. contour: the field is kept in Contour HQ, and it is saved there with the minutes",
+            "enum": [
+              "hubspot",
+              "contour"
+            ],
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "field",
+          "field_label",
+          "from_value",
+          "to_value",
+          "action_what",
+          "where"
+        ],
+        "title": "StrategyProjectAgreedChangeOut",
+        "type": "object"
+      },
+      "StrategyProjectMeetingOut": {
+        "description": "One meeting, as far as it was about the project.",
+        "properties": {
+          "actions": {
+            "description": "The actions agreed for it, in the order they were added",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectAgreedActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "changes": {
+            "description": "The changes agreed for it, in the order they were added",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectAgreedChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "meeting_id": {
+            "format": "uuid",
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "meeting_on": {
+            "description": "The Melbourne day it was held",
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "minutes_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its minutes were sent: what it agreed went out then. null: not yet",
+            "title": "Minutes Sent At"
+          },
+          "notes": {
+            "description": "What was said about it, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectNoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "state": {
+            "description": "open: it is under way now",
+            "enum": [
+              "open",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "meeting_on",
+          "state",
+          "minutes_sent_at",
+          "notes",
+          "actions",
+          "changes"
+        ],
+        "title": "StrategyProjectMeetingOut",
+        "type": "object"
+      },
+      "StrategyProjectMeetingsOut": {
+        "description": "The meetings that had a note, an action or a change for one project, for its panel's\nMeetings tab.",
+        "properties": {
+          "items": {
+            "description": "The newest meeting first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectMeetingOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/StrategyProjectRefOut"
+          },
+          "today": {
+            "description": "Melbourne's day",
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "total": {
+            "description": "Every such meeting, past this page too",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project",
+          "today",
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "StrategyProjectMeetingsOut",
         "type": "object"
       },
       "StrategyProjectMoveIn": {
@@ -45874,6 +46221,45 @@
           "version"
         ],
         "title": "StrategyProjectMoveIn",
+        "type": "object"
+      },
+      "StrategyProjectNoteOut": {
+        "description": "What was said about the project in a meeting, as the note was saved.",
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the account is gone"
+          },
+          "body": {
+            "description": "As saved: email addresses and phone numbers are cut out",
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "author",
+          "created_at"
+        ],
+        "title": "StrategyProjectNoteOut",
         "type": "object"
       },
       "StrategyProjectOut": {
@@ -46225,6 +46611,12 @@
       "StrategyProjectPanelOut": {
         "description": "A project's panel: its row, the section's name, its card, where each fact is from, the\ndescription and its history.",
         "properties": {
+          "action_count": {
+            "description": "Its actions from every meeting, open and done: \"Actions 2\"",
+            "minimum": 0.0,
+            "title": "Action Count",
+            "type": "integer"
+          },
           "card": {
             "anyOf": [
               {
@@ -46269,6 +46661,12 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "meeting_count": {
+            "description": "The meetings that had a note, an action or a change for it: \"Meetings 2\"",
+            "minimum": 0.0,
+            "title": "Meeting Count",
+            "type": "integer"
           },
           "news": {
             "anyOf": [
@@ -46331,6 +46729,55 @@
           "history"
         ],
         "title": "StrategyProjectPanelOut",
+        "type": "object"
+      },
+      "StrategyProjectRefOut": {
+        "description": "The project a read is about, on the list or taken off it, by its names now.",
+        "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "examples": [
+              "Head office fit-out"
+            ],
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "on_list": {
+            "description": "false: it was taken off the list. Its past still reads",
+            "title": "On List",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "hubspot_deal_id",
+          "deal_name",
+          "company_name",
+          "on_list"
+        ],
+        "title": "StrategyProjectRefOut",
         "type": "object"
       },
       "StrategyProjectStateOut": {
@@ -112500,7 +112947,7 @@
         ]
       },
       "get": {
-        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_project",
         "parameters": [
           {
@@ -112808,6 +113255,181 @@
         ]
       }
     },
+    "/strategy-meeting/projects/{project_id}/actions": {
+      "get": {
+        "description": "The panel's Actions tab: this project's actions from every meeting. The open ones come first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. Each row is the Actions page's own, so its tick, Undo and close are the Actions routes, with the same rule for whose action it is (`can_change`). A project that was taken off the list still reads its actions (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_actions",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectActionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A project's actions",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
     "/strategy-meeting/projects/{project_id}/handover": {
       "put": {
         "description": "Saves the three parts of a project's handover note as a person edited them, with the version last read. The note then says it was edited, and AI never writes over it. Email addresses and phone numbers are cut out. The Run tick may edit any project's note; a rep only their own (403 `not_your_project`). 409 `handover_changed` when it changed since. 404 `handover_not_found` before the project ever moved from BD to CR. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
@@ -112964,6 +113586,181 @@
           }
         ],
         "summary": "Edit the handover note",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/{project_id}/meetings": {
+      "get": {
+        "description": "The panel's Meetings tab: each meeting that had a note, an action or a change for this project, the newest first, with its day, what was said about it (oldest first), the actions agreed for it (as they stand now) and the changes agreed for it (as the minutes say them). A meeting under way is listed too (`state` open). A project that was taken off the list still reads its meetings (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_meetings",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectMeetingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A project's meetings",
         "tags": [
           "Strategy meeting"
         ]

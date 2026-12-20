@@ -4,9 +4,14 @@ each saved as it was made. The browser's own key makes a note sent twice save on
 One row a meeting has the key `transcript`: what AI read in an uploaded transcript, in its
 `ai_result` (each finding's action or change, by the finding's id). Its body is code's own line,
 never the transcript. The meeting's screen doesn't list it.
+
+PLAN-V40 Part 6 reads the notes about one project, meeting by meeting, for its panel
+(`about_project`).
 """
 
 import uuid
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Final
 
@@ -17,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.strategy_meeting.tables import Note
 
 NOTES_MAX: Final = 300  # a meeting's notes on screen at most
+PROJECT_NOTES_MAX: Final = 1_000  # one project's notes a panel read holds at most (TBC)
 TRANSCRIPT_KEY: Final = "transcript"
 
 
@@ -70,6 +76,29 @@ async def of_meeting(session: AsyncSession, meeting_id: uuid.UUID) -> list[Note]
         .limit(NOTES_MAX)
     )
     return list(rows)
+
+
+async def about_project(
+    session: AsyncSession, project_id: uuid.UUID, meeting_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[Note]]:
+    """The notes about one project in these meetings, by meeting, oldest first (never the
+    transcript's row). `PROJECT_NOTES_MAX` at most, the newest kept."""
+    if not meeting_ids:
+        return {}
+    rows = await session.scalars(
+        select(Note)
+        .where(
+            Note.project_id == project_id,
+            Note.meeting_id.in_(list(meeting_ids)),
+            Note.client_key != TRANSCRIPT_KEY,
+        )
+        .order_by(Note.created_at.desc(), Note.id)
+        .limit(PROJECT_NOTES_MAX)
+    )
+    found: defaultdict[uuid.UUID, list[Note]] = defaultdict(list)
+    for row in reversed(list(rows)):
+        found[row.meeting_id].append(row)
+    return dict(found)
 
 
 async def get(

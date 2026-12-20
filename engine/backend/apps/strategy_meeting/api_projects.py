@@ -8,7 +8,11 @@
 - `POST /projects/set-up`: puts the picked deals on the list, for the Run tick.
 - `POST /projects`: adds one deal, for the Run tick ("Add to Key projects").
 - `GET /projects/{project_id}`: a project's panel, for either tick, with Part 6's win plan,
-  handover note and news, as they were written ahead (`project_texts.py`).
+  handover note and news, as they were written ahead (`project_texts.py`), and how many actions
+  and meetings it has.
+- `GET /projects/{project_id}/actions` and `GET /projects/{project_id}/meetings`: the panel's
+  Actions and Meetings tabs, for either tick (PLAN-V40 T6-2, `project_past.py`). A project that
+  was taken off the list still reads its past here.
 - `PATCH /projects/{project_id}`: moves a project, and `DELETE /projects/{project_id}` takes it
   off: the Run tick on any project, a rep on their own (choice 8). A move from BD to CR starts the
   handover note, written after the response (`handover.write_soon`).
@@ -17,7 +21,7 @@
 
 A Viewer with a tick reads only: every change is a 403 `viewer_read_only`. No route here asks AI
 or HubSpot. A route checks the request and calls a service (`project_list.py`, `project_edit.py`,
-`project_texts.py`, `handover.py`, `export.py`).
+`project_texts.py`, `project_past.py`, `handover.py`, `export.py`).
 """
 
 import uuid
@@ -26,16 +30,29 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 
-from apps.strategy_meeting import export, handover, moves, project_edit, project_list, project_texts
+from apps.strategy_meeting import (
+    export,
+    handover,
+    moves,
+    project_edit,
+    project_list,
+    project_past,
+    project_texts,
+)
+from apps.strategy_meeting.actions import Viewer
 from apps.strategy_meeting.api import runs
 from apps.strategy_meeting.deal_store import SEARCH_MAX
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.project_list import Person
 from apps.strategy_meeting.schemas import (
+    PROJECT_ACTIONS_MAX,
+    PROJECT_MEETINGS_MAX,
     StrategyDealsOut,
     StrategyHandoverIn,
     StrategyHandoverOut,
+    StrategyProjectActionsOut,
     StrategyProjectAddIn,
+    StrategyProjectMeetingsOut,
     StrategyProjectMoveIn,
     StrategyProjectPanelOut,
     StrategyProjectsOut,
@@ -81,6 +98,14 @@ def may_of(auth: AuthContext | None) -> Callable[[str], bool]:
         return can_feature(auth, feature) and not is_viewer(auth.user.role)
 
     return may
+
+
+def viewer_of(auth: AuthContext | None) -> Viewer:
+    """Who is asking, as an action's row needs them: their own actions, or anyone's with the Run
+    tick, and never a Viewer. Every caller here has a Strategy meeting tick (`READ`). No head
+    starts: the Actions page shows those."""
+    person = person_of(auth)
+    return Viewer(user_id=person.user_id, runs=person.runs, may_own=not person.read_only)
 
 
 @router.get(
@@ -218,7 +243,9 @@ async def strategy_projects_add(
         "A project's row, its section, its Talk about it first card, where each fact is from, "
         "the description and its history, newest first. Its win plan, its handover note (a CR "
         "project, once it moved from BD) and its news that matters, as they were written ahead: "
-        "no AI request. 404 `project_not_found` when it isn't on the list. " + NO_TICK
+        "no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' "
+        "counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 "
+        "`project_not_found` when it isn't on the list. " + NO_TICK
     ),
     dependencies=[READ],
 )
@@ -239,6 +266,60 @@ async def strategy_project(
         project_id,
         may=may_of(auth),
     )
+
+
+@router.get(
+    "/projects/{project_id}/actions",
+    response_model=StrategyProjectActionsOut,
+    summary="A project's actions",
+    description=(
+        "The panel's Actions tab: this project's actions from every meeting. The open ones come "
+        "first, the soonest due on top (so the late ones lead), then the done and closed ones, "
+        "the newest first. Each row is the Actions page's own, so its tick, Undo and close are "
+        "the Actions routes, with the same rule for whose action it is (`can_change`). A project "
+        "that was taken off the list still reads its actions (`project.on_list` false). From "
+        "Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` "
+        "for an id that never was a project. " + NO_TICK
+    ),
+    dependencies=[READ],
+)
+async def strategy_project_actions(
+    project_id: ProjectId,
+    db: SessionDep,
+    auth: SignedInDep,
+    now: NowDep,
+    limit: Annotated[int, Query(ge=1, le=PROJECT_ACTIONS_MAX)] = 100,
+    offset: Annotated[int, Query(ge=0, le=INT32_MAX)] = 0,
+) -> StrategyProjectActionsOut:
+    return await project_past.actions(
+        db, now, project_id, viewer=viewer_of(auth), limit=limit, offset=offset
+    )
+
+
+@router.get(
+    "/projects/{project_id}/meetings",
+    response_model=StrategyProjectMeetingsOut,
+    summary="A project's meetings",
+    description=(
+        "The panel's Meetings tab: each meeting that had a note, an action or a change for this "
+        "project, the newest first, with its day, what was said about it (oldest first), the "
+        "actions agreed for it (as they stand now) and the changes agreed for it (as the minutes "
+        "say them). A meeting under way is listed too (`state` open). A project that was taken "
+        "off the list still reads its meetings (`project.on_list` false). From Contour HQ's own "
+        "tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that "
+        "never was a project. " + NO_TICK
+    ),
+    dependencies=[READ],
+)
+async def strategy_project_meetings(
+    project_id: ProjectId,
+    db: SessionDep,
+    settings: SettingsDep,
+    now: NowDep,
+    limit: Annotated[int, Query(ge=1, le=PROJECT_MEETINGS_MAX)] = 50,
+    offset: Annotated[int, Query(ge=0, le=INT32_MAX)] = 0,
+) -> StrategyProjectMeetingsOut:
+    return await project_past.meetings(db, settings, now, project_id, limit=limit, offset=offset)
 
 
 @router.patch(

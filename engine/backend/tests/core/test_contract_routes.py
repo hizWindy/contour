@@ -201,6 +201,9 @@ ROUTES = [
     ("DELETE", f"{API}/strategy-meeting/projects/{{project_id}}"),
     # The handover note (PLAN-V38 Part 6): a person's edit
     ("PUT", f"{API}/strategy-meeting/projects/{{project_id}}/handover"),
+    # A project's actions and meetings (PLAN-V40 T6-2): the panel's two new tabs
+    ("GET", f"{API}/strategy-meeting/projects/{{project_id}}/actions"),
+    ("GET", f"{API}/strategy-meeting/projects/{{project_id}}/meetings"),
     # The Strategy meeting (PLAN-V38 Part 3): Status updates, saving them, and Remind
     ("GET", f"{API}/strategy-meeting/updates"),
     ("GET", f"{API}/strategy-meeting/updates/team"),

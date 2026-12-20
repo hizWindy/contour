@@ -1,6 +1,7 @@
 """The actions' table (`strategy_meeting.actions`). Part 1 reads a person's own for the Now tile
 and Today; Part 5 adds the Actions page's reads, the tick and its Undo, the task check, and
-"Looks done" (PLAN-V38 choice 29).
+"Looks done" (PLAN-V38 choice 29). PLAN-V40 Part 6 adds one project's actions, for its panel
+(`of_project`, `count_of_project`).
 
 Every status change is made only from the status it was read in (`change_status`), so two
 clicks at once change it once. Lane M makes the actions and sets their HubSpot task when the
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Final, cast
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -29,6 +30,8 @@ from core.hubspot.models import HubSpotCompany, HubSpotDeal
 OPEN_READ: Final = 2_000
 DONE_READ: Final = 2_000
 TASKS_READ: Final = 1_000  # the most open actions' tasks one check reads (as the core's read)
+# The most actions one project's panel reads (TBC: far above ten years of weekly meetings).
+PROJECT_READ: Final = 500
 
 
 @dataclass(frozen=True)
@@ -121,9 +124,9 @@ class Fact:
         return Judged(self.meeting_on, self.status, self.due_on, self.done_on)
 
 
-async def facts(session: AsyncSession) -> list[Fact]:
-    """Every open action, and the newest done or closed ones (`OPEN_READ`, `DONE_READ`)."""
-    base = (
+def _facts() -> Select[Any]:
+    """What `Fact` reads of each action, with its meeting's day and its deal."""
+    return (
         select(
             Action.id,
             Meeting.meeting_on,
@@ -139,6 +142,26 @@ async def facts(session: AsyncSession) -> list[Fact]:
         .join(Meeting, Meeting.id == Action.meeting_id)
         .outerjoin(Project, Project.id == Action.project_id)
     )
+
+
+def _fact(row: Sequence[Any]) -> Fact:
+    return Fact(
+        id=row[0],
+        meeting_on=row[1],
+        deal_id=row[2],
+        owner_id=row[3],
+        status=cast(Status, row[4]),
+        due_on=row[5],
+        done_at=row[6],
+        made_at=row[7],
+        replaced_by_id=row[8],
+        shows_proof=bool(row[9]),
+    )
+
+
+async def facts(session: AsyncSession) -> list[Fact]:
+    """Every open action, and the newest done or closed ones (`OPEN_READ`, `DONE_READ`)."""
+    base = _facts()
     found: list[Fact] = []
     for query in (
         base.where(Action.status == "open").order_by(Action.due_on, Action.id).limit(OPEN_READ),
@@ -146,22 +169,31 @@ async def facts(session: AsyncSession) -> list[Fact]:
         .order_by(Action.done_at.desc(), Action.id)
         .limit(DONE_READ),
     ):
-        for row in (await session.execute(query)).all():
-            found.append(
-                Fact(
-                    id=row[0],
-                    meeting_on=row[1],
-                    deal_id=row[2],
-                    owner_id=row[3],
-                    status=cast(Status, row[4]),
-                    due_on=row[5],
-                    done_at=row[6],
-                    made_at=row[7],
-                    replaced_by_id=row[8],
-                    shows_proof=bool(row[9]),
-                )
-            )
+        found += [_fact(row) for row in (await session.execute(query)).all()]
     return found
+
+
+# --- One project's actions (PLAN-V40 T6-2) -------------------------------------------------------
+
+
+async def of_project(session: AsyncSession, project_id: uuid.UUID) -> list[Fact]:
+    """One project's actions from every meeting, whether it is on the list or was taken off.
+    `PROJECT_READ` at most: the open ones first, then the newest."""
+    rows = await session.execute(
+        _facts()
+        .where(Action.project_id == project_id)
+        .order_by(Action.status != "open", Action.created_at.desc(), Action.id)
+        .limit(PROJECT_READ)
+    )
+    return [_fact(row) for row in rows.all()]
+
+
+async def count_of_project(session: AsyncSession, project_id: uuid.UUID) -> int:
+    """How many actions a project has, from every meeting: its panel's "Actions 2"."""
+    found = await session.scalar(
+        select(func.count()).select_from(Action).where(Action.project_id == project_id)
+    )
+    return min(int(found or 0), PROJECT_READ)
 
 
 @dataclass(frozen=True)

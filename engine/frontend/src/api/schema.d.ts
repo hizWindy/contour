@@ -6105,7 +6105,7 @@ export interface paths {
         };
         /**
          * A project's panel
-         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_project"];
         put?: never;
@@ -6124,6 +6124,26 @@ export interface paths {
         patch: operations["strategy_project_move"];
         trace?: never;
     };
+    "/strategy-meeting/projects/{project_id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project's actions
+         * @description The panel's Actions tab: this project's actions from every meeting. The open ones come first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. Each row is the Actions page's own, so its tick, Undo and close are the Actions routes, with the same rule for whose action it is (`can_change`). A project that was taken off the list still reads its actions (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_project_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/strategy-meeting/projects/{project_id}/handover": {
         parameters: {
             query?: never;
@@ -6137,6 +6157,26 @@ export interface paths {
          * @description Saves the three parts of a project's handover note as a person edited them, with the version last read. The note then says it was edited, and AI never writes over it. Email addresses and phone numbers are cut out. The Run tick may edit any project's note; a rep only their own (403 `not_your_project`). 409 `handover_changed` when it changed since. 404 `handover_not_found` before the project ever moved from BD to CR. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         put: operations["strategy_project_handover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/{project_id}/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project's meetings
+         * @description The panel's Meetings tab: each meeting that had a note, an action or a change for this project, the newest first, with its day, what was said about it (oldest first), the actions agreed for it (as they stand now) and the changes agreed for it (as the minutes say them). A meeting under way is listed too (`state` open). A project that was taken off the list still reads its meetings (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_project_meetings"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -27421,6 +27461,49 @@ export interface components {
             what?: string | null;
         };
         /**
+         * StrategyProjectActionsOut
+         * @description One project's actions from every meeting, for its panel's Actions tab. Each row is the
+         *     Actions page's own, so a tick works the same way, with the same rule for whose it is.
+         */
+        StrategyProjectActionsOut: {
+            /**
+             * Done
+             * @description The done and closed ones
+             */
+            done: number;
+            /**
+             * Items
+             * @description The open ones first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. `head_start` is always null here: the Actions page shows it
+             */
+            items: components["schemas"]["StrategyActionOut"][];
+            /**
+             * Late
+             * @description Of the open ones, those due before today
+             */
+            late: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Open
+             * @description Of those, the open ones
+             */
+            open: number;
+            project: components["schemas"]["StrategyProjectRefOut"];
+            /**
+             * Today
+             * Format: date
+             * @description Melbourne's day
+             */
+            today: string;
+            /**
+             * Total
+             * @description Every action it has, past this page too
+             */
+            total: number;
+        };
+        /**
          * StrategyProjectAddIn
          * @description A deal to add to the list.
          */
@@ -27443,6 +27526,163 @@ export interface components {
             hubspot_deal_id: string;
         };
         /**
+         * StrategyProjectAgreedActionOut
+         * @description An action a meeting agreed for the project, as it stands now.
+         */
+        StrategyProjectAgreedActionOut: {
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Late
+             * @description Open, and due before today (Melbourne's)
+             */
+            late: boolean;
+            /** @description null: the account is gone */
+            owner: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Status
+             * @description As it is now: open, done or closed
+             * @enum {string}
+             */
+            status: "open" | "done" | "closed";
+            /**
+             * What
+             * @example Call their CFO about the new strategy date
+             */
+            what: string;
+        };
+        /**
+         * StrategyProjectAgreedChangeOut
+         * @description A change a meeting agreed for the project: one of its deal's fields, or one of its
+         *     actions' task (a new due day, or closed).
+         */
+        StrategyProjectAgreedChangeOut: {
+            /**
+             * Action What
+             * @description A task change's action, in its words. Else null
+             */
+            action_what: string | null;
+            /**
+             * Field
+             * @description A deal change's field, like close_date. Else null
+             */
+            field: string | null;
+            /**
+             * Field Label
+             * @example Close date
+             * @example Task's due date
+             * @example Close the task
+             */
+            field_label: string;
+            /**
+             * From Value
+             * @description As the card shows it
+             * @example Wed 9 Dec 2026
+             * @example A$2,400,000
+             */
+            from_value: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deal" | "task_due" | "task_close";
+            /**
+             * To Value
+             * @example Fri 15 Jan 2027
+             */
+            to_value: string | null;
+            /**
+             * Where
+             * @description hubspot: it goes to HubSpot with the minutes. contour: the field is kept in Contour HQ, and it is saved there with the minutes
+             * @enum {string}
+             */
+            where: "hubspot" | "contour";
+        };
+        /**
+         * StrategyProjectMeetingOut
+         * @description One meeting, as far as it was about the project.
+         */
+        StrategyProjectMeetingOut: {
+            /**
+             * Actions
+             * @description The actions agreed for it, in the order they were added
+             */
+            actions: components["schemas"]["StrategyProjectAgreedActionOut"][];
+            /**
+             * Changes
+             * @description The changes agreed for it, in the order they were added
+             */
+            changes: components["schemas"]["StrategyProjectAgreedChangeOut"][];
+            /**
+             * Meeting Id
+             * Format: uuid
+             */
+            meeting_id: string;
+            /**
+             * Meeting On
+             * Format: date
+             * @description The Melbourne day it was held
+             */
+            meeting_on: string;
+            /**
+             * Minutes Sent At
+             * @description When its minutes were sent: what it agreed went out then. null: not yet
+             */
+            minutes_sent_at: string | null;
+            /**
+             * Notes
+             * @description What was said about it, oldest first
+             */
+            notes: components["schemas"]["StrategyProjectNoteOut"][];
+            /**
+             * State
+             * @description open: it is under way now
+             * @enum {string}
+             */
+            state: "open" | "ended";
+        };
+        /**
+         * StrategyProjectMeetingsOut
+         * @description The meetings that had a note, an action or a change for one project, for its panel's
+         *     Meetings tab.
+         */
+        StrategyProjectMeetingsOut: {
+            /**
+             * Items
+             * @description The newest meeting first
+             */
+            items: components["schemas"]["StrategyProjectMeetingOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            project: components["schemas"]["StrategyProjectRefOut"];
+            /**
+             * Today
+             * Format: date
+             * @description Melbourne's day
+             */
+            today: string;
+            /**
+             * Total
+             * @description Every such meeting, past this page too
+             */
+            total: number;
+        };
+        /**
          * StrategyProjectMoveIn
          * @description A move: send only what changes, with the version you saw. `rating` or `strategy_on` sent
          *     as null clears it.
@@ -27458,6 +27698,29 @@ export interface components {
             strategy_on?: string | null;
             /** Version */
             version: number;
+        };
+        /**
+         * StrategyProjectNoteOut
+         * @description What was said about the project in a meeting, as the note was saved.
+         */
+        StrategyProjectNoteOut: {
+            /** @description null: the account is gone */
+            author: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Body
+             * @description As saved: email addresses and phone numbers are cut out
+             */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /**
          * StrategyProjectOut
@@ -27631,6 +27894,11 @@ export interface components {
          *     description and its history.
          */
         StrategyProjectPanelOut: {
+            /**
+             * Action Count
+             * @description Its actions from every meeting, open and done: "Actions 2"
+             */
+            action_count?: number;
             card: components["schemas"]["StrategyCardOut"] | null;
             /**
              * Description
@@ -27646,6 +27914,11 @@ export interface components {
              * @description The newest 20, newest first
              */
             history: components["schemas"]["StrategyHistoryOut"][];
+            /**
+             * Meeting Count
+             * @description The meetings that had a note, an action or a change for it: "Meetings 2"
+             */
+            meeting_count?: number;
             /** @description null: no news that matters, or AI's news is switched off */
             news?: components["schemas"]["StrategyNewsOut"] | null;
             project: components["schemas"]["StrategyProjectOut"];
@@ -27660,6 +27933,34 @@ export interface components {
             sources: components["schemas"]["StrategySourceOut"][];
             /** @description null: none for this project (Research isn't part of this Contour) */
             win_plan?: components["schemas"]["StrategyWinPlanOut"] | null;
+        };
+        /**
+         * StrategyProjectRefOut
+         * @description The project a read is about, on the list or taken off it, by its names now.
+         */
+        StrategyProjectRefOut: {
+            /**
+             * Company Name
+             * @example Northwind
+             */
+            company_name: string | null;
+            /**
+             * Deal Name
+             * @example Head office fit-out
+             */
+            deal_name: string;
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * On List
+             * @description false: it was taken off the list. Its past still reads
+             */
+            on_list: boolean;
         };
         /**
          * StrategyProjectStateOut
@@ -74792,6 +75093,131 @@ export interface operations {
             };
         };
     };
+    strategy_project_actions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectActionsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     strategy_project_handover: {
         parameters: {
             query?: never;
@@ -74815,6 +75241,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyHandoverOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project_meetings: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectMeetingsOut"];
                 };
             };
             /** @description The request can't be understood */

@@ -27,7 +27,13 @@ from apps.strategy_meeting.action_rules import (
 from apps.strategy_meeting.check_rules import RuleBy, RuleKey, SuggestKind, Verdict
 from apps.strategy_meeting.cycle import Phase
 from apps.strategy_meeting.rules import ChangeKind, DateKind, GroupKey, ReasonKind, SectionKey
-from core.api.models import INT32_MAX, OutModel, SafeText, optional_in_types
+from core.api.models import (
+    INT32_MAX,
+    OutModel,
+    SafeText,
+    no_default_in_types,
+    optional_in_types,
+)
 from core.config import CLOCK_PATTERN, MeetingDay, MeetingEvery, VoiceTool
 
 MINUTES_TO_MAX: Final = 20  # the email sender's limit for one email
@@ -568,8 +574,26 @@ class StrategyProjectPanelOut(OutModel):
     news: StrategyNewsOut | None = Field(
         None, description="null: no news that matters, or AI's news is switched off"
     )
+    # PLAN-V40 Part 6: the Actions and Meetings tabs' counts. Their rows are two reads of their
+    # own (`/projects/{project_id}/actions` and `/meetings`), so this read stays quick.
+    action_count: int = Field(
+        0,
+        ge=0,
+        description='Its actions from every meeting, open and done: "Actions 2"',
+        json_schema_extra=no_default_in_types,
+    )
+    meeting_count: int = Field(
+        0,
+        ge=0,
+        description='The meetings that had a note, an action or a change for it: "Meetings 2"',
+        json_schema_extra=no_default_in_types,
+    )
 
-    model_config = ConfigDict(json_schema_extra=optional_in_types("win_plan", "handover", "news"))
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types(
+            "win_plan", "handover", "news", "action_count", "meeting_count"
+        )
+    )
 
 
 class StrategyProjectStateOut(OutModel):
@@ -2202,6 +2226,110 @@ class StrategyRealisticTotalOut(OutModel):
     )
     ai_written: bool = Field(description="AI wrote `why`: show AiMadeMark")
     at_risk: list[StrategyAtRiskOut] = Field(description="Code's 3 at most, the riskiest first")
+
+
+# --- PLAN-V40 Part 6: one project's actions and meetings (T6-2, choice 41) -----------------------
+
+PROJECT_ACTIONS_MAX: Final = 200  # the most rows one read of a project's actions holds
+PROJECT_MEETINGS_MAX: Final = 100  # the most meetings one read of a project's meetings holds
+
+
+class StrategyProjectRefOut(OutModel):
+    """The project a read is about, on the list or taken off it, by its names now."""
+
+    id: uuid.UUID
+    hubspot_deal_id: str
+    deal_name: str = Field(examples=["Head office fit-out"])
+    company_name: str | None = Field(examples=["Northwind"])
+    on_list: bool = Field(description="false: it was taken off the list. Its past still reads")
+
+
+class StrategyProjectActionsOut(OutModel):
+    """One project's actions from every meeting, for its panel's Actions tab. Each row is the
+    Actions page's own, so a tick works the same way, with the same rule for whose it is."""
+
+    project: StrategyProjectRefOut
+    today: date = Field(description="Melbourne's day")
+    items: list[StrategyActionOut] = Field(
+        description="The open ones first, the soonest due on top (so the late ones lead), then "
+        "the done and closed ones, the newest first. `head_start` is always null here: the "
+        "Actions page shows it"
+    )
+    total: int = Field(ge=0, description="Every action it has, past this page too")
+    open: int = Field(ge=0, description="Of those, the open ones")
+    late: int = Field(ge=0, description="Of the open ones, those due before today")
+    done: int = Field(ge=0, description="The done and closed ones")
+    limit: int
+    offset: int
+
+
+class StrategyProjectNoteOut(OutModel):
+    """What was said about the project in a meeting, as the note was saved."""
+
+    id: uuid.UUID
+    body: str = Field(description="As saved: email addresses and phone numbers are cut out")
+    author: StrategyPersonOut | None = Field(description="null: the account is gone")
+    created_at: datetime
+
+
+class StrategyProjectAgreedActionOut(OutModel):
+    """An action a meeting agreed for the project, as it stands now."""
+
+    id: uuid.UUID
+    what: str = Field(examples=["Call their CFO about the new strategy date"])
+    owner: StrategyPersonOut | None = Field(description="null: the account is gone")
+    due_on: date
+    status: StrategyActionStatus = Field(description="As it is now: open, done or closed")
+    late: bool = Field(description="Open, and due before today (Melbourne's)")
+
+
+class StrategyProjectAgreedChangeOut(OutModel):
+    """A change a meeting agreed for the project: one of its deal's fields, or one of its
+    actions' task (a new due day, or closed)."""
+
+    id: uuid.UUID
+    kind: StrategyChangeKind
+    field: str | None = Field(description="A deal change's field, like close_date. Else null")
+    field_label: str = Field(examples=["Close date", "Task's due date", "Close the task"])
+    from_value: str | None = Field(
+        description="As the card shows it", examples=["Wed 9 Dec 2026", "A$2,400,000"]
+    )
+    to_value: str | None = Field(examples=["Fri 15 Jan 2027"])
+    action_what: str | None = Field(description="A task change's action, in its words. Else null")
+    where: StrategyWhere = Field(
+        description="hubspot: it goes to HubSpot with the minutes. contour: the field is kept in "
+        "Contour HQ, and it is saved there with the minutes"
+    )
+
+
+class StrategyProjectMeetingOut(OutModel):
+    """One meeting, as far as it was about the project."""
+
+    meeting_id: uuid.UUID
+    meeting_on: date = Field(description="The Melbourne day it was held")
+    state: StrategyMeetingState = Field(description="open: it is under way now")
+    minutes_sent_at: datetime | None = Field(
+        description="When its minutes were sent: what it agreed went out then. null: not yet"
+    )
+    notes: list[StrategyProjectNoteOut] = Field(description="What was said about it, oldest first")
+    actions: list[StrategyProjectAgreedActionOut] = Field(
+        description="The actions agreed for it, in the order they were added"
+    )
+    changes: list[StrategyProjectAgreedChangeOut] = Field(
+        description="The changes agreed for it, in the order they were added"
+    )
+
+
+class StrategyProjectMeetingsOut(OutModel):
+    """The meetings that had a note, an action or a change for one project, for its panel's
+    Meetings tab."""
+
+    project: StrategyProjectRefOut
+    today: date = Field(description="Melbourne's day")
+    items: list[StrategyProjectMeetingOut] = Field(description="The newest meeting first")
+    total: int = Field(ge=0, description="Every such meeting, past this page too")
+    limit: int
+    offset: int
 
 
 StrategyProjectsOut.model_rebuild()
