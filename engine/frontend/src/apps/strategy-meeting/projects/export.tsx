@@ -1,8 +1,10 @@
 /**
- * Export to Excel (PLAN-V38 T2-5, choice 17): a quiet button at the foot of the list, for either
- * tick. It downloads the whole list as a CSV in the sheet's 14 columns, section by section with
- * each section's total, the way the app already saves a file (`lib/download.ts`, as Card coding
- * does). The file carries client names, so it is never emailed, and the server never caches it.
+ * Export to Excel (PLAN-V38 T2-5; PLAN-V40 choices 40 and 47): a button in the page's header, right
+ * after Sync with HubSpot, for either tick. It downloads the whole list as a real Excel file
+ * (`key-projects-2026-12-21.xlsx`): a "Key projects" sheet to read and print, section by section
+ * with each section's total, and a plain "Data" sheet. It saves the file the way the app already
+ * does (`lib/download.ts`, as Card coding does). The file carries client names, so it is never
+ * emailed, and the server never caches it.
  *
  * While the file comes the button says "Exporting…" and takes no second press. A failed export
  * says why in the server's plain words (PLAN-V15).
@@ -37,7 +39,7 @@ export function ExportButton({ today, className }: { today: string; className?: 
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant="outline"
       className={cn('touch:h-11', className)}
       aria-disabled={busy || undefined}
       data-slot="export-key-projects"

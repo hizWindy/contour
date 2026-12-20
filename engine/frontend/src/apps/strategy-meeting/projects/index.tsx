@@ -2,15 +2,16 @@
  * Key projects (`/strategy-meeting`, PLAN-V38 Part 2), the tab's first page: "What's on the list,
  * and what needs talking about?". Top to bottom, as the prototype has it:
  *
- * - **The header:** how fresh the list is, Sync with HubSpot, Meeting settings and Start meeting
- *   (`header.tsx`), and the meeting the list is for.
+ * - **The header:** under the subtitle, how fresh the list is and the meeting it is for; at its
+ *   right, Sync with HubSpot, Export to Excel, Meeting settings and Start meeting (`header.tsx`,
+ *   PLAN-V40 choice 40).
  * - **The tiles** on faint glass: Now, This quarter (with Part 6's likely range, `likely.tsx`) and
  *   Changed since the last meeting, then the monthly check for the Run tick once there is one
  *   (`tiles.tsx`).
  * - **Talk about these first** (`talk-first.tsx`).
- * - **The list:** its two tabs, Everyone or Mine, the search, the sections and the rows, then Add
- *   and Export at its foot (`list.tsx`), and the page's last lines: the deals not shown, and where
- *   a row is changed.
+ * - **The list:** its two tabs, Everyone or Mine, the search with "Add to Key projects" beside it
+ *   for the Run tick (PLAN-V40 choice 38), the sections and the rows (`list.tsx`), and the page's
+ *   last lines: the deals not shown, and where a row is changed.
  * - **A project's panel** at `?project=<id>` (`panel.tsx`), and the Run tick's pop-ups: Set up, Add,
  *   Meeting settings and Keep the list right (a Viewer reads the last), whose code loads only when
  *   one is near.
@@ -56,7 +57,7 @@ import {
   TAB_ICONS,
 } from '../names'
 import { firstUsable, listPlace, makeFocusKeeper, placesAround } from './focus-keeper'
-import { HeaderActions } from './header'
+import { HeaderActions, UpToDate } from './header'
 import { KeyProjectList } from './list'
 import { copyIsStale, findProject, NO_FILTERS, STARTS_FOLDED, type Filters } from './model'
 import { NowTile } from './now-tile'
@@ -275,16 +276,19 @@ function KeyProjects() {
         description={KEY_PROJECTS_QUESTION}
         meta={
           list ? (
-            <p className="text-caption text-pretty text-muted-foreground">
-              {meetingLine(list.meeting_on, list.meeting_at, list.count, list.today)}
-            </p>
+            // Each on a line of its own: how fresh the list is, then the meeting it is for.
+            <div className="flex min-w-0 flex-col gap-1">
+              <UpToDate list={list} stale={stale} />
+              <p className="text-caption text-pretty text-muted-foreground">
+                {meetingLine(list.meeting_on, list.meeting_at, list.count, list.today)}
+              </p>
+            </div>
           ) : null
         }
         actions={
           <HeaderActions
             list={list}
             canRun={canRun}
-            stale={stale}
             onSettings={() => {
               openPopUp('settings')
             }}

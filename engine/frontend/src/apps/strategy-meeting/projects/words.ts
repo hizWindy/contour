@@ -136,7 +136,7 @@ export function movedWords(times: number): string {
   return times === 2 ? 'Moved twice' : `Moved ${pluralise(times, 'time')}`
 }
 
-/** The list's foot. */
+/** The list's toolbar (Add, the Run tick) and the page's header (Export, either tick). */
 export const ADD_TO_KEY_PROJECTS = 'Add to Key projects'
 export const EXPORT_TO_EXCEL = 'Export to Excel'
 export const EXPORTING = 'Exporting…'

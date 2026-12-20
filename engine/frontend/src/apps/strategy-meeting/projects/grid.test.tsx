@@ -1,7 +1,8 @@
 /**
- * Key projects' grid (PLAN-V38 T2-2, choices 14 to 18 and 36 to 39): the header, the tiles, Talk
- * about these first, the two tabs with Everyone or Mine and the search, the sections, the filter
- * line, the list's foot with Export to Excel, and the page's last lines. Every state: the first
+ * Key projects' grid (PLAN-V38 T2-2, choices 14 to 18 and 36 to 39; PLAN-V40 T6-1, choices 38 and
+ * 40): the header with Export to Excel after Sync and "Up to date…" under the subtitle, the tiles,
+ * Talk about these first, the two tabs with Everyone or Mine, the search and "Add to Key projects"
+ * beside it, the sections, the filter line, and the page's last lines. Every state: the first
  * visit, no meeting yet, AI off, no HubSpot user, HubSpot down, a failed read, a Viewer and a Join
  * tick alone. And the whole page by keyboard alone, at a phone's, a tablet's and a laptop's width.
  * The panel and the pop-ups are `panel.test.tsx`'s and `pop-ups.test.tsx`'s. Made-up names only.
@@ -129,6 +130,55 @@ describe('the header', () => {
     expect(document.querySelector('[data-slot="hubspot-down"]')).toBeNull()
   })
 
+  // PLAN-V40 T6-1 "Done when": "Up to date…" under the subtitle.
+  it('puts "Up to date…" under the subtitle, before the meeting, and out of the buttons', async () => {
+    show()
+    await theList()
+    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]')
+    const upToDate = header?.querySelector<HTMLElement>('[data-slot="up-to-date"]')
+    expect(upToDate).toHaveTextContent(/^Up to date: /)
+    const subtitle = within(header as HTMLElement).getByText(
+      "What's on the list, and what needs talking about?",
+    )
+    const meeting = within(header as HTMLElement).getByText(/^For the strategy meeting on /)
+    const after = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(subtitle.compareDocumentPosition(upToDate as HTMLElement) & after).toBeTruthy()
+    expect((upToDate as HTMLElement).compareDocumentPosition(meeting) & after).toBeTruthy()
+    // In the title's own column, with the subtitle: not among the header's buttons.
+    expect(subtitle.parentElement?.contains(upToDate as HTMLElement)).toBe(true)
+    const sync = screen.getByRole('button', { name: 'Sync with HubSpot' })
+    expect(sync.parentElement?.contains(upToDate as HTMLElement)).toBe(false)
+  })
+
+  // PLAN-V40 T6-1 "Done when": "Export to Excel" in the header for either tick.
+  it('has Export to Excel in the header, right after Sync with HubSpot and before Start meeting', async () => {
+    show()
+    const list = await theList()
+    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]') as HTMLElement
+    const names = [...header.querySelectorAll('button, a')].map(
+      (one) => one.getAttribute('aria-label') ?? one.textContent,
+    )
+    expect(names).toEqual([
+      'Sync with HubSpot',
+      'Export to Excel',
+      'Meeting settings',
+      'Start meeting',
+    ])
+    // It left the list, which has no foot any more.
+    expect(within(list).queryByRole('button', { name: 'Export to Excel' })).toBeNull()
+    // Start meeting is still the page's one Navy button.
+    expect(within(header).getByRole('button', { name: 'Export to Excel' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    )
+  })
+
+  it('has no Export on the first visit: an empty list has nothing to export', async () => {
+    show({ list: emptyList() })
+    expect(await screen.findByText('No key projects yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Export to Excel' })).toBeNull()
+  })
+
   it('names the meeting, with Sync, Meeting settings and Start meeting for the Run tick', async () => {
     const { user } = show()
     await theList()
@@ -153,10 +203,14 @@ describe('the header', () => {
       const list = await theList()
       expect(screen.queryByRole('button', { name: 'Meeting settings' })).toBeNull()
       expect(screen.queryByRole('link', { name: 'Start meeting' })).toBeNull()
-      expect(within(list).queryByRole('button', { name: 'Add to Key projects' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Add to Key projects' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Sync with HubSpot' })).toBeNull()
-      // Each reads, and exports.
-      expect(within(list).getByRole('button', { name: 'Export to Excel' })).toBeInTheDocument()
+      // Each reads, and exports, from the header.
+      const header = document.querySelector<HTMLElement>('[data-slot="page-header"]')
+      expect(
+        within(header as HTMLElement).getByRole('button', { name: 'Export to Excel' }),
+      ).toBeInTheDocument()
+      expect(within(list).queryByRole('button', { name: 'Export to Excel' })).toBeNull()
       expect(companies(NOW_SECTION)).toContain('Northwind Traders')
       expect(changes(calls)).toEqual([])
       unmount()
@@ -602,6 +656,50 @@ function watchDownloads(): HTMLAnchorElement[] {
   return clicked
 }
 
+// PLAN-V40 T6-1 "Done when": "Add to Key projects" beside the search for the Run tick only, and
+// gone from the foot.
+describe('Add to Key projects, beside the search', () => {
+  it('sits right after the search box in the toolbar, for the Run tick', async () => {
+    show()
+    const list = await theList()
+    const search = within(list).getByRole('searchbox', { name: 'Search key projects' })
+    const add = within(list).getByRole('button', { name: 'Add to Key projects' })
+    // The same toolbar: Everyone or Mine, the search, then Add.
+    const toolbar = add.parentElement as HTMLElement
+    expect(toolbar.contains(search)).toBe(true)
+    expect(within(toolbar).getByRole('radiogroup', { name: 'Whose projects' })).toBeInTheDocument()
+    expect(search.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Before the sections: at the top, not at the list's foot.
+    expect(
+      add.compareDocumentPosition(section(NOW_SECTION)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Add to Key projects' })).toHaveLength(1)
+    // Nothing is left under the last section.
+    const last = [...list.querySelectorAll('button')].at(-1) as HTMLElement
+    expect(last).not.toHaveTextContent('Add to Key projects')
+    expect(last).not.toHaveTextContent('Export to Excel')
+  })
+
+  it('opens the Add pop-up', async () => {
+    const { user } = show()
+    const list = await theList()
+    await user.click(within(list).getByRole('button', { name: 'Add to Key projects' }))
+    expect(await screen.findByRole('dialog', { name: 'Add to Key projects' })).toBeInTheDocument()
+  })
+
+  it('is not there for a Join tick alone, or for a Viewer with the Run tick', async () => {
+    for (const signIn of [person('staff', [JOIN]), person('viewer', [RUN, JOIN])]) {
+      const { unmount } = show({ signIn })
+      const list = await theList()
+      expect(
+        within(list).getByRole('searchbox', { name: 'Search key projects' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Add to Key projects' })).toBeNull()
+      unmount()
+    }
+  })
+})
+
 describe('Export to Excel', () => {
   const EXPORT = `${LIST_PATH}/export`
 
@@ -619,8 +717,8 @@ describe('Export to Excel', () => {
           }),
       },
     })
-    const list = await theList()
-    const button = within(list).getByRole('button', { name: 'Export to Excel' })
+    await theList()
+    const button = screen.getByRole('button', { name: 'Export to Excel' })
     // Two presses before the page draws again.
     fireEvent.click(button)
     fireEvent.click(button)
@@ -643,14 +741,14 @@ describe('Export to Excel', () => {
             : new Response('Section,Company\n', { headers: { 'content-type': 'text/csv' } }),
       },
     })
-    const list = await theList()
-    await user.click(within(list).getByRole('button', { name: 'Export to Excel' }))
+    await theList()
+    await user.click(screen.getByRole('button', { name: 'Export to Excel' }))
     await waitFor(() => {
       expect(clicked[0]?.download).toBe(`key-projects-${LIST_TODAY}.csv`)
     })
 
     fail = true
-    await user.click(within(list).getByRole('button', { name: 'Export to Excel' }))
+    await user.click(screen.getByRole('button', { name: 'Export to Excel' }))
     expect(
       await screen.findByText("The export couldn't be made", { exact: false }),
     ).toBeInTheDocument()
@@ -675,7 +773,7 @@ describe('by keyboard alone', () => {
       })
       expect(companies(FOCUS_SECTION)).toEqual(['Northwind Group', 'Sample Retail', 'Acme Health'])
 
-      // On past the list's foot and round to the tiles: "Show only these".
+      // On past the list's end and round to the tiles: "Show only these".
       const only = within(tile('Changed since 15 Dec')).getByRole('button', {
         name: 'Show only these',
       })

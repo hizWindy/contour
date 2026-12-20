@@ -125,9 +125,16 @@ export const LOADING_DEALS = 'Loading open deals.'
 export const NO_DEALS =
   'No open deal matches. If it is new in HubSpot, sync with HubSpot, then search again.'
 
-/** "Northwind Traders is on Key projects." */
+/** "Northwind Traders is on Key projects." Its message has Undo (PLAN-V40 choice 38). */
 export function addedWords(company: string): string {
   return `${company} is on Key projects.`
+}
+
+export const UNDO = 'Undo'
+
+/** The row's Undo, for a screen reader: "Undo: take Northwind Traders off the list again". */
+export function undoAddLabel(company: string): string {
+  return `Undo: take ${company} off the list again`
 }
 
 /** Meeting settings (choice 6). */

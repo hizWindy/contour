@@ -1,8 +1,9 @@
 /**
  * The Run tick's pop-ups on Key projects (PLAN-V38 T2-3, choices 6, 8 and 9): Set up Key projects
  * on the first visit (the suggested list, ticked, with each deal's group), Add to Key projects
- * (a search, then Add, several in a row), and Meeting settings (saved all at once). Each opens and
- * closes by keyboard, and gives the focus back. Made-up names only.
+ * (a search, then Add, several in a row, each with Undo: PLAN-V40 T6-1, choice 38), and Meeting
+ * settings (saved all at once). Each opens and closes by keyboard, and gives the focus back.
+ * Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
@@ -324,8 +325,8 @@ describe('Add to Key projects', () => {
         },
       },
     })
-    const foot = await screen.findByRole('region', { name: 'Key projects by group' })
-    await user.click(within(foot).getByRole('button', { name: 'Add to Key projects' }))
+    const toolbar = await screen.findByRole('region', { name: 'Key projects by group' })
+    await user.click(within(toolbar).getByRole('button', { name: 'Add to Key projects' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add to Key projects' })
     const search = within(dialog).getByRole('searchbox', { name: 'Search open deals' })
     await waitFor(() => {
@@ -363,6 +364,120 @@ describe('Add to Key projects', () => {
       expect(within(insurance).getByRole('status')).toHaveTextContent('On the list already')
     })
     expect(screen.getByRole('dialog', { name: 'Add to Key projects' })).toBeInTheDocument()
+  })
+})
+
+// PLAN-V40 T6-1 "Done when": an add's message with Undo, which takes that deal off.
+describe("an add's Undo", () => {
+  /** The project the fake server's add makes. */
+  const ADDED = 'b0000000-0000-4000-8000-000000000999'
+  const ADDED_PATH = `${LIST_PATH}/${ADDED}`
+
+  /** A server that takes the added deal off again, or refuses to. */
+  function undoServer(refuse = false): ServeOptions {
+    return {
+      more: {
+        [ADDED_PATH]: () =>
+          refuse
+            ? problem(409, 'project_changed', 'Someone changed this project', 'Open it again.')
+            : Response.json({
+                id: ADDED,
+                hubspot_deal_id: '9301',
+                deal_name: 'Two floors',
+                company_name: 'Sample Health',
+                group: 'bd',
+                focus: false,
+                rating: null,
+                strategy_on: null,
+                on_list: false,
+                version: 2,
+              }),
+      },
+    }
+  }
+
+  /** Add opened, and its first deal added. Gives its row and the message's Undo. */
+  async function addFirst(user: UserEvent) {
+    const toolbar = await screen.findByRole('region', { name: 'Key projects by group' })
+    await user.click(within(toolbar).getByRole('button', { name: 'Add to Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add to Key projects' })
+    const results = await within(dialog).findByRole('list', { name: 'Search open deals' })
+    const row = within(results).getAllByRole('listitem')[0]
+    await user.click(within(row).getByRole('button', { name: 'Add' }))
+    const line = await screen.findByText('Northwind Traders is on Key projects.')
+    const message = line.closest('[data-sonner-toast]') as HTMLElement
+    return { dialog, row, message }
+  }
+
+  it("has Undo on the add's message, which takes that deal off again, once", async () => {
+    const { user, calls } = show(undoServer())
+    const { dialog, row, message } = await addFirst(user)
+    expect(within(row).getByRole('status')).toHaveTextContent('Added')
+
+    await user.click(within(message).getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() => {
+      expect(changes(calls).at(-1)).toEqual(
+        // The version the add gave back.
+        expect.objectContaining({ method: 'DELETE', path: ADDED_PATH, search: '?version=1' }),
+      )
+    })
+    // The row offers Add again, and the message says where the deal is now.
+    expect(await within(row).findByRole('button', { name: 'Add' })).toBeInTheDocument()
+    expect(within(row).queryByRole('status')).toBeNull()
+    expect(await screen.findByText('Northwind Traders is off the list.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Northwind Traders is on Key projects.')).toBeNull()
+    })
+    // It stays open, for the next one.
+    expect(dialog).toBeInTheDocument()
+    expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+  })
+
+  it("has the same Undo on the deal's row, by keyboard, and the two act once between them", async () => {
+    const { user, calls } = show(undoServer())
+    const { row, message } = await addFirst(user)
+    const undo = within(row).getByRole('button', {
+      name: 'Undo: take Northwind Traders off the list again',
+    })
+    // The focus went on from Add to Undo: Add went as it was pressed.
+    await waitFor(() => {
+      expect(undo).toHaveFocus()
+    })
+
+    await user.keyboard('{Enter}')
+
+    const add = await within(row).findByRole('button', { name: 'Add' })
+    await waitFor(() => {
+      expect(add).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+    })
+    // The message's Undo went with it: one take off in all.
+    await waitFor(() => {
+      expect(message).not.toBeInTheDocument()
+    })
+    expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+  })
+
+  it('says why in plain words when the deal could not be taken off, and keeps "Added"', async () => {
+    const { user } = show(undoServer(true))
+    const { row, message } = await addFirst(user)
+
+    await user.click(within(message).getByRole('button', { name: 'Undo' }))
+
+    expect(
+      await screen.findByText('Someone changed this project', { exact: false }),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(row).getByRole('status')).toHaveTextContent('Added')
+    })
+    // Its Undo is back, to try again.
+    expect(
+      within(row).getByRole('button', { name: 'Undo: take Northwind Traders off the list again' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Northwind Traders is off the list.')).toBeNull()
   })
 })
 

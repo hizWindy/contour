@@ -217,6 +217,28 @@ export async function addProjectAgain(
   return state
 }
 
+/**
+ * The take off, from outside a screen (PLAN-V40 choices 38 and 39): the Undo of an add's message,
+ * and "Take it off the list" at the panel's top, whose panel closes as the project goes. The list
+ * reads again whatever the answer: a 409 means someone changed the project meanwhile. Add's own
+ * search keeps its rows with `keepSearch`, as `projectsChanged` does.
+ */
+export async function takeProjectOff(
+  client: QueryClient,
+  { id, version }: TakeOffInput,
+  { keepSearch = false } = {},
+): Promise<StrategyProjectState> {
+  try {
+    return unwrap(
+      await api.DELETE('/strategy-meeting/projects/{project_id}', {
+        params: { path: { project_id: id }, query: { version } },
+      }),
+    )
+  } finally {
+    projectsChanged(client, { keepSearch })
+  }
+}
+
 export interface MoveProjectInput {
   id: string
   body: StrategyProjectMove

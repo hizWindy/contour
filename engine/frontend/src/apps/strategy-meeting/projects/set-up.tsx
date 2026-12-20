@@ -8,21 +8,26 @@
  *   buttons stay in view at the foot with how many are ticked and their value (`set-up-list.tsx`,
  *   20 Dec 2026).
  * - **Add to Key projects:** a search of the open deals not on the list (waits 250ms after typing),
- *   each with its group and Add. It stays open, so several go on in a row.
+ *   each with its group and Add. It stays open, so several go on in a row. Each add's message,
+ *   "Northwind is on Key projects.", has Undo, and so has its row ("Added", then Undo): either
+ *   takes that deal off again, once, and the row offers Add again (PLAN-V40 choice 38).
  *
  * A failed save says so in the server's plain words (PLAN-V15), in the pop-up. The list, the tiles
  * and the menu's counts read again after each add (`projectsChanged`).
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import {
+  takeProjectOff,
   useAddProject,
   useDealsToAdd,
   useSetUpProjects,
   useSuggestedDeals,
   type StrategyDeal,
   type StrategyGroupKey,
+  type StrategyProjectState,
 } from '@/api/hooks/strategy-projects'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
@@ -55,9 +60,12 @@ import {
   setUpDone,
   setUpLine,
   SUGGESTED_FAILED,
+  UNDO,
+  undoAddLabel,
 } from './pop-up-words'
 import { valueOf } from './set-up-bands'
 import { SetUpList } from './set-up-list'
+import { takenOffWords } from './panel-words'
 import { ADD_TO_KEY_PROJECTS, SET_UP_KEY_PROJECTS } from './words'
 
 export interface SetUpProps {
@@ -234,13 +242,49 @@ export function SetUpKeyProjects({
   )
 }
 
-/** One deal that may be added: its group, and Add (or what happened to it). */
+/**
+ * One deal that may be added: its group, and Add (or what happened to it). Once added, its row and
+ * its message each have Undo, which takes the deal off again, once.
+ */
 function DealToAdd({ deal, today }: { deal: StrategyDeal; today: string }) {
   const add = useAddProject()
+  const client = useQueryClient()
   const [group, setGroup] = useState<StrategyGroupKey>(deal.group)
   const [state, setState] = useState<'open' | 'added' | 'on-list'>('open')
+  // What the add made, for its Undo. Null once it is undone: the message's Undo and the row's are
+  // the same one, and it acts once.
+  const made = useRef<StrategyProjectState | null>(null)
+  const shown = useRef<string | number | null>(null)
+  // The button that was pressed goes: the focus moves on to the one that takes its place.
+  const focusNext = useRef(false)
+  const takeFocus = (button: HTMLButtonElement | null): void => {
+    if (button && focusNext.current) {
+      focusNext.current = false
+      button.focus()
+    }
+  }
   const company = deal.company_name ?? deal.deal_name
   const nameId = useId()
+
+  const undo = (): void => {
+    const project = made.current
+    if (!project) return
+    made.current = null
+    if (shown.current !== null) toast.dismiss(shown.current)
+    setState('open')
+    takeProjectOff(client, { id: project.id, version: project.version }, { keepSearch: true }).then(
+      () => {
+        toast(takenOffWords(company))
+      },
+      (error: unknown) => {
+        // It is still on the list: the row says so again, with its Undo.
+        made.current = project
+        setState('added')
+        toastProblem(error)
+      },
+    )
+  }
+
   return (
     <li
       data-deal-id={deal.hubspot_deal_id}
@@ -257,20 +301,26 @@ function DealToAdd({ deal, today }: { deal: StrategyDeal; today: string }) {
         <>
           <GroupPick deal={deal} value={group} onChange={setGroup} />
           <Button
+            ref={takeFocus}
             type="button"
             variant="outline"
             size="sm"
             className="touch:h-11"
             aria-describedby={nameId}
             aria-disabled={add.isPending || undefined}
-            onClick={() => {
+            onClick={(event) => {
               if (add.isPending) return
+              const pressed = event.currentTarget
               add.mutate(
                 { hubspot_deal_id: deal.hubspot_deal_id, group, focus: false },
                 {
-                  onSuccess: () => {
+                  onSuccess: (project) => {
+                    made.current = project
+                    focusNext.current = document.activeElement === pressed
                     setState('added')
-                    toast(addedWords(company))
+                    shown.current = toast(addedWords(company), {
+                      action: { label: UNDO, onClick: undo },
+                    })
                   },
                   onError: (error) => {
                     if (toApiProblem(error).code === 'already_on_list') {
@@ -287,9 +337,27 @@ function DealToAdd({ deal, today }: { deal: StrategyDeal; today: string }) {
           </Button>
         </>
       ) : (
-        <span role="status" className="text-caption font-semibold text-muted-foreground">
-          {state === 'added' ? ADDED : ON_THE_LIST}
-        </span>
+        <>
+          <span role="status" className="text-caption font-semibold text-muted-foreground">
+            {state === 'added' ? ADDED : ON_THE_LIST}
+          </span>
+          {state === 'added' ? (
+            <Button
+              ref={takeFocus}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="touch:h-11"
+              aria-label={undoAddLabel(company)}
+              onClick={(event) => {
+                focusNext.current = document.activeElement === event.currentTarget
+                undo()
+              }}
+            >
+              {UNDO}
+            </Button>
+          ) : null}
+        </>
       )}
     </li>
   )
