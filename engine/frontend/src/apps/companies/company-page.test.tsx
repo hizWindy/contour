@@ -251,6 +251,16 @@ describe("a company's own page", () => {
     expect(website).toHaveClass('touch:min-h-11', 'touch:pb-6')
   })
 
+  it('uses the whole page, not a narrow column: the view lays itself out by its own box (PLAN-V40 T4-1)', async () => {
+    mockServer()
+    renderPage()
+    await screen.findByRole('region', { name: 'People' })
+    const page = document.querySelector('[data-slot=company-page]')
+    expect(page).toContainElement(document.querySelector<HTMLElement>('[data-slot=company-view]'))
+    // No width of its own: the app's frame stops the page at 1440px.
+    expect(page?.className).not.toMatch(/max-w-/)
+  })
+
   it('on a laptop has no bar at the bottom, so the page keeps no room for one', async () => {
     mockServer()
     renderPage()

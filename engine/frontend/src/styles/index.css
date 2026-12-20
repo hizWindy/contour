@@ -98,6 +98,20 @@
 }
 
 /*
+  A company's record in two columns (`src/apps/companies/company-view.tsx`, PLAN-V40 T4-1), the same
+  way: the view's own box decides (`@container/company`), not the screen. From 56rem (896px) of box
+  the work sits on the left and the facts on the right (`company-wide`); under that, one column in
+  the same order. 896px is the width the page used to stop at: on a 1280px laptop with the menu open
+  the box is 976px, and about 960px once a scrollbar takes its room, so a higher number would leave
+  that laptop with one long column. The 768px dialog's box is 728px, so it keeps one column.
+*/
+@custom-variant company-wide {
+  @container company (min-width: 56rem) {
+    @slot;
+  }
+}
+
+/*
   A press feels physical (Improvements 1, #8): the button shrinks to 0.98 while it is held and
   springs back, on the same `soft` curve as a chip's press (tokens.css). It is CSS and not Motion's
   `whileTap` (the chips' `usePress`) on purpose: Motion's keyboard press fires a made-up

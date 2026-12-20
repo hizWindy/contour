@@ -108,13 +108,15 @@ function facts(growth?: GrowthPart): PrepFacts {
 }
 
 describe('the company page’s Growth part', () => {
-  it('shows the numbers after About, with the line and the headcount in Australia and New Zealand', () => {
+  it('shows the numbers with the facts, after About and Offices, with the line and the headcount in Australia and New Zealand', () => {
     mockApi({})
     renderWithProviders(<CompanyView company={company(NUMBERS)} today="2026-12-02" />)
-    const regions = screen
-      .getAllByRole('region')
-      .map((region) => region.getAttribute('aria-labelledby'))
-    expect(regions.indexOf('company-growth')).toBe(regions.indexOf('company-about') + 1)
+    // The facts column (PLAN-V40 choice 20): About, Offices with each lease, then Growth.
+    const facts = document.querySelector('[data-slot=company-facts]')
+    const regions = [...(facts?.querySelectorAll('section') ?? [])].map((region) =>
+      region.getAttribute('aria-labelledby'),
+    )
+    expect(regions).toEqual(['company-about', 'company-offices', 'company-growth'])
     const growth = within(screen.getByRole('region', { name: 'Growth' }))
     expect(
       growth.getByText('240 staff, up 22% in 12 months (Core Signal, 27 Nov)'),

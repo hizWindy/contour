@@ -1,7 +1,8 @@
 /**
  * One company on its own page (PLAN-V10 B5), at /companies/:key, so it can be shared. The same view
- * as the dialog on the Companies page, with room to read, and the same "Prep a call", which opens
- * the prep panel on the right. On a phone (PLAN-V10 G1) "Prep a call" is a full-width button that
+ * as the dialog on the Companies page, across the whole page (PLAN-V40 T4-1: two columns once its
+ * box has room, the work on the left and the facts on the right, up to the app's 1440px), and the
+ * same "Prep a call", which opens the prep panel on the right. On a phone (PLAN-V10 G1) "Prep a call" is a full-width button that
  * stays at the bottom of the screen. With call notes on (PLAN-V17 T3-5), "Log call" sits beside
  * it, and opens Log call's note view in the panel, which asks who the call was with.
  *
@@ -145,8 +146,9 @@ function CompanyPageContent() {
           ) : null}
         </div>
       ) : null}
-      {/* On a phone the page ends above the button at the bottom. */}
-      <div className="max-w-4xl max-sm:pb-20">
+      {/* The whole width of the page: the view lays itself out by its own box (two columns once it
+          has room). On a phone the page ends above the buttons at the bottom. */}
+      <div data-slot="company-page" className="max-sm:pb-20">
         {company.error ? (
           <ErrorState
             error={company.error}
