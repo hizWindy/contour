@@ -27,6 +27,12 @@
   there now isn't a change. "No next action" in Edit (`no_action`) keeps none and never takes
   the draft's: one there now is emptied in Contour HQ, and refused in plain words for a HubSpot
   field, which can't be emptied from here.
+- **A save of named fields** (PLAN-V40 T6-5, choice 46; `pending` with `only`): a card on Key
+  projects saves just its date (Strategy by or Contract by) or just its next action. The plan
+  then holds those fields' changes and nothing else: never the status words, whatever the
+  choice. A named field is the rep's own, as the update has it: never the draft's next action
+  or AI's fill, which the person on Key projects hasn't seen. A named next action is none when
+  they chose "No next action".
 
 Reads only: no AI and no HubSpot request.
 """
@@ -58,6 +64,7 @@ from apps.strategy_meeting.project_store import OnList
 from apps.strategy_meeting.rules import READY_WORDS, GroupKey, SectionKey
 from apps.strategy_meeting.schemas import (
     DealFieldName,
+    OnlyField,
     PlaceField,
     ReadyReason,
     SavedWhere,
@@ -366,9 +373,11 @@ def pending(
     project_id: uuid.UUID,
     *,
     live: str,
+    only: frozenset[OnlyField] | None = None,
 ) -> Pending:
     """What saving the project's update now would keep and change (see the module text). `live`:
-    code's draft, for a project with no draft saved yet."""
+    code's draft, for a project with no draft saved yet. `only`: a save of these fields and
+    nothing else (PLAN-V40 T6-5); `live` isn't read then."""
     item = board.listed[project_id]
     project, deal = item.project, item.deal
     row = board.rows.get(project_id)
@@ -378,10 +387,13 @@ def pending(
     choice = row.choice if row is not None else "draft"
     changes: list[Change] = []
     refused: str | None = None
-    if choice == "keep_old":  # the status and the next action stay; the deal's fields still save
-        text = current or ""
-        action = there_now
-    else:
+    # The status words stay for "Keep the old one", and for a save of named fields.
+    keeps_words = choice == "keep_old" or only is not None
+    # The next action stays with them, unless a save of named fields names it.
+    keeps_action = keeps_words if only is None else "next_action" not in only
+    text = current or ""
+    action = there_now
+    if not keeps_words:
         text = (
             row.own_text
             if row is not None and choice == "own" and row.own_text
@@ -397,9 +409,11 @@ def pending(
                 hubspot=status_field,
             )
         )
+    if not keeps_action:
         action_field = _mapped(settings, "next_action")
         words_now = deal_values.next_action_now(settings, deal, last)
-        new_action = None if no_action(row) else (own_action(row) or draft_action(row))
+        drafted = draft_action(row) if only is None else None  # named: the rep's own, or none
+        new_action = None if no_action(row) else (own_action(row) or drafted)
         if new_action is not None and new_action != there_now:  # the same isn't a change
             changes.append(
                 Change(
@@ -421,6 +435,8 @@ def pending(
         if kept.source == "ai" and not kept.fill:
             continue  # "Don't fill"
         name = cast(DealFieldName, kept.field)  # the table's own check keeps it one of these
+        if only is not None and (name not in only or kept.source == "ai"):
+            continue  # a save of named fields: the rep's own, and the others stay as they are
         value = Value.of(kept)
         fill = kept.source == "ai"
         if name == "close_date":

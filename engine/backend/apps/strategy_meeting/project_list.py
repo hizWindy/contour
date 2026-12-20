@@ -776,8 +776,14 @@ async def read_list(
     )
     cards: dict[uuid.UUID, StrategyCardOut] = {}
     questions: list[flags.CardFacts] = []
+    # Each card's status update for the next meeting, for its version: a card's button changes
+    # that update (PLAN-V40 T6-5).
+    updates = await update_store.of_meeting(
+        session, [candidate.project_id for candidate in picked], week.meeting_on
+    )
     for candidate in picked:
         item = by_id[candidate.project_id]
+        update = updates.get(item.project.id)
         facts = flags.facts_for(_question_view(item), names_ok=settings.hubspot_names_to_claude_ok)
         questions.append(facts)
         cards[item.project.id] = StrategyCardOut(
@@ -796,6 +802,8 @@ async def read_list(
                 facts,
                 on=settings.ai_strategy_question_enabled,
             ),
+            company_key=(item.deal.hubspot_company_id or None) if item.deal is not None else None,
+            update_version=update.version if update is not None else 0,
         )
 
     rows: dict[uuid.UUID, StrategyProjectOut] = {}

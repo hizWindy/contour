@@ -332,6 +332,19 @@ class StrategyCardOut(OutModel):
         "not written, or not for these facts",
         examples=["What is the new strategy date?"],
     )
+    # PLAN-V40 T6-5 (choices 45 and 46): what the card's button needs.
+    company_key: str | None = Field(
+        description="The company's key, as /companies/<key> uses it, for Prep a call. null: the "
+        "deal isn't in the copy, or it has no company there",
+        examples=["101"],
+    )
+    update_version: int = Field(
+        ge=0,
+        description="The version of the project's status update for the next meeting, to send "
+        "with a change to it (Set a new date, Add a next action). 0: it has none yet",
+    )
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("company_key", "update_version"))
 
 
 class StrategyDroppedOut(OutModel):
@@ -704,6 +717,16 @@ SaveFieldName = Literal[
     "take_off",
 ]
 SavedWhere = Literal["hubspot", "contour"]
+# The fields a save may name, to save them and nothing else (PLAN-V40 T6-5): a card's date or
+# its next action.
+OnlyField = Literal["strategy_on", "close_date", "next_action"]
+ONLY_WORDS: Final = (
+    "Save these fields and nothing else: strategy_on (Strategy by), close_date (Contract by) or "
+    "next_action, each as the rep's own change on the update has it (never AI's fill or the "
+    "draft's next action). The status words, the choice and the update's other changes and "
+    "fills stay exactly as they are, and the update isn't marked saved. Left out: the whole "
+    "update"
+)
 PlaceField = Literal[
     "status", "next_action", "close_date", "amount", "strategy_on", "rating", "list"
 ]
@@ -1027,11 +1050,12 @@ class StrategyUpdatePickIn(BaseModel):
 
 
 class StrategyUpdatesPreviewIn(BaseModel):
-    """The updates to save: one, or every ready one."""
+    """The updates to save: one, or every ready one. With `only`, just those fields of each."""
 
     model_config = ConfigDict(extra="forbid")
 
     items: list[StrategyUpdatePickIn] = Field(min_length=1, max_length=SAVE_MOST)
+    only: list[OnlyField] | None = Field(None, min_length=1, max_length=3, description=ONLY_WORDS)
 
 
 class StrategySaveChangeOut(OutModel):
@@ -1076,11 +1100,13 @@ class StrategySaveItemIn(BaseModel):
 
 
 class StrategySaveIn(BaseModel):
-    """The previewed updates to save, after the website's 5-second hold."""
+    """The previewed updates to save, after the website's 5-second hold. With `only`, just those
+    fields of each: send the same `only` the preview had."""
 
     model_config = ConfigDict(extra="forbid")
 
     items: list[StrategySaveItemIn] = Field(min_length=1, max_length=SAVE_MOST)
+    only: list[OnlyField] | None = Field(None, min_length=1, max_length=3, description=ONLY_WORDS)
 
 
 class StrategySaveResultOut(OutModel):
@@ -1093,6 +1119,13 @@ class StrategySaveResultOut(OutModel):
         "didn't take it (not_saved: Try again) or nothing was tried (it changed since the check)"
     )
     card: StrategyUpdateOut
+    where: SavedWhere | None = Field(
+        description="A save of named fields (`only`) that was saved: hubspot when any of it "
+        'went to HubSpot ("Saved to HubSpot."), else contour ("Saved in Contour HQ."). null: a '
+        "whole update's save, or it wasn't saved"
+    )
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("where"))
 
 
 class StrategySaveOut(OutModel):

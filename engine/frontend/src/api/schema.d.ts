@@ -6279,7 +6279,7 @@ export interface paths {
         put?: never;
         /**
          * Check what saving these updates would change
-         * @description For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. With `only` (a card's button on Key projects), the check is of those fields and nothing else: the rep's own date or next action, as the Edit put it on the update. Never the status words, the draft's next action or AI's fills. Its `problem` says so when there is nothing new to save. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         post: operations["preview_strategy_updates"];
         delete?: never;
@@ -6319,7 +6319,7 @@ export interface paths {
         put?: never;
         /**
          * Save these status updates
-         * @description Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left "not saved", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left "not saved", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. With `only` (the same list the preview had), it saves those fields and nothing else, and `where` says where they went: hubspot or contour. The status words, the choice and the update's other changes stay as they are, and the update isn't marked saved: it stays in the state it was in. A date that was saved leaves the update, and a next action is kept as the one that stands. If it can't be written, nothing changes and `problem` says why, in plain words. A preview of the whole update can't be saved with `only`, or one with `only` as a whole. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         post: operations["save_strategy_updates"];
         delete?: never;
@@ -25288,6 +25288,12 @@ export interface components {
         StrategyCardOut: {
             /** @description Who to ask: the BD rep, or the Client relations rep for CR */
             ask: components["schemas"]["StrategyRepOut"] | null;
+            /**
+             * Company Key
+             * @description The company's key, as /companies/<key> uses it, for Prep a call. null: the deal isn't in the copy, or it has no company there
+             * @example 101
+             */
+            company_key?: string | null;
             /** Company Name */
             company_name: string | null;
             /** Deal Name */
@@ -25318,6 +25324,11 @@ export interface components {
              * @enum {string}
              */
             section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+            /**
+             * Update Version
+             * @description The version of the project's status update for the next meeting, to send with a change to it (Set a new date, Add a next action). 0: it has none yet
+             */
+            update_version?: number;
         };
         /**
          * StrategyChangeIn
@@ -28405,11 +28416,17 @@ export interface components {
         };
         /**
          * StrategySaveIn
-         * @description The previewed updates to save, after the website's 5-second hold.
+         * @description The previewed updates to save, after the website's 5-second hold. With `only`, just those
+         *     fields of each: send the same `only` the preview had.
          */
         StrategySaveIn: {
             /** Items */
             items: components["schemas"]["StrategySaveItemIn"][];
+            /**
+             * Only
+             * @description Save these fields and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action, each as the rep's own change on the update has it (never AI's fill or the draft's next action). The status words, the choice and the update's other changes and fills stay exactly as they are, and the update isn't marked saved. Left out: the whole update
+             */
+            only?: ("strategy_on" | "close_date" | "next_action")[] | null;
         };
         /** StrategySaveItemIn */
         StrategySaveItemIn: {
@@ -28490,6 +28507,11 @@ export interface components {
             project_id: string;
             /** Saved */
             saved: boolean;
+            /**
+             * Where
+             * @description A save of named fields (`only`) that was saved: hubspot when any of it went to HubSpot ("Saved to HubSpot."), else contour ("Saved in Contour HQ."). null: a whole update's save, or it wasn't saved
+             */
+            where?: ("hubspot" | "contour") | null;
         };
         /**
          * StrategySectionOut
@@ -29303,11 +29325,16 @@ export interface components {
         };
         /**
          * StrategyUpdatesPreviewIn
-         * @description The updates to save: one, or every ready one.
+         * @description The updates to save: one, or every ready one. With `only`, just those fields of each.
          */
         StrategyUpdatesPreviewIn: {
             /** Items */
             items: components["schemas"]["StrategyUpdatePickIn"][];
+            /**
+             * Only
+             * @description Save these fields and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action, each as the rep's own change on the update has it (never AI's fill or the draft's next action). The status words, the choice and the update's other changes and fills stay exactly as they are, and the update isn't marked saved. Left out: the whole update
+             */
+            only?: ("strategy_on" | "close_date" | "next_action")[] | null;
         };
         /**
          * StrategyWeekTileOut
