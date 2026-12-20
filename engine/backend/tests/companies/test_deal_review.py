@@ -218,13 +218,11 @@ async def test_no_email_or_phone_reaches_claude_and_names_stay_hidden_while_off(
     assert "CFO" in sent and "Pat Owner" in sent  # a role, and Contour's own owner, stay
     assert row.facts["names_ok"] is False and row.report_used is False
     # PLAN-V32 choice 8: the rating in plain words, never its code. The stats keep the code.
-    # PLAN-V40: the engagement checks (no meeting, one person reached) flag it too. They never
-    # count toward the rating, so they are named apart.
-    assert (
-        "The free checks rate the deal off track, with 6 flags. 2 engagement checks flag it "
-        "too, and never change the rating."
-    ) in facts
-    assert "Engagement check (not in the rating): No meeting in 90 days." in facts
+    assert "The free checks rate the deal off track, with 6 flags." in facts
+    # PLAN-V40: the review reads the engagement facts. Our copy here holds calls and no
+    # meetings, so meetings aren't judged (T1-5): no flag about them, and the facts say so.
+    assert "our HubSpot copy holds no meetings yet, so held meetings aren't known" in facts
+    assert "Engagement check" not in facts and "No meeting in 90 days" not in facts
     assert re.search(r"\b(red|amber|green)\b", facts, re.IGNORECASE) is None
     assert row.facts["rating"] == "red"
 

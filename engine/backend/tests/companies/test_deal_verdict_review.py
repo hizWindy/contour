@@ -12,6 +12,7 @@ fields not updated for a while, the engagement checks and the lease end as facts
 deal's verdict says "Not enough to judge". Made-up names only (Northwind, Jo Sample, Pat Owner).
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -109,6 +110,11 @@ async def test_the_review_reads_the_scores_the_field_ages_and_the_engagement_che
     assert "1 client person was reached in the last 90 days, with the CFO among them" in facts
     assert "(HubSpot: office): The earliest lease end ahead among the company's offices" in facts
     # The new checks, named apart from the ones that make the rating.
+    assert re.search(
+        r"The free checks rate the deal off track, with \d flags\. 2 engagement checks flag it "
+        r"too, and never change the rating\.",
+        facts,
+    )
     assert "Engagement check (not in the rating): Only one person reached in 90 days." in facts
     assert "Engagement check (not in the rating): The close date is after their lease ends" in facts
     # Both scores, each with what it lost, and the field not updated for a while.

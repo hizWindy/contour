@@ -103,3 +103,8 @@ engagement:
 
   # What the Engagement score says while our copy holds no calls and no meetings at all.
   not_known: Not known yet. Our HubSpot copy has no calls or meetings.
+  # And while it holds only one of the two. Meetings have their own HubSpot permission, so our
+  # copy can hold calls and no meetings: the meetings part is then left out of the score, not
+  # counted as none.
+  no_meetings: Our HubSpot copy has no meetings yet, so this score leaves meetings out.
+  no_calls: Our HubSpot copy has no calls yet, so this score counts meetings only.

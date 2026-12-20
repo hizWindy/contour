@@ -24,6 +24,7 @@ from apps.companies.deals import store
 from apps.companies.deals.checks import (
     CHECK_IDS,
     MEETINGS_KEPT_DAYS,
+    MELBOURNE,
     RULES_FILE,
     CheckResult,
     DealFacts,
@@ -145,6 +146,37 @@ def test_with_no_calls_or_meetings_copied_the_two_checks_cant_say_and_never_gues
         assert (found[check].state, found[check].action) == ("not_known", None)
         assert found[check].words == "Not known yet. Our HubSpot copy has no calls or meetings."
     assert found["close_after_lease"].state == "flag"  # it reads the offices, not the calls
+
+
+def test_calls_and_meetings_are_judged_each_on_their_own() -> None:
+    """PLAN-V40 T1-5, finding 2: engagement counted as known once either table had a row, so
+    with calls copied and meetings not, every deal was told "No meeting in 90 days"."""
+    calls_only = talk(people=(2, 9)).model_copy(update={"meetings_known": False})
+    found = run(engagement=calls_only)
+    assert (found["no_meeting"].state, found["no_meeting"].action) == ("not_known", None)
+    assert found["no_meeting"].words == "Not known yet. Our HubSpot copy has no meetings."
+    assert found["one_person"].state == "clear"  # two people by calls alone: nothing to add
+
+    # One person by calls, and meetings unseen: a meeting may hold the second, so it can't say.
+    one = run(engagement=talk(people=(2,)).model_copy(update={"meetings_known": False}))
+    assert (one["one_person"].state, one["one_person"].action) == ("not_known", None)
+    assert one["one_person"].words == "Not known yet. Our HubSpot copy has no meetings."
+
+    # The other way round: meetings copied, calls not.
+    meetings_only = talk(meetings=(5,), people=(5,)).model_copy(update={"calls_known": False})
+    found = run(engagement=meetings_only)
+    assert found["no_meeting"].state == "clear"  # a held meeting is a held meeting
+    assert found["one_person"].state == "not_known"
+    assert found["one_person"].words == "Not known yet. Our HubSpot copy has no calls."
+    assert run(engagement=EngagementFacts(calls_known=False))["no_meeting"].state == "flag"
+
+    # With both copied, nothing changes: the checks flag as before.
+    whole = run(engagement=talk(people=(2,)))
+    assert (whole["no_meeting"].state, whole["one_person"].state) == ("flag", "flag")
+    assert all(not result.counts for result in (found["no_meeting"], one["one_person"]))
+    # Neither copied is still "nothing known", whatever the two flags say.
+    assert engagement_facts((), calls_known=False, meetings_known=False) is None
+    assert engagement_facts((), meetings_known=False) == EngagementFacts(meetings_known=False)
 
 
 # --- They sit last, and never count toward the rating --------------------------------------------
@@ -349,9 +381,12 @@ async def test_only_connected_calls_and_held_meetings_count(world: World) -> Non
         a_meeting("m8", "103", utc(11, 1), contact_ids=["201"], outcome="COMPLETED"),
     )
     async with world.factory() as session:
-        found = await store.company_touches(session, ["101", "102", "103", "102"], now=NOW)
+        read = await store.company_touches(session, ["101", "102", "103", "102"], now=NOW)
 
-    assert found is not None and sorted(found) == ["102", "103"]  # 101 has neither
+    assert (read.calls_copied, read.meetings_copied) == (True, True)
+    found = read.companies
+    assert sorted(found) == ["102", "103"]  # 101 has neither
+    assert read.of("101") == () and read.of("103") == found["103"]
     assert {(t.contact, t.at, t.title) for t in found["102"] if t.meeting is None} == {
         ("201", utc(10, 28), "CFO"),  # Jo's newest connected call only
         (None, utc(11, 1), None),
@@ -382,8 +417,10 @@ async def test_only_connected_calls_and_held_meetings_count(world: World) -> Non
 async def test_with_no_calls_and_no_meetings_in_our_copy_nothing_is_known(world: World) -> None:
     await a_copy(world)
     async with world.factory() as session:
-        assert await store.company_touches(session, ["101", "102"], now=NOW) is None
-        assert await store.company_touches(session, [], now=NOW) == {}
+        none = await store.company_touches(session, ["101", "102"], now=NOW)
+        assert (none.calls_copied, none.meetings_copied, none.companies) == (False, False, {})
+        assert none.of("101") is None
+        assert (await store.company_touches(session, [], now=NOW)).companies == {}
         records = await store.active_records(session, owner_id=None, now=NOW)
         one = await store.one_deal(session, "502", now=NOW)
     assert records and all(record.touches is None for record in records)
@@ -391,15 +428,61 @@ async def test_with_no_calls_and_no_meetings_in_our_copy_nothing_is_known(world:
     assert one is not None and one.touches is None
 
     # One call anywhere in our copy, even one that doesn't count: now a company with none is
-    # quiet (no touches), not unknown.
+    # quiet on calls (no touches), not unknown. Meetings still aren't copied, so they aren't
+    # judged (T1-5, finding 2): meetings have their own HubSpot permission.
     await add(world, a_call("c1", "103", utc(11, 1), outcome="No answer"))
     async with world.factory() as session:
-        assert await store.company_touches(session, ["101", "102"], now=NOW) == {}
+        calls = await store.company_touches(session, ["101", "102"], now=NOW)
+        assert (calls.calls_copied, calls.meetings_copied, calls.companies) == (True, False, {})
         records = await store.active_records(session, owner_id=None, now=NOW)
         one = await store.one_deal(session, "502", now=NOW)
     assert all(record.touches == () for record in records)
-    assert all(record.facts.engagement == EngagementFacts() for record in records)
+    calls_only = EngagementFacts(meetings_known=False)
+    assert all(record.facts.engagement == calls_only for record in records)
     assert one is not None and one.touches == () and one.lease_ends == ()
+    assert (one.calls_copied, one.meetings_copied) == (True, False)
+
+    # A meeting anywhere too (with a company that has no deal here): now both are judged.
+    await add(world, a_meeting("m1", "999", utc(10, 20)))
+    async with world.factory() as session:
+        both = await store.company_touches(session, ["101", "102"], now=NOW)
+        records = await store.active_records(session, owner_id=None, now=NOW)
+    assert (both.calls_copied, both.meetings_copied) == (True, True)
+    assert all(record.facts.engagement == EngagementFacts() for record in records)
+
+
+@pytest.mark.integration
+async def test_with_calls_copied_and_no_meetings_no_deal_is_told_to_book_a_meeting(
+    world: World,
+) -> None:
+    """PLAN-V40 T1-5, finding 2. Calls are copied and meetings aren't (their permission is
+    waiting). A client called 2 days ago, with 2 people reached, was flagged "No meeting in 90
+    days", got a Today step to book one, and could score 75 at most. Now the meetings part
+    isn't judged: no flag, and the score is out of the 75 points that can be."""
+    await a_copy(world)
+    await add(
+        world,
+        a_contact("201", "Jo Sample", "CFO"),
+        a_contact("202", "Dana Reid", "Office Coordinator"),
+        a_call("c1", "102", NOW - timedelta(days=2), hubspot_contact_id="201", outcome="Connected"),
+        a_call("c2", "102", NOW - timedelta(days=9), hubspot_contact_id="202", outcome="Connected"),
+    )
+    async with world.factory() as session:
+        record = await store.one_deal(session, "502", now=NOW)
+    assert record is not None and (record.calls_copied, record.meetings_copied) == (True, False)
+    facts = record.facts
+    assert facts.engagement is not None and facts.engagement.meetings_known is False
+
+    today = NOW.astimezone(MELBOURNE).date()
+    found = {r.id: r for r in check_deal(facts, today=today, quiet_days=QUIET).results}
+    assert (found["no_meeting"].state, found["no_meeting"].action) == ("not_known", None)
+    assert found["no_meeting"].words == "Not known yet. Our HubSpot copy has no meetings."
+    assert found["one_person"].state == "clear"  # two people reached by calls alone
+
+    score = score_deal(facts, today=today).engagement
+    assert (score.value, score.band, score.got, score.of) == (100, "strong", 75, 75)
+    assert [lost.kind for lost in score.lost] == []
+    assert score.note == "Our HubSpot copy has no meetings yet, so this score leaves meetings out."
 
 
 # --- Two queries for the whole list, never one a deal --------------------------------------------

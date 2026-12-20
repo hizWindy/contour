@@ -28,6 +28,10 @@ waiting:
   needs_contacts: Needs HubSpot contacts
   not_known: Not known yet. The next full HubSpot sync fills it in.
   no_calls: Not known yet. Our HubSpot copy has no calls or meetings.
+  # Our copy holds calls and no meetings (meetings need their own HubSpot permission), or
+  # meetings and no calls: the check that needs the missing one can't say.
+  no_meetings: Not known yet. Our HubSpot copy has no meetings.
+  calls_missing: Not known yet. Our HubSpot copy has no calls.
 
 checks:
   - id: close_date_passed

@@ -87,8 +87,8 @@ class DealCheck(OutModel):
         description=(
             "flag: it flags the deal, and counts toward the rating when `counts` is true. clear: "
             "nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: "
-            "our copy lacks the fact yet (for an engagement check: no calls and no meetings "
-            "copied). Only a flag counts"
+            "our copy lacks the fact yet (for an engagement check: no calls or no meetings "
+            "copied, and `words` says which). Only a flag counts"
         )
     )
     words: str | None = Field(
@@ -146,7 +146,10 @@ class DealScore(OutModel):
     """One score of a deal, with what it lost."""
 
     value: int | None = Field(
-        description="From 0 to 100. null: it can't be judged yet, and `note` says why",
+        description=(
+            "From 0 to 100: `got` as a share of `of`. null: it can't be judged yet, and `note` "
+            "says why"
+        ),
         examples=[30],
     )
     band: Band | None = Field(
@@ -159,14 +162,22 @@ class DealScore(OutModel):
     of: int = Field(
         description=(
             "Admin: the checklist items that could be judged (an item we can't judge yet, like "
-            "a field with no age, isn't counted). Engagement: 100"
+            "a field with no age, isn't counted). Engagement: the points of the parts that "
+            "could be judged: 100, or 75 while our copy holds calls and no meetings (the "
+            "meetings part is left out, and `note` says so)"
         ),
         examples=[100],
     )
     lost: list[LostPoint] = Field(
         description="What it is missing, each in words with its points. Empty at 100"
     )
-    note: str | None = Field(description="Why it has no value, in plain words. null with a value")
+    note: str | None = Field(
+        description=(
+            "With no value: why, in plain words. With a value: what the score couldn't count, "
+            "like 'Our HubSpot copy has no meetings yet, so this score leaves meetings out.' "
+            "null when everything was counted"
+        )
+    )
 
 
 class DealScores(OutModel):

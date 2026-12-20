@@ -517,6 +517,37 @@ SPOILS = [
 ]
 
 
+def test_a_part_whose_table_isnt_copied_leaves_both_sides_of_the_share() -> None:
+    """PLAN-V40 T1-5, finding 2: with calls copied and meetings not, "no meeting" cost every
+    deal 25 points. The meetings part is now left out: the score is a share of the 75 points
+    that can be judged, and its note says so."""
+    busy = talk(call=2, people=((2, "the CFO"), 9))  # a call 2 days ago, two people, one senior
+    whole = engaged(busy)
+    assert (whole.value, whole.got, whole.of, whole.note) == (75, 75, 100, None)
+    assert [lost.kind for lost in whole.lost] == ["meetings"]
+
+    calls_only = engaged(busy.model_copy(update={"meetings_known": False}))
+    assert (calls_only.value, calls_only.band) == (100, "strong")
+    assert (calls_only.got, calls_only.of, calls_only.lost) == (75, 75, ())
+    assert calls_only.note == (
+        "Our HubSpot copy has no meetings yet, so this score leaves meetings out."
+    )
+
+    # A weaker deal: 20 + 10 + 0 of the 75 points that can be judged is 40.
+    weak = engaged(talk(call=22, people=(22,)).model_copy(update={"meetings_known": False}))
+    assert (weak.value, weak.band, weak.got, weak.of) == (40, "weak", 30, 75)
+    assert [lost.kind for lost in weak.lost] == ["last_contact", "people", "senior"]
+
+    # Meetings copied and calls not: every part is judged, from the meetings alone.
+    meetings_only = engaged(
+        talk(meetings=(5, 20), people=(5,)).model_copy(update={"calls_known": False})
+    )
+    assert (meetings_only.got, meetings_only.of) == (40 + 25 + 10, 100)
+    assert meetings_only.note == (
+        "Our HubSpot copy has no calls yet, so this score counts meetings only."
+    )
+
+
 @pytest.mark.parametrize("spoil", SPOILS)
 def test_a_wrong_scores_file_is_refused(
     spoil: Callable[[dict[str, Any]], None], tmp_path: Path

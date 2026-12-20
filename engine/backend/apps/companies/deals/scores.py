@@ -14,6 +14,10 @@ and no HubSpot call, so the same deal on the same day always gets the same score
 - **The Engagement score** (`engagement_score`), out of 100: the last real contact, the meetings
   held, the client people reached and a senior person reached, from `EngagementFacts`. While our
   copy holds no calls and no meetings at all it has no value: it says so and never guesses.
+  While it holds calls and no meetings (meetings have their own HubSpot permission), the
+  meetings part isn't judged: it leaves both sides of the share, as an Admin item that can't be
+  judged does, and the score's note says so. With meetings and no calls, the score counts the
+  meetings only, and says so (PLAN-V40 T1-5).
 - **The band** (`band_of`): Strong, Fair or Weak.
 - **The lost points** say what a score is missing, each in words with its points, like
   "No meeting in 90 days" (0 of 25). An Admin item is worth 1.
@@ -260,6 +264,9 @@ class _Engagement(BaseModel):
     people: _Counted
     senior: _Senior
     not_known: Words
+    # What the score says while our copy holds only one of the two (T1-5).
+    no_meetings: Words
+    no_calls: Words
 
     @field_validator("days")
     @classmethod
@@ -278,7 +285,11 @@ class _Engagement(BaseModel):
         _fits(self.meetings, _counted_blanks("meetings"), "engagement.meetings")
         _fits(self.people, _counted_blanks("people"), "engagement.people")
         _fits(self.senior, SENIOR_BLANKS, "engagement.senior")
-        _fits(self, {"not_known": NO_BLANK}, "engagement")
+        _fits(
+            self,
+            {"not_known": NO_BLANK, "no_meetings": NO_BLANK, "no_calls": NO_BLANK},
+            "engagement",
+        )
         if self.most != 100:
             raise ValueError(
                 f"the Engagement score's parts add up to {self.most} points, and must add up to 100"
@@ -339,9 +350,16 @@ class Score(BaseModel):
     value: int | None
     band: Band | None
     got: int = Field(description="Admin: the checklist items done. Engagement: its points")
-    of: int = Field(description="Admin: the items that could be judged. Engagement: 100")
+    of: int = Field(
+        description="Admin: the items that could be judged. Engagement: the points of the parts "
+        "that could be judged, 100 when all four could"
+    )
     lost: tuple[LostPoint, ...] = ()
-    note: str | None = None
+    note: str | None = Field(
+        None,
+        description="Why it has no value. With a value: what it couldn't count, like meetings "
+        "while our copy holds none",
+    )
 
 
 class FieldAge(BaseModel):
@@ -524,10 +542,12 @@ def engagement_score(
     since = today - timedelta(days=part.days)
     lost: list[LostPoint] = []
     total = 0
+    judged = 0
 
     def add(kind: LostKind, label: str, got: int, of: int, detail: str, line: str) -> None:
-        nonlocal total
+        nonlocal total, judged
         total += got
+        judged += of
         if got < of:
             lost.append(
                 LostPoint(kind=kind, label=label, detail=detail, words=line, got=got, of=of)
@@ -548,19 +568,21 @@ def engagement_score(
         if ago is None
         else part.last_contact.words.format(span=span(ago)),
     )
-    # Meetings held in the look-back.
+    # Meetings held in the look-back. While our copy holds no meetings at all, this part isn't
+    # judged: none in the copy is not none held, so it leaves both sides of the share.
     held = facts.meetings_since(since)
     meetings = _some(held, "meeting", "meetings")
-    add(
-        "meetings",
-        part.meetings.label.format(days=part.days),
-        part.meetings.points(held),
-        part.meetings.most,
-        str(held) if held else part.meetings.detail_none,
-        part.meetings.words.format(meetings=meetings, days=part.days)
-        if held
-        else part.meetings.words_none.format(days=part.days),
-    )
+    if facts.meetings_known:
+        add(
+            "meetings",
+            part.meetings.label.format(days=part.days),
+            part.meetings.points(held),
+            part.meetings.most,
+            str(held) if held else part.meetings.detail_none,
+            part.meetings.words.format(meetings=meetings, days=part.days)
+            if held
+            else part.meetings.words_none.format(days=part.days),
+        )
     # Client people reached in the look-back.
     reached = facts.people_since(since)
     people = _some(len(reached), "person", "people")
@@ -584,7 +606,12 @@ def engagement_score(
         part.senior.detail_none,
         part.senior.words_none.format(days=part.days),
     )
-    return Score(value=total, band=band_of(total, rules), got=total, of=part.most, lost=tuple(lost))
+    # The share of the points that could be judged: the points themselves when all four could.
+    value = share(total, judged)
+    note = None if facts.whole else part.no_meetings if facts.calls_known else part.no_calls
+    return Score(
+        value=value, band=band_of(value, rules), got=total, of=judged, lost=tuple(lost), note=note
+    )
 
 
 def score_deal(

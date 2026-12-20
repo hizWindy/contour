@@ -25,6 +25,11 @@ database and no HubSpot call, so the same deal always gets the same answer.
   Each has `counts: false` in `rules.yaml`: it shows and has its action, but never counts toward
   the rating, so it is a deal's top flag only when nothing else flags. While our copy holds no
   calls and no meetings at all, the first two can't say yet.
+- **Calls and meetings are judged each on their own** (PLAN-V40 T1-5). Meetings have their own
+  HubSpot permission, so our copy can hold calls and no meetings (`meetings_known` False), or
+  the other way round. "No meeting" then can't say, instead of flagging every deal. "Only one
+  person" can't say either, unless what is copied already shows two people: the part we can't
+  see may hold the second one.
 - **How far back they look** (`within_meetings_copy`): our copy of HubSpot's meetings keeps the
   last 90 days (`core.hubspot.meetings.DAYS_BACK`). A check that reads meetings, or the
   Engagement score's look-back in `scores.yaml`, can't look further: the backend won't start
@@ -201,6 +206,9 @@ class _Waiting(BaseModel):
     not_known: str = Field(min_length=1, max_length=120)
     # What an engagement check says while our copy holds no calls and no meetings (PLAN-V40).
     no_calls: str = Field(min_length=1, max_length=120)
+    # And while it holds one of the two only (T1-5): the other one isn't judged.
+    no_meetings: str = Field(min_length=1, max_length=120)
+    calls_missing: str = Field(min_length=1, max_length=120)
 
 
 class _Fields(BaseModel):
@@ -369,6 +377,19 @@ class EngagementFacts(BaseModel):
     people: tuple[Reached, ...] = Field(
         (), description="Each client person on those calls and meetings, the newest reached first"
     )
+    calls_known: bool = Field(
+        True, description="False: our copy holds no calls at all yet, so none is no finding"
+    )
+    meetings_known: bool = Field(
+        True,
+        description="False: our copy holds no meetings at all yet (they have their own HubSpot "
+        "permission), so none is no finding",
+    )
+
+    @property
+    def whole(self) -> bool:
+        """Our copy holds calls and meetings both, so a count of people is the whole count."""
+        return self.calls_known and self.meetings_known
 
     @property
     def last_contact(self) -> date | None:
@@ -443,12 +464,18 @@ class Touch:
 
 
 def engagement_facts(
-    touches: Iterable[Touch] | None, rules: "DealRules | None" = None
+    touches: Iterable[Touch] | None,
+    rules: "DealRules | None" = None,
+    *,
+    calls_known: bool = True,
+    meetings_known: bool = True,
 ) -> EngagementFacts | None:
     """The engagement facts of one company from its connected calls and held meetings
     (`store.company_touches`). None stays None: our copy holds no calls and no meetings at all,
-    so nothing is judged. A person on a call and in a meeting is one person, with the newer day."""
-    if touches is None:
+    so nothing is judged. A person on a call and in a meeting is one person, with the newer day.
+    `calls_known` and `meetings_known` say which of the two our copy holds at all: the one it
+    doesn't hold is not judged (PLAN-V40 T1-5)."""
+    if touches is None or not (calls_known or meetings_known):
         return None
     rules = rules or load_rules()
     last_call: date | None = None
@@ -474,6 +501,8 @@ def engagement_facts(
         last_call=last_call,
         meetings=tuple(sorted(meetings.values(), reverse=True)),
         people=tuple(Reached(last=day, senior=role) for day, role in reached),
+        calls_known=calls_known,
+        meetings_known=meetings_known,
     )
 
 
@@ -588,11 +617,17 @@ def _waiting(rule: CheckRule, rules: DealRules, state: CheckState) -> CheckResul
     return CheckResult(id=rule.id, state=state, words=words, counts=rule.counts)
 
 
-def _no_calls_yet(rule: CheckRule, rules: DealRules) -> CheckResult:
-    """An engagement check while our copy holds no calls and no meetings at all."""
-    return CheckResult(
-        id=rule.id, state="not_known", words=rules.waiting.no_calls, counts=rule.counts
-    )
+def _no_calls_yet(
+    rule: CheckRule, rules: DealRules, known: EngagementFacts | None = None
+) -> CheckResult:
+    """An engagement check that can't say: our copy holds no calls and no meetings at all
+    (`known` None), or only one of the two, and the words say which is missing."""
+    waiting = rules.waiting
+    if known is None or not (known.calls_known or known.meetings_known):
+        words = waiting.no_calls
+    else:
+        words = waiting.calls_missing if known.meetings_known else waiting.no_meetings
+    return CheckResult(id=rule.id, state="not_known", words=words, counts=rule.counts)
 
 
 def _has(text: str, phrase: str) -> bool:
@@ -725,9 +760,10 @@ def _few_contacts(
 def _no_meeting(
     facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
 ) -> CheckResult:
-    """No held meeting with the company in the last `days` days."""
-    if facts.engagement is None:
-        return _no_calls_yet(rule, rules)
+    """No held meeting with the company in the last `days` days. While our copy holds no
+    meetings at all, it can't say: none in the copy is not none held."""
+    if facts.engagement is None or not facts.engagement.meetings_known:
+        return _no_calls_yet(rule, rules, facts.engagement)
     days = rule.days or 0
     if facts.engagement.meetings_since(today - timedelta(days=days)):
         return _clear(rule)
@@ -739,12 +775,18 @@ def _one_person(
 ) -> CheckResult:
     """The connected calls and held meetings of the last `days` days reached `most` people or
     fewer (one), and at least one: with nobody reached, there is no second person to ask for,
-    and the other checks say the client is quiet."""
+    and the other checks say the client is quiet. While our copy holds calls or meetings but not
+    both, it can't say unless what it holds already shows more than `most` people: the part we
+    can't see may hold the second person."""
     if facts.engagement is None:
         return _no_calls_yet(rule, rules)
     days = rule.days or 0
     reached = len(facts.engagement.people_since(today - timedelta(days=days)))
-    if reached == 0 or reached > (rule.most or 0):
+    if reached > (rule.most or 0):
+        return _clear(rule)
+    if not facts.engagement.whole:
+        return _no_calls_yet(rule, rules, facts.engagement)
+    if reached == 0:
         return _clear(rule)
     return _flag(rule, days=str(days))
 

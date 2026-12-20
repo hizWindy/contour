@@ -1107,7 +1107,8 @@ def _ago(days: int) -> str:
 
 def _engagement_words(facts: DealFacts, today: date, days: int) -> str:
     """The company's connected calls and held meetings in a sentence, as the Engagement score
-    counts them. Never a name: a person is a count, or a senior role like "the CFO"."""
+    counts them. Never a name: a person is a count, or a senior role like "the CFO". A part our
+    copy doesn't hold at all (calls, or meetings) is said to be not known, never none."""
     found = facts.engagement
     if found is None:
         return "Our HubSpot copy holds no calls and no meetings yet, so engagement isn't known."
@@ -1115,19 +1116,28 @@ def _engagement_words(facts: DealFacts, today: date, days: int) -> str:
     held = found.meetings_since(since)
     reached = found.people_since(since)
     senior = sorted({person.senior for person in reached if person.senior})
-    parts = [
-        f"The last connected call was on {day(found.last_call)}"
-        if found.last_call is not None
-        else "No connected call is on record",
-        f"{'1 meeting was' if held == 1 else f'{held} meetings were'} held in the last {days} days"
-        + (f", the latest on {day(found.meetings[0])}" if held else ""),
-        f"{'1 client person was' if len(reached) == 1 else f'{len(reached)} client people were'} "
-        f"reached in the last {days} days"
-        + (f", with {', '.join(senior)} among them" if senior else ", none of them senior")
-        if reached
-        else f"no client person was reached in the last {days} days",
-    ]
-    return f"{parts[0]}. Also, {parts[1]}, and {parts[2]}."
+    if not found.calls_known:
+        call = "Our HubSpot copy holds no calls yet, so connected calls aren't known"
+    elif found.last_call is not None:
+        call = f"The last connected call was on {day(found.last_call)}"
+    else:
+        call = "No connected call is on record"
+    if not found.meetings_known:
+        met = "our HubSpot copy holds no meetings yet, so held meetings aren't known"
+    else:
+        met = (
+            f"{'1 meeting was' if held == 1 else f'{held} meetings were'} held in the last "
+            f"{days} days" + (f", the latest on {day(found.meetings[0])}" if held else "")
+        )
+    seen = "" if found.whole else " that we can see"
+    if reached:
+        count = "1 client person was" if len(reached) == 1 else f"{len(reached)} client people were"
+        people = f"{count} reached in the last {days} days{seen}" + (
+            f", with {', '.join(senior)} among them" if senior else ", none of them senior"
+        )
+    else:
+        people = f"no client person was reached in the last {days} days{seen}"
+    return f"{call}. Also, {met}, and {people}."
 
 
 def _score_words(name: str, score: Score) -> list[str]:
