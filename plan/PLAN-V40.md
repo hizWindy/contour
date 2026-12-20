@@ -1,22 +1,25 @@
-# The deal check and the company page: plan, version 40
+# The deal check, the company page and Key projects: plan, version 40
 
-This plan adds two things to Contour HQ.
+This plan adds three things to Contour HQ.
 
 1. **The deal check** (Levi's "deal check-in or spot check"). A deal's page opens on an AI verdict, with an Admin score and an Engagement score beside it. Under it are the gaps in HubSpot: what's missing, what hasn't been updated for a while, and what doesn't match the calls. Each gap has its fix, and one click sends them all to the deal's owner as a task. The review is fast: most reviews are made before anyone opens the deal, and when someone does wait, the verdict shows first.
 2. **The company page.** A company's full page uses the whole screen, in two columns, with the work first. It fits one laptop screen, and it works well on a phone.
+3. **Key projects, quicker to work** (the Strategy meeting tab). "Add to Key projects" and "Export to Excel" move to the top of the page. A project's panel shows "Take it off the list", the project's actions and its meetings, and steps to the next project. Each "Talk about these first" card gets one button that fixes it. And Export gives a real Excel file, laid out to read and to print.
 
-One session builds it, in five parts, on `plan-v40`, on Claude Fable 5.2. Paid checks, HubSpot writes, live settings, merging and deploying wait for Al-khair at the laptop.
+One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid checks, HubSpot writes, live settings, merging and deploying wait for Al-khair at the laptop.
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log).
+- **Status:** written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 0 of 3. Parts 1 to 5: 0 of 26. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 0 of 3. Parts 1 to 6: 0 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
   - Al-khair's three screenshots of a company's full page (21 Dec). They show real people and phone numbers, so they stay off GitHub. This plan describes them in words.
+  - Al-khair's chat of 20 and 21 Dec about Key projects (see "Al-khair's asks"), and his design canvas "Key projects: proposed changes" (https://claude.ai/artifact/MmedasmkDapc9nsnqUSxKX, private to him). A copy is in [`design/prototypes/key-projects/`](../design/prototypes/key-projects/README.md), so the cloud doesn't need the link. Its data is made up.
+  - Al-khair's screenshot of the live Key projects page (20 Dec). It shows a real client, so it stays off GitHub.
   - The code on `master` (`d66e6109`), read on 21 Dec (see "What exists already").
   - Anthropic's guides on speed, as cached in Claude Code's `claude-api` skill on 3 Nov 2026: [Reduce latency](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency), [Fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode), [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) and the cookbook [Latency optimization on the Claude API](https://platform.claude.com/cookbook/latency-optimization-latency-optimization). S1 checks the live pages.
 - **Comes after:** [PLAN-V38](PLAN-V38.md) (the Strategy meeting tab). Its laptop and deploy checks are still open. S1 does them first.
@@ -29,6 +32,10 @@ One session builds it, in five parts, on `plan-v40`, on Claude Fable 5.2. Paid c
   - **PLAN-V31's AI check** (`engine ai-check`): two more setups, Claude Opus 5.5 at high effort, and the same in fast mode (choices 14 and 36).
   - **PLAN-V29's choice 33** (a review never starts ahead): one deal ahead on a spot check (choice 31).
   - **PLAN-V31's made-ahead reviews:** 3 at a time instead of 1, and made again when a deal changes (choices 27 and 28).
+  - **PLAN-V38's "Key projects is read-only"** (its decision 7): a "Talk about these first" card may save a new date or a next action. Both go the way a status update's do (choices 45 and 46).
+  - **PLAN-V38's choices 16 and 17** (the list's foot): "Add to Key projects" moves beside the search box, and "Export to Excel" into the page's header (choices 38 and 40). The export is a real Excel file, not a CSV (choices 47 to 49).
+  - **PLAN-V38's choice 8** (Edit): "Take it off the list" moves out of Edit, to the top of the panel (choice 39).
+  - **PLAN-V38's panel and its Actions page:** the panel gets two more tabs and Previous and Next, a project's name opens it on every page, and Actions gets a search (choices 41 to 44).
 
 ## What it does
 
@@ -42,6 +49,8 @@ One session builds it, in five parts, on `plan-v40`, on Claude Fable 5.2. Paid c
 
 **Part 5: A fast review.** Reviews made before anyone opens the deal, made again when the deal changes, the next deal ready before you press J, the verdict first, and fast mode only when someone waits. It answers "Do I have to wait?"
 
+**Part 6: Key projects, quicker to work.** The buttons at the top, a panel with a project's actions and meetings, a search on Actions, one fix button on each "Talk about these first" card, and a designed Excel file. It answers "Can I do it from here, without hunting?"
+
 ## Why
 
 - **Levi wants to check any deal in a minute,** without digging in HubSpot (our read, not confirmed). Contour's own HubSpot deal fields already ask reps "Have you tagged the decision maker?", "Have you added 2 relevant contacts to the deal?" and "Have you talked to a second client contact?". The check answers those for him.
@@ -49,6 +58,10 @@ One session builds it, in five parts, on `plan-v40`, on Claude Fable 5.2. Paid c
 - **Most of it is built:** the 8 checks, the rating, "Missing for the stage" with Fill in HubSpot, Claude's review (made ahead at 6:15 am, reused for 7 days), Make it a task, and J and K on the Deals list. So this is an add-on, not a rebuild. Al-khair: the deal review is "great" as it stands.
 - **A review on Claude Opus 5.5 at high effort is slower** than today's Claude Sonnet 5.5 at medium, because it thinks more (not measured yet). On 3 Dec a live review took about 1 minute 55 seconds a try, when it ran out of room and was tried again (PLAN-V31's Log). Al-khair wants it fast.
 - **The company page is long and narrow.** For one company it's about 1,860px tall (two laptop screens). It uses 896px of a 1,400px window. People and the calls come last.
+- **Key projects hides its own buttons.** "Add to Key projects" and "Export to Excel" sit at the foot of the list, under every row. "Take it off the list" is inside Edit. An add has no Undo. On 20 Dec Al-khair added a project on the live site and couldn't see how to remove it.
+- **A card says what's wrong, but the fix is somewhere else.** "Strategy by passed 12 days ago." opens the panel. The date is changed on Status updates.
+- **One project's story is on three pages:** its update on Status updates, its actions on Actions and what was said in Minutes. Actions has no search, and a project's name there isn't a link.
+- **The export is a plain CSV.** It opens with no widths, no bold and no layout, so it reads worse than the Smartsheet it replaces. Whether the meeting prints it isn't confirmed (L6).
 
 ## Al-khair's asks (21 Dec), in Al-khair's words
 
@@ -60,11 +73,19 @@ One session builds it, in five parts, on `plan-v40`, on Claude Fable 5.2. Paid c
 - "along the way the fable I want him to imrpove it"
 - "the opus or reviewing should be somehow fast … if theres an algorithm or resources ya know we can utlize or any technique we can use to fasten the deal review inclue it"
 
+On Key projects (20 and 21 Dec):
+
+- "I think it needs functionalities whereas I can delete a project that I add and also the adding key project should be at the top and also im thinking of switcher drop down of added key projects whereas I can swithc tabs … in the main key projects it shows the overall and in the status updates and other tabs must have seperation"
+- "as much as possible the quick action button and things sould be at the top and its pretty quick to understand by the contour people"
+- "so what can we add in this that will help this process ? like buttons or what ? or another processes that might help them." Then, on a card with a fix button: "ah so we can add some interactive cards like that ?"
+- "I think also the export to excel should be move up heheh and the content of the excel is also should be good in terms of display and good design"
+- "add this changes we want hehe properly"
+
 ## Go signals
 
 | Say | Where | What it does |
 |---|---|---|
-| `implement v40` | a cloud session | S0, then Parts 1 to 5, from the first step that isn't ticked |
+| `implement v40` | a cloud session | S0, then Parts 1 to 6, from the first step that isn't ticked |
 | `merge v40` | the laptop | the checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v40`. No push |
 | `deploy v40` | the laptop | pushes `master`, which deploys, then checks live (M2) |
 
@@ -84,6 +105,14 @@ One session builds it, in five parts, on `plan-v40`, on Claude Fable 5.2. Paid c
 7. **The company page:** two columns, the work first, empty parts in one line, each fact once, and good on a phone.
 8. **Claude Fable 5.2 builds it,** and may improve on the company page's layout along the way.
 9. **The review should be fast.** Use any technique that helps, and measure each one before it's switched on (Al-khair, 21 Dec).
+
+On Key projects (the chat of 20 and 21 Dec):
+
+10. **Quick actions sit at the top,** where Contour's people see them at once: Add, Take it off the list and Export.
+11. **No project switcher.** Al-khair's first idea was a dropdown that switches between projects and splits Status updates and the other pages by project. The chat settled on the panel instead (choices 41 to 43), and the canvas he then asked for has no switcher. He can still ask for one after a try (A12).
+12. **Cards that act.** Each "Talk about these first" card gets a button that fixes it.
+13. **Export gives a designed Excel file,** and its button moves up.
+14. **The canvas is the reference, and nothing was built before this plan.** Al-khair's word on 20 Dec was "dont modify yet".
 
 ## The deal page we want (made-up example)
 
@@ -165,6 +194,72 @@ Activity                                     │   Melbourne · 51 staff · leas
 - **Repeats:** the staff count shows 4 times, and the last call note twice.
 - **To check:** in the first screenshot the left edge looked cut off ("he last call note"). It may be the crop, or the page may scroll sideways. Not confirmed.
 
+## The Key projects page we want (made-up example)
+
+The design canvas shows every state. A copy is in [`design/prototypes/key-projects/`](../design/prototypes/key-projects/README.md). Where the canvas and this plan differ, the plan wins.
+
+```
+Key projects                        [Sync with HubSpot] [Export to Excel] [⚙] [Start meeting]
+What's on the list, and what needs talking about?
+Up to date: today, 6:00 am
+
+Talk about these first
+  Northwind                                 Orchard
+  Strategy by passed 12 days ago.           An action is late: the contract
+  [Set a new date]                          draft was due Thu 17 Dec.
+                                            [Open the action]
+
+Business development A$16.63M · 4      Client relations A$8.75M · 1
+[Everyone] [Mine]  [Search projects, places or people]  [+ Add to Key projects]
+```
+
+"Set a new date" opens a small form in the card:
+
+```
+  Northwind
+  Strategy by passed 12 days ago.
+  New Strategy by  [15 Jan 2027]   [Save] [Cancel]
+```
+
+After the save, a message says "Northwind: Strategy by is now 15 Jan 2027. Saved in Contour HQ.", with Undo. The row moves to next quarter, the totals follow, and the card shows its next reason or leaves.
+
+The panel opens from a row, a card, or a project's name on any page:
+
+```
+[‹] [›]  2 of 14                                             [×]
+Business development · To handover/strategy this quarter
+Northwind
+Head office fit-out
+[Edit] [Take it off the list]
+
+Status   Actions 2   Meetings 2   Win plan
+  ☐ Call their CFO about the new strategy date
+    Due Wed 23 Dec · Jo S. · from the 15 Dec meeting
+  ☑ Send the revised floor plan
+    Done · Jo S. · from the 8 Dec meeting
+  Show these on Actions
+```
+
+The Excel file's first sheet:
+
+```
+Contour Key Project Strategy Meetings         From HubSpot, up to date Mon 21 Dec 2026, 6:00 am
+For the meeting on Tue 22 Dec 2026, 9:00 am   Exported by Jo Sample · Has client names: keep it inside Contour
+
+This quarter, BD and CR   Business development   Client relations   Talk about these first
+A$19,880,000              A$16,630,000           A$8,750,000        2 projects
+3 projects                4 projects             1 project          Northwind, Orchard
+
+Company | Project | Location | Value (A$) | Strategy by | Contract by | Rating | Status update | …
+█ Business development   A$16,630,000 · 4 projects
+▌ To handover/strategy this quarter · 2 projects                         A$11,130,000
+  Northwind    Head office fit-out   Sydney   4,930,000   9 Dec 2026    31 Mar 2027   4   …
+  Talk first                                              Date passed
+  Total                                       11,130,000
+
+Sheets: [Key projects] [Data]
+```
+
 ## Words used here
 
 - **F:** a website file, under `engine/frontend/src/`.
@@ -180,6 +275,9 @@ Activity                                     │   Melbourne · 51 staff · leas
 - **Made ahead:** a review written before anyone opens the deal, so the page only reads it (PLAN-V31).
 - **Fingerprint:** a short code made from what a review read. The same facts give the same code, so a changed code means something changed.
 - **Fast mode:** Claude's faster writing on the same model, at twice the price.
+- **Panel:** a project's side sheet on Key projects, at `?project=<id>`. It comes from the bottom on a phone.
+- **Card:** one tile under "Talk about these first", with the reasons a project needs a decision.
+- **Run tick, Join tick, either tick:** the Strategy meeting's two access ticks, "Run the meeting and send the minutes" (`strategy_meeting.run`) and "See key projects and update your own" (`strategy_meeting.join`). "Either tick" means a person with one of them.
 
 ## What exists already (so nothing is built twice)
 
@@ -198,13 +296,23 @@ Activity                                     │   Melbourne · 51 staff · leas
   - The morning job may write 3 reviews at a time (`deal_reviews_ahead_at_once`), but the Jobs lane (`claude_jobs_concurrency`) is 1, so they run one by one.
   - A saved review keeps what it was made with (`facts`) and how far it got (`stage`: reading, checking, writing, ready). The HubSpot copy is refreshed once a day, at 6:00 am.
 - **The company page:** F `apps/companies/company-page.tsx` (`max-w-4xl` at line 149, and the phone's fixed bar with Prep a call and Log call at line 124) and `company-view.tsx`, which the 768px dialog (`company-dialog.tsx`) uses too.
+- **Key projects** (PLAN-V38), read on 21 Dec:
+  - **The page:** F `apps/strategy-meeting/projects/index.tsx`, `header.tsx` ("Up to date…", Sync with HubSpot, Meeting settings and Start meeting) and `list.tsx` (the two tabs, Everyone or Mine, the search and the sections; at its foot, "Add to Key projects" for the Run tick and "Export to Excel" for either tick). `set-up.tsx` is the Add pop-up: it stays open, so several deals go on in a row, and an add's message has no Undo.
+  - **The cards and the panel:** `talk-first.tsx` (a card is one button that opens the panel), `panel.tsx` (at `?project=<id>`, 576px, two tabs: Status and Win plan) and `edit.tsx` (the group, Focus follow-up and the rating; "Take it off the list" for the Run tick, at once, with Undo). A card's reason has a kind: `put_first`, `date_passed`, `late_action`, `moved`, `quiet` or `no_next_action` (`apps/strategy_meeting/rules.py`).
+  - **The routes** (`api_projects.py`): the list, the export, add, one project's panel, move and take off. The Run tick may change any project, and a rep their own (the row's `can_change`). A row carries the company's name, not its id.
+  - **A status update's save** (`api_updates.py`): `PATCH /updates/{project_id}` changes a card (the next action, and the deal's fields like `strategy_on` and `close_on`). Then come the check, the 5-second hold and the save. A save sends the whole card, the status words too.
+  - **Actions and notes:** the Actions read (`api_actions.py`) gives Mine or Everyone, three tabs and 100 rows at a time, with no search. An action, a meeting's note and an agreed change each keep their `project_id` (`tables.py`). On Actions, Status updates and Minutes a project's name is plain text.
+- **The export** (PLAN-V38 T2-5): `apps/strategy_meeting/export.py` makes a CSV, `key-projects-<date>.csv`, in 14 columns, with a total row for each section. Its cells go through `core/csv_safe.py`. Only the Export button reads the route (F `projects/export.tsx`). `openpyxl` is in `pyproject.toml`: the HubSpot import reads Excel with it.
+- **Call prep's link:** `/companies/<id>?prep=1` (F `components/next-step/steps.ts`, `prepHref`).
 
 ## How each part touches the other tabs
 
 - **Today and the Assistant:** they show a deal's top flag and its action. The three new checks come last, so they become the top flag only when nothing else flags. Then an engagement step, like "Book a meeting with the decision maker", reaches Today. Their tests must still pass.
 - **Companies:** the dialog keeps one column. Its order changes to the work first, like the page (TBC at the look).
-- **The Strategy meeting:** unchanged. Its Key projects could show the scores later (not in this plan).
-- **Reporting:** unchanged. Scores by rep aren't in this plan.
+- **The Strategy meeting:** Parts 1 to 5 leave it unchanged. Part 6 changes Key projects, its panel and Actions, and makes a project's name a link on Status updates and Minutes. The meeting screen and the minutes' send aren't touched. Key projects could show the scores later (not in this plan).
+- **Status updates:** a card's save on Key projects writes into the same status update, so a rep sees the new date or next action there too (choice 46).
+- **Companies, from Key projects:** "Prep a call" on a card opens the company's page with call prep, as other pages do.
+- **Reporting:** unchanged. Scores by rep aren't in this plan. Its Strategy meeting report links into Key projects, like "Show only these", and those links must still open the right rows.
 - **Other scheduled jobs:** they share the Jobs lane with the morning reviews. With 3 places, they can run beside them. The daily cap still holds.
 
 ## Choices made for you
@@ -280,11 +388,71 @@ The fastest review is one nobody waits for. So most of this part makes reviews b
 
 37. **Times in the log.** The search log keeps each review's time to the verdict, its time to finish (kept today) and the speed used. Admin → AI tasks shows each task's typical time and its slowest 1 in 10 (TBC: whether Admin shows times today). No speed change counts as a win until M1 shows, in the same run, that the grades held and the wait fell.
 
+### Key projects, quicker to work (Part 6)
+
+This part changes where things are and adds a few quick ways in. The list, its sections, its totals and the meeting screen stay as PLAN-V38 built them.
+
+**The buttons at the top**
+
+38. **"Add to Key projects" sits beside the search box,** at the right of the list's toolbar, for the Run tick as today. It leaves the list's foot. The pop-up is unchanged: it stays open, so several deals go on in a row. Each add's message, "Northwind is on Key projects.", gets Undo, which takes that deal off again.
+39. **"Take it off the list" is in view,** beside Edit at the top of a project's panel. It works at once, with Undo, as it does inside Edit today, and it leaves Edit. The Run tick sees it, as today. A rep still takes off their own project in Status updates (TBC at the look: show it to a rep on their own project too, which the route already allows). The project's history, updates and meeting copies stay, and adding the deal again brings it back.
+40. **"Export to Excel" sits in the page's header,** right after Sync with HubSpot, for either tick as today. It leaves the list's foot. "Up to date: today, 6:00 am" moves under the page's subtitle to make room. Start meeting stays the page's one Navy button. On a phone the header's buttons wrap (TBC at the look: Export as an icon button there, like Meeting settings).
+
+**One project, everything about it**
+
+Al-khair's first idea was a dropdown that switches between projects and splits Status updates and the other pages by project. This part doesn't build one. Each of those pages answers a question across every project, like "12 of 18 ready" or "my actions this week", and a switcher would hide rows without saying so. The panel does the switcher's job: one project, with everything about it, opened from any page.
+
+41. **The panel has four tabs:** Status, Actions, Meetings and Win plan. Actions and Meetings show their counts ("Actions 2"). The four names fit one row in the 576px panel and on a 360px phone.
+    - **Actions:** this project's actions from every meeting. The open ones come first, the late ones on top, then the done ones. A tick works as it does on the Actions page, with the same rule for whose action it is. "Show these on Actions" opens Actions with the project in its search box.
+    - **Meetings:** each meeting that had a note, an action or a change for this project, newest first: the day, what was said about it, the actions agreed and the changes agreed. The newest 5 show, then "Show all" (TBC).
+    - Both read Contour HQ's own tables. There is no AI request, no HubSpot request and no new table.
+42. **Previous and Next** at the panel's top step through the projects in the order the list shows them, filters included, with "2 of 14" beside them. Each is an icon button, with its name as a tooltip and for screen readers. The address changes (`?project=<id>`), so Back steps back. At the first and the last project its button is off. They show on Key projects only (TBC).
+43. **A project's name opens its panel on every page.** On Actions, Status updates and Minutes the name becomes a link that opens the same panel in place, so nobody goes back to Key projects to look something up. The panel's code loads only when it's first opened, so those pages don't get slower. A project that's off the list says so in plain words, as the panel does today.
+44. **Actions gets a search box:** "Search actions, projects or people". The server filters (a `q` on the Actions read), because the page reads 100 rows at a time. It waits 250ms after the last key, and it says what it hides: "Showing 3 of 24 actions.", with "Show all". It's in the address (`?q=`), so a link can open Actions on one project. The tiles keep counting every action (TBC at the look).
+
+**Cards that act**
+
+45. **Each "Talk about these first" card gets one button,** chosen by its first reason:
+    - **A date that passed:** "Set a new date", a small form in the card with one date. It's named "Strategy by" or "Contract by", as the row's date is.
+    - **Weeks with no activity:** "Prep a call", which opens the company's call prep, for someone with the Companies tick. The card needs the company's id for that, which a row doesn't carry today.
+    - **A late action:** "Open the action", which opens Actions on Everyone with the project in the search box.
+    - **No next action:** "Add a next action", a small form in the card: what, by when and who. The project's rep is filled in to start.
+    - **A date that moved twice, or a card someone put first by hand:** no button. It needs talking about, not a click.
+
+    The company's name on the card still opens the panel. The card stops being one big button, because a button can't sit inside a button. Only someone who may change the project sees a button (the row's `can_change`: the Run tick, or its rep; never a Viewer). Everyone else sees the card as today.
+46. **A card's save goes the way a status update's does,** so HubSpot is still written through one path: the check, the 5-second hold with Undo, then the save.
+    - **It sends that one field only,** the date or the next action. A status update's save sends the whole card today, the status words too. So the check and the save learn to name their fields (TBC how: an `only` list on both).
+    - **It writes into the project's own status update,** so Key projects and Status updates never disagree.
+    - **Where it lands follows the field map,** as today. Contract by is HubSpot's close date. Strategy by and the next action stay in Contour HQ until their HubSpot fields are mapped (PLAN-V38's S2). The message says where: "Saved in Contour HQ." or "Saved to HubSpot."
+    - **After the save the list reads again.** The row may move to next quarter, the totals follow, and the card shows its next reason or leaves.
+    - **A save that can't be written** says why in plain words, as a status update's does, and changes nothing.
+
+    This changes PLAN-V38's "Key projects is read-only" for these two fields only. The page's last line follows: "To change a row, use a card's button, save your update in Status updates, or change the deal in HubSpot." (TBC at the look).
+
+**The Excel file**
+
+47. **The export is a real Excel file,** `key-projects-2026-12-21.xlsx`, because a CSV can't hold colours, widths or bold. `openpyxl` is in the backend already, so there's no new package. It has two sheets:
+    - **"Key projects",** to read and to print. The top has the title "Contour Key Project Strategy Meetings", the next meeting's day, when the HubSpot copy was made, who exported it, and "Has client names: keep it inside Contour". Then come four totals: this quarter (BD and CR), Business development, Client relations, and how many projects to talk about first. Then each group sits under a Navy band, and each section under a tinted heading with its count and total, its rows and a Total row. A section with no projects says "No projects here yet."
+    - **"Data",** one plain table: the 14 columns of today's CSV, a header row and one row a project, with no totals. It's for filters and pivot tables.
+
+    The first sheet has 13 columns: the 14 less Section, which the headings show. The columns are TBC at Al-khair's look, as PLAN-V38 left them (A10).
+48. **Its cells are real values, and it prints well.**
+    - **Money is a number** in whole dollars, shown like 4,930,000. **A day is a date,** shown like 9 Dec 2026. So sums, sorting and filters work.
+    - **A Total is a number written by code,** the same sum the page shows. It isn't a formula, so the file can't disagree with the page (TBC).
+    - **Flags are words, not colour alone:** "Talk first" under the company, "Date passed" under a passed date and "Late" under a late action's day, in Terracotta. They still read in a black-and-white print.
+    - **The header row stays in view** when you scroll, and repeats on each printed page. It prints on A4, on its side, one page wide. Long text wraps, and each column has a set width.
+    - **The colours are DESIGN.md's:** Navy bands, a Stone header row and the sections' three marks.
+49. **The safety rules stay, and the CSV goes.**
+    - A text cell that starts with `=`, `+`, `-` or `@` is written as text on both sheets, never as a formula (PLAN-V35's rule).
+    - Only a person with a tick can make the file. It's never cached and never emailed.
+    - The route keeps its address and answers with the Excel file. Only the Export button reads it (checked on 21 Dec), so no second format is kept.
+
 ## Screen sizes
 
 - **The deal page:** 1440 by 900, 1280 by 800, 390 by 844, 375 by 667 and 360 by 740 (`scripts/deal-page.js`). Nothing scrolls sideways.
 - **The Deals list:** the table from 960px of box (1,088px in the Everyone view) and the card below, as today, with the scores in both.
 - **The company page:** the same five sizes, and 1920 by 1080 (the content stops at 1440px), in a new `scripts/company-page.js`. The dialog at 768px.
+- **Key projects, its panel and Actions (Part 6):** 1440 by 900, 1280 by 800, 768 by 1024, 390 by 844 and 360 by 740. The header's buttons wrap, the panel's four tabs stay on one row, a card's form fits its card, and nothing scrolls sideways. Touch targets are 44px.
 
 ## Words on screen
 
@@ -294,6 +462,12 @@ The fastest review is one nobody waits for. So most of this part makes reviews b
 - **Buttons:** "Send to Priya", "Show", "Fill in HubSpot", "Open in HubSpot". The part "Ask Priya".
 - **The company page:** "Activity", "Show all", "Not on record yet: …".
 - **Speed:** "From 3 Dec · Updating…", "Nothing new since the review on 3 Dec." and "Review anyway".
+- **Key projects (Part 6):**
+  - **Buttons:** "Add to Key projects", "Export to Excel", "Take it off the list", "Undo", "Previous project", "Next project" and "Show these on Actions".
+  - **The panel:** the tabs "Status", "Actions", "Meetings" and "Win plan", and "2 of 14".
+  - **The cards:** "Set a new date", "Prep a call", "Open the action", "Add a next action", "Save" and "Cancel".
+  - **Messages:** "Northwind is on Key projects.", "Northwind is off the list." (as today) and "Northwind: Strategy by is now 15 Jan 2027. Saved in Contour HQ."
+  - **Actions:** "Search actions, projects or people", "Showing 3 of 24 actions." and "Show all".
 
 ## What it costs
 
@@ -304,6 +478,7 @@ The fastest review is one nobody waits for. So most of this part makes reviews b
   - The review on Claude Opus 5.5 at high: about US$0.04 to US$0.10 a review (not confirmed). Opus 5.5 costs twice Sonnet 5.5 a token: US$4 and US$20 a million tokens in and out, against US$2 and US$10. A review is reused for 7 days, so the bill follows the number of deals, not the views. Each US$5 day cap covers about 50 to 125 reviews.
   - Fast mode, if it's switched on: twice a review's price, only on a review someone waits for, so about US$0.08 to US$0.20 each (estimate).
   - The look-ahead and the reviews made again after a change spend inside the two US$5 day caps. The fingerprint and the cache save money: an unchanged deal costs nothing, and the cached start costs 5% of its price.
+  - Part 6: no AI and nothing paid. A card's new Contract by is a HubSpot write, which is free.
 - **At the laptop (M1, on Al-khair's word):** the AI check on the deal review, with the fast mode setup, about US$2 to US$6 (estimate). Write the real costs and times here.
 
 ## Who builds it
@@ -316,22 +491,25 @@ One session builds every step in order, on Claude Fable 5.2. It hands each step 
 | Screens: the deal page, the review as it arrives, the Deals list and the company page | `frontend-agent` | `ui-build`, `design-review`, `speed-check` |
 | Each part's check | `review-agent`, with `simulator-agent` for the screens | `flow-trace`, `security-check`, `user-sim` |
 
+Part 6 uses the same agents: `backend-agent` for the two reads, the Actions search, the save of one field and the Excel file; `frontend-agent` for the screens; and `review-agent` with `simulator-agent` for its check.
+
 ## How to work this plan (in a cloud session)
 
 Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 - **Start on `plan-v40`, not `master`.** At claude.ai/code, pick the branch `plan-v40` and Claude Fable 5.2, then say `implement v40`.
 - **Never push `master`.** A push to `master` deploys the live site.
 - **No keys in the cloud.** Use the fakes. Anything that needs real data, money or HubSpot is "at the laptop".
-- **Two lanes may run at once,** each in its own worktree and branch, joined into `plan-v40` as merge commits:
+- **Three lanes may run at once,** each in its own worktree and branch, joined into `plan-v40` as merge commits:
   - D (`plan-v40-d`): Parts 1, 2, 3 and 5, in order.
   - C (`plan-v40-c`): Part 4. It touches no deal file.
-- **Files both lanes touch,** joined one at a time and fixed by hand: `engine/DESIGN.md`. The generated files are made again after each join: `uv run engine openapi`, then `npm run types`.
+  - K (`plan-v40-k`): Part 6. It touches only the Strategy meeting's files (`apps/strategy_meeting/` and F `apps/strategy-meeting/`).
+- **Files more than one lane touches,** joined one at a time and fixed by hand: `engine/DESIGN.md`. The generated files are made again after each join: `uv run engine openapi`, then `npm run types`.
 - **Built cleanly:**
   - The scores and the checks are pure functions, each tested with a table of cases.
   - HubSpot is written through one path only: preview, confirm, apply.
   - Every part on screen comes from the app's own kit.
   - No step ends with a lint error, a type error, a failing test or a "to do" left in the code.
-- **Nothing that works today may break:** Today, the Assistant, call prep and the company dialog. The full fast suites pass after every join.
+- **Nothing that works today may break:** Today, the Assistant, call prep, the company dialog, the meeting screen and the minutes' send. The full fast suites pass after every join.
 - **Tick each step when it's done,** with its commits, and push `plan-v40`. Save to the AI Brain when usage runs low.
 
 ## Before the build starts
@@ -348,6 +526,7 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - **The live review settings:** `deal_review_enabled`, the morning job (Admin → Schedules), `model_deal_review` and `effort_deal_review`.
   - **Today's review times** (free, read only): the deal reviews' typical time and slowest 1 in 10, from the search log, and whether a second review in a row read the cache.
   - **Anthropic's live pages:** fast mode (its price, its rate limit, and whether it shares the cache with normal speed) and prompt caching (its prices, and the smallest start it caches on Claude Opus 5.5).
+  - **The canvas copy's names** (free, read only): count the company names in `design/prototypes/key-projects/` against the HubSpot copy, as PLAN-V38's prototype was checked. Change any that match a real company.
   - **Done when:** the Log has each answer, or says what's still open.
 - [ ] **S2. Levi (any time).** Nothing waits on him: each answer becomes a setting or a line in `scores.yaml`. See "Waiting on", L1 to L5.
 
@@ -427,16 +606,52 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 - [ ] **T5-6. The check of Part 5.** The `review-agent` runs `flow-trace` on the look-ahead and on a review made again after a change, and `security-check` on the cost guards. `user-sim` presses J through "Lowest admin first" at 1280px.
   - **Done when:** the findings are fixed or in the Log.
 
+## Part 6: Key projects, quicker to work
+
+The canvas copy in `design/prototypes/key-projects/` is the reference for each screen. Its README says where it's only a sketch.
+
+- [ ] **T6-1. The buttons at the top.** (F `apps/strategy-meeting/projects/list.tsx`, `header.tsx`, `export.tsx`, `set-up.tsx`, `words.ts`, `pop-up-words.ts`.) Choices 38 and 40.
+  - **Done when:** tests show "Add to Key projects" beside the search for the Run tick only, and gone from the foot; "Export to Excel" in the header for either tick; "Up to date…" under the subtitle; an add's message with Undo, which takes that deal off; and nothing scrolling sideways at 390 and 360px. Built, waiting for a look.
+- [ ] **T6-2. One project's actions and meetings.** (`apps/strategy_meeting/api_projects.py`, `project_texts.py`, `action_store.py`, `note_store.py`, `agreed_store.py`, `schemas.py`, the contract.) Choice 41.
+  - The panel's read gains the two lists (TBC: two routes of their own, if that keeps the panel's first read quick). No new table, so no migration.
+  - Use the `api-change` skill. Then `uv run engine openapi` and `npm run types`.
+  - **Done when:** tests show a project's actions from every meeting, the open ones first; its meetings newest first, each with its notes, actions and changes; nothing from another project; a project that's off the list still reading its past; the same access as the panel today; and no AI or HubSpot request.
+- [ ] **T6-3. The panel.** (F `projects/panel.tsx`, `edit.tsx`, `panel-words.ts`, and new files for the two tabs.) Choices 39, 41 and 42.
+  - **Done when:** tests show "Take it off the list" beside Edit for the Run tick, with Undo, and gone from Edit; the four tabs with their counts, by click and by keyboard; a tick on the Actions tab working as on the Actions page; Previous and Next following the list's order and its filters, each off at its end; and each tab's empty, loading and failed state. Built, waiting for a look.
+- [ ] **T6-4. Actions' search, and names that open the panel.** (`api_actions.py`, `actions.py`, the contract; F `actions/index.tsx`, `params.ts`, `row.tsx`, `updates/`, `minutes/`.) Choices 43 and 44.
+  - **Done when:** tests show the search finding an action by its words, its project, its company and its owner, past the first 100 rows; the line that says what it hides, with "Show all"; `?q=` kept by Back and a reload; and a project's name on Actions, Status updates and Minutes opening the panel by click and by keyboard, with the focus back on the name when it closes. Built, waiting for a look.
+- [ ] **T6-5. The cards' buttons.** (`apps/strategy_meeting/updates.py`, `api_updates.py`, `project_list.py`, `schemas.py`, the contract; F `projects/talk-first.tsx`, a new file for the card's form, `updates/use-save.ts`.) Choices 45 and 46.
+  - **Done when:** tests show:
+    - each reason's button, and none for a date that moved twice or a card put first by hand;
+    - no button for a Viewer, or on someone else's project without the Run tick, and the server refusing the same;
+    - "Set a new date" and "Add a next action" saving that one field only, through the check, the hold with Undo and the save, with the status words untouched;
+    - the message saying where it was saved, then the row, the totals and the card following, and a refused save in plain words;
+    - "Prep a call" opening the company's call prep, and "Open the action" opening Actions on that project.
+
+    Built, waiting for a look.
+- [ ] **T6-6. The Excel file.** (`apps/strategy_meeting/export.py`, `api_projects.py`, `core/csv_safe.py` or a new file beside it for the text rule, the contract; F `projects/export.tsx`, `words.ts`.) Choices 47 to 49.
+  - **Done when:** tests open the file with `openpyxl` and show:
+    - two sheets, with each section's rows and a Total equal to the page's sum;
+    - money as numbers and days as dates;
+    - the frozen header, and A4 on its side, one page wide;
+    - "Talk first", "Date passed" and "Late" in words;
+    - a cell that starts with `=`, `+`, `-` or `@` kept as text on both sheets, 403 without a tick, and no caching.
+
+    A look at the real file in Excel waits for the laptop (M1). Built, waiting for a look.
+- [ ] **T6-7. The check of Part 6, and DESIGN.md.** `user-sim` as the chair (the Run tick), as a rep and as a Viewer, at 1440, 1280 and 390px, and by keyboard alone. `flow-trace` on a card's save and on "Take it off the list" with Undo. `security-check` on the Excel file. `design-review`. DESIGN.md's Key projects lines say where each button is, the panel's four tabs, the cards' buttons and the file.
+  - **Done when:** the findings are fixed or in the Log.
+
 ## Merge, checks and going live
 
 - [ ] **M1. Merge** (`merge v40`, at the laptop).
   - Run `npm ci` in `engine/frontend`, then the checks the cloud can't run: the full suite with the memory model, and `npm run build`.
   - The migration on the laptop's database: up, down and up again.
+  - Open Part 6's Excel file in Excel, from the fakes' list (free): the widths, the wrap, the frozen header, both sheets and the print preview.
   - On Al-khair's word (about US$2 to US$6, estimate): `engine ai-check` on the deal review, with Claude Sonnet 5.5 at medium, and Claude Opus 5.5 at medium, at high, and at high in fast mode. It's one run, with the setups mixed in time, so a slow hour doesn't favour one. For each setup it reports the grade, the time to the verdict and to finish (typical and slowest), the cut-offs and the cost. Al-khair grades the answers blind, then `--score`. Write the costs and times in "What it costs".
   - In the main folder, first clear the uncommitted copies of `plan/PLAN-V40.md` and the root `AGENTS.md` (left there on 21 Dec, the same text as `plan-v40`'s), or the fast-forward stops.
   - Run the `merge-check` skill. Then `master` moves to `plan-v40`. **No push.**
 - [ ] **M2. Deploy** (`deploy v40`).
-  - Push `master`, which deploys. Check the deploy is active, `0055_v40_deal_field_ages` ran, and the Deals list, a deal's page and a company's page open.
+  - Push `master`, which deploys. Check the deploy is active, `0055_v40_deal_field_ages` ran, and the Deals list, a deal's page and a company's page open. Key projects shows its buttons at the top, and Export downloads an Excel file.
   - Then one full copy, to fill every deal's field ages: Admin → HubSpot → Full copy, about 10 minutes.
   - **Before a rollback:** `0055` only adds a column, so it can stay. The code before this plan ignores it.
 - [ ] **M3. Switch on, and look** (at the laptop, each on Al-khair's word).
@@ -444,10 +659,11 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - Deal reviews and the morning job on, if they aren't (S1 says).
   - The Jobs lane to 3. Fast mode for a review someone waits for, if M1's numbers say so.
   - The first real Send to {owner}: on a test deal, to Al-khair, checked in HubSpot.
+  - The first real card save: a new Contract by on a test deal, from a "Talk about these first" card, checked in HubSpot.
   - Al-khair looks at each screen marked "waiting for a look". Then Levi tries a few real deals.
 - [ ] **M4. The docs.**
-  - DESIGN.md: the verdict row, the scores, the gaps, the Deals list's scores and the company page.
-  - `engine/AGENTS.md`: the map, the scores, field ages, the new checks and the review's form.
+  - DESIGN.md: the verdict row, the scores, the gaps, the Deals list's scores and the company page. T6-7 wrote Key projects' lines: check they still hold.
+  - `engine/AGENTS.md`: the map, the scores, field ages, the new checks, the review's form and the Excel export.
   - The root `AGENTS.md`, and the AI Brain (mark the two idea notes built).
 
 ## Waiting on
@@ -463,6 +679,10 @@ The build doesn't wait for these. Each step uses the answer that's there when it
 - A6. When Send to {owner}'s task is due. Planned: in 2 working days.
 - A7. Fast mode, after M1's times. Planned: on, only for a review someone waits for, if it clearly cuts that wait.
 - A8. The Jobs lane at 3, and the look-ahead at one deal. Planned: both, at M3.
+- A9. The look at Part 6's screens, beside the canvas.
+- A10. The Excel file's columns. Planned: 13 on the first sheet (the 14 less Section) and the 14 on "Data".
+- A11. Whether a rep sees "Take it off the list" on their own project in the panel. Planned: no, as today.
+- A12. The project switcher. Planned: none. Say so if it's still wanted after a try of the panel.
 
 **Levi (L)**
 - L1. Who the check is for: Levi checking reps, or reps checking their own. Planned: both. Levi uses "Lowest admin first", and every rep sees the scores on their own deals.
@@ -470,6 +690,8 @@ The build doesn't wait for these. Each step uses the answer that's there when it
 - L3. What he asks first when he checks in on a deal. It shapes "Ask {owner}".
 - L4. Whether reps see each other's scores. Planned: yes, because anyone with the Deals tick sees everyone's deals today (PLAN-V29's L10).
 - L5. For later: Contour's fit-out cost per m², and how many months before a lease ends a project must be signed.
+- L6. Whether the meeting prints the Key projects list or reads it on screen. It sets the Excel file's page and its columns. Planned: A4, on its side.
+- L7. Whether the chair should change a rep's date from a card. Planned: yes, because the Run tick may change any status update today.
 
 ## Risks
 
@@ -483,6 +705,11 @@ The build doesn't wait for these. Each step uses the answer that's there when it
 - **A part shown too early.** Only a complete part that passed the source check is saved and shown.
 - **Fast mode's own limit.** On a "too many requests" answer, the review runs at normal speed.
 - **The company page breaks the dialog.** The layout follows the box, not the screen, and the script checks the dialog at 768px.
+- **A card's save sends more than it shows.** A status update's save sends the whole card today. A card's save names its one field, and a test shows the status words stay.
+- **A date changed by the wrong person.** Only the project's rep or the Run tick sees a button, the server checks again, and the project's history says who changed what.
+- **A formula hidden in a cell,** like a deal named `=HYPERLINK(…)`. Each text cell is written as text, and a test opens the file and checks.
+- **A crowded header on a phone.** Four buttons share it. The check runs at 390 and 360px.
+- **Part 6 moves things on screens that still wait for a look.** PLAN-V38's screens aren't signed off yet. One look covers both, beside the canvas.
 - **A push deploys.** A push to `master` by mistake goes live.
 
 ## Not in this plan
@@ -496,6 +723,9 @@ The build doesn't wait for these. Each step uses the answer that's there when it
 - **Changing the rating's rules.** The scores sit beside it. Replacing it is Levi's call, later.
 - **Half-price batches for the morning job** (Anthropic's Message Batches). They cost less but can take longer, and nobody waits at 6:15 am. That's a cost choice for later, not a speed one.
 - **A quick first verdict from a second, smaller request.** Only if M1 shows the wait is still too long.
+- **A project switcher** on Status updates, Actions and Minutes (decision 11).
+- **Four ideas from the same chat:** a "Send the agenda" email before the meeting, a closing note when a project leaves the list, saying an update by voice on Status updates, and a won deal going straight to Ops.
+- **A change to Edit, the grid's seven columns, the meeting screen or the minutes.** They work as today.
 
 ## Log
 
@@ -508,3 +738,13 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **From the code:** the client already streams and caches the instructions; the morning job may write 3 reviews at once, but its lane is 1; a saved review's `facts` holds what it was made with, so the fingerprint needs no new column; and the HubSpot copy is refreshed once a day, at 6:00 am.
   - **From Anthropic's guides** (as cached in Claude Code on 3 Nov 2026): fast mode on Claude Opus 5.5, prompt caching's prices and its 512-token smallest start, and the rule that a speed change counts only when it's timed beside the old setup in the same run, with quality checked. S1 checks the live pages.
 - 21 Dec 2026, on Al-khair's word to push: **renumbered from PLAN-V39 to PLAN-V40.** GitHub already had a `plan-v39`: PLAN-V39 is the demo site, built on 18 and 19 Dec and not joined into `master`, so `master`'s `AGENTS.md` didn't list it. Committed on a new `plan-v40`, made from `master` at `d66e6109`, in `../contour-v40`, and pushed. `master` isn't pushed.
+- 21 Dec 2026, in a cloud session, on Al-khair's word to add the Key projects changes and push `plan-v40` back: **Part 6 added** (decisions 10 to 14, choices 38 to 49, T6-1 to T6-7).
+  - **From the chat of 20 and 21 Dec:** three asks first (a way to delete an added project, Add at the top, and a project switcher), then cards that act, then Export at the top with a designed file. The switcher became the panel's tabs, Previous and Next, and names that open the panel (decision 11).
+  - **The canvas** "Key projects: proposed changes" (version `1797795123-ed36`) is copied to `design/prototypes/key-projects/`, with every surname changed to "Sample". Its company names aren't checked against HubSpot's copy yet (S1).
+  - **From the code** (on `plan-v40`, the same as `master`'s `d66e6109`):
+    - A status update's save sends the whole card, so a card's save must name its field (choice 46). The move route can already save a strategy date, but one path for both dates is simpler to trust.
+    - Actions reads 100 rows at a time, so its search is the server's (choice 44).
+    - A project's row has no company id, so "Prep a call" needs one (choice 45).
+    - Only the Export button reads the export route, so the CSV can go (choice 49).
+  - **Nothing is built.** Al-khair's word on 20 Dec was "dont modify yet". This entry changes the plan, its line in the root `AGENTS.md` and the canvas copy only.
+  - **Pushed to `plan-v40`.** `master` isn't touched.
