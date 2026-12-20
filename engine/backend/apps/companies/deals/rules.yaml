@@ -65,6 +65,9 @@ checks:
   # The engagement checks (PLAN-V40 choices 6 and 7). They read the connected calls and the held
   # meetings with the deal's company (scores.yaml says which count), and its offices' lease ends.
   # Code fills in {days} (the check's number) and {month} ("June 2027").
+  # no_meeting and one_person read held meetings: `days` is at most 90, because our copy of
+  # HubSpot's meetings keeps the last 90 days. The backend won't start with more. The Engagement
+  # score's look-back in scores.yaml has the same limit.
   - id: no_meeting
     counts: false
     days: 90

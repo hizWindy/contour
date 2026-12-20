@@ -25,6 +25,10 @@ database and no HubSpot call, so the same deal always gets the same answer.
   Each has `counts: false` in `rules.yaml`: it shows and has its action, but never counts toward
   the rating, so it is a deal's top flag only when nothing else flags. While our copy holds no
   calls and no meetings at all, the first two can't say yet.
+- **How far back they look** (`within_meetings_copy`): our copy of HubSpot's meetings keeps the
+  last 90 days (`core.hubspot.meetings.DAYS_BACK`). A check that reads meetings, or the
+  Engagement score's look-back in `scores.yaml`, can't look further: the backend won't start
+  with a larger number of days, because an older meeting would count as none.
 
 The checks are for active deals: a stage HubSpot doesn't mark closed (`core.hubspot.deals`).
 """
@@ -45,6 +49,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from core.hubspot.mapping import FieldMap, load_field_map, read_field_ages
+from core.hubspot.meetings import DAYS_BACK
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotDeal
 
 RULES_FILE: Final = Path(__file__).with_name("rules.yaml")
@@ -69,6 +74,9 @@ CHECK_IDS: Final[tuple[CheckId, ...]] = get_args(CheckId)
 CheckState = Literal["flag", "clear", "needs_contacts", "not_known"]
 Rating = Literal["green", "amber", "red"]
 LOOK_BACK_WORDS: Final = 3  # a competitor word with a "no" this many words before it doesn't count
+# The checks that read held meetings: their `days` can't be more than our copy of meetings keeps.
+READS_MEETINGS: Final[frozenset[CheckId]] = frozenset({"no_meeting", "one_person"})
+MEETINGS_KEPT_DAYS: Final = DAYS_BACK  # how far back our copy of HubSpot's meetings reaches
 
 # The blanks each check's words and actions may use (code fills them), and what else its entry in
 # rules.yaml must have.
@@ -117,6 +125,19 @@ MONTHS: Final = (
 # --- The rules file ----------------------------------------------------------------------------
 
 
+def within_meetings_copy(days: int, what: str) -> int:
+    """`days` when our copy of HubSpot's meetings reaches that far back. Raises ValueError, in
+    words for the person who edited the file, when it doesn't: a meeting held before the copy's
+    first day isn't in it, so a longer look-back would read "no meeting" for one that was held.
+    `rules.yaml` and `scores.yaml` both go through here, so neither can pass the other's limit."""
+    if days > MEETINGS_KEPT_DAYS:
+        raise ValueError(
+            f"{what} looks back {days} days, but our copy of HubSpot's meetings keeps only the "
+            f"last {MEETINGS_KEPT_DAYS} days. Use {MEETINGS_KEPT_DAYS} days or fewer"
+        )
+    return days
+
+
 def _words(value: Iterable[str]) -> tuple[str, ...]:
     """A list of words or phrases as code compares them: lower case, single spaces, each once."""
     found = [" ".join(item.casefold().split()) for item in value]
@@ -146,6 +167,8 @@ class CheckRule(BaseModel):
         lacking = sorted(name for name in NEEDS[self.id] if getattr(self, name) is None)
         if lacking:
             raise ValueError(f"the check {self.id} needs {', '.join(lacking)}")
+        if self.id in READS_MEETINGS and self.days is not None:
+            within_meetings_copy(self.days, f"the check {self.id}")
         allowed = BLANKS[self.id]
         for name in ("words", "words_none", "words_text", "action", "action_none"):
             text = getattr(self, name)

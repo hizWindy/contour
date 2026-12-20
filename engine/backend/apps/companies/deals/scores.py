@@ -4,7 +4,8 @@ and no HubSpot call, so the same deal on the same day always gets the same score
 - **The numbers and the words** are data, in `scores.yaml` (every one a draft, TBC with Levi,
   S2). The backend checks the file when it starts (`load_scores`, through the project's
   `check_rules`), and won't start if a number is out of order, the Engagement parts don't add up
-  to 100, or a sentence uses a blank code doesn't fill.
+  to 100, a sentence uses a blank code doesn't fill, or the Engagement look-back is longer than
+  our copy of HubSpot's meetings keeps (90 days, `checks.within_meetings_copy`).
 - **The Admin score** (`admin_score`): the share of the deal's checklist that's done, each item
   the same weight. The items: each must-have field for its stage (`playbook.yaml`), the close
   date not passed, something booked ahead, and each field with a limit changed within its days.
@@ -33,7 +34,7 @@ from typing import Final, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from apps.companies.deals.checks import DealFacts, EngagementFacts, span
+from apps.companies.deals.checks import DealFacts, EngagementFacts, span, within_meetings_copy
 from apps.companies.deals.playbook import Playbook, filled, load_playbook
 from core.hubspot.mapping import DEAL_AGES, DealAge
 
@@ -259,6 +260,12 @@ class _Engagement(BaseModel):
     people: _Counted
     senior: _Senior
     not_known: Words
+
+    @field_validator("days")
+    @classmethod
+    def _in_our_copy(cls, value: int) -> int:
+        """No further back than our copy of HubSpot's meetings reaches, as the checks."""
+        return within_meetings_copy(value, "the Engagement score (engagement.days)")
 
     @field_validator("connected_outcomes", "not_held_outcomes")
     @classmethod

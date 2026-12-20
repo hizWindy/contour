@@ -497,6 +497,10 @@ def no_words(data: dict[str, Any]) -> None:
     data["admin"]["words"].pop("missing")
 
 
+def further_than_the_meetings_copy(data: dict[str, Any]) -> None:
+    data["engagement"]["days"] = 91  # our copy of HubSpot's meetings keeps 90 (T1-5, finding 10)
+
+
 SPOILS = [
     not_100,
     bands_backwards,
@@ -509,6 +513,7 @@ SPOILS = [
     a_bare_yes,
     a_key_nobody_reads,
     no_words,
+    further_than_the_meetings_copy,
 ]
 
 
@@ -542,6 +547,17 @@ def test_a_scores_file_with_a_mistake_stops_the_backend_from_starting(
         companies_app.check_rules()
     with pytest.raises(ValueError, match="must add up to 100"):
         create_app()  # the core runs each project's check before it builds the app
+
+
+def test_the_engagement_look_back_stays_inside_our_copy_of_meetings(tmp_path: Path) -> None:
+    """PLAN-V40 T1-5, finding 10: the file allowed 730 days while the meetings copy keeps 90.
+    A longer look-back is refused in plain words; a shorter one is fine."""
+    data = shipped()
+    further_than_the_meetings_copy(data)
+    with pytest.raises(ValidationError, match="keeps only the last 90 days"):
+        read_scores(write(tmp_path, data))
+    data["engagement"]["days"] = 60
+    assert read_scores(write(tmp_path, data)).engagement.days == 60
 
 
 def test_the_shipped_scores_load_and_the_start_up_check_reads_them() -> None:

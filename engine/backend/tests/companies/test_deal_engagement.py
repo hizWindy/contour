@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from apps.companies.deals import store
 from apps.companies.deals.checks import (
     CHECK_IDS,
+    MEETINGS_KEPT_DAYS,
     RULES_FILE,
     CheckResult,
     DealFacts,
@@ -233,6 +234,25 @@ def test_a_wrong_entry_for_a_new_check_is_refused(spoil: Any, tmp_path: Path) ->
     spoil(data)
     with pytest.raises(ValidationError):
         read_rules(write(tmp_path, data), load_field_map())
+
+
+@pytest.mark.parametrize("check", [8, 9])  # no_meeting and one_person, by their place
+def test_a_check_cant_look_further_back_than_our_copy_of_meetings_keeps(
+    check: int, tmp_path: Path
+) -> None:
+    """PLAN-V40 T1-5, finding 10: our copy keeps the last 90 days of meetings, so a longer
+    look-back would say "no meeting" of one that was held. The backend won't start with it."""
+    assert MEETINGS_KEPT_DAYS == 90
+    data = shipped()
+    assert data["checks"][check]["id"] in ("no_meeting", "one_person")
+    data["checks"][check]["days"] = 91
+    with pytest.raises(ValidationError, match="keeps only the last 90 days"):
+        read_rules(write(tmp_path, data), load_field_map())
+    data["checks"][check]["days"] = 60  # a shorter look-back is fine
+    read_rules(write(tmp_path, data), load_field_map())
+    # A check that reads no meetings keeps its own days: a stage may be stuck for longer.
+    data["checks"][3]["days"] = 120
+    assert read_rules(write(tmp_path, data), load_field_map()).rule("stuck_in_stage").days == 120
 
 
 # --- The facts, from a company's calls and meetings ----------------------------------------------

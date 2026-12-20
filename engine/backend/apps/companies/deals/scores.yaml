@@ -44,7 +44,10 @@ admin:
 # The Engagement score, out of 100. Each part gives the points of the first step it meets, and
 # none when it meets no step. The parts' most points must add up to 100.
 engagement:
-  days: 90 # how far back meetings, people reached and a senior person count
+  # How far back meetings, people reached and a senior person count. At most 90: our copy of
+  # HubSpot's meetings keeps the last 90 days, and the backend won't start with more. The checks
+  # no_meeting and one_person in rules.yaml have the same limit.
+  days: 90
 
   # What counts, by HubSpot's own words, compared without case (TBC at S1: the real labels).
   # Only a call with one of these outcomes counts ("No answer" doesn't).
