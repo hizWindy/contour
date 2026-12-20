@@ -5317,7 +5317,7 @@ export interface paths {
         };
         /**
          * The Actions page
-         * @description Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. With a search (`q`), the rows are the ones where each word is in the action's words, its project's name, its company's name or its owner's name, on every page of the tab: `total` is how many it finds in this tab, `tab_total` how many the tab has, and each tab's `found` how many it finds there. The tiles and the tabs' counts keep counting every action. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_actions"];
         put?: never;
@@ -24993,6 +24993,11 @@ export interface components {
              */
             count: number;
             /**
+             * Found
+             * @description With a search (`q`): how many of this tab's rows it finds. None: no search. `count`, `late` and `words` count every row, searched or not
+             */
+            found?: number | null;
+            /**
              * Late
              * @description To do now only: the late ones. Else 0
              */
@@ -25085,7 +25090,8 @@ export interface components {
         /**
          * StrategyActionsOut
          * @description The Actions page: Mine or Everyone, the four tiles, the three tabs and one tab's rows.
-         *     From Contour HQ's own tables only: no AI and no HubSpot request.
+         *     From Contour HQ's own tables only: no AI and no HubSpot request. A search (`q`) narrows the
+         *     rows only: the counts and the tiles keep counting every action.
          */
         StrategyActionsOut: {
             /**
@@ -25118,10 +25124,21 @@ export interface components {
             /** Offset */
             offset: number;
             /**
+             * Q
+             * @description The search as it was read, its words one space apart. None: no search
+             * @example jo northwind
+             */
+            q?: string | null;
+            /**
              * Tab
              * @enum {string}
              */
             tab: "now" | "later" | "done";
+            /**
+             * Tab Total
+             * @description Rows in this tab with no search. With `total`: Showing 3 of 24 actions.
+             */
+            tab_total?: number;
             /**
              * Tabs
              * @description To do now, Later and Done, in order
@@ -25137,7 +25154,7 @@ export interface components {
             today: string;
             /**
              * Total
-             * @description Rows in this tab, past this page too
+             * @description Rows in this tab, past this page too. With a search (`q`): the rows it finds in this tab
              */
             total: number;
             /**
@@ -69669,6 +69686,8 @@ export interface operations {
                 tab?: "now" | "later" | "done";
                 limit?: number;
                 offset?: number;
+                /** @description Words to look for in an action's words, project, company and owner */
+                q?: string | null;
             };
             header?: never;
             path?: never;

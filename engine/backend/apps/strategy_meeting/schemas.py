@@ -1387,11 +1387,19 @@ class StrategyActionTabOut(OutModel):
     count: int = Field(ge=0, description="Open ones (To do now, Later), or done ones (Done)")
     late: int = Field(ge=0, description="To do now only: the late ones. Else 0")
     words: str = Field(examples=["10 open · 2 late", "12 open · after this week", "5 since 9 Dec"])
+    found: int | None = Field(
+        ge=0,
+        description="With a search (`q`): how many of this tab's rows it finds. None: no search. "
+        "`count`, `late` and `words` count every row, searched or not",
+    )
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("found"))
 
 
 class StrategyActionsOut(OutModel):
     """The Actions page: Mine or Everyone, the four tiles, the three tabs and one tab's rows.
-    From Contour HQ's own tables only: no AI and no HubSpot request."""
+    From Contour HQ's own tables only: no AI and no HubSpot request. A search (`q`) narrows the
+    rows only: the counts and the tiles keep counting every action."""
 
     view: StrategyActionView
     tab: StrategyActionTab
@@ -1404,7 +1412,11 @@ class StrategyActionsOut(OutModel):
         description="This tab's rows. To do now: the late ones first, then by day. Done: the "
         "newest first"
     )
-    total: int = Field(ge=0, description="Rows in this tab, past this page too")
+    total: int = Field(
+        ge=0,
+        description="Rows in this tab, past this page too. With a search (`q`): the rows it "
+        "finds in this tab",
+    )
     limit: int
     offset: int
     done_since: date | None = Field(description="The Done tab lists what was done since this day")
@@ -1415,6 +1427,17 @@ class StrategyActionsOut(OutModel):
             "here also ticks it on Tasks."
         ]
     )
+    # PLAN-V40 T6-4 (choice 44): the search.
+    q: str | None = Field(
+        description="The search as it was read, its words one space apart. None: no search",
+        examples=["jo northwind"],
+    )
+    tab_total: int = Field(
+        ge=0,
+        description="Rows in this tab with no search. With `total`: Showing 3 of 24 actions.",
+    )
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("q", "tab_total"))
 
 
 class StrategyActionChangeOut(OutModel):

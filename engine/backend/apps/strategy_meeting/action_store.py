@@ -1,7 +1,7 @@
 """The actions' table (`strategy_meeting.actions`). Part 1 reads a person's own for the Now tile
 and Today; Part 5 adds the Actions page's reads, the tick and its Undo, the task check, and
 "Looks done" (PLAN-V38 choice 29). PLAN-V40 Part 6 adds one project's actions, for its panel
-(`of_project`, `count_of_project`).
+(`of_project`, `count_of_project`), and the Actions page's search (`found_by`).
 
 Every status change is made only from the status it was read in (`change_status`), so two
 clicks at once change it once. Lane M makes the actions and sets their HubSpot task when the
@@ -252,6 +252,46 @@ async def rows(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUI
             done_by_name=by_name,
         )
     return found
+
+
+# --- The page's search (PLAN-V40 T6-4) -----------------------------------------------------------
+
+
+def search_words(text: str | None) -> list[str]:
+    """A search, as the words to look for: "  Jo   northwind " is ["Jo", "northwind"]."""
+    return (text or "").split()
+
+
+async def found_by(
+    session: AsyncSession, ids: Iterable[uuid.UUID], words: Sequence[str]
+) -> set[uuid.UUID]:
+    """Of these actions, the ones a search finds: each word is in the action's own words, its
+    project's name, its company's name or its owner's name, as its row shows them (`rows`).
+    Capitals don't matter, and a % or an _ is looked for as it is."""
+    wanted = list(dict.fromkeys(ids))
+    if not wanted or not words:
+        return set()
+    owner = aliased(User)
+    deal_name = func.coalesce(HubSpotDeal.name, Project.deal_name)
+    company_name = func.coalesce(HubSpotCompany.name, Project.company_name)
+    query = (
+        select(Action.id)
+        .outerjoin(Project, Project.id == Action.project_id)
+        .outerjoin(HubSpotDeal, HubSpotDeal.hubspot_deal_id == deal_of())
+        .outerjoin(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotDeal.hubspot_company_id)
+        .outerjoin(owner, owner.id == Action.owner_id)
+        .where(Action.id.in_(wanted))
+    )
+    for word in words:
+        query = query.where(
+            or_(
+                Action.what.icontains(word, autoescape=True),
+                deal_name.icontains(word, autoescape=True),
+                company_name.icontains(word, autoescape=True),
+                owner.name.icontains(word, autoescape=True),
+            )
+        )
+    return set((await session.scalars(query)).all())
 
 
 # --- The tick, its Undo, a close and Not yet (Part 5) --------------------------------------------

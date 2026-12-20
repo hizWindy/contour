@@ -1,6 +1,7 @@
 """Actions' routes (PLAN-V38 Part 5, T5-1 and T5-2), under /api/v1/strategy-meeting/actions: the
 page, the tick and its Undo, Close this one, Not yet, several at once, and the task check. Part 6
-(T6-5) adds each action's head start to its row, and Send the invite (`invite.py`).
+(T6-5) adds each action's head start to its row, and Send the invite (`invite.py`). PLAN-V40
+T6-4 adds the page's search (`q`).
 
 Actions come only from meetings (Part 4 makes them), so there is no route that adds one. Each
 route names its ticks: either Strategy meeting tick reads, and a change needs one of them and
@@ -19,6 +20,7 @@ from apps.strategy_meeting import action_changes, actions, invite
 from apps.strategy_meeting.action_changes import Refused
 from apps.strategy_meeting.actions import Viewer
 from apps.strategy_meeting.api import NO_TICK, READ, runs
+from apps.strategy_meeting.deal_store import SEARCH_MAX
 from apps.strategy_meeting.head_start_view import BOOK_TICK, PREP_TICKS, HeadStartLook
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.schemas import (
@@ -35,6 +37,7 @@ from apps.strategy_meeting.schemas import (
 )
 from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
+from core.api.models import NO_NUL_PATTERN
 from core.api.signin import NowDep
 from core.auth.features import is_viewer
 from core.auth.sessions import AuthContext
@@ -98,7 +101,11 @@ def viewer_of(auth: AuthContext | None, look: HeadStartLook | None = None) -> Vi
         "newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no "
         "HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open "
         "action's row has its head start (`head_start`), written ahead when the minutes were "
-        "sent, and the Due this week tile counts them. " + NO_TICK
+        "sent, and the Due this week tile counts them. With a search (`q`), the rows are the "
+        "ones where each word is in the action's words, its project's name, its company's name "
+        "or its owner's name, on every page of the tab: `total` is how many it finds in this "
+        "tab, `tab_total` how many the tab has, and each tab's `found` how many it finds there. "
+        "The tiles and the tabs' counts keep counting every action. " + NO_TICK
     ),
     dependencies=[READ],
 )
@@ -112,6 +119,14 @@ async def strategy_actions(
     tab: Annotated[StrategyActionTab, Query(description="now, later or done")] = "now",
     limit: Annotated[int, Query(ge=1, le=ACTIONS_PAGE_MAX)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=SEARCH_MAX,
+            pattern=NO_NUL_PATTERN,
+            description="Words to look for in an action's words, project, company and owner",
+        ),
+    ] = None,
 ) -> StrategyActionsOut:
     return await actions.page(
         db,
@@ -122,6 +137,7 @@ async def strategy_actions(
         limit=limit,
         offset=offset,
         ai_on=settings.ai_strategy_honest_enabled,
+        q=q,
     )
 
 
