@@ -43,6 +43,11 @@
  *    asks nothing of AI. **By keyboard:** a row, the Win plan tab by the arrow keys, Edit the
  *    handover note, its first part, Save (sent once, with its version) and back to Edit; Edit
  *    again and Esc, which keeps the panel; Esc, and the focus is back on the row.
+ * 7. **Set up Key projects with a long list (20 Dec 2026), at 390, 1280 and 1440px, light and
+ *    dark:** three value bands, the first open; the buttons in view as it opens, while every band
+ *    is open and the list scrolls under them, and at its end with nothing under them; a band's own
+ *    tick changes the count at the foot; nothing cut off, and on a phone every control 44px tall
+ *    (a tick box's own 16px square grows to 44px on touch, so it isn't measured).
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere.
@@ -652,22 +657,26 @@ function checkCardDates(dates, at) {
   )
 }
 
-/** The controls under `root` shorter than a finger: a row's own text buttons are the row's. */
-function smallControls(page, root) {
+/**
+ * The controls under `root` shorter than a finger: a row's own text buttons are the row's. With
+ * `skipTicks`, tick boxes aren't measured: their 16px square's hit area grows to 44px on touch.
+ */
+function smallControls(page, root, skipTicks = false) {
   return page.evaluate(
-    ({ selector, tap }) =>
+    ({ selector, tap, skip }) =>
       [
         ...document.querySelectorAll(
           `${selector} :is(button, input, [role=tab], [role=radio], [role=checkbox], [role=switch], [role=combobox])`,
         ),
       ]
         .filter((control) => !control.closest('[data-row-id]'))
+        .filter((control) => !(skip && control.getAttribute('role') === 'checkbox'))
         .map((control) => ({
           name: (control.getAttribute('aria-label') ?? control.textContent ?? '').trim(),
           height: control.getBoundingClientRect().height,
         }))
         .filter((control) => control.height > 0 && control.height < tap - 0.5),
-    { selector: root, tap: TAP },
+    { selector: root, tap: TAP, skip: skipTicks },
   )
 }
 
@@ -1576,6 +1585,112 @@ async function checkTextsKeys(browser) {
   await context.close()
 }
 
+const SET_UP_SIZES = SIZES.filter((size) => [390, 1280, 1440].includes(size.width))
+
+/**
+ * Where Set up's buttons sit in the box that scrolls: how far their foot is from the box's bottom
+ * edge (0 is flush), and whether the box scrolls at all.
+ */
+function footPlace(page) {
+  return page.evaluate(() => {
+    const foot = document.querySelector('[data-slot="set-up-actions"]')
+    if (!foot) return null
+    let box = foot.parentElement
+    while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) {
+      box = box.parentElement
+    }
+    if (!box) return null
+    const outer = box.getBoundingClientRect()
+    const inner = foot.getBoundingClientRect()
+    const border = parseFloat(getComputedStyle(box).borderBottomWidth) || 0
+    return {
+      gap: outer.bottom - border - inner.bottom,
+      top: inner.top - outer.top,
+      scrolls: box.scrollHeight > box.clientHeight + 1,
+    }
+  })
+}
+
+/** Scrolls the box Set up's buttons sit in: to its middle, or to its end. */
+function scrollSetUp(page, to) {
+  return page.evaluate((where) => {
+    let box = document.querySelector('[data-slot="set-up-actions"]')?.parentElement ?? null
+    while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) {
+      box = box.parentElement
+    }
+    if (!box) return
+    box.scrollTop = where === 'end' ? box.scrollHeight : (box.scrollHeight - box.clientHeight) / 2
+  }, to)
+}
+
+async function checkSetUpLong(browser, size, theme) {
+  const at = `${String(size.width)}px ${theme}, Set up's long list`
+  const touch = size.width < 1024
+  const { context, page } = await newPage(browser, size, theme, fixtures.emptyList())
+  // Later routes answer first: this one overrides the four suggested deals.
+  await page.route('**/api/v1/strategy-meeting/projects/suggested', (route) =>
+    route.fulfill({ status: 200, json: fixtures.manySuggestedDeals() }),
+  )
+  await open(page)
+  await page.getByRole('button', { name: 'Set up Key projects' }).click()
+  const box = page.getByRole('dialog', { name: 'Set up Key projects' })
+  await box.getByRole('list', { name: 'Suggested deals' }).waitFor({ timeout: 15_000 })
+  await pause(page)
+
+  const heads = box.locator('[data-band] h3 button')
+  const states = await heads.evaluateAll((all) =>
+    all.map((one) => one.getAttribute('aria-expanded')),
+  )
+  check(
+    states.join() === 'true,false,false',
+    `${at}: three value bands, the first open (${states.join()})`,
+  )
+  const start = await footPlace(page)
+  check(
+    start !== null && start.gap >= -1 && start.top > 0,
+    `${at}: the buttons are in view as it opens (${String(start?.gap.toFixed(1))}px from the foot)`,
+  )
+  fits(await measure(page, '[role="dialog"]'), at)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]', true), at)
+  await shot(page, `set-up-long-${String(size.width)}-${theme}`, false)
+
+  for (const head of await heads.all()) {
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click()
+  }
+  await pause(page)
+  const opened = await footPlace(page)
+  check(opened?.scrolls === true, `${at}: with every band open, the list scrolls`)
+  check(
+    opened !== null && near(opened.gap, 0),
+    `${at}: the buttons stay at the foot while the list scrolls (${String(opened?.gap.toFixed(1))}px)`,
+  )
+  await scrollSetUp(page, 'middle')
+  await pause(page, 200)
+  const middle = await footPlace(page)
+  check(
+    middle !== null && near(middle.gap, 0),
+    `${at}: halfway down, the buttons are still at the foot (${String(middle?.gap.toFixed(1))}px)`,
+  )
+  await shot(page, `set-up-long-open-${String(size.width)}-${theme}`, false)
+  await scrollSetUp(page, 'end')
+  await pause(page, 200)
+  const end = await footPlace(page)
+  check(
+    end !== null && near(end.gap, 0),
+    `${at}: at the end, nothing sits under the buttons (${String(end?.gap.toFixed(1))}px)`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, every band open`)
+
+  await box.getByRole('checkbox', { name: 'Every deal of A$10M or more' }).click()
+  await pause(page, 200)
+  const foot = (await box.locator('[data-slot="set-up-actions"] p').textContent()) ?? ''
+  check(
+    foot === '9 of 12 deals ticked · A$43M',
+    `${at}: a band's own tick changes the count at the foot ("${foot}")`,
+  )
+  await context.close()
+}
+
 /** Runs one part, so a part that stops early fails on its own and the others still run. */
 async function part(name, run) {
   if (ONLY && !name.includes(ONLY)) return
@@ -1601,6 +1716,11 @@ try {
     for (const size of TEXT_SIZES) {
       await part(`${String(size.width)}px ${theme}, Part 6's texts`, () =>
         checkTexts(browser, size, theme),
+      )
+    }
+    for (const size of SET_UP_SIZES) {
+      await part(`${String(size.width)}px ${theme}, Set up's long list`, () =>
+        checkSetUpLong(browser, size, theme),
       )
     }
   }

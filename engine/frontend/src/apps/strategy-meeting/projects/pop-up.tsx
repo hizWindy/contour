@@ -4,6 +4,10 @@
  * (DESIGN.md "Sheets from the bottom"), as Status updates' Edit is. Esc, its close button, a click
  * outside and (on a phone) Back close it, and the focus goes back to the button that opened it, or
  * to `returnFocus` when that button has gone (Set up's "Add to Key projects", once Set up closes).
+ *
+ * A foot that stays in view while the pop-up scrolls, like Set up's buttons, reads its padding from
+ * three values: `--pop-pad-x` and `--pop-pad-b`, the scrolling box's own padding beside and below,
+ * and `--pop-end`, all the room below the content (on a phone, the sheet's and this box's).
  */
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { BottomSheet } from '@/components/bottom-sheet'
@@ -64,7 +68,10 @@ export function PopUp({
         initialFocus={initialFocus}
         returnFocus={returnFocus}
       >
-        <div className="pt-1 pb-2" data-slot={slot}>
+        <div
+          className="pt-1 pb-2 [--pop-end:1rem] [--pop-pad-b:0.5rem] [--pop-pad-x:1rem]"
+          data-slot={slot}
+        >
           {children}
         </div>
       </BottomSheet>
@@ -75,7 +82,7 @@ export function PopUp({
       <DialogContent
         data-slot={slot}
         className={cn(
-          'max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto',
+          'max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto [--pop-end:1.5rem] [--pop-pad-b:1.5rem] [--pop-pad-x:1.5rem]',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
         )}
         onOpenAutoFocus={(event) => {

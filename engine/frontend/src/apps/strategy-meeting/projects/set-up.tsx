@@ -4,7 +4,9 @@
  * - **Set up Key projects:** the first visit's suggested list (open deals of A$2M or more, the
  *   biggest first, rules only, no AI), each ticked, to accept or change, with each deal's group. A
  *   deal taken off before starts unticked and says when. One Navy button adds the ticked ones, all
- *   or none. Part 6's monthly check uses the same pop-up.
+ *   or none. Part 6's monthly check uses the same pop-up. A long list comes in value bands, and the
+ *   buttons stay in view at the foot with how many are ticked and their value (`set-up-list.tsx`,
+ *   20 Dec 2026).
  * - **Add to Key projects:** a search of the open deals not on the list (waits 250ms after typing),
  *   each with its group and Add. It stays open, so several go on in a row.
  *
@@ -23,15 +25,12 @@ import {
   type StrategyGroupKey,
 } from '@/api/hooks/strategy-projects'
 import { ErrorState } from '@/components/error-state'
-import { Money } from '@/components/money'
-import { Segmented } from '@/components/motion/segmented'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/hooks/useDebounced'
-import { centsOrNull } from '@/lib/money'
 import { changeDetail, toastProblem } from '@/lib/problems'
+import { DealName, DealValue, GroupPick } from './deal-parts'
 import { PopUp } from './pop-up'
 import {
   ADD,
@@ -40,12 +39,9 @@ import {
   addedWords,
   ADDING,
   addPicked,
-  BD_SHORT,
   CANCEL,
-  CR_SHORT,
   dealLine,
   DEALS_FAILED,
-  GROUP_OF,
   LOADING_DEALS,
   LOADING_SUGGESTED,
   MORE_QUALIFY,
@@ -53,69 +49,16 @@ import {
   noSuggestions,
   ON_THE_LIST,
   PICK_ONE,
+  pickedSummary,
   SEARCH_DEALS,
   SEARCH_DEALS_PLACEHOLDER,
   setUpDone,
   setUpLine,
   SUGGESTED_FAILED,
-  SUGGESTED_LABEL,
-  takenOffOn,
 } from './pop-up-words'
+import { valueOf } from './set-up-bands'
+import { SetUpList } from './set-up-list'
 import { ADD_TO_KEY_PROJECTS, SET_UP_KEY_PROJECTS } from './words'
-
-const GROUP_CHOICES = [
-  { value: 'bd', label: BD_SHORT },
-  { value: 'cr', label: CR_SHORT },
-] as const
-
-/** The company first, then the deal, as the list names a project. */
-function DealName({ deal, id }: { deal: StrategyDeal; id?: string }) {
-  return (
-    <span id={id} className="flex min-w-0 flex-col">
-      <span className="text-ui font-semibold break-words">
-        {deal.company_name ?? deal.deal_name}
-      </span>
-      {deal.company_name ? (
-        <span className="text-caption break-words text-muted-foreground">{deal.deal_name}</span>
-      ) : null}
-    </span>
-  )
-}
-
-function DealValue({ deal }: { deal: StrategyDeal }) {
-  const value = centsOrNull(deal.amount_cents)
-  return value === null ? null : (
-    <Money
-      value={value}
-      currency="AUD"
-      compact
-      decimals={0}
-      className="text-ui font-semibold tabular-nums"
-    />
-  )
-}
-
-/** A deal's group: BD or CR, for a screen reader by the deal's name. */
-function GroupPick({
-  deal,
-  value,
-  onChange,
-}: {
-  deal: StrategyDeal
-  value: StrategyGroupKey
-  onChange: (group: StrategyGroupKey) => void
-}) {
-  return (
-    <Segmented
-      aria-label={`${GROUP_OF}: ${deal.company_name ?? deal.deal_name}`}
-      size="sm"
-      options={GROUP_CHOICES}
-      value={value}
-      onChange={onChange}
-      className="shrink-0"
-    />
-  )
-}
 
 export interface SetUpProps {
   open: boolean
@@ -159,16 +102,22 @@ export function SetUpKeyProjects({
     deal.taken_off_on ? ticked.has(deal.hubspot_deal_id) : !unticked.has(deal.hubspot_deal_id)
   const picked = deals.filter(isTicked)
 
-  const tick = (deal: StrategyDeal, on: boolean): void => {
-    const id = deal.hubspot_deal_id
-    const flip = (set: ReadonlySet<string>, add: boolean): ReadonlySet<string> => {
+  // One deal, or a whole band: a deal taken off before is ticked on purpose, the rest unticked.
+  const tick = (some: readonly StrategyDeal[], on: boolean): void => {
+    const idsOf = (offOnly: boolean): string[] =>
+      some.filter((deal) => Boolean(deal.taken_off_on) === offOnly).map((d) => d.hubspot_deal_id)
+    const flip = (set: ReadonlySet<string>, ids: string[], add: boolean): ReadonlySet<string> => {
       const next = new Set(set)
-      if (add) next.add(id)
-      else next.delete(id)
+      for (const id of ids) {
+        if (add) next.add(id)
+        else next.delete(id)
+      }
       return next
     }
-    if (deal.taken_off_on) setTicked((set) => flip(set, on))
-    else setUnticked((set) => flip(set, !on))
+    const takenOff = idsOf(true)
+    const suggestedOnes = idsOf(false)
+    if (takenOff.length > 0) setTicked((set) => flip(set, takenOff, on))
+    if (suggestedOnes.length > 0) setUnticked((set) => flip(set, suggestedOnes, !on))
     setProblem(null)
   }
 
@@ -218,47 +167,18 @@ export function SetUpKeyProjects({
     </div>
   ) : (
     <div className="flex flex-col gap-4">
-      <ul
-        id={listId}
-        aria-label={SUGGESTED_LABEL}
-        className="flex flex-col divide-y rounded-lg border"
-      >
-        {deals.map((deal) => {
-          const id = `${listId}-${deal.hubspot_deal_id}`
-          return (
-            <li
-              key={deal.hubspot_deal_id}
-              data-deal-id={deal.hubspot_deal_id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5"
-            >
-              <Checkbox
-                id={id}
-                checked={isTicked(deal)}
-                onCheckedChange={(on) => {
-                  tick(deal, on === true)
-                }}
-                aria-describedby={`${id}-line`}
-              />
-              <label htmlFor={id} className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <DealName deal={deal} />
-                <span id={`${id}-line`} className="text-caption text-muted-foreground">
-                  {deal.taken_off_on
-                    ? takenOffOn(deal.taken_off_on, today)
-                    : dealLine(deal.stage, deal.owner, deal.close_on, today)}
-                </span>
-              </label>
-              <DealValue deal={deal} />
-              <GroupPick
-                deal={deal}
-                value={groups[deal.hubspot_deal_id] ?? deal.group}
-                onChange={(group) => {
-                  setGroups((all) => ({ ...all, [deal.hubspot_deal_id]: group }))
-                }}
-              />
-            </li>
-          )
-        })}
-      </ul>
+      <SetUpList
+        deals={deals}
+        minCents={suggested.data.min_value_cents}
+        today={today}
+        idPrefix={listId}
+        isTicked={isTicked}
+        onTick={tick}
+        groupOf={(deal) => groups[deal.hubspot_deal_id] ?? deal.group}
+        onGroup={(deal, group) => {
+          setGroups((all) => ({ ...all, [deal.hubspot_deal_id]: group }))
+        }}
+      />
       {suggested.data.more ? (
         <p className="text-caption text-pretty text-muted-foreground">{MORE_QUALIFY}</p>
       ) : null}
@@ -267,25 +187,34 @@ export function SetUpKeyProjects({
           {problem}
         </p>
       ) : null}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="ghost"
-          className="touch:h-11"
-          onClick={() => {
-            openChange(false)
-          }}
-        >
-          {CANCEL}
-        </Button>
-        <Button
-          type="button"
-          className="touch:h-11"
-          aria-disabled={setUp.isPending || undefined}
-          onClick={submit}
-        >
-          {setUp.isPending ? ADDING : addPicked(picked.length)}
-        </Button>
+      {/* At the foot, in view while a long list scrolls under it (`PopUp`'s `--pop-*`). */}
+      <div
+        data-slot="set-up-actions"
+        className="sticky -bottom-(--pop-pad-b) z-10 -mx-(--pop-pad-x) -mb-(--pop-end) flex flex-col gap-3 border-t bg-popover px-(--pop-pad-x) pt-3 pb-(--pop-pad-b) sm:flex-row sm:items-center"
+      >
+        <p className="text-caption text-muted-foreground tabular-nums sm:mr-auto">
+          {pickedSummary(picked.length, deals.length, valueOf(picked))}
+        </p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            className="touch:h-11"
+            onClick={() => {
+              openChange(false)
+            }}
+          >
+            {CANCEL}
+          </Button>
+          <Button
+            type="button"
+            className="touch:h-11"
+            aria-disabled={setUp.isPending || undefined}
+            onClick={submit}
+          >
+            {setUp.isPending ? ADDING : addPicked(picked.length)}
+          </Button>
+        </div>
       </div>
     </div>
   )

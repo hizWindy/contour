@@ -872,6 +872,49 @@ export function suggestedDeals(): {
   }
 }
 
+/**
+ * A longer suggested list, in all three value bands (20 Dec 2026): A$10M or more (2 deals, A$30M),
+ * A$5M to A$10M (4, A$27M, one of exactly A$5M) and A$2M to A$5M (6, A$18.2M, with Acme Foods
+ * taken off). Some deal names start with their company, as HubSpot's often do.
+ */
+export function manySuggestedDeals(): ReturnType<typeof suggestedDeals> {
+  const few = suggestedDeals()
+  const [northwind, sample, contoso, acme] = few.deals
+  const deal = (
+    id: string,
+    company: string,
+    name: string,
+    dollars: number,
+    group: StrategyGroupKey,
+  ): StrategyDeal => ({
+    ...few.deals[0],
+    hubspot_deal_id: id,
+    company_name: company,
+    deal_name: name,
+    amount_cents: dollars * 100,
+    pipeline: group === 'bd' ? 'Whales Pipeline' : 'Sales Pipeline',
+    group,
+  })
+  return {
+    min_value_cents: few.min_value_cents,
+    more: false,
+    deals: [
+      deal('9201', 'Fabrikam Health', 'Fabrikam Health - New head office', 18_000_000, 'bd'),
+      deal('9202', 'Tailspin Toys', 'Campus fit-out', 12_000_000, 'cr'),
+      deal('9203', 'Woodgrove Bank', 'Three floors at Barangaroo', 9_000_000, 'bd'),
+      deal('9204', 'Litware', 'Litware: Melbourne office', 7_000_000, 'bd'),
+      deal('9205', 'Proseware', 'Studio and offices', 6_000_000, 'cr'),
+      deal('9206', 'Coho Winery', 'Head office', 5_000_000, 'bd'),
+      northwind,
+      deal('9207', 'Alpine Ski House', 'Alpine Ski House', 4_000_000, 'bd'),
+      deal('9208', 'Fourth Coffee', 'Fourth Coffee - Roastery offices', 2_800_000, 'bd'),
+      contoso,
+      sample,
+      acme,
+    ],
+  }
+}
+
 /** The meeting's settings, as `GET /strategy-meeting/settings` gives them. */
 /** On the team, with a Contour address, but on no key project: only the team's list offers them. */
 export const PAT = { id: 'a0000000-0000-4000-8000-000000000009', name: 'Pat Sample' }

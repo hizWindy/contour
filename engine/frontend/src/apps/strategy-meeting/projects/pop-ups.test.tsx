@@ -14,7 +14,15 @@ import type { Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { asWidth } from '@/test/screen'
 import { strategyPerson as person } from '../now-fixtures'
-import { ALEX, emptyList, KIM, keyProjects, meetingSettings, PAT } from './fixtures'
+import {
+  ALEX,
+  emptyList,
+  KIM,
+  keyProjects,
+  manySuggestedDeals,
+  meetingSettings,
+  PAT,
+} from './fixtures'
 import KeyProjectsPage from './index'
 import { API, changes, LIST_PATH, problem, serveProjects, type ServeOptions } from './test-server'
 
@@ -159,6 +167,131 @@ describe('Set up Key projects', () => {
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Add to Key projects' }))
     expect(await screen.findByRole('dialog', { name: 'Add to Key projects' })).toBeInTheDocument()
+  })
+})
+
+// Al-khair, 20 Dec 2026: "I don't want a long list". A long list comes in value bands, the first
+// open, and the buttons stay at the foot with how many are ticked and their value.
+describe('Set up Key projects, a long list', () => {
+  const SUGGESTED = `${LIST_PATH}/suggested`
+
+  async function openLong(width = 1440) {
+    const view = show({ width, list: emptyList(), more: { [SUGGESTED]: manySuggestedDeals() } })
+    await view.user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    return { ...view, dialog }
+  }
+
+  function bandOf(dialog: HTMLElement, label: string): HTMLElement {
+    return within(dialog).getByRole('button', {
+      name: new RegExp(`^${label.replaceAll('$', '\\$')}:`),
+    })
+  }
+
+  it('comes in value bands, the biggest open and the rest folded, each with its count, value and ticks', async () => {
+    const { user, dialog } = await openLong()
+    const top = bandOf(dialog, 'A$10M or more')
+    const middle = bandOf(dialog, 'A$5M to A$10M')
+    const rest = bandOf(dialog, 'A$2M to A$5M')
+    expect(top).toHaveAccessibleName('A$10M or more: 2 deals · A$30M, 2 of 2 ticked')
+    expect(middle).toHaveAccessibleName('A$5M to A$10M: 4 deals · A$27M, 4 of 4 ticked')
+    expect(rest).toHaveAccessibleName('A$2M to A$5M: 6 deals · A$18.2M, 5 of 6 ticked')
+    expect(top).toHaveAttribute('aria-expanded', 'true')
+    expect(middle).toHaveAttribute('aria-expanded', 'false')
+    expect(rest).toHaveAttribute('aria-expanded', 'false')
+
+    // The open band's deals, each in two lines, the company not said twice.
+    expect(tickOf(dialog, 'Fabrikam Health')).toHaveAccessibleName(
+      /^Fabrikam Health · New head office/,
+    )
+    expect(tickOf(dialog, 'Tailspin Toys')).toBeChecked()
+    expect(within(dialog).queryByRole('checkbox', { name: /^Woodgrove Bank/ })).toBeNull()
+    // A band's own tick: a dash while only some of its deals are ticked.
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Every deal of A$10M or more' }),
+    ).toBeChecked()
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Every deal of A$2M to A$5M' }),
+    ).toBePartiallyChecked()
+    // The foot: how many are ticked, and their value.
+    expect(within(dialog).getByText('11 of 12 deals ticked · A$73M')).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Add 11 to Key projects' }),
+    ).toBeInTheDocument()
+
+    await user.click(rest)
+    expect(rest).toHaveAttribute('aria-expanded', 'true')
+    expect(tickOf(dialog, 'Acme Foods')).not.toBeChecked()
+    expect(tickOf(dialog, 'Acme Foods')).toHaveAccessibleDescription('Taken off 3 Nov')
+    expect(tickOf(dialog, 'Alpine Ski House')).toHaveAccessibleName(/^Alpine Ski House · Alpine/)
+    expect(
+      within(within(dialog).getByRole('list', { name: 'A$2M to A$5M' })).getAllByRole('checkbox'),
+    ).toHaveLength(6)
+    await user.click(top)
+    expect(within(dialog).queryByRole('checkbox', { name: /^Fabrikam Health/ })).toBeNull()
+  })
+
+  it("ticks or unticks a whole band with its own tick, folded or not, and adds what's ticked", async () => {
+    const { user, dialog, calls } = await openLong()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Every deal of A$10M or more' }))
+    expect(tickOf(dialog, 'Fabrikam Health')).not.toBeChecked()
+    expect(tickOf(dialog, 'Tailspin Toys')).not.toBeChecked()
+    expect(within(dialog).getByText('9 of 12 deals ticked · A$43M')).toBeInTheDocument()
+
+    // Folded, its tick works the same, and it stays folded.
+    const rest = bandOf(dialog, 'A$2M to A$5M')
+    const restTick = within(dialog).getByRole('checkbox', { name: 'Every deal of A$2M to A$5M' })
+    await user.click(restTick)
+    expect(restTick).toBeChecked()
+    expect(rest).toHaveAttribute('aria-expanded', 'false')
+    expect(rest).toHaveAccessibleName(/6 of 6 ticked$/)
+    expect(within(dialog).getByText('10 of 12 deals ticked · A$45.2M')).toBeInTheDocument()
+    await user.click(restTick)
+    expect(restTick).not.toBeChecked()
+    expect(within(dialog).getByText('4 of 12 deals ticked · A$27M')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add 4 to Key projects' }))
+    await waitFor(() => {
+      expect(changes(calls)).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          path: SET_UP,
+          body: {
+            deals: [
+              { hubspot_deal_id: '9203', group: 'bd', focus: false },
+              { hubspot_deal_id: '9204', group: 'bd', focus: false },
+              { hubspot_deal_id: '9205', group: 'cr', focus: false },
+              { hubspot_deal_id: '9206', group: 'bd', focus: false },
+            ],
+          },
+        }),
+      ])
+    })
+  })
+
+  it('keeps a short list as one plain list, with the same foot', async () => {
+    const { user } = show({ list: emptyList() })
+    await user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    expect(within(dialog).queryByRole('checkbox', { name: /^Every deal of/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { expanded: false })).toBeNull()
+    expect(within(dialog).getByText('3 of 4 deals ticked · A$9.2M')).toBeInTheDocument()
+  })
+
+  it('works the same in the sheet on a phone', async () => {
+    const { user, dialog, calls } = await openLong(390)
+    expect(dialog).toHaveAttribute('data-slot', 'bottom-sheet')
+    const middle = bandOf(dialog, 'A$5M to A$10M')
+    await user.click(middle)
+    expect(tickOf(dialog, 'Coho Winery')).toBeChecked()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Every deal of A$10M or more' }))
+    expect(within(dialog).getByText('9 of 12 deals ticked · A$43M')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Add 9 to Key projects' }))
+    await waitFor(() => {
+      expect(changes(calls)).toHaveLength(1)
+    })
   })
 })
 
