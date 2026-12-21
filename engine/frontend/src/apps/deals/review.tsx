@@ -1,39 +1,47 @@
 /**
- * Claude's review of a deal, spread over its page (PLAN-V32 T2-4, choices 13 to 16). The page
- * reads it once (`review-view.ts`) and each part takes its own lines: This week in "Do this week",
- * "Where it stands" beside it, the next steps, the questions and the missing fields' lines in the
- * left column, the email at the bottom, and one quiet line under it all. Every line says where it
- * came from in one plain source line, like "Call, 12 Nov" (PLAN-V32 T1-2).
+ * The verdict block, at the top of a deal's page under its header (PLAN-V40 T3-1, choices 8 to
+ * 10, 13, 15 and 16), and Claude's review as the rest of the page uses it. The page reads the
+ * review once (`review-view.ts`) and each part takes its own lines: the verdict here, This week in
+ * "Do this week", the next steps and the questions in the left column, the email at the bottom.
+ * Every AI line says where it came from in one plain source line, like "Call, 12 Nov" (PLAN-V32
+ * T1-2), and is plain text: never HTML, never a link.
  *
- * No blank waits (PLAN-V31 T1-3, choice 9): until Claude's review is ready, the quick review shows
- * in its place, at once. It comes from the deal's checks and the playbook the page already has
- * (`quick-review.ts`), so it asks for nothing. The right half of "Do this week" says what Claude's
- * review is doing (`ReviewPending`):
+ * **The verdict block,** top to bottom, each part from its own field (`quick-review.ts`'s
+ * `verdictOf`), so a review can fill them one by one (T5-4):
  *
- * - **Waiting a moment,** then **reviewing:** the shared "AI is working" piece (PLAN-V31 T2-3):
- *   "Reviewing Northwind's deal", its steps from the server's `stage`, the calls it reads, the
- *   usual time and how many requests are ahead of it at Claude. The quick This week beside it is
- *   marked "From the deal's checks. Claude's review is on its way." Nothing moves or spins.
- * - **Ready:** Claude's lines take the quick review's place, and the quiet line at the bottom has
- *   the AI-made mark, what it read, when, and Review again (choice 16, `ReviewedLine`).
- * - **Failed:** the quick review stays, marked "From the deal's checks.", and the piece says it
- *   couldn't finish, why in the server's words, with Review again when one may start.
- * - **None, and none may start:** the quick review, marked "From the deal's checks.", and why not
- *   (`review_note`), like reviews being off, a Viewer or the day's limit.
- * - **Refused:** the server's own words for a start it said no to.
+ * 1. **The row:** today's word (the rating: Off track, Needs a look, On track, `rating.tsx`), then
+ *    Admin and Engagement (`scores.tsx`): a click or Enter opens what each lost. Review again, for
+ *    a ready review, sits at its end (on the right; on a phone it wraps under them).
+ * 2. **The sentence:** AI's one sentence with its source line after it; for a thin deal, code's
+ *    "Not enough to judge: no calls, meetings or research in 90 days."
+ * 3. **"From the deal's checks."** when the words aren't AI's: before a review, with reviews off,
+ *    after one failed, or when AI's sentence was left out (choice 13). Never with the AI-made mark.
+ * 4. **The reasons:** up to 3, AI's each with its source line after it, or the top flags.
+ * 5. **A review saved before PLAN-V40** shows its "Where it stands" instead of 2 to 4, as before.
+ * 6. **Before a review is ready,** what it is doing (`ReviewPending`): the shared "AI is working"
+ *    piece (PLAN-V31 T2-3), a refusal in the server's words, or why none comes (`review_note`).
+ * 7. **The quiet line** of a ready review (`ReviewedLine`): the AI-made mark, "Based on 2 calls, 1
+ *    meeting and HubSpot." (code's words, choice 9; an older review says what it read), "Check it
+ *    before you act.", when, and the lines left out for want of a source.
  */
 import { RefreshCw, RotateCcw } from 'lucide-react'
+import type { DealOut } from '@/api/types'
 import { AiMadeMark, AiWorking, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
+import type { Verdict, VerdictLine } from './quick-review'
+import { RatingMark } from './rating'
 import { callsRead } from './review-data'
 import { hasPending, type ReviewView } from './review-view'
+import { Scores } from './scores'
 import { Sourced } from './sources'
-import { REVIEW_AGAIN } from './words'
+import { QUICK_ONLY, REVIEW_AGAIN } from './words'
 import {
   CHECK_BEFORE_ACT,
   droppedWords,
   readFromWords,
+  REASONS,
   reviewedWords,
+  VERDICT,
   WHERE_IT_STANDS,
 } from './page-words'
 
@@ -92,7 +100,7 @@ export function ReviewPending({ view }: { view: ReviewView }) {
   const { task, under } = view
   const review = view.flow.review
   return (
-    <div className="flex flex-col gap-3">
+    <div data-slot="deal-pending" className="flex max-w-prose flex-col gap-3">
       <Refused view={view} />
       {view.phase === 'failed' && review ? (
         <AiWorking
@@ -121,26 +129,25 @@ export function ReviewPending({ view }: { view: ReviewView }) {
   )
 }
 
+/** A line of the verdict, plain text, with its plain source line after it when it cites any. */
+function Line({ line, view }: { line: VerdictLine; view: ReviewView }) {
+  return <Sourced inline text={line.text} ids={line.sources} sources={view.sources} />
+}
+
 /**
- * "Where it stands" (choice 13), the right half of "Do this week": up to 3 short points from the
- * calls, each ending with its plain source line. Before Claude's review, what it is doing instead.
+ * A review saved before PLAN-V40 (choice 13): its "Where it stands", up to 3 short points from the
+ * calls, each ending with its plain source line, as the page showed it then.
  */
-export function WhereItStands({ view }: { view: ReviewView }) {
-  if (!view.ready) return <ReviewPending view={view} />
-  if (!view.body) {
-    return <p className="text-ui text-muted-foreground">The review came back empty.</p>
-  }
-  const points = (view.body.where_it_stands ?? []).slice(0, 3)
-  if (points.length === 0) return null
+function OldStands({ points, view }: { points: VerdictLine[]; view: ReviewView }) {
   return (
-    <section aria-labelledby="deal-stands" className="flex flex-col gap-2">
+    <section aria-labelledby="deal-stands" className="flex max-w-prose flex-col gap-2">
       <h3 id="deal-stands" className="text-ui font-semibold text-balance">
         {WHERE_IT_STANDS}
       </h3>
       <ul className="flex flex-col gap-2 text-ui">
         {points.map((point, index) => (
           <li key={`${String(index)}-${point.text}`} className="min-w-0">
-            <Sourced inline text={point.text} ids={point.sources} sources={view.sources} />
+            <Line line={point} view={view} />
           </li>
         ))}
       </ul>
@@ -148,27 +155,103 @@ export function WhereItStands({ view }: { view: ReviewView }) {
   )
 }
 
+/** The verdict's words: the sentence, where it comes from when it isn't AI's, and its reasons. */
+function VerdictWords({ verdict, view }: { verdict: Verdict; view: ReviewView }) {
+  if (verdict.from === 'old_review') return <OldStands points={verdict.stands} view={view} />
+  return (
+    <>
+      {verdict.sentence ? (
+        <p data-slot="verdict-sentence" className="max-w-prose text-body text-balance">
+          <Line line={verdict.sentence} view={view} />
+        </p>
+      ) : null}
+      {verdict.from === 'checks' ? (
+        <p data-slot="verdict-mark" className="text-caption text-muted-foreground">
+          {QUICK_ONLY}
+        </p>
+      ) : null}
+      {verdict.reasons.length > 0 ? (
+        // A row's words stay short (a reason is one sentence); the room past 65 characters is for
+        // its source line, so it doesn't wrap under the words.
+        <ul
+          aria-label={REASONS}
+          data-slot="verdict-reasons"
+          className="flex max-w-3xl list-disc flex-col gap-1 pl-5 text-ui"
+        >
+          {verdict.reasons.map((reason, index) => (
+            <li key={`${String(index)}-${reason.text}`} className="min-w-0">
+              <Line line={reason} view={view} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  )
+}
+
 /**
- * The quiet line under a ready review (choice 16): the AI-made mark, what it read, when, and
- * Review again: "Written by AI from the deal, its checks and 3 calls. Check it before you act.
- * Reviewed today, 7:02 am.", then "2 lines left out: they had no source.", as before.
+ * The quiet line of a ready review (choice 9 and PLAN-V32 choice 16): the AI-made mark, what it is
+ * based on and when: "Written by AI. Based on 8 calls, HubSpot and a research report from 3 Dec.
+ * Check it before you act. Reviewed today, 7:02 am." An older review says what it read instead:
+ * "Written by AI from the deal, its checks and 3 calls." Then "2 lines left out: they had no
+ * source.", as before. Review again sits at the end of the verdict's row (`AgainButton`), and a
+ * start it was refused says so here.
  */
-export function ReviewedLine({ view }: { view: ReviewView }) {
+export function ReviewedLine({ view, basedOn }: { view: ReviewView; basedOn: string | null }) {
   const review = view.ready
   if (!review) return null
-  const read = readFromWords(callsRead(review), review.report_used)
   const when = reviewedWords(review.finished_at ?? review.created_at)
   const dropped = view.body?.dropped ?? 0
-  const words = `${read}. ${CHECK_BEFORE_ACT} ${when}${dropped > 0 ? ` ${droppedWords(dropped)}` : ''}`
+  const read = basedOn
+    ? `. ${basedOn}`
+    : ` ${readFromWords(callsRead(review), review.report_used)}.`
+  const words = `${read} ${CHECK_BEFORE_ACT} ${when}${dropped > 0 ? ` ${droppedWords(dropped)}` : ''}`
   return (
     <div data-slot="deal-reviewed" className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 basis-80 text-caption text-muted-foreground">
-          <AiMadeMark brief className="align-top" /> {words}
-        </p>
-        {view.canStart ? <AgainButton view={view} /> : null}
-      </div>
+      <p className="text-caption text-muted-foreground">
+        <AiMadeMark brief className="align-top" />
+        {words}
+      </p>
       <Refused view={view} />
     </div>
+  )
+}
+
+/**
+ * The verdict block (choice 15): the word and both scores, the verdict's words, what the review is
+ * doing before it is ready, and the review's quiet line once it is.
+ */
+export function VerdictBlock({
+  deal,
+  view,
+  verdict,
+}: {
+  deal: DealOut
+  view: ReviewView
+  verdict: Verdict
+}) {
+  return (
+    <section
+      aria-labelledby="deal-verdict"
+      data-slot="deal-verdict"
+      data-from={verdict.from}
+      className="flex min-w-0 flex-col gap-2"
+    >
+      <h2 id="deal-verdict" className="sr-only">
+        {VERDICT}
+      </h2>
+      <div data-slot="verdict-row" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <RatingMark rating={deal.deal.rating} />
+        <Scores scores={deal.scores} />
+        {view.ready && view.canStart ? (
+          <div className="ml-auto">
+            <AgainButton view={view} />
+          </div>
+        ) : null}
+      </div>
+      <VerdictWords verdict={verdict} view={view} />
+      <ReviewPending view={view} />
+      <ReviewedLine view={view} basedOn={verdict.from === 'old_review' ? null : verdict.basedOn} />
+    </section>
   )
 }

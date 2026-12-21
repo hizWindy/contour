@@ -56,6 +56,19 @@ describe('the list in the address', () => {
     ).toEqual(NO_STATE)
     // Newest first is the default, written out or not.
     expect(readDeals(new URLSearchParams('sort=newest')).sort).toBe('newest')
+    // PLAN-V40 choice 19: the lowest Admin or Engagement score first, kept in the address.
+    expect(readDeals(new URLSearchParams('sort=admin')).sort).toBe('admin')
+    expect(readDeals(new URLSearchParams('sort=engagement')).sort).toBe('engagement')
+    expect(writeDeals({ ...NO_STATE, sort: 'engagement' }).toString()).toBe('sort=engagement')
+    expect(listQuery({ ...NO_STATE, sort: 'admin' }, 'me')).toEqual({
+      owner: 'me',
+      sort: 'admin',
+      limit: 50,
+      offset: 0,
+    })
+    expect(dealHref('501', { ...NO_STATE, sort: 'engagement' }, 'everyone')).toBe(
+      '/deals/501?owner=everyone&sort=engagement',
+    )
     // The route takes 100 characters of words.
     expect(readDeals(new URLSearchParams(`q=${'n'.repeat(300)}`)).q).toHaveLength(100)
   })

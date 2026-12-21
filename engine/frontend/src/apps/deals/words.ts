@@ -13,13 +13,16 @@
  * The list's dates in words count from the day the server checked the deals (`checked_on`, a
  * Melbourne day), so they agree with the checks' flags.
  */
-import type { DealOwners, DealPage, DealRating, DealRow } from '@/api/types'
+import type { DealOwners, DealPage, DealRating, DealRow, Schemas } from '@/api/types'
 import { agoWords, daysBetween } from '@/apps/companies/dates'
 import { formatNumber, pluralise } from '@/lib/format'
 import { formatMoney, parseMoney } from '@/lib/money'
 
-/** The list's two orders (PLAN-V31 choice 32). Newest first is the default. */
-export type DealSort = 'newest' | 'rating'
+/**
+ * The list's orders (PLAN-V31 choice 32, PLAN-V40 choice 19): newest first (the default), by
+ * rating, and the lowest Admin or Engagement score first.
+ */
+export type DealSort = 'newest' | 'rating' | 'admin' | 'engagement'
 
 /** One of the deal checks' ids, like `close_date_passed`: the list's `flag` filter. */
 export type DealFlagId = NonNullable<DealRow['flag_ids']>[number]
@@ -59,10 +62,43 @@ export const RATING_GROUP: Record<DealRating, string> = {
   green: 'Deals on track',
 }
 
-/** The sort switch (choice 32), and its name for a screen reader. */
+/**
+ * A deal's two scores (PLAN-V40 choices 1 to 3, "Words on screen"): Admin, the share of its HubSpot
+ * checklist that's done, and Engagement, how much the client talks to us. Each is out of 100, in a
+ * band: Strong from 75, Fair from 50, Weak below (TBC).
+ */
+export type ScoreName = 'admin' | 'engagement'
+export type ScoreBand = NonNullable<Schemas['ScoreMark']['band']>
+export const SCORE_NAMES: Record<ScoreName, string> = { admin: 'Admin', engagement: 'Engagement' }
+export const BAND_WORDS: Record<ScoreBand, string> = {
+  strong: 'Strong',
+  fair: 'Fair',
+  weak: 'Weak',
+}
+/** A score the server can't judge yet, like Engagement with no calls or meetings in our copy. */
+export const NOT_KNOWN = 'not known'
+
+/** A score on a deal's page: "Admin 70 · Fair", "Engagement not known". */
+export function scoreWords(
+  name: ScoreName,
+  mark: { value: number | null; band: ScoreBand | null },
+): string {
+  if (mark.value === null) return `${SCORE_NAMES[name]} ${NOT_KNOWN}`
+  const band = mark.band ? ` · ${BAND_WORDS[mark.band]}` : ''
+  return `${SCORE_NAMES[name]} ${formatNumber(mark.value)}${band}`
+}
+
+/** A score on a list row (PLAN-V40 choice 19): "Admin 70", "Engagement not known". */
+export function rowScoreWords(name: ScoreName, mark: { value: number | null }): string {
+  return `${SCORE_NAMES[name]} ${mark.value === null ? NOT_KNOWN : formatNumber(mark.value)}`
+}
+
+/** The Order menu (choice 32; PLAN-V40 choice 19), and its name for a screen reader. */
 export const SORT_WORDS: Record<DealSort, string> = {
   newest: 'Newest first',
   rating: 'By rating',
+  admin: 'Lowest admin first',
+  engagement: 'Lowest engagement first',
 }
 export const ORDER = 'Order'
 
@@ -101,14 +137,15 @@ export const UNDO = 'Undo'
 export const THIS_DEAL = 'this deal'
 /**
  * The quick review's mark (PLAN-V31 choice 9): while Claude's review is running or about to start,
- * and when none will come (reviews off, a Viewer, the day's limit, or it failed).
+ * and when none will come (reviews off, a Viewer, the day's limit, or it failed). Since PLAN-V40 the
+ * screen says "AI", never "Claude"; the verdict block has the second one too.
  */
-export const QUICK_COMING = "From the deal's checks. Claude's review is on its way."
+export const QUICK_COMING = "From the deal's checks. The AI review is on its way."
 export const QUICK_ONLY = "From the deal's checks."
 /** A quick review with no flag, no step and nothing missing. */
 export const QUICK_NOTHING = 'The checks found nothing to act on.'
 /** Why no review comes, when the server gives no reason of its own. */
-export const NOT_REVIEWED = "Claude hasn't reviewed this deal."
+export const NOT_REVIEWED = "AI hasn't reviewed this deal."
 
 /** Sentence case for a field's label: Contour's own HubSpot fields come as "strong incumbent". */
 export function firstUpper(label: string): string {

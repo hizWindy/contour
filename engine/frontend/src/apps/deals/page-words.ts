@@ -3,6 +3,9 @@
  * "Words on screen"), apart from the Deals tab's (`words.ts`): only the deal's page loads them, so
  * the first visit doesn't, nor the Research tab's names for a report's sources they use. All of it
  * is TBC at Al-khair's look. Words the plan doesn't give are marked "(ours)".
+ *
+ * PLAN-V40 ("Words on screen"): the verdict block, the scores' lost points, the gaps and Send to
+ * {owner}, and Ask {owner}.
  */
 import type { DealPerson, SinceItem, SinceLastContact } from '@/api/types'
 import { daysBetween } from '@/apps/companies/dates'
@@ -10,12 +13,49 @@ import { daysBetween } from '@/apps/companies/dates'
 import { SOURCE_WORDS } from '@/apps/research/words'
 import { formatNumber, formatShortDate, formatTime, melbourneDate, pluralise } from '@/lib/format'
 import { hostOf } from '@/lib/safe-href'
-import { spanWords, type DealFlagId } from './words'
+import { spanWords, type DealFlagId, type ScoreName } from './words'
 
 /** The top bar (choice 11): "← Deals", then "Deal 3 of 20", Previous and Next. */
 export const BACK_TO = 'Back to'
 export const PREVIOUS = 'Previous'
 export const NEXT = 'Next'
+
+/**
+ * The verdict block at the top (PLAN-V40 choice 15): its name for a screen reader, as it has no
+ * heading on screen (ours), and its reasons' list (ours).
+ */
+export const VERDICT = 'Verdict'
+export const REASONS = 'Reasons'
+
+/**
+ * What a score counted, at the top of its lost points (choice 16, ours): "7 of 10 checklist items
+ * done." for Admin, an item each; "35 of 100 points." for Engagement, or "of 75" when our copy has
+ * no meetings, which its note says.
+ */
+export function scoreSummary(name: ScoreName, got: number, of: number): string {
+  return name === 'admin'
+    ? `${formatNumber(got)} of ${pluralise(of, 'checklist item')} done.`
+    : `${formatNumber(got)} of ${formatNumber(of)} points.`
+}
+/** A score that lost nothing (ours). */
+export const NOTHING_LOST = 'Nothing is missing.'
+/** One line's points: "10 of 40". */
+export function pointsWords(got: number, of: number): string {
+  return `${formatNumber(got)} of ${formatNumber(of)}`
+}
+/** The lost points' table, for a screen reader (ours): it shows no heads. */
+export const LOST_HEADS = {
+  caption: 'What it lost',
+  what: 'What',
+  found: 'Found',
+  points: 'Points',
+} as const
+
+/**
+ * The three checks that never count toward the rating (PLAN-V40 T1-3, `counts: false`), said
+ * where the page lists checks (ours).
+ */
+export const NOT_IN_RATING = "Doesn't count toward the rating."
 
 /** The box at the top (choice 13), and its right half. */
 export const DO_THIS_WEEK = 'Do this week'
@@ -43,6 +83,45 @@ export const NEW_TAB = '(opens in a new tab)'
 export function missingTitle(stage: string | null | undefined): string {
   const name = stage?.trim()
   return name ? `Missing for the ${name} stage` : 'Missing for this stage'
+}
+
+/**
+ * The gaps (PLAN-V40 choice 17, "Words on screen"): the one line is the server's ("HubSpot needs 4
+ * fixes: …", "HubSpot is up to date."); Show opens the three groups, in its order. "Hide" closes
+ * them (ours).
+ */
+export const GAP_GROUPS = {
+  missing: 'Missing',
+  not_updated: 'Not updated for a while',
+  doesnt_match: "Doesn't match",
+} as const
+export const SHOW = 'Show'
+export const HIDE = 'Hide'
+/**
+ * A review's fill for an empty field this stage doesn't need, which isn't a gap: it keeps its row,
+ * so Fill in HubSpot still offers it (ours, TBC at the look).
+ */
+export const ALSO_FROM_CALLS = 'Also from the calls'
+/** A missing field's line from the calls, under its row (ours): "From the calls: …". */
+export const FROM_THE_CALLS = 'From the calls:'
+
+/** The deal's owner by first name, "Priya", or "the owner" when HubSpot has no name (ours). */
+export function ownerFirstName(owner: string | null | undefined): string {
+  const first = owner?.trim().split(/\s+/)[0]
+  return first ? first : 'the owner'
+}
+/** Ask {owner} (PLAN-V40 choice 12): "Ask Priya", on someone else's deal. */
+export function askOwnerTitle(owner: string | null | undefined): string {
+  return `Ask ${ownerFirstName(owner)}`
+}
+/** Send to {owner} (choice 18): "Send to Priya". */
+export function sendToWords(owner: string | null | undefined): string {
+  return `Send to ${ownerFirstName(owner)}`
+}
+/** Its hold's line, counting down (ours): "Sending to Priya in 5 s." */
+export function sendingToIn(owner: string | null | undefined): (seconds: number) => string {
+  const name = ownerFirstName(owner)
+  return (seconds) => `Sending to ${name} in ${formatNumber(seconds)} s.`
 }
 
 /** "Risks · 2" (choice 15); "Risks" alone when no check flags the deal (ours). */

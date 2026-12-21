@@ -17,8 +17,13 @@
  * Each deal's flags are the checks' own, in their order, so a close date that passed is always
  * the `close_date_passed` flag, first, as the backend gives it.
  *
- * The reviews: `readyReview` in PLAN-V32's shape, `oldReview` as one saved before it, and the
+ * The reviews: `readyReview` in PLAN-V32's shape, `oldReview` as one saved before it, `newReview`
+ * in PLAN-V40's (a verdict, its reasons, "Based on…", Doesn't match and Ask {owner}), and the
  * sample deal (`sampleDeal`, with `sampleReview`), a full page for the page's height check.
+ *
+ * PLAN-V40: every deal's page has the checks' version of the verdict (`checks_verdict`) and its
+ * gaps (`gaps`: missing, not updated for a while and doesn't match, with Send to {owner}'s task),
+ * each worked out as the server does, unless a test gives its own.
  */
 import type {
   DealFillOut,
@@ -27,7 +32,14 @@ import type {
   DealPage,
   DealReviewOut,
   DealRow,
+  Schemas,
 } from '@/api/types'
+
+type ChecksVerdict = Schemas['ChecksVerdict']
+type DealGap = Schemas['DealGap']
+type DealGaps = Schemas['DealGaps']
+type DealScores = Schemas['DealScores']
+type StaleField = Schemas['StaleField']
 
 export const JO = '77'
 export const SAM = '88'
@@ -68,6 +80,8 @@ export const RED: DealRow = {
   next_step: 'call_now',
   flag_ids: ['no_contact', 'stuck_in_stage', 'few_contacts'],
   stage_entered: '2026-10-09',
+  // PLAN-V40 choice 19: both scores on the row, as `redScores` has them on the page.
+  scores: { admin: { value: 50, band: 'fair' }, engagement: { value: 10, band: 'weak' } },
 }
 
 export const AMBER: DealRow = {
@@ -89,6 +103,8 @@ export const AMBER: DealRow = {
   next_step: 'set_next_step',
   flag_ids: ['no_next_step'],
   stage_entered: '2026-11-18',
+  // The lowest Admin score; Engagement can't be judged yet (no calls or meetings in our copy).
+  scores: { admin: { value: 30, band: 'weak' }, engagement: { value: null, band: null } },
 }
 
 export const GREEN: DealRow = {
@@ -112,6 +128,7 @@ export const GREEN: DealRow = {
   next_step: 'open',
   flag_ids: [],
   stage_entered: '2026-11-22',
+  scores: { admin: { value: 90, band: 'strong' }, engagement: { value: 60, band: 'fair' } },
 }
 
 /**
@@ -341,7 +358,344 @@ export function oldReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
   })
 }
 
+/**
+ * The red deal's two scores (PLAN-V40 Part 1), as the server words them: half of its checklist
+ * done (two empty must-haves and nothing booked ahead), and Engagement 10, Weak (one person reached,
+ * nobody senior, no meeting, and no real contact for 3 months).
+ */
+export function redScores(): DealScores {
+  return {
+    admin: {
+      value: 50,
+      band: 'fair',
+      got: 3,
+      of: 6,
+      note: null,
+      lost: [
+        {
+          kind: 'missing',
+          field: 'amount',
+          label: 'Amount',
+          detail: 'empty',
+          words: 'Missing: amount',
+          got: 0,
+          of: 1,
+        },
+        {
+          kind: 'missing',
+          field: 'close_date',
+          label: 'Close date',
+          detail: 'empty',
+          words: 'Missing: close date',
+          got: 0,
+          of: 1,
+        },
+        {
+          kind: 'nothing_booked',
+          field: 'next_activity',
+          label: 'Next activity',
+          detail: 'none ahead',
+          words: 'Nothing booked ahead',
+          got: 0,
+          of: 1,
+        },
+      ],
+    },
+    engagement: {
+      value: 10,
+      band: 'weak',
+      got: 10,
+      of: 100,
+      note: null,
+      lost: [
+        {
+          kind: 'last_contact',
+          field: null,
+          label: 'Last real contact',
+          detail: '3 months ago',
+          words: 'The last real contact was 3 months ago',
+          got: 0,
+          of: 40,
+        },
+        {
+          kind: 'meetings',
+          field: null,
+          label: 'Meetings, 90 days',
+          detail: 'none',
+          words: 'No meeting in 90 days',
+          got: 0,
+          of: 25,
+        },
+        {
+          kind: 'people',
+          field: null,
+          label: 'People reached',
+          detail: 'one person',
+          words: 'Only one person reached in 90 days',
+          got: 10,
+          of: 20,
+        },
+        {
+          kind: 'senior',
+          field: null,
+          label: 'A senior person',
+          detail: 'none',
+          words: 'No senior person reached in 90 days',
+          got: 0,
+          of: 15,
+        },
+      ],
+    },
+  }
+}
+
+/** The four fields' ages (PLAN-V40 T1-1), none stale: a deal with nothing "not updated". */
+export function staleFields(
+  changes: Partial<Record<StaleField['id'], Partial<StaleField>>> = {},
+): StaleField[] {
+  const base: StaleField[] = [
+    {
+      id: 'next_step',
+      label: 'Next step',
+      changed_on: null,
+      days: null,
+      limit_days: 30,
+      stale: false,
+    },
+    {
+      id: 'deal_overview',
+      label: 'Deal overview',
+      changed_on: '2026-11-02',
+      days: 28,
+      limit_days: 90,
+      stale: false,
+    },
+    { id: 'amount', label: 'Amount', changed_on: null, days: null, limit_days: null, stale: false },
+    {
+      id: 'close_date',
+      label: 'Close date',
+      changed_on: null,
+      days: null,
+      limit_days: null,
+      stale: false,
+    },
+  ]
+  return base.map((field) => ({ ...field, ...changes[field.id] }))
+}
+
+/**
+ * A review in PLAN-V40's form (T2-1): the verdict's sentence with its sources, 2 reasons, "Based
+ * on…" (code's words), a field a call disagrees with (Doesn't match), and questions for the
+ * owner's check-in (Ask {owner}). It has no Where it stands: the verdict takes its place.
+ */
+export function newReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
+  const body = readyReview().review
+  if (!body) throw new Error('The ready review has no body')
+  return readyReview({
+    review: {
+      ...body,
+      where_it_stands: [],
+      verdict: {
+        word: 'off_track',
+        text: 'The CFO wants to move by March, but nobody has called since 12 Nov.',
+        sources: ['C1', 'F3'],
+        from_checks: false,
+        thin: false,
+      },
+      reasons: [
+        { text: 'The board meets on Friday to sign off the budget.', sources: ['C1'] },
+        { text: 'No call or meeting is booked ahead.', sources: ['F3'] },
+      ],
+      based_on: 'Based on 1 call and HubSpot.',
+      doesnt_match: [
+        {
+          field: 'deal_overview',
+          label: 'Deal overview',
+          text: 'HubSpot says two floors in the CBD. On the 12 Nov call the CFO said one floor is enough.',
+          sources: ['C1'],
+        },
+      ],
+      ask_owner: [
+        { text: "What's stopping a call with the CFO this week?", sources: ['F3'] },
+        { text: 'Has the CFO said who else signs off the fit-out?', sources: ['C1'] },
+      ],
+    },
+    ...changes,
+  })
+}
+
+/** The verdict's words for a thin deal, as code writes them (PLAN-V40 choice 10). */
+export const THIN_WORDS = 'Not enough to judge: no calls, meetings or research in 90 days.'
+
+const VERDICT_WORDS: Record<DealRow['rating'], ChecksVerdict['word']> = {
+  green: 'on_track',
+  amber: 'needs_a_look',
+  red: 'off_track',
+}
+
+/**
+ * The verdict from the deal's checks alone (PLAN-V40 choice 13), as the server makes it: the
+ * rating's word, and the first 3 flags with words as reasons. A thin deal's has code's words.
+ */
+export function checksVerdictOf(
+  out: Pick<DealOut, 'deal' | 'checks'>,
+  thin = false,
+): ChecksVerdict {
+  return {
+    word: VERDICT_WORDS[out.deal.rating],
+    thin,
+    text: thin ? THIN_WORDS : null,
+    reasons: out.checks
+      .filter((check) => check.state === 'flag' && check.words)
+      .slice(0, 3)
+      .map((check) => ({ id: check.id, text: check.words ?? '' })),
+  }
+}
+
+/** A missing field's words, and the line with no gap, as the server words them (`gaps.py`). */
+export const MISSING_WORDS = 'Empty. Needed at this stage.'
+export const UP_TO_DATE = 'HubSpot is up to date.'
+/** Send to {owner}'s due day: 2 working days after the checks' day, Monday 30 Nov. */
+export const GAPS_DUE = '2026-12-02'
+
+const GAP_TITLES: Record<DealGap['kind'], string> = {
+  missing: 'Missing',
+  not_updated: 'Not updated for a while',
+  doesnt_match: "Doesn't match",
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function capital(words: string): string {
+  return words.slice(0, 1).toUpperCase() + words.slice(1)
+}
+
+/** "Last changed 4 Aug, 3 months ago." or "Last changed 12 Oct, 49 days ago." (`gaps.py`). */
+export function lastChangedWords(changedOn: string, days: number, today = CHECKED_ON): string {
+  const [year, month, day] = changedOn.split('-')
+  const when = `${String(Number(day))} ${MONTHS[Number(month) - 1] ?? ''}${year === today.slice(0, 4) ? '' : ` ${year ?? ''}`}`
+  const ago =
+    days < 90
+      ? days <= 0
+        ? 'today'
+        : `${String(days)} day${days === 1 ? '' : 's'} ago`
+      : `${String(Math.floor(days / 30))} months ago`
+  return `Last changed ${when}, ${ago}.`
+}
+
+/** "HubSpot needs 4 fixes: next step, decision maker tagged, overview, close date." */
+function gapsSentence(items: readonly DealGap[]): string {
+  if (items.length === 0) return UP_TO_DATE
+  const names = items.map((gap) => {
+    const words = gap.label.toLowerCase()
+    return words.startsWith('deal ') ? words.slice(5) : words
+  })
+  return `HubSpot needs ${String(items.length)} fix${items.length === 1 ? '' : 'es'}: ${names.join(', ')}.`
+}
+
+/** The task's words: one line a gap, under its group, the groups apart by a blank line. */
+export function gapsBody(items: readonly DealGap[]): string {
+  return (Object.keys(GAP_TITLES) as DealGap['kind'][])
+    .map((kind) => {
+      const lines = items
+        .filter((gap) => gap.kind === kind)
+        .map((gap) => `- ${gap.label}. ${gap.words}`)
+      return lines.length > 0 ? [`${GAP_TITLES[kind]}:`, ...lines].join('\n') : ''
+    })
+    .filter((part) => part !== '')
+    .join('\n\n')
+}
+
+/**
+ * The deal's gaps (PLAN-V40 choices 17 and 18), as the server works them out (`gaps.py`): each
+ * stage must-have that is empty (Missing, with `fill` when the ready review fills it), each filled
+ * field older than its limit (Not updated for a while), then each field the ready review says a
+ * call disagrees with (Doesn't match), each field once. Send to {owner}'s task is null with
+ * nothing to fix, no owner, or for someone who may not send (a Viewer, no HubSpot user).
+ */
+export function gapsOf(
+  out: DealOut,
+  { maySend = true, waiting = null }: { maySend?: boolean; waiting?: string | null } = {},
+): DealGaps {
+  const body = out.review?.status === 'ready' ? out.review.review : null
+  const fills = new Set((body?.fills ?? []).map((fill) => fill.field))
+  const empty = new Set(out.missing.map((field) => field.id))
+  const mismatches: DealGap[] = []
+  for (const line of body?.doesnt_match ?? []) {
+    if (empty.has(line.field) || mismatches.some((gap) => gap.field === line.field)) continue
+    mismatches.push({
+      kind: 'doesnt_match',
+      field: line.field,
+      label: capital(line.label),
+      words: line.text,
+      changed_on: null,
+      days: null,
+      sources: [...line.sources],
+      fill: false,
+    })
+  }
+  const named = new Set(mismatches.map((gap) => gap.field))
+  const missing: DealGap[] = out.missing.map((field) => ({
+    kind: 'missing',
+    field: field.id,
+    label: capital(field.label),
+    words: MISSING_WORDS,
+    changed_on: null,
+    days: null,
+    sources: [],
+    fill: fills.has(field.id),
+  }))
+  const old: DealGap[] = (out.stale ?? []).flatMap((age) =>
+    age.stale &&
+    age.changed_on !== null &&
+    age.days !== null &&
+    !empty.has(age.id) &&
+    !named.has(age.id)
+      ? [
+          {
+            kind: 'not_updated' as const,
+            field: age.id,
+            label: capital(age.label),
+            words: lastChangedWords(age.changed_on, age.days),
+            changed_on: age.changed_on,
+            days: age.days,
+            sources: [],
+            fill: false,
+          },
+        ]
+      : [],
+  )
+  const items = [...missing, ...old, ...mismatches]
+  const owner = out.deal.owner_id
+  return {
+    items,
+    sentence: gapsSentence(items),
+    task:
+      items.length === 0 || owner === null || !maySend
+        ? null
+        : {
+            owner_id: owner,
+            owner: out.deal.owner ?? `HubSpot owner ${owner}`,
+            subject: `Fix ${String(items.length)} thing${items.length === 1 ? '' : 's'} on ${out.deal.name} in HubSpot`,
+            body: gapsBody(items),
+            due: GAPS_DUE,
+            can_write: waiting === null,
+            waiting_for: waiting,
+          },
+  }
+}
+
 export function dealOut(row: DealRow = RED, changes: Partial<DealOut> = {}): DealOut {
+  const out = dealOutOnly(row, changes)
+  // Worked out from the checks and the fields, as the server does, unless the test gives its own
+  // (or none).
+  return {
+    ...out,
+    ...('checks_verdict' in changes ? {} : { checks_verdict: checksVerdictOf(out) }),
+    ...('gaps' in changes ? {} : { gaps: gapsOf(out) }),
+  }
+}
+
+function dealOutOnly(row: DealRow, changes: Partial<DealOut>): DealOut {
   return {
     deal: row,
     next_step: null,
@@ -384,6 +738,10 @@ export function dealOut(row: DealRow = RED, changes: Partial<DealOut> = {}): Dea
     total: 3,
     previous: null,
     next: { deal_id: AMBER_ID, name: AMBER.name },
+    // PLAN-V40: both scores, the four fields' ages, and whether the deal is the viewer's own.
+    scores: redScores(),
+    stale: staleFields(),
+    mine: false,
     ...changes,
   }
 }
@@ -427,7 +785,9 @@ const TOM_CALL = 'https://app.hubspot.com/contacts/1/record/0-48/9102'
  * The sample deal (PLAN-V32 T2-4): a full page, for the page's tests and its height check
  * (`scripts/deal-page.js`). Northwind Logistics, 38 days in its stage, A$1.2M, closing in 15 days
  * from the checks' day, Priya Nair's: 2 risks and 6 clear checks, 3 people, 2 missing fields, 3
- * signs since the last contact, and Claude's review with every part full.
+ * signs since the last contact, and Claude's review with every part full. Since PLAN-V40, like the
+ * plan's made-up page: Admin 70 · Fair and Engagement 35 · Weak, a deal overview not updated for
+ * 3 months, and a review in the new form (the verdict, 3 reasons, Doesn't match and Ask Priya).
  */
 export function sampleDeal(changes: Partial<DealOut> = {}): DealOut {
   const row: DealRow = {
@@ -555,26 +915,137 @@ export function sampleDeal(changes: Partial<DealOut> = {}): DealOut {
     total: 20,
     previous: { deal_id: AMBER_ID, name: AMBER.name },
     next: { deal_id: GREEN_ID, name: GREEN.name },
+    scores: sampleScores(),
+    stale: staleFields({
+      deal_overview: { changed_on: '2026-08-04', days: 118, stale: true },
+      close_date: { changed_on: '2026-09-02', days: 89 },
+    }),
     ...changes,
   })
 }
 
-/** Claude's review of the sample deal, with every part full. */
+/** The sample deal's scores, as the plan's made-up page has them. */
+export function sampleScores(): DealScores {
+  return {
+    admin: {
+      value: 70,
+      band: 'fair',
+      got: 7,
+      of: 10,
+      note: null,
+      lost: [
+        {
+          kind: 'missing',
+          field: 'next_step',
+          label: 'Next step',
+          detail: 'empty',
+          words: 'Missing: next step',
+          got: 0,
+          of: 1,
+        },
+        {
+          kind: 'missing',
+          field: 'decision_maker_tagged',
+          label: 'Decision maker tagged',
+          detail: 'empty',
+          words: 'Missing: decision maker tagged',
+          got: 0,
+          of: 1,
+        },
+        {
+          kind: 'not_updated',
+          field: 'deal_overview',
+          label: 'Deal overview',
+          detail: 'last changed 3 months ago',
+          words: "The deal overview hasn't changed for 3 months",
+          got: 0,
+          of: 1,
+        },
+      ],
+    },
+    engagement: {
+      value: 35,
+      band: 'weak',
+      got: 35,
+      of: 100,
+      note: null,
+      lost: [
+        {
+          kind: 'last_contact',
+          field: null,
+          label: 'Last real contact',
+          detail: '42 days ago',
+          words: 'The last real contact was 42 days ago',
+          got: 10,
+          of: 40,
+        },
+        {
+          kind: 'meetings',
+          field: null,
+          label: 'Meetings, 90 days',
+          detail: 'none',
+          words: 'No meeting in 90 days',
+          got: 0,
+          of: 25,
+        },
+        {
+          kind: 'people',
+          field: null,
+          label: 'People reached',
+          detail: 'one person',
+          words: 'Only one person reached in 90 days',
+          got: 10,
+          of: 20,
+        },
+      ],
+    },
+  }
+}
+
+/**
+ * Claude's review of the sample deal, with every part full, in PLAN-V40's form: the verdict and
+ * its 3 reasons in place of Where it stands, "Based on…", one field a call disagrees with, and 2
+ * questions for Priya's check-in.
+ */
 export function sampleReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
   return readyReview({
     id: SAMPLE_REVIEW_ID,
     review: {
+      verdict: {
+        word: 'off_track',
+        text: "The need is real, but Dana has gone quiet and the board hasn't signed the lease.",
+        sources: ['C1', 'C2'],
+        from_checks: false,
+        thin: false,
+      },
+      reasons: [
+        { text: "Dana didn't answer the call on 2 Nov.", sources: ['C1'] },
+        {
+          text: 'Tom Hale, the CFO, wants 120 staff in one Sydney office by June.',
+          sources: ['C2'],
+        },
+        { text: "They're hiring 40 people in Sydney, so they'll need the room.", sources: ['R1'] },
+      ],
+      based_on: 'Based on 2 calls, HubSpot and a research report from 28 Nov.',
+      doesnt_match: [
+        {
+          field: 'close_date',
+          label: 'Close date',
+          text: 'HubSpot says 15 Dec. On the 19 Oct call Tom said the board signs the lease in February.',
+          sources: ['C2'],
+        },
+      ],
+      ask_owner: [
+        { text: "What's stopping a meeting with Dana and Tom?", sources: ['C1'] },
+        { text: 'Is 15 Dec still right if the board signs in February?', sources: ['C2'] },
+      ],
       this_week: {
         text: 'Email Dana Reid (COO) today, and open with their Sydney hiring news. Two calls since 19 Oct went unanswered, and the deal closes in 15 days.',
         sources: ['F2', 'C1', 'C2'],
         kind: 'email',
         from_checks: false,
       },
-      where_it_stands: [
-        { text: 'Budget of about A$1.2M, said on the 19 Oct call.', sources: ['C2'] },
-        { text: 'They want 120 staff in one Sydney office by June.', sources: ['C2'] },
-        { text: "Waiting on the board's sign-off of the new lease.", sources: ['C2'] },
-      ],
+      where_it_stands: [],
       next_steps: [
         {
           text: 'Send the revised proposal with a Green Star option.',
@@ -672,6 +1143,14 @@ export function sampleReview(changes: Partial<DealReviewOut> = {}): DealReviewOu
         url: TOM_CALL,
         date: '2026-10-19',
         who: 'Priya Nair with Tom Hale',
+      },
+      {
+        id: 'R1',
+        kind: 'report',
+        label: 'Research report, 28 Nov 2026',
+        url: null,
+        date: '2026-11-28',
+        who: null,
       },
     ],
     report_used: true,

@@ -14,18 +14,27 @@
  *    (PLAN-V35 T4-4, `apps/ops/job-lines.tsx`): "Job in Ops: On site. Handover due Thu 10 Dec. On
  *    time." A won deal is closed in HubSpot, so this page says "This deal isn't active" for it:
  *    its job's line shows there too, so a won deal's address still leads to its job.
- * 3. **"Do this week"** (13, `this-week.tsx`): the action and its button, the page's one Navy
- *    button, beside "Where it stands" (`review.tsx`).
- * 4. **The left column** (14), about 60%: Next steps and Ask on the next call (`steps.tsx`), then
- *    "Missing for the {stage} stage" (`missing.tsx`).
- * 5. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
- * 6. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed;
- *    then one quiet line for the review (`review.tsx`).
+ * 3. **The verdict block** (PLAN-V40 choice 15, `review.tsx`): the word, Admin and Engagement
+ *    (`scores.tsx`), the verdict's sentence, its reasons, and the review's quiet line ("Based
+ *    on…", the AI-made mark, Review again). Before a review, the checks' version and what the
+ *    review is doing.
+ * 4. **"Do this week"** (13, `this-week.tsx`): the action and its button, the page's one Navy
+ *    button, beside Since your last contact.
+ * 5. **The gaps' one line** (PLAN-V40 choice 17, `gaps.tsx`): "HubSpot needs 4 fixes: …", with
+ *    Send to {owner} and Show. It heads the left column, not the full width (choice 15, TBC at the
+ *    look): the side panel is the taller column, so the line costs no height there, and the page
+ *    stays under 1,300px at 1280. It replaces "Missing for the {stage} stage", which a server
+ *    before PLAN-V40 still gets, lower in the left column.
+ * 6. **The left column** (14), about 60%: the gaps, Next steps, then Ask {owner} on someone
+ *    else's deal (PLAN-V40 choice 12), else Ask on the next call (`steps.tsx`).
+ * 7. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
+ * 8. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed.
  *
  * The review starts once the page has been open a moment, never on a fetch ahead. Until it is
- * ready, the quick review from the deal's checks shows in its place, at once (PLAN-V31 T1-3).
- * Each action's button is `actions.tsx`. On a phone (390px, choice 21) the halves and columns
- * stack in the same order, the side panel after the left column, and nothing scrolls sideways.
+ * ready, the quick review from the deal's checks shows in its place, at once (PLAN-V31 T1-3),
+ * and the verdict is the checks' (PLAN-V40 T2-2). Each action's button is `actions.tsx`. On a
+ * phone (390px, choice 21) the halves and columns stack in the same order, the side panel after
+ * the left column, and nothing scrolls sideways.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Briefcase, CalendarX2 } from 'lucide-react'
@@ -50,7 +59,7 @@ import { HOLD_MS } from '@/lib/hold'
 import { sparing } from '@/shell/preload'
 import { TaskHostDialog } from './actions'
 import { BottomParts } from './bottom'
-import { MissingPart } from './missing'
+import { GapsPart, MissingPart } from './gaps'
 import {
   dealHref,
   openedFromLink,
@@ -60,7 +69,8 @@ import {
   type NextDealState,
 } from './params'
 import { useActionAccess, useTaskHost } from './page-data'
-import { ReviewedLine } from './review'
+import { verdictOf } from './quick-review'
+import { VerdictBlock } from './review'
 import { useReviewView } from './review-view'
 import { SidePanel } from './side-panel'
 import { AskNext, NextSteps } from './steps'
@@ -257,6 +267,7 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
   }
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      <VerdictBlock deal={deal} view={view} verdict={verdictOf(deal, view.body)} />
       <DoThisWeek
         deal={deal}
         view={view}
@@ -267,6 +278,7 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div data-slot="deal-left" className="flex min-w-0 flex-col gap-4">
+          <GapsPart deal={deal} view={view} access={access} holdMs={holdMs} />
           <NextSteps
             deal={deal}
             view={view}
@@ -274,29 +286,32 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
             onEmail={onEmail}
             onTask={tasks.open}
           />
-          <AskNext view={view} />
-          <MissingPart deal={deal} view={view} canAct={access.canAct} holdMs={holdMs} />
+          <AskNext deal={deal} view={view} />
+          {/* A server before PLAN-V40 sends no gaps: the stage's missing fields, as before. */}
+          {deal.gaps ? null : (
+            <MissingPart deal={deal} view={view} canAct={access.canAct} holdMs={holdMs} />
+          )}
         </div>
         <SidePanel deal={deal} today={today} />
       </div>
-      <div className="flex flex-col gap-3">
-        <BottomParts
-          deal={deal}
-          view={view}
-          canTask={access.canAct}
-          emailOpen={emailOpen}
-          onEmailOpenChange={setEmailOpen}
-          emailRef={emailRef}
-          holdMs={holdMs}
-        />
-        <ReviewedLine view={view} />
-      </div>
+      <BottomParts
+        deal={deal}
+        view={view}
+        canTask={access.canAct}
+        emailOpen={emailOpen}
+        onEmailOpenChange={setEmailOpen}
+        emailRef={emailRef}
+        holdMs={holdMs}
+      />
       <TaskHostDialog host={tasks} holdMs={holdMs} />
     </div>
   )
 }
 
-/** The page while the deal loads: the header, the box and the two columns, at their size. */
+/**
+ * The page while the deal loads: the header, the verdict, the box, the gaps' line and the two
+ * columns, at their size.
+ */
 function DealPending() {
   return (
     <Pending label="Loading the deal.">
@@ -305,7 +320,13 @@ function DealPending() {
           <Skeleton className="h-7 w-72 max-w-full" />
           <Skeleton className="h-4 w-96 max-w-full" />
         </div>
-        <Skeleton className="h-48 w-full" />
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-96 max-w-full" />
+          <Skeleton className="h-5 w-full max-w-prose" />
+          <Skeleton className="h-16 w-full max-w-prose" />
+        </div>
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-8 w-full max-w-xl" />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Skeleton className="h-72 w-full" />
           <Skeleton className="h-72 w-full" />
