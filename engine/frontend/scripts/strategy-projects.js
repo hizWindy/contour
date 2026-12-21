@@ -1,5 +1,6 @@
 /**
- * Key projects in a browser (PLAN-V38 T2-2, T2-3 and T2-5's foot, and Part 6's texts in a panel).
+ * Key projects in a browser (PLAN-V38 T2-2, T2-3 and T2-5's foot, and Part 6's texts in a panel;
+ * PLAN-V40 Part 6, "Key projects, quicker to work").
  *
  *   node scripts/strategy-projects.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/strategy-projects.js   # and a screenshot of each size and theme
@@ -27,7 +28,8 @@
  *    the search answer within 200ms (DESIGN.md "Speed", read with the browser's own Event Timing).
  *    Each click is timed three times and the middle one counts, as other jobs share this laptop.
  * 4. **A Join tick alone** gets no Meeting settings, no Start meeting, no Add and no Edit on
- *    someone else's project; **Export to Excel** downloads the server's file.
+ *    someone else's project; **Export to Excel** downloads the server's Excel file, under its
+ *    `.xlsx` name.
  * 5. **Part 6 (T6-3 and T6-6), at 390, 1280 and 1440px, light and dark:** the monthly check is a
  *    fourth tile (four in one row from a 768px box, else under the others, the whole width); the
  *    likely range sits inside This quarter, and its "Why?" note opens on the screen and gives the
@@ -48,6 +50,23 @@
  *    is open and the list scrolls under them, and at its end with nothing under them; a band's own
  *    tick changes the count at the foot; nothing cut off, and on a phone every control 44px tall
  *    (a tick box's own 16px square grows to 44px on touch, so it isn't measured).
+ * 8. **Quicker to work (PLAN-V40 Part 6), at 1440, 1280, 768, 390 and 360px, light and dark:**
+ *    Export to Excel right after Sync with HubSpot, and Add to Key projects beside the search, over
+ *    the sections; each card's one button by its first reason, and no button inside a button; "Set
+ *    a new date" and "Add a next action" open a form that fits its card; the panel's four tabs on
+ *    one row with their counts, Previous and Next with the project's place, and "Take it off the
+ *    list" beside Edit; the Actions and Meetings tabs, kept in the address; nothing scrolls
+ *    sideways or is cut off, and on touch every control is 44px tall or more.
+ * 9. **Quicker to work, by doing it, at 1440 and 390px:** a card's save holds 5 seconds in a
+ *    message with Undo; Undo with the mouse sends no save, takes the change off the update and opens
+ *    the form with what was typed; the next save goes once, for that one field, and the message
+ *    says where it landed; the list reads again and the card shows its next reason's button, which
+ *    opens Actions on that project. "Take it off the list" closes the panel and its Undo brings
+ *    the project back. An add's Undo, on the message, works with the mouse while the Add pop-up
+ *    is open, and the pop-up stays. On a phone, Back closes the panel's sheet after a tab change
+ *    and a step, and leaves no panel under it. **By keyboard, at 1440px:** a card's button, its
+ *    form, Save, Esc as Undo, then Save again; the panel's tabs with the arrow keys, Next and
+ *    Previous.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere.
@@ -103,6 +122,7 @@ const source = await createServer({
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
 const fixtures = await source.ssrLoadModule('/src/apps/strategy-meeting/projects/fixtures.ts')
 const checks = await source.ssrLoadModule('/src/apps/strategy-meeting/projects/check-fixtures.ts')
+const updates = await source.ssrLoadModule('/src/apps/strategy-meeting/updates/fixtures.ts')
 
 // The website as people get it: built, then served.
 const OUT = join(tmpdir(), 'contour-strategy-projects-check')
@@ -119,6 +139,9 @@ const NORTHWIND = fixtures.projectId(1)
 const SAMPLE_LEGAL = fixtures.projectId(2)
 const ACME_SOFTWARE = fixtures.projectId(3)
 const CONTOSO_MEDIA = fixtures.projectId(15)
+const NORTHWIND_FREIGHT = fixtures.projectId(17)
+/** An Excel file's kind, as the server sends it. */
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 /** Someone with every tick: Run, and the Companies and Deals ticks. */
 const RUNS = {
@@ -284,15 +307,94 @@ const NO_REPORT = {
   question: 'Research Contoso Media? About US$0.38.',
 }
 
+/** The list with each project changed by `change` (which gives the project back, or null to drop it). */
+function listWith(list, change) {
+  const gone = new Set()
+  const groups = list.groups.map((group) => ({
+    ...group,
+    sections: group.sections.map((section) => ({
+      ...section,
+      projects: section.projects.flatMap((project) => {
+        const next = change(project)
+        if (next === null) gone.add(project.id)
+        return next === null ? [] : [next]
+      }),
+    })),
+  }))
+  return { ...list, groups, cards: list.cards.filter((card) => !gone.has(card.project_id)) }
+}
+
+/**
+ * The list once a card's one field was saved (PLAN-V40 choice 46): the row has the new date or
+ * the next action, and the card shows its next reason, or leaves.
+ */
+function afterCardSave(list, id, only, change, version) {
+  const next = listWith(list, (project) => {
+    if (project.id !== id) return project
+    if (only === 'next_action') {
+      return {
+        ...project,
+        next_action: {
+          what: change.next_action.what,
+          due_on: change.next_action.due_on,
+          owner: null,
+          late: false,
+          source: 'update',
+        },
+      }
+    }
+    const on = change.fields.strategy_on ?? change.fields.close_on
+    return {
+      ...project,
+      ...(only === 'strategy_on' ? { strategy_on: on } : { close_on: on }),
+      date_on: on,
+      date_passed: false,
+    }
+  })
+  return {
+    ...next,
+    cards: next.cards.flatMap((card) => {
+      if (card.project_id !== id) return [card]
+      const reasons = card.reasons.slice(1)
+      return reasons.length > 0 ? [{ ...card, reasons, update_version: version }] : []
+    }),
+  }
+}
+
 /**
  * A page's own fake server for this list and this person: what was asked and sent, and the
  * answers. `check` answers the monthly check and its takes and undos (Part 6); without it they are
  * 404. `texts` adds Part 6's texts to a project's panel (`textsOf`), and answers a handover note's
  * edit and Research's free check.
+ *
+ * PLAN-V40 Part 6: it keeps the list as the page changes it. A project taken off leaves the list
+ * and comes back when its deal is added again; a card's save (the Edit, the check and the save of
+ * one field, each with the update's version) changes the row and the card; a tick on the panel's
+ * Actions tab is kept.
  */
-function fakeServer(list, me = RUNS, check = null, texts = null) {
+function fakeServer(start, me = RUNS, check = null, texts = null) {
+  let list = start
   const sent = []
   const asked = []
+  /** Each update's version, and the change its last Edit put on it. */
+  const versions = new Map()
+  const edits = new Map()
+  /** The deals added from the pop-up, by their new project, so an add's Undo can take one off. */
+  const added = new Map()
+  /** Each project's actions, once read, so a tick is kept. */
+  const actions = new Map()
+  const actionsOf = (project) => {
+    if (!actions.has(project.id)) actions.set(project.id, fixtures.projectActions(project).items)
+    return actions.get(project.id)
+  }
+  const updateOf = (project, version) =>
+    updates.northwind({
+      project_id: project.id,
+      version,
+      company_name: project.company_name,
+      deal_name: project.deal_name,
+    })
+  const canRun = me.user.role !== 'viewer' && me.user.features.includes('strategy_meeting.run')
   const answer = async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -300,17 +402,46 @@ function fakeServer(list, me = RUNS, check = null, texts = null) {
     const method = request.method()
     const json = (body, status = 200) => route.fulfill({ status, json: body })
     asked.push(`${method} ${path}`)
-    if (method !== 'GET') sent.push({ method, path, search: url.search })
+    if (method !== 'GET') {
+      let body = null
+      try {
+        body = request.postDataJSON()
+      } catch {
+        body = null
+      }
+      sent.push({ method, path, search: url.search, body })
+    }
     if (path === '/auth/me') return json(me)
-    if (path === '/strategy-meeting/now') return json({ ...NOW, can_run: me === RUNS })
+    if (path === '/strategy-meeting/now') return json({ ...NOW, can_run: canRun })
     if (path === '/hubspot/syncs') return json([])
     if (path === '/strategy-meeting/projects' && method === 'GET') return json(list)
     if (path === '/strategy-meeting/projects' && method === 'POST') {
-      // Add to Key projects: the deal is on the list now (the list itself stays as it was here).
       const deal = request.postDataJSON()
+      // A deal that was taken off comes back as the same row (an Undo of "Take it off the list").
+      const back = allOf(start).find((item) => item.hubspot_deal_id === deal.hubspot_deal_id)
+      if (back && !allOf(list).some((item) => item.id === back.id)) {
+        list = start
+        return json(
+          {
+            id: back.id,
+            hubspot_deal_id: back.hubspot_deal_id,
+            company_name: back.company_name,
+            deal_name: back.deal_name,
+            group: back.group,
+            focus: back.focus,
+            rating: back.rating,
+            strategy_on: back.strategy_on,
+            on_list: true,
+            version: back.version + 2,
+          },
+          201,
+        )
+      }
+      // Add to Key projects: the deal is on the list now (the list itself stays as it was here).
       const known = fixtures
         .suggestedDeals()
         .deals.find((item) => item.hubspot_deal_id === deal.hubspot_deal_id)
+      added.set(fixtures.projectId(900), deal)
       return json(
         {
           id: fixtures.projectId(900),
@@ -328,13 +459,15 @@ function fakeServer(list, me = RUNS, check = null, texts = null) {
       )
     }
     if (path === '/strategy-meeting/projects/export') {
+      // The Excel file (PLAN-V40 choice 47): its kind, its name, and a zip's first bytes.
       return route.fulfill({
         status: 200,
         headers: {
-          'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': `attachment; filename="key-projects-${list.today}.csv"`,
+          'content-type': XLSX,
+          'content-disposition': `attachment; filename="key-projects-${list.today}.xlsx"`,
+          'cache-control': 'no-store',
         },
-        body: 'Section,Company\n',
+        body: Buffer.from([0x50, 0x4b, 0x03, 0x04]),
       })
     }
     if (path === '/strategy-meeting/projects/suggested') return json(fixtures.suggestedDeals())
@@ -366,11 +499,133 @@ function fakeServer(list, me = RUNS, check = null, texts = null) {
         }),
       )
     }
+    // A card's save (PLAN-V40 choice 46): the Edit, the check and the save, by the update's version.
+    const edit = /^\/strategy-meeting\/updates\/([^/]+)$/.exec(path)
+    const edited = edit ? allOf(list).find((item) => item.id === edit[1]) : undefined
+    if (edited && method === 'PATCH') {
+      const body = request.postDataJSON()
+      const card = list.cards.find((item) => item.project_id === edited.id)
+      const now = versions.get(edited.id) ?? card?.update_version ?? 0
+      if (body.version !== now) {
+        return json(
+          {
+            title: 'This update changed',
+            status: 409,
+            detail: 'Someone changed it since you opened it. Try again.',
+            code: 'update_changed',
+            request_id: 'K0',
+          },
+          409,
+        )
+      }
+      versions.set(edited.id, now + 1)
+      if (body.fields || body.next_action) edits.set(edited.id, body)
+      return json(updateOf(edited, now + 1))
+    }
+    if (path === '/strategy-meeting/updates/preview' && method === 'POST') {
+      const body = request.postDataJSON()
+      return json({
+        items: body.items.map((item) => ({
+          project_id: item.project_id,
+          update_id: '44444444-5555-6666-7777-888888888801',
+          version: item.version,
+          write_id: `write-${String(item.version)}`,
+          changes: [],
+          problem: null,
+        })),
+      })
+    }
+    if (path === '/strategy-meeting/updates/save' && method === 'POST') {
+      const body = request.postDataJSON()
+      return json({
+        items: body.items.map((item) => {
+          const project = allOf(list).find((one) => one.id === item.project_id)
+          const version = item.version + 1
+          versions.set(item.project_id, version)
+          const only = body.only?.[0]
+          list = afterCardSave(list, item.project_id, only, edits.get(item.project_id), version)
+          return {
+            project_id: item.project_id,
+            saved: true,
+            problem: null,
+            // Contract by is HubSpot's close date; Strategy by and the next action stay here.
+            where: only === 'close_date' ? 'hubspot' : 'contour',
+            card: updateOf(project, version),
+          }
+        }),
+      })
+    }
+    // A tick on the panel's Actions tab: kept, so the next read shows it.
+    const tick = /^\/strategy-meeting\/actions\/([^/]+)\/(done|close|reopen)$/.exec(path)
+    if (tick && method === 'POST') {
+      for (const [projectId, rows] of actions) {
+        const row = rows.find((one) => one.id === tick[1])
+        if (!row) continue
+        const after =
+          tick[2] === 'reopen'
+            ? { ...row, status: 'open', group: 'this_week', done_at: null, mark: null }
+            : {
+                ...row,
+                status: tick[2] === 'done' ? 'done' : 'closed',
+                group: 'done',
+                done_at: '2026-12-21T01:00:00Z',
+                mark:
+                  tick[2] === 'done'
+                    ? { kind: 'done', words: 'Done · in HubSpot' }
+                    : { kind: 'closed', words: 'Closed' },
+              }
+        actions.set(
+          projectId,
+          rows.map((one) => (one.id === row.id ? after : one)),
+        )
+        return json({ action: after, where: 'hubspot', words: 'Done, and its HubSpot task too.' })
+      }
+    }
+    const past = /^\/strategy-meeting\/projects\/([^/]+)\/(actions|meetings)$/.exec(path)
+    const pastOf = past ? allOf(list).find((item) => item.id === past[1]) : undefined
+    if (pastOf && method === 'GET') {
+      if (past[2] === 'actions') return json(fixtures.projectActions(pastOf, actionsOf(pastOf)))
+      const limit = Number(url.searchParams.get('limit') ?? 50)
+      return json(fixtures.projectMeetings(pastOf, 2, limit))
+    }
     const one = /^\/strategy-meeting\/projects\/([^/]+)$/.exec(path)
     const project = one ? allOf(list).find((item) => item.id === one[1]) : undefined
     if (project && method === 'GET') {
       const card = list.cards.find((item) => item.project_id === project.id) ?? null
       return json(fixtures.projectPanel(project, { card, ...(texts ? texts(project) : {}) }))
+    }
+    if (one && added.has(one[1]) && method === 'DELETE') {
+      // An add's Undo: the deal is off the list again.
+      const deal = added.get(one[1])
+      added.delete(one[1])
+      return json({
+        id: one[1],
+        hubspot_deal_id: deal.hubspot_deal_id,
+        deal_name: 'A deal',
+        company_name: null,
+        group: deal.group,
+        focus: deal.focus,
+        rating: null,
+        strategy_on: null,
+        on_list: false,
+        version: 2,
+      })
+    }
+    if (project && method === 'DELETE') {
+      // Take it off the list: it leaves the list, one version up.
+      list = listWith(list, (item) => (item.id === project.id ? null : item))
+      return json({
+        id: project.id,
+        hubspot_deal_id: project.hubspot_deal_id,
+        deal_name: project.deal_name,
+        company_name: project.company_name,
+        group: project.group,
+        focus: project.focus,
+        rating: project.rating,
+        strategy_on: project.strategy_on,
+        on_list: false,
+        version: project.version + 1,
+      })
     }
     return json(
       {
@@ -430,7 +685,11 @@ async function open(page, search = '') {
   await page.waitForTimeout(500)
 }
 
-/** A picture of the whole page, or (`whole` false) of the screen, for a layer over the page. */
+/**
+ * A picture of the whole page, or (`whole` false) of the screen, for a layer over the page. A
+ * whole-page picture turns Chromium's touch off for the rest of that page, so a part that
+ * measures touch sizes afterwards takes the screen only.
+ */
 async function shot(page, name, whole = true) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
@@ -447,6 +706,9 @@ function measure(page, root) {
     const clips = (element) => ['hidden', 'clip'].includes(getComputedStyle(element).overflowX)
     const cut = []
     for (const element of document.querySelectorAll(`${selector} *`)) {
+      // The top bar's last crumb shortens with "…" on a 360px phone, by the shell's design: the
+      // page's own heading says the name in full.
+      if (element.matches('[data-slot="breadcrumb-page"]')) continue
       // Words only for screen readers (`sr-only`) are 1px on purpose.
       const rect = element.getBoundingClientRect()
       if (rect.width <= 1 || rect.height <= 1) continue
@@ -660,22 +922,32 @@ function checkCardDates(dates, at) {
 /**
  * The controls under `root` shorter than a finger: a row's own text buttons are the row's. With
  * `skipTicks`, tick boxes aren't measured: their 16px square's hit area grows to 44px on touch.
+ * A control's room counts what its invisible `::after` adds, as a card's name does (the whole
+ * card reaches it) and a small link's does.
  */
 function smallControls(page, root, skipTicks = false) {
   return page.evaluate(
-    ({ selector, tap, skip }) =>
-      [
+    ({ selector, tap, skip }) => {
+      const room = (control) => {
+        const height = control.getBoundingClientRect().height
+        const after = getComputedStyle(control, '::after')
+        if (after.content === 'none' || after.position !== 'absolute') return height
+        return Math.max(height, Number.parseFloat(after.height) || 0)
+      }
+      return [
         ...document.querySelectorAll(
-          `${selector} :is(button, input, [role=tab], [role=radio], [role=checkbox], [role=switch], [role=combobox])`,
+          `${selector} :is(button, input, a[data-slot=button], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=combobox])`,
         ),
       ]
-        .filter((control) => !control.closest('[data-row-id]'))
+        .filter((control) => !control.closest('[data-row-id], [data-action-row]'))
         .filter((control) => !(skip && control.getAttribute('role') === 'checkbox'))
         .map((control) => ({
           name: (control.getAttribute('aria-label') ?? control.textContent ?? '').trim(),
-          height: control.getBoundingClientRect().height,
+          shown: control.getBoundingClientRect().height,
+          height: room(control),
         }))
-        .filter((control) => control.height > 0 && control.height < tap - 0.5),
+        .filter((control) => control.shown > 0 && control.height < tap - 0.5)
+    },
     { selector: root, tap: TAP, skip: skipTicks },
   )
 }
@@ -1115,12 +1387,15 @@ async function checkJoinAndExport(browser) {
   await panel.waitFor({ state: 'detached', timeout: 10_000 })
 
   const download = page.waitForEvent('download', { timeout: 15_000 })
+  const answered = page.waitForResponse((response) => response.url().endsWith('/projects/export'))
   await page.getByRole('button', { name: 'Export to Excel' }).click()
   const file = await download
+  const kind = (await answered).headers()['content-type']
   check(
-    file.suggestedFilename() === 'key-projects-2026-12-21.csv',
+    file.suggestedFilename() === 'key-projects-2026-12-21.xlsx',
     `${at}: Export to Excel downloads ${file.suggestedFilename()}`,
   )
+  check(kind === XLSX, `${at}: the file is an Excel file (${String(kind)})`)
   check(server.sent.length === 0, `${at}: nothing was changed (${String(server.sent.length)})`)
   await context.close()
 }
@@ -1519,12 +1794,13 @@ async function checkTextsKeys(browser) {
     await tabTo(page, '[role="dialog"] [role="tab"]', 'Status', 60),
     `${at}: Tab reaches the panel's Status tab`,
   )
-  await page.keyboard.press('ArrowRight')
+  // Win plan is the last of four tabs (PLAN-V40 choice 41): End goes there.
+  await page.keyboard.press('End')
   await pause(page)
   check(
     (await panel.getByRole('tab', { name: 'Win plan' }).getAttribute('aria-selected')) === 'true' &&
       (await focusIs(page, '[role="tab"]', 'Win plan')),
-    `${at}: the right arrow opens the Win plan tab (${await focusedWords(page)})`,
+    `${at}: End opens the Win plan tab (${await focusedWords(page)})`,
   )
   const edit = '[data-edit-handover]'
   check(
@@ -1691,6 +1967,586 @@ async function checkSetUpLong(browser, size, theme) {
   await context.close()
 }
 
+// --- PLAN-V40 Part 6: Key projects, quicker to work --------------------------------------------
+
+/** Part 6's sizes (PLAN-V40 "Screen sizes"): two laptops, a tablet and two phones. */
+const QUICKER_SIZES = [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 390, height: 844 },
+  { width: 360, height: 740 },
+]
+const PHONE = { width: 390, height: 844 }
+
+/** The list as the Run tick sees it: every row can be changed, so each card has its button. */
+const quickerList = () =>
+  listWith(fixtures.keyProjects(), (project) => ({ ...project, can_change: true }))
+
+/** Jo Sample with every tick, signed in as the person the list's "Jo" is. */
+const JO_RUNS = { ...RUNS, user: { ...RUNS.user, id: fixtures.JO.account_id } }
+
+const cardOf = (id) => `[data-card-id="${id}"]`
+const toastWith = (page, words) => page.locator('[data-sonner-toast]', { hasText: words })
+const sentTo = (server, method, path) =>
+  server.sent.filter((one) => one.method === method && one.path === path)
+const searchOf = (page) => new URL(page.url()).searchParams
+
+/** The header's and the toolbar's buttons: where Export and Add are. */
+function topButtons(page) {
+  return page.evaluate(() => {
+    const controls = [...document.querySelectorAll('main button, main a[href]')]
+    const sync = controls.findIndex((one) =>
+      (one.textContent ?? '').trim().startsWith('Sync with HubSpot'),
+    )
+    const out = controls.findIndex((one) => one.matches('[data-slot="export-key-projects"]'))
+    const list = document.querySelector('[data-slot="key-project-list"]')
+    const add = list?.querySelector('[data-slot="add-to-key-projects-button"]')
+    const search = list?.querySelector('input[type="search"]')
+    // The list's first row: the sections start under the toolbar.
+    const row = list?.querySelector('[data-row-id]')
+    return {
+      sync,
+      out,
+      add: Boolean(add),
+      afterSearch: Boolean(
+        add && search && search.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+      overSections: Boolean(
+        add && row && add.getBoundingClientRect().bottom <= row.getBoundingClientRect().top + 1,
+      ),
+    }
+  })
+}
+
+/** Each card's name and its one button, and whether a button sits inside a button. */
+function cardButtons(page) {
+  return page.evaluate(() => ({
+    cards: [...document.querySelectorAll('[data-slot="talk-card"]')].map((card) => ({
+      name: card.querySelector('[data-card-name]')?.textContent?.trim() ?? '',
+      fixes: [...card.querySelectorAll('[data-card-fix]')].map((fix) => fix.textContent.trim()),
+    })),
+    nested: document.querySelectorAll('[data-slot="talk-first"] :is(button, a) :is(button, a)')
+      .length,
+  }))
+}
+
+/** The panel's tabs: each one's name, and whether they share one row. */
+function panelTabs(page) {
+  return page.evaluate(() => {
+    const tabs = [...document.querySelectorAll('[data-slot="panel-tabs"] [role="tab"]')]
+    const tops = tabs.map((tab) => tab.getBoundingClientRect().top)
+    const row = document.querySelector('[data-slot="panel-tabs"]')
+    return {
+      names: tabs.map((tab) => (tab.getAttribute('aria-label') ?? tab.textContent ?? '').trim()),
+      oneRow: tops.every((top) => Math.abs(top - (tops[0] ?? 0)) <= 1.5),
+      // Nothing of the row is scrolled out of sight.
+      whole: Boolean(row && row.scrollWidth <= row.clientWidth + 1),
+    }
+  })
+}
+
+async function pickPanelTab(page, panel, name, slot) {
+  await panel.locator('[data-slot="panel-tabs"]').getByRole('tab', { name }).click()
+  await panel.locator(slot).first().waitFor({ timeout: 15_000 })
+  await page.waitForTimeout(400)
+}
+
+/** Part 6 at one size and theme: where each button is, the cards' forms, and the panel. */
+async function checkQuicker(browser, size, theme) {
+  const at = `${String(size.width)}px ${theme}, quicker to work`
+  const touch = size.width < 1024
+  const phone = size.width < 640
+  const { context, page, server } = await newPage(browser, size, theme, quickerList(), JO_RUNS)
+  await open(page)
+  fits(await measure(page, MAIN), at)
+  if (touch) checkTaps(await smallControls(page, MAIN), at)
+
+  // The buttons at the top (choices 38 and 40).
+  const top = await topButtons(page)
+  check(
+    top.sync >= 0 && top.out === top.sync + 1,
+    `${at}: Export to Excel comes right after Sync with HubSpot (${String(top.sync)}, ${String(top.out)})`,
+  )
+  check(
+    top.add && top.afterSearch && top.overSections,
+    `${at}: Add to Key projects is beside the search, over the sections`,
+  )
+
+  // The cards' buttons (choice 45): one a card, by its first reason.
+  const { cards, nested } = await cardButtons(page)
+  const fixes = cards.map((card) => `${card.name}: ${card.fixes.join(' + ') || 'none'}`)
+  check(
+    JSON.stringify(fixes) ===
+      JSON.stringify([
+        'Northwind Traders: none',
+        'Acme Software: Set a new date',
+        'Contoso Media: Prep a call',
+        'Northwind Freight: Add a next action',
+      ]),
+    `${at}: each card has its one button, and a date that moved twice has none (${fixes.join('; ')})`,
+  )
+  check(nested === 0, `${at}: no button sits inside a button on a card`)
+  const prep = await page.locator(`${cardOf(CONTOSO_MEDIA)} [data-card-fix]`).getAttribute('href')
+  check(
+    prep === '/companies/7015?prep=1',
+    `${at}: Prep a call goes to the company's call prep (${String(prep)})`,
+  )
+
+  // "Set a new date": a small form in its card.
+  const acme = page.locator(cardOf(ACME_SOFTWARE))
+  await acme.locator('[data-card-fix]').click()
+  await acme.locator('[data-slot="card-form"]').waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, 'input[type="date"]', 'New Strategy by'),
+    `${at}: Set a new date opens its form, with the focus on "New Strategy by" (${await focusedWords(page)})`,
+  )
+  check(
+    await inside(page, `${cardOf(ACME_SOFTWARE)} [data-slot="card-form"]`, cardOf(ACME_SOFTWARE)),
+    `${at}: the date's form fits its card`,
+  )
+  fits(await measure(page, '[data-slot="talk-first"]'), `${at}, the date's form`)
+  if (touch) {
+    checkTaps(await smallControls(page, '[data-slot="talk-first"]'), `${at}, the date's form`)
+  }
+  await page.locator(cardOf(ACME_SOFTWARE)).scrollIntoViewIfNeeded()
+  await shot(page, `quicker-date-form-${String(size.width)}-${theme}`, false)
+  await acme.getByRole('button', { name: 'Cancel' }).click()
+  await pause(page)
+  check(
+    (await acme.locator('[data-slot="card-form"]').count()) === 0 &&
+      (await focusIs(page, '[data-card-fix]', 'Set a new date')),
+    `${at}: Cancel closes the form, and the focus is back on its button (${await focusedWords(page)})`,
+  )
+
+  // "Add a next action": what, by when and who, with the project's rep to start.
+  const freight = page.locator(cardOf(NORTHWIND_FREIGHT))
+  await freight.locator('[data-card-fix]').click()
+  await freight.locator('[data-slot="card-form"]').waitFor({ timeout: 10_000 })
+  await pause(page)
+  const who = ((await freight.getByRole('combobox').textContent()) ?? '').trim()
+  check(
+    (await focusIs(page, 'input', 'What')) && who === 'Kim Sample',
+    `${at}: Add a next action opens on "What", with the project's rep as Who (${who})`,
+  )
+  check(
+    await inside(
+      page,
+      `${cardOf(NORTHWIND_FREIGHT)} [data-slot="card-form"]`,
+      cardOf(NORTHWIND_FREIGHT),
+    ),
+    `${at}: the next action's form fits its card`,
+  )
+  fits(await measure(page, '[data-slot="talk-first"]'), `${at}, the next action's form`)
+  if (touch) {
+    checkTaps(
+      await smallControls(page, '[data-slot="talk-first"]'),
+      `${at}, the next action's form`,
+    )
+  }
+  await page.locator(cardOf(NORTHWIND_FREIGHT)).scrollIntoViewIfNeeded()
+  await shot(page, `quicker-next-action-form-${String(size.width)}-${theme}`, false)
+  await page.keyboard.press('Escape')
+  await pause(page)
+  check(
+    (await freight.locator('[data-slot="card-form"]').count()) === 0 &&
+      (await focusIs(page, '[data-card-fix]', 'Add a next action')) &&
+      searchOf(page).get('project') === null,
+    `${at}: Esc closes the form and opens nothing, with the focus back on its button`,
+  )
+
+  // The panel (choices 39, 41 and 42): from the company's name on a card.
+  await page.locator(`${cardOf(NORTHWIND)} [data-card-name]`).click()
+  const panel = page.getByRole('dialog', { name: 'Northwind Traders' })
+  await panel.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await page.waitForTimeout(600)
+  const tabs = await panelTabs(page)
+  check(
+    JSON.stringify(tabs.names) ===
+      JSON.stringify(['Status', 'Actions 3', 'Meetings 2', 'Win plan']),
+    `${at}: the panel has Status, Actions 3, Meetings 2 and Win plan (${tabs.names.join(', ')})`,
+  )
+  check(tabs.oneRow && tabs.whole, `${at}: the four tabs are on one row, all in sight`)
+  const place = ((await panel.locator('[data-slot="panel-place"]').textContent()) ?? '').trim()
+  check(
+    place === '1 of 18' &&
+      (await panel
+        .getByRole('button', { name: 'Previous project' })
+        .getAttribute('aria-disabled')) === 'true',
+    `${at}: the panel says "1 of 18", with Previous off at the list's start (${place})`,
+  )
+  check(
+    (await panel.locator('[data-slot="panel-changes"] [data-edit-project]').count()) === 1 &&
+      (await panel.locator('[data-slot="panel-changes"] [data-slot="take-off-button"]').count()) ===
+        1,
+    `${at}: "Take it off the list" is beside Edit, at the panel's top`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, panel`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, panel`)
+
+  await pickPanelTab(page, panel, 'Actions', '[data-slot="project-actions"]')
+  check(
+    searchOf(page).get('panel') === 'actions' &&
+      (await panel.locator('[data-action-row]').count()) === 3,
+    `${at}: the Actions tab lists the project's 3 actions, and is kept in the address`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, the Actions tab`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, the Actions tab`)
+  await shot(page, `quicker-panel-actions-${String(size.width)}-${theme}`, false)
+
+  await pickPanelTab(page, panel, 'Meetings', '[data-slot="project-meeting"]')
+  check(
+    searchOf(page).get('panel') === 'meetings' &&
+      (await panel.locator('[data-slot="project-meeting"]').count()) === 2,
+    `${at}: the Meetings tab lists the project's 2 meetings, and is kept in the address`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, the Meetings tab`)
+  if (touch) checkTaps(await smallControls(page, '[role="dialog"]'), `${at}, the Meetings tab`)
+  await shot(page, `quicker-panel-meetings-${String(size.width)}-${theme}`, false)
+
+  // Next: the next project on the list, on the tab the panel is on.
+  await panel.getByRole('button', { name: 'Next project' }).click()
+  const next = page.getByRole('dialog', { name: 'Sample Legal' })
+  await next.locator('[data-slot="project-meeting"]').first().waitFor({ timeout: 15_000 })
+  await page.waitForTimeout(400)
+  const nextPlace = ((await next.locator('[data-slot="panel-place"]').textContent()) ?? '').trim()
+  check(
+    nextPlace === '2 of 18' &&
+      searchOf(page).get('project') === SAMPLE_LEGAL &&
+      searchOf(page).get('panel') === 'meetings',
+    `${at}: Next opens the next project, "2 of 18", on the same tab (${nextPlace})`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, after Next`)
+
+  if (phone) {
+    // On a phone the panel is a sheet: Back closes it, after a tab change and a step, and no
+    // panel is left under it.
+    await page.goBack()
+    await next.waitFor({ state: 'detached', timeout: 10_000 })
+    await pause(page)
+    check(
+      searchOf(page).get('project') === null &&
+        (await page.locator('h1', { hasText: 'Key projects' }).count()) === 1,
+      `${at}: Back closes the sheet, and the page stays on Key projects (${page.url()})`,
+    )
+    await page.goBack()
+    await pause(page, 600)
+    check(
+      (await page.getByRole('dialog').count()) === 0 && searchOf(page).get('project') === null,
+      `${at}: Back again opens no panel: none was left under the sheet (${page.url()})`,
+    )
+  } else {
+    await page.keyboard.press('Escape')
+    await next.waitFor({ state: 'detached', timeout: 10_000 })
+    await pause(page)
+    check(
+      searchOf(page).get('project') === null && searchOf(page).get('panel') === null,
+      `${at}: Esc closes the panel, and the tab leaves the address with it`,
+    )
+  }
+  check(server.sent.length === 0, `${at}: nothing was changed (${String(server.sent.length)})`)
+  await context.close()
+}
+
+/** A card's save, by doing it: the hold, Undo with the mouse, then the save and what follows. */
+async function checkCardSave(browser, size) {
+  const at = `${String(size.width)}px, a card's save`
+  const { context, page, server } = await newPage(browser, size, 'light', quickerList(), JO_RUNS)
+  await open(page)
+  const acme = page.locator(cardOf(ACME_SOFTWARE))
+  await acme.locator('[data-card-fix]').click()
+  await acme.getByLabel('New Strategy by').fill('2027-01-15')
+  await acme.getByRole('button', { name: 'Save' }).click()
+  const hold = toastWith(page, 'Acme Software: Strategy by will be 15 Jan 2027.')
+  await hold.waitFor({ timeout: 10_000 })
+  const waiting = ((await acme.locator('[data-slot="card-wait"]').textContent()) ?? '').trim()
+  check(
+    waiting === 'New Strategy by: 15 Jan 2027. Saving…' &&
+      (await acme.locator('[data-slot="card-form"], [data-card-fix]').count()) === 0,
+    `${at}: the form closes and the card says it waits (${waiting})`,
+  )
+  check(
+    sentTo(server, 'POST', '/strategy-meeting/updates/preview').length === 1 &&
+      sentTo(server, 'POST', '/strategy-meeting/updates/save').length === 0,
+    `${at}: the check ran, and nothing is saved in the 5 seconds`,
+  )
+  fits(await measure(page, MAIN), `${at}, in the hold`)
+  // The message has come in: it is whole on the screen, and nothing covers it or its Undo (on a
+  // phone it sits above the Menu).
+  await page.waitForTimeout(700)
+  const message = await hold.evaluate((toast) => {
+    const rect = toast.getBoundingClientRect()
+    const free = (element) => {
+      const box = element?.getBoundingClientRect()
+      if (!box) return false
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return top !== null && toast.contains(top)
+    }
+    return {
+      inside:
+        rect.left >= -0.5 &&
+        rect.top >= -0.5 &&
+        rect.right <= document.documentElement.clientWidth + 0.5 &&
+        rect.bottom <= window.innerHeight + 0.5,
+      words: free(toast.querySelector('[data-title]')),
+      undo: free(toast.querySelector('[data-button]')),
+    }
+  })
+  check(
+    message.inside && message.words && message.undo,
+    `${at}: the hold's message is whole on the screen, with nothing over it or its Undo`,
+  )
+  await shot(page, `quicker-card-hold-${String(size.width)}`, false)
+
+  // Undo, with the mouse (a tap on a phone): the form is back with the date.
+  await hold.getByRole('button', { name: 'Undo' }).click()
+  const again = acme.getByLabel('New Strategy by')
+  await again.waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    (await again.inputValue()) === '2027-01-15' && (await focusIs(page, 'input[type="date"]')),
+    `${at}: Undo opens the form again with the date, and the focus in it (${await focusedWords(page)})`,
+  )
+  await page.waitForTimeout(5600)
+  const edits = sentTo(server, 'PATCH', `/strategy-meeting/updates/${ACME_SOFTWARE}`)
+  check(
+    sentTo(server, 'POST', '/strategy-meeting/updates/save').length === 0 &&
+      edits.length === 2 &&
+      JSON.stringify(edits[1].body) ===
+        JSON.stringify({ version: 1, undo_fields: ['strategy_on'] }),
+    `${at}: after Undo no save goes, and the change comes off the update (${JSON.stringify(edits.at(-1)?.body)})`,
+  )
+
+  // Save again: 5 seconds, then that one field goes, once.
+  await acme.getByRole('button', { name: 'Save' }).click()
+  await hold.waitFor({ timeout: 10_000 })
+  const saved = toastWith(
+    page,
+    'Acme Software: Strategy by is now 15 Jan 2027. Saved in Contour HQ.',
+  )
+  await saved.waitFor({ timeout: 12_000 })
+  const saves = sentTo(server, 'POST', '/strategy-meeting/updates/save')
+  check(
+    saves.length === 1 &&
+      JSON.stringify(saves[0].body) ===
+        JSON.stringify({
+          items: [{ project_id: ACME_SOFTWARE, version: 3, write_id: 'write-3' }],
+          only: ['strategy_on'],
+        }),
+    `${at}: the save goes once, for Strategy by only, and the message says where it landed (${JSON.stringify(saves[0]?.body)})`,
+  )
+  // The list read again: the row has the new date, and the card shows its next reason.
+  await acme.locator('[data-card-fix]', { hasText: 'Open the action' }).waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    (await page
+      .locator(`[data-row-id="${ACME_SOFTWARE}"] [data-part="dates"] time[datetime="2027-01-15"]`)
+      .count()) > 0,
+    `${at}: the row shows the new date once the list reads again`,
+  )
+  const reasons = ((await acme.textContent()) ?? '').replace(/\s+/g, ' ')
+  check(
+    reasons.includes('Its next action is 10 days late.') && !reasons.includes('passed'),
+    `${at}: the card shows its next reason, with "Open the action"`,
+  )
+  fits(await measure(page, MAIN), `${at}, after the save`)
+  await shot(page, `quicker-card-saved-${String(size.width)}`, false)
+
+  // "Open the action": Actions on Everyone, searched for the project.
+  await acme.locator('[data-card-fix]').click()
+  await page.waitForURL(/\/strategy-meeting\/actions\?/, { timeout: 15_000 })
+  check(
+    new URL(page.url()).pathname === '/strategy-meeting/actions' &&
+      searchOf(page).get('view') === 'everyone' &&
+      searchOf(page).get('q') === 'Acme Software',
+    `${at}: Open the action opens Actions on Everyone, searched for the project (${page.url()})`,
+  )
+  await context.close()
+}
+
+/** "Take it off the list" and its Undo, with the mouse. */
+async function checkTakeOff(browser) {
+  const at = '1440px, take it off the list'
+  const { context, page, server } = await newPage(browser, LAPTOP, 'light', quickerList(), JO_RUNS)
+  await open(page)
+  const row = `[data-row-id="${SAMPLE_LEGAL}"]`
+  await page.locator(`${row} [data-part="project"] button`).first().click()
+  const panel = page.getByRole('dialog', { name: 'Sample Legal' })
+  await panel.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await panel.locator('[data-slot="take-off-button"]').click()
+  await panel.waitFor({ state: 'detached', timeout: 10_000 })
+  const off = toastWith(page, 'Sample Legal is off the list.')
+  await off.waitFor({ timeout: 10_000 })
+  await page.locator(row).waitFor({ state: 'detached', timeout: 10_000 })
+  check(
+    sentTo(server, 'DELETE', `/strategy-meeting/projects/${SAMPLE_LEGAL}`).length === 1 &&
+      searchOf(page).get('project') === null,
+    `${at}: the project leaves the list at once, the panel closes, and the message has Undo`,
+  )
+  await off.getByRole('button', { name: 'Undo' }).click()
+  await toastWith(page, 'Sample Legal is back on the list.').waitFor({ timeout: 10_000 })
+  await page.locator(row).waitFor({ timeout: 10_000 })
+  const adds = sentTo(server, 'POST', '/strategy-meeting/projects')
+  check(
+    adds.length === 1 && adds[0].body?.hubspot_deal_id === '9002',
+    `${at}: Undo adds the deal again once, and its row is back (${JSON.stringify(adds[0]?.body)})`,
+  )
+  await context.close()
+}
+
+/** An add's Undo, on the message, with the mouse, while the Add pop-up is open over the page. */
+async function checkAddUndo(browser, size) {
+  const at = `${String(size.width)}px, an add's Undo`
+  const { context, page, server } = await newPage(browser, size, 'light', quickerList(), JO_RUNS)
+  await open(page)
+  await page.locator('[data-slot="add-to-key-projects-button"]').click()
+  const box = page.getByRole('dialog', { name: 'Add to Key projects' })
+  await box.waitFor({ timeout: 15_000 })
+  await box.getByRole('searchbox').fill('north')
+  await box.getByRole('list').waitFor({ timeout: 10_000 })
+  await pause(page, 500)
+  await box.locator('li button', { hasText: /^Add$/ }).first().click()
+  const on = page.locator('[data-sonner-toast]', { hasText: 'is on Key projects.' })
+  await on.waitFor({ timeout: 10_000 })
+  await pause(page)
+  // The message's Undo takes the click, though the pop-up is open over the page.
+  await on.getByRole('button', { name: 'Undo' }).click()
+  await page.waitForTimeout(800)
+  const offs = server.sent.filter(
+    (one) => one.method === 'DELETE' && one.path.startsWith('/strategy-meeting/projects/'),
+  )
+  check(
+    offs.length === 1 && (await box.count()) === 1 && (await box.isVisible()),
+    `${at}: the message's Undo works with the mouse, and the pop-up stays open (${String(offs.length)} taken off)`,
+  )
+  check(
+    (await box.locator('li button', { hasText: /^Add$/ }).count()) >= 1 &&
+      (await box
+        .getByRole('status')
+        .filter({ hasText: /^Added$/ })
+        .count()) === 0,
+    `${at}: the deal's row offers Add again`,
+  )
+  fits(await measure(page, '[role="dialog"]'), `${at}, the pop-up`)
+  await context.close()
+}
+
+/** Part 6 by keyboard alone, on a laptop: a card's save, and the panel's tabs and steps. */
+async function checkQuickerKeys(browser) {
+  const at = 'keyboard, 1440px, quicker to work'
+  const { context, page, server } = await newPage(browser, LAPTOP, 'light', quickerList(), JO_RUNS)
+  await open(page)
+
+  // A card's button, its form, Save, Esc as Undo, then Save again.
+  const fix = `${cardOf(ACME_SOFTWARE)} [data-card-fix]`
+  check(await tabTo(page, fix, 'Set a new date'), `${at}: Tab reaches Acme's "Set a new date"`)
+  await page.keyboard.press('Enter')
+  await pause(page)
+  check(
+    await focusIs(page, 'input[type="date"]', 'New Strategy by'),
+    `${at}: Enter opens the form, with the focus on the date (${await focusedWords(page)})`,
+  )
+  // The date goes in as the box takes it (its keys follow the computer's own date order).
+  await page.locator(`${cardOf(ACME_SOFTWARE)} input[type="date"]`).fill('2027-01-15')
+  await page.keyboard.press('Enter')
+  const hold = toastWith(page, 'Acme Software: Strategy by will be 15 Jan 2027.')
+  await hold.waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    await focusIs(page, '[data-card-name]', 'Acme Software'),
+    `${at}: Enter starts the hold, and the focus is on the card's name (${await focusedWords(page)})`,
+  )
+  await page.keyboard.press('Escape')
+  await page.locator(`${cardOf(ACME_SOFTWARE)} input[type="date"]`).waitFor({ timeout: 10_000 })
+  await pause(page)
+  check(
+    (await focusIs(page, 'input[type="date"]')) && searchOf(page).get('project') === null,
+    `${at}: Esc is Undo: the form is back with the focus in it, and no panel opened`,
+  )
+  await page.keyboard.press('Enter')
+  await toastWith(
+    page,
+    'Acme Software: Strategy by is now 15 Jan 2027. Saved in Contour HQ.',
+  ).waitFor({ timeout: 12_000 })
+  check(
+    sentTo(server, 'POST', '/strategy-meeting/updates/save').length === 1,
+    `${at}: Enter saves it, once, after the 5 seconds`,
+  )
+
+  // The panel: its tabs with the arrow keys, then Next and Previous.
+  const row = `[data-row-id="${NORTHWIND}"] [data-part="project"] button`
+  check(await tabTo(page, row), `${at}: Tab reaches Northwind Traders' row`)
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Northwind Traders' })
+  await panel.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await pause(page, 600)
+  check(
+    await tabTo(page, '[role="dialog"] [role="tab"]', 'Status', 60),
+    `${at}: Tab reaches the panel's tabs`,
+  )
+  // A tab with a count is named with it ("Actions 3"); the other two by their words.
+  const selected = () =>
+    page.evaluate(() => {
+      const tab = document.querySelector(
+        '[data-slot="panel-tabs"] [role="tab"][aria-selected="true"]',
+      )
+      return (tab?.getAttribute('aria-label') ?? tab?.textContent ?? '').trim()
+    })
+  await page.keyboard.press('ArrowRight')
+  await pause(page)
+  const second = await selected()
+  await page.keyboard.press('ArrowRight')
+  await pause(page)
+  const third = await selected()
+  const address = searchOf(page).get('panel')
+  await page.keyboard.press('End')
+  await pause(page)
+  const last = await selected()
+  await page.keyboard.press('Home')
+  await pause(page)
+  check(
+    second === 'Actions 3' &&
+      third === 'Meetings 2' &&
+      address === 'meetings' &&
+      last === 'Win plan' &&
+      (await selected()) === 'Status' &&
+      searchOf(page).get('panel') === null,
+    `${at}: the arrow keys, End and Home move through the four tabs, kept in the address (${[second, third, last].join(', ')})`,
+  )
+  const nextButton = '[data-slot="panel-steps"] button'
+  check(await tabTo(page, nextButton, 'Next project', 60), `${at}: Tab reaches "Next project"`)
+  await page.keyboard.press('Enter')
+  const next = page.getByRole('dialog', { name: 'Sample Legal' })
+  await next.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await pause(page)
+  check(
+    (await focusIs(page, nextButton, 'Next project')) &&
+      ((await next.locator('[data-slot="panel-place"]').textContent()) ?? '').trim() === '2 of 18',
+    `${at}: Enter steps to the next project, and the focus stays on Next (${await focusedWords(page)})`,
+  )
+  await page.keyboard.press('Shift+Tab')
+  check(
+    await focusIs(page, nextButton, 'Previous project'),
+    `${at}: Shift+Tab goes to "Previous project"`,
+  )
+  await page.keyboard.press('Enter')
+  await panel.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 15_000 })
+  await pause(page)
+  check(
+    ((await panel.locator('[data-slot="panel-place"]').textContent()) ?? '').trim() === '1 of 18',
+    `${at}: Enter steps back to the first project`,
+  )
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached', timeout: 10_000 })
+  await pause(page)
+  check(
+    searchOf(page).get('project') === null,
+    `${at}: Esc closes the panel (${await focusedWords(page)})`,
+  )
+  await context.close()
+}
+
 /** Runs one part, so a part that stops early fails on its own and the others still run. */
 async function part(name, run) {
   if (ONLY && !name.includes(ONLY)) return
@@ -1723,7 +2579,22 @@ try {
         checkSetUpLong(browser, size, theme),
       )
     }
+    for (const size of QUICKER_SIZES) {
+      await part(`${String(size.width)}px ${theme}, quicker to work`, () =>
+        checkQuicker(browser, size, theme),
+      )
+    }
   }
+  for (const size of [LAPTOP, PHONE]) {
+    await part(`${String(size.width)}px, quicker to work, a card's save`, () =>
+      checkCardSave(browser, size),
+    )
+    await part(`${String(size.width)}px, quicker to work, an add's Undo`, () =>
+      checkAddUndo(browser, size),
+    )
+  }
+  await part('quicker to work, take it off the list', () => checkTakeOff(browser))
+  await part('keyboard, quicker to work', () => checkQuickerKeys(browser))
   await part('keyboard', () => checkKeyboard(browser))
   await part('keyboard, Part 6', () => checkPartSixKeys(browser))
   await part("keyboard, Part 6's texts", () => checkTextsKeys(browser))
