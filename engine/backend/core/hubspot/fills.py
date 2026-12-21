@@ -108,6 +108,7 @@ from core.hubspot.mapping import (
     Lookups,
     Problems,
     load_field_map,
+    stamp_field_ages,
 )
 from core.hubspot.models import HubSpotDeal, HubSpotWrite
 from core.hubspot.writer import (
@@ -834,8 +835,11 @@ async def _save_copy(
     session: AsyncSession, deal_id: str, plan: Mapping[str, Any], written: Mapping[str, str]
 ) -> None:
     """The fields written, into our copy of the deal at once, as the sync saves them: our
-    columns (amount, close date, next step) and Contour's own fields in `custom_fields`. A
-    failure is logged (its kind only) and never fails the write: the next sync catches up."""
+    columns (amount, close date, next step) and Contour's own fields in `custom_fields`. Each
+    of the four aged fields written (the next step, the overview, the amount, the close date)
+    also last changed now (`stamp_field_ages`, PLAN-V40 T1-5), so a field just filled never
+    reads "not updated for a while". A failure is logged (its kind only) and never fails the
+    write: the next sync catches up."""
     try:
         fields = load_field_map()
         columns = {hubspot: column for column, hubspot in fields.deals.items()}
@@ -860,7 +864,11 @@ async def _save_copy(
             elif column == "next_step":
                 row.next_step = convert.text(words, HubSpotDeal, "next_step")
         row.custom_fields = extra
-        row.imported_at = datetime.now(UTC)
+        now = datetime.now(UTC)
+        row.field_changed_at = stamp_field_ages(
+            row.field_changed_at, written, fields.deal_age_properties(), now
+        )
+        row.imported_at = now
         await session.commit()
     except Exception as error:
         log.warning(

@@ -20,6 +20,9 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request, Response
 
+from apps.companies.api_assistant import CardKey, TaskCopyDep, TaskLimitDep, TasksCopyDep
+from apps.companies.api_meetings import WriterDep
+from apps.companies.deals import send as gap_send
 from apps.companies.deals import service
 from apps.companies.deals.checks import Rating
 from apps.companies.deals.review import DealReviewOut, ReviewRunner
@@ -32,6 +35,7 @@ from apps.companies.deals.schemas import (
     DealReviewIn,
     DealSort,
     FlagKey,
+    GapsSendOut,
     OwnerKey,
     Search,
 )
@@ -50,6 +54,7 @@ from core.api.models import OFFSET_MAX
 from core.api.signin import NowDep
 from core.claude.client import Claude, get_claude
 from core.db.engine import get_sessionmaker
+from core.hubspot.writer import WriteOut
 
 router = APIRouter(prefix="/deals")
 
@@ -68,8 +73,10 @@ Sort = Annotated[
     Query(
         description=(
             "newest (the default, left out of the address): HubSpot's created date, newest "
-            "first, deals with none last. rating: red, then amber, then green, newest first "
-            "inside each. Then the name and the id"
+            "first, deals with none last. rating: red, then amber, then green. admin: the "
+            "lowest Admin score first. engagement: the lowest Engagement score first, a deal "
+            "whose engagement isn't known yet last. Newest first inside each. Then the name and "
+            "the id"
         )
     ),
 ]
@@ -80,7 +87,8 @@ Flag = Annotated[
             "Only deals with this flag among their flags, like close_date_passed (Reporting's "
             "Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, "
             "no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, "
-            "incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`"
+            "incumbent_or_competitor, few_contacts, no_meeting, one_person, close_after_lease. "
+            "Any other is a 422 `unknown_flag`"
         )
     ),
 ]
@@ -131,9 +139,12 @@ RunnerDep = Annotated[ReviewRunner, Depends(deal_review_runner)]
         "default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its "
         "company, stage, days in stage and the day it entered it, amount, close date, last "
         "contact, HubSpot's created date, its rating from the free checks, its flags, its top "
-        "flag and its next-step button (`next_step`). `sort`: `newest` (the default) is "
-        "HubSpot's created date, newest first, deals with none last; `rating` is red, then "
-        "amber, then green, newest first inside each; then the name and the id: the order Next "
+        "flag, its next-step button (`next_step`) and its two scores (`scores`: Admin and "
+        "Engagement, each a number from 0 to 100 and a word, PLAN-V40). `sort`: `newest` (the "
+        "default) is HubSpot's created date, newest first, deals with none last; `rating` is "
+        "red, then amber, then green; `admin` is the lowest Admin score first; `engagement` is "
+        "the lowest Engagement score first, a deal whose engagement isn't known yet last; "
+        "newest first inside each; then the name and the id: the order Next "
         "deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the "
         "checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating "
         "group's count and open value for the whole list after `q` and `flag`, before `rating`; "
@@ -199,7 +210,11 @@ async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners
         "own fields with a value, the contacts on it with each one's last call and its outcome "
         "(null while our copy has no HubSpot contacts), every check (most important first), the "
         "stage's missing fields and good next steps (from the playbook), its review and the "
-        "review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's "
+        "review's fills. `scores` (PLAN-V40): the Admin and the Engagement score, each with its "
+        "number, its word and the points it lost in words. `stale`: when the next step, the "
+        "overview, the amount and the close date last changed in HubSpot, each with its limit. "
+        "Both are free, made by code, and the same for a Viewer. "
+        "`since_last_contact` (PLAN-V32): the company's news since the deal's "
         "last contact, from its fresh research report, only with the Research tick, else null. "
         "Free: it never starts a review and never asks Claude, so the website may fetch it "
         "ahead. `review` is the one running, else a "
@@ -422,3 +437,116 @@ async def send_deal_fills(
         settings=settings,
         access=access,
     )
+
+
+# --- Send to {owner} (PLAN-V40 T2-3) -------------------------------------------------------------
+
+
+@router.post(
+    "/{deal_id}/gaps/preview",
+    response_model=GapsSendOut,
+    dependencies=[Depends(CHANGES)],
+    summary="Check Send to {owner} before it is sent",
+    description=(
+        "Send to {owner}'s first step (PLAN-V40 choice 18): every gap on the deal as it is now "
+        "(`gaps`), the task in words made by code (`task`: 'Fix 4 things on {deal} in HubSpot', "
+        "one line a gap, for the deal's owner, due in 2 working days, TBC), and the task's "
+        "write saved as previewed (`write`, one free read of the company in HubSpot). Nothing "
+        "is sent. The request has no body: the words are never the website's. Send a new "
+        "`Idempotency-Key` for each check; then the website holds for 5 seconds with Undo, then "
+        "sends with the same key (POST /deals/{deal_id}/gaps), which sends exactly what this "
+        "check showed, or nothing. While HubSpot can't be written, or the owner "
+        "isn't an active HubSpot user, `task.can_write` is false, `task.waiting_for` says why, "
+        "`write` is null and HubSpot isn't asked: the card offers Copy. 404 `deal_not_found`, "
+        "`deal_not_active` or `company_not_found`. 409 `nothing_to_fix` (HubSpot is up to "
+        "date), `deal_has_no_owner` or `no_hubspot_user` (an account marked No HubSpot user). "
+        "503 `hubspot_not_connected` or `hubspot_unavailable`. Behind the Deals tick; a Viewer "
+        "gets 403 `viewer_read_only`."
+    ),
+)
+async def preview_deal_gaps(
+    deal_id: DealId,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    writer: WriterDep,
+    now: NowDep,
+    idempotency_key: CardKey,
+) -> GapsSendOut:
+    return await gap_send.preview_send(
+        session,
+        access,
+        deal_id,
+        app=request.app,
+        settings=settings,
+        runner=runner,
+        writer=writer,
+        key=idempotency_key,
+        now=now,
+    )
+
+
+@router.post(
+    "/{deal_id}/gaps",
+    response_model=WriteOut,
+    status_code=201,
+    dependencies=[Depends(CHANGES)],
+    summary="Send to {owner}: one task with the deal's gaps",
+    description=(
+        "Adds one HubSpot task for the deal's owner, linked to the deal and its company, "
+        "listing every gap on the deal as it is now, in words made by code. It goes through "
+        "the same code as POST /assistant/tasks, and answers the same way: the write, `status` "
+        "`done` once it is in HubSpot (`failed` or `uncertain` otherwise), and its step "
+        "`task:1`. The request has no body. Send the same `Idempotency-Key` as the check: the "
+        "same key from the same person gives back the first write (200), so a double press "
+        "adds one task, and a key whose task is in HubSpot is answered without asking HubSpot "
+        "again. A send that timed out is never sent again blind. It sends exactly what the "
+        "check under this key showed (the deal and its company, who it is for, the subject, "
+        "the words and the day), or nothing: 409 `gaps_changed` ('The list changed since you "
+        "checked it. Check it again, then send.') when any of them changed since the check "
+        "(a review landed, or the owner changed), when there is no check under this key, or "
+        "when the key's write is for another deal. Then check again with a new key. A send "
+        "that is on its way, part written or uncertain isn't checked again: it carries on. 409 "
+        "`hubspot_writing_off` while HubSpot can't be written (nothing is sent: the card offers "
+        "Copy), `owner_not_active`, `nothing_to_fix`, `deal_has_no_owner`, `no_hubspot_user`, "
+        "or `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new "
+        "tasks in a minute for one person, with `Retry-After`. 404 `deal_not_found`, "
+        "`deal_not_active` or `company_not_found`. 503 `hubspot_unavailable`. Behind the Deals "
+        "tick; a Viewer gets 403 `viewer_read_only`."
+    ),
+    responses={200: {"model": WriteOut, "description": "The first task added with this key"}},
+)
+async def send_deal_gaps(
+    deal_id: DealId,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    writer: WriterDep,
+    copy: TaskCopyDep,
+    tasks: TasksCopyDep,
+    limit: TaskLimitDep,
+    now: NowDep,
+    idempotency_key: CardKey,
+) -> WriteOut:
+    written, new = await gap_send.send(
+        session,
+        access,
+        deal_id,
+        app=request.app,
+        settings=settings,
+        runner=runner,
+        writer=writer,
+        copy=copy,
+        limit=limit,
+        key=idempotency_key,
+        now=now,
+        tasks=tasks,
+    )
+    if not new:
+        response.status_code = 200
+    return written

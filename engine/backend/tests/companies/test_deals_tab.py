@@ -28,7 +28,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -40,6 +40,7 @@ from apps.companies.deals.review import OFF_DETAIL, ReviewRunner, day_cap_words
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.research.models import ResearchReport
 from core.api.deps import settings_dependency
+from core.api.errors import Problem
 from core.auth.features import Feature
 from core.company_leads import CompanyReport, ReportSign
 from core.config import Settings
@@ -248,6 +249,7 @@ async def test_the_list_is_newest_first_and_next_deal_follows_it(
             "id": "close_date_passed",
             "words": "The close date passed 20 days ago",
             "action": "Agree a new close date with the client, then change it in HubSpot",
+            "counts": True,  # PLAN-V40: it counts toward the rating
         },
         "owner_id": "o1",
         "owner": "Mia Sample",
@@ -263,6 +265,12 @@ async def test_the_list_is_newest_first_and_next_deal_follows_it(
             "few_contacts",
         ],
         "stage_entered": "2026-09-01",
+        # PLAN-V40 T1-4: 3 of its 8 checklist items are done (the owner, the amount and the
+        # close date are filled). Our copy has no calls or meetings, so engagement isn't known.
+        "scores": {
+            "admin": {"value": 38, "band": "weak"},
+            "engagement": {"value": None, "band": None},
+        },
     }
     buttons = {row["deal_id"]: row["next_step"] for row in everyone["items"]}
     assert buttons == {"501": "fix_close_date", "502": "open", "503": "open", "506": "add_contact"}
@@ -403,7 +411,13 @@ async def test_one_deal_has_its_facts_checks_playbook_and_review_state(
     ]
     assert page["contacts"] is None  # our copy has no HubSpot contacts yet
     states = {check["id"]: check["state"] for check in page["checks"]}
-    assert len(page["checks"]) == 8 and states["incumbent_or_competitor"] == "flag"
+    # Eight checks, and the three engagement checks of PLAN-V40 after them.
+    assert len(page["checks"]) == 11 and states["incumbent_or_competitor"] == "flag"
+    assert [check["id"] for check in page["checks"]][8:] == [
+        "no_meeting",
+        "one_person",
+        "close_after_lease",
+    ]
     assert states["senior_not_contacted"] == "needs_contacts"
     assert page["missing"] == [{"id": "deal_overview", "label": "deal overview"}]
     assert page["missing_words"] == "Missing: deal overview"
@@ -892,6 +906,56 @@ async def test_whose_deals_a_person_sees_is_one_check(
     for answer in (page, start, fills):
         assert (answer.status_code, answer.json()["code"]) == (404, "deal_not_found")
     assert await all_rows(world, HubSpotWrite) == []
+
+
+class Still:
+    """A runner that starts nothing, so only what `open_review` itself reads is seen."""
+
+    def __init__(self) -> None:
+        self.started: list[uuid.UUID] = []
+
+    def running(self, review_id: uuid.UUID) -> bool:
+        return False
+
+    def start(self, review_id: uuid.UUID, context: object) -> None:
+        self.started.append(review_id)
+
+
+async def test_starting_a_review_reads_the_deal_and_its_stage_only(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLAN-V40 T1-5, finding 9. Starting a review needs to know who may see the deal and
+    whether it is active. It used to read the whole deal page first: the contacts, the company's
+    calls and meetings and its offices, on every start, and then used none of them."""
+    await a_copy(world)
+
+    def never(*args: object, **more: object) -> None:
+        raise AssertionError("starting a review read more than the deal and its stage")
+
+    for name in ("one_deal", "company_touches", "lease_ends", "deal_contacts", "last_calls"):
+        monkeypatch.setattr(store, name, never)
+    runner = Still()
+    made = Settings(_env_file=None, anthropic_api_key=None, deal_review_enabled=True)
+
+    async def start(deal_id: str) -> tuple[Any, bool]:
+        async with world.factory() as session:
+            return await service.open_review(
+                session,
+                DealAccess.of(None),
+                deal_id,
+                again=False,
+                settings=made,
+                runner=cast("ReviewRunner", runner),
+                now=datetime.now(UTC),
+            )
+
+    out, ready = await start("502")
+    assert (out.status, ready) == ("reviewing", False) and runner.started == [out.id]
+    for deal_id, code in (("504", "deal_not_active"), ("999", "deal_not_found")):
+        with pytest.raises(Problem) as refused:
+            await start(deal_id)
+        assert refused.value.code == code
+    assert len(runner.started) == 1  # a refused start runs nothing
 
 
 async def test_sign_in_off_shows_everyones_deals_for_me() -> None:

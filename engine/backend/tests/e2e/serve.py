@@ -27,6 +27,11 @@ It is for clicking through the website (and for browser checks) without the real
   amber with a ready review, and one green, for two made-up owners (`add_sample_deals`). The fake
   HubSpot has them too, and may write their fields, so "Update HubSpot" can be tried. Deal reviews
   stay off until the Settings page turns them on; then the FakeClaude writes them.
+  Since PLAN-V40 each has what the deal check reads, with dates counted back from today: when its
+  fields last changed, calls and meetings with made-up people (a name and a job title, never an
+  email or a phone), and a lease end for the amber one's company. Red has a field not updated for
+  a while and one person reached; amber's review is in PLAN-V40's form (a verdict, reasons, a
+  close date that doesn't match the calls, and questions for its owner); green is up to date.
 - Core Signal's Growth part (PLAN-V30 T1-1), with a fake Core Signal for these researches only:
   "Sample Scaling Pty Ltd" has full growth numbers (with its headcount in Australia and 36 months
   of headcount), "Sample Steady Pty Ltd" has none (Core Signal doesn't know it), and "Sample Unread
@@ -316,6 +321,65 @@ SAMPLE_DEALS = ("990000501", "990000502", "990000503")  # red, amber, green
 # PLAN-V30 T1-1: Sample Freight's website in our copy, so its saved growth snapshot is found. A
 # reserved domain (example.com), so no link can lead to a real company's site.
 SAMPLE_SITES = {"990000103": "samplefreight.example.com"}
+# PLAN-V40: the people at those companies, (id, company, name, job title). A name and a job title
+# only, never an email or a phone. The calls and meetings below carry their ids, so "People
+# reached" and "A senior person" can be judged. None is linked to a deal: with any deal's contacts
+# in our copy, every other made-up deal (Reporting's, Key projects') would flag "No contacts on
+# the deal", and its rating would change.
+SAMPLE_PEOPLE = (
+    ("990000601", "990000101", "Dana Sample", "Office Manager"),
+    ("990000602", "990000102", "Tom Sample", "Operations Manager"),
+    ("990000603", "990000102", "Priya Sample", "Chief Financial Officer"),
+    ("990000604", "990000103", "Ari Sample", "Managing Director"),
+    ("990000605", "990000103", "Bea Sample", "Office Manager"),
+)
+DANA, TOM, PRIYA, ARI, BEA = (person for person, *_ in SAMPLE_PEOPLE)
+# Their calls: (id, company, who made it, the person, days ago, HubSpot's outcome, the note).
+# Only a "Connected" one counts as a real contact.
+SAMPLE_CALLS = (
+    (
+        "990000301",
+        "990000102",
+        0,
+        TOM,
+        3,
+        "Connected",
+        "They like our design, but another fitout firm is pitching. We spoke to their "
+        "operations lead as well.",
+    ),
+    (
+        "990000311",
+        "990000102",
+        0,
+        PRIYA,
+        9,
+        "Connected",
+        "Their CFO says they must be in before their lease ends. She wants the cost by floor.",
+    ),
+    (
+        "990000312",
+        "990000101",
+        0,
+        DANA,
+        40,
+        "Connected",
+        "They are waiting on head office before they pick a fitout firm.",
+    ),
+    ("990000313", "990000101", 0, DANA, 12, "No answer", None),
+    ("990000314", "990000103", 1, ARI, 2, "Connected", "Ari wants a site visit next week."),
+    ("990000315", "990000103", 1, BEA, 16, "Connected", "Bea sent their floor plans."),
+)
+# Their meetings: (id, company, whose it is, the people on it, days ago, title, HubSpot's
+# outcome). Red's was cancelled, so it has none held: "No meeting in 90 days".
+SAMPLE_MEETINGS = (
+    ("990000321", "990000102", 0, (TOM, PRIYA), 8, "Level 3 walk-through", "COMPLETED"),
+    ("990000322", "990000103", 1, (ARI, BEA), 12, "Design workshop", "COMPLETED"),
+    ("990000323", "990000103", 1, (ARI,), 26, "First meeting", "COMPLETED"),
+    ("990000324", "990000101", 0, (DANA,), 30, "Design presentation", "CANCELED"),
+)
+# The amber deal's company must move before its close date (60 days ahead): the check "The close
+# date is after their lease ends", and the line of its review that doesn't match HubSpot.
+SAMPLE_LEASE = ("990000102", 45)  # (company, days until its lease ends)
 SAMPLE_PIPELINE = "default"
 SAMPLE_STAGES = (  # (id, label, closed, order): the fake HubSpot's Sales Pipeline
     ("34700939", "Unqualified Information Deal", False, 0),
@@ -327,10 +391,19 @@ SAMPLE_STAGES = (  # (id, label, closed, order): the fake HubSpot's Sales Pipeli
 def sample_deal_rows(today: date) -> list[dict[str, Any]]:
     """The three made-up deals as our copy keeps them: red (six flags), amber (a strong
     incumbent named) and green (nothing to flag). Created in HubSpot 120, 3 and 30 days ago, so
-    the Deals list's newest first (PLAN-V31 T5-1) is amber, green, then red."""
+    the Deals list's newest first (PLAN-V31 T5-1) is amber, green, then red.
+
+    PLAN-V40: each has when its fields last changed (`field_changed_at`), so the gaps show. Red's
+    deal overview last changed 100 days ago ("Not updated for a while": the limit is 90) and two
+    fields are missing; amber misses its deal overview; green has every field, changed lately."""
     red, amber, green = SAMPLE_DEALS
     (sam, _), (alex, _) = SAMPLE_OWNERS
     base = {"pipeline": "Sales Pipeline", "pipeline_id": SAMPLE_PIPELINE, "source": "api"}
+
+    def changed(**days: int) -> dict[str, str]:
+        """Each field's last change, that many days ago, as our copy keeps it."""
+        return {name: _at(today - timedelta(days=ago)).isoformat() for name, ago in days.items()}
+
     return [
         base
         | {
@@ -347,7 +420,8 @@ def sample_deal_rows(today: date) -> list[dict[str, Any]]:
             "next_step": None,
             "stage_entered_at": _at(today - timedelta(days=70)),
             "contacts_count": 1,
-            "custom_fields": {},
+            "custom_fields": {"deal_overview": "A fitout of their Melbourne office."},
+            "field_changed_at": changed(deal_overview=100, amount=120, close_date=120),
             "created_in_hubspot": today - timedelta(days=120),
         },
         base
@@ -366,6 +440,7 @@ def sample_deal_rows(today: date) -> list[dict[str, Any]]:
             "stage_entered_at": _at(today - timedelta(days=10)),
             "contacts_count": 3,
             "custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "Yes"},
+            "field_changed_at": changed(next_step=3, amount=3, close_date=3),
             "created_in_hubspot": today - timedelta(days=3),
         },
         base
@@ -383,7 +458,12 @@ def sample_deal_rows(today: date) -> list[dict[str, Any]]:
             "next_step": "Book the site visit",
             "stage_entered_at": _at(today - timedelta(days=5)),
             "contacts_count": 2,
-            "custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "No"},
+            "custom_fields": {
+                "decision_maker_tagged": "Yes",
+                "strong_incumbent": "No",
+                "deal_overview": "A new office in Melbourne for about 40 people.",
+            },
+            "field_changed_at": changed(next_step=2, deal_overview=30, close_date=30),
             "created_in_hubspot": today - timedelta(days=30),
         },
     ]
@@ -396,9 +476,11 @@ def _at(day: date) -> Any:
 
 
 def sample_review(deal_id: str, today: date) -> Any:
-    """A ready review of the amber deal, as the FakeClaude would write it: each line with its
-    source, a fill from the one call, and an email. PLAN-V32: where it stands, each step's kind
-    and why, the questions for the next call, and the missing deal overview's line."""
+    """A ready review of the amber deal in PLAN-V40's form, as the FakeClaude would write it and
+    the rules would keep it: the verdict (the word from the checks, the sentence with its
+    sources), three reasons, what it read, this week's action, the next steps, the questions for
+    the next call and for the deal's owner, the missing deal overview's line, a close date that
+    doesn't match the calls, a fill from the newest call, and an email."""
     from datetime import UTC, datetime
     from decimal import Decimal
 
@@ -409,23 +491,45 @@ def sample_review(deal_id: str, today: date) -> Any:
         ReviewEmail,
         ReviewFill,
         ReviewLine,
+        ReviewMismatch,
         ReviewMissing,
         ReviewSource,
         ReviewStep,
+        ReviewVerdict,
     )
+    from apps.companies.deals.verdict import based_on, short_day
 
-    called = today - timedelta(days=3)
+    called = today - timedelta(days=3)  # C1: Sam with Tom
+    earlier = today - timedelta(days=9)  # C2: Sam with Priya
+    close = today + timedelta(days=60)  # the amber deal's close date in HubSpot
+    lease = today + timedelta(days=SAMPLE_LEASE[1])
     body = ReviewBody(
+        verdict=ReviewVerdict(
+            word="needs_a_look",  # the checks' rating: amber
+            text="They like our design, but another fitout firm is pitching and the timing is "
+            "tight.",
+            sources=["C1", "C2"],
+            from_checks=False,
+            thin=False,
+        ),
+        reasons=[
+            ReviewLine(text="Another fitout firm is pitching for the job.", sources=["C1", "F9"]),
+            ReviewLine(
+                text="They must be in before their lease ends, sooner than HubSpot's close date.",
+                sources=["C2", "F15"],
+            ),
+            ReviewLine(
+                text="We have reached two people this month, their CFO among them.",
+                sources=["C2", "F14"],
+            ),
+        ],
+        based_on=based_on(calls=2, meetings=1, report_on=None),
         this_week=ReviewAction(
             text="Call this week to ask who the other fitout firm is, and what they offered: "
             "they are pitching against us now.",
             sources=["F13", "C1"],
             kind="call",
         ),
-        where_it_stands=[
-            ReviewLine(text="They like our design for level 3.", sources=["C1"]),
-            ReviewLine(text="Another fitout firm is pitching for the job.", sources=["C1", "F9"]),
-        ],
         next_steps=[
             ReviewStep(
                 text="Send the floor plan for level 3 by Friday.",
@@ -450,6 +554,26 @@ def sample_review(deal_id: str, today: date) -> Any:
                 sources=["C1"],
                 field="deal_overview",
             )
+        ],
+        doesnt_match=[
+            ReviewMismatch(
+                field="close_date",
+                label="Close date",
+                text=f"HubSpot says {short_day(close)}. On the {short_day(earlier)} call their "
+                f"CFO said they must be in before the lease ends on {short_day(lease)}.",
+                sources=["C2"],
+            )
+        ],
+        ask_owner=[
+            ReviewLine(
+                text="Who is the other fitout firm, and what do we know about their offer?",
+                sources=["C1"],
+            ),
+            ReviewLine(
+                text="Can we finish before their lease ends, and should the close date move?",
+                sources=["C2", "F15"],
+            ),
+            ReviewLine(text="Does their CFO sign this off, or someone above?", sources=["C2"]),
         ],
         fills=[
             ReviewFill(
@@ -477,15 +601,27 @@ def sample_review(deal_id: str, today: date) -> Any:
     )
     sources = [
         ReviewSource(id="C1", kind="call", label="HubSpot call", date=called, who="Sam Example"),
+        ReviewSource(id="C2", kind="call", label="HubSpot call", date=earlier, who="Sam Example"),
         ReviewSource(id="F2", kind="deal", label="HubSpot: deal"),
         ReviewSource(id="F6", kind="deal", label="HubSpot: next step"),
         ReviewSource(id="F9", kind="deal", label="HubSpot: field"),
         ReviewSource(id="F13", kind="checks", label="Deal checks"),
+        ReviewSource(id="F14", kind="checks", label="Deal checks"),
+        ReviewSource(id="F15", kind="checks", label="Deal checks"),
     ]
     return DealReview(
         hubspot_deal_id=deal_id,
         status="ready",
-        facts={"deal": 12, "calls": 1, "report": 0, "names_ok": False, "rating": "amber"},
+        facts={
+            "deal": 15,
+            "calls": 2,
+            "report": 0,
+            "names_ok": False,
+            "rating": "amber",
+            "flags": 1,
+            "meetings": 1,
+            "thin": False,
+        },
         review=body.model_dump(mode="json"),
         sources=[source.model_dump(mode="json") for source in sources],
         report_used=False,
@@ -496,8 +632,9 @@ def sample_review(deal_id: str, today: date) -> Any:
 
 async def add_sample_deals(session: Any, today: date) -> list[str]:
     """The Deals tab's made-up deals in our copy: their owners, companies, the Sales Pipeline's
-    stages, a call with the amber deal's company and a ready review of it. Written afresh on
-    every start. Returns the deals' ids."""
+    stages, and a ready review of the amber one. PLAN-V40: the people at their companies, their
+    calls and meetings, and the amber company's lease end, so both scores and every check can be
+    judged. Written afresh on every start. Returns the deals' ids."""
     from datetime import UTC, datetime, time
 
     from sqlalchemy import delete
@@ -506,13 +643,21 @@ async def add_sample_deals(session: Any, today: date) -> list[str]:
     from core.hubspot.models import (
         HubSpotCall,
         HubSpotCompany,
+        HubSpotContact,
         HubSpotDeal,
         HubSpotDealStage,
+        HubSpotMeeting,
+        HubSpotOffice,
         HubSpotOwner,
     )
 
     companies = [company_id for company_id, _ in SAMPLE_COMPANIES]
+    people = [person for person, *_ in SAMPLE_PEOPLE]
+    meetings = [meeting for meeting, *_ in SAMPLE_MEETINGS]
     await session.execute(delete(HubSpotCall).where(HubSpotCall.hubspot_company_id.in_(companies)))
+    await session.execute(delete(HubSpotMeeting).where(HubSpotMeeting.hubspot_id.in_(meetings)))
+    await session.execute(delete(HubSpotContact).where(HubSpotContact.hubspot_id.in_(people)))
+    # An office goes with its company.
     await session.execute(delete(HubSpotCompany).where(HubSpotCompany.hubspot_id.in_(companies)))
     for owner_id, name in SAMPLE_OWNERS:
         owner = insert(HubSpotOwner).values(owner_id=owner_id, name=name, archived=False)
@@ -548,15 +693,47 @@ async def add_sample_deals(session: Any, today: date) -> list[str]:
     )
     await session.flush()
     session.add_all(HubSpotDeal(**row) for row in sample_deal_rows(today))
-    session.add(
+
+    def at(days_ago: int) -> datetime:
+        return datetime.combine(today - timedelta(days=days_ago), time(1, 0), tzinfo=UTC)
+
+    session.add_all(
+        HubSpotContact(hubspot_id=person, hubspot_company_id=company, name=name, job_title=title)
+        for person, company, name, title in SAMPLE_PEOPLE
+    )
+    session.add_all(
         HubSpotCall(
-            hubspot_id="990000301",
-            hubspot_company_id=SAMPLE_COMPANIES[1][0],
-            called_at=datetime.combine(today - timedelta(days=3), time(1, 0), tzinfo=UTC),
-            outcome="Connected",
-            owner="Sam Example",
-            note="They like our design, but another fitout firm is pitching. We spoke to their "
-            "operations lead as well.",
+            hubspot_id=call,
+            hubspot_company_id=company,
+            hubspot_contact_id=person,
+            called_at=at(days),
+            outcome=outcome,
+            owner=SAMPLE_OWNERS[owner][1],
+            owner_id=SAMPLE_OWNERS[owner][0],
+            note=note,
+        )
+        for call, company, owner, person, days, outcome, note in SAMPLE_CALLS
+    )
+    session.add_all(
+        HubSpotMeeting(
+            hubspot_id=meeting,
+            hubspot_company_id=company,
+            contact_ids=list(on_it),
+            owner_id=SAMPLE_OWNERS[owner][0],
+            title=title,
+            starts_at=at(days),
+            ends_at=at(days) + timedelta(hours=1),
+            outcome=outcome,
+        )
+        for meeting, company, owner, on_it, days, title, outcome in SAMPLE_MEETINGS
+    )
+    lease_company, lease_days = SAMPLE_LEASE
+    session.add(
+        HubSpotOffice(
+            hubspot_company_id=lease_company,
+            label="Melbourne",
+            city="Melbourne",
+            lease_expiry=today + timedelta(days=lease_days),
         )
     )
     await session.flush()

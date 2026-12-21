@@ -79,6 +79,10 @@ export const FLAG_ONLY: Record<DealFlagId, string> = {
   no_decision_maker: 'Only deals with no decision maker tagged.',
   incumbent_or_competitor: 'Only deals with a strong incumbent or a competitor named.',
   few_contacts: 'Only deals with one contact or none.',
+  // PLAN-V40 T1-3: the three engagement checks. They never count toward the rating.
+  no_meeting: 'Only deals with no recent meeting.',
+  one_person: 'Only deals where one person was reached.',
+  close_after_lease: 'Only deals whose close date is after the lease ends.',
 }
 export const SHOW_ALL_DEALS = 'Show all deals'
 

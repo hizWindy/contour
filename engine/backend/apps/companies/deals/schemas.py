@@ -7,7 +7,12 @@ They are always sent, and the website's types leave them optional (`optional_in_
 test data written before still type-checks.
 
 PLAN-V32 T2-3 added, the same way: each contact's last call and how it went (`DealPerson`), and
-the company's news since the deal's last contact (`DealOut.since_last_contact`)."""
+the company's news since the deal's last contact (`DealOut.since_last_contact`).
+
+PLAN-V40 T1-4 added, the same way: both scores on every row (`DealRow.scores`), the scores with
+their lost points and the four field ages on a deal's page (`DealOut.scores` and `stale`),
+whether a check counts toward the rating (`counts`), and two more orders for the list, lowest
+Admin score first and lowest Engagement score first (`DealSort`)."""
 
 import uuid
 from datetime import date
@@ -17,10 +22,15 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from apps.companies.deals.checks import CheckId, CheckState, Rating
+from apps.companies.deals.gaps import DealGap, DealGaps, GapsTask
 from apps.companies.deals.review import DealReviewOut
+from apps.companies.deals.scores import Band, LostKind
 from apps.companies.deals.update import DealFillOut
+from apps.companies.deals.verdict import ChecksVerdict
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.company_leads import ReportSource
+from core.hubspot.mapping import DealAge
+from core.hubspot.writer import WriteOut
 
 # The list's owner: "me" (the person's own deals), "everyone", or one owner's HubSpot id.
 OwnerKey = Annotated[str, StringConstraints(pattern=r"^(?:me|everyone|[A-Za-z0-9_-]{1,32})$")]
@@ -32,8 +42,10 @@ PAGE_SIZE = 50
 PAGE_MAX = 200
 
 # The list's order (PLAN-V31 choice 32). newest: HubSpot's created date, newest first (the
-# default). rating: red, then amber, then green, newest first inside each.
-DealSort = Literal["newest", "rating"]
+# default). rating: red, then amber, then green, newest first inside each. PLAN-V40 choice 19:
+# admin, the lowest Admin score first, and engagement, the lowest Engagement score first (a deal
+# whose engagement isn't known yet last), newest first inside each score.
+DealSort = Literal["newest", "rating", "admin", "engagement"]
 # The button each row offers, from its top flag (PLAN-V31 choice 35). The website maps each to a
 # flow it has: call_now opens call prep, set_next_step the fill for an empty next step,
 # fix_close_date the deal (until a close date can be changed, A7), add_contact the deal in
@@ -41,31 +53,182 @@ DealSort = Literal["newest", "rating"]
 NextStep = Literal["call_now", "set_next_step", "fix_close_date", "add_contact", "open"]
 
 
+COUNTS_HELP = (
+    "false: its flag never counts toward the rating (PLAN-V40: the engagement checks no_meeting, "
+    "one_person and close_after_lease, TBC). It still shows, with its action"
+)
+
+
 class DealFlag(OutModel):
     """A check that flags the deal: its words, and its one suggested next step."""
+
+    # Added in PLAN-V40 T1-4: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("counts"),
+    )
 
     id: CheckId
     words: str = Field(description="What a person reads, like 'No contact for 3 months'")
     action: str | None = Field(
         description="The one suggested next step, like 'Call the main contact this week'"
     )
+    counts: bool = Field(description=COUNTS_HELP)
 
 
 class DealCheck(OutModel):
     """One check on the deal, flagged or not."""
 
+    # Added in PLAN-V40 T1-4: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("counts"),
+    )
+
     id: CheckId
     state: CheckState = Field(
         description=(
-            "flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy "
-            "has no HubSpot contacts yet. not_known: our copy lacks the fact yet. Only a flag "
-            "counts"
+            "flag: it flags the deal, and counts toward the rating when `counts` is true. clear: "
+            "nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: "
+            "our copy lacks the fact yet (for an engagement check: no calls or no meetings "
+            "copied, and `words` says which). Only a flag counts"
         )
     )
     words: str | None = Field(
         description="A flag's words, or why it can't say yet ('Needs HubSpot contacts')"
     )
     action: str | None = Field(description="A flag's one suggested next step")
+    counts: bool = Field(description=COUNTS_HELP)
+
+
+class ScoreMark(OutModel):
+    """A score as a list row shows it (PLAN-V40 choice 19): its number and its word."""
+
+    value: int | None = Field(
+        description=(
+            "From 0 to 100. null: it can't be judged yet (the Engagement score, while our copy "
+            "has no calls and no meetings)"
+        ),
+        examples=[70],
+    )
+    band: Band | None = Field(
+        description="strong from 75, fair from 50, weak below (TBC). null with no value",
+        examples=["fair"],
+    )
+
+
+class DealRowScores(OutModel):
+    """Both scores of a deal, for its row."""
+
+    admin: ScoreMark = Field(description="How much of the deal's HubSpot checklist is done")
+    engagement: ScoreMark = Field(description="How much the client is talking to us")
+
+
+class LostPoint(OutModel):
+    """One thing a score is missing (PLAN-V40 choice 16). Never a name or the deal's own text."""
+
+    kind: LostKind = Field(
+        description=(
+            "What it is about. The Admin score's: missing (a must-have field is empty), "
+            "close_date_passed, nothing_booked (no next activity date today or later) and "
+            "not_updated (a field with a limit last changed too long ago). The Engagement "
+            "score's: last_contact, meetings, people and senior"
+        )
+    )
+    field: str | None = Field(
+        description="Our name for the deal field it is about, like amount or next_step, if one"
+    )
+    label: str = Field(description="A few words for what it is", examples=["Meetings, 90 days"])
+    detail: str = Field(description="What we found, in a few words", examples=["none"])
+    words: str = Field(description="All of it in one line", examples=["No meeting in 90 days"])
+    got: int = Field(description="The points it got. An Admin item is worth 1", examples=[0])
+    of: int = Field(description="The points it could get", examples=[25])
+
+
+class DealScore(OutModel):
+    """One score of a deal, with what it lost."""
+
+    value: int | None = Field(
+        description=(
+            "From 0 to 100: `got` as a share of `of`. null: it can't be judged yet, and `note` "
+            "says why"
+        ),
+        examples=[30],
+    )
+    band: Band | None = Field(
+        description="strong from 75, fair from 50, weak below (TBC). null with no value",
+        examples=["weak"],
+    )
+    got: int = Field(
+        description="Admin: the checklist items done. Engagement: its points", examples=[30]
+    )
+    of: int = Field(
+        description=(
+            "Admin: the checklist items that could be judged (an item we can't judge yet, like "
+            "a field with no age, isn't counted). Engagement: the points of the parts that "
+            "could be judged: 100, or 75 while our copy holds calls and no meetings (the "
+            "meetings part is left out, and `note` says so)"
+        ),
+        examples=[100],
+    )
+    lost: list[LostPoint] = Field(
+        description="What it is missing, each in words with its points. Empty at 100"
+    )
+    note: str | None = Field(
+        description=(
+            "With no value: why, in plain words. With a value: what the score couldn't count, "
+            "like 'Our HubSpot copy has no meetings yet, so this score leaves meetings out.' "
+            "null when everything was counted"
+        )
+    )
+
+
+class DealScores(OutModel):
+    """Both scores of a deal, each with its lost points (PLAN-V40 choices 1 to 3)."""
+
+    admin: DealScore = Field(
+        description=(
+            "The share of the deal's checklist that's done, each item the same weight: each "
+            "must-have field for its stage, the close date not passed, something booked ahead, "
+            "and the next step and the overview changed within their days"
+        )
+    )
+    engagement: DealScore = Field(
+        description=(
+            "Out of 100, from the connected calls and the held meetings with the deal's company: "
+            "the last real contact (40), meetings held in 90 days (25), client people reached "
+            "(20) and a senior person reached (15). Every number TBC"
+        )
+    )
+
+
+class StaleField(OutModel):
+    """When one of the deal's fields last changed in HubSpot, and its limit (PLAN-V40 choices 4
+    and 5), for "Not updated for a while"."""
+
+    id: DealAge = Field(description="Our name for the field")
+    label: str = Field(examples=["Next step"])
+    changed_on: date | None = Field(
+        description=(
+            "The day HubSpot last changed it (Melbourne day), from its field history. null: our "
+            "copy has no age for it yet (the next HubSpot sync that reads the deal fills it)"
+        ),
+        examples=["2026-10-12"],
+    )
+    days: int | None = Field(description="Days since it changed. null with no day", examples=[70])
+    limit_days: int | None = Field(
+        description=(
+            "It is not updated for a while after this many days: 30 for the next step, 90 for "
+            "the overview (TBC). null: no limit yet (the amount and the close date)"
+        ),
+        examples=[30],
+    )
+    stale: bool = Field(
+        description=(
+            "true: the field has a value and last changed more than its limit ago. An empty "
+            "field is never stale: it is missing"
+        )
+    )
 
 
 class DealRow(OutModel):
@@ -75,8 +238,9 @@ class DealRow(OutModel):
     # optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
+        # `scores` came in PLAN-V40 T1-4, the same way.
         json_schema_extra=optional_in_types(
-            "created_in_hubspot", "next_step", "flag_ids", "stage_entered"
+            "created_in_hubspot", "next_step", "flag_ids", "stage_entered", "scores"
         ),
     )
 
@@ -93,8 +257,13 @@ class DealRow(OutModel):
         description="The newest contact with the deal or its company (Melbourne day), as Today "
         "counts it"
     )
-    rating: Rating = Field(description="red from 2 flags, amber from 1, green with none (TBC)")
-    flags: int
+    rating: Rating = Field(
+        description=(
+            "red from 2 flags that count, amber from 1, green with none (TBC). A check with "
+            "`counts` false never moves it"
+        )
+    )
+    flags: int = Field(description="How many checks flag the deal, counting or not")
     top_flag: DealFlag | None = Field(description="The most important flag, if any")
     owner_id: str | None
     owner: str | None = Field(description="The owner's name, from our copy of HubSpot")
@@ -111,8 +280,10 @@ class DealRow(OutModel):
             "The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for "
             "no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for "
             "close_date_passed; add_contact for few_contacts, no_decision_maker and "
-            "senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not "
-            "the deal's own next step text (that is the deal page's `next_step`)"
+            "senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. "
+            "PLAN-V40: call_now for no_meeting and one_person, fix_close_date for "
+            "close_after_lease. Not the deal's own next step text (that is the deal page's "
+            "`next_step`)"
         ),
     )
     flag_ids: list[CheckId] = Field(
@@ -126,6 +297,12 @@ class DealRow(OutModel):
         description=(
             "The day it entered its stage (Melbourne day), the exact date behind "
             "`days_in_stage`. null: our copy doesn't know it yet"
+        ),
+    )
+    scores: DealRowScores = Field(
+        description=(
+            "PLAN-V40: the Admin and the Engagement score, each with its number and its word, "
+            "for 'Off track · Admin 70 · Engagement 30'. The deal's page has their lost points"
         ),
     )
 
@@ -288,11 +465,14 @@ class DealOut(OutModel):
     """One deal's page: its facts, checks, what its stage needs, its review, and where it sits
     in the list (for Next deal, J and K)."""
 
-    # PLAN-V32 T2-3's `since_last_contact` is left out of `required` in the website's types, so
-    # its data written before it still type-checks. The API always sends it.
+    # PLAN-V32 T2-3's `since_last_contact`, PLAN-V40 T1-4's `scores` and `stale`, T2-2's
+    # `checks_verdict` and `mine`, and T2-3's `gaps`, are left out of `required` in the website's
+    # types, so its data written before them still type-checks. The API always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("since_last_contact"),
+        json_schema_extra=optional_in_types(
+            "since_last_contact", "scores", "stale", "checks_verdict", "mine", "gaps"
+        ),
     )
 
     deal: DealRow
@@ -312,7 +492,46 @@ class DealOut(OutModel):
         "null: no tick, no fresh report, or no news since",
         json_schema_extra=no_default_in_types,
     )
-    checks: list[DealCheck] = Field(description="Every check, most important first")
+    checks: list[DealCheck] = Field(
+        description="Every check, most important first. The ones that don't count come last"
+    )
+    scores: DealScores = Field(
+        description=(
+            "PLAN-V40: the Admin and the Engagement score, each with its number, its word and "
+            "the points it lost. The same for everyone who may see the deal"
+        ),
+    )
+    stale: list[StaleField] = Field(
+        description=(
+            "PLAN-V40: when the next step, the deal overview, the amount and the close date last "
+            "changed in HubSpot, each with its limit, always these four in this order. The ones "
+            "with `stale` true are 'Not updated for a while'"
+        ),
+    )
+    checks_verdict: ChecksVerdict = Field(
+        description=(
+            "PLAN-V40 (choice 13): the verdict from the deal's checks alone, free and never "
+            "blank. Show it, as 'From the deal's checks', when `review` is null, isn't ready, or "
+            "is ready with no `verdict` of its own (a review saved before PLAN-V40: show its "
+            "`where_it_stands` under the word, as before). Its `word` is today's, so prefer it "
+            "to a ready review's `verdict.word`, which is the word of the day it was made"
+        ),
+    )
+    mine: bool = Field(
+        description=(
+            "PLAN-V40 (choice 12): true when the person looking is the deal's owner, by their "
+            "HubSpot user. The review's `ask_owner` is for someone else's check-in, so hide it "
+            "when true. false with sign-in off, or for an account with no HubSpot user"
+        ),
+    )
+    gaps: DealGaps = Field(
+        description=(
+            "PLAN-V40 (choices 17 and 18): what HubSpot needs fixed on the deal, in three "
+            "groups (missing, not updated for a while, doesn't match), its one line, and the "
+            "task Send to {owner} makes. It replaces 'Missing for the {stage} stage' on the "
+            "page; `missing` stays for the older parts"
+        ),
+    )
     missing: list[MissingOut] = Field(description="The stage's must-haves the deal has empty")
     missing_words: str | None = Field(description="Like 'Missing: amount, close date'")
     next_steps: list[str] = Field(description="Good next steps at this stage, from the playbook")
@@ -333,6 +552,21 @@ class DealOut(OutModel):
     previous: DealLink | None = Field(description="The deal before it in the list (K)")
     next: DealLink | None = Field(description="The deal after it in the list (J, Next deal)")
     checked_on: date
+
+
+class GapsSendOut(OutModel):
+    """Send to {owner}, checked or sent (PLAN-V40 choice 18)."""
+
+    gaps: list[DealGap] = Field(description="Every gap the task lists, as the deal is now")
+    task: GapsTask = Field(
+        description="The task in words. `can_write` false: HubSpot can't take it now, so "
+        "offer Copy, and `waiting_for` says why"
+    )
+    write: WriteOut | None = Field(
+        description="The task's write, as the task route gives it: `previewed` after the check "
+        "(nothing was sent), then `done`, `failed` or `uncertain` after the send, with its "
+        "step `task:1`. null after a check made while HubSpot can't be written"
+    )
 
 
 class DealReviewIn(BaseModel):

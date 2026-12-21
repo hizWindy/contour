@@ -661,13 +661,18 @@ def _ai_check(args: argparse.Namespace) -> tuple[str, bool]:
         names = {check.task: check.name for check in ai_check.checks_of(specs)}
         return ai_check.score_folder(folder, names)
     return asyncio.run(
-        _ai_check_send(folder, args.samples, paid=args.yes, specs=specs),
+        _ai_check_send(folder, args.samples, paid=args.yes, specs=specs, task=args.task),
         loop_factory=loop_factory(),
     )
 
 
 async def _ai_check_send(
-    folder: Path, count: int, *, paid: bool, specs: "Sequence[AppSpec]"
+    folder: Path,
+    count: int,
+    *,
+    paid: bool,
+    specs: "Sequence[AppSpec]",
+    task: str | None = None,
 ) -> tuple[str, bool]:
     from core import ai_check
     from core.claude.client import ClaudeUnavailable, close_claude, configure_claude, get_claude
@@ -682,7 +687,7 @@ async def _ai_check_send(
             settings = await effective_settings(session)
         if not paid:
             return await ai_check.free(
-                folder, count, sessions=sessions, settings=settings, specs=specs
+                folder, count, sessions=sessions, settings=settings, specs=specs, task=task
             )
         configure_claude(settings)
         try:
@@ -691,7 +696,13 @@ async def _ai_check_send(
             return f"{error.title}. {error.detail} Nothing was sent.", False
         try:
             return await ai_check.paid(
-                folder, count, sessions=sessions, settings=settings, specs=specs, claude=claude
+                folder,
+                count,
+                sessions=sessions,
+                settings=settings,
+                specs=specs,
+                claude=claude,
+                task=task,
             )
         finally:
             await close_claude()
@@ -841,6 +852,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     check_cmd.add_argument(
         "--samples", type=_positive_count, default=10, help="Samples for each task (default 10)"
+    )
+    check_cmd.add_argument(
+        "--task",
+        default=None,
+        help="Only this AI task, like deal_review (the deal review alone). Default: every task",
     )
     check_cmd.add_argument(
         "--folder",

@@ -7,7 +7,8 @@ fake HubSpot and the test database.
 - the values HubSpot takes: a pick list or a yes/no by its label, a date, a date and time as
   midnight UTC, a number, and the reasons a field isn't written;
 - a change that timed out is checked by reading the deal; a write left part way is taken over;
-- our copy has the fields at once;
+- our copy has the fields at once, and each aged field written last changed now (PLAN-V40
+  T1-5), so a field just filled never reads "not updated for a while";
 - the Companies project's deals scope is a part of its own, so call notes never wait for it, and
   the backend asks HubSpot about the scope at most once in 10 minutes.
 
@@ -37,6 +38,7 @@ from core.hubspot.client import (
     PropertyInfo,
 )
 from core.hubspot.connection import learn_write_scope, write_scope_state
+from core.hubspot.mapping import load_field_map, read_field_ages, stamp_field_ages
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotWrite
 from core.hubspot.needs import readiness
 from core.hubspot.writer import WriteInProgress, WriteNotFound, apply_write
@@ -176,6 +178,85 @@ async def test_our_copy_has_the_fields_at_once(session: AsyncSession) -> None:
         "second_contact_talked_to": "Yes",  # a yes/no as HubSpot's screen shows it
         "deal_overview": "Two floors by March.",
     }
+
+
+def test_stamping_touches_only_the_aged_fields_written() -> None:
+    names = load_field_map().deal_age_properties()
+    assert names == {
+        "next_step": NEXT,
+        "deal_overview": OVERVIEW,
+        "amount": AMOUNT,
+        "close_date": CLOSE,
+    }
+    old = {"next_step": "2026-10-01T00:00:00+00:00", "amount": "2026-08-01T00:00:00+00:00"}
+    at = datetime(2026, 12, 20, 3, 30, tzinfo=UTC)
+
+    stamped = stamp_field_ages(old, [NEXT, SECOND, OVERVIEW], names, at)
+
+    assert stamped == {
+        "next_step": "2026-12-20T03:30:00+00:00",  # written now
+        "deal_overview": "2026-12-20T03:30:00+00:00",  # written, and had no age before
+        "amount": "2026-08-01T00:00:00+00:00",  # not written: as it was
+    }  # the second-contact field has no age, so it adds nothing
+    assert old["next_step"] == "2026-10-01T00:00:00+00:00"  # the saved one isn't changed in place
+    assert stamp_field_ages(None, [SECOND], names, at) == {}
+    assert stamp_field_ages(None, [CLOSE], names, at) == {"close_date": at.isoformat()}
+
+
+@db
+async def test_a_field_filled_through_contour_last_changed_now(session: AsyncSession) -> None:
+    """PLAN-V40 T1-5, finding 3. A next step emptied on 1 Oct and filled through Contour on 20
+    Dec read "The next step hasn't changed for 2 months" until the next sync read the deal:
+    the copy got the value, and kept the old age."""
+    await our_copy(session)
+    old = {
+        "next_step": "2026-10-01T00:00:00+00:00",
+        "deal_overview": "2026-09-01T00:00:00+00:00",
+        "amount": "2026-08-01T00:00:00+00:00",
+    }
+    await session.execute(
+        update(HubSpotDeal).where(HubSpotDeal.hubspot_deal_id == DEAL).values(field_changed_at=old)
+    )
+    await session.commit()
+    fake = a_hubspot()
+    before = datetime.now(UTC)
+
+    previewed = await fills.preview_fill(
+        session, fake, ask((NEXT, "Send the floor plan"), (SECOND, "yes"), (CLOSE, "2027-03-31"))
+    )
+    await fills.apply_fill(session, fake, previewed.id)
+
+    deal = await session.get(HubSpotDeal, DEAL, populate_existing=True)
+    assert deal is not None and deal.next_step == "Send the floor plan"
+    ages = read_field_ages(deal.field_changed_at)
+    assert before <= ages["next_step"] <= datetime.now(UTC)
+    assert before <= ages["close_date"] <= datetime.now(UTC)  # written too, with no age before
+    assert ages["deal_overview"] == datetime(2026, 9, 1, tzinfo=UTC)  # not written: as it was
+    assert ages["amount"] == datetime(2026, 8, 1, tzinfo=UTC)
+    assert set(deal.field_changed_at) == {"next_step", "deal_overview", "amount", "close_date"}
+
+
+@db
+async def test_a_field_held_back_keeps_its_age(session: AsyncSession) -> None:
+    """Only what HubSpot took is stamped: a field it had filled since the preview isn't."""
+    await our_copy(session)
+    old = {"next_step": "2026-10-01T00:00:00+00:00"}
+    await session.execute(
+        update(HubSpotDeal).where(HubSpotDeal.hubspot_deal_id == DEAL).values(field_changed_at=old)
+    )
+    await session.commit()
+    fake = a_hubspot()
+    previewed = await fills.preview_fill(
+        session, fake, ask((NEXT, "Send the floor plan"), (OVERVIEW, "Two floors."))
+    )
+    fake.deals[DEAL].properties[NEXT] = "Someone typed this in HubSpot"
+
+    await fills.apply_fill(session, fake, previewed.id)
+
+    deal = await session.get(HubSpotDeal, DEAL, populate_existing=True)
+    assert deal is not None
+    assert deal.field_changed_at["next_step"] == "2026-10-01T00:00:00+00:00"
+    assert "deal_overview" in deal.field_changed_at
 
 
 # --- Held, and the values HubSpot takes ---------------------------------------------------------

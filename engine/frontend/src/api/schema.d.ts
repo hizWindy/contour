@@ -1293,7 +1293,7 @@ export interface paths {
         };
         /**
          * The active deals, newest first
-         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag and its next-step button (`next_step`). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green, newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag, its next-step button (`next_step`) and its two scores (`scores`: Admin and Engagement, each a number from 0 to 100 and a word, PLAN-V40). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green; `admin` is the lowest Admin score first; `engagement` is the lowest Engagement score first, a deal whose engagement isn't known yet last; newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_deals"];
         put?: never;
@@ -1333,7 +1333,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `scores` (PLAN-V40): the Admin and the Engagement score, each with its number, its word and the points it lost in words. `stale`: when the next step, the overview, the amount and the close date last changed in HubSpot, each with its limit. Both are free, made by code, and the same for a Viewer. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -1382,6 +1382,46 @@ export interface paths {
          * @description Update HubSpot's first step (PLAN-V29 choice 34): the review's fills (every one, or `fields`), each with the field, the new value and its source call, as HubSpot has the deal now (two free reads): `state` `new` (empty in HubSpot, so it will be written), `kept` (HubSpot has a value, which stays: Contour never changes a filled field) or `refused` (HubSpot can't take the value, with `reason`). Saved as a preview (`write_id`, `status` `previewed`); nothing is written. Then the website holds for 5 seconds with Undo, then sends it (POST /deals/{deal_id}/fills). A review whose fills were sent gives that write back, and HubSpot isn't asked: a review's fills are written once. Updating deals needs the key's deals write scope and HubSpot writing on; until then `can_write` is false, `waiting_for` is 'Updating deals isn't on yet. Ask your Platform admin.', each fill is `unchecked`, `write_id` is null and nothing is sent (the scope is known from the connection check, else one free probe that writes nothing): the card offers Copy. 404 `deal_not_found`, `review_not_found` or `deal_not_in_hubspot`. 409 `review_not_ready`. 422 `nothing_to_fill`, `fill_not_in_review`. 503 `hubspot_unavailable`, with `Retry-After`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["preview_deal_fills"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/deals/{deal_id}/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send to {owner}: one task with the deal's gaps
+         * @description Adds one HubSpot task for the deal's owner, linked to the deal and its company, listing every gap on the deal as it is now, in words made by code. It goes through the same code as POST /assistant/tasks, and answers the same way: the write, `status` `done` once it is in HubSpot (`failed` or `uncertain` otherwise), and its step `task:1`. The request has no body. Send the same `Idempotency-Key` as the check: the same key from the same person gives back the first write (200), so a double press adds one task, and a key whose task is in HubSpot is answered without asking HubSpot again. A send that timed out is never sent again blind. It sends exactly what the check under this key showed (the deal and its company, who it is for, the subject, the words and the day), or nothing: 409 `gaps_changed` ('The list changed since you checked it. Check it again, then send.') when any of them changed since the check (a review landed, or the owner changed), when there is no check under this key, or when the key's write is for another deal. Then check again with a new key. A send that is on its way, part written or uncertain isn't checked again: it carries on. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent: the card offers Copy), `owner_not_active`, `nothing_to_fix`, `deal_has_no_owner`, `no_hubspot_user`, or `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person, with `Retry-After`. 404 `deal_not_found`, `deal_not_active` or `company_not_found`. 503 `hubspot_unavailable`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["send_deal_gaps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/deals/{deal_id}/gaps/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Send to {owner} before it is sent
+         * @description Send to {owner}'s first step (PLAN-V40 choice 18): every gap on the deal as it is now (`gaps`), the task in words made by code (`task`: 'Fix 4 things on {deal} in HubSpot', one line a gap, for the deal's owner, due in 2 working days, TBC), and the task's write saved as previewed (`write`, one free read of the company in HubSpot). Nothing is sent. The request has no body: the words are never the website's. Send a new `Idempotency-Key` for each check; then the website holds for 5 seconds with Undo, then sends with the same key (POST /deals/{deal_id}/gaps), which sends exactly what this check showed, or nothing. While HubSpot can't be written, or the owner isn't an active HubSpot user, `task.can_write` is false, `task.waiting_for` says why, `write` is null and HubSpot isn't asked: the card offers Copy. 404 `deal_not_found`, `deal_not_active` or `company_not_found`. 409 `nothing_to_fix` (HubSpot is up to date), `deal_has_no_owner` or `no_hubspot_user` (an account marked No HubSpot user). 503 `hubspot_not_connected` or `hubspot_unavailable`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["preview_deal_gaps"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10812,6 +10852,52 @@ export interface components {
             new: string;
         };
         /**
+         * CheckReason
+         * @description One of the checks' flags, as a reason under the verdict.
+         */
+        CheckReason: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
+            /**
+             * Text
+             * @description The flag's words
+             * @example No contact for 3 months
+             */
+            text: string;
+        };
+        /**
+         * ChecksVerdict
+         * @description The verdict from the deal's free checks alone (PLAN-V40 choice 13): what the verdict block
+         *     shows before a review, with reviews off, or when the review has no verdict of its own. Show
+         *     it as "From the deal's checks", never as AI.
+         */
+        ChecksVerdict: {
+            /**
+             * Reasons
+             * @description The top flags, most important first, 3 at most. Empty with no flag
+             */
+            reasons: components["schemas"]["CheckReason"][];
+            /**
+             * Text
+             * @description 'Not enough to judge: no calls, meetings or research in 90 days.' when `thin`. null otherwise: the checks write no sentence
+             */
+            text: string | null;
+            /**
+             * Thin
+             * @description true: no connected call, held meeting or fresh research report in the look-back (90 days, TBC), so there is too little to judge, and `text` says so
+             */
+            thin: boolean;
+            /**
+             * Word
+             * @description From the rating: on_track (green), needs_a_look (amber), off_track (red)
+             * @enum {string}
+             */
+            word: "on_track" | "needs_a_look" | "off_track";
+        };
+        /**
          * ChoicePart
          * @description A row's model or its effort.
          */
@@ -12903,13 +12989,18 @@ export interface components {
              */
             action: string | null;
             /**
+             * Counts
+             * @description false: its flag never counts toward the rating (PLAN-V40: the engagement checks no_meeting, one_person and close_after_lease, TBC). It still shows, with its action
+             */
+            counts?: boolean;
+            /**
              * Id
              * @enum {string}
              */
-            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
+            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             /**
              * State
-             * @description flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: our copy lacks the fact yet. Only a flag counts
+             * @description flag: it flags the deal, and counts toward the rating when `counts` is true. clear: nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: our copy lacks the fact yet (for an engagement check: no calls or no meetings copied, and `words` says which). Only a flag counts
              * @enum {string}
              */
             state: "flag" | "clear" | "needs_contacts" | "not_known";
@@ -13077,15 +13168,88 @@ export interface components {
              */
             action: string | null;
             /**
+             * Counts
+             * @description false: its flag never counts toward the rating (PLAN-V40: the engagement checks no_meeting, one_person and close_after_lease, TBC). It still shows, with its action
+             */
+            counts?: boolean;
+            /**
              * Id
              * @enum {string}
              */
-            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
+            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             /**
              * Words
              * @description What a person reads, like 'No contact for 3 months'
              */
             words: string;
+        };
+        /**
+         * DealGap
+         * @description One thing to fix on the deal in HubSpot.
+         */
+        DealGap: {
+            /**
+             * Changed On
+             * @description not_updated: the day HubSpot last changed it (Melbourne day). null otherwise
+             */
+            changed_on: string | null;
+            /**
+             * Days
+             * @description not_updated: days since it changed. null otherwise
+             */
+            days: number | null;
+            /**
+             * Field
+             * @description Our name for the field, like amount
+             * @example amount
+             */
+            field: string;
+            /**
+             * Fill
+             * @description true: the deal's ready review has a fill for this field, so the row's button is Fill in HubSpot. false: Open in HubSpot
+             */
+            fill: boolean;
+            /**
+             * Kind
+             * @description missing (empty, and the stage needs it), not_updated (filled, and last changed longer ago than its limit) or doesnt_match (a call or the research disagrees)
+             * @enum {string}
+             */
+            kind: "missing" | "not_updated" | "doesnt_match";
+            /**
+             * Label
+             * @description The field in words
+             * @example Amount
+             */
+            label: string;
+            /**
+             * Sources
+             * @description doesnt_match: the fact ids the review cites, as in the review's `sources`. Empty otherwise
+             */
+            sources: string[];
+            /**
+             * Words
+             * @description The row's words: 'Empty. Needed at this stage.', 'Last changed 12 Oct, 70 days ago.', or the review's own sentence for a doesnt_match
+             * @example Last changed 12 Oct, 70 days ago.
+             */
+            words: string;
+        };
+        /**
+         * DealGaps
+         * @description What HubSpot needs fixed on the deal, and the task that hands it to the owner.
+         */
+        DealGaps: {
+            /**
+             * Items
+             * @description Missing first, then Not updated for a while, then Doesn't match. Each field once. Empty: nothing to fix
+             */
+            items: components["schemas"]["DealGap"][];
+            /**
+             * Sentence
+             * @description The one line: 'HubSpot needs 4 fixes: amount, next step, overview, close date.' or 'HubSpot is up to date.'
+             */
+            sentence: string;
+            /** @description Send to {owner}'s task. null: hide the button (nothing to fix, the deal has no owner in HubSpot, a Viewer, or an account marked No HubSpot user) */
+            task: components["schemas"]["GapsTask"] | null;
         };
         /** DealLink */
         DealLink: {
@@ -13147,9 +13311,11 @@ export interface components {
             checked_on: string;
             /**
              * Checks
-             * @description Every check, most important first
+             * @description Every check, most important first. The ones that don't count come last
              */
             checks: components["schemas"]["DealCheck"][];
+            /** @description PLAN-V40 (choice 13): the verdict from the deal's checks alone, free and never blank. Show it, as 'From the deal's checks', when `review` is null, isn't ready, or is ready with no `verdict` of its own (a review saved before PLAN-V40: show its `where_it_stands` under the word, as before). Its `word` is today's, so prefer it to a ready review's `verdict.word`, which is the word of the day it was made */
+            checks_verdict?: components["schemas"]["ChecksVerdict"];
             /**
              * Contacts
              * @description The contacts on the deal, each with their last call. null: our copy has no HubSpot contacts yet
@@ -13165,6 +13331,13 @@ export interface components {
             fields: components["schemas"]["DealField"][];
             /** @description The review's fills and their update to HubSpot, if they were previewed */
             fills: components["schemas"]["DealFillOut"] | null;
+            /** @description PLAN-V40 (choices 17 and 18): what HubSpot needs fixed on the deal, in three groups (missing, not updated for a while, doesn't match), its one line, and the task Send to {owner} makes. It replaces 'Missing for the {stage} stage' on the page; `missing` stays for the older parts */
+            gaps?: components["schemas"]["DealGaps"];
+            /**
+             * Mine
+             * @description PLAN-V40 (choice 12): true when the person looking is the deal's owner, by their HubSpot user. The review's `ask_owner` is for someone else's check-in, so hide it when true. false with sign-in off, or for an account with no HubSpot user
+             */
+            mine?: boolean;
             /**
              * Missing
              * @description The stage's must-haves the deal has empty
@@ -13208,6 +13381,8 @@ export interface components {
              * @description Why a review can't start, in plain words
              */
             review_note: string | null;
+            /** @description PLAN-V40: the Admin and the Engagement score, each with its number, its word and the points it lost. The same for everyone who may see the deal */
+            scores?: components["schemas"]["DealScores"];
             /** @description The company's news since the deal's last contact, from its fresh research report (30 days), by code with no Claude. Only for a person with the Research tick. null: no tick, no fresh report, or no news since */
             since_last_contact?: components["schemas"]["SinceLastContact"] | null;
             /** Stage Entered */
@@ -13217,6 +13392,11 @@ export interface components {
              * @description False: the playbook doesn't list the stage
              */
             stage_listed: boolean;
+            /**
+             * Stale
+             * @description PLAN-V40: when the next step, the deal overview, the amount and the close date last changed in HubSpot, each with its limit, always these four in this order. The ones with `stale` true are 'Not updated for a while'
+             */
+            stale?: components["schemas"]["StaleField"][];
             /**
              * Total
              * @description How many deals the list has
@@ -13471,8 +13651,11 @@ export interface components {
              * Flag Ids
              * @description Every check that flags the deal, most important first (the first is `top_flag`). stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the stale badge. close_date_passed: the close date has passed
              */
-            flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts")[];
-            /** Flags */
+            flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease")[];
+            /**
+             * Flags
+             * @description How many checks flag the deal, counting or not
+             */
             flags: number;
             /** Hubspot Url */
             hubspot_url: string | null;
@@ -13485,7 +13668,7 @@ export interface components {
             name: string;
             /**
              * Next Step
-             * @description The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not the deal's own next step text (that is the deal page's `next_step`)
+             * @description The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. PLAN-V40: call_now for no_meeting and one_person, fix_close_date for close_after_lease. Not the deal's own next step text (that is the deal page's `next_step`)
              * @enum {string}
              */
             next_step?: "call_now" | "set_next_step" | "fix_close_date" | "add_contact" | "open";
@@ -13503,10 +13686,12 @@ export interface components {
             pipeline: string | null;
             /**
              * Rating
-             * @description red from 2 flags, amber from 1, green with none (TBC)
+             * @description red from 2 flags that count, amber from 1, green with none (TBC). A check with `counts` false never moves it
              * @enum {string}
              */
             rating: "green" | "amber" | "red";
+            /** @description PLAN-V40: the Admin and the Engagement score, each with its number and its word, for 'Off track · Admin 70 · Engagement 30'. The deal's page has their lost points */
+            scores?: components["schemas"]["DealRowScores"];
             /**
              * Stage
              * @description The stage's label, like 'Qualified Deal'
@@ -13519,6 +13704,66 @@ export interface components {
             stage_entered?: string | null;
             /** @description The most important flag, if any */
             top_flag: components["schemas"]["DealFlag"] | null;
+        };
+        /**
+         * DealRowScores
+         * @description Both scores of a deal, for its row.
+         */
+        DealRowScores: {
+            /** @description How much of the deal's HubSpot checklist is done */
+            admin: components["schemas"]["ScoreMark"];
+            /** @description How much the client is talking to us */
+            engagement: components["schemas"]["ScoreMark"];
+        };
+        /**
+         * DealScore
+         * @description One score of a deal, with what it lost.
+         */
+        DealScore: {
+            /**
+             * Band
+             * @description strong from 75, fair from 50, weak below (TBC). null with no value
+             * @example weak
+             */
+            band: ("strong" | "fair" | "weak") | null;
+            /**
+             * Got
+             * @description Admin: the checklist items done. Engagement: its points
+             * @example 30
+             */
+            got: number;
+            /**
+             * Lost
+             * @description What it is missing, each in words with its points. Empty at 100
+             */
+            lost: components["schemas"]["LostPoint"][];
+            /**
+             * Note
+             * @description With no value: why, in plain words. With a value: what the score couldn't count, like 'Our HubSpot copy has no meetings yet, so this score leaves meetings out.' null when everything was counted
+             */
+            note: string | null;
+            /**
+             * Of
+             * @description Admin: the checklist items that could be judged (an item we can't judge yet, like a field with no age, isn't counted). Engagement: the points of the parts that could be judged: 100, or 75 while our copy holds calls and no meetings (the meetings part is left out, and `note` says so)
+             * @example 100
+             */
+            of: number;
+            /**
+             * Value
+             * @description From 0 to 100: `got` as a share of `of`. null: it can't be judged yet, and `note` says why
+             * @example 30
+             */
+            value: number | null;
+        };
+        /**
+         * DealScores
+         * @description Both scores of a deal, each with its lost points (PLAN-V40 choices 1 to 3).
+         */
+        DealScores: {
+            /** @description The share of the deal's checklist that's done, each item the same weight: each must-have field for its stage, the close date not passed, something booked ahead, and the next step and the overview changed within their days */
+            admin: components["schemas"]["DealScore"];
+            /** @description Out of 100, from the connected calls and the held meetings with the deal's company: the last real contact (40), meetings held in 90 days (25), client people reached (20) and a senior person reached (15). Every number TBC */
+            engagement: components["schemas"]["DealScore"];
         };
         /**
          * DecisionMaker
@@ -14560,6 +14805,64 @@ export interface components {
              * @example 40% went on
              */
             went_on_line: string | null;
+        };
+        /**
+         * GapsSendOut
+         * @description Send to {owner}, checked or sent (PLAN-V40 choice 18).
+         */
+        GapsSendOut: {
+            /**
+             * Gaps
+             * @description Every gap the task lists, as the deal is now
+             */
+            gaps: components["schemas"]["DealGap"][];
+            /** @description The task in words. `can_write` false: HubSpot can't take it now, so offer Copy, and `waiting_for` says why */
+            task: components["schemas"]["GapsTask"];
+            /** @description The task's write, as the task route gives it: `previewed` after the check (nothing was sent), then `done`, `failed` or `uncertain` after the send, with its step `task:1`. null after a check made while HubSpot can't be written */
+            write: components["schemas"]["WriteOut"] | null;
+        };
+        /**
+         * GapsTask
+         * @description The task Send to {owner} makes, in words made by code, so it can be shown and copied.
+         */
+        GapsTask: {
+            /**
+             * Body
+             * @description One line a gap, under its group. Plain text, with new lines
+             */
+            body: string;
+            /**
+             * Can Write
+             * @description true: Send to {owner} can be pressed. false: HubSpot can't take the task now, as far as the backend knows, so offer Copy (the subject and the body) instead
+             */
+            can_write: boolean;
+            /**
+             * Due
+             * Format: date
+             * @description In 2 working days (TBC), Melbourne time
+             */
+            due: string;
+            /**
+             * Owner
+             * @description The owner's name
+             * @example Mia Sample
+             */
+            owner: string;
+            /**
+             * Owner Id
+             * @description The deal's owner in HubSpot: who the task is for
+             */
+            owner_id: string;
+            /**
+             * Subject
+             * @example Fix 4 things on Northwind - Fitout in HubSpot
+             */
+            subject: string;
+            /**
+             * Waiting For
+             * @description Why it can't be sent, in plain words. null when it can
+             */
+            waiting_for: string | null;
         };
         /**
          * GroupTotal
@@ -17673,6 +17976,53 @@ export interface components {
              * @example a few words in a row
              */
             password: string;
+        };
+        /**
+         * LostPoint
+         * @description One thing a score is missing (PLAN-V40 choice 16). Never a name or the deal's own text.
+         */
+        LostPoint: {
+            /**
+             * Detail
+             * @description What we found, in a few words
+             * @example none
+             */
+            detail: string;
+            /**
+             * Field
+             * @description Our name for the deal field it is about, like amount or next_step, if one
+             */
+            field: string | null;
+            /**
+             * Got
+             * @description The points it got. An Admin item is worth 1
+             * @example 0
+             */
+            got: number;
+            /**
+             * Kind
+             * @description What it is about. The Admin score's: missing (a must-have field is empty), close_date_passed, nothing_booked (no next activity date today or later) and not_updated (a field with a limit last changed too long ago). The Engagement score's: last_contact, meetings, people and senior
+             * @enum {string}
+             */
+            kind: "missing" | "close_date_passed" | "nothing_booked" | "not_updated" | "last_contact" | "meetings" | "people" | "senior";
+            /**
+             * Label
+             * @description A few words for what it is
+             * @example Meetings, 90 days
+             */
+            label: string;
+            /**
+             * Of
+             * @description The points it could get
+             * @example 25
+             */
+            of: number;
+            /**
+             * Words
+             * @description All of it in one line
+             * @example No meeting in 90 days
+             */
+            words: string;
         };
         /** MapOut */
         MapOut: {
@@ -21630,8 +21980,23 @@ export interface components {
              */
             ask_next?: components["schemas"]["ReviewLine"][];
             /**
+             * Ask Owner
+             * @description PLAN-V40: up to 3 questions for a check-in with the deal's owner (AI is asked for 2 or 3), each with its sources. Show them as 'Ask {owner}' only when the person looking isn't the deal's owner (the page's `mine` is false). Empty on reviews made before PLAN-V40
+             */
+            ask_owner?: components["schemas"]["ReviewLine"][];
+            /**
+             * Based On
+             * @description PLAN-V40: what the review read, made by code from the facts sent, like 'Based on 8 calls, 2 meetings, HubSpot and a research report from 3 Dec.' None on reviews made before PLAN-V40
+             */
+            based_on?: string | null;
+            /**
+             * Doesnt Match
+             * @description PLAN-V40: up to 3 of the deal's fields that a call or the research disagrees with, each once, each citing a call or the report. Empty when none does, and on reviews made before PLAN-V40
+             */
+            doesnt_match?: components["schemas"]["ReviewMismatch"][];
+            /**
              * Dropped
-             * @description Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill
+             * @description Lines left out: no source we have, a verdict that names another rating, a missing field's line about a field the deal doesn't miss, a doesn't-match line about a field the deal doesn't have or with no call or report behind it, or a bad fill
              * @default 0
              */
             dropped: number;
@@ -21648,11 +22013,18 @@ export interface components {
              * @description Up to 3 next steps, the most useful first
              */
             next_steps: components["schemas"]["ReviewStep"][];
+            /**
+             * Reasons
+             * @description PLAN-V40: up to 3 reasons for the verdict, each with its sources, the strongest first. AI's, or with `verdict.from_checks` the top flags. Empty on reviews made before PLAN-V40
+             */
+            reasons?: components["schemas"]["ReviewLine"][];
             /** @description What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32 */
             this_week: components["schemas"]["ReviewAction"] | null;
+            /** @description PLAN-V40: the verdict's word and sentence. None on reviews made before PLAN-V40: show their `where_it_stands`, as before */
+            verdict?: components["schemas"]["ReviewVerdict"] | null;
             /**
              * Where It Stands
-             * @description Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32
+             * @description Only on reviews made from PLAN-V32 to PLAN-V40: up to 3 short lines from the calls, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on every other review: since PLAN-V40 the verdict and its reasons take its place
              */
             where_it_stands?: components["schemas"]["ReviewLine"][];
         };
@@ -21722,6 +22094,31 @@ export interface components {
         };
         /** ReviewLine */
         ReviewLine: {
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+        };
+        /**
+         * ReviewMismatch
+         * @description One of the deal's fields that a call or the research disagrees with (PLAN-V40 choice
+         *     11), like "Says March 2028, but the 19 Oct call says the lease ends June 2027".
+         */
+        ReviewMismatch: {
+            /**
+             * Field
+             * @description Our name for the deal's field, like close_date or amount: one that has a value. Never the stage
+             */
+            field: string;
+            /**
+             * Label
+             * @description The field in words
+             * @example Close date
+             */
+            label: string;
             /**
              * Sources
              * @description The ids of the facts it rests on, like F3 or C2
@@ -21895,6 +22292,41 @@ export interface components {
              * @description Why, in one short line, like 'They asked about Green Star on the 19 Oct call.' None when Claude gave none, or its why cited no fact we have (the step stays)
              */
             why?: string | null;
+        };
+        /**
+         * ReviewVerdict
+         * @description The verdict's word and its one sentence (PLAN-V40 choices 8, 10 and 13). The word is the
+         *     checks'. The sentence is AI's when it cites a fact we have and names no other rating; else
+         *     there is none, or with too little to judge, code's "Not enough to judge". The reasons are the
+         *     review's `reasons`.
+         */
+        ReviewVerdict: {
+            /**
+             * From Checks
+             * @description true: the sentence isn't AI's, and the review's `reasons` are the top flags, each citing its check. Show the block as 'From the deal's checks', never as AI
+             */
+            from_checks: boolean;
+            /**
+             * Sources
+             * @description The ids of the facts the sentence rests on. Empty when it isn't AI's
+             */
+            sources: string[];
+            /**
+             * Text
+             * @description The verdict in one sentence, about 20 words at most. With `thin`: 'Not enough to judge: no calls, meetings or research in 90 days.' null: AI's sentence was left out (no source we have, or it named another rating), so the block is the checks'
+             */
+            text: string | null;
+            /**
+             * Thin
+             * @description true: no connected call, held meeting or fresh research report in the look-back (90 days, TBC), so there is too little to judge, and `text` says so
+             */
+            thin: boolean;
+            /**
+             * Word
+             * @description From the checks' rating when the review was made: on_track (green), needs_a_look (amber) or off_track (red). Never AI's. The deal's rating today is the page's `deal.rating`
+             * @enum {string}
+             */
+            word: "on_track" | "needs_a_look" | "off_track";
         };
         /**
          * RivalOut
@@ -23454,6 +23886,24 @@ export interface components {
             /** Max */
             max: number;
         };
+        /**
+         * ScoreMark
+         * @description A score as a list row shows it (PLAN-V40 choice 19): its number and its word.
+         */
+        ScoreMark: {
+            /**
+             * Band
+             * @description strong from 75, fair from 50, weak below (TBC). null with no value
+             * @example fair
+             */
+            band: ("strong" | "fair" | "weak") | null;
+            /**
+             * Value
+             * @description From 0 to 100. null: it can't be judged yet (the Engagement score, while our copy has no calls and no meetings)
+             * @example 70
+             */
+            value: number | null;
+        };
         /** ScorePart */
         ScorePart: {
             /**
@@ -24706,6 +25156,47 @@ export interface components {
             value: string;
             /** Value Text */
             value_text: string;
+        };
+        /**
+         * StaleField
+         * @description When one of the deal's fields last changed in HubSpot, and its limit (PLAN-V40 choices 4
+         *     and 5), for "Not updated for a while".
+         */
+        StaleField: {
+            /**
+             * Changed On
+             * @description The day HubSpot last changed it (Melbourne day), from its field history. null: our copy has no age for it yet (the next HubSpot sync that reads the deal fills it)
+             * @example 2026-10-12
+             */
+            changed_on: string | null;
+            /**
+             * Days
+             * @description Days since it changed. null with no day
+             * @example 70
+             */
+            days: number | null;
+            /**
+             * Id
+             * @description Our name for the field
+             * @enum {string}
+             */
+            id: "next_step" | "deal_overview" | "amount" | "close_date";
+            /**
+             * Label
+             * @example Next step
+             */
+            label: string;
+            /**
+             * Limit Days
+             * @description It is not updated for a while after this many days: 30 for the next step, 90 for the overview (TBC). null: no limit yet (the amount and the close date)
+             * @example 30
+             */
+            limit_days: number | null;
+            /**
+             * Stale
+             * @description true: the field has a value and last changed more than its limit ago. An empty field is never stale: it is missing
+             */
+            stale: boolean;
         };
         /**
          * StarIn
@@ -30226,13 +30717,13 @@ export interface components {
              * @description Its top check: the Deals tab's top flag
              * @enum {string}
              */
-            check: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
+            check: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
             company: components["schemas"]["TodayCompany"];
             /** @description PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read */
             context?: components["schemas"]["TodayContext"] | null;
             /**
              * Flags
-             * @description How many of the deal's checks flag it
+             * @description How many of the deal's checks flag it, counting or not
              */
             flags: number;
             /** Hubspot Url */
@@ -30246,10 +30737,10 @@ export interface components {
             name: string;
             /**
              * Rating
-             * @description red from 2 flags, amber from 1 (TBC)
+             * @description red from 2 flags that count, amber from 1 (TBC). green: only checks that don't count toward the rating flag it (PLAN-V40)
              * @enum {string}
              */
-            rating: "red" | "amber";
+            rating: "red" | "amber" | "green";
             /**
              * Stage
              * @description HubSpot's stage, like Qualified Deal
@@ -41295,9 +41786,9 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
-                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
-                sort?: "newest" | "rating";
-                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green. admin: the lowest Admin score first. engagement: the lowest Engagement score first, a deal whose engagement isn't known yet last. Newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating" | "admin" | "engagement";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts, no_meeting, one_person, close_after_lease. Any other is a 422 `unknown_flag` */
                 flag?: string | null;
                 limit?: number;
                 offset?: number;
@@ -41546,9 +42037,9 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
-                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
-                sort?: "newest" | "rating";
-                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green. admin: the lowest Admin score first. engagement: the lowest Engagement score first, a deal whose engagement isn't known yet last. Newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating" | "admin" | "engagement";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts, no_meeting, one_person, close_after_lease. Any other is a 422 `unknown_flag` */
                 flag?: string | null;
             };
             header?: never;
@@ -41944,6 +42435,265 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DealFillOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_deal_gaps: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Any unique text (a UUID is fine), made when the review card opens. A repeated key from the same person gives back the first answer, and sends nothing again */
+                "idempotency-key": string;
+            };
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The first task added with this key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_deal_gaps: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Any unique text (a UUID is fine), made when the review card opens. A repeated key from the same person gives back the first answer, and sends nothing again */
+                "idempotency-key": string;
+            };
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapsSendOut"];
                 };
             };
             /** @description The request can't be understood */

@@ -81,6 +81,10 @@ export const CHECK_CLEAR: Readonly<Record<DealFlagId, string>> = {
   no_decision_maker: 'A decision maker is tagged',
   incumbent_or_competitor: 'No strong incumbent or competitor named',
   few_contacts: 'Two contacts or more',
+  // PLAN-V40 T1-3: the three engagement checks.
+  no_meeting: 'A meeting was held lately',
+  one_person: 'Not just one person reached',
+  close_after_lease: 'The close date fits the lease end',
 }
 
 /**

@@ -137,6 +137,9 @@ ROUTES = [
     ("GET", f"{API}/companies/deals/{{deal_id}}/fills"),
     ("POST", f"{API}/companies/deals/{{deal_id}}/fills/preview"),
     ("POST", f"{API}/companies/deals/{{deal_id}}/fills"),
+    # Deals (PLAN-V40 T2-3): Send to {owner}, one task with the deal's gaps.
+    ("POST", f"{API}/companies/deals/{{deal_id}}/gaps/preview"),
+    ("POST", f"{API}/companies/deals/{{deal_id}}/gaps"),
     # Not now on a deal's line in Today (PLAN-V29 T5-6)
     ("POST", f"{API}/companies/assistant/today/deals/{{deal_id}}/not-now"),
     ("DELETE", f"{API}/companies/assistant/today/deals/{{deal_id}}/not-now"),

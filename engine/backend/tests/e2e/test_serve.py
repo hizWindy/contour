@@ -13,16 +13,20 @@ from typing import Any
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.deals import service
 from apps.companies.deals.checks import MELBOURNE
+from apps.companies.deals.gaps import UP_TO_DATE
 from apps.companies.deals.models import DealReview
+from apps.companies.deals.review import ReviewRunner
+from apps.companies.deals.schemas import DealOut
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.research import reports as research_reports
 from apps.companies.research import store as research_store
 from apps.companies.research.keys import Company
 from core.abn.client import get_abn_lookup
+from core.api.app import create_app
 from core.api.deps import claude_dependency
 from core.company_leads import CompanyReport
 from core.config import Settings, get_settings
@@ -30,6 +34,7 @@ from core.coresignal.changes import recent_moves
 from core.coresignal.client import get_coresignal
 from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.hubspot.matching import forget_loaded_copy
+from core.hubspot.models import HubSpotCall, HubSpotContact, HubSpotMeeting, HubSpotOffice
 from core.memory.embedder import get_embedder
 from core.signalhire.client import get_signalhire
 from tests.e2e.serve import (
@@ -43,9 +48,12 @@ from tests.e2e.serve import (
     GROWTH_NONE,
     OLDER_REPORT,
     REPORT_AGE_DAYS,
+    SAMPLE_CALLS,
     SAMPLE_COMPANIES,
     SAMPLE_DEALS,
+    SAMPLE_MEETINGS,
     SAMPLE_MOVES,
+    SAMPLE_PEOPLE,
     SAMPLE_SITES,
     SIGNALHIRE_SAMPLE,
     WIPED_TABLES,
@@ -172,6 +180,93 @@ async def test_the_deals_tab_has_a_red_an_amber_and_a_green_made_up_deal(
     assert "companies.deal_reviews" in WIPED_TABLES
     hubspot = fake_hubspot()
     assert set(SAMPLE_DEALS) <= set(hubspot.deals) and DEALS_WRITE_SCOPE in hubspot.scopes
+
+
+@pytest.mark.integration
+async def test_the_made_up_deals_have_what_the_deal_check_reads(
+    session: AsyncSession, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """PLAN-V40: field ages, calls and meetings with dates counted back from today, and a review
+    of the amber deal in the new form, so every part of the deal check has something to show."""
+    await add_sample_deals(session, TODAY)
+    await add_sample_deals(session, TODAY)  # each start writes them afresh: one of each row
+    claude = fake_claude(TODAY, delay_seconds=0)
+    runner = ReviewRunner(sessions=session_factory, claude=lambda: claude)
+    app = create_app()
+
+    async def page(deal_id: str) -> DealOut:
+        return await service.deal_page(
+            session,
+            DealAccess.of(None),  # sign-in is off in the fake backend
+            deal_id,
+            owner="everyone",
+            rating=None,
+            q=None,
+            app=app,
+            settings=Settings(_env_file=None),
+            runner=runner,
+            now=datetime.combine(TODAY, time(9, 0), tzinfo=MELBOURNE),
+        )
+
+    def flags(deal: DealOut) -> set[str]:
+        return {check.id for check in deal.checks if check.state == "flag"}
+
+    def gaps(deal: DealOut) -> list[tuple[str, str]]:
+        return [(gap.kind, gap.field) for gap in deal.gaps.items]
+
+    red, amber, green = [await page(deal_id) for deal_id in SAMPLE_DEALS]
+    assert [deal.deal.rating for deal in (red, amber, green)] == ["red", "amber", "green"]
+    assert not any(deal.checks_verdict.thin for deal in (red, amber, green))  # each has a call
+
+    # Red: one person on one call 40 days ago, a cancelled meeting, and an old deal overview.
+    assert {"no_meeting", "one_person"} <= flags(red)
+    assert red.checks_verdict.word == "off_track" and len(red.checks_verdict.reasons) == 3
+    assert gaps(red) == [
+        ("missing", "next_step"),
+        ("missing", "decision_maker_tagged"),
+        ("not_updated", "deal_overview"),
+    ]
+    assert red.gaps.items[2].days == 100 and red.review is None
+    assert red.gaps.task is not None and red.gaps.task.owner == "Sam Example"
+    assert (red.scores.admin.band, red.scores.engagement.band) == ("weak", "weak")
+
+    # Amber: the lease ends before the close date, and the review is in PLAN-V40's form.
+    assert flags(amber) == {"incumbent_or_competitor", "close_after_lease"}
+    assert amber.review is not None and amber.review.status == "ready"
+    body = amber.review.review
+    assert body is not None and body.verdict is not None
+    assert (body.verdict.word, body.verdict.from_checks, body.verdict.thin) == (
+        amber.checks_verdict.word,
+        False,
+        False,
+    )
+    assert len(body.reasons) == 3 and len(body.ask_owner) == 3 and body.where_it_stands == []
+    assert body.based_on == "Based on 2 calls, 1 meeting and HubSpot."
+    assert [line.field for line in body.doesnt_match] == ["close_date"]
+    assert gaps(amber) == [("missing", "deal_overview"), ("doesnt_match", "close_date")]
+    known = {source.id for source in amber.review.sources}
+    lines = [*body.reasons, *body.doesnt_match, *body.ask_owner, *body.ask_next]
+    cited = [body.verdict.sources, *(line.sources for line in lines)]
+    assert all(sources and set(sources) <= known for sources in cited)
+    assert (amber.scores.admin.band, amber.scores.engagement.band) == ("strong", "strong")
+
+    # Green: nothing to fix, two meetings, two people and a senior one.
+    assert flags(green) == set() and green.checks_verdict.reasons == []
+    assert (gaps(green), green.gaps.sentence, green.gaps.task) == ([], UP_TO_DATE, None)
+    assert green.scores.engagement.value == 100
+
+    # A name and a job title only, and no row twice.
+    people = (await session.scalars(select(HubSpotContact))).all()
+    assert sorted(person.hubspot_id for person in people) == [row[0] for row in SAMPLE_PEOPLE]
+    assert all(
+        (person.email, person.phone, person.mobile) == (None, None, None) and person.job_title
+        for person in people
+    )
+    assert await session.scalar(select(func.count()).select_from(HubSpotCall)) == len(SAMPLE_CALLS)
+    assert await session.scalar(select(func.count()).select_from(HubSpotMeeting)) == len(
+        SAMPLE_MEETINGS
+    )
+    assert await session.scalar(select(func.count()).select_from(HubSpotOffice)) == 1
 
 
 # --- Sign-in in the fake backend (PLAN-V6 B4) -------------------------------------------------

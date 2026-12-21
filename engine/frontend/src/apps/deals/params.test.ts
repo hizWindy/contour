@@ -70,6 +70,10 @@ describe('the list in the address', () => {
       'no_decision_maker',
       'incumbent_or_competitor',
       'few_contacts',
+      // PLAN-V40 T1-3: the three engagement checks.
+      'no_meeting',
+      'one_person',
+      'close_after_lease',
     ])
     for (const flag of FLAG_IDS) {
       expect(readDeals(new URLSearchParams({ flag })).flag).toBe(flag)

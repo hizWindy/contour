@@ -5,6 +5,7 @@ database. The routes are tested with the database in `test_deals_tab.py`.
 Made-up names only (Northwind, Sample Logistics Pty Ltd).
 """
 
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, get_args
@@ -12,7 +13,7 @@ from typing import Any, get_args
 import pytest
 
 from apps.companies.deals import service
-from apps.companies.deals.checks import CHECK_IDS, MELBOURNE, load_rules
+from apps.companies.deals.checks import CHECK_IDS, MELBOURNE, Touch, load_rules
 from apps.companies.deals.schemas import NextStep
 from apps.companies.deals.store import DealRecord
 from core.api.errors import Problem
@@ -88,6 +89,29 @@ async def test_today_and_the_assistant_keep_the_most_urgent_order() -> None:
     assert [item.row.deal_id for item in rated] == ["1", "2", "4", "5", "3"]
 
 
+async def test_a_flag_that_doesnt_count_never_moves_a_deal_ahead_in_the_most_urgent_order() -> None:
+    """PLAN-V40 T1-5, finding 8. Two amber deals: one with no contact (1 flag), one with few
+    contacts and two engagement flags (3 flags, 1 that counts). No contact is the more important
+    flag, so that deal stays first, as before the engagement checks came."""
+    quiet = record("7", "Northwind - Quiet", created=ago(5), last_contacted=ago(40))
+    one_call = Touch(at=NOW - timedelta(days=3), contact="201")
+    busy = replace(
+        record("8", "Northwind - Busy", created=ago(5), contacts_count=1), touches=(one_call,)
+    )
+    rated = {item.row.deal_id: item for item in await service.rate_all([busy, quiet], TODAY, QUIET)}
+    assert rated["7"].row.flag_ids == ["no_contact"]
+    assert rated["8"].row.flag_ids == ["few_contacts", "no_meeting", "one_person"]
+    assert rated["7"].row.rating == rated["8"].row.rating == "amber"
+
+    assert [item.row.deal_id for item in service.order_of(list(rated.values()))] == ["7", "8"]
+
+    # With the same counting flags and the same top flag, more flags of any kind come first.
+    alone = record("9", "Northwind - Alone", created=ago(5), contacts_count=1)
+    again = await service.rate_all([alone, busy], TODAY, QUIET)
+    assert again[0].row.flag_ids == ["few_contacts"]
+    assert [item.row.deal_id for item in service.order_of(again)] == ["8", "9"]
+
+
 async def test_each_row_has_its_created_date_flags_stage_day_and_next_step() -> None:
     rated = {item.row.deal_id: item.row for item in await service.rate_all(RECORDS, TODAY, QUIET)}
     red, amber, green = rated["1"], rated["2"], rated["3"]
@@ -116,6 +140,10 @@ def test_every_flag_has_its_next_step_button() -> None:
         "no_decision_maker": "add_contact",
         "incumbent_or_competitor": "open",
         "few_contacts": "add_contact",
+        # PLAN-V40 choice 6: the three engagement checks.
+        "no_meeting": "call_now",
+        "one_person": "call_now",
+        "close_after_lease": "fix_close_date",
     }
 
 

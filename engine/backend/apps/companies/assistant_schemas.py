@@ -1013,8 +1013,9 @@ class TodayDeal(Out):
     )
 
 
-# A deal line's rating (PLAN-V29 choice 37): only a deal with a check to act on has one.
-DealStepRating = Literal["red", "amber"]
+# A deal line's rating (PLAN-V29 choice 37): only a deal with a check to act on has one. Green
+# since PLAN-V40: a deal that only the engagement checks flag, which never count toward the rating.
+DealStepRating = Literal["red", "amber", "green"]
 
 
 class TodayDealStep(Out):
@@ -1032,8 +1033,11 @@ class TodayDealStep(Out):
     name: str
     company: TodayCompany
     stage: str | None = Field(description="HubSpot's stage, like Qualified Deal")
-    rating: DealStepRating = Field(description="red from 2 flags, amber from 1 (TBC)")
-    flags: int = Field(description="How many of the deal's checks flag it")
+    rating: DealStepRating = Field(
+        description="red from 2 flags that count, amber from 1 (TBC). green: only checks that "
+        "don't count toward the rating flag it (PLAN-V40)"
+    )
+    flags: int = Field(description="How many of the deal's checks flag it, counting or not")
     check: CheckId = Field(description="Its top check: the Deals tab's top flag")
     words: str = Field(description="The check in words, like 'Not contacted for 3 months: the CFO'")
     action: str = Field(
