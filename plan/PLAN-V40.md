@@ -824,3 +824,14 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **Send to {owner}:** each field is listed once (Missing wins, then Doesn't match over Not updated). The task is due in 2 working days, with weekends skipped and public holidays counted (**TBC**). The button hides for a Viewer, an account marked "No HubSpot user", a deal with no owner, or no gaps.
     - **T1-5's fixes:** a deal whose history read failed is marked inside `field_changed_at`, so there is no new column. With no meetings in our copy, the Engagement score is out of 75, with a note.
   - **The AI check's "at most" is above this plan's estimate.** The free part says US$4.90 for 2 deals over five setups, so about US$24.50 for 10 deals (about US$9.75 for Opus 5.5 at high effort alone). The plan says about US$2 to US$6. It counts every request at its full answer limit, so the real cost will be lower (**TBC**, M1, on Al-khair's word).
+  - **The build paused** when every agent hit a usage limit, and the computer restarted. Each lane's work was safe in its folder: lane C's fixes (21 commits) and one fix in lane K not yet committed. The rest restarted from their briefs.
+  - **T2-5, the review of Part 2** (the `review-agent`, at `9a3b9d0a`): fix first. The verdict's word is code's on every path, every kept line cites a fact we hold, and the page's read calls no AI and no HubSpot. What it found, now being fixed on lane D:
+    - **Must fix: Send to {owner} could send a task that differs from what the person checked.** A review that finished during the 5 seconds added an AI line with a web address, and an owner changed in that time got the task. The send now sends exactly what the check showed, or nothing, with "The list changed since you checked it. Check it again, then send."
+    - **A HubSpot job title could pose as a fact line** in the review's request, with the same name as a real call. Each fact is now one line, between marks the data can't guess.
+    - **The task could carry an AI web address, and research words** to an owner with no Research tick. In the task, a line backed by research now gets code's words, and web addresses are taken out.
+    - **Rating words were checked in the verdict's sentence only.** "As good as won" and "Mark this deal won" got through in the reasons and the questions. The check now covers every AI line.
+    - **"Not enough to judge" could say "no research"** when the review hadn't read the report. The words now say only what the review read.
+    - **Small:** a key used for another deal, a sync that could undo a field's new age, a gap that outlived its fix, and a cap of 15 contacts in the request.
+  - **T2-5, questions** (each **TBC**, Al-khair):
+    - May research words go into a HubSpot task at all? As built, no: code's words go instead.
+    - Should a second Send to {owner} for the same deal on the same day be refused, or warned about? As built, neither.
