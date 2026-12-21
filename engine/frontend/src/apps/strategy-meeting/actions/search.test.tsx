@@ -4,7 +4,7 @@
  * all", each tab says how many it found, `?q=` is kept by Back, a reload and a link, and a name
  * opens the panel by click and by keyboard, with the focus back on the name as it closes. That the
  * server finds an action by its words, its project, its company and its owner, past the rows one
- * read holds, is the backend's own test (`test_action_search.py`). Made-up names only.
+ * read holds, is the backend's own test (`test_actions_api.py`). Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'

@@ -141,8 +141,9 @@ export const ADD_TO_KEY_PROJECTS = 'Add to Key projects'
 export const EXPORT_TO_EXCEL = 'Export to Excel'
 export const EXPORTING = 'Exporting…'
 export const EXPORTED = 'Key projects exported'
-export const NOBODY_TYPES =
-  'Nobody types on this page. To change a row, save your update in Status updates, or change the deal in HubSpot.'
+/** The page's last line: where a row is changed (PLAN-V40 choice 46: a card saves two fields). */
+export const TO_CHANGE_A_ROW =
+  "To change a row, use a card's button, save your update in Status updates, or change the deal in HubSpot."
 
 /** "2 deals aren't shown: they have no company in HubSpot." */
 export function notShownWords(count: number): string {

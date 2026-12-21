@@ -440,7 +440,7 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
     reasons: StrategyCard['reasons'],
     ask: StrategyRep | null,
     question: string | null,
-  ) => {
+  ): StrategyCard | null => {
     const project = projects.find((one) => one.company_name === company)
     if (!project) return null
     return {
@@ -452,7 +452,10 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
       reasons,
       ask,
       question,
-    } satisfies StrategyCard
+      // Its company in HubSpot, as `/companies/<key>` has it, and no status update yet.
+      company_key: `7${project.hubspot_deal_id.slice(1)}`,
+      update_version: 0,
+    }
   }
   return [
     card(

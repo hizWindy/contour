@@ -88,7 +88,7 @@ import {
   meetingLine,
   NEVER_COPIED_LINE,
   NO_KEY_PROJECTS_YET,
-  NOBODY_TYPES,
+  TO_CHANGE_A_ROW,
   notShownWords,
   PROJECTS_FAILED,
   SET_UP_KEY_PROJECTS,
@@ -163,7 +163,7 @@ function LastLines({ list }: { list: StrategyProjects }) {
       {list.not_shown && list.not_shown.count > 0 ? (
         <p data-slot="not-shown">{notShownWords(list.not_shown.count)}</p>
       ) : null}
-      <p>{NOBODY_TYPES}</p>
+      <p>{TO_CHANGE_A_ROW}</p>
     </div>
   )
 }

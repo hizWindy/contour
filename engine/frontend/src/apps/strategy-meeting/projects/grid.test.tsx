@@ -308,13 +308,15 @@ describe('Talk about these first', () => {
     show()
     await theList()
     const talk = screen.getByRole('region', { name: 'Talk about these first' })
-    const cards = within(talk).getAllByRole('button')
-    expect(cards.map((card) => card.querySelector('.font-semibold')?.textContent)).toEqual([
-      'Northwind Traders',
-      'Acme Software',
-      'Contoso Media',
-      'Northwind Freight',
-    ])
+    // Each card's name is its way into the panel (PLAN-V40 choice 45); `cards.test.tsx` has
+    // the cards' buttons.
+    expect(
+      within(talk)
+        .getAllByRole('button')
+        .map((name) => name.textContent),
+    ).toEqual(['Northwind Traders', 'Acme Software', 'Contoso Media', 'Northwind Freight'])
+    const cards = [...talk.querySelectorAll<HTMLElement>('[data-slot="talk-card"]')]
+    expect(cards).toHaveLength(4)
     expect(cards[0]).toHaveTextContent('Strategy date moved 2 times.')
     expect(cards[0]).toHaveTextContent('Ask Jo: Has the board signed off the budget?')
     expect(cards[1]).toHaveTextContent('Its next action is 10 days late.')
@@ -620,7 +622,11 @@ describe("the page's last lines", () => {
     expect(document.querySelector('[data-slot="not-shown"]')).toHaveTextContent(
       "2 deals aren't shown: they have no company in HubSpot.",
     )
-    expect(screen.getByText(/^Nobody types on this page\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "To change a row, use a card's button, save your update in Status updates, or change the deal in HubSpot.",
+      ),
+    ).toBeInTheDocument()
     unmount()
 
     const one = show({

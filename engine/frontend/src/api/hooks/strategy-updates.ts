@@ -9,6 +9,8 @@
  *   with its new version, which the next change and the save send back.
  * - **Saving** is two calls: the check (`POST /preview`), which reads each deal in HubSpot again and
  *   says what will change, then, after the page's 5-second hold, the save (`POST /save`).
+ * - **A Key projects card saves one field** (PLAN-V40 choice 46): the same three calls, with the
+ *   check and the save naming the field (`only`), so the status words and the rest stay as they are.
  * - Every key starts with `strategy-meeting`, so a save reads the tab's counts again with it.
  */
 import {
@@ -40,6 +42,8 @@ export type StrategySaveChange = Schemas['StrategySaveChangeOut']
 export type StrategySaveResult = Schemas['StrategySaveOut']
 export type StrategyRemind = Schemas['StrategyRemindOut']
 export type StrategyPerson = Schemas['StrategyPersonOut']
+/** A field a Key projects card saves on its own: the check and the save name it. */
+export type StrategyCardField = NonNullable<Schemas['StrategySaveIn']['only']>[number]
 
 export const updatesKeys = {
   all: [...strategyKeys.all, 'updates'] as const,
@@ -110,17 +114,24 @@ export interface EditUpdateInput {
   body: StrategyUpdateEdit
 }
 
+/** A change to one update, kept in Contour HQ until it is saved. Throws the `ApiProblem`. */
+export async function editUpdate(
+  projectId: string,
+  body: StrategyUpdateEdit,
+): Promise<StrategyUpdate> {
+  return unwrap(
+    await api.PATCH('/strategy-meeting/updates/{project_id}', {
+      params: { path: { project_id: projectId } },
+      body,
+    }),
+  )
+}
+
 /** A change to one card (Edit, Keep the old one, Use the draft, Don't fill, Fill it). */
 export function useEditUpdate() {
   const client = useQueryClient()
   return useMutation<StrategyUpdate, ApiProblem, EditUpdateInput>({
-    mutationFn: async ({ projectId, body }) =>
-      unwrap(
-        await api.PATCH('/strategy-meeting/updates/{project_id}', {
-          params: { path: { project_id: projectId } },
-          body,
-        }),
-      ),
+    mutationFn: ({ projectId, body }) => editUpdate(projectId, body),
     onSuccess: (card) => {
       putCard(client, card)
     },
@@ -138,10 +149,18 @@ export interface SavePick {
   version: number
 }
 
-/** The check before a save: what will change, and HubSpot's preview to send back with it. */
-export async function previewUpdates(items: readonly SavePick[]): Promise<StrategySavePreview> {
+/**
+ * The check before a save: what will change, and HubSpot's preview to send back with it. `only`:
+ * a Key projects card's one field, and then the save names the same.
+ */
+export async function previewUpdates(
+  items: readonly SavePick[],
+  only?: readonly StrategyCardField[],
+): Promise<StrategySavePreview> {
   return unwrap(
-    await api.POST('/strategy-meeting/updates/preview', { body: { items: [...items] } }),
+    await api.POST('/strategy-meeting/updates/preview', {
+      body: only ? { items: [...items], only: [...only] } : { items: [...items] },
+    }),
   )
 }
 
@@ -149,9 +168,16 @@ export interface SaveItem extends SavePick {
   write_id: string | null
 }
 
-/** The save itself, after the hold. */
-export async function saveUpdates(items: readonly SaveItem[]): Promise<StrategySaveResult> {
-  return unwrap(await api.POST('/strategy-meeting/updates/save', { body: { items: [...items] } }))
+/** The save itself, after the hold. `only`: the field the check named, for a card's save. */
+export async function saveUpdates(
+  items: readonly SaveItem[],
+  only?: readonly StrategyCardField[],
+): Promise<StrategySaveResult> {
+  return unwrap(
+    await api.POST('/strategy-meeting/updates/save', {
+      body: only ? { items: [...items], only: [...only] } : { items: [...items] },
+    }),
+  )
 }
 
 /** Remind: one more reminder by email, with a link to their drafts. */
