@@ -10,9 +10,11 @@ import type { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import { Link, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
 import type { JobLines } from '@/api/hooks/ops'
 import { queryKeys } from '@/api/query'
 import type { CallNoteOptions, CompanyDetail } from '@/api/types'
+import type { Feature } from '@/auth/can'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import CompanyPage from './company-page'
@@ -123,6 +125,32 @@ function signInKnown(): QueryClient {
   return queryClient
 }
 
+/** A Viewer signed in with these ticks: they read, and change nothing. */
+function viewerWith(features: Feature[]): QueryClient {
+  const me: SignIn = {
+    state: 'signed_in',
+    user: {
+      id: '22222222-3333-4444-5555-666666666666',
+      email: 'kim@example.test',
+      username: 'kim',
+      name: 'Kim Sample',
+      position: null,
+      role: 'viewer',
+      apps: [...new Set(features.map((feature) => feature.split('.')[0] ?? ''))],
+      features,
+      hubspot: 'none',
+    },
+  }
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData(queryKeys.auth.me(), me)
+  return queryClient
+}
+
+/** The paths the page has asked the server for, so far. */
+function asked(): string[] {
+  return vi.mocked(fetch).mock.calls.map(([request]) => new URL((request as Request).url).pathname)
+}
+
 /** A company that answers only when the test says so. */
 function heldCompany(): { companyIn: Promise<void>; arrive: () => void } {
   let arrive: () => void = () => undefined
@@ -176,6 +204,26 @@ function jobsOf(changes: Partial<JobLines> = {}): JobLines {
 }
 
 describe("a company's own page", () => {
+  it("doesn't ask for the script style or a person's own lines without the call prep tick: both would answer 403 (PLAN-V40 T4-5)", async () => {
+    mockServer({ company: detail({ people: PEOPLE }) })
+    renderPage('/companies/101', viewerWith(['companies.companies']))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sample Logistics Pty Ltd' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Dana Sample')).toBeInTheDocument()
+    expect(asked()).toContain('/api/v1/companies/101')
+    expect(asked()).not.toContain('/api/v1/companies/script-style')
+    expect(asked().filter((path) => path.includes('script-'))).toEqual([])
+  })
+
+  it('asks for the script style with the call prep tick', async () => {
+    mockServer({ company: detail({ people: PEOPLE }) })
+    renderPage('/companies/101', viewerWith(['companies.companies', 'companies.call_prep']))
+    await waitFor(() => {
+      expect(asked()).toContain('/api/v1/companies/script-style')
+    })
+  })
+
   it('lists the company’s jobs in Ops after its deals, each open to its job (PLAN-V35 T4-4)', async () => {
     mockServer({ jobs: jobsOf(), company: detail({ deals: [DEAL] }) })
     renderPage()

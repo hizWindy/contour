@@ -320,6 +320,7 @@ export function PrepSheet({
     today,
     companyKey,
     contactId,
+    canPrep,
   })
 
   // The tone in use, for "Written in a Friendly tone. Research again to use Direct." Unknown until

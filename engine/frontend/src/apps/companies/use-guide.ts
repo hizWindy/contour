@@ -33,6 +33,11 @@ export interface UseGuideInput {
   companyKey: string | undefined
   /** The contact being called, or null for a cold call. */
   contactId: string | null
+  /**
+   * The person has the call prep tick. Without it their own lines and the style aren't asked for:
+   * both would answer 403 (PLAN-V40 T4-5), and the free script is written in the Friendly tone.
+   */
+  canPrep: boolean
 }
 
 const NO_EDITS: never[] = []
@@ -62,12 +67,14 @@ export function useGuide({
   today,
   companyKey,
   contactId,
+  canPrep,
 }: UseGuideInput): CallGuide | null {
+  // Nothing is asked while "Who are you calling?" is open, or of a person who may not prep a call.
+  const asking = canPrep && !picking
   // Until the edits load (or if they can't), the draft shows as it is.
-  const edits = useScriptEdits(picking ? undefined : companyKey, contactId)
-  // Friendly until the style loads (or if it can't). Nothing is asked while "Who are you calling?"
-  // is open.
-  const tone = toneInUse(useScriptStyle(!picking).data)
+  const edits = useScriptEdits(asking ? companyKey : undefined, contactId)
+  // Friendly until the style loads (or if it can't).
+  const tone = toneInUse(useScriptStyle(asking).data)
 
   const draft = useMemo(() => {
     const input = company
