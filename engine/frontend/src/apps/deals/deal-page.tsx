@@ -21,10 +21,12 @@
  * 4. **"Do this week"** (13, `this-week.tsx`): the action and its button, the page's one Navy
  *    button, beside Since your last contact.
  * 5. **The gaps' one line** (PLAN-V40 choice 17, `gaps.tsx`): "HubSpot needs 4 fixes: …", with
- *    Send to {owner} and Show, the full width. It replaces "Missing for the {stage} stage", which
- *    a server before PLAN-V40 still gets, in the left column.
- * 6. **The left column** (14), about 60%: Next steps, then Ask {owner} on someone else's deal
- *    (PLAN-V40 choice 12), else Ask on the next call (`steps.tsx`).
+ *    Send to {owner} and Show. It heads the left column, not the full width (choice 15, TBC at the
+ *    look): the side panel is the taller column, so the line costs no height there, and the page
+ *    stays under 1,300px at 1280. It replaces "Missing for the {stage} stage", which a server
+ *    before PLAN-V40 still gets, lower in the left column.
+ * 6. **The left column** (14), about 60%: the gaps, Next steps, then Ask {owner} on someone
+ *    else's deal (PLAN-V40 choice 12), else Ask on the next call (`steps.tsx`).
  * 7. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
  * 8. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed.
  *
@@ -274,9 +276,9 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
         onEmail={onEmail}
         onTask={tasks.open}
       />
-      <GapsPart deal={deal} view={view} access={access} holdMs={holdMs} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div data-slot="deal-left" className="flex min-w-0 flex-col gap-4">
+          <GapsPart deal={deal} view={view} access={access} holdMs={holdMs} />
           <NextSteps
             deal={deal}
             view={view}

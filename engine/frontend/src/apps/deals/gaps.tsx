@@ -452,7 +452,7 @@ export function GapsPart({
       ) : null}
       {review ? (
         <FillsDialog
-          key={fillRun}
+          key={`fill-${String(fillRun)}`}
           open={filling}
           onOpenChange={setFilling}
           dealId={deal.deal.deal_id}
@@ -463,7 +463,7 @@ export function GapsPart({
       ) : null}
       {task ? (
         <GapsTaskDialog
-          key={sendRun}
+          key={`send-${String(sendRun)}`}
           open={sending}
           onOpenChange={setSending}
           dealId={deal.deal.deal_id}
