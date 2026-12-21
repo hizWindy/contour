@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { CompanyCall, CompanyDetail, GrowthPart, MeetingItem } from '@/api/types'
@@ -187,6 +187,28 @@ function signedIn(features: Feature[], hubspot: 'linked' | 'none' = 'linked') {
   return { queryClient }
 }
 
+/**
+ * jsdom has no scrolling: this stands in for the browser's, and lists what was brought into view,
+ * in order. `scripts/company-page.js` checks where the page really ends up.
+ */
+function watchScrolls(): { element: Element; how: unknown }[] {
+  const seen: { element: Element; how: unknown }[] = []
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: vi.fn(function (this: Element, how: unknown) {
+      seen.push({ element: this, how })
+    }),
+  })
+  return seen
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+})
+
+/** At once, and by the least scroll: nothing slides, so reduced motion has nothing to turn off. */
+const AT_ONCE = { block: 'nearest', inline: 'nearest', behavior: 'instant' }
+
 /** A busy company: the record's last 20 meetings, a day apart in December, of more. */
 function busyMeetings(): MeetingItem[] {
   return Array.from({ length: 20 }, (_, index) =>
@@ -321,9 +343,68 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(activityRows()[7]).toHaveTextContent('10 Nov · Call')
     const less = screen.getByRole('button', { name: 'Show less' })
     expect(less).toBe(all)
-    expect(less).toHaveFocus()
     await user.click(less)
     expect(activityRows()).toHaveLength(5)
+    expect(less).toHaveFocus()
+  })
+
+  it('after "Show all" puts focus on the first new row, so Tab carries on down the list (PLAN-V40 T4-5)', async () => {
+    mockApi({})
+    const scrolls = watchScrolls()
+    const people = Array.from({ length: 7 }, (_, index) => ({
+      id: String(300 + index),
+      name: `Person ${String(index + 1)} Sample`,
+      title: 'Manager',
+      phone: null,
+      last_activity: null,
+    }))
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ people })} today={TODAY} onPrep={() => undefined} />,
+    )
+    const section = within(screen.getByRole('region', { name: 'People' }))
+    const all = section.getByRole('button', { name: /^Show all\s*7 people$/ })
+    all.focus()
+    await user.keyboard('{Enter}')
+    // The sixth person: the first new row, right where the button was. Before, focus stayed on
+    // the button, now under the last row, and the next Tab left the list.
+    const sixth = section.getAllByRole('listitem')[5]
+    expect(sixth).toHaveTextContent('Person 6 Sample')
+    expect(sixth).toHaveFocus()
+    // A place to stand, not a stop for Tab, with its ring drawn inside the list's box.
+    expect(sixth).toHaveAttribute('tabindex', '-1')
+    expect(sixth).toHaveClass('focus-visible:-outline-offset-2')
+    // The page isn't moved: the new rows are where the reader was looking.
+    expect(scrolls).toEqual([])
+    await user.tab()
+    expect(
+      section.getByRole('button', { name: /^Prep a call\s*with Person 6 Sample$/ }),
+    ).toHaveFocus()
+  })
+
+  it('after "Show less" brings the part\'s heading and the button into view, with focus on the button', async () => {
+    mockApi({})
+    const scrolls = watchScrolls()
+    const calls = Array.from({ length: 9 }, (_, index) =>
+      call(`c${String(index)}`, { called_at: `2026-11-${String(10 + index)}T01:00:00Z` }),
+    )
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ calls })} today={TODAY} />,
+    )
+    const activity = screen.getByRole('region', { name: 'Activity' })
+    await user.click(within(activity).getByRole('button', { name: /^Show all/ }))
+    expect(activityRows()[5]).toHaveFocus()
+    const less = within(activity).getByRole('button', { name: 'Show less' })
+    await user.click(less)
+    expect(activityRows()).toHaveLength(5)
+    // The button jumped up the page with the list's end: the page follows it, at once.
+    expect(scrolls).toEqual([
+      { element: activity, how: AT_ONCE },
+      { element: less, how: AT_ONCE },
+    ])
+    expect(less).toHaveFocus()
+    // Clear of the 56px top bar, and with room under the button. A phone's bar keeps its own room.
+    expect(activity).toHaveClass('scroll-mt-20')
+    expect(less).toHaveClass('scroll-mb-4')
   })
 
   it('stops where the record would start to skip rows, and says the older ones are in HubSpot (PLAN-V40 T4-5)', async () => {
@@ -625,6 +706,36 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
       'aria-expanded',
       'true',
     )
+  })
+
+  it('keeps the reader\'s place after "More" and after "Less" (PLAN-V40 T4-5)', async () => {
+    mockApi({})
+    const scrolls = watchScrolls()
+    const description = 'Northwind looks after superannuation funds and their members. '.repeat(6)
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ description })} today={TODAY} />,
+    )
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    const text = about.getByText(/^Northwind looks after/)
+    const button = about.getByRole('button', { name: /^More\s*about the company$/ })
+    await user.click(button)
+    // The button moved down under the longer text: it comes into view when the whole text fits,
+    // and the text's first line wins when it doesn't (it is brought into view last).
+    expect(scrolls).toEqual([
+      { element: button, how: AT_ONCE },
+      { element: text, how: AT_ONCE },
+    ])
+    expect(button).toHaveFocus()
+    scrolls.length = 0
+    await user.click(button)
+    // Folded, the button jumped up: the text's first line, then the button, which holds focus.
+    expect(scrolls).toEqual([
+      { element: text, how: AT_ONCE },
+      { element: button, how: AT_ONCE },
+    ])
+    expect(button).toHaveFocus()
+    expect(text).toHaveClass('scroll-mt-20', 'line-clamp-3')
+    expect(button).toHaveClass('scroll-mb-4')
   })
 
   it('has no More under a short description', () => {

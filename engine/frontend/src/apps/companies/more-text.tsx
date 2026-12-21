@@ -6,10 +6,16 @@
  * Whether any is hidden is measured, and measured again when the box changes width, so "More" is
  * there only when it opens something. Before the first measure (and in a test, which draws
  * nothing) a text longer than the lines could ever hold counts as hidden.
+ *
+ * The button sits under the text, so a press moves it (PLAN-V40 T4-5). After "More" the page
+ * shows the button too when the whole text fits the screen, and the text's first line stays put
+ * when it doesn't. After "Less" the text's first line and the button are both in view. Focus
+ * stays on the button (`keep-in-view.ts`).
  */
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { keepInView } from './keep-in-view'
 import { LESS, MORE } from './words'
 
 const CLAMP = { 2: 'line-clamp-2', 3: 'line-clamp-3' } as const
@@ -45,6 +51,17 @@ export function MoreText({ text, lines, about, quote = false, className }: MoreT
       observer.disconnect()
     }
   }, [box, open, text])
+  const button = useRef<HTMLButtonElement | null>(null)
+  // True from a press until the text is drawn at its new length.
+  const pressed = useRef(false)
+  useLayoutEffect(() => {
+    if (!pressed.current) return
+    pressed.current = false
+    // The last one named wins when both can't fit: the text's first line after "More" (the
+    // reader starts there), the button after "Less" (it holds focus).
+    if (open) keepInView(button.current, box)
+    else keepInView(box, button.current)
+  }, [open, box])
   const long = text.length > lines * LINE_CHARS || text.split('\n').length > lines
   const Text = quote ? 'blockquote' : 'p'
   return (
@@ -53,7 +70,8 @@ export function MoreText({ text, lines, about, quote = false, className }: MoreT
         ref={setBox}
         id={textId}
         className={cn(
-          '[overflow-wrap:anywhere] whitespace-pre-line',
+          // Room above it when the page moves to show it: clear of the 56px top bar.
+          'scroll-mt-20 [overflow-wrap:anywhere] whitespace-pre-line',
           !open && CLAMP[lines],
           className,
         )}
@@ -62,14 +80,16 @@ export function MoreText({ text, lines, about, quote = false, className }: MoreT
       </Text>
       {open || (hidden ?? long) ? (
         <Button
+          ref={button}
           type="button"
           variant="ghost"
           size="xs"
           // In line with the text's left edge. A fingertip gets its 44px (DESIGN.md "Touch").
-          className="-ml-2 text-muted-foreground touch:h-11 touch:min-w-11 touch:text-ui"
+          className="-ml-2 scroll-mb-4 text-muted-foreground touch:h-11 touch:min-w-11 touch:text-ui"
           aria-expanded={open}
           aria-controls={textId}
           onClick={() => {
+            pressed.current = true
             setOpen(!open)
           }}
         >

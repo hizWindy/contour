@@ -3,7 +3,7 @@
  * place, in place of the Meetings and Call history parts. It answers "what happened last?".
  *
  * - **One list of what happened:** past meetings and calls together, newest first. The first 5
- *   show, then "Show all" (and "Show less" to fold it again, on the same button).
+ *   show, then "Show all" (and "Show less" to fold it again, on the same button, `show-all.tsx`).
  * - **A row** has the date, the kind (with its icon), who, and how it went. A call's note is a
  *   quote, so it is in the serif, 2 lines with "More". A meeting has its title, its status
  *   (PLAN-V17 T3-11: whether its notes are logged, or where its pre-read stands) and its link: to
@@ -31,11 +31,13 @@ import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { formatNumber, formatShortDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { activityOf, ROWS_SHOWN, shownRows, type ActivityEntry } from './activity-rows'
 import { CallNote } from './call-note'
 import { meetingsHref, preReadHref } from './meetings/params'
 import { StatusLine } from './meetings/row-parts'
 import { rowKey, rowStatus } from './meetings/rows'
+import { ShowAll } from './show-all'
 import {
   CHECK_AND_SEND,
   COMING_UP,
@@ -52,45 +54,16 @@ import {
   NO_ACTIVITY,
   OLDER_IN_HUBSPOT,
   OPEN_COMPANY_IN_HUBSPOT,
-  SHOW_ALL,
-  SHOW_LESS,
   WAITING_FOR_PEOPLE,
 } from './words'
 
 /** One box for a list's rows, split by 1px lines: the record's lists all use it. */
 export const ROW_LIST = 'flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-ui'
-
-/** "Show all" under a list that holds more than it shows; "Show less" folds it again. */
-export function ShowAll({
-  open,
-  onChange,
-  controls,
-  what,
-}: {
-  open: boolean
-  onChange: (open: boolean) => void
-  /** The list's id. */
-  controls: string
-  /** What all of them are, for a screen reader: "12 calls and meetings". */
-  what: string
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="self-start"
-      aria-expanded={open}
-      aria-controls={controls}
-      onClick={() => {
-        onChange(!open)
-      }}
-    >
-      {open ? SHOW_LESS : SHOW_ALL}
-      {open ? null : <span className="sr-only"> {what}</span>}
-    </Button>
-  )
-}
+/**
+ * A row that takes focus after "Show all" (`show-all.tsx`): its ring is drawn inside it, so the
+ * box's own edge doesn't cut it off.
+ */
+export const ROW_FOCUS = 'focus-visible:-outline-offset-2'
 
 function Row({
   kind,
@@ -109,7 +82,11 @@ function Row({
   children?: ReactNode
 }) {
   return (
-    <li data-slot="activity-row" data-kind={kind} className="flex flex-col gap-1.5 px-3 py-2.5">
+    <li
+      data-slot="activity-row"
+      data-kind={kind}
+      className={cn('flex flex-col gap-1.5 px-3 py-2.5', ROW_FOCUS)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <p className="flex min-w-0 items-start gap-2">
           <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

@@ -33,6 +33,12 @@
  *    facts open; and on a phone, where it fills the screen, the facts folded.
  * 6. **Every size, both companies:** nothing scrolls sideways, nothing runs past the edge and
  *    nothing is cut off, the long link too; Activity shows 5 rows, then "Show all".
+ * 8. **The reader keeps their place** (PLAN-V40 T4-5), at 1440 by 900, 1024 by 768, 390 by 844
+ *    and 375 by 667, by keyboard on People and Activity: after "Show all" the new rows are under
+ *    the fifth, where the button was, focus is on the first new row, it is in view and the next
+ *    Tab stays in the new rows; after "Show less" the part's heading and the button are in view,
+ *    clear of the top bar and a phone's bar, with focus on the button. The same after a click on
+ *    Activity's "Show less", and after "More" and "Less" on a call note.
  * 7. **A long one-word name** (PLAN-V40 T4-5: a company named like a web address, 35 letters, with
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
@@ -79,6 +85,8 @@ const DIALOG_MAX = 768
 const TAP = 44
 /** How many rows a list shows before "Show all" (`ROWS_SHOWN` in activity-rows.ts). */
 const ROWS_SHOWN = 5
+/** The top bar's height (`h-14` in shell/top-bar.tsx): it stays at the top of the screen. */
+const TOP_BAR = 56
 const KEY = '101'
 const NAME = 'Northwind Pty Ltd'
 /** The page's own box, beside the side menu (`MAIN_ID` in shell/in-frame.ts). */
@@ -1079,6 +1087,174 @@ async function checkDialog(browser, size, company) {
   }
 }
 
+/**
+ * Where a part's list, its "Show all" button and the focus are (check 8). The screen a reader
+ * can use ends at the phone's bar, when there is one.
+ */
+function placeOf(page, id) {
+  return page.evaluate((id) => {
+    const section = document.querySelector(`section[aria-labelledby=${id}]`)
+    const list = section.querySelector('[data-slot=activity-list]') ?? section.querySelector('ul')
+    const rows = [...list.children]
+    const button = section.querySelector(`button[aria-controls="${list.id}"]`)
+    const active = document.activeElement
+    const bar = document.querySelector('[data-slot=prep-bar]')
+    const edges = (element) => {
+      if (!element) return null
+      const rect = element.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom }
+    }
+    return {
+      rows: rows.length,
+      first: edges(rows[0]),
+      sixth: edges(rows[5]),
+      heading: edges(section.querySelector('h3')),
+      button: edges(button),
+      buttonName: (button?.textContent ?? '').trim(),
+      buttonFocused: button !== null && active === button,
+      // The row that holds focus itself, and the row the focus is somewhere inside.
+      activeRow: rows.indexOf(active),
+      activeInRow: rows.findIndex((row) => row.contains(active)),
+      viewBottom: bar ? bar.getBoundingClientRect().top : window.innerHeight,
+    }
+  }, id)
+}
+
+/** The folded part's heading and its button are both in view, or the button when both can't fit. */
+function foldedInView(found) {
+  const fits = found.button.bottom - found.heading.top <= found.viewBottom - TOP_BAR
+  return (
+    found.rows === ROWS_SHOWN &&
+    found.buttonFocused &&
+    found.buttonName.startsWith('Show all') &&
+    found.button.top >= TOP_BAR - 1 &&
+    found.button.bottom <= found.viewBottom + 1 &&
+    (!fits || found.heading.top >= TOP_BAR - 1)
+  )
+}
+
+const placeWords = (found) =>
+  `the heading at ${found.heading.top.toFixed(0)}px, the button from ${found.button.top.toFixed(0)}px to ${found.button.bottom.toFixed(0)}px, the screen from ${TOP_BAR.toString()}px to ${found.viewBottom.toFixed(0)}px`
+
+/** Check 8: "Show all", "Show less", "More" and "Less" keep the reader's place, at one size. */
+async function checkPlaceKept(browser, size) {
+  const where = `${size.width.toString()} by ${size.height.toString()}, keeping the place`
+  const { context, page } = await newPage(browser, size, FULL)
+  try {
+    await openPage(page)
+    for (const [part, id] of [
+      ['People', 'company-people'],
+      ['Activity', 'company-activity'],
+    ]) {
+      const section = page.locator(`section[aria-labelledby=${id}]`)
+      // By keyboard: focus the button (the browser brings it into view), then Enter.
+      await section.getByRole('button', { name: /^Show all/ }).focus()
+      await page.waitForTimeout(100)
+      const before = await placeOf(page, id)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(150)
+      const opened = await placeOf(page, id)
+      check(
+        opened.rows === 8 && opened.activeRow === ROWS_SHOWN,
+        `${where}, ${part}: "Show all" shows all 8, with focus on the first new row (${opened.rows.toString()} rows, focus on row ${(opened.activeRow + 1).toString()})`,
+      )
+      // The first new row is where the button was, a row's gap up, measured from the list's top.
+      const under =
+        opened.sixth !== null &&
+        Math.abs(opened.sixth.top - opened.first.top - (before.button.top - before.first.top)) <= 16
+      const rowHeight = opened.sixth ? opened.sixth.bottom - opened.sixth.top : 0
+      check(
+        under &&
+          opened.sixth.top >= TOP_BAR - 1 &&
+          opened.sixth.bottom <= opened.viewBottom + 1 &&
+          Math.abs(opened.first.top - before.first.top) <= rowHeight + 1,
+        `${where}, ${part}: the new rows are under the fifth, in view, and the page didn't jump (it moved ${Math.abs(opened.first.top - before.first.top).toFixed(0)}px)`,
+      )
+      await shot(
+        page,
+        `place-${size.width.toString()}x${size.height.toString()}-${part.toLowerCase()}-show-all`,
+        false,
+      )
+      await page.keyboard.press('Tab')
+      const tabbed = await placeOf(page, id)
+      check(
+        tabbed.activeInRow >= ROWS_SHOWN,
+        `${where}, ${part}: the next Tab stays in the new rows (row ${(tabbed.activeInRow + 1).toString()})`,
+      )
+
+      await section.getByRole('button', { name: 'Show less' }).focus()
+      await page.waitForTimeout(100)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(150)
+      const folded = await placeOf(page, id)
+      await shot(
+        page,
+        `place-${size.width.toString()}x${size.height.toString()}-${part.toLowerCase()}-show-less`,
+        false,
+      )
+      check(
+        foldedInView(folded),
+        `${where}, ${part}: after "Show less" its heading and the button are in view, with focus on the button (${placeWords(folded)})`,
+      )
+    }
+
+    // With a pointer: the button is pressed where it is, then jumps up with the list's end.
+    const activity = page.locator('section[aria-labelledby=company-activity]')
+    await activity.getByRole('button', { name: /^Show all/ }).click()
+    await activity.getByRole('button', { name: 'Show less' }).click()
+    await page.waitForTimeout(150)
+    const clicked = await placeOf(page, 'company-activity')
+    check(
+      foldedInView(clicked),
+      `${where}, Activity: the same after a click on "Show less" (${placeWords(clicked)})`,
+    )
+
+    // A long call note: "More", then "Less".
+    const more = activity.getByRole('button', { name: /^More\s+of the call note/ }).first()
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(150)
+    const note = () =>
+      page.evaluate(() => {
+        const button = document.activeElement
+        const text = document.getElementById(button?.getAttribute('aria-controls') ?? '')
+        const bar = document.querySelector('[data-slot=prep-bar]')
+        const edges = (element) => {
+          const rect = element.getBoundingClientRect()
+          return { top: rect.top, bottom: rect.bottom }
+        }
+        return button && text
+          ? {
+              name: (button.textContent ?? '').trim(),
+              button: edges(button),
+              text: edges(text),
+              viewBottom: bar ? bar.getBoundingClientRect().top : window.innerHeight,
+            }
+          : null
+      })
+    const longer = await note()
+    check(
+      longer !== null &&
+        longer.name.startsWith('Less') &&
+        longer.text.top >= TOP_BAR - 1 &&
+        longer.button.bottom <= longer.viewBottom + 1,
+      `${where}: after "More" the whole note and its button are in view, with focus on the button`,
+    )
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(150)
+    const shorter = await note()
+    check(
+      shorter !== null &&
+        shorter.name.startsWith('More') &&
+        shorter.text.top >= TOP_BAR - 1 &&
+        shorter.button.bottom <= shorter.viewBottom + 1,
+      `${where}: after "Less" the note's first line and its button are in view, with focus on the button`,
+    )
+  } finally {
+    await context.close()
+  }
+}
+
 /** Check 7: a 35-letter one-word name, at one size. */
 async function checkLongName(browser, size) {
   const where = `${size.width.toString()} by ${size.height.toString()}, a 35-letter one-word name`
@@ -1158,6 +1334,9 @@ try {
   }
   await checkDialog(browser, FIRST_SCREEN, PLAIN)
   for (const size of [...PHONES, FIRST_SCREEN]) await checkLongName(browser, size)
+  for (const size of [FIRST_SCREEN, BETWEEN[0], PHONES[0], PHONES[1]]) {
+    await checkPlaceKept(browser, size)
+  }
   await darkShots(browser)
 } finally {
   await browser.close()

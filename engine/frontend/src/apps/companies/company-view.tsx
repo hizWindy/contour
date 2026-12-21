@@ -70,13 +70,15 @@ import { formatDate, formatM2, formatNumber, melbourneDate } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
 import { websiteHref } from '@/lib/safe-href'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
+import { cn } from '@/lib/utils'
 import { JobLineList } from '@/apps/ops/job-lines'
 import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
 import { JOBS } from '@/apps/ops/names'
-import { CompanyActivity, ROW_LIST, ShowAll } from './activity'
+import { CompanyActivity, ROW_FOCUS, ROW_LIST } from './activity'
 import { ROWS_SHOWN, shownRows } from './activity-rows'
 import { DealMark, LastTalk, LeaseEnd, NotInHubSpot, StageMark } from './marks'
 import { MoreText } from './more-text'
+import { ShowAll } from './show-all'
 import {
   ACTIVITY,
   LEASE_END,
@@ -87,6 +89,12 @@ import {
 } from './words'
 
 export { CallNote } from './call-note'
+
+/**
+ * Room above a part when the page moves to show it (after "Show less", `keep-in-view.ts`): its
+ * heading stops clear of the 56px top bar.
+ */
+const PART_ROOM = 'scroll-mt-20'
 
 function Section({
   id,
@@ -118,7 +126,7 @@ function Section({
   )
   if (fold) {
     return (
-      <section aria-labelledby={id} data-fold="" className="border-t">
+      <section aria-labelledby={id} data-fold="" className={cn('border-t', PART_ROOM)}>
         <Collapsible>
           <h3 className="text-body font-semibold text-foreground">
             <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-sm py-3 text-left">
@@ -135,7 +143,7 @@ function Section({
     )
   }
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 border-t pt-5">
+    <section aria-labelledby={id} className={cn('flex flex-col gap-3 border-t pt-5', PART_ROOM)}>
       <h3 className="flex items-center gap-2 text-body font-semibold text-foreground">{heading}</h3>
       {children}
     </section>
@@ -333,7 +341,7 @@ function PersonRow({
   onPrep?: CompanyViewProps['onPrep']
 }) {
   return (
-    <li className="flex items-center justify-between gap-3 px-3 py-2">
+    <li className={cn('flex items-center justify-between gap-3 px-3 py-2', ROW_FOCUS)}>
       <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
         <span className="font-semibold">{person.name}</span>
         <span className="text-caption text-muted-foreground">
