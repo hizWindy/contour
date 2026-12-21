@@ -13,7 +13,7 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 - **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 9 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 14 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -619,18 +619,21 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 
 The canvas copy in `design/prototypes/key-projects/` is the reference for each screen. Its README says where it's only a sketch.
 
-- [ ] **T6-1. The buttons at the top.** (F `apps/strategy-meeting/projects/list.tsx`, `header.tsx`, `export.tsx`, `set-up.tsx`, `words.ts`, `pop-up-words.ts`.) Choices 38 and 40.
+- [x] **T6-1. The buttons at the top.** (F `apps/strategy-meeting/projects/list.tsx`, `header.tsx`, `export.tsx`, `set-up.tsx`, `words.ts`, `pop-up-words.ts`.) Choices 38 and 40.
   - **Done when:** tests show "Add to Key projects" beside the search for the Run tick only, and gone from the foot; "Export to Excel" in the header for either tick; "Up to date…" under the subtitle; an add's message with Undo, which takes that deal off; and nothing scrolling sideways at 390 and 360px. Built, waiting for a look.
+  - Done on 21 Dec 2026 (`e5c64eeb`). Built, waiting for a look.
 - [x] **T6-2. One project's actions and meetings.** (`apps/strategy_meeting/api_projects.py`, `project_texts.py`, `action_store.py`, `note_store.py`, `agreed_store.py`, `schemas.py`, the contract.) Choice 41.
   - The panel's read gains the two lists (TBC: two routes of their own, if that keeps the panel's first read quick). No new table, so no migration.
   - Use the `api-change` skill. Then `uv run engine openapi` and `npm run types`.
   - **Done when:** tests show a project's actions from every meeting, the open ones first; its meetings newest first, each with its notes, actions and changes; nothing from another project; a project that's off the list still reading its past; the same access as the panel today; and no AI or HubSpot request.
   - Done on 21 Dec 2026 (`41a07e6c`, `52e98066`). Two routes of their own, and two counts on the panel (see the Log).
-- [ ] **T6-3. The panel.** (F `projects/panel.tsx`, `edit.tsx`, `panel-words.ts`, and new files for the two tabs.) Choices 39, 41 and 42.
+- [x] **T6-3. The panel.** (F `projects/panel.tsx`, `edit.tsx`, `panel-words.ts`, and new files for the two tabs.) Choices 39, 41 and 42.
   - **Done when:** tests show "Take it off the list" beside Edit for the Run tick, with Undo, and gone from Edit; the four tabs with their counts, by click and by keyboard; a tick on the Actions tab working as on the Actions page; Previous and Next following the list's order and its filters, each off at its end; and each tab's empty, loading and failed state. Built, waiting for a look.
-- [ ] **T6-4. Actions' search, and names that open the panel.** (`api_actions.py`, `actions.py`, the contract; F `actions/index.tsx`, `params.ts`, `row.tsx`, `updates/`, `minutes/`.) Choices 43 and 44.
+  - Done on 21 Dec 2026 (`97649408`). "Take it off the list" is for the Run tick only (see the Log). Built, waiting for a look.
+- [x] **T6-4. Actions' search, and names that open the panel.** (`api_actions.py`, `actions.py`, the contract; F `actions/index.tsx`, `params.ts`, `row.tsx`, `updates/`, `minutes/`.) Choices 43 and 44.
   - **Done when:** tests show the search finding an action by its words, its project, its company and its owner, past the first 100 rows; the line that says what it hides, with "Show all"; `?q=` kept by Back and a reload; and a project's name on Actions, Status updates and Minutes opening the panel by click and by keyboard, with the focus back on the name when it closes. Built, waiting for a look.
-- [ ] **T6-5. The cards' buttons.** (`apps/strategy_meeting/updates.py`, `api_updates.py`, `project_list.py`, `schemas.py`, the contract; F `projects/talk-first.tsx`, a new file for the card's form, `updates/use-save.ts`.) Choices 45 and 46.
+  - Done on 21 Dec 2026 (`1cfed8f9`, `e08a5e46`). Built, waiting for a look.
+- [x] **T6-5. The cards' buttons.** (`apps/strategy_meeting/updates.py`, `api_updates.py`, `project_list.py`, `schemas.py`, the contract; F `projects/talk-first.tsx`, a new file for the card's form, `updates/use-save.ts`.) Choices 45 and 46.
   - **Done when:** tests show:
     - each reason's button, and none for a date that moved twice or a card put first by hand;
     - no button for a Viewer, or on someone else's project without the Run tick, and the server refusing the same;
@@ -639,7 +642,8 @@ The canvas copy in `design/prototypes/key-projects/` is the reference for each s
     - "Prep a call" opening the company's call prep, and "Open the action" opening Actions on that project.
 
     Built, waiting for a look.
-- [ ] **T6-6. The Excel file.** (`apps/strategy_meeting/export.py`, `api_projects.py`, `core/csv_safe.py` or a new file beside it for the text rule, the contract; F `projects/export.tsx`, `words.ts`.) Choices 47 to 49.
+  - Done on 21 Dec 2026 (`82d39785`, `d95a29d2`). The first real save waits for M3. Built, waiting for a look.
+- [x] **T6-6. The Excel file.** (`apps/strategy_meeting/export.py`, `api_projects.py`, `core/csv_safe.py` or a new file beside it for the text rule, the contract; F `projects/export.tsx`, `words.ts`.) Choices 47 to 49.
   - **Done when:** tests open the file with `openpyxl` and show:
     - two sheets, with each section's rows and a Total equal to the page's sum;
     - money as numbers and days as dates;
@@ -648,6 +652,7 @@ The canvas copy in `design/prototypes/key-projects/` is the reference for each s
     - a cell that starts with `=`, `+`, `-` or `@` kept as text on both sheets, 403 without a tick, and no caching.
 
     A look at the real file in Excel waits for the laptop (M1). Built, waiting for a look.
+  - Done on 21 Dec 2026 (`289c4d48`, `6aebba53`). Built, waiting for a look.
 - [ ] **T6-7. The check of Part 6, and DESIGN.md.** `user-sim` as the chair (the Run tick), as a rep and as a Viewer, at 1440, 1280 and 390px, and by keyboard alone. `flow-trace` on a card's save and on "Take it off the list" with Undo. `security-check` on the Excel file. `design-review`. DESIGN.md's Key projects lines say where each button is, the panel's four tabs, the cards' buttons and the file.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -794,3 +799,9 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **Today's count of deal steps grows.** A green deal whose only flag is an engagement one now shows a step, as this plan asks. A rep with 12 such deals sees up to 10 steps. The review's advice: count only deals with a flag that counts, and show green steps apart. Al-khair's look.
     - **"Senior" by job title has false hits** (PLAN-V29's rule, now worth 15 points). "HR Business Partner" and "Head of Reception" count as senior, and "EA - CEO" counts as the CEO. It is Levi's rule (S2).
     - **A call outcome a portal made itself never counts as "connected".** S1 counts the calls with no outcome name.
+  - **Part 6's website is built** (lane K, `e5c64eeb` to `e35699e2`), not joined yet: T6-1, T6-3 and the website halves of T6-4, T6-5 and T6-6. DESIGN.md has its Key projects lines, and the two browser scripts pass (949 and 930 checks). The website's tests: 448 files, 7,786 passed. That run also ended with one stray error from another page's test, which passes alone (**TBC**, T6-7 looks). T6-7's two checks started. What the build chose (each **TBC**, a look):
+    - **The top:** Export shows only when the list has a project. An add's Undo is on the message and on the pop-up's row.
+    - **The panel:** "Take it off the list" is for the Run tick only (choice 39's open point). Its Undo adds the deal again, as the same row. The tab is in the address as `?panel=`. A count shows at 0 too. Meetings shows the newest 5, then "Show all".
+    - **A card's save:** the 5 seconds with Undo is a message, not in the card, so it outlives the form and the panel. There is no Undo once it is saved. A refused save says why and opens the form again. "Prep a call" needs both Companies ticks and a company. "Open the action" opens Actions on Everyone, searched for that project.
+    - **Its limits:** a browser tab closed inside the 5 seconds can leave the change on the rep's draft, unsaved. Undo doesn't bring back an unsaved change to the same field that was already on the draft.
+    - **Actions:** the search box sits over the tabs, and each tab says how many it found. Previous and Next are on Key projects only.
