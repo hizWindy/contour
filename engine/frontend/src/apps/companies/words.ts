@@ -116,6 +116,42 @@ export function companyPlace(company: {
     .join(' · ')
 }
 
+// A company's record, the work first (PLAN-V40 Part 4). "Activity", "Show all" and "Not on record
+// yet: …" are the plan's words; the rest is the lane's first draft (TBC at the look).
+
+export const PEOPLE = 'People'
+export const NO_PEOPLE_ON_RECORD = 'No people on record in HubSpot.'
+export const ACTIVITY = 'Activity'
+/**
+ * Activity with no row. It doesn't name HubSpot (PLAN-V40 T4-5): the same line shows for a lead
+ * that isn't in HubSpot, while meetings aren't read yet and while pre-meeting forms are off, so
+ * "none on record in HubSpot" could be untrue.
+ */
+export const NO_ACTIVITY = 'No calls or meetings to show yet.'
+export const CALL = 'Call'
+export const MEETING = 'Meeting'
+/**
+ * Under the whole Activity list, when the company has more calls or meetings than the newest 20
+ * of each the record carries (PLAN-V40 T4-5). Both come from HubSpot, so the older ones are there.
+ */
+export const OLDER_IN_HUBSPOT = 'Older calls and meetings are in HubSpot.'
+export const OPEN_COMPANY_IN_HUBSPOT = 'Open the company in HubSpot'
+/** After "Open deal" in the Deal box's link, for a screen reader: where the link goes. */
+export const TO_ITS_DEALS = 'Go to its deals'
+export const SHOW_ALL = 'Show all'
+export const SHOW_LESS = 'Show less'
+export const MORE = 'More'
+export const LESS = 'Less'
+export const LEASE_END = 'Lease end'
+
+/**
+ * The one quiet line for what a company's record doesn't hold yet (choice 22): "Not on record yet:
+ * growth, deals, news and research, connections."
+ */
+export function notOnRecord(parts: readonly string[]): string {
+  return `Not on record yet: ${parts.join(', ')}.`
+}
+
 // A new sign (PLAN-V36 choice 9): fresh news on a HubSpot company a Find new leads run left out.
 // "New sign" is the plan's word; the rest is the lane's first draft (TBC).
 

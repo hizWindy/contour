@@ -271,6 +271,12 @@ describe('the full Growth part (the lead card and the company page)', () => {
       'Job ads open',
     ])
     expect(list.getByText('16, up on 3 months ago')).toBeInTheDocument()
+    // Two across, then three once the part's own box has room: the box decides, not the screen
+    // (PLAN-V40 T4-5: a company's facts column is narrow on a wide laptop).
+    const numbers = screen.getByLabelText('Growth numbers')
+    expect(numbers).toHaveClass('grid-cols-2', '@sm:grid-cols-3')
+    expect(numbers).not.toHaveClass('sm:grid-cols-3')
+    expect(numbers.closest('[data-slot=growth]')).toHaveClass('@container')
     expect(screen.getByText(HEADCOUNT_NOTE)).toBeInTheDocument()
     // The same numbers as a table, folded away.
     expect(screen.getByText('Show the months')).toBeInTheDocument()

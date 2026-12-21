@@ -1,14 +1,15 @@
 /**
  * Ops' jobs on a deal's page and a company's page (PLAN-V35 T4-4, `job-lines.tsx`), against a
  * small fake server: the line in the server's words, as a link to the job; and nothing at all
- * when the server says `can_see: false`, when there are no jobs, when the read fails, while it is
- * on its way, and for someone without the Ops tick, who isn't even asked for. Made-up names only.
+ * when the server says `can_see: false`, when there are no jobs, while it is on its way, and for
+ * someone without the Ops tick, who isn't even asked for. A read that fails shows nothing on a
+ * deal's page; a company's page says so, with "Try again" (PLAN-V40 T4-5). Made-up names only.
  */
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { JobLine, JobLines } from '@/api/hooks/ops'
 import { renderWithProviders } from '@/test/render'
-import { DealJobLine, JobLineList } from './job-lines'
+import { DealJobLine, JobLineList, JobLinesFailed } from './job-lines'
 import { useCompanyJobLines } from './use-job-lines'
 
 const JOB_ID = '3f2b9c1d-0000-4000-8000-000000000001'
@@ -60,8 +61,15 @@ function me(signIn: SignIn): unknown {
 }
 
 /** A server that answers who is signed in, and the job lines (or a failure, or never). */
-function server(answer: JobLines | 'fail' | 'never', signIn: SignIn = 'ops') {
+type Answer = JobLines | 'fail' | 'never' | 'refused' | 'not_here'
+
+/**
+ * A server that answers who is signed in, and the job lines (or a failure, a refusal, a 404, or
+ * never). `answers.now` can change between two reads.
+ */
+function server(answer: Answer, signIn: SignIn = 'ops') {
   const asked: string[] = []
+  const answers = { now: answer }
   vi.stubGlobal(
     'fetch',
     vi.fn((request: Request) => {
@@ -69,18 +77,33 @@ function server(answer: JobLines | 'fail' | 'never', signIn: SignIn = 'ops') {
       asked.push(path)
       if (path === '/auth/me') return Promise.resolve(Response.json(me(signIn)))
       if (path.startsWith('/client-jobs/')) {
-        if (answer === 'never') return new Promise<Response>(() => undefined)
-        if (answer === 'fail') {
+        const { now } = answers
+        if (now === 'never') return new Promise<Response>(() => undefined)
+        if (now === 'fail') {
           return Promise.resolve(
             Response.json({ title: 'Something went wrong', status: 500 }, { status: 500 }),
           )
         }
-        return Promise.resolve(Response.json(answer))
+        if (now === 'refused') {
+          return Promise.resolve(
+            Response.json({ title: 'Not allowed', status: 403 }, { status: 403 }),
+          )
+        }
+        if (now === 'not_here') {
+          return Promise.resolve(
+            Response.json({ title: 'Not found', status: 404 }, { status: 404 }),
+          )
+        }
+        return Promise.resolve(Response.json(now))
       }
       return Promise.resolve(Response.json({ title: 'Not found', status: 404 }, { status: 404 }))
     }),
   )
-  return { asked, jobAsks: () => asked.filter((path) => path.startsWith('/client-jobs/')) }
+  return {
+    asked,
+    answers,
+    jobAsks: () => asked.filter((path) => path.startsWith('/client-jobs/')),
+  }
 }
 
 /** A deal's page, as far as its job goes: the line, between two things that are always there. */
@@ -94,15 +117,22 @@ function DealHost({ dealId = '8001' }: { dealId?: string }) {
   )
 }
 
-/** A company's page, as far as its jobs go: the section only while there are jobs. */
+/**
+ * A company's page, as far as its jobs go: the section only while there are jobs, or to say they
+ * couldn't be read.
+ */
 function CompanyHost({ companyId }: { companyId: string | null }) {
   const jobs = useCompanyJobLines(companyId)
   return (
     <main>
       <h1>Northwind</h1>
-      {jobs ? (
+      {jobs.lines ? (
         <section aria-label="Jobs">
-          <JobLineList lines={jobs} companyId={companyId ?? ''} />
+          <JobLineList lines={jobs.lines} companyId={companyId ?? ''} />
+        </section>
+      ) : jobs.failed ? (
+        <section aria-label="Jobs">
+          <JobLinesFailed tryingAgain={jobs.tryingAgain} onTryAgain={jobs.tryAgain} />
         </section>
       ) : null}
       <p>The rest of the page</p>
@@ -254,6 +284,67 @@ describe('a company’s jobs', () => {
       expect(noTick.asked).toContain('/auth/me')
     })
     await nothingShown(noTick.jobAsks, 0)
+  })
+
+  it('says so when the read fails, and "Try again" reads the jobs again (PLAN-V40 T4-5)', async () => {
+    const { answers, jobAsks } = server('fail')
+    const { user } = renderWithProviders(<CompanyHost companyId="9001" />)
+    const section = await screen.findByRole('region', { name: 'Jobs' })
+    // One quiet line a screen reader hears, never an error box: the rest of the page is fine.
+    const words = within(section).getByRole('status')
+    expect(words).toHaveTextContent("The jobs couldn't be loaded.")
+    expect(words).toHaveClass('text-muted-foreground')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('The rest of the page')).toBeInTheDocument()
+
+    // It fails again: the line stays, and the button with it.
+    await user.click(within(section).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => {
+      expect(jobAsks()).toHaveLength(2)
+    })
+    expect(await within(section).findByText("The jobs couldn't be loaded.")).toBeInTheDocument()
+
+    // The server is back: the jobs take the line's place.
+    answers.now = lines([line()])
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(
+      await screen.findByRole('link', { name: 'On site. Handover due Thu 10 Dec. On time.' }),
+    ).toBeInTheDocument()
+    expect(jobAsks()).toHaveLength(3)
+    expect(screen.queryByText("The jobs couldn't be loaded.")).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('says the jobs are loading while "Try again" waits for its answer', async () => {
+    const { answers } = server('fail')
+    const { user } = renderWithProviders(<CompanyHost companyId="9001" />)
+    const section = await screen.findByRole('region', { name: 'Jobs' })
+    answers.now = 'never'
+    await user.click(within(section).getByRole('button', { name: 'Try again' }))
+    // The part stays where it is, so nothing under it jumps.
+    expect(await within(section).findByRole('status')).toHaveTextContent('Loading the jobs.')
+    expect(within(section).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('still shows nothing when the server refuses or has no such thing: that isn’t a failure', async () => {
+    const refused = server('refused')
+    const first = renderWithProviders(<CompanyHost companyId="9001" />)
+    await nothingShown(refused.jobAsks, 1)
+    first.unmount()
+    const notHere = server('not_here')
+    renderWithProviders(<CompanyHost companyId="9001" />)
+    await nothingShown(notHere.jobAsks, 1)
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('never says a read failed to a person without the Ops tick: they aren’t asked for', async () => {
+    const noTick = server('fail', 'no_ops')
+    renderWithProviders(<CompanyHost companyId="9001" />)
+    await waitFor(() => {
+      expect(noTick.asked).toContain('/auth/me')
+    })
+    await nothingShown(noTick.jobAsks, 0)
+    expect(screen.queryByText("The jobs couldn't be loaded.")).not.toBeInTheDocument()
   })
 
   it('asks for nothing for a company that isn’t in HubSpot yet', async () => {

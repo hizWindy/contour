@@ -7,7 +7,7 @@
  * after Home (a one-page module is a plain link). Meetings and Call logs moved to the Assistant
  * (`apps/assistant/module.tsx`), at `/assistant/...`, with their Ctrl+K entries, the mic check and
  * the late prefetches. Their code stays in this folder (PLAN-V22 choice 3), because it shares parts
- * with call prep and the company record (`note-view.tsx`, `company-meetings.tsx`). The menu group
+ * with call prep and the company record (`note-view.tsx`, and `activity.tsx`). The menu group
  * "Relationships" (17 Nov 2026) is gone with them, and the module is called Companies again.
  *
  * Its old addresses for Meetings and Call logs (`/companies/meetings...`, `/companies/call-logs`

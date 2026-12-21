@@ -193,9 +193,10 @@ router.include_router(api_weekly.router)  # PLAN-V35 T5-2: the weekly report
         "What it does, its offices, deals and owner, the last talk, saved notes under 30 days "
         "old from any project, and (with HubSpot's contacts and calls) its people and calls. "
         "The Lead Finder section comes only with the Lead Finder tick. `meetings`: its next "
-        "three client meetings and its last three, while Meetings are on and HubSpot's "
-        "meetings are read. 404 `company_not_found` when there is no such company, or it isn't "
-        "open to this account."
+        "three client meetings and its last 20, while Meetings are on and HubSpot's meetings "
+        "are read; each says whether the Meetings page lists it (`in_meetings`). `calls_more` "
+        "and `meetings_more` say it has older calls or meetings than the 20 sent. 404 "
+        "`company_not_found` when there is no such company, or it isn't open to this account."
     ),
 )
 async def get_company(
@@ -213,7 +214,7 @@ async def get_company(
     detail = await store.company_detail(session, key, leads)
     if detail is None:
         raise not_found()
-    detail.meetings = await meeting_store.company_meetings(
+    meetings = await meeting_store.company_meetings(
         session,
         key,
         source=source,
@@ -221,5 +222,6 @@ async def get_company(
         now=now,
         me=await meeting_store.my_owner(session, auth, source),
     )
+    detail.meetings, detail.meetings_more = meetings.items, meetings.more_past
     await meeting_store.mark_booked_here(session, request.app.state.apps, detail.meetings)
     return detail

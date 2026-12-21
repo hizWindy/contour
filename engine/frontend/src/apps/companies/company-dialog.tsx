@@ -44,7 +44,7 @@ import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { LOG_CALL } from './call-notes/words'
 import { CompanyView, CompanyViewPending, QuickBoxes } from './company-view'
-import { focusMovedOn } from './focus'
+import { focusMovedOn, PREP_CALL_BUTTON } from './focus'
 import { NotInHubSpot } from './marks'
 import { companyPlace } from './words'
 
@@ -88,9 +88,10 @@ export interface CompanyActionsProps {
   /** With its city and website when known, for Research's button. */
   company: Pick<CompanyDetail, 'key' | 'name' | 'hubspot_url'> &
     Partial<Pick<CompanyDetail, 'city' | 'domain'>>
-  onPrep?: () => void
+  /** "Prep a call". It is told its own button, where focus goes back when the panel closes. */
+  onPrep?: (from: HTMLElement) => void
   /** "Log call", for a call that wasn't prepped. Without it (call notes off), no button. */
-  onLogCall?: () => void
+  onLogCall?: (from: HTMLElement) => void
   /** "Open full page", and what a plain click on it does (the panel closes first). */
   fullPage?: { onOpen?: (key: string) => void }
 }
@@ -106,13 +107,27 @@ export function CompanyActions({ company, onPrep, onLogCall, fullPage }: Company
   return (
     <div className="flex flex-wrap items-center gap-2">
       {onPrep ? (
-        <Button type="button" size="sm" onClick={onPrep}>
+        <Button
+          type="button"
+          size="sm"
+          {...{ [PREP_CALL_BUTTON]: '' }}
+          onClick={(event) => {
+            onPrep(event.currentTarget)
+          }}
+        >
           <PhoneCall aria-hidden="true" />
           Prep a call
         </Button>
       ) : null}
       {onLogCall ? (
-        <Button type="button" variant="outline" size="sm" onClick={onLogCall}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={(event) => {
+            onLogCall(event.currentTarget)
+          }}
+        >
           <NotebookPen aria-hidden="true" />
           {LOG_CALL}
         </Button>

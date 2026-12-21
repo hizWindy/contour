@@ -10,6 +10,7 @@
  */
 import {
   Activity,
+  ArrowDown,
   BadgeCheck,
   CircleDashed,
   CalendarClock,
@@ -30,7 +31,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatDate, melbourneDate } from '@/lib/format'
 import { agoWords, leaseSoon, talkStale, untilWords } from './dates'
 import { cn } from '@/lib/utils'
-import { NEW_SIGN } from './words'
+import { NEW_SIGN, TO_ITS_DEALS } from './words'
 
 /**
  * A date with its words under it, and an Ochre icon when it needs attention. `stacked` puts the
@@ -200,6 +201,50 @@ export function DealMark({ deal, className }: { deal: DealState; className?: str
     <Badge variant="outline" data-deal={deal} className={className}>
       <Icon aria-hidden="true" />
       {label}
+    </Badge>
+  )
+}
+
+/**
+ * An open deal, as a link down to the company's deals (PLAN-V40 T4-5): the Deal box on a company's
+ * record. The plain mark there looked like a button and did nothing. It keeps the mark's look,
+ * with an arrow that says where it goes, and its hit area is the whole box around it (the nearest
+ * `relative` box), so a finger has more than 44px. It adds no step to the browser's history: Back
+ * still leaves the page, or closes the dialog, in one press.
+ */
+export function DealJump({
+  href,
+  onJump,
+  className,
+}: {
+  /** The part it jumps to, as an address inside the page: "#company-deals". */
+  href: string
+  /** Moves the page and the focus there. `from` is the link. */
+  onJump: (from: HTMLElement) => void
+  className?: string
+}) {
+  const { label, icon: Icon } = DEAL_MARKS.open
+  return (
+    <Badge
+      asChild
+      variant="outline"
+      data-deal="open"
+      className={cn('after:absolute after:inset-0 hover:bg-muted', className)}
+    >
+      <a
+        href={href}
+        data-slot="deal-jump"
+        // The words on screen, then where it goes: "Open deal. Go to its deals".
+        aria-label={`${label}. ${TO_ITS_DEALS}`}
+        onClick={(event) => {
+          event.preventDefault()
+          onJump(event.currentTarget)
+        }}
+      >
+        <Icon aria-hidden="true" />
+        {label}
+        <ArrowDown aria-hidden="true" className="text-muted-foreground" />
+      </a>
     </Badge>
   )
 }

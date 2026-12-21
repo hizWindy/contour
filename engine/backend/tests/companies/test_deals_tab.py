@@ -8,6 +8,7 @@
 - the owner picker: Me first, then each owner with active deals, then everyone; an account not
   linked to a HubSpot owner is told why Me is empty;
 - one deal: its facts, its checks, the stage's missing fields and next steps, and its review;
+  and a company's record gives a deal's id only for a deal this page opens (PLAN-V40 T4-5);
 - the review (choice 33): opening a deal starts it once, the page reads it until it is ready, a
   ready one is reused, "Review again" starts a new one, a Viewer never starts one, and the switch
   and the day cap stop it; the review runner is the app's (`deal_review_runner`);
@@ -682,6 +683,37 @@ async def test_a_closed_or_unknown_deal_is_not_on_the_tab(
         (start, "deal_not_active"),
     ):
         assert (answer.status_code, answer.json()["code"]) == (404, code), answer.text
+
+
+async def test_a_companys_record_gives_the_id_of_each_deal_this_page_opens(
+    world: World, settings: dict[str, Any]
+) -> None:
+    """PLAN-V40 T4-5: a company's page links a deal's name to its page here. The record gives the
+    deal's id only when that page opens it, so the link never leads to a 404. The record's `state`
+    reads the stage's label, which can say open while HubSpot marks the stage closed (504)."""
+    await a_copy(world)
+    features: tuple[Feature, ...] = (*TICK, "companies.companies")
+    async with signed_in(world, "mia", owner="o1", features=features) as (client, _):
+        records = [await got(client, f"{API}/{key}") for key in ("101", "102", "103")]
+        found = {
+            deal["name"]: (deal["state"], deal["deal_id"])
+            for record in records
+            for deal in record["deals"]
+        }
+        assert found == {
+            "Northwind - Fitout": ("open", "501"),
+            "Northwind - Old": ("open", None),  # its label reads open; its stage is closed
+            "Sample Logistics - Level 3": ("open", "502"),
+            "Sample Logistics - Export": ("open", None),  # an export row has no stage
+            "Sample Freight - New office": ("open", "503"),
+            "Sample Freight - Level 2": ("open", "506"),
+        }
+        # The same rule as the deal's page: each id given opens, and each left out answers 404.
+        for deal_id in ("501", "502", "503", "506"):
+            assert (await client.get(f"{DEALS}/{deal_id}")).status_code == 200, deal_id
+        for deal_id in ("504", "505"):
+            answer = await client.get(f"{DEALS}/{deal_id}")
+            assert (answer.status_code, answer.json()["code"]) == (404, "deal_not_active")
 
 
 # --- The review --------------------------------------------------------------------------------

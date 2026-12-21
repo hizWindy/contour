@@ -2137,7 +2137,7 @@ export interface paths {
         };
         /**
          * One company
-         * @description What it does, its offices, deals and owner, the last talk, saved notes under 30 days old from any project, and (with HubSpot's contacts and calls) its people and calls. The Lead Finder section comes only with the Lead Finder tick. `meetings`: its next three client meetings and its last three, while Meetings are on and HubSpot's meetings are read. 404 `company_not_found` when there is no such company, or it isn't open to this account.
+         * @description What it does, its offices, deals and owner, the last talk, saved notes under 30 days old from any project, and (with HubSpot's contacts and calls) its people and calls. The Lead Finder section comes only with the Lead Finder tick. `meetings`: its next three client meetings and its last 20, while Meetings are on and HubSpot's meetings are read; each says whether the Meetings page lists it (`in_meetings`). `calls_more` and `meetings_more` say it has older calls or meetings than the 20 sent. 404 `company_not_found` when there is no such company, or it isn't open to this account.
          */
         get: operations["get_company"];
         put?: never;
@@ -11265,6 +11265,11 @@ export interface components {
             amount_aud: string | null;
             /** Close Date */
             close_date: string | null;
+            /**
+             * Deal Id
+             * @description HubSpot's deal id when Contour's own deal page opens it: HubSpot marks its stage open, as GET /deals/{deal_id} needs (PLAN-V40 T4-5). Null for a closed deal and for one whose stage our copy doesn't know: that page answers 404 for both. Null by default
+             */
+            deal_id?: string | null;
             /** Hubspot Url */
             hubspot_url: string | null;
             /** Name */
@@ -11290,6 +11295,11 @@ export interface components {
              * @description The newest calls first, at most 20
              */
             calls: components["schemas"]["CompanyCall"][];
+            /**
+             * Calls More
+             * @description True when it has more calls in our copy than the 20 in `calls` (PLAN-V40 T4-5): its record then says the older ones are in HubSpot. False by default
+             */
+            calls_more?: boolean;
             /** City */
             city: string | null;
             /**
@@ -11326,9 +11336,14 @@ export interface components {
             linkedin_staff: number | null;
             /**
              * Meetings
-             * @description Its next three meetings, soonest first, then its last three, newest first (PLAN-V17). A past one has no group. Empty while meetings are off or not read yet
+             * @description Its next three meetings, soonest first, then its last 20, newest first (PLAN-V17; 20 since PLAN-V40 T4-5). A past one has no group. Each says whether the Meetings page lists it (`in_meetings`). Empty while meetings are off or not read yet
              */
             meetings?: components["schemas"]["MeetingItem"][];
+            /**
+             * Meetings More
+             * @description True when it has older past meetings in our copy than the 20 in `meetings` (PLAN-V40 T4-5). False by default
+             */
+            meetings_more?: boolean;
             /** Name */
             name: string;
             /** Next Lease End */
@@ -18012,6 +18027,11 @@ export interface components {
              * @description An upcoming meeting's day, by the Melbourne date: today, tomorrow, this_week (to Sunday) or later. None for a past one
              */
             group: ("today" | "tomorrow" | "this_week" | "later") | null;
+            /**
+             * In Meetings
+             * @description True when the Meetings page lists it: it starts in the next 7 days or the last 30 (PLAN-V40 T4-5). True by default, and always in Meetings' own lists. A company's record can carry one from outside those days: then its row has no link to Meetings
+             */
+            in_meetings?: boolean;
             meeting: components["schemas"]["Meeting"];
             /**
              * Mine

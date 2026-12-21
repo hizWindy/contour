@@ -24,6 +24,7 @@ function Copied(props: Partial<UseGuideInput>) {
     labels: new Map(),
     company: detail(),
     picking: false,
+    canPrep: true,
     person: JASON,
     caller: 'Mia Wong',
     today: TODAY,

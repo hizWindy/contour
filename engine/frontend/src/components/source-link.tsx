@@ -16,6 +16,13 @@ export interface SourceLinkProps {
 }
 
 /**
+ * How many of a wrapped link's last letters stay with its icon (PLAN-V40 T4-5). A long address
+ * that filled its last line pushed the icon onto a line of its own. Now the last letters and the
+ * icon move to the next line together.
+ */
+const TAIL = 6
+
+/**
  * A link to a source, drawn the one safe way: only http and https addresses become links, it
  * opens in a new tab with `noopener noreferrer nofollow`, and it shows the host (`afr.com`) so a
  * person sees where it goes. An address that is not a plain web address is shown as text, never
@@ -46,6 +53,9 @@ export function SourceLink({ href, label, wrap = false, className }: SourceLinkP
       </span>
     )
   }
+  const words = label ? `(${host})` : host
+  // The host after a label is the quieter of the two.
+  const quiet = label ? 'text-muted-foreground' : undefined
   return (
     <a
       data-slot="source-link"
@@ -59,10 +69,20 @@ export function SourceLink({ href, label, wrap = false, className }: SourceLinkP
       )}
     >
       {label ? <span className={part}>{label}</span> : null}
-      <span className={cn(part, label ? 'text-muted-foreground' : undefined)}>
-        {label ? `(${host})` : host}
-      </span>
-      <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+      {wrap ? (
+        <span className={part}>
+          <span className={quiet}>{words.slice(0, -TAIL)}</span>
+          <span data-slot="source-link-end" className="whitespace-nowrap">
+            <span className={quiet}>{words.slice(-TAIL)}</span>
+            <ExternalLink aria-hidden="true" className="ml-1 inline size-3.5 align-[-0.125em]" />
+          </span>
+        </span>
+      ) : (
+        <>
+          <span className={cn(part, quiet)}>{words}</span>
+          <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+        </>
+      )}
       <span className="sr-only"> (opens in a new tab)</span>
     </a>
   )

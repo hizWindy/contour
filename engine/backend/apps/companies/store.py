@@ -68,7 +68,7 @@ from core.company_leads import (
     CompanyLeadInfo,
     CompanyLeads,
 )
-from core.hubspot.deals import same_stage
+from core.hubspot.deals import active_deals, same_stage
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotCompany,
@@ -572,11 +572,21 @@ async def company_detail(
         await session.scalars(select(HubSpotDeal).where(HubSpotDeal.hubspot_company_id == key)),
         key=_deal_rank,
     )
+    # The deals Contour's own deal page opens: HubSpot marks their stage open, the same rule as
+    # that page's (PLAN-V40 T4-5). The record's `state` reads the stage's label instead.
+    active = {
+        deal.hubspot_deal_id
+        for deal in await session.scalars(
+            active_deals().where(HubSpotDeal.hubspot_company_id == key)
+        )
+    }
     kinds = {stage_kind(deal.stage) for deal in deals}
     customer = "won" in kinds or (company.lifecycle_stage or "").lower() == "customer"
     deal_state: DealState = "open" if "open" in kinds else "customer" if customer else "none"
     ready = await people_ready(session)
-    calls = await calls_of(session, key) if ready else []
+    # One more than it shows, to know whether it has older ones (PLAN-V40 T4-5).
+    found_calls = await calls_of(session, key, MAX_CALLS + 1) if ready else []
+    calls = found_calls[:MAX_CALLS]
     lead: CompanyLead | None = None
     lead_info: CompanyLeadInfo | None = None
     for hook in hooks:
@@ -600,6 +610,7 @@ async def company_detail(
             owner=deal.owner,
             next_step=deal.next_step,
             hubspot_url=deal.hubspot_url,
+            deal_id=deal.hubspot_deal_id if deal.hubspot_deal_id in active else None,
         )
         for deal in deals
     ]
@@ -652,6 +663,7 @@ async def company_detail(
         notes=await notes_about(session, [company.name], now),
         people=people,
         calls=calls,
+        calls_more=len(found_calls) > MAX_CALLS,
         people_status="ready" if ready else "waiting",
         lead=lead,
         relationship=stage,
