@@ -172,11 +172,19 @@ async def review(
     settings: Settings = ON,
     reports: bool = False,
     again: bool = False,
+    anyway: bool = False,
 ) -> DealReview:
-    """Starts a review of the Northwind deal and runs it to the end, as the Deals tab will."""
+    """Starts a review of the Northwind deal and runs it to the end, as the Deals tab will.
+    `anyway` is Review anyway (PLAN-V40 choice 29): a new one even when nothing changed."""
     async with sessions() as session:
         started = await start_review(
-            session, "501", settings=settings, reports=reports, made_by=None, again=again
+            session,
+            "501",
+            settings=settings,
+            reports=reports,
+            made_by=None,
+            again=again or anyway,
+            anyway=anyway,
         )
     if started.new:
         runner = ReviewRunner(sessions=sessions, claude=lambda: fake)
@@ -394,7 +402,7 @@ async def test_no_this_week_gets_the_top_flags_action_marked_from_the_checks(
     dropped: list[int] = []
     for this_week in (NO_THIS_WEEK, NO_SOURCE):
         fake = with_this_week(this_week)
-        row = await review(session_factory, fake, again=True)
+        row = await review(session_factory, fake, anyway=True)
 
         out = review_out(row)
         assert out.status == "ready" and out.review is not None
@@ -484,7 +492,10 @@ async def test_a_review_is_reused_for_7_days_and_review_again_makes_a_new_one(
     second = await review(session_factory, fake)
     assert second.id != first.id and len(asked(fake)) == 2
 
-    third = await review(session_factory, fake, again=True)  # "Review again"
+    # "Review again" on a deal where nothing changed (PLAN-V40 choice 29): the ready one, free.
+    same = await review(session_factory, fake, again=True)
+    assert same.id == second.id and len(asked(fake)) == 2
+    third = await review(session_factory, fake, anyway=True)  # "Review anyway"
     assert third.id not in (first.id, second.id) and len(asked(fake)) == 3
 
 

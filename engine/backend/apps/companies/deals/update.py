@@ -11,6 +11,8 @@ routes are in api_deals.py.
   HubSpot filled since the preview is held: not written, and the answer says so. A review's fills
   are written once: the write's subject is the review (`deal_fill:<review id>`), so another
   preview or send of a review that was sent gives that write back, and nothing is sent again.
+  Once a fill lands, the deal's review is made again in the background if what it reads changed
+  (PLAN-V40 choice 28, `ahead.deals_changed`).
 - **Updating deals isn't on yet** until the key has the deals write scope (A4) and HubSpot
   writing is switched on: nothing is sent, and the answer gives the card's words (`UPDATES_OFF`);
   the website offers Copy. The scope is known from the connection check, else one free probe
@@ -38,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.deals import visibility
+from apps.companies.deals.ahead import deals_changed
 from apps.companies.deals.fills import FillField as ListedField
 from apps.companies.deals.fills import fill_field
 from apps.companies.deals.models import DealReview
@@ -553,6 +556,10 @@ async def send_fills(
         "deal_fill_sent",
         extra={"write_id": str(written.id), "status": written.status, "ready": ready},
     )
+    if written.status in ("done", "partial"):
+        # The deal changed through Contour HQ: its review is made again if what it reads changed
+        # (PLAN-V40 choice 28), in the background.
+        deals_changed(app, deal_id=deal_id)
     return _out(deal, row, _in(written, _fills(row)), written, ready=ready)
 
 

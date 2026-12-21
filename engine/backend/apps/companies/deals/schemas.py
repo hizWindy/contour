@@ -574,4 +574,15 @@ class DealReviewIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    again: bool = Field(False, description="Review again: a new review even if one is ready")
+    again: bool = Field(
+        False,
+        description="Review again: a new review even if one is ready. Since PLAN-V40 (choice "
+        "29), when nothing the review reads has changed since the ready one, that one comes back "
+        "at once with `unchanged` true, free, and nothing is sent to AI",
+    )
+    anyway: bool = Field(
+        False,
+        description="Review anyway (PLAN-V40 choice 29): a new review even when nothing has "
+        "changed. It implies `again`. False when left out",
+        json_schema_extra=no_default_in_types,
+    )

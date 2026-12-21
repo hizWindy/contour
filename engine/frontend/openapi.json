@@ -15771,8 +15771,13 @@
         "properties": {
           "again": {
             "default": false,
-            "description": "Review again: a new review even if one is ready",
+            "description": "Review again: a new review even if one is ready. Since PLAN-V40 (choice 29), when nothing the review reads has changed since the ready one, that one comes back at once with `unchanged` true, free, and nothing is sent to AI",
             "title": "Again",
+            "type": "boolean"
+          },
+          "anyway": {
+            "description": "Review anyway (PLAN-V40 choice 29): a new review even when nothing has changed. It implies `again`. False when left out",
+            "title": "Anyway",
             "type": "boolean"
           }
         },
@@ -15871,6 +15876,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "unchanged": {
+            "description": "PLAN-V40 choice 29: Review again on a deal where nothing the review reads has changed since this ready review (its fingerprint is the same). It comes back at once, free, and nothing is sent to AI. Show 'Nothing new since the review on {created_at's day}.' with Review anyway, which sends `anyway`. False on every other answer",
+            "title": "Unchanged",
+            "type": "boolean"
           },
           "usual_seconds": {
             "anyOf": [
@@ -69688,7 +69698,7 @@
     },
     "/companies/deals/{deal_id}/review": {
       "post": {
-        "description": "The deal's review, once its page is open (PLAN-V29 choice 33): a ready one from the last `deal_review_reuse_days` (7) comes back free, with 200. Otherwise the one running comes back, or a new one starts in the background: 202, `status` `reviewing`, with `waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with `review` and `sources`) or `failed` (with `error` in plain words). `again` (Review again) starts a new one even when one is ready. One small Claude request, about US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day cap, `deal_review_running` when someone else's review (made with a research report) is running. 404 `deal_not_found` or `deal_not_active`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`: a Viewer's open never starts a paid review.",
+        "description": "The deal's review, once its page is open (PLAN-V29 choice 33): a ready one from the last `deal_review_reuse_days` (7) comes back free, with 200. Otherwise the one running comes back, or a new one starts in the background: 202, `status` `reviewing`, with `waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with `review` and `sources`) or `failed` (with `error` in plain words). `again` (Review again) starts a new one even when one is ready, unless nothing the review reads has changed since it (PLAN-V40 choice 29): then the ready one comes back at once with 200 and `unchanged` true, free. `anyway` (Review anyway) starts a new one even then. One small Claude request, about US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day cap, `deal_review_running` when someone else's review (made with a research report) is running. 404 `deal_not_found` or `deal_not_active`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`: a Viewer's open never starts a paid review.",
         "operationId": "start_deal_review",
         "parameters": [
           {

@@ -86,6 +86,7 @@ backend stops it when it stops (`stop_deal_reviews` in app.py).
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -94,10 +95,10 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -192,6 +193,11 @@ MAX_ASK: Final = 3  # questions for the next call: the prompt asks for 2 or 3
 MAX_SIGNS: Final = 3
 EMAIL_LINES: Final = (3, 5)
 STUCK_MINUTES: Final = 5  # a review still running after this, with no task behind it, has failed
+# The fingerprint of what a review read (PLAN-V40 choice 28), in its `facts`. A new version makes
+# every saved fingerprint differ, so change it only when what goes in changes.
+FINGERPRINT_KEY: Final = "fingerprint"
+FINGERPRINT_VERSION: Final = 1
+FINGERPRINT_CHARS: Final = 16  # of the SHA-256's hex
 EM_DASH: Final = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
 EN_DASH: Final = chr(0x2013)
 # The rating in plain words, as Claude reads it (PLAN-V32 choice 8, TBC A2). The saved stats
@@ -647,7 +653,7 @@ class DealReviewOut(OutModel):
     # PLAN-V31 T2-2's three are left out of `required` in the website's types, so its review data
     # written before them still type-checks. The API always sends them.
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("stage", "stage_count", "usual_seconds")
+        json_schema_extra=optional_in_types("stage", "stage_count", "usual_seconds", "unchanged")
     )
 
     id: uuid.UUID
@@ -661,6 +667,15 @@ class DealReviewOut(OutModel):
     sources: list[ReviewSource] = Field(default_factory=list)
     report_used: bool = Field(description="Made with the company's research report")
     reused: bool = Field(description="A ready review shown again, for free")
+    unchanged: bool = Field(
+        False,
+        description="PLAN-V40 choice 29: Review again on a deal where nothing the review reads "
+        "has changed since this ready review (its fingerprint is the same). It comes back at "
+        "once, free, and nothing is sent to AI. Show 'Nothing new since the review on "
+        "{created_at's day}.' with Review anyway, which sends `anyway`. False on every other "
+        "answer",
+        json_schema_extra=no_default_in_types,
+    )
     created_at: datetime
     finished_at: datetime | None = None
     stage: int = Field(
@@ -690,7 +705,11 @@ def wait_key(review_id: uuid.UUID) -> str:
 
 
 def review_out(
-    row: DealReview, *, reused: bool = False, usual_seconds: int | None = None
+    row: DealReview,
+    *,
+    reused: bool = False,
+    unchanged: bool = False,
+    usual_seconds: int | None = None,
 ) -> DealReviewOut:
     """The review as the contract has it. `usual_seconds` is sent only while it runs."""
     status: Literal["reviewing", "ready", "failed"] = (
@@ -711,6 +730,7 @@ def review_out(
         sources=[ReviewSource.model_validate(item) for item in row.sources or []],
         report_used=row.report_used,
         reused=reused,
+        unchanged=unchanged and status == "ready",
         created_at=row.created_at,
         finished_at=row.finished_at,
         stage=row.stage,
@@ -790,6 +810,11 @@ class ReviewPack:
     meetings: int = 0  # the meetings held in the look-back, for "Based on..."
     report_on: date | None = None  # the research report's day, when one is in the facts
     scores: DealScores | None = None
+    # What the review read, for its fingerprint (PLAN-V40 choice 28, `review_fingerprint`): the
+    # deal's fields, its contacts, its company's calls and meetings and lease ends, the research
+    # report, the flags and the score bands. Dates and states only, never a count of days, which
+    # changes every day.
+    read: dict[str, Any] = field(default_factory=dict)
 
     def add(
         self,
@@ -1093,12 +1118,89 @@ async def build_pack(
         )
 
     # Our research on the company, when fresh and the person may see it.
+    report: dict[str, Any] | None = None
     if reports and company is not None:
         row = await fresh_report(session, company, now)
         if row is not None and row.report is not None:
             _report_facts(pack, CompanyReport.model_validate(row.report), row, hidden)
+            report = {
+                "id": str(row.id),
+                "finished_at": row.finished_at.isoformat() if row.finished_at else None,
+                "hidden": sorted(hidden),
+            }
     pack.thin = is_thin(facts.engagement, report=pack.report_used, today=today, days=look_back)
+    pack.read = {
+        "version": FINGERPRINT_VERSION,
+        "deal": {"name": deal.name, "owner": deal.owner, "next_step": step},
+        # Its fields as the checks read them: dates, never a count of days.
+        "facts": facts.model_dump(mode="json"),
+        "contacts": None
+        if contacts is None
+        else sorted(
+            [
+                contact.name or "",
+                contact.job_title or "",
+                _day_text(_melbourne_day(contact.last_activity)),
+            ]
+            for contact in contacts
+        ),
+        "calls": [
+            [
+                call.hubspot_id,
+                call.called_at.isoformat() if call.called_at else None,
+                call.outcome,
+                call.owner,
+                names.get(call.hubspot_contact_id or ""),
+                hashlib.sha256((call.note or "").encode("utf-8")).hexdigest()[:FINGERPRINT_CHARS],
+            ]
+            for call in calls
+        ],
+        "report": report,
+        "rating": checks.rating,
+        "flags": [[result.id, result.state] for result in checks.results],
+        "bands": [scores.admin.band, scores.engagement.band],
+        "stale": sorted(age.id for age in scores.stale if age.stale),
+        "thin": pack.thin,
+    }
     return pack
+
+
+def _day_text(when: date | None) -> str | None:
+    return when.isoformat() if when is not None else None
+
+
+def review_fingerprint(pack: ReviewPack, *, names_ok: bool) -> str:
+    """A short code made from what a review reads (PLAN-V40 choice 28): the same facts give the
+    same code, so a changed code means something changed. Whether names go to Claude is in it
+    too, since it changes what Claude reads. The prompt's version isn't: a new prompt is a new
+    way of asking, not news about the deal, so it never makes every deal's review again."""
+    read = {**pack.read, "names_ok": names_ok}
+    text = json.dumps(read, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:FINGERPRINT_CHARS]
+
+
+def fingerprint_of(row: DealReview) -> str | None:
+    """The fingerprint a review saved, or None: a review made before PLAN-V40 T5-1 has none."""
+    found = (row.facts or {}).get(FINGERPRINT_KEY)
+    return found if isinstance(found, str) else None
+
+
+async def fingerprint_now(
+    session: AsyncSession, deal_id: str, *, settings: Settings, reports: bool, now: datetime
+) -> str | None:
+    """The fingerprint a review of the deal started now would save, with or without a research
+    report (`reports`). Free: it reads our copy only. None for a deal our copy doesn't have."""
+    pack = await build_pack(
+        session,
+        deal_id,
+        now=now,
+        quiet_days=settings.today_quiet_days,
+        reports=reports,
+        hidden=report_rules(settings).hidden,
+    )
+    if pack is None:
+        return None
+    return review_fingerprint(pack, names_ok=settings.hubspot_names_to_claude_ok)
 
 
 def _ago(days: int) -> str:
@@ -1564,6 +1666,9 @@ class ReviewStart:
     reused: bool = False  # a ready review, shown again for free
     joined: bool = False  # one already running for the deal
     new: bool = False  # a new one: the caller runs it (`ReviewRunner.start`)
+    # Review again on a deal whose fingerprint hasn't changed (PLAN-V40 choice 29): the ready
+    # review comes back, free, and nothing is sent.
+    unchanged: bool = False
 
 
 def melbourne_midnight(now: datetime) -> datetime:
@@ -1659,6 +1764,36 @@ async def current_review(
     return None
 
 
+def _newest_ready(
+    deal_id: str, *, settings: Settings, reports: bool, now: datetime
+) -> Select[DealReview]:
+    """The deal's newest ready review from the last `deal_review_reuse_days`. Without the
+    Research tick (`reports`), only one made without a research report."""
+    ready = select(DealReview).where(
+        DealReview.hubspot_deal_id == deal_id,
+        DealReview.status == "ready",
+        DealReview.created_at >= now - timedelta(days=settings.deal_review_reuse_days),
+    )
+    if not reports:
+        ready = ready.where(DealReview.report_used.is_(False))
+    return ready.order_by(DealReview.created_at.desc()).limit(1)
+
+
+async def unchanged_review(
+    session: AsyncSession, deal_id: str, *, settings: Settings, reports: bool, now: datetime
+) -> DealReview | None:
+    """The ready review a new one would only repeat (PLAN-V40 choice 29): the deal's newest ready
+    review from the last `deal_review_reuse_days` that this person may see, when what a new one
+    would read now has the same fingerprint. None when anything changed, when there is no such
+    review, and for a review made before fingerprints (it can't be compared). Free."""
+    newest = _newest_ready(deal_id, settings=settings, reports=reports, now=now)
+    found = await session.scalar(newest)
+    if found is None or (mark := fingerprint_of(found)) is None:
+        return None
+    now_mark = await fingerprint_now(session, deal_id, settings=settings, reports=reports, now=now)
+    return found if now_mark == mark else None
+
+
 async def start_review(
     session: AsyncSession,
     deal_id: str,
@@ -1667,32 +1802,34 @@ async def start_review(
     reports: bool,
     made_by: uuid.UUID | None,
     again: bool = False,
+    anyway: bool = False,
     ahead: bool = False,
     running: Callable[[uuid.UUID], bool] = lambda _: False,
     now: datetime | None = None,
 ) -> ReviewStart:
     """A review of the deal: a ready one from the last `deal_review_reuse_days` (free, unless
     `again`), else the one running for it, else a new one, saved as `reviewing` for the caller to
-    run. Raises `ReviewRefused` for a deal our copy doesn't have, while deal reviews are off, and
-    once today's reviews have reached the day cap: the morning job's own with `ahead` (PLAN-V31
-    T1-4). Asks Claude nothing."""
+    run. `again` on a deal whose fingerprint hasn't changed since its ready review gives that
+    review back (`unchanged`), free, unless `anyway` (Review anyway, PLAN-V40 choice 29). Raises
+    `ReviewRefused` for a deal our copy doesn't have, while deal reviews are off, and once today's
+    reviews have reached the day cap: the morning job's own with `ahead` (PLAN-V31 T1-4). Asks
+    Claude nothing."""
     now = now or datetime.now(UTC)
     if await session.get(HubSpotDeal, deal_id) is None:
         raise ReviewRefused("deal_not_found", DEAL_GONE_TITLE, DEAL_GONE)
     if not again:
-        ready = select(DealReview).where(
-            DealReview.hubspot_deal_id == deal_id,
-            DealReview.status == "ready",
-            DealReview.created_at >= now - timedelta(days=settings.deal_review_reuse_days),
+        found = await session.scalar(
+            _newest_ready(deal_id, settings=settings, reports=reports, now=now)
         )
-        if not reports:  # without the Research tick, only reviews made without a report
-            ready = ready.where(DealReview.report_used.is_(False))
-        found = await session.scalar(ready.order_by(DealReview.created_at.desc()).limit(1))
         if found is not None:
             return ReviewStart(found, reused=True)
     going = await running_review(session, deal_id, running, now)
     if going is not None:
         return ReviewStart(going, joined=True)
+    if again and not anyway:
+        same = await unchanged_review(session, deal_id, settings=settings, reports=reports, now=now)
+        if same is not None:
+            return ReviewStart(same, reused=True, unchanged=True)
     if not settings.deal_review_enabled:
         raise ReviewRefused("deal_review_off", OFF_TITLE, OFF_DETAIL)
     cap = settings.deal_reviews_ahead_cap_usd if ahead else settings.deal_review_cap_usd
@@ -1754,6 +1891,13 @@ class ReviewRunner:
         """Waits for every review that is running (tests, and a clean shutdown)."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+
+    async def until_done(self, review_id: uuid.UUID, *, seconds: float) -> None:
+        """Waits for one review this runner runs to end, however it ends, for at most `seconds`.
+        At once when it isn't running here."""
+        task = self._tasks.get(review_id)
+        if task is not None and not task.done():
+            await asyncio.wait([task], timeout=seconds)
 
     async def stop(self, *, wait_seconds: float = 5.0) -> list[uuid.UUID]:
         """Stops every review this runner started, for a clean shutdown, as call prep's runner
@@ -1897,6 +2041,8 @@ class ReviewRunner:
                 "thin": pack.thin,
                 "admin": pack.scores.admin.value if pack.scores is not None else None,
                 "engagement": pack.scores.engagement.value if pack.scores is not None else None,
+                # PLAN-V40 choice 28: what it read, as a short code (`review_fingerprint`).
+                FINGERPRINT_KEY: review_fingerprint(pack, names_ok=context.names_ok),
             }
             row.stage = 2  # Claude writes the review
             await session.commit()  # nothing is held while Claude answers

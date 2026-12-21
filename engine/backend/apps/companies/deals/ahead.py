@@ -7,11 +7,14 @@
   stale, the most recently changed first. The saved review is the deal's newest ready review made
   without a research report, which everyone with the Deals tick may see. It is stale when:
   - there is none;
-  - it is older than the deal's last change in our HubSpot copy (`hubspot_updated_at`, HubSpot's
-    "Last modified date", read by the sync);
-  - or it would be older than `deal_review_reuse_days` (7) before today ends in Melbourne. The
+  - it would be older than `deal_review_reuse_days` (7) before today ends in Melbourne. The
     deal page shows a ready review only that long, so last Monday's morning review is made again
-    this Monday morning, not left to run out a few minutes after the job looked.
+    this Monday morning, not left to run out a few minutes after the job looked;
+  - or what it read changed (PLAN-V40 choice 28): its fingerprint (`review.review_fingerprint`)
+    differs from what a review would read now. A review made before fingerprints has none: it
+    is stale when it is older than the deal's last change in our HubSpot copy
+    (`hubspot_updated_at`, HubSpot's "Last modified date", read by the sync), as before.
+  An unchanged deal whose review is under 7 days old is skipped, free (`Morning.unchanged`).
 - **How:** with the deal review's own code (`review.py`): `start_review` saves it, and the Deals
   tab's runner writes it. So a deal opened after the job shows its review at once, free, as a ready
   review from the last 7 days. Each is made without a research report and with nobody behind it
@@ -28,25 +31,38 @@
 Its ref is `deal-reviews-ahead:<date>`, not a run. When the backend stops, the job starts no more
 reviews, and the ones running stop with the deal review runner (`stop_deal_reviews` in app.py).
 No name of a deal, a company or a person goes to a log line here.
+
+**Made again when the deal changes** (PLAN-V40 choice 28, `deals_changed`): when someone changes a
+deal through Contour HQ (a logged call that landed in HubSpot, `note_batch.NoteSender`, or Fill
+in HubSpot, `update.send_fills`), each open deal it touches whose newest ready review from the
+last 7 days read something else gets that review made again in the background: the way it was
+made (with the research report if it read one), with nobody behind it, in Claude's Jobs lane
+behind the lane's other requests, within the same cap as the morning's (`deal_reviews_ahead_cap_
+usd`, the search log's note "made ahead"). A deal with no recent review gets none: the morning job
+or its page makes it. While deal reviews are off, nothing is made. One running for the deal is
+waited for, then the fingerprint is read again, so two quick changes never make two reviews of
+the same facts.
 """
 
 import asyncio
 import contextlib
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any, Final, cast
+from typing import Any, Final, Literal, cast
 
 from fastapi import FastAPI
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.deals import review as reviews
 from apps.companies.deals.checks import MELBOURNE
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import ReviewContext, ReviewRefused, ReviewRunner
+from core import work
 from core.claude.client import Claude, configure_claude, get_claude
 from core.config import Settings
 from core.db.engine import get_sessionmaker
@@ -72,6 +88,10 @@ DEFAULT: Final = DefaultSchedule(
 )
 MAX_DEALS: Final = 300  # the most one morning looks at; its cap usually stops it first
 TYPICAL_REVIEW_USD: Final = Decimal("0.05")  # TBC: T1-6 measures what a review costs
+# Made again (PLAN-V40 choice 28): how long one waits for a review running for the deal before it
+# reads the fingerprint again, and how many times. A review usually takes under a minute.
+AGAIN_WAIT_SECONDS: Final = 240.0
+AGAIN_ROUNDS: Final = 3
 
 WEEKEND: Final = "It's the weekend. The morning deal reviews run on weekdays."
 REVIEWS_OFF: Final = "Deal reviews are switched off in Admin, Settings."
@@ -96,7 +116,9 @@ STOPS: Final = {"day_cap": STOP_CAP, "daily_limit": STOP_DAILY, "claude_setup": 
 def _state(app: FastAPI) -> dict[str, Any]:
     state: dict[str, Any] | None = getattr(app.state, "deal_reviews_ahead", None)
     if state is None:
-        state = {"task": None}
+        # task: this morning's job. again: the made-again tasks running (choice 28). stopping: the
+        # backend is stopping, so nothing new starts.
+        state = {"task": None, "again": set(), "stopping": False}
         app.state.deal_reviews_ahead = state
     return state
 
@@ -133,46 +155,89 @@ def stale_before(settings: Settings, now: datetime) -> datetime:
     return (day_end - timedelta(days=settings.deal_review_reuse_days)).astimezone(UTC)
 
 
-def _stale(since: datetime) -> Select[str]:
-    """The active deals whose saved review is stale (see the module text)."""
+def _stale(since: datetime, *, marked: bool = False) -> Select[str]:
+    """The active deals whose saved review is stale by its age or by the deal's last change in
+    our copy (see the module text). With `marked`, also every deal whose saved review has a
+    fingerprint, which only reading the deal now can settle (`due`)."""
     saved = (
-        select(DealReview.hubspot_deal_id, func.max(DealReview.created_at).label("made_at"))
+        select(
+            DealReview.hubspot_deal_id,
+            DealReview.created_at.label("made_at"),
+            DealReview.facts[reviews.FINGERPRINT_KEY].astext.label("mark"),
+        )
         .where(DealReview.status == "ready", DealReview.report_used.is_(False))
-        .group_by(DealReview.hubspot_deal_id)
+        .ext(distinct_on(DealReview.hubspot_deal_id))
+        .order_by(DealReview.hubspot_deal_id, DealReview.created_at.desc())
         .subquery("saved")
     )
     deal = HubSpotDeal
+    stale = [
+        saved.c.made_at.is_(None),
+        saved.c.made_at < since,
+        saved.c.made_at < deal.hubspot_updated_at,
+    ]
+    if marked:
+        stale.append(saved.c.mark.is_not(None))
     return (
         active_deals()
         .with_only_columns(deal.hubspot_deal_id)
         .outerjoin(saved, saved.c.hubspot_deal_id == deal.hubspot_deal_id)
-        .where(
-            or_(
-                saved.c.made_at.is_(None),
-                saved.c.made_at < since,
-                saved.c.made_at < deal.hubspot_updated_at,
-            )
-        )
+        .where(or_(*stale))
     )
 
 
 async def stale_deals(
-    session: AsyncSession, since: datetime, *, limit: int = MAX_DEALS
+    session: AsyncSession, since: datetime, *, marked: bool = False, limit: int = MAX_DEALS
 ) -> list[str]:
-    """The deals to review this morning, the most recently changed first."""
+    """The deals to look at this morning, the most recently changed first. Without `marked`
+    (the estimate), a deal whose review has a fingerprint counts only by its age and its last
+    change in our copy, which may count one that turns out unchanged."""
     deal = HubSpotDeal
     rows = await session.scalars(
-        _stale(since)
+        _stale(since, marked=marked)
         .order_by(deal.hubspot_updated_at.desc().nulls_last(), deal.hubspot_deal_id)
         .limit(limit)
     )
     return list(rows)
 
 
-async def still_stale(session: AsyncSession, deal_id: str, since: datetime) -> bool:
-    """Whether the deal still needs a review: someone may have opened it since the list was made."""
-    found = await session.scalar(_stale(since).where(HubSpotDeal.hubspot_deal_id == deal_id))
-    return found is not None
+type Due = Literal["due", "fresh", "unchanged"]
+
+
+async def saved_review(session: AsyncSession, deal_id: str) -> DealReview | None:
+    """The deal's saved review: its newest ready review made without a research report."""
+    found: DealReview | None = await session.scalar(
+        select(DealReview)
+        .where(
+            DealReview.hubspot_deal_id == deal_id,
+            DealReview.status == "ready",
+            DealReview.report_used.is_(False),
+        )
+        .order_by(DealReview.created_at.desc())
+        .limit(1)
+    )
+    return found
+
+
+async def due(
+    session: AsyncSession, deal_id: str, *, since: datetime, settings: Settings, now: datetime
+) -> Due:
+    """Whether the deal's saved review needs making again now (see the module text): `due`;
+    `fresh`, made since the deal's last change by a review with no fingerprint (someone opened
+    it since the list was made); or `unchanged`, under 7 days old with the same fingerprint as
+    the deal now (PLAN-V40 choice 28). Free: it reads our copy only."""
+    saved = await saved_review(session, deal_id)
+    if saved is None or saved.created_at < since:
+        return "due"
+    mark = reviews.fingerprint_of(saved)
+    if mark is None:
+        deal = await session.get(HubSpotDeal, deal_id)
+        changed_at = deal.hubspot_updated_at if deal is not None else None
+        return "due" if changed_at is not None and saved.created_at < changed_at else "fresh"
+    now_mark = await reviews.fingerprint_now(
+        session, deal_id, settings=settings, reports=False, now=now
+    )
+    return "unchanged" if now_mark == mark else "due"
 
 
 # --- One morning ---------------------------------------------------------------------------------
@@ -185,6 +250,7 @@ class Morning:
     reviewed: int = 0
     failed: int = 0
     skipped: int = 0  # reviewed by someone since the list was made, or gone from our copy
+    unchanged: int = 0  # nothing it reads changed since its review (PLAN-V40 choice 28)
     spent_usd: Decimal = Decimal(0)
     stopped: str | None = None
 
@@ -193,6 +259,7 @@ class Morning:
             "reviewed": self.reviewed,
             "failed": self.failed,
             "skipped": self.skipped,
+            "unchanged": self.unchanged,
             "spent_usd": str(self.spent_usd),
             "stopped": self.stopped,
         }
@@ -236,23 +303,27 @@ async def review_ahead(app: FastAPI, settings: Settings, now: datetime | None = 
     going: dict[asyncio.Task[None], uuid.UUID] = {}
     try:
         async with sessions() as session:
-            deals = await stale_deals(session, since)
+            deals = await stale_deals(session, since, marked=True)
         for deal_id in deals:
             while len(going) >= settings.deal_reviews_ahead_at_once:
                 await _settle(sessions, going, morning, every=False)
             if morning.stopped is not None:
                 break
             async with sessions() as session:
+                # Someone may have opened it since the list was made, and a review with a
+                # fingerprint is made again only when what it reads changed.
+                now_due = await due(session, deal_id, since=since, settings=settings, now=now)
+                if now_due != "due":
+                    if now_due == "unchanged":
+                        morning.unchanged += 1
+                    else:
+                        morning.skipped += 1
+                    continue
                 # What is spent, and a hold for each review still running and for this one: what
                 # one cost today on average, or the usual cost before one has cost anything.
-                spent, paid_for = await reviews.reviewed_today(session, now, ahead=True)
-                each = spent / paid_for if paid_for and spent > 0 else TYPICAL_REVIEW_USD
-                if spent + each * (len(going) + 1) > cap:
+                if not await room_for(session, now, cap=cap, running=len(going)):
                     morning.stopped = STOP_CAP
                     break
-                if not await still_stale(session, deal_id, since):
-                    morning.skipped += 1
-                    continue
                 try:
                     started = await reviews.start_review(
                         session,
@@ -260,7 +331,8 @@ async def review_ahead(app: FastAPI, settings: Settings, now: datetime | None = 
                         settings=settings,
                         reports=False,
                         made_by=None,
-                        again=True,  # the list says it is stale, even while it is reused
+                        again=True,  # `due` says it is stale, even while it is reused
+                        anyway=True,
                         ahead=True,
                         running=runner.running,
                         now=now,
@@ -287,6 +359,147 @@ async def review_ahead(app: FastAPI, settings: Settings, now: datetime | None = 
         return morning
     log.info("deal_reviews_ahead_done", extra=morning.log_extra())
     return morning
+
+
+async def room_for(session: AsyncSession, now: datetime, *, cap: Decimal, running: int) -> bool:
+    """Whether one more review made ahead or made again fits today's cap for them, with a hold for
+    each one still `running` and for the next: what one cost today on average, or the usual cost
+    before one has cost anything."""
+    spent, paid_for = await reviews.reviewed_today(session, now, ahead=True)
+    each = spent / paid_for if paid_for and spent > 0 else TYPICAL_REVIEW_USD
+    return spent + each * (running + 1) <= cap
+
+
+# --- Made again when the deal changes (PLAN-V40 choice 28) --------------------------------------
+
+
+def deals_changed(
+    app: FastAPI, *, company_id: str | None = None, deal_id: str | None = None
+) -> asyncio.Task[int] | None:
+    """Someone changed a deal through Contour HQ: the open deals of `company_id` (a logged call
+    landed in HubSpot) or the one `deal_id` (Fill in HubSpot wrote to it). Their reviews are made
+    again in the background where what they read changed (see the module text). It never waits
+    and never raises: the task comes back for a test, or None when the backend is stopping or
+    neither is given."""
+    if company_id is None and deal_id is None:
+        return None
+    state = _state(app)
+    if state["stopping"]:
+        return None
+    tasks: set[asyncio.Task[int]] = state["again"]
+    # Nobody waits on it: Claude's Jobs lane, behind the lane's other requests (PLAN-V27 choice 20).
+    with work.doing(work.Work(lane="jobs", behind=True)):
+        task = asyncio.create_task(
+            make_again(app, company_id=company_id, deal_id=deal_id), name="deal-reviews-again"
+        )
+    tasks.add(task)
+    task.add_done_callback(tasks.discard)
+    return task
+
+
+async def _touched(
+    session: AsyncSession, *, company_id: str | None, deal_id: str | None
+) -> list[str]:
+    """The open deals a change touched: the company's, or the one deal while it is open."""
+    deal = HubSpotDeal
+    found = active_deals().with_only_columns(deal.hubspot_deal_id)
+    if deal_id is not None:
+        found = found.where(deal.hubspot_deal_id == deal_id)
+    if company_id is not None:
+        found = found.where(deal.hubspot_company_id == company_id)
+    return list(await session.scalars(found.order_by(deal.hubspot_deal_id)))
+
+
+async def make_again(
+    app: FastAPI, *, company_id: str | None = None, deal_id: str | None = None
+) -> int:
+    """`deals_changed`'s work, to the end: how many reviews it started. Each starts in the deal
+    review runner and runs on its own."""
+    try:
+        settings = await _settings(app)
+        if not settings.deal_review_enabled:
+            return 0
+        sessions = _sessions(app)
+        async with sessions() as session:
+            deals = await _touched(session, company_id=company_id, deal_id=deal_id)
+        started = 0
+        for one in deals:
+            started += await _again(app, settings, one)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        log.exception("deal_reviews_again_failed")
+        return 0
+    if started:
+        log.info("deal_reviews_made_again", extra={"started": started})
+    return started
+
+
+async def _again(app: FastAPI, settings: Settings, deal_id: str) -> int:
+    """One deal: its newest ready review from the last `deal_review_reuse_days`, made again the
+    way it was made when what it reads changed. 1 when one started, else 0. A review running for
+    the deal is waited for first, then the fingerprint is read again."""
+    runner = runner_of(app)
+    for _ in range(AGAIN_ROUNDS):
+        async with _sessions(app)() as session:
+            outcome = await _try_again(session, runner, settings, deal_id, datetime.now(UTC))
+        if isinstance(outcome, int):
+            return outcome
+        if not runner.running(outcome):
+            return 0  # not this backend's: it settles on its own
+        await runner.until_done(outcome, seconds=AGAIN_WAIT_SECONDS)
+    return 0
+
+
+async def _try_again(
+    session: AsyncSession, runner: ReviewRunner, settings: Settings, deal_id: str, now: datetime
+) -> int | uuid.UUID:
+    """`_again`'s one try: 1 when a review started, 0 when none is needed or allowed, or the id
+    of the review running for the deal, to wait for."""
+    going = await reviews.running_review(session, deal_id, runner.running, now)
+    if going is not None:
+        return going.id
+    last = await session.scalar(
+        select(DealReview)
+        .where(
+            DealReview.hubspot_deal_id == deal_id,
+            DealReview.status == "ready",
+            DealReview.created_at >= now - timedelta(days=settings.deal_review_reuse_days),
+        )
+        .order_by(DealReview.created_at.desc())
+        .limit(1)
+    )
+    mark = reviews.fingerprint_of(last) if last is not None else None
+    if last is None or mark is None:
+        return 0  # no recent review to make again, or one made before fingerprints
+    reports = last.report_used
+    now_mark = await reviews.fingerprint_now(
+        session, deal_id, settings=settings, reports=reports, now=now
+    )
+    if now_mark == mark:
+        return 0  # nothing it reads changed: no request
+    if not await room_for(session, now, cap=settings.deal_reviews_ahead_cap_usd, running=0):
+        log.info("deal_review_again_capped", extra={"deal_id": deal_id})
+        return 0
+    try:
+        started = await reviews.start_review(
+            session,
+            deal_id,
+            settings=settings,
+            reports=reports,
+            made_by=None,
+            again=True,
+            anyway=True,  # the fingerprint was just read
+            ahead=True,
+            running=runner.running,
+            now=now,
+        )
+    except ReviewRefused:
+        return 0  # switched off, its cap is spent, or the deal is gone
+    if not started.new:
+        return started.review.id  # someone started one meanwhile
+    runner.start(started.review.id, replace(ReviewContext.made_ahead(settings), reports=reports))
+    return 1
 
 
 # --- The schedule --------------------------------------------------------------------------------
@@ -366,12 +579,20 @@ def check_deal_reviews_ahead_settings(settings: dict[str, Any]) -> dict[str, Any
 
 
 async def stop_reviews_ahead(app: FastAPI) -> None:
-    """When the backend stops: the morning job starts no more reviews. The ones it started stop
-    with the deal review runner (`stop_deal_reviews`), each failed in plain words, with what it
-    had spent logged."""
+    """When the backend stops: the morning job and the made-again work (choice 28) start no more
+    reviews. The ones they started stop with the deal review runner (`stop_deal_reviews`), each
+    failed in plain words, with what it had spent logged."""
     state: dict[str, Any] | None = getattr(app.state, "deal_reviews_ahead", None)
-    task: asyncio.Task[Morning] | None = state["task"] if state is not None else None
-    if task is not None and not task.done():
-        task.cancel()
+    if state is None:
+        return
+    state["stopping"] = True
+    task: asyncio.Task[Morning] | None = state["task"]
+    tasks: list[asyncio.Task[Any]] = [*state["again"]]
+    if task is not None:
+        tasks.append(task)
+    for one in tasks:
+        if not one.done():
+            one.cancel()
+    for one in tasks:
         with contextlib.suppress(asyncio.CancelledError, Exception):
-            await task
+            await one

@@ -185,7 +185,7 @@ async def test_each_new_field_is_kept_or_dropped_by_its_rule(
         }
     )
     plain = await review(session_factory, FakeClaude(review_answer=sample_review()))
-    row = await review(session_factory, FakeClaude(review_answer=answer), again=True)
+    row = await review(session_factory, FakeClaude(review_answer=answer), anyway=True)
 
     out = review_out(row)
     assert out.status == "ready" and out.review is not None
