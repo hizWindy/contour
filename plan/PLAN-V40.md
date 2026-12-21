@@ -584,6 +584,7 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - **Done when:** tests show both scores in the table and the card; the two orders in the URL and the menu; J and K following the order; and nothing scrolls sideways at 390px. Built, waiting for a look.
 - [ ] **T3-5. The check of Part 3.** `user-sim` as a rep on their own deal, as Levi on a rep's deal and as a Viewer, at 1440, 1280 and 390px; and `design-review`.
   - **Done when:** the findings are fixed or in the Log.
+  - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): no `user-sim` or `design-review` round. The builder's tests and `scripts/deal-page.js` stand in for it, and each screen stays "waiting for a look".
 
 ## Part 4: The company page (Fable may improve the layout)
 
@@ -609,16 +610,21 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - **Done when:** tests show the same facts give the same fingerprint, and a changed call, field, flag or band gives a new one; Review again on an unchanged deal answers at once and sends nothing; a logged call starts one background review, within the cap; and the morning job skips an unchanged deal whose review is under 7 days old.
 - [ ] **T5-2. Made ahead, 3 at a time, and one deal ahead.** (`ahead.py`, `api_deals.py`, `core/config.py`; F `apps/deals/use-review.ts`, `deal-page.tsx`.) Choices 27 and 31.
   - **Done when:** tests show the morning job runs 3 at once when the lane allows; and the look-ahead starts one review for the next deal after 2 seconds, and none for J and K pressed quickly, past the cap, for a Viewer, or with the setting at 0.
+  - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): the morning job's 3 at a time is built. The look-ahead (choice 31) moves to a later plan.
 - [ ] **T5-3. The verdict first, as it arrives.** (`core/claude/client.py`, `review.py`, `review.md`.) Choices 32 and 33.
   - **Done when:** tests with a fake stream show each part saved in order once it's complete and checked; a part that fails the source check is never saved; a cut-off keeps the parts already checked and retries as today; and the prompt's version changes.
+  - **Moved to a later plan** (21 Dec, Al-khair's ask for a faster, simpler build).
 - [ ] **T5-4. The last review stays on screen.** (F `apps/deals/review.tsx`, `use-review.ts`.) Choice 30.
   - **Done when:** tests show "From 3 Dec · Updating…" over the last review, the new parts arriving one by one, the swap in place with no jump, and the checks' version for a deal with no review. Built, waiting for a look.
+  - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): a deal shows its last ready review while a new one is made, with no wait and no blank. "Updating…", the parts one by one and the swap in place move to a later plan.
 - [ ] **T5-5. The cache, the effort, fast mode and the times.** (`core/claude/client.py`, `core/config.py`, `core/ai_check.py`, the search log, Admin → AI tasks.) Choices 34 to 37.
   - Fast mode is a setting for the deal review, off by default, and sent only on a review someone waits for. The AI check gets one more setup, "Claude Opus 5.5, high, fast", and reports the time to the verdict too.
   - The `claude-api` skill's `latency-optimize` can read the review's code and Anthropic's live pages for anything newer than this plan. That's free. Its timed runs wait for M1.
   - **Done when:** tests show the fixed part comes first and is marked for the cache; fast mode goes only with a review someone waits for, and a "too many requests" answer falls back to normal speed; and the search log keeps the time to the verdict, the time to finish and the speed.
+  - **Moved to a later plan** (21 Dec, Al-khair's ask for a faster, simpler build).
 - [ ] **T5-6. The check of Part 5.** The `review-agent` runs `flow-trace` on the look-ahead and on a review made again after a change, and `security-check` on the cost guards. `user-sim` presses J through "Lowest admin first" at 1280px.
   - **Done when:** the findings are fixed or in the Log.
+  - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): no separate check. The builder's tests, and every test once before the merge, stand in for it.
 
 ## Part 6: Key projects, quicker to work
 
@@ -660,6 +666,7 @@ The canvas copy in `design/prototypes/key-projects/` is the reference for each s
   - Done on 21 Dec 2026 (`289c4d48`, `6aebba53`). Built, waiting for a look.
 - [ ] **T6-7. The check of Part 6, and DESIGN.md.** `user-sim` as the chair (the Run tick), as a rep and as a Viewer, at 1440, 1280 and 390px, and by keyboard alone. `flow-trace` on a card's save and on "Take it off the list" with Undo. `security-check` on the Excel file. `design-review`. DESIGN.md's Key projects lines say where each button is, the panel's four tabs, the cards' buttons and the file.
   - **Done when:** the findings are fixed or in the Log.
+  - The review ran (Log), and its fixes are being made. The `user-sim` and `design-review` rounds are cut (21 Dec, Al-khair's ask for a faster, simpler build): every test runs once before the merge, and each screen stays "waiting for a look".
 
 ## Merge, checks and going live
 
@@ -835,3 +842,13 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **T2-5, questions** (each **TBC**, Al-khair):
     - May research words go into a HubSpot task at all? As built, no: code's words go instead.
     - Should a second Send to {owner} for the same deal on the same day be refused, or warned about? As built, neither.
+  - **A faster build, on Al-khair's word.** Told it needed about 9 more hours, he asked for it much faster and simpler, to save usage. So:
+    - **No separate checks after each part.** T3-5 and T5-6 are cut. T4-5 and T6-7 end with the fixes their reviews found. The builders' own tests and scripts, and one run of every test before the merge, stand in for them. Each screen stays "waiting for a look".
+    - **Part 5 keeps the basics:** T5-1 (the fingerprint, and a review made again after a change), the morning job's 3 at a time, and the last ready review shown while a new one is made.
+    - **Moved to a later plan:** the look-ahead (T5-2's second half), the parts arriving one by one and "Updating…" (T5-3 and most of T5-4), and the cache, the effort, fast mode and the times (T5-5). Choices 31 to 37, and most of 30, wait with them.
+  - **T2-5's fixes, first half** (lane D3, 5 commits from `c422215a`):
+    - **Send to {owner} sends exactly what the check showed:** the deal, company, owner, subject, body and due day. If any changed, it answers "The list changed since you checked it. Check it again, then send." A send needs a check under the same key. A key used for another deal sends nothing. A send already under way carries on without the comparison.
+    - **In the task, a line backed by research gets code's words.** A line backed by a call keeps its sentence, with each web address swapped for "[link left out]". HubSpot's own facts, like a meeting, count with calls. The page is unchanged.
+    - **The sync skips a deal saved after it began,** so it can't undo a field's new age. A new test shows Contour HQ's own saves stamp a field's new age.
+    - **A gap goes once HubSpot changed the field after the review,** to the exact time, not the day. Dropping a line whose value changed needs a fingerprint of each value: moved to a later plan.
+    - **TBC:** whether HubSpot turns a bare domain, like northwind.com.au, into a link by itself.
