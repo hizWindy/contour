@@ -8,9 +8,10 @@ Also here: the page's `gaps` (the three groups, the one line and the task in wor
 button is hidden for (a Viewer, an account marked No HubSpot user, a deal with no owner), an
 owner who left HubSpot, nothing to fix, and sign-in off.
 
-And T2-5's fixes (the reviewer's probes E, F, G and I2): the send sends what the check showed,
-or nothing (409 `gaps_changed`: the list or the owner changed during the hold, no check under
-the key, or a key used for another deal); and a send that timed out is still looked for.
+And T2-5's fixes (the reviewer's probes E, F, G, J and I2): the send sends what the check
+showed, or nothing (409 `gaps_changed`: the list or the owner changed during the hold, no check
+under the key, or a key used for another deal); a send that timed out is still looked for; and
+the task carries no research words and no link AI wrote.
 
 Made-up names only (Northwind, Sample Logistics Pty Ltd, Sample Freight Pty Ltd, Mia Sample,
 Lee Sample, Old Sample, Tom Hale).
@@ -333,12 +334,19 @@ async def test_a_review_that_lands_during_the_hold_stops_the_send(
     assert checked.json()["task"]["subject"] == SUBJECT  # 2 things
     refused_as_changed(sent)
     assert row.status == "previewed" and asked == ["get_companies"]  # the check's read only
-    # The new check shows 3 things, and the send sends those.
+    # The new check shows 3 things, and the link is left out of the task's words.
     task = again.json()["task"]
     assert task["subject"] == "Fix 3 things on Sample Logistics - Level 3 in HubSpot"
+    assert task["body"].endswith(
+        "Doesn't match:\n"
+        "- Close date. Says March 2027, but the call says January. See [link left out]"
+    )
+    assert again.json()["gaps"][-1]["words"] == EVIL  # the page's row is the review's own
     assert made.status_code == 201, made.text
     [sent_task] = hubspot.tasks.values()
     assert sent_task.properties["hs_task_subject"] == task["subject"]
+    html = sent_task.properties["hs_task_body"] or ""
+    assert "evil.example" not in html and "<a " not in html and "[link left out]" in html
 
 
 async def test_an_owner_changed_during_the_hold_stops_the_send(
@@ -405,6 +413,33 @@ async def test_a_send_that_timed_out_is_looked_for_again_though_the_list_changed
     assert (again.status_code, again.json()["status"]) == (200, "uncertain"), again.text
     assert again.json()["id"] == first.json()["id"]
     assert hubspot.calls.count("create_tasks") == 1 and not hubspot.tasks  # never sent blind
+
+
+async def test_a_research_line_goes_into_the_task_in_codes_words(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    """Probe J: a line resting on the research went into the task of an owner without the
+    Research tick, whose own page hides that line. Now its words stay in Contour HQ."""
+    await three_deals(world)
+    research = "Our research says they move to a new HQ in Docklands in 2027."
+    await add(world, a_review("702", research, sources=["R1"], report_used=True))
+    async with signed_in(world, "mia", owner="o1", features=TICK) as (mia, _):
+        mia_page = await got(mia, f"{DEALS}/702", owner="everyone")
+    ticks: tuple[Any, ...] = (*TICK, "companies.research")
+    async with signed_in(world, "lee", owner="o2", features=ticks) as (lee, _):
+        checked = await preview(lee, "702", "card-1")
+        sent = await send(lee, "702", "card-1")
+
+    assert all(gap["kind"] != "doesnt_match" for gap in mia_page["gaps"]["items"])
+    assert checked.json()["gaps"][-1]["words"] == research  # Lee may read it on the page
+    assert checked.json()["task"]["body"].endswith(
+        "Doesn't match:\n- Close date. Our research disagrees. See the deal in Contour HQ."
+    )
+    assert sent.status_code == 201, sent.text
+    [task] = hubspot.tasks.values()
+    assert task.properties["hubspot_owner_id"] == "o1"
+    body = task.properties["hs_task_body"] or ""
+    assert "Docklands" not in body and "Our research disagrees." in body
 
 
 async def test_two_cards_are_two_tasks_and_the_words_are_never_the_websites(

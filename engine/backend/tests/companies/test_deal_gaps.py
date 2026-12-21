@@ -4,6 +4,8 @@ no database, no AI and no HubSpot. The routes are tested in test_deal_gaps_send.
 - Three groups in order (missing, not updated for a while, doesn't match), each field once.
 - A doesn't-match line is left out once HubSpot changed the field after the review.
 - The one line, the row's words and the task's subject, body and due day, as the plan words them.
+- In the task, a doesn't-match line that cites the research says code's words, and one that
+  rests on calls loses every web address (T2-5, finding 3). The page's row keeps the sentence.
 - Send to {owner}'s task is hidden with nothing to fix, no owner, or a person who may not send,
   and offers Copy while HubSpot can't take it.
 
@@ -16,6 +18,9 @@ import pytest
 
 from apps.companies.deals.gaps import (
     BODY_MAX_CHARS,
+    CALL_WORDS,
+    LINK_GONE,
+    RESEARCH_WORDS,
     SUBJECT_MAX_CHARS,
     UP_TO_DATE,
     DealGap,
@@ -26,6 +31,8 @@ from apps.companies.deals.gaps import (
     sentence,
     task_body,
     task_subject,
+    task_words,
+    without_links,
 )
 from apps.companies.deals.playbook import MissingField
 from apps.companies.deals.review import ReviewBody, ReviewFill, ReviewMismatch
@@ -209,6 +216,73 @@ def test_the_body_has_one_line_a_gap_under_its_group() -> None:
     # A group with no gap has no heading.
     only = deal_gaps(missing=[AMOUNT], ages=[], review=None, review_made=None, today=TODAY)
     assert task_body(only) == "Missing:\n- Amount. Empty. Needed at this stage."
+
+
+def one_line(text: str, *sources: str) -> DealGap:
+    review = ReviewBody(doesnt_match=[mismatch("close_date", "Close date", text, *sources)])
+    [gap] = deal_gaps(missing=[], ages=[], review=review, review_made=MADE, today=TODAY)
+    return gap
+
+
+def test_a_line_that_cites_the_research_never_carries_its_words_into_the_task() -> None:
+    """T2-5, finding 3 (probe J): a line resting on the research report went into the task of an
+    owner without the Research tick, whose own page hides that line. Now code's words go."""
+    words = "Our research says they move to a new HQ in Docklands in 2027."
+    for sources in (("R1",), ("C1", "R2"), ("F3", "R12")):
+        gap = one_line(words, *sources)
+        assert gap.words == words  # the page's row is unchanged
+        assert task_words(gap) == RESEARCH_WORDS
+        body = task_body([gap])
+        assert body == f"Doesn't match:\n- Close date. {RESEARCH_WORDS}"
+        assert "Docklands" not in body
+    assert RESEARCH_WORDS == "Our research disagrees. See the deal in Contour HQ."
+
+
+def test_a_line_that_rests_on_calls_keeps_its_sentence_with_every_web_address_taken_out() -> None:
+    """T2-5, finding 3 (probes 3 and F): a call-backed line's link reached HubSpot as a link."""
+    plain = one_line(LEASE, "C2", "F4")  # a call and one of HubSpot's own facts
+    assert task_words(plain) == LEASE
+    link = one_line("Says March 2027, but the call says January. See https://evil.example/x", "C1")
+    assert task_words(link) == f"Says March 2027, but the call says January. See {LINK_GONE}"
+    assert link.words.endswith("https://evil.example/x")  # the page's row is unchanged
+    body = task_body([link])
+    assert "evil" not in body and "http" not in body and LINK_GONE in body
+    # A sentence that is only web addresses says a call disagrees.
+    bare = one_line("https://evil.example/x www.evil.example", "C1")
+    assert task_words(bare) == CALL_WORDS == "A call disagrees. See the deal in Contour HQ."
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://evil.example/fix",
+        "HTTP://EVIL.EXAMPLE",
+        "ftp://files.example/x.zip",
+        "hxxps://evil.example/x",
+        "www.evil.example",
+        "evil.example/fix?now=1",
+        "northwind.com.au/about",
+        "northwind.com.au",
+        "evil.example",
+        "sample.io",
+    ],
+)
+def test_every_kind_of_web_address_is_taken_out(address: str) -> None:
+    assert without_links(f"See {address} now.") == f"See {LINK_GONE} now."
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Says A$1.2M, but the call says A$9M.",
+        "The call says 3.5 floors, e.g. about 1,200 m2.",
+        "They move to St.Kilda Road in March.",
+        "Northwind Pty.Ltd signs in June.",
+        "Level 3, 120 Collins St. The lease ends 30.06.2027.",
+    ],
+)
+def test_words_that_only_look_like_a_web_address_stay(words: str) -> None:
+    assert without_links(words) == words
 
 
 def test_a_long_line_is_cut_and_the_body_fits_the_task() -> None:

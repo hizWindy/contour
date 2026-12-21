@@ -12,13 +12,18 @@
   the four fields whose age we read).
 - **The one line** (`sentence`): "HubSpot needs 4 fixes: amount, next step, overview, close
   date." With no gap: "HubSpot is up to date."
-- **The task** (`task_words`): "Fix 4 things on {deal} in HubSpot", one line a gap, due in 2
-  working days (TBC, A6). Its words are made here, never by AI, though a doesn't-match line
-  carries the review's own sentence.
+- **The task** (`task_body`): "Fix 4 things on {deal} in HubSpot", one line a gap, due in 2
+  working days (TBC, A6). Its words are made here, never by AI. A doesn't-match line is the
+  only AI sentence that may go into HubSpot (T2-5, finding 3): only when it rests on calls and
+  HubSpot's own facts, with every web address taken out ("[link left out]"). A line that cites
+  the research report gets code's words: "Our research disagrees. See the deal in Contour HQ."
+  So no research words, and no link AI wrote, reach a HubSpot task. The page's rows keep the
+  review's own sentence: each person sees what their ticks allow.
 
 Nothing here writes to a log.
 """
 
+import re
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Final, Literal
@@ -27,7 +32,7 @@ from pydantic import Field
 
 from apps.companies.deals.checks import MELBOURNE
 from apps.companies.deals.playbook import MissingField
-from apps.companies.deals.review import ReviewBody
+from apps.companies.deals.review import LETTERS, ReviewBody
 from apps.companies.deals.scores import FieldAge
 from apps.companies.deals.verdict import short_day
 from core.api.models import OutModel
@@ -46,6 +51,22 @@ SUBJECT_MAX_CHARS: Final = 200  # the task route's limit
 BODY_MAX_CHARS: Final = 2_000  # the task route's limit
 LINE_MAX_CHARS: Final = 300  # one gap's words in the task
 DAYS_UNTIL_MONTHS: Final = 90  # "70 days ago", then "4 months ago"
+# A doesn't-match line in the task (T2-5, finding 3). A fact from the research report has an id
+# like R1. A line that cites one never carries its words into HubSpot.
+RESEARCH_SOURCE: Final = re.compile(rf"{LETTERS['report']}\d+")
+RESEARCH_WORDS: Final = "Our research disagrees. See the deal in Contour HQ."
+CALL_WORDS: Final = "A call disagrees. See the deal in Contour HQ."  # nothing left but links
+LINK_GONE: Final = "[link left out]"
+# A web address, wherever AI wrote one: with a scheme (https://, or any other), with www., a
+# host and a path (northwind.example/fix), or a host alone on a common web ending (northwind.com.au,
+# evil.example). Every repeat has an upper limit, so a long line can't hold up the backend.
+WEB_ADDRESS: Final = re.compile(
+    r"(?:\b[a-z][a-z0-9+.-]{0,20}://|\bwww\.)\S{0,2000}"
+    r"|\b(?:[a-z0-9-]{1,63}\.){1,10}[a-z]{2,24}/\S{0,2000}"
+    r"|\b(?:[a-z0-9-]{1,63}\.){1,10}"
+    r"(?:com|net|org|edu|gov|io|co|au|nz|uk|info|biz|app|dev|ai|me|site|online|example)\b",
+    re.IGNORECASE,
+)
 
 
 class DealGap(OutModel):
@@ -233,12 +254,36 @@ def task_subject(deal_name: str, count: int) -> str:
     return f"{start}{_cut(deal_name, room) or 'this deal'}{end}"
 
 
+def without_links(words: str) -> str:
+    """The words with every web address taken out: each one reads "[link left out]"."""
+    return WEB_ADDRESS.sub(LINK_GONE, words)
+
+
+def task_words(gap: DealGap) -> str:
+    """A gap's words as the HubSpot task says them (T2-5, finding 3). Code's own words go as
+    they are. A doesn't-match line keeps the review's sentence only when it rests on calls and
+    HubSpot's own facts (a meeting is one of those), with every web address taken out; a line
+    that cites the research report says "Our research disagrees. See the deal in Contour HQ."
+    A sentence that was only web addresses says a call disagrees instead."""
+    if gap.kind != "doesnt_match":
+        return gap.words
+    if any(RESEARCH_SOURCE.fullmatch(source) for source in gap.sources):
+        return RESEARCH_WORDS
+    words = without_links(gap.words)
+    if not any(letter.isalpha() for letter in words.replace(LINK_GONE, "")):
+        return CALL_WORDS
+    return words
+
+
 def task_body(gaps: Sequence[DealGap]) -> str:
-    """One line a gap, under its group's name, in the groups' order."""
+    """One line a gap, under its group's name, in the groups' order, in the task's own words
+    (`task_words`)."""
     parts: list[str] = []
     for kind, title in GROUPS.items():
         lines = [
-            f"- {gap.label}. {_cut(gap.words, LINE_MAX_CHARS)}" for gap in gaps if gap.kind == kind
+            f"- {gap.label}. {_cut(task_words(gap), LINE_MAX_CHARS)}"
+            for gap in gaps
+            if gap.kind == kind
         ]
         if lines:
             parts.append("\n".join([f"{title}:", *lines]))
