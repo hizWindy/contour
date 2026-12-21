@@ -44,6 +44,9 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
+ * 11. **A long website** (PLAN-V40 T4-5: 80 letters, on the long-name company): it runs onto more
+ *    lines, and its open-in-new-tab icon stays on the line of its last letters, right after them,
+ *    never on a line of its own.
  * 10. **In the facts column the box decides, not the screen** (PLAN-V40 T4-5), at the three
  *    laptops: under 384px of box (1280 by 800) an office's lease end is under its address and
  *    Growth's numbers are two across; from 384px, beside it and three across. No line of an
@@ -265,6 +268,8 @@ const LONG = {
   name: LONG_NAME,
   // One word each, with nowhere to break but inside it: 47 and 64 letters.
   owner: 'samplebusinessdevelopment@northwind.example.com',
+  // A website too long for one line of the facts, at every size (check 11): 80 letters.
+  domain: 'sampleworkplacestrategygroup.melbourne-and-sydney-office-interiors.example.com.au',
   industry: 'Samplelogisticssupplychainandworkplacestrategyconsultingservices',
 }
 
@@ -1401,6 +1406,37 @@ async function checkLongName(browser, size) {
       )
     }
     checkFits(found, where)
+
+    // Check 11: the long website runs onto more lines, and its icon stays with its last letters.
+    if (phone) await page.getByRole('button', { name: 'About', exact: true }).tap()
+    await page.waitForTimeout(300)
+    const site = await page.evaluate(() => {
+      const link = document.querySelector(
+        'section[aria-labelledby=company-about] a[data-slot=source-link]',
+      )
+      const end = link?.querySelector('[data-slot=source-link-end]')
+      const icon = link?.querySelector('svg')
+      if (!link || !end || !icon) return null
+      const range = document.createRange()
+      range.selectNodeContents(end.parentElement)
+      const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+      const [letters] = end.querySelector('span').getClientRects()
+      const drawn = icon.getBoundingClientRect()
+      const middle = (drawn.top + drawn.bottom) / 2
+      return {
+        lines,
+        pieces: end.getClientRects().length,
+        sameLine: middle > letters.top && middle < letters.bottom && drawn.left >= letters.right,
+        gap: drawn.left - letters.right,
+      }
+    })
+    await shot(page, `page-${size.width.toString()}x${size.height.toString()}-long-site`, false)
+    check(
+      site !== null && site.lines >= 2 && site.pieces === 1 && site.sameLine && site.gap < 12,
+      `${where}: a long website takes ${site?.lines.toString() ?? '?'} lines, and its icon is on the line of its last letters, right after them`,
+    )
+    const open = await measure(page)
+    checkFits(open, `${where}, the long website in view`)
   } finally {
     await context.close()
   }
