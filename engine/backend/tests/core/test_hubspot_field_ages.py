@@ -775,7 +775,7 @@ def test_0055_goes_up_down_and_up_with_one_head_and_keeps_the_deals(
     url, conninfo = scratch
     config = alembic_config(url)
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == [MIGRATION]  # one head, and this is it
+    assert len(script.get_heads()) == 1  # one chain: 0056 came after it at the join
     assert script.get_revision(MIGRATION).down_revision == BEFORE
 
     command.upgrade(config, BEFORE)
