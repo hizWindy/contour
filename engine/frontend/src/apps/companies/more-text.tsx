@@ -8,14 +8,15 @@
  * nothing) a text longer than the lines could ever hold counts as hidden.
  *
  * The button sits under the text, so a press moves it (PLAN-V40 T4-5). After "More" the page
- * shows the button too when the whole text fits the screen, and the text's first line stays put
- * when it doesn't. After "Less" the text's first line and the button are both in view. Focus
- * stays on the button (`keep-in-view.ts`).
+ * shows the whole text and the button when they fit the screen together. When they don't, the
+ * page doesn't move: the text's first line stays where it was, and the reader reads on down.
+ * After "Less" the text's first line and the button are both in view. Focus stays on the button
+ * (`keep-in-view.ts`).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { keepInView } from './keep-in-view'
+import { fitsInView, keepInView } from './keep-in-view'
 import { LESS, MORE } from './words'
 
 const CLAMP = { 2: 'line-clamp-2', 3: 'line-clamp-3' } as const
@@ -57,10 +58,12 @@ export function MoreText({ text, lines, about, quote = false, className }: MoreT
   useLayoutEffect(() => {
     if (!pressed.current) return
     pressed.current = false
-    // The last one named wins when both can't fit: the text's first line after "More" (the
-    // reader starts there), the button after "Less" (it holds focus).
-    if (open) keepInView(button.current, box)
-    else keepInView(box, button.current)
+    const end = button.current
+    // After "More", a text taller than the screen would be shown by its bottom edge, with its
+    // first line far above: the page stays put instead. After "Less" the button wins when both
+    // can't fit: it holds focus.
+    if (open && box && end && !fitsInView(box, end)) return
+    keepInView(box, end)
   }, [open, box])
   const long = text.length > lines * LINE_CHARS || text.split('\n').length > lines
   const Text = quote ? 'blockquote' : 'p'

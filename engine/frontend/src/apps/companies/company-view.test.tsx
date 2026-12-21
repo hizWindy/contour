@@ -911,6 +911,31 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     )
   })
 
+  /**
+   * jsdom draws nothing: this lays out an 800px screen and where the About text and its button
+   * end up once opened, for `fitsInView` (`keep-in-view.ts`).
+   */
+  function opensTo(text: Element, button: Element, textBottom: number): void {
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: 800,
+    })
+    const boxes = new Map([
+      [text, { top: 300, bottom: textBottom }],
+      [button, { top: textBottom + 4, bottom: textBottom + 28 }],
+    ])
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const { top, bottom } = boxes.get(this) ?? { top: 0, bottom: 0 }
+      return DOMRect.fromRect({ x: 0, y: top, width: 300, height: bottom - top })
+    })
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document.documentElement, 'clientHeight')
+  })
+
   it('keeps the reader\'s place after "More" and after "Less" (PLAN-V40 T4-5)', async () => {
     mockApi({})
     const scrolls = watchScrolls()
@@ -921,12 +946,13 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     const about = within(screen.getByRole('region', { name: 'About' }))
     const text = about.getByText(/^Northwind looks after/)
     const button = about.getByRole('button', { name: /^More\s*about the company$/ })
+    // Opened, the text and its button fit the screen together (300 to 632 of 800px).
+    opensTo(text, button, 600)
     await user.click(button)
-    // The button moved down under the longer text: it comes into view when the whole text fits,
-    // and the text's first line wins when it doesn't (it is brought into view last).
+    // The button moved down under the longer text: the whole text and the button come into view.
     expect(scrolls).toEqual([
-      { element: button, how: AT_ONCE },
       { element: text, how: AT_ONCE },
+      { element: button, how: AT_ONCE },
     ])
     expect(button).toHaveFocus()
     scrolls.length = 0
@@ -939,6 +965,27 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(button).toHaveFocus()
     expect(text).toHaveClass('scroll-mt-20', 'line-clamp-3')
     expect(button).toHaveClass('scroll-mb-4')
+  })
+
+  it('leaves the page where it is after "More" on a text taller than the screen (PLAN-V40 T4-5)', async () => {
+    mockApi({})
+    const scrolls = watchScrolls()
+    const description = 'Northwind looks after superannuation funds and their members. '.repeat(40)
+    const { user } = renderWithProviders(
+      <CompanyView company={northwind({ description })} today={TODAY} />,
+    )
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    const text = about.getByText(/^Northwind looks after/)
+    const button = about.getByRole('button', { name: /^More\s*about the company$/ })
+    // Opened, it runs from 300 to 1,900px on an 800px screen. "The least scroll" would show its
+    // last lines, with the first ones far above (found in the browser): nothing moves instead, so
+    // the first line stays where the reader was looking.
+    opensTo(text, button, 1900)
+    await user.click(button)
+    expect(scrolls).toEqual([])
+    expect(text).not.toHaveClass('line-clamp-3')
+    expect(button).toHaveFocus()
+    expect(button).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('has no More under a short description', () => {

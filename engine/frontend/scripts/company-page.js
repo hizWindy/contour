@@ -71,6 +71,10 @@
  *    rows no older than the oldest call it has, so no row is out of order; under the whole list,
  *    above "Show less", one quiet line says "Older calls and meetings are in HubSpot.", with the
  *    company's HubSpot link; and a meeting too old for Meetings to list has no "Open Meetings".
+ * 15. **"More" on a text taller than the screen** (PLAN-V40 T4-5: an About of 40 sentences), at
+ *    1440 by 900 and 390 by 844, by keyboard: the page doesn't move, so the text's first line
+ *    stays where it was, with focus on the button; "Less" then shows its first line and the
+ *    button.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
@@ -285,6 +289,16 @@ const LONG = {
   // A website too long for one line of the facts, at every size (check 11): 80 letters.
   domain: 'sampleworkplacestrategygroup.melbourne-and-sydney-office-interiors.example.com.au',
   industry: 'Samplelogisticssupplychainandworkplacestrategyconsultingservices',
+}
+
+/** An About far taller than any screen once it is open: 40 sentences (check 15). */
+const TALL = {
+  ...PLAIN,
+  description: Array.from(
+    { length: 40 },
+    (_, index) =>
+      `Sentence ${(index + 1).toString()}: Northwind runs made-up offices and moves its teams between them every few years.`,
+  ).join(' '),
 }
 
 /** A company with no facts at all: no About, no office, no growth and no lead card (check 9). */
@@ -1416,6 +1430,71 @@ async function checkPlaceKept(browser, size) {
   }
 }
 
+/**
+ * Check 15: "More" on a text taller than the screen, at one size. The page stays where it is, so
+ * the text's first line stays where the reader was looking; "the least scroll" to the button
+ * would show the text's last lines instead. "Less" then shows its first line and the button.
+ */
+async function checkTallText(browser, size) {
+  const where = `${size.width.toString()} by ${size.height.toString()}, "More" on a long About`
+  const phone = size.width < 640
+  const { context, page } = await newPage(browser, size, TALL)
+  try {
+    await openPage(page)
+    const about = page.locator('section[aria-labelledby=company-about]')
+    // On a phone About is folded closed: a tap opens it.
+    if (phone) {
+      await about.getByRole('button', { name: /^About/ }).tap()
+      await page.waitForTimeout(200)
+    }
+    const read = () =>
+      page.evaluate(() => {
+        const section = document.querySelector('section[aria-labelledby=company-about]')
+        const text = section.querySelector('[data-slot=more-text] > :first-child')
+        const button = section.querySelector('[data-slot=more-text] button')
+        const bar = document.querySelector('[data-slot=prep-bar]')
+        return {
+          textTop: text.getBoundingClientRect().top,
+          textHeight: text.getBoundingClientRect().height,
+          buttonTop: button.getBoundingClientRect().top,
+          buttonBottom: button.getBoundingClientRect().bottom,
+          name: (button.textContent ?? '').trim(),
+          focused: document.activeElement === button,
+          scrollY: window.scrollY,
+          viewBottom: bar ? bar.getBoundingClientRect().top : window.innerHeight,
+        }
+      })
+    // By keyboard: focus "More" (the browser brings it into view), then Enter.
+    await about.getByRole('button', { name: /^More\s*about the company$/ }).focus()
+    await page.waitForTimeout(100)
+    const before = await read()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(150)
+    const after = await read()
+    await shot(page, `tall-${size.width.toString()}x${size.height.toString()}-more`, false)
+    check(
+      after.name.startsWith('Less') &&
+        after.focused &&
+        after.textHeight > after.viewBottom - TOP_BAR &&
+        Math.abs(after.textTop - before.textTop) <= 1 &&
+        Math.abs(after.scrollY - before.scrollY) <= 1,
+      `${where}: the text is taller than the screen (${after.textHeight.toFixed(0)}px), and its first line stays where it was (${before.textTop.toFixed(0)}px, now ${after.textTop.toFixed(0)}px), with focus on the button`,
+    )
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(150)
+    const folded = await read()
+    check(
+      folded.name.startsWith('More') &&
+        folded.focused &&
+        folded.textTop >= TOP_BAR - 1 &&
+        folded.buttonBottom <= folded.viewBottom + 1,
+      `${where}: after "Less" its first line and the button are in view (the text at ${folded.textTop.toFixed(0)}px, the button down to ${folded.buttonBottom.toFixed(0)}px of ${folded.viewBottom.toFixed(0)}px), with focus on the button`,
+    )
+  } finally {
+    await context.close()
+  }
+}
+
 /** Check 7: a 35-letter one-word name, at one size. */
 async function checkLongName(browser, size) {
   const where = `${size.width.toString()} by ${size.height.toString()}, a 35-letter one-word name`
@@ -1767,6 +1846,7 @@ try {
   for (const size of [FIRST_SCREEN, BETWEEN[0], PHONES[0], PHONES[1]]) {
     await checkPlaceKept(browser, size)
   }
+  for (const size of [FIRST_SCREEN, PHONES[0]]) await checkTallText(browser, size)
   for (const size of [LAPTOPS[2], FIRST_SCREEN, BETWEEN[0], PHONES[0]]) {
     await checkNoFacts(browser, size)
   }
