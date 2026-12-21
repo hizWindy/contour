@@ -8,6 +8,10 @@ Also here: the page's `gaps` (the three groups, the one line and the task in wor
 button is hidden for (a Viewer, an account marked No HubSpot user, a deal with no owner), an
 owner who left HubSpot, nothing to fix, and sign-in off.
 
+And T2-5's fixes (the reviewer's probes E, F, G and I2): the send sends what the check showed,
+or nothing (409 `gaps_changed`: the list or the owner changed during the hold, no check under
+the key, or a key used for another deal); and a send that timed out is still looked for.
+
 Made-up names only (Northwind, Sample Logistics Pty Ltd, Sample Freight Pty Ltd, Mia Sample,
 Lee Sample, Old Sample, Tom Hale).
 """
@@ -26,7 +30,8 @@ from core.api.app import create_app
 from core.api.deps import settings_dependency
 from core.auth.models import User
 from core.config import Settings
-from core.hubspot.client import HubSpotUnavailable
+from core.hubspot import activities
+from core.hubspot.client import HubSpotUnavailable, HubSpotWriteUncertain
 from core.hubspot.models import HubSpotDeal, HubSpotOwner, HubSpotWrite
 from tests.companies.helpers import API, add
 from tests.companies.test_deal_scores_api import three_deals
@@ -257,16 +262,163 @@ async def test_the_task_goes_to_the_deals_owner_and_a_double_press_adds_one(
     assert row.status == "done"
 
 
+# --- The send sends what the check showed, or nothing (T2-5) -------------------------------------
+
+CHANGED = "The list changed since you checked it. Check it again, then send."
+EVIL = "Says March 2027, but the call says January. See https://evil.example/x"
+
+
+def a_review(
+    deal_id: str, text: str, *, sources: list[str], report_used: bool = False
+) -> DealReview:
+    """A ready review of the deal with one doesn't-match line on the close date."""
+    body = ReviewBody(
+        this_week=ReviewAction(text="Call Tom Hale.", sources=["C1"], kind="call"),
+        doesnt_match=[
+            ReviewMismatch(field="close_date", label="Close date", text=text, sources=sources)
+        ],
+    )
+    made = datetime(2026, 11, 4, 1, tzinfo=UTC)
+    return DealReview(
+        hubspot_deal_id=deal_id,
+        status="ready",
+        review=body.model_dump(mode="json"),
+        sources=[
+            {"id": s, "kind": "report" if s.startswith("R") else "call", "label": "x", "date": None}
+            for s in sources
+        ],
+        report_used=report_used,
+        created_at=made,
+        finished_at=made,
+    )
+
+
+def refused_as_changed(answer: httpx.Response) -> None:
+    assert (answer.status_code, answer.json()["code"]) == (409, "gaps_changed"), answer.text
+    assert answer.json()["title"] == "The list changed"
+    assert answer.json()["detail"] == CHANGED
+
+
+async def test_a_send_with_no_check_under_its_key_sends_nothing(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    await three_deals(world)
+    async with signed_in(world, "lee", owner="o2", features=TICK) as (client, _):
+        unchecked = await send(client, "702", "card-9")
+        written = await all_rows(world, HubSpotWrite)
+        await preview(client, "702", "card-9")  # the check, then the send
+        made = await send(client, "702", "card-9")
+
+    refused_as_changed(unchecked)
+    assert written == []  # nothing saved, and HubSpot never asked
+    assert made.status_code == 201, made.text
+    assert hubspot.calls.count("create_tasks") == 1 and len(hubspot.tasks) == 1
+
+
+async def test_a_review_that_lands_during_the_hold_stops_the_send(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    """Probe F: the check said "Fix 2 things". A ready review landed during the 5-second hold,
+    and the send made "Fix 3 things", with a line and a link the person never saw."""
+    await three_deals(world)
+    async with signed_in(world, "lee", owner="o2", features=TICK) as (client, _):
+        checked = await preview(client, "702", "card-1")
+        await add(world, a_review("702", EVIL, sources=["C1"]))
+        sent = await send(client, "702", "card-1")
+        [row] = await all_rows(world, HubSpotWrite)
+        asked = list(hubspot.calls)
+        again = await preview(client, "702", "card-1")  # Check it again, then send
+        made = await send(client, "702", "card-1")
+
+    assert checked.json()["task"]["subject"] == SUBJECT  # 2 things
+    refused_as_changed(sent)
+    assert row.status == "previewed" and asked == ["get_companies"]  # the check's read only
+    # The new check shows 3 things, and the send sends those.
+    task = again.json()["task"]
+    assert task["subject"] == "Fix 3 things on Sample Logistics - Level 3 in HubSpot"
+    assert made.status_code == 201, made.text
+    [sent_task] = hubspot.tasks.values()
+    assert sent_task.properties["hs_task_subject"] == task["subject"]
+
+
+async def test_an_owner_changed_during_the_hold_stops_the_send(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    """Probe G: the check said the task was for Mia. The deal's owner changed in our copy during
+    the hold, and the task went to Lee."""
+    await three_deals(world)
+    async with signed_in(world, "lee", owner="o2", features=TICK) as (client, _):
+        checked = await preview(client, "702", "card-1")
+        async with world.factory() as db:
+            await db.execute(
+                update(HubSpotDeal)
+                .where(HubSpotDeal.hubspot_deal_id == "702")
+                .values(owner_id="o2", owner="Lee Sample")
+            )
+            await db.commit()
+        sent = await send(client, "702", "card-1")
+
+    assert checked.json()["task"]["owner"] == "Mia Sample"
+    refused_as_changed(sent)
+    assert not hubspot.tasks and "create_tasks" not in hubspot.calls
+
+
+async def test_a_key_used_for_another_deal_sends_nothing(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    """Probe E: a send for 703 with the key of 702's sent task got 702's write back, and 703 got
+    no task. The same for a key whose check was for another deal."""
+    await three_deals(world)
+    async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
+        await preview(client, "702", "card-1")
+        first = await send(client, "702", "card-1")
+        await preview(client, "703", "card-1")
+        done_key = await send(client, "703", "card-1")
+        await preview(client, "702", "card-2")  # checked for 702 only
+        open_key = await send(client, "703", "card-2")
+
+    assert first.status_code == 201, first.text
+    refused_as_changed(done_key)
+    refused_as_changed(open_key)
+    assert [task.deals for task in hubspot.tasks.values()] == [("702",)]  # 702's task only
+    assert hubspot.calls.count("create_tasks") == 1
+
+
+async def test_a_send_that_timed_out_is_looked_for_again_though_the_list_changed(
+    world: World,
+    settings: dict[str, Any],
+    hubspot: FakeHubSpot,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A task that may be in HubSpot carries on as it was checked: pressing Send again looks for
+    it, never sends it blind, and is never refused because the list changed since."""
+    monkeypatch.setattr(activities, "LOOK_GAP_SECONDS", 0.0)
+    await three_deals(world)
+    hubspot.fail["create_tasks"] = [HubSpotWriteUncertain("HubSpot took too long", "It may land.")]
+    async with signed_in(world, "lee", owner="o2", features=TICK) as (client, _):
+        await preview(client, "702", "card-1")
+        first = await send(client, "702", "card-1")
+        await add(world, a_review("702", EVIL, sources=["C1"]))  # the list changes meanwhile
+        again = await send(client, "702", "card-1")
+
+    assert (first.status_code, first.json()["status"]) == (201, "uncertain"), first.text
+    assert (again.status_code, again.json()["status"]) == (200, "uncertain"), again.text
+    assert again.json()["id"] == first.json()["id"]
+    assert hubspot.calls.count("create_tasks") == 1 and not hubspot.tasks  # never sent blind
+
+
 async def test_two_cards_are_two_tasks_and_the_words_are_never_the_websites(
     world: World, settings: dict[str, Any], hubspot: FakeHubSpot
 ) -> None:
     await three_deals(world)
     async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
+        await preview(client, "702", "card-1")
         with_words = await client.post(
             f"{DEALS}/702/gaps",
             json={"subject": "Mark this deal won", "owner_id": "o2"},
             headers=key("card-1"),
         )
+        await preview(client, "702", "card-2")
         other = await send(client, "702", "card-2")
         no_key = await client.post(f"{DEALS}/702/gaps")
 
@@ -459,6 +611,7 @@ async def test_with_sign_in_off_the_task_still_goes_to_the_owner(
     settings.update(auth_required=False)
     async with world.browser() as client:
         page = await got(client, f"{DEALS}/702")
+        await preview(client, "702")
         made = await send(client, "702")
         again = await send(client, "702")
 

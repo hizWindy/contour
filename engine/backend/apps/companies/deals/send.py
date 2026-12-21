@@ -9,6 +9,13 @@ owner. The routes are in api_deals.py.
   again and writes through core's activity writer, and the same person's same key is one write,
   so a double press adds one task. A send that timed out is looked for, never sent again blind.
   The task is linked to the deal and its company, and Today and Tasks show it at once.
+- **The send sends what the check showed, or nothing** (T2-5, findings 1 and 6). The send works
+  the task out again from the deal as it is now, and compares it with the write the check saved
+  under the key (`as_checked`): the deal and its company, who it is for, its subject, its words
+  and its day. Any of them different (a review landed during the 5-second hold, or the deal's
+  owner changed), no check under the key, or a key whose write is for another deal: 409
+  `gaps_changed`, and nothing is sent. A write already on its way, part written or uncertain
+  carries on with what it was checked with, so a send that timed out is still looked for.
 - **For the deal's owner,** who must be an active HubSpot owner (409 `owner_not_active`
   otherwise). A deal with no owner has nobody to send to (409 `deal_has_no_owner`).
 - **Who may send:** not a Viewer (the route's guard, 403), and not an account marked No HubSpot
@@ -21,7 +28,9 @@ owner. The routes are in api_deals.py.
 """
 
 import logging
+from collections.abc import Mapping
 from datetime import datetime
+from typing import Any
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,12 +46,15 @@ from apps.companies.deals.review import ReviewRunner
 from apps.companies.deals.schemas import GapsSendOut
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.note_batch import ActivityWriter
+from apps.companies.note_store import sending_state
 from apps.companies.today import TaskCopy
 from core.api.access import viewer_read_only
 from core.api.errors import Problem
 from core.config import Settings
+from core.hubspot.activities import ActivityRequest
+from core.hubspot.models import HubSpotWrite
 from core.hubspot.owners import hubspot_user
-from core.hubspot.writer import WriteOut, latest_write, write_out
+from core.hubspot.writer import OPEN, WriteOut, latest_write, write_out
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +98,17 @@ def owner_not_active() -> Problem:
         "The deal's owner isn't an active HubSpot user, so a task can't go to them. Copy the "
         "list instead.",
         code="owner_not_active",
+    )
+
+
+def gaps_changed() -> Problem:
+    """The send isn't what the check showed, there was no check under the key, or the key's
+    write is for another deal (T2-5): nothing was sent."""
+    return Problem(
+        409,
+        "The list changed",
+        "The list changed since you checked it. Check it again, then send.",
+        code="gaps_changed",
     )
 
 
@@ -142,6 +165,43 @@ async def _checked(
     return gaps.items, task, body, active
 
 
+def _what_goes(request: Mapping[str, Any]) -> tuple[object, ...] | None:
+    """What reaches HubSpot from a one-task write, read from its request as the write's plan
+    keeps it (JSON): the company and the deal it is linked to, who it is for (a teammate, or
+    else the rep), its subject, its words and its day. None when it isn't one task."""
+    tasks = request.get("tasks")
+    if not isinstance(tasks, list) or len(tasks) != 1 or not isinstance(tasks[0], Mapping):
+        return None
+    task: Mapping[str, Any] = tasks[0]
+    return (
+        request.get("company_id"),
+        request.get("deal_id"),
+        task.get("owner_id") or request.get("owner_id"),
+        task.get("subject"),
+        task.get("body"),
+        task.get("due"),
+    )
+
+
+def as_checked(row: HubSpotWrite | None, request: ActivityRequest) -> bool:
+    """Whether sending the key's write `row` sends what the person checked, now that the task
+    worked out from the deal is `request` (T2-5, findings 1 and 6). Not with no write under the
+    key, nor with a write for another deal. A write that is still open (previewed, or failed
+    before anything landed) is planned again by the send, so it must say the same as `request`.
+    One that is done, on its way, part written or uncertain keeps the request it was checked
+    with, and the writer finishes that one: it can't change."""
+    if row is None:
+        return False
+    plan: Mapping[str, Any] = row.plan or {}
+    if plan.get("deal_id") != request.deal_id:
+        return False
+    if row.status not in OPEN:
+        return True
+    saved = plan.get("request")
+    checked = _what_goes(saved) if isinstance(saved, Mapping) else None
+    return checked is not None and checked == _what_goes(request.model_dump(mode="json"))
+
+
 async def preview_send(
     session: AsyncSession,
     access: DealAccess,
@@ -185,10 +245,10 @@ async def send(
 ) -> tuple[WriteOut, bool]:
     """Sends the task to the deal's owner, once for this person's key: the write, and whether
     this call made it. A key whose task for this deal is already in HubSpot gives that write
-    back and asks nothing, even when the gaps have changed since."""
-    known = await latest_write(
-        session, assistant_tasks.APP, assistant_tasks.write_subject(access.auth, key)
-    )
+    back and asks nothing, even when the gaps have changed since. Otherwise the task goes only
+    as the check under this key showed it (`as_checked`), else 409 `gaps_changed`."""
+    subject = assistant_tasks.write_subject(access.auth, key)
+    known = await latest_write(session, assistant_tasks.APP, subject)
     if known is not None and known.status == "done" and known.plan.get("deal_id") == deal_id:
         return write_out(known), False
     _, _, body, active = await _checked(
@@ -196,6 +256,25 @@ async def send(
     )
     if not active:
         raise owner_not_active()
+    if not sending_state(app, settings).ready:  # first: while it's off, a check saves no write
+        raise assistant_tasks.writing_off("the task wasn't added")
+    request, _ = await assistant_tasks.task_request(
+        session, body, auth=access.auth, writer=writer, key=key, now=now
+    )
+    if known is None:  # a check may have saved it since
+        known = await latest_write(session, assistant_tasks.APP, subject)
+    else:
+        await session.refresh(known)  # as the table has it now
+    if not as_checked(known, request):
+        log.info(
+            "deal_gaps_changed",
+            extra={
+                "deal_id": deal_id,
+                "write_id": str(known.id) if known is not None else None,
+                "status": known.status if known is not None else None,
+            },
+        )
+        raise gaps_changed()
     written, new = await assistant_tasks.add_task(
         session,
         body,
