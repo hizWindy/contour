@@ -13,7 +13,7 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 - **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 14 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 18 of 33. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -548,21 +548,26 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - Use the `api-change` skill. Then `uv run engine openapi` and `npm run types`.
   - **Done when:** the contract tests pass; a Viewer sees the same scores; and with sign-in off, the list works as today.
   - Done on 21 Dec 2026 (`f9b79491`).
-- [ ] **T1-5. The check of Part 1.** The `review-agent` runs `flow-trace` and `security-check` on Part 1.
+- [x] **T1-5. The check of Part 1.** The `review-agent` runs `flow-trace` and `security-check` on Part 1.
   - **Done when:** the findings are fixed or in the Log.
+  - Done on 21 Dec 2026. Eight findings are fixed (`ec8648aa` to `8174b56c`) and three are in the Log.
 
 ## Part 2: The verdict
 
-- [ ] **T2-1. The review's new form.** (`review.py`, `review.md`, `schemas.py`.) Choices 8 to 12.
+- [x] **T2-1. The review's new form.** (`review.py`, `review.md`, `schemas.py`.) Choices 8 to 12.
   - New fields: `verdict`, `reasons`, `doesnt_match` and `ask_owner`. The scores' lost points, the stale fields and the new checks go in as F facts of the kind `checks`. "Based on…" is made by code. The thin data rule. The prompt's version changes.
   - **Done when:** tests with the fake AI show each new field kept or dropped by the rules; a review saved before this plan still reads; the morning job writes the new form; and each review's cost is in the search log.
+  - Done on 21 Dec 2026 (`24e20aeb`, and `7c1076b1` for the fake backend's deals).
 - [ ] **T2-2. Never blank.** (`review.py`; F `apps/deals/quick-review.ts`.) Choice 13.
   - **Done when:** tests show the checks' version before a review, an old review's Where it stands, and a thin deal's "Not enough to judge".
-- [ ] **T2-3. Send to {owner}.** (The task route, with a body made by code from the gaps.) Choice 18.
+  - The backend half is done (21 Dec 2026, `38923677`). The website half is being built with Part 3.
+- [x] **T2-3. Send to {owner}.** (The task route, with a body made by code from the gaps.) Choice 18.
   - **Done when:** tests show the preview lists every gap; the task goes to the deal's owner; a double press adds one task; Copy shows while writing is off; and a Viewer can't send.
-- [ ] **T2-4. The AI check's new setup.** (`core/ai_check.py`, `apps/companies/ai_check.py`.) Choice 14.
+  - Done on 21 Dec 2026 (`6ea7095a`, `9a3b9d0a`), on the fake HubSpot. The first real task waits for M3.
+- [x] **T2-4. The AI check's new setup.** (`core/ai_check.py`, `apps/companies/ai_check.py`.) Choice 14.
   - "Claude Opus 5.5, high", and a way to run the deal review alone.
   - **Done when:** the free part lists the requests and the most they could cost, with the new setup.
+  - Done on 21 Dec 2026 (`a46e1273`). The free part only: the paid part was never run.
 - [ ] **T2-5. The check of Part 2.** The `review-agent` runs `security-check` on the prompt and `flow-trace` on Send to {owner}.
   - A call note or a news page may hide words like "mark this deal won" (this is called prompt injection). They must be read as data.
   - **Done when:** the findings are fixed or in the Log.
@@ -812,3 +817,10 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **Three odd characters broke the Excel file,** so nobody could open it.
     - **Small:** "Open the action" searched by the company's name, so two projects of one company both showed. It now opens that project's own Actions tab. A next action added from a card now says who added it.
   - **The mock-up of a card's save** in this plan said the saved message has Undo. Choice 46 is the rule: Undo in the 5 seconds only. The mock-up now says so.
+  - **Part 2's backend is built** (lane D, `24e20aeb` to `9a3b9d0a`), with T1-5's fixes, not joined yet. Ruff and mypy are clean. Fast tests: 7,056 passed, 0 failed. Database tests: 1,466 passed, and 3 failed for this computer (the memory model twice, the companies file once). No paid run and no real HubSpot. T2-5, Part 3's website and Part 5's backend started together. What the build chose:
+    - **The verdict's word is the checks' rating, never AI's.** AI writes one sentence and up to 3 reasons, each with a source. A sentence with no source we hold, or one that names another rating, is dropped, and the block then says "From the deal's checks".
+    - **"Not enough to judge"** means no connected call, no held meeting and no fresh research report in 90 days.
+    - **Doesn't match** may name only the amount, the close date, the next step and Contour's own fields, and must cite a call or the report.
+    - **Send to {owner}:** each field is listed once (Missing wins, then Doesn't match over Not updated). The task is due in 2 working days, with weekends skipped and public holidays counted (**TBC**). The button hides for a Viewer, an account marked "No HubSpot user", a deal with no owner, or no gaps.
+    - **T1-5's fixes:** a deal whose history read failed is marked inside `field_changed_at`, so there is no new column. With no meetings in our copy, the Engagement score is out of 75, with a note.
+  - **The AI check's "at most" is above this plan's estimate.** The free part says US$4.90 for 2 deals over five setups, so about US$24.50 for 10 deals (about US$9.75 for Opus 5.5 at high effort alone). The plan says about US$2 to US$6. It counts every request at its full answer limit, so the real cost will be lower (**TBC**, M1, on Al-khair's word).
