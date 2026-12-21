@@ -70,7 +70,7 @@ async def latest_saved(
     code's own draft starts from.
 
     A project whose update was never saved may still have a next action a card on Key projects
-    saved on its own (PLAN-V40 T6-5, `saving.py`): then it is the update that keeps it, with
+    saved on its own (PLAN-V40 T6-7, `card_save.py`): then it is the update that keeps it, with
     `saved_at` still empty, so every reader sees that next action and none takes the update for
     a saved one. A saved update always comes before it."""
     wanted = list(project_ids)
@@ -182,6 +182,13 @@ async def add_draft(
         .returning(Update.id)
     )
     return made is not None
+
+
+async def remove(session: AsyncSession, update_id: uuid.UUID) -> None:
+    """An update a card's save made for its record, when HubSpot then didn't take the change
+    (PLAN-V40 T6-7, `card_save.py`): gone again, so the project is as it was. Nothing else has
+    touched it: it was "saving" all along."""
+    await session.execute(delete(Update).where(Update.id == update_id))
 
 
 async def claim_for_ai(

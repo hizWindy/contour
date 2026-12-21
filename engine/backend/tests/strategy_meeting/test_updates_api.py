@@ -8,7 +8,8 @@ test database with the fake HubSpot:
   a Viewer gets 403;
 - a HubSpot failure leaves the update "not saved", with Try again, and nothing written twice;
 - "Keep the old one" keeps the status, and the rep's other changes still save (T3-5);
-- an Edit frees a save a stopped backend left "saving" (T3-5);
+- an Edit frees a save a stopped backend left "saving" (T3-5), and one that leaves nothing to
+  save keeps a saved update saved (PLAN-V40 T6-5);
 - the next action as it stands comes in parts, so a kept card that gets new words keeps its day
   and owner, and "No next action" keeps AI's draft action off it (T3-5);
 - a save that stays in Contour HQ never says HubSpot;
@@ -319,6 +320,24 @@ async def test_an_edit_frees_a_save_a_stopped_backend_left(world: World) -> None
         saved = await save(jo, checked.json())
     (result,) = saved.json()["items"]
     assert (result["saved"], result["problem"], result["card"]["state"]) == (True, None, "saved")
+
+
+async def test_an_edit_that_leaves_nothing_to_save_keeps_a_saved_update_saved(world: World) -> None:
+    """An Edit of a saved update makes it a draft that waits to be saved. Taking the change back
+    leaves nothing to save, so it is saved again (`saving._settle`), not a draft to check."""
+    team = await a_team(world)
+    fake = a_hubspot(world)
+    use_settings(world, strategy_meeting_field_status=None)  # the words are kept in Contour HQ
+    async with as_person(world, "jo.sample") as jo:
+        checked = await preview(jo, team, ("10", 0))
+        (result,) = (await save(jo, checked.json())).json()["items"]
+        assert (result["saved"], result["card"]["state"]) == (True, "saved")
+        version = result["card"]["version"]
+        changed = await edit(jo, team, "10", version, fields={"close_on": "2027-06-30"})
+        assert changed.json()["state"] == "draft"  # waits to be saved
+        undone = await edit(jo, team, "10", changed.json()["version"], undo_fields=["close_date"])
+        assert (undone.json()["state"], undone.json()["fields"]) == ("saved", [])
+    assert hubspot_writes(fake) == 0
 
 
 async def test_now_gives_the_next_action_in_parts_so_keeping_it_keeps_its_day_and_owner(

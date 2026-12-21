@@ -332,19 +332,15 @@ class StrategyCardOut(OutModel):
         "not written, or not for these facts",
         examples=["What is the new strategy date?"],
     )
-    # PLAN-V40 T6-5 (choices 45 and 46): what the card's button needs.
+    # PLAN-V40 T6-5 (choice 45): what the card's button needs. A card's save needs no version:
+    # the server reads the project's update itself at the check and the save (T6-7).
     company_key: str | None = Field(
         description="The company's key, as /companies/<key> uses it, for Prep a call. null: the "
         "deal isn't in the copy, or it has no company there",
         examples=["101"],
     )
-    update_version: int = Field(
-        ge=0,
-        description="The version of the project's status update for the next meeting, to send "
-        "with a change to it (Set a new date, Add a next action). 0: it has none yet",
-    )
 
-    model_config = ConfigDict(json_schema_extra=optional_in_types("company_key", "update_version"))
+    model_config = ConfigDict(json_schema_extra=optional_in_types("company_key"))
 
 
 class StrategyDroppedOut(OutModel):
@@ -422,7 +418,8 @@ class StrategyHistoryOut(OutModel):
 
     at: datetime
     field: str = Field(
-        description="added, taken_off, group, focus, rating, strategy_on, cr_rep or talk_first"
+        description="added, taken_off, group, focus, rating, strategy_on, cr_rep, talk_first, "
+        "close_date (Contract by) or next_action (the last two from a card's save, PLAN-V40 T6-7)"
     )
     from_value: str | None
     to_value: str | None
@@ -725,16 +722,15 @@ SaveFieldName = Literal[
     "take_off",
 ]
 SavedWhere = Literal["hubspot", "contour"]
-# The fields a save may name, to save them and nothing else (PLAN-V40 T6-5): a card's date or
+# The field a card on Key projects saves, and nothing else (PLAN-V40 T6-5 and T6-7): its date or
 # its next action.
 OnlyField = Literal["strategy_on", "close_date", "next_action"]
 ONLY_WORDS: Final = (
-    "Save these fields and nothing else: strategy_on (Strategy by), close_date (Contract by) or "
-    "next_action, each as the rep's own change on the update has it (never AI's fill or the "
-    "draft's next action). The status words, the choice and the update's other changes and "
-    "fills stay exactly as they are, and the update isn't marked saved. Left out: the whole "
-    "update"
+    "A card's change on Key projects: the one field it saves, and nothing else: strategy_on "
+    "(Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, "
+    "AI's fills or the update's other changes. Left out: the whole update"
 )
+CARD_CHECK_MAX: Final = 4_000  # characters of a sealed card check (`card_check.py`)
 PlaceField = Literal[
     "status", "next_action", "close_date", "amount", "strategy_on", "rating", "list"
 ]
@@ -1054,16 +1050,71 @@ class StrategyUpdatePickIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     project_id: uuid.UUID
-    version: int = Field(ge=0, description="The card's version, as the page has it")
+    version: int | None = Field(
+        None,
+        ge=0,
+        description="The card's version, as the page has it. A whole update's: left out for a "
+        "card's change (`only`), as the server reads the update itself",
+    )
+
+
+class StrategyCardValueIn(BaseModel):
+    """A card's new value on Key projects (PLAN-V40 T6-7): only the field `only` names."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strategy_on: date | None = Field(
+        None, ge=FIRST_DAY, le=LAST_DAY, description="Strategy by: the new date"
+    )
+    close_on: date | None = Field(
+        None, ge=FIRST_DAY, le=LAST_DAY, description="Contract by: HubSpot's close date"
+    )
+    next_action: StrategyNextActionIn | None = Field(
+        None, description="The next action: what, by when and who on the team"
+    )
+
+
+# The value each card field takes (`StrategyCardValueIn`).
+CARD_VALUES: Final[dict[OnlyField, str]] = {
+    "strategy_on": "strategy_on",
+    "close_date": "close_on",
+    "next_action": "next_action",
+}
 
 
 class StrategyUpdatesPreviewIn(BaseModel):
-    """The updates to save: one, or every ready one. With `only`, just those fields of each."""
+    """The updates to save: one, or every ready one. With `only` and `value`: one card's change on
+    Key projects, checked and not written anywhere (PLAN-V40 T6-7)."""
 
     model_config = ConfigDict(extra="forbid")
 
     items: list[StrategyUpdatePickIn] = Field(min_length=1, max_length=SAVE_MOST)
-    only: list[OnlyField] | None = Field(None, min_length=1, max_length=3, description=ONLY_WORDS)
+    only: list[OnlyField] | None = Field(None, min_length=1, max_length=1, description=ONLY_WORDS)
+    value: StrategyCardValueIn | None = Field(
+        None, description="A card's change (`only`): the new value of that one field"
+    )
+
+    @model_validator(mode="after")
+    def _a_card_or_whole_updates(self) -> Self:
+        if self.only is None:
+            if self.value is not None:
+                raise ValueError("Send a value only with a card's change.")
+            if any(item.version is None for item in self.items):
+                raise ValueError("Send each card's version.")
+            return self
+        if len(self.items) != 1:
+            raise ValueError("A card's change is for one project.")
+        if self.items[0].version is not None:
+            raise ValueError("Leave out the version for a card's change.")
+        wanted = CARD_VALUES[self.only[0]]
+        given = (
+            {name for name in CARD_VALUES.values() if getattr(self.value, name) is not None}
+            if self.value is not None
+            else set()
+        )
+        if given != {wanted}:
+            raise ValueError("Send the new value of that one field, and nothing else.")
+        return self
 
 
 class StrategySaveChangeOut(OutModel):
@@ -1085,11 +1136,26 @@ class StrategySaveChangeOut(OutModel):
 class StrategySavePreviewItemOut(OutModel):
     """What saving one update would do. Nothing is saved yet."""
 
+    model_config = ConfigDict(json_schema_extra=optional_in_types("card_check"))
+
     project_id: uuid.UUID
-    update_id: uuid.UUID
-    version: int = Field(ge=1, description="Send it back with the save")
+    update_id: uuid.UUID | None = Field(
+        description="null: a card's check on a project with no update yet (a check makes none)"
+    )
+    version: int = Field(
+        ge=0,
+        description="A whole update's: send it back with the save. A card's check: the update's "
+        "version now, for information (0: none yet)",
+    )
     write_id: uuid.UUID | None = Field(
-        description="HubSpot's preview, to send with the save. null: nothing goes to HubSpot"
+        description="A whole update's: HubSpot's preview, to send with the save. null: nothing "
+        "goes to HubSpot, or a card's check (its card_check holds HubSpot's preview)"
+    )
+    card_check: str | None = Field(
+        None,
+        description="A card's check (`only`): what it checked, sealed. Send it back with the "
+        "save, as it is: the save writes exactly that. null: a whole update's check, or one "
+        "that can't be saved (problem says why)",
     )
     changes: list[StrategySaveChangeOut]
     problem: str | None = Field(description="Why it can't be saved now, in plain words")
@@ -1103,18 +1169,41 @@ class StrategySaveItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     project_id: uuid.UUID
-    version: int = Field(ge=1, description="The version the preview gave")
-    write_id: uuid.UUID | None = Field(None, description="The preview's, when it gave one")
+    version: int | None = Field(
+        None, ge=1, description="A whole update's: the version the preview gave"
+    )
+    write_id: uuid.UUID | None = Field(
+        None, description="A whole update's: the preview's, when it gave one"
+    )
+    card_check: str | None = Field(
+        None,
+        min_length=1,
+        max_length=CARD_CHECK_MAX,
+        description="A card's save (`only`): the check's card_check, as it came",
+    )
 
 
 class StrategySaveIn(BaseModel):
-    """The previewed updates to save, after the website's 5-second hold. With `only`, just those
-    fields of each: send the same `only` the preview had."""
+    """The previewed updates to save, after the website's 5-second hold. With `only`: one card's
+    change, as its check sealed it (PLAN-V40 T6-7): send the same `only` the check had."""
 
     model_config = ConfigDict(extra="forbid")
 
     items: list[StrategySaveItemIn] = Field(min_length=1, max_length=SAVE_MOST)
-    only: list[OnlyField] | None = Field(None, min_length=1, max_length=3, description=ONLY_WORDS)
+    only: list[OnlyField] | None = Field(None, min_length=1, max_length=1, description=ONLY_WORDS)
+
+    @model_validator(mode="after")
+    def _a_card_or_whole_updates(self) -> Self:
+        if self.only is None:
+            if any(item.version is None or item.card_check is not None for item in self.items):
+                raise ValueError("Send each card's version, and no card check.")
+            return self
+        if len(self.items) != 1:
+            raise ValueError("A card's change is for one project.")
+        (item,) = self.items
+        if item.card_check is None or item.version is not None or item.write_id is not None:
+            raise ValueError("Send the card's check as it came, and nothing else.")
+        return self
 
 
 class StrategySaveResultOut(OutModel):

@@ -41089,12 +41089,6 @@
             ],
             "title": "Section",
             "type": "string"
-          },
-          "update_version": {
-            "description": "The version of the project's status update for the next meeting, to send with a change to it (Set a new date, Add a next action). 0: it has none yet",
-            "minimum": 0.0,
-            "title": "Update Version",
-            "type": "integer"
           }
         },
         "required": [
@@ -41108,6 +41102,51 @@
           "question"
         ],
         "title": "StrategyCardOut",
+        "type": "object"
+      },
+      "StrategyCardValueIn": {
+        "additionalProperties": false,
+        "description": "A card's new value on Key projects (PLAN-V40 T6-7): only the field `only` names.",
+        "properties": {
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Contract by: HubSpot's close date",
+            "title": "Close On"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNextActionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next action: what, by when and who on the team"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strategy by: the new date",
+            "title": "Strategy On"
+          }
+        },
+        "title": "StrategyCardValueIn",
         "type": "object"
       },
       "StrategyChangeIn": {
@@ -42603,7 +42642,7 @@
             "description": "null: HubSpot, a job, or sign-in is off"
           },
           "field": {
-            "description": "added, taken_off, group, focus, rating, strategy_on, cr_rep or talk_first",
+            "description": "added, taken_off, group, focus, rating, strategy_on, cr_rep, talk_first, close_date (Contract by) or next_action (the last two from a card's save, PLAN-V40 T6-7)",
             "title": "Field",
             "type": "string"
           },
@@ -47792,7 +47831,7 @@
       },
       "StrategySaveIn": {
         "additionalProperties": false,
-        "description": "The previewed updates to save, after the website's 5-second hold. With `only`, just those\nfields of each: send the same `only` the preview had.",
+        "description": "The previewed updates to save, after the website's 5-second hold. With `only`: one card's\nchange, as its check sealed it (PLAN-V40 T6-7): send the same `only` the check had.",
         "properties": {
           "items": {
             "items": {
@@ -47814,7 +47853,7 @@
                   ],
                   "type": "string"
                 },
-                "maxItems": 3,
+                "maxItems": 1,
                 "minItems": 1,
                 "type": "array"
               },
@@ -47822,7 +47861,7 @@
                 "type": "null"
               }
             ],
-            "description": "Save these fields and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action, each as the rep's own change on the update has it (never AI's fill or the draft's next action). The status words, the choice and the update's other changes and fills stay exactly as they are, and the update isn't marked saved. Left out: the whole update",
+            "description": "A card's change on Key projects: the one field it saves, and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, AI's fills or the update's other changes. Left out: the whole update",
             "title": "Only"
           }
         },
@@ -47835,16 +47874,37 @@
       "StrategySaveItemIn": {
         "additionalProperties": false,
         "properties": {
+          "card_check": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's save (`only`): the check's card_check, as it came",
+            "title": "Card Check"
+          },
           "project_id": {
             "format": "uuid",
             "title": "Project Id",
             "type": "string"
           },
           "version": {
-            "description": "The version the preview gave",
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A whole update's: the version the preview gave",
+            "title": "Version"
           },
           "write_id": {
             "anyOf": [
@@ -47856,13 +47916,12 @@
                 "type": "null"
               }
             ],
-            "description": "The preview's, when it gave one",
+            "description": "A whole update's: the preview's, when it gave one",
             "title": "Write Id"
           }
         },
         "required": [
-          "project_id",
-          "version"
+          "project_id"
         ],
         "title": "StrategySaveItemIn",
         "type": "object"
@@ -47886,6 +47945,18 @@
       "StrategySavePreviewItemOut": {
         "description": "What saving one update would do. Nothing is saved yet.",
         "properties": {
+          "card_check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's check (`only`): what it checked, sealed. Send it back with the save, as it is: the save writes exactly that. null: a whole update's check, or one that can't be saved (problem says why)",
+            "title": "Card Check"
+          },
           "changes": {
             "items": {
               "$ref": "#/components/schemas/StrategySaveChangeOut"
@@ -47911,13 +47982,21 @@
             "type": "string"
           },
           "update_id": {
-            "format": "uuid",
-            "title": "Update Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: a card's check on a project with no update yet (a check makes none)",
+            "title": "Update Id"
           },
           "version": {
-            "description": "Send it back with the save",
-            "minimum": 1.0,
+            "description": "A whole update's: send it back with the save. A card's check: the update's version now, for information (0: none yet)",
+            "minimum": 0.0,
             "title": "Version",
             "type": "integer"
           },
@@ -47931,7 +48010,7 @@
                 "type": "null"
               }
             ],
-            "description": "HubSpot's preview, to send with the save. null: nothing goes to HubSpot",
+            "description": "A whole update's: HubSpot's preview, to send with the save. null: nothing goes to HubSpot, or a card's check (its card_check holds HubSpot's preview)",
             "title": "Write Id"
           }
         },
@@ -49567,15 +49646,21 @@
             "type": "string"
           },
           "version": {
-            "description": "The card's version, as the page has it",
-            "minimum": 0.0,
-            "title": "Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The card's version, as the page has it. A whole update's: left out for a card's change (`only`), as the server reads the update itself",
+            "title": "Version"
           }
         },
         "required": [
-          "project_id",
-          "version"
+          "project_id"
         ],
         "title": "StrategyUpdatePickIn",
         "type": "object"
@@ -49764,7 +49849,7 @@
       },
       "StrategyUpdatesPreviewIn": {
         "additionalProperties": false,
-        "description": "The updates to save: one, or every ready one. With `only`, just those fields of each.",
+        "description": "The updates to save: one, or every ready one. With `only` and `value`: one card's change on\nKey projects, checked and not written anywhere (PLAN-V40 T6-7).",
         "properties": {
           "items": {
             "items": {
@@ -49786,7 +49871,7 @@
                   ],
                   "type": "string"
                 },
-                "maxItems": 3,
+                "maxItems": 1,
                 "minItems": 1,
                 "type": "array"
               },
@@ -49794,8 +49879,19 @@
                 "type": "null"
               }
             ],
-            "description": "Save these fields and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action, each as the rep's own change on the update has it (never AI's fill or the draft's next action). The status words, the choice and the update's other changes and fills stay exactly as they are, and the update isn't marked saved. Left out: the whole update",
+            "description": "A card's change on Key projects: the one field it saves, and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, AI's fills or the update's other changes. Left out: the whole update",
             "title": "Only"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyCardValueIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's change (`only`): the new value of that one field"
           }
         },
         "required": [
@@ -114797,7 +114893,7 @@
     },
     "/strategy-meeting/updates/preview": {
       "post": {
-        "description": "For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. With `only` (a card's button on Key projects), the check is of those fields and nothing else: the rep's own date or next action, as the Edit put it on the update. Never the status words, the draft's next action or AI's fills. Its `problem` says so when there is nothing new to save. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. Send each card's `version`. A card's change on Key projects (`only`, one project, no version): the new `value` of that one field, checked as a status update's save would and written nowhere, not even on the update. Its `card_check` seals what was checked, to send back with the save; null with a `problem` (nothing new, the update being saved, HubSpot off, down or refusing, or a value Key projects' rules refuse). 422 `update_invalid` for a next action with no words or an owner who isn't on the team. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "preview_strategy_updates",
         "requestBody": {
           "content": {
@@ -115091,7 +115187,7 @@
     },
     "/strategy-meeting/updates/save": {
       "post": {
-        "description": "Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left \"not saved\", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. With `only` (the same list the preview had), it saves those fields and nothing else, and `where` says where they went: hubspot or contour. The status words, the choice and the update's other changes stay as they are, and the update isn't marked saved: it stays in the state it was in. A date that was saved leaves the update, and a next action is kept as the one that stands. If it can't be written, nothing changes and `problem` says why, in plain words. A preview of the whole update can't be saved with `only`, or one with `only` as a whole. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left \"not saved\", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. A card's change on Key projects (`only` as the check had it, one project, its `card_check` and nothing else): writes exactly what was checked, once, and only for the person who checked it, with a line in the project's history saying who and when; `where` says where it went: hubspot or contour. The rep's own unsaved value for that field on the draft is replaced; every other unsaved edit, and the update's state, stay as they were. If it can't be written (a second save, the update or the value changed since, a check over 10 minutes old, HubSpot off, down, refusing or changed since), nothing changes and `problem` says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "save_strategy_updates",
         "requestBody": {
           "content": {

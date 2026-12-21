@@ -11,7 +11,8 @@ Part 1 makes every table the whole plan needs, so the lanes add no migration.
   the row still reads right if HubSpot's copy changes.
 - `project_changes`: the list's history (choice 8): added, taken off, moved (group or Focus
   follow-up), and the fields kept in Contour HQ, with who, when and from where (by hand, the
-  first list, a status update, HubSpot, the monthly check or a meeting).
+  first list, a status update, HubSpot, the monthly check or a meeting). A card's save on Key
+  projects also writes Contract by and the next action here (PLAN-V40 T6-7).
 - `updates`: one status update a project and meeting day (choices 19 and 20). AI's draft (the
   status, the next action and what it is from), code's own draft, the rep's choice (the draft,
   their own words, or "Keep the old one"), their next action, what was saved, by whom and when,
@@ -85,7 +86,8 @@ GROUPS: Final = ("bd", "cr")
 # The sheet's five lists (the plan's "Section"): BD this quarter, next quarter and Focus
 # follow-up; CR this quarter and next quarter.
 SECTIONS: Final = ("bd_now", "bd_next", "bd_focus", "cr_now", "cr_next")
-# What the list's history keeps.
+# What the list's history keeps. A card's save on Key projects adds Contract by (`close_date`)
+# and the next action (PLAN-V40 T6-7).
 PROJECT_FIELDS: Final = (
     "added",
     "taken_off",
@@ -95,6 +97,8 @@ PROJECT_FIELDS: Final = (
     "strategy_on",
     "cr_rep",
     "talk_first",
+    "close_date",
+    "next_action",
 )
 # Where a change to the list was made.
 CHANGE_VIA: Final = ("hand", "set_up", "update", "hubspot", "list_check", "meeting")
