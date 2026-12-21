@@ -50,7 +50,7 @@ from apps.companies.deals.verdict import (
 from tests.companies.test_deal_review_check import a_pack, an_answer, line
 
 TODAY = date(2026, 12, 21)
-THIN = "Not enough to judge: no calls, meetings or research in 90 days."
+THIN = "Not enough to judge: no connected calls or meetings in 90 days."
 
 
 def clash(field: str, text: str, *sources: str) -> AnswerMismatch:

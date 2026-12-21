@@ -128,7 +128,8 @@ from apps.companies.deals.verdict import (
     based_on,
     is_thin,
     names_another_word,
-    thin_words,
+    read_of,
+    thin_reason,
     word_of,
 )
 from apps.companies.facts import (
@@ -811,6 +812,11 @@ class ReviewPack:
     # Too little to judge (choice 10): no connected call, held meeting or fresh research report
     # in `look_back_days`. The verdict's sentence is then code's.
     thin: bool = False
+    # What the thin words may name (T2-5): whether our copy holds calls, and meetings, and
+    # whether a research report was looked for (the Research tick).
+    calls_known: bool = True
+    meetings_known: bool = True
+    research_looked: bool = False
     look_back_days: int = 90
     meetings: int = 0  # the meetings held in the look-back, for "Based on..."
     report_on: date | None = None  # the research report's day, when one is in the facts
@@ -1145,6 +1151,8 @@ async def build_pack(
                 "hidden": sorted(hidden),
             }
     pack.thin = is_thin(facts.engagement, report=pack.report_used, today=today, days=look_back)
+    pack.calls_known, pack.meetings_known = read_of(facts.engagement)
+    pack.research_looked = reports and company is not None
     pack.read = {
         "version": FINGERPRINT_VERSION,
         "deal": {"name": deal.name, "owner": deal.owner, "next_step": step},
@@ -1367,6 +1375,16 @@ def for_claude(text: str, pack: ReviewPack, *, names_ok: bool) -> str:
 FENCE_LETTERS: Final = 16
 
 
+def pack_thin_reason(pack: ReviewPack) -> str:
+    """Why the pack is too thin to judge, naming only what it read (T2-5)."""
+    return thin_reason(
+        pack.look_back_days,
+        calls=pack.calls_known,
+        meetings=pack.meetings_known,
+        research_days=REPORT_FRESH_DAYS if pack.research_looked else None,
+    )
+
+
 def facts_fence() -> str:
     """A tag no text in the facts can know (T2-5): the facts go between `<facts-{tag}>` and
     `</facts-{tag}>`, made new for each request, so text in HubSpot or a call can't end them.
@@ -1418,9 +1436,8 @@ def review_prompt(
         "never give another."
     )
     thin = (
-        f" There is not enough to judge this deal: no connected call, no held meeting and no "
-        f"fresh research in the last {pack.look_back_days} days. Leave the verdict's text empty "
-        "and give no reasons."
+        f" There is not enough to judge this deal: {pack_thin_reason(pack)}. Leave the verdict's "
+        "text empty and give no reasons."
         if pack.thin
         else ""
     )
@@ -1522,7 +1539,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
         dropped += sum(bool(_clean(item.text, pack)) for item in answer.reasons[:MAX_REASONS])
         verdict = ReviewVerdict(
             word=word,
-            text=thin_words(pack.look_back_days) if pack.thin else None,
+            text=f"Not enough to judge: {pack_thin_reason(pack)}." if pack.thin else None,
             sources=[],
             from_checks=True,
             thin=pack.thin,
@@ -1804,7 +1821,9 @@ async def current_review(
     """The review a deal's page shows, free, without starting one (T5-5): the one running (one a
     restart left running is failed first), else the newest ready one from the last
     `deal_review_reuse_days`, else the newest that failed in that time. Without the Research tick
-    (`reports`), only a review made without a research report."""
+    (`reports`), only a review made without a research report. With it, never a thin review made
+    without the report while a fresh one exists (T2-5): the page shows the checks' version, and
+    the review it starts reads the report."""
     now = now or datetime.now(UTC)
     going = await running_review(session, deal_id, running, now)
     if going is not None:
@@ -1821,9 +1840,25 @@ async def current_review(
             .order_by(DealReview.created_at.desc())
             .limit(1)
         )
+        if found is not None and status == "ready":
+            stale = await thin_without_the_report(session, found, reports=reports, now=now)
+            return None if stale else found
         if found is not None:
             return found
     return None
+
+
+async def thin_without_the_report(
+    session: AsyncSession, row: DealReview, *, reports: bool, now: datetime
+) -> bool:
+    """Whether a ready review said "Not enough to judge" without reading the company's research
+    report, while a fresh one exists that this person may read (`reports`, the Research tick).
+    Such a review is never reused or shown for them (T2-5): their own would read the report."""
+    if not reports or row.report_used or not (row.facts or {}).get("thin"):
+        return False
+    deal = await session.get(HubSpotDeal, row.hubspot_deal_id)
+    company = await session.get(HubSpotCompany, deal.hubspot_company_id) if deal else None
+    return company is not None and await fresh_report(session, company, now) is not None
 
 
 def _newest_ready(
@@ -1883,7 +1918,9 @@ async def start_review(
         found = await session.scalar(
             _newest_ready(deal_id, settings=settings, reports=reports, now=now)
         )
-        if found is not None:
+        if found is not None and not await thin_without_the_report(
+            session, found, reports=reports, now=now
+        ):
             return ReviewStart(found, reused=True)
     going = await running_review(session, deal_id, running, now)
     if going is not None:

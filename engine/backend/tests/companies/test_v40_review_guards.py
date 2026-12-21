@@ -4,6 +4,12 @@
 - Finding 2: a new line in HubSpot's text (a job title, a deal name, a research sign's label)
   never makes a line that looks like a fact, and the facts sit between a start and an end tag
   with a random code (`test_a_new_line_in_hubspots_text_never_forges_a_fact_line`).
+- Finding 5: the thin words say only what the review read
+  (`test_the_thin_words_say_only_what_the_review_read`), and a start with the Research tick never
+  reuses or shows a thin review made without the report while a fresh one exists
+  (`test_a_research_tick_start_never_reuses_a_thin_review_made_without_the_report`). The
+  fingerprint reads whether the report was read: `test_v40_fingerprint.py`'s
+  `test_the_review_saves_its_fingerprint_and_whether_it_read_the_report`.
 - Finding 9: a deal with 300 contacts lists the 15 most useful, senior first, then the most
   recently reached, and says how many more (`test_a_deal_with_300_contacts_lists_the_15_most_
   useful_and_how_many_more`); every name stays hidden, listed or not.
@@ -19,11 +25,24 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.companies.deals.review import build_pack, review_prompt
+from apps.companies.deals.review import (
+    build_pack,
+    current_review,
+    review_out,
+    review_prompt,
+    start_review,
+)
+from apps.companies.deals.verdict import thin_words
 from apps.companies.research.models import ResearchReport
 from core.company_leads import CompanyReport, ReportSign
-from core.hubspot.models import HubSpotCall, HubSpotContact, HubSpotDeal, HubSpotDealContact
-from tests.companies.test_deal_review import ON, facts_sent, northwind, review
+from core.hubspot.models import (
+    HubSpotCall,
+    HubSpotContact,
+    HubSpotDeal,
+    HubSpotDealContact,
+    HubSpotMeeting,
+)
+from tests.companies.test_deal_review import ON, a_fresh_report, facts_sent, northwind, review
 from tests.lead_finder.samples import FakeClaude
 
 pytestmark = pytest.mark.integration
@@ -197,3 +216,87 @@ async def test_15_contacts_or_fewer_are_all_listed_as_before(session: AsyncSessi
     listed, others = useful_contacts(more)
     assert others == 1 and len(listed) == MAX_CONTACTS
     assert listed[-1].name == "Pat Sample"  # senior: kept, in our copy's order
+
+
+# --- Finding 5: the thin words say what was read -------------------------------------------------
+
+
+async def calls_long_ago(session: AsyncSession) -> None:
+    """Northwind's calls, 120 days ago: nothing connected in the 90-day look-back."""
+    await session.execute(update(HubSpotCall).values(called_at=ago(days=120)))
+    await session.commit()
+
+
+def thin_text(row: object) -> str | None:
+    out = review_out(row)  # type: ignore[arg-type]
+    assert out.review is not None and out.review.verdict is not None
+    assert out.review.verdict.thin
+    return out.review.verdict.text
+
+
+async def test_the_thin_words_say_only_what_the_review_read(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    await calls_long_ago(session)
+
+    # Our copy holds no meetings, and the morning's way reads no research report.
+    alone = await review(session_factory, FakeClaude())
+    assert thin_text(alone) == "Not enough to judge: no connected calls in 90 days."
+
+    # Meetings copied (another company's), and the report looked for with the Research tick.
+    session.add(
+        HubSpotMeeting(
+            hubspot_id="m1",
+            hubspot_company_id="999",
+            title="Sample Freight floor walk",
+            starts_at=ago(days=2),
+        )
+    )
+    await session.commit()
+    fake = FakeClaude()
+    looked = await review(session_factory, fake, reports=True, anyway=True)
+    words = (
+        "Not enough to judge: no connected calls or meetings in 90 days, and no research report "
+        "from the last 30 days."
+    )
+    assert thin_text(looked) == words
+    (told,) = facts_sent(fake)
+    assert (
+        "There is not enough to judge this deal: no connected calls or meetings in 90 days, and "
+        "no research report from the last 30 days." in told
+    )
+
+    assert thin_words(90, calls=False, meetings=False) == (
+        "Not enough to judge: no calls or meetings copied from HubSpot yet."
+    )
+
+
+async def test_a_research_tick_start_never_reuses_a_thin_review_made_without_the_report(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    await calls_long_ago(session)
+    await a_fresh_report(session)
+    fake = FakeClaude()
+    morning = await review(session_factory, fake)  # as the morning job reads: no report
+    assert thin_text(morning) == "Not enough to judge: no connected calls in 90 days."
+    now = datetime.now(UTC)
+
+    async with session_factory() as db:
+        # Without the Research tick: reused and shown, as before.
+        theirs = await start_review(db, "501", settings=ON, reports=False, made_by=None)
+        shown = await current_review(db, "501", settings=ON, reports=False, now=now)
+        # With it: the page shows the checks' version, and a start makes a new one.
+        hidden = await current_review(db, "501", settings=ON, reports=True, now=now)
+    assert theirs.reused and theirs.review.id == morning.id
+    assert shown is not None and shown.id == morning.id
+    assert hidden is None
+
+    mine = await review(session_factory, fake, reports=True)
+    assert mine.id != morning.id and mine.report_used
+    body = review_out(mine).review
+    assert body is not None and body.verdict is not None and not body.verdict.thin
+    async with session_factory() as db:
+        again = await start_review(db, "501", settings=ON, reports=True, made_by=None)
+    assert again.reused and again.review.id == mine.id  # their own is reused from then on

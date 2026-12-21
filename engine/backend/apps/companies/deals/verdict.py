@@ -7,7 +7,9 @@ pure: no AI, no database and no HubSpot call.
   2 meetings, HubSpot and a research report from 3 Dec."
 - **Thin data** (`is_thin`): with no connected call, no held meeting and no fresh research report
   in the look-back (`scores.yaml`'s engagement days, 90), there is too little to judge. The
-  verdict then says so in code's words (`thin_words`), never AI's guess.
+  verdict then says so in code's words (`thin_words`), never AI's guess. The words name only
+  what was read (T2-5): connected calls and meetings while our copy holds them, and research
+  only when a research report was looked for (the Research tick), with its own 30 days.
 - **A sentence that names another rating** (`names_another_word`): AI writes the verdict's
   sentence, never its word. A sentence that says "on track" on a deal the checks rate off track
   is left out.
@@ -47,9 +49,38 @@ def word_of(rating: Rating) -> VerdictWord:
     return WORDS[rating]
 
 
-def thin_words(days: int) -> str:
-    """What the verdict says when there is too little to judge (choice 10, TBC at the look)."""
-    return f"Not enough to judge: no calls, meetings or research in {days} days."
+def thin_reason(
+    days: int, *, calls: bool = True, meetings: bool = True, research_days: int | None = None
+) -> str:
+    """Why there is too little to judge, naming only what was read (T2-5): connected calls and
+    meetings while our copy holds them (`calls`, `meetings`), and research only when a research
+    report was looked for, fresh for `research_days`. Like "no connected calls or meetings in 90
+    days"."""
+    read = [what for what, held in (("connected calls", calls), ("meetings", meetings)) if held]
+    words = (
+        f"no {' or '.join(read)} in {days} days"
+        if read
+        else "no calls or meetings copied from HubSpot yet"
+    )
+    if research_days is not None:
+        words += f", and no research report from the last {research_days} days"
+    return words
+
+
+def thin_words(
+    days: int, *, calls: bool = True, meetings: bool = True, research_days: int | None = None
+) -> str:
+    """What the verdict says when there is too little to judge (choice 10, TBC at the look), like
+    "Not enough to judge: no connected calls or meetings in 90 days." (`thin_reason`)."""
+    reason = thin_reason(days, calls=calls, meetings=meetings, research_days=research_days)
+    return f"Not enough to judge: {reason}."
+
+
+def read_of(engagement: EngagementFacts | None) -> tuple[bool, bool]:
+    """Whether our copy holds calls, and meetings, for the thin words. None: neither."""
+    if engagement is None:
+        return False, False
+    return engagement.calls_known, engagement.meetings_known
 
 
 def is_thin(engagement: EngagementFacts | None, *, report: bool, today: date, days: int) -> bool:
@@ -119,7 +150,8 @@ class ChecksVerdict(OutModel):
     )
     text: str | None = Field(
         description=(
-            "'Not enough to judge: no calls, meetings or research in 90 days.' when `thin`. "
+            "When `thin`, what was read, like 'Not enough to judge: no connected calls or "
+            "meetings in 90 days.' (research is named only for someone with the Research tick). "
             "null otherwise: the checks write no sentence"
         )
     )
@@ -128,11 +160,23 @@ class ChecksVerdict(OutModel):
     )
 
 
-def checks_verdict(checks: DealChecks, *, thin: bool, days: int) -> ChecksVerdict:
+def checks_verdict(
+    checks: DealChecks,
+    *,
+    thin: bool,
+    days: int,
+    read: tuple[bool, bool] = (True, True),
+    research_days: int | None = None,
+) -> ChecksVerdict:
+    """The checks' version. `read` (whether our copy holds calls, and meetings: `read_of`) and
+    `research_days` (a research report was looked for) say what the thin words name."""
+    calls, meetings = read
     return ChecksVerdict(
         word=word_of(checks.rating),
         thin=thin,
-        text=thin_words(days) if thin else None,
+        text=thin_words(days, calls=calls, meetings=meetings, research_days=research_days)
+        if thin
+        else None,
         reasons=[
             CheckReason(id=result.id, text=result.words or "") for result in top_flags(checks)
         ],

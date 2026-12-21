@@ -36,7 +36,7 @@ pytestmark = pytest.mark.integration
 
 DEALS = f"{API}/deals"
 WORD = {"green": "on_track", "amber": "needs_a_look", "red": "off_track"}
-THIN = "Not enough to judge: no calls, meetings or research in 90 days."
+THIN = "Not enough to judge: no connected calls or meetings in 90 days."
 
 
 def top_flags(page: dict[str, Any]) -> list[dict[str, Any]]:
@@ -105,8 +105,15 @@ async def test_a_viewer_and_sign_in_off_get_the_checks_version_too(
     async with world.browser() as client:
         nobody = await got(client, f"{DEALS}/703")
 
-    assert viewer["checks_verdict"] == staff["checks_verdict"] == nobody["checks_verdict"]
+    assert viewer["checks_verdict"] == staff["checks_verdict"]
     assert staff["checks_verdict"]["word"] == "off_track"
+    # With sign-in off the research report is looked for too, so the thin words name it, and
+    # only them (T2-5: they say what was read).
+    assert {**nobody["checks_verdict"], "text": None} == {**staff["checks_verdict"], "text": None}
+    assert nobody["checks_verdict"]["text"] == (
+        "Not enough to judge: no connected calls or meetings in 90 days, and no research report "
+        "from the last 30 days."
+    )
 
 
 # --- An old review: its Where it stands --------------------------------------------------------

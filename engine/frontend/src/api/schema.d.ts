@@ -10882,7 +10882,7 @@ export interface components {
             reasons: components["schemas"]["CheckReason"][];
             /**
              * Text
-             * @description 'Not enough to judge: no calls, meetings or research in 90 days.' when `thin`. null otherwise: the checks write no sentence
+             * @description When `thin`, what was read, like 'Not enough to judge: no connected calls or meetings in 90 days.' (research is named only for someone with the Research tick). null otherwise: the checks write no sentence
              */
             text: string | null;
             /**

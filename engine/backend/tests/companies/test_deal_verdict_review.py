@@ -45,7 +45,8 @@ from tests.companies.test_deal_review import (
 from tests.lead_finder.samples import FakeClaude, sample_review
 
 pytestmark = pytest.mark.integration
-THIN = "Not enough to judge: no calls, meetings or research in 90 days."
+# Our copy holds no meetings here, and no research report was looked for (T2-5).
+THIN = "Not enough to judge: no connected calls in 90 days."
 
 
 def iso(moment: datetime) -> str:
