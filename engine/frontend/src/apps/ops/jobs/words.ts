@@ -444,6 +444,9 @@ export function andMore(count: number): string {
 /** Before a won deal's job, on the deal's page: "Job in Ops: On site. Handover due ..." */
 export const JOB_IN_OPS = 'Job in Ops'
 
+/** Under `JOBS_FAILED` on a company's page (PLAN-V40 T4-5): it asks for the jobs again. */
+export const TRY_AGAIN = 'Try again'
+
 /** A company's page lists 20 jobs at most: "See 3 more in Ops" */
 export function moreJobsInOps(count: number): string {
   return `See ${String(count)} more in Ops`

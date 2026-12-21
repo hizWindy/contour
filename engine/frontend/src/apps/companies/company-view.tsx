@@ -5,7 +5,8 @@
  *
  * - **Left, about 60%, the work:** People (the first 5, then "Show all"), Activity (its meetings
  *   and calls in one list, `activity.tsx`), Deals, Jobs (PLAN-V35 T4-4: its jobs in Ops, only for
- *   someone with the Ops tick and only while it has any) and News and research.
+ *   someone with the Ops tick and only while it has any, or to say its jobs couldn't be read, with
+ *   "Try again", PLAN-V40 T4-5) and News and research.
  * - **Right, about 40%, the facts:** About (3 lines, then "More", and the facts the header doesn't
  *   say), Offices with each lease, Growth (Core Signal's saved numbers, PLAN-V30 T1-1, the same
  *   part as the lead card's) and, for people with the Lead Finder tick, the Lead Finder.
@@ -75,7 +76,7 @@ import { formatMoney } from '@/lib/money'
 import { websiteHref } from '@/lib/safe-href'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
-import { JobLineList } from '@/apps/ops/job-lines'
+import { JobLineList, JobLinesFailed } from '@/apps/ops/job-lines'
 import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
 import { JOBS } from '@/apps/ops/names'
 import { CompanyActivity, ROW_FOCUS, ROW_LIST } from './activity'
@@ -589,10 +590,15 @@ export function CompanyView({
                 </ul>
               </Section>
             ) : null}
-            {/* Nothing at all without the Ops tick, or while the company has no job. */}
-            {jobs ? (
+            {/* Nothing at all without the Ops tick, or while the company has no job. A read that
+                failed says so, with "Try again" (PLAN-V40 T4-5). */}
+            {jobs.lines ? (
               <Section id="company-jobs" title={JOBS} icon={HardHat}>
-                <JobLineList lines={jobs} companyId={company.key} />
+                <JobLineList lines={jobs.lines} companyId={company.key} />
+              </Section>
+            ) : jobs.failed ? (
+              <Section id="company-jobs" title={JOBS} icon={HardHat}>
+                <JobLinesFailed tryingAgain={jobs.tryingAgain} onTryAgain={jobs.tryAgain} />
               </Section>
             ) : null}
             {company.notes.length > 0 ? (

@@ -96,7 +96,8 @@ function mockServer({
 }: {
   notes?: CallNoteOptions
   companyIn?: Promise<void>
-  jobs?: JobLines
+  /** The company's jobs in Ops, or 'broken' for a server that fails to read them (a 500). */
+  jobs?: JobLines | 'broken'
   company?: CompanyDetail
 } = {}): void {
   vi.stubGlobal(
@@ -109,7 +110,11 @@ function mockServer({
       }
       if (path === '/api/v1/companies/call-notes/options' && notes) return Response.json(notes)
       // The company's jobs in Ops (PLAN-V35 T4-4), when the test gives some.
-      if (path === '/api/v1/client-jobs/by-company/101' && jobs) return Response.json(jobs)
+      if (path === '/api/v1/client-jobs/by-company/101' && jobs) {
+        return jobs === 'broken'
+          ? Response.json({ title: 'Something went wrong', status: 500 }, { status: 500 })
+          : Response.json(jobs)
+      }
       return Response.json(
         { title: 'Not found', detail: 'Not here.', status: 404, code: 'not_found' },
         { status: 404 },
@@ -235,6 +240,26 @@ describe("a company's own page", () => {
     // Jobs follow Deals: a job is what a won deal became.
     const titles = screen.getAllByRole('heading', { level: 3 }).map((one) => one.textContent)
     expect(titles.indexOf('Jobs')).toBe(titles.indexOf('Deals') + 1)
+  })
+
+  it("says so when the company's jobs can't be read, with Try again, where Jobs would be (PLAN-V40 T4-5)", async () => {
+    mockServer({ jobs: 'broken', company: detail({ deals: [DEAL] }) })
+    renderPage()
+    const jobs = await screen.findByRole('region', { name: 'Jobs' })
+    expect(within(jobs).getByRole('status')).toHaveTextContent("The jobs couldn't be loaded.")
+    expect(within(jobs).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    // The rest of the page is fine: no error box, and the part is where Jobs would be.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((title) => title.textContent)
+    expect(titles.indexOf('Jobs')).toBe(titles.indexOf('Deals') + 1)
+  })
+
+  it("says nothing about jobs that can't be read to a person without the Ops tick", async () => {
+    mockServer({ jobs: 'broken', company: detail({ deals: [DEAL] }) })
+    renderPage('/companies/101', viewerWith(['companies.companies']))
+    expect(await screen.findByRole('region', { name: 'Deals' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Jobs' })).not.toBeInTheDocument()
+    expect(asked().filter((path) => path.includes('client-jobs'))).toEqual([])
   })
 
   it('says nothing about jobs when the company has none, or the server says they can’t be seen', async () => {

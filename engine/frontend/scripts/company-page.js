@@ -44,6 +44,10 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
+ * 12. **A Jobs read that fails** (PLAN-V40 T4-5: the server answers a 500), at 1440 by 900 and 390
+ *    by 844: the Jobs part says "The jobs couldn't be loaded." in one quiet line where Jobs would
+ *    be, with "Try again" (44px under a finger) and no error box; once the server answers, "Try
+ *    again" brings the jobs.
  * 11. **A long website** (PLAN-V40 T4-5: 80 letters, on the long-name company): it runs onto more
  *    lines, and its open-in-new-tab icon stays on the line of its last letters, right after them,
  *    never on a line of its own.
@@ -482,6 +486,9 @@ function rowOf(company) {
   }
 }
 
+/** True while the server "fails" to read a company's jobs (check 12): it answers a 500. */
+const jobsRead = { down: false }
+
 /** Answers the website's API calls for one company. Anything else gets a 404 here. */
 function answerWith(company) {
   return async (route) => {
@@ -492,6 +499,18 @@ function answerWith(company) {
     if (path === `/companies/${KEY}`) return json(company)
     if (path === '/companies/call-notes/options') return json(NOTE_OPTIONS)
     if (path === `/client-jobs/by-company/${KEY}`) {
+      if (jobsRead.down) {
+        return json(
+          {
+            title: 'Something went wrong',
+            status: 500,
+            detail: 'Nothing was lost.',
+            code: null,
+            request_id: 'T4',
+          },
+          500,
+        )
+      }
       return json(company === FULL ? JOBS : { jobs: [], total: 0, can_see: true })
     }
     if (path === '/companies') {
@@ -1473,6 +1492,54 @@ async function checkNoFacts(browser, size) {
   }
 }
 
+/**
+ * Check 12: the company's jobs can't be read. The Jobs part says so in one quiet line, with "Try
+ * again", where Jobs would be; once the server answers, "Try again" brings the jobs.
+ */
+async function checkJobsFailed(browser, size) {
+  const where = `${size.width.toString()} by ${size.height.toString()}, the jobs can't be read`
+  const phone = size.width < 640
+  jobsRead.down = true
+  const { context, page } = await newPage(browser, size, FULL)
+  try {
+    await openPage(page)
+    const failed = page.locator('[data-slot=job-lines-failed]')
+    // The website tries twice more by itself first (after 1 s, then 2 s).
+    await failed.waitFor({ timeout: 30_000 })
+    const found = await measure(page)
+    const again = failed.getByRole('button', { name: 'Try again' })
+    const button = await again.boundingBox()
+    await failed.scrollIntoViewIfNeeded()
+    await shot(page, `page-${size.width.toString()}x${size.height.toString()}-jobs-failed`, false)
+    check(
+      (await failed.getByRole('status').textContent()) === "The jobs couldn't be loaded." &&
+        namesOf(found, 'work').join(', ') === WORK.join(', '),
+      `${where}: the Jobs part says "The jobs couldn't be loaded.", after Deals (${namesOf(found, 'work').join(', ')})`,
+    )
+    check(
+      button !== null && (!phone || button.height >= TAP - 0.5),
+      `${where}: "Try again" is there${phone ? `, ${TAP.toString()}px tall under a finger (${button?.height.toFixed(0) ?? '?'}px)` : ''}`,
+    )
+    check(
+      (await page.getByRole('alert').count()) === 0,
+      `${where}: no error box: the rest of the page is fine`,
+    )
+    checkFits(found, where)
+
+    jobsRead.down = false
+    await (phone ? again.tap() : again.click())
+    await page.locator('[data-slot=job-lines]').waitFor({ timeout: 30_000 })
+    check(
+      (await failed.count()) === 0 &&
+        (await page.locator('[data-slot=job-lines] li').count()) === JOBS.jobs.length,
+      `${where}: once the server answers, "Try again" brings the ${JOBS.jobs.length.toString()} jobs`,
+    )
+  } finally {
+    jobsRead.down = false
+    await context.close()
+  }
+}
+
 /** With SHOTS: the page in dark, on a laptop and a phone. Nothing is checked. */
 async function darkShots(browser) {
   if (!SHOTS) return
@@ -1505,6 +1572,7 @@ try {
   for (const size of [LAPTOPS[2], FIRST_SCREEN, BETWEEN[0], PHONES[0]]) {
     await checkNoFacts(browser, size)
   }
+  for (const size of [FIRST_SCREEN, PHONES[0]]) await checkJobsFailed(browser, size)
   await darkShots(browser)
 } finally {
   await browser.close()
