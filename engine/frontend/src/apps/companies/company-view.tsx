@@ -14,9 +14,11 @@
  * columns from 56rem (896px) of box, so the full page has them on a laptop with the menu open or
  * folded, and the 768px dialog, a tablet and a phone keep one column, in the same order.
  *
- * **Empty parts are one quiet line** at the foot of the left column (choice 22): "Not on record
- * yet: growth, deals, news and research, connections." A part with nothing in it has no heading.
- * People and Activity are the page's two answers, so they always show, and say so when empty.
+ * **Empty parts are one quiet line** (choice 22): "Not on record yet: growth, deals, news and
+ * research, connections." A part with nothing in it has no heading. Side by side, the line is at
+ * the foot of the left column. In one column it is the last thing on the page, after the facts
+ * (PLAN-V40 T4-5), open or folded: before, it sat mid-page and read like the end. People and
+ * Activity are the page's two answers, so they always show, and say so when empty.
  *
  * **Each fact once** (choice 23): the header above the view says the industry, the city and the
  * staff count, so About doesn't. LinkedIn's count shows only when it differs, and a lone office's
@@ -489,6 +491,15 @@ function missingParts(company: CompanyDetail): string[] {
  */
 const COLUMNS =
   'grid grid-cols-1 gap-x-8 gap-y-5 company-wide:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
+/**
+ * The record's own grid (PLAN-V40 T4-5): the work, the facts, then the quiet line.
+ *
+ * - **Side by side**, the facts run down both rows, and the quiet line takes the second row of the
+ *   left column: the foot of the work. The second row takes what is left over, so the line sits
+ *   right under the work however tall the facts are.
+ * - **One column**, the three follow each other, so the quiet line is the last thing on the page.
+ */
+const RECORD = `${COLUMNS} company-wide:grid-rows-[auto_1fr]`
 const COLUMN = 'flex min-w-0 flex-col gap-5'
 /**
  * A part starts with a 1px line, but not the first one under the four boxes: the boxes' own edge
@@ -499,6 +510,14 @@ const WORK_COLUMN = `${COLUMN} *:first:border-t-0 *:first:pt-0`
 const FACTS_COLUMN = `${COLUMN} empty:hidden company-wide:*:first:border-t-0 company-wide:*:first:pt-0`
 /** The facts on a phone: folded parts one under the other, a 1px line between and after them. */
 const FOLDED_COLUMN = 'flex min-w-0 flex-col border-b empty:hidden'
+/** The facts beside the work run down both rows of the record's grid. */
+const FACTS_PLACE = 'company-wide:col-start-2 company-wide:row-span-2 company-wide:row-start-1'
+/**
+ * The quiet line: a 1px line above it, like a part. After a phone's folded facts, the folded
+ * list's own last line is that line.
+ */
+const QUIET_LINE =
+  'border-t pt-4 text-ui text-muted-foreground company-wide:col-start-1 company-wide:row-start-2 company-wide:self-start [[data-folded]:not(:empty)+&]:border-t-0 [[data-folded]:not(:empty)+&]:pt-0'
 
 export interface CompanyViewProps {
   company: CompanyDetail
@@ -530,7 +549,7 @@ export function CompanyView({
       <div className="flex flex-col gap-5">
         {boxes && company.source === 'lead' ? <NotInHubSpot /> : null}
         {boxes ? <QuickBoxes company={company} today={today} /> : null}
-        <div className={COLUMNS}>
+        <div data-slot="company-record" className={RECORD}>
           {/* The work: who to call, and what happened last. */}
           <div data-slot="company-work" className={WORK_COLUMN}>
             <People company={company} waiting={waiting} onPrep={onPrep} />
@@ -571,12 +590,13 @@ export function CompanyView({
                 </ul>
               </Section>
             ) : null}
-            <p data-slot="not-on-record" className="border-t pt-4 text-ui text-muted-foreground">
-              {notOnRecord(missingParts(company))}
-            </p>
           </div>
           {/* The facts: what the company is, where it sits and how it is growing. */}
-          <div data-slot="company-facts" className={fold ? FOLDED_COLUMN : FACTS_COLUMN}>
+          <div
+            data-slot="company-facts"
+            data-folded={fold ? '' : undefined}
+            className={cn(fold ? FOLDED_COLUMN : FACTS_COLUMN, FACTS_PLACE)}
+          >
             <About company={company} fold={fold} />
             {company.offices.length > 0 ? (
               <Section id="company-offices" title="Offices" icon={MapPin} fold={fold}>
@@ -606,6 +626,10 @@ export function CompanyView({
             ) : null}
             <LeadSection company={company} fold={fold} />
           </div>
+          {/* What the record doesn't hold yet: after both, so one column ends with it. */}
+          <p data-slot="not-on-record" className={QUIET_LINE}>
+            {notOnRecord(missingParts(company))}
+          </p>
         </div>
       </div>
     </div>

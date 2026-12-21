@@ -43,6 +43,10 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
+ * 9. **The quiet line** (PLAN-V40 T4-5). "Not on record yet" is at the foot of the left column
+ *    when the columns are side by side, right under the work, and the last thing on the page in
+ *    one column: after the open facts in the dialog, on a tablet and at 1024px, and after the
+ *    folded facts on a phone.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
@@ -763,8 +767,37 @@ function checkFits(found, where) {
   )
 }
 
+/** The room between two parts of the record (`gap-5` in company-view.tsx). */
+const PART_GAP = 20
+
+/**
+ * Where the quiet line is (check 9). Side by side: the foot of the left column, right under the
+ * work, however tall the facts are. One column: the last thing on the page, after the facts.
+ */
+function checkQuiet(found, where, columns) {
+  const { quiet, work } = found
+  if (quiet === null) {
+    check(false, `${where}: "Not on record yet" is on the page`)
+    return
+  }
+  if (columns === 2) {
+    check(
+      near(quiet.left, work.left) &&
+        quiet.right <= work.right + 1 &&
+        near(quiet.top - work.bottom, PART_GAP),
+      `${where}: "Not on record yet" is one line at the foot of the left column, right under the work (${(quiet.top - work.bottom).toFixed(0)}px under it)`,
+    )
+    return
+  }
+  const last = Math.max(work.bottom, ...found.parts.map((part) => part.bottom))
+  check(
+    quiet.top >= last - 1 && quiet.top <= last + PART_GAP + 1 && near(quiet.left, work.left),
+    `${where}: "Not on record yet" is the last thing on the page, after the facts (it starts at ${quiet.top.toFixed(0)}px, the last part ends at ${last.toFixed(0)}px)`,
+  )
+}
+
 /** The parts in the plan's order, each in its column: the work, then the facts. */
-function checkOrder(found, where, company) {
+function checkOrder(found, where, company, columns) {
   const full = company === FULL
   const work = full ? WORK : ['People', 'Activity']
   const facts = full ? FACTS : ['About', 'Offices']
@@ -776,10 +809,7 @@ function checkOrder(found, where, company) {
     namesOf(found, 'facts').join(', ') === facts.join(', '),
     `${where}: the facts are ${facts.join(', ')} (${namesOf(found, 'facts').join(', ')})`,
   )
-  check(
-    found.quiet !== null && found.quiet.bottom <= found.work.bottom + 1,
-    `${where}: "Not on record yet" is one line at the foot of the work`,
-  )
+  checkQuiet(found, where, columns)
 }
 
 /** Activity's first rows, then "Show all" (the full company has 8 past rows and one booked). */
@@ -843,7 +873,7 @@ async function checkLaptop(browser, size, company) {
       found.leftShown && found.view.left >= found.root.left && found.view.right <= found.root.right,
       `${where}: its left edge is on the page, clear of the side menu`,
     )
-    checkOrder(found, where, company)
+    checkOrder(found, where, company, 2)
     check(found.bar === null, `${where}: no bar at the bottom on a laptop`)
     checkFits(found, where)
 
@@ -898,7 +928,7 @@ async function checkBetween(browser, size, company) {
       found.parts.every((part) => part.folded === null),
       `${where}: every part is open, with no fold`,
     )
-    checkOrder(found, where, company)
+    checkOrder(found, where, company, 1)
     checkFits(found, where)
     if (size.width < 1024 && company === FULL) {
       check(
@@ -961,10 +991,7 @@ async function checkPhone(browser, size, company) {
       work.every((part) => part.folded === null),
       `${where}: the work is open`,
     )
-    check(
-      found.quiet !== null && found.quiet.bottom <= facts[0].top + 1,
-      `${where}: "Not on record yet" is one line at the foot of the work, above the facts`,
-    )
+    checkQuiet(found, where, 1)
 
     // The bar: fixed at the bottom of the screen, the whole width, with both buttons.
     const barAt = (bar, screen) =>
@@ -1023,14 +1050,15 @@ async function checkPhone(browser, size, company) {
     })
     await page.waitForTimeout(200)
     const end = await measure(page)
-    const lastPart = Math.max(...end.parts.map((part) => part.bottom))
+    // The quiet line is the page's last thing: it ends above the bar too.
+    const lastPart = Math.max(end.quiet?.bottom ?? 0, ...end.parts.map((part) => part.bottom))
     check(
       barAt(end.bar, end.screen) && end.scrollY > 0,
       `${where}: the bar stays at the bottom of the screen at the page's end`,
     )
     check(
       lastPart <= end.bar.top + 1,
-      `${where}: the page ends above the bar (its last part ends at ${lastPart.toFixed(0)}px, the bar starts at ${end.bar.top.toFixed(0)}px)`,
+      `${where}: the page ends above the bar (its last line ends at ${lastPart.toFixed(0)}px, the bar starts at ${end.bar.top.toFixed(0)}px)`,
     )
   } finally {
     await context.close()
@@ -1080,7 +1108,7 @@ async function checkDialog(browser, size, company) {
         ? `${where}: the facts are folded closed, as on the page`
         : `${where}: every part is open, with no fold`,
     )
-    checkOrder(found, where, company)
+    checkOrder(found, where, company, 1)
     checkFits(found, where)
   } finally {
     await context.close()

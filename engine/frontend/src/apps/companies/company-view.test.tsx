@@ -573,7 +573,7 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(prepped).toEqual(['Person 7 Sample'])
   })
 
-  it('says the empty parts in one quiet line at the foot of the work, with no heading each', () => {
+  it('says the empty parts in one quiet line, with no heading each', () => {
     mockApi({})
     renderWithProviders(
       <CompanyView
@@ -589,12 +589,33 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
       'Not on record yet: growth, deals, news and research, connections.',
     )
     expect(line).toHaveClass('text-muted-foreground')
-    expect(column('work').lastElementChild).toBe(line)
     for (const name of ['Growth', 'Deals', 'News and research', 'Connections']) {
       expect(screen.queryByRole('heading', { name })).toBeNull()
     }
     expect(parts(column('work'))).toEqual(['People', 'Activity'])
     expect(parts(column('facts'))).toEqual(['About', 'Offices'])
+  })
+
+  it('puts the quiet line after the facts, so one column ends with it (PLAN-V40 T4-5)', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={northwind()} today={TODAY} />)
+    const line = screen.getByText(/^Not on record yet:/)
+    // The work, the facts, then the line: in one column it is the last thing on the page.
+    const record = column('work').parentElement
+    expect([...(record?.children ?? [])]).toEqual([column('work'), column('facts'), line])
+    // Side by side, the facts run down both rows and the line takes the second row on the left:
+    // the foot of the work, however tall the facts are.
+    expect(record).toHaveClass('company-wide:grid-rows-[auto_1fr]')
+    expect(column('facts')).toHaveClass(
+      'company-wide:col-start-2',
+      'company-wide:row-start-1',
+      'company-wide:row-span-2',
+    )
+    expect(line).toHaveClass(
+      'company-wide:col-start-1',
+      'company-wide:row-start-2',
+      'company-wide:self-start',
+    )
   })
 
   it('names every missing fact in that line, and still says who to call and what happened', () => {
@@ -852,8 +873,13 @@ describe("a company's record on a phone (PLAN-V40 T4-3)", () => {
     expect(screen.getByRole('button', { name: /^Prep a call\s*with Dana Sample$/ })).toBeVisible()
     expect(activityRows()).toHaveLength(3)
     expect(screen.getByText('Melbourne fit-out')).toBeVisible()
-    // The quiet line stays at the foot of the work, above the folded facts.
-    expect(column('work')).toContainElement(screen.getByText(/^Not on record yet:/))
+    // The quiet line is the page's last thing, after the folded facts (PLAN-V40 T4-5). The
+    // folded list's own last line is the line above it.
+    const line = screen.getByText(/^Not on record yet:/)
+    expect(column('facts').nextElementSibling).toBe(line)
+    expect(column('work').parentElement?.lastElementChild).toBe(line)
+    expect(column('facts')).toHaveAttribute('data-folded')
+    expect(line).toHaveClass('[[data-folded]:not(:empty)+&]:border-t-0')
   })
 
   it('opens a folded part with a tap or the keyboard, and folds it again', async () => {
