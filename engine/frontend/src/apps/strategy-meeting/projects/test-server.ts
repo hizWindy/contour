@@ -137,6 +137,20 @@ export function serveProjects(signIn: SignIn, options: ServeOptions = {}) {
         version: project.version + 1,
       })
     }
+    // Undo of Take it off the list: the same row is back, one version on from the take off.
+    panels[`${LIST_PATH}/${project.id}/restore`] = (call: Call) =>
+      Response.json({
+        id: project.id,
+        hubspot_deal_id: project.hubspot_deal_id,
+        deal_name: project.deal_name,
+        company_name: project.company_name,
+        group: project.group,
+        focus: project.focus,
+        rating: project.rating,
+        strategy_on: project.strategy_on,
+        on_list: true,
+        version: (call.body as { version: number }).version + 1,
+      })
   }
   const calls = mockApi({
     '/api/v1/auth/me': () =>
@@ -204,7 +218,12 @@ export function alsoServePanel(project: StrategyProject, { gone = false } = {}):
     [LIST_PATH]: () => Response.json(keyProjects({ projects: gone ? [] : [project] })),
     [`${LIST_PATH}/${project.id}`]: () =>
       gone
-        ? problem(404, 'project_not_found', 'That project is not on the list', 'It was taken off.')
+        ? problem(
+            404,
+            'project_off_list',
+            'Not on the list now',
+            "This project was taken off the key projects list, so its panel isn't open any more.",
+          )
         : Response.json(projectPanel(project)),
     [`${LIST_PATH}/${project.id}/actions`]: () => Response.json(projectActions(project)),
     [`${LIST_PATH}/${project.id}/meetings`]: () => Response.json(projectMeetings(project, 2, 5)),

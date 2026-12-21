@@ -4,11 +4,10 @@
  *
  * - **Who:** the Run tick, never a Viewer. A rep takes their own off in Status updates.
  * - **At once, with Undo:** the panel closes as the project goes, and the message has Undo, which
- *   adds the deal again. The same project comes back, with its rating, its strategy date, its
- *   updates, its actions and its history. Two things can't be put back, and nothing here says they
- *   are: the list then says it was added now, by whoever pressed Undo, and its history keeps both
- *   lines ("Taken off the list", "Added to the list"). A deal that closed in HubSpot meanwhile
- *   can't come back: the server's words say so.
+ *   puts the same row back (`POST /projects/{id}/restore`, with the version the take off gave):
+ *   its rating, its strategy date, who added it and when, its updates, its actions and its
+ *   history. One already back on the list counts as done. Someone else's change since (409
+ *   `project_changed`) or a full list (409 `list_full`) says so in the server's words.
  * - **Someone else's change first** (409 `project_changed`) takes nothing off: the panel says so
  *   and reads the project again.
  * - **Once:** a second click or a second Enter while it is on its way does nothing.
@@ -18,7 +17,7 @@ import { useRef } from 'react'
 import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import {
-  addProjectAgain,
+  restoreProject,
   useTakeOffProject,
   type StrategyProject,
 } from '@/api/hooks/strategy-projects'
@@ -56,15 +55,11 @@ export function TakeOffButton({ project, onConflict, onTakenOff }: TakeOffButton
           toast(takenOffWords(company), {
             action: {
               label: UNDO,
-              // The panel has gone by now: the add runs on its own, not as this button's.
+              // The panel has gone by now: the restore runs on its own, not as this button's.
               onClick: () => {
                 if (undone) return
                 undone = true
-                addProjectAgain(client, {
-                  hubspot_deal_id: state.hubspot_deal_id,
-                  group: state.group,
-                  focus: state.group === 'bd' && state.focus,
-                }).then(() => {
+                restoreProject(client, { id: state.id, version: state.version }).then(() => {
                   toast(backWords(company))
                 }, toastProblem)
               },

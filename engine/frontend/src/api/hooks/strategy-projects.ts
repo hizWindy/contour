@@ -262,16 +262,26 @@ export function useAddProject() {
 }
 
 /**
- * The same add, from outside a screen: a toast's Undo, pressed after the panel that took the
- * project off has gone (a mutation's own callbacks never run once its screen has gone).
+ * The Undo of "Take it off the list" (PLAN-V40 T6-7), from outside a screen: the toast's Undo is
+ * pressed after the panel has gone (a mutation's own callbacks never run once its screen has gone).
+ * The same row comes back, with who added it and when, by the version the take off gave. One that
+ * is on the list already (Undo twice, or someone added it back) is done: the answer is the project
+ * as it is. The list reads again whatever the answer.
  */
-export async function addProjectAgain(
+export async function restoreProject(
   client: QueryClient,
-  deal: StrategyProjectAdd,
+  { id, version }: TakeOffInput,
 ): Promise<StrategyProjectState> {
-  const state = unwrap(await api.POST('/strategy-meeting/projects', { body: deal }))
-  projectsChanged(client)
-  return state
+  try {
+    return unwrap(
+      await api.POST('/strategy-meeting/projects/{project_id}/restore', {
+        params: { path: { project_id: id } },
+        body: { version },
+      }),
+    )
+  } finally {
+    projectsChanged(client)
+  }
 }
 
 /**

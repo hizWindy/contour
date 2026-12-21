@@ -26,7 +26,8 @@
  * - **Its foot:** "Open the deal page" (with the Deals tick) and "Open in HubSpot" (not for someone
  *   with no HubSpot user).
  * - **Every state:** what the list already has at once, the rest as a still skeleton after 200ms, a
- *   project that went off the list in plain words, and a failed read with Try again.
+ *   project that went off the list in plain words with Go back (404 `project_off_list` once it was
+ *   taken off, `project_not_found` else), and a failed read with Try again.
  */
 import { ExternalLink } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
@@ -48,7 +49,7 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { TabIndicator } from '@/components/motion/tab-indicator'
 import { Money } from '@/components/money'
-import { PanelFrame } from '@/components/panel-frame'
+import { PanelFrame, useClosePanel } from '@/components/panel-frame'
 import { dealPageHref } from '@/components/next-step/steps'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
@@ -104,6 +105,9 @@ import {
   PANEL_TABS,
   PROJECT_GONE,
   PROJECT_GONE_LINE,
+  PROJECT_OFF_LIST,
+  OFF_LIST_TITLE,
+  GO_BACK,
   RATING,
   ratingWords,
   repsWords,
@@ -583,7 +587,9 @@ export function ProjectPanel({
   const open = projectId !== null
   const panel = open ? read.data : undefined
   const project = panel?.project ?? (open ? start : null)
-  const gone = read.error ? toApiProblem(read.error).code === 'project_not_found' : false
+  const failed = read.error ? toApiProblem(read.error).code : null
+  const offList = failed === 'project_off_list'
+  const gone = offList || failed === 'project_not_found'
   // Elsewhere than Key projects the panel's own read may come before the list's.
   const today = list?.today ?? melbourneDate()
   const sections: Partial<Record<StrategySectionKey, string>> = Object.fromEntries(
@@ -592,7 +598,8 @@ export function ProjectPanel({
     ),
   )
 
-  const title = project ? (project.company_name ?? project.deal_name) : ''
+  // A project that is gone, opened from another page, has no row to name the panel with.
+  const title = project ? (project.company_name ?? project.deal_name) : gone ? OFF_LIST_TITLE : ''
   const where = project
     ? [project.company_name ? project.deal_name : null, project.location]
         .filter(Boolean)
@@ -628,7 +635,12 @@ export function ProjectPanel({
       onRetry={() => void read.refetch()}
     />
   ) : gone ? (
-    <EmptyState title={PROJECT_GONE} description={PROJECT_GONE_LINE} headingLevel={3} />
+    <EmptyState
+      title={offList ? PROJECT_OFF_LIST : PROJECT_GONE}
+      description={offList ? undefined : PROJECT_GONE_LINE}
+      headingLevel={3}
+      action={<GoBack />}
+    />
   ) : read.error ? (
     <ErrorState error={read.error} context={PANEL_FAILED} onRetry={() => void read.refetch()} />
   ) : (
@@ -654,5 +666,15 @@ export function ProjectPanel({
     >
       {body}
     </PanelFrame>
+  )
+}
+
+/** The way back from a project that isn't on the list: the panel closes, the page as it was. */
+function GoBack() {
+  const close = useClosePanel()
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={close}>
+      {GO_BACK}
+    </Button>
   )
 }

@@ -277,17 +277,25 @@ describe("a project's name on Actions", () => {
     expect(within(list).queryByRole('button', { name: 'Northwind' })).toBeNull()
   })
 
-  it('says so in plain words for a project that is off the list', async () => {
+  it('says so in plain words for a project that is off the list, with a way back', async () => {
     const { project } = northwind()
     const { user } = openPage()
     alsoServePanel(project, { gone: true })
     const [name] = await screen.findAllByRole('button', { name: 'Northwind' })
     if (!name) throw new Error('no name')
     await user.click(name)
-    const dialog = await screen.findByRole('dialog')
+    // Named, though no row here names it (K-REVIEW finding 13).
+    const dialog = await screen.findByRole('dialog', { name: 'Not on the list now' })
     expect(
-      await within(dialog).findByRole('heading', { name: 'This project is off the list.' }),
+      await within(dialog).findByRole('heading', {
+        name: "This project was taken off the key projects list, so its panel isn't open any more.",
+      }),
     ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Go back' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(where()).not.toContain('project=')
   })
 
   it('leaves an action with no project as plain words', async () => {

@@ -15,6 +15,12 @@ export const PANEL_LOADING = "Loading the project's panel."
 export const PANEL_FAILED = "This project's panel couldn't be loaded right now."
 export const PROJECT_GONE = 'This project is off the list.'
 export const PROJECT_GONE_LINE = 'Someone took it off, or its deal closed in HubSpot.'
+/** 404 `project_off_list` (K-REVIEW finding 13): the server's title and words, as it sends them. */
+export const OFF_LIST_TITLE = 'Not on the list now'
+export const PROJECT_OFF_LIST =
+  "This project was taken off the key projects list, so its panel isn't open any more."
+/** The way back from a panel with no project: it closes, and the page is as it was. TBC. */
+export const GO_BACK = 'Go back'
 export const NOT_IN_COPY = "Its deal isn't open in HubSpot's copy any more."
 
 export const TALK_ABOUT_IT_FIRST = 'Talk about it first'
@@ -254,6 +260,11 @@ export function historyWords(entry: StrategyHistory): string {
       return to ? `CR rep is now ${to}` : 'CR rep taken off'
     case 'talk_first':
       return 'Put first for the next meeting'
+    // A card's save on Key projects (PLAN-V40 T6-7).
+    case 'close_date':
+      return `${CONTRACT_BY} changed from ${from ? formatShortDate(from) : NOT_SET.toLowerCase()} to ${to ? formatShortDate(to) : NOT_SET.toLowerCase()}`
+    case 'next_action':
+      return to ? `${NEXT_ACTION} is now “${to}”` : `${NEXT_ACTION} taken off`
     default:
       return humanise(entry.field)
   }

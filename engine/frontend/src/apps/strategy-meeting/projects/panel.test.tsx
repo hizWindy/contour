@@ -228,6 +228,33 @@ describe('the panel on a laptop', () => {
     expect(next).toHaveTextContent(/Jo$/)
   })
 
+  it('says so in plain words when the project was taken off the list, with a way back', async () => {
+    const gone = projectId(99)
+    const { user } = show({
+      open: gone,
+      more: {
+        [`${LIST_PATH}/${gone}`]: () =>
+          problem(
+            404,
+            'project_off_list',
+            'Not on the list now',
+            "This project was taken off the key projects list, so its panel isn't open any more.",
+          ),
+      },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'Not on the list now' })
+    expect(
+      await within(dialog).findByRole('heading', {
+        name: "This project was taken off the key projects list, so its panel isn't open any more.",
+      }),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Go back' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(where()).toBe('/strategy-meeting')
+  })
+
   it('says so in plain words when the project went off the list', async () => {
     const gone = projectId(99)
     show({
@@ -470,19 +497,20 @@ describe('Take it off the list', () => {
       { name: 'Undo' },
     )
     await user.click(undo)
+    // The same row comes back, by the version the take off gave: not a new add.
     await waitFor(() => {
       expect(changes(calls).at(-1)).toEqual(
         expect.objectContaining({
           method: 'POST',
-          path: LIST_PATH,
-          body: { hubspot_deal_id: '9001', group: 'bd', focus: false },
+          path: `${LIST_PATH}/${NORTHWIND}/restore`,
+          body: { version: 2 },
         }),
       )
     })
     expect(
       await screen.findByText('Northwind Traders is back on the list.', { exact: false }),
     ).toBeInTheDocument()
-    // One take off and one add in all: Undo acts once.
+    // One take off and one restore in all: Undo acts once.
     expect(changes(calls)).toHaveLength(2)
   })
 
@@ -514,35 +542,32 @@ describe('Take it off the list', () => {
     expect(screen.queryByText('Northwind Traders is off the list.')).toBeNull()
   })
 
-  it("says why in the server's words when Undo can't bring the deal back", async () => {
-    const { user } = show({
-      more: {
-        [LIST_PATH]: (call: Call) =>
-          call.method === 'POST'
-            ? problem(
-                404,
-                'deal_not_found',
-                "That deal isn't open in HubSpot's copy",
-                'It closed, or it was deleted.',
-              )
-            : undefined,
-      },
-    })
-    const dialog = await panel('Northwind Traders')
-    await user.click(takeOffButton(dialog, 'Northwind Traders'))
-    const toastLine = await screen.findByText('Northwind Traders is off the list.', {
-      exact: false,
-    })
-    await user.click(
-      within(toastLine.closest('[data-sonner-toast]') as HTMLElement).getByRole('button', {
-        name: 'Undo',
-      }),
-    )
-    expect(
-      await screen.findByText("That deal isn't open in HubSpot's copy", { exact: false }),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('Northwind Traders is back on the list.')).toBeNull()
-  })
+  it.each([
+    ['list_full', 'The list is full', 'Take a project off first, then try again.'],
+    ['project_changed', 'Someone changed this project', 'Open it again.'],
+  ])(
+    "says why in the server's words when Undo can't put it back (%s)",
+    async (code, title, detail) => {
+      const { user } = show({
+        more: {
+          [`${LIST_PATH}/${NORTHWIND}/restore`]: () => problem(409, code, title, detail),
+        },
+      })
+      const dialog = await panel('Northwind Traders')
+      await user.click(takeOffButton(dialog, 'Northwind Traders'))
+      const toastLine = await screen.findByText('Northwind Traders is off the list.', {
+        exact: false,
+      })
+      await user.click(
+        within(toastLine.closest('[data-sonner-toast]') as HTMLElement).getByRole('button', {
+          name: 'Undo',
+        }),
+      )
+      const said = await screen.findByText(title, { exact: false })
+      expect(said.closest('[data-sonner-toast]')).toHaveTextContent(detail)
+      expect(screen.queryByText('Northwind Traders is back on the list.')).toBeNull()
+    },
+  )
 })
 
 /**
