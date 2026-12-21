@@ -6,14 +6,17 @@ Done when (PLAN-V40 T1-1):
 - with a fake HubSpot, a changed deal gets its dates, an unchanged one isn't read again, and a
   failed history read keeps the old dates and doesn't stop the sync.
 
+And T2-5, finding 7: a field filled through Contour while a sync runs keeps its new age.
+
 Also here: the request the client sends (the one place its shape lives), that only times are kept
 and never a past value, and that a full copy fills every active deal. No real request is made.
 Made-up names only (Northwind, Sample Logistics Pty Ltd, Jo Sample).
 """
 
+import asyncio
 import json
 from collections.abc import Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -22,6 +25,7 @@ import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
 from psycopg import sql
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.config import get_settings
@@ -42,7 +46,10 @@ from core.hubspot.mapping import (
     load_field_map,
     owes_field_ages,
     read_field_ages,
+    stamp_field_ages,
 )
+from core.hubspot.models import HubSpotCompany, HubSpotDeal
+from core.hubspot.service import save_deal_field_ages
 from core.hubspot.sync import (
     DEAL_AGES_FAILED,
     DEAL_AGES_WAITING,
@@ -638,6 +645,89 @@ async def test_a_field_hubspot_lacks_isnt_asked_for_and_a_deal_saved_again_keeps
     assert asked == []  # closed now: not read
     assert (await deal(session, "501")).stage_id == "closedwon"
     assert (await ages(session, "501"))["next_step"] == iso(NOV)
+
+
+@pytest.mark.integration
+async def test_a_field_filled_while_a_sync_runs_keeps_its_new_age(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    """PLAN-V40 T2-5, finding 7. The sync reads the history at 6:00. At 6:05 a rep fills the
+    next step through Contour, which stamps it "now". At 6:10 the sync saved the 6:00 dates
+    over the stamp, so the step read "not updated for a while" until the next sync. A deal
+    saved since the sync began now keeps its own dates, as it keeps its fields."""
+    fake = with_history()
+    await sync(session_factory, fake)
+    assert await ages(session, "502") == {"next_step": iso(OCT)}
+
+    read, go_on = asyncio.Event(), asyncio.Event()
+    plain = fake.field_history
+
+    async def held(
+        object_type: ObjectType, ids: Sequence[str], fields: Sequence[str]
+    ) -> dict[str, dict[str, datetime]]:
+        found = await plain(object_type, ids, fields)  # what HubSpot said at the read
+        read.set()
+        await go_on.wait()
+        return found
+
+    fake.field_history = held  # type: ignore[method-assign]
+    running = asyncio.create_task(sync(session_factory, fake, mode="full"))
+    await asyncio.wait_for(read.wait(), 10)
+    filled = datetime.now(UTC)
+    async with session_factory() as other:  # the fill's own save into our copy
+        row = await other.get(HubSpotDeal, "502")
+        assert row is not None
+        row.next_step = "Book the site visit"
+        row.field_changed_at = stamp_field_ages(row.field_changed_at, [NEXT_STEP], NAMES, filled)
+        row.imported_at = filled
+        await other.commit()
+    go_on.set()
+    out = await asyncio.wait_for(running, 10)
+
+    assert (out.status, out.mode) == ("done", "full")
+    assert await ages(session, "502") == {"next_step": iso(filled)}  # the fill's, not 6:00's
+    assert (await deal(session, "502")).next_step == "Book the site visit"  # kept too
+    assert await ages(session, "501") == {  # every other deal's dates are saved as read
+        "next_step": iso(NOV),
+        "deal_overview": iso(OCT),
+        "amount": iso(NOV),
+        "close_date": iso(OCT),
+    }
+
+
+@pytest.mark.integration
+async def test_saving_the_ages_passes_over_a_deal_saved_since_the_sync_began(
+    session: AsyncSession,
+) -> None:
+    await session.execute(
+        insert(HubSpotCompany).values(hubspot_id="101", name="Northwind", source="api")
+    )
+    long_ago = datetime(2026, 12, 1, tzinfo=UTC)
+    began = datetime(2026, 12, 20, 6, tzinfo=UTC)
+    for deal_id, imported in (("501", long_ago), ("502", began + timedelta(minutes=5))):
+        await session.execute(
+            insert(HubSpotDeal).values(
+                hubspot_deal_id=deal_id,
+                hubspot_company_id="101",
+                name=f"Northwind - {deal_id}",
+                imported_at=imported,
+                field_changed_at={"next_step": iso(DEC)},
+            )
+        )
+    await session.commit()
+
+    read = {deal_id: {"next_step": iso(OCT)} for deal_id in ("501", "502", "599")}
+    listed = await save_deal_field_ages(session, read, saved_before=began)
+    await session.commit()
+
+    assert listed == 3  # how many were listed, as before
+    assert await ages(session, "501") == {"next_step": iso(OCT)}
+    assert await ages(session, "502") == {"next_step": iso(DEC)}  # saved since: kept
+    assert (await deal(session, "502")).imported_at == began + timedelta(minutes=5)
+    # Without a start (the export), every listed deal is saved.
+    await save_deal_field_ages(session, read)
+    await session.commit()
+    assert await ages(session, "502") == {"next_step": iso(OCT)}
 
 
 # --- Migration 0055 ----------------------------------------------------------------------------

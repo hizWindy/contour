@@ -129,8 +129,20 @@ async def upsert_deals(
     """Adds or updates each deal by `hubspot_deal_id`. Returns how many it wrote. With
     `saved_before`, a deal saved at or after that moment is left as it is (PLAN-V15 T1-5). The
     caller commits."""
+    return len(await upsert_deal_rows(session, deals, source=source, saved_before=saved_before))
+
+
+async def upsert_deal_rows(
+    session: AsyncSession,
+    deals: Sequence[DealRow],
+    *,
+    source: str,
+    saved_before: datetime | None = None,
+) -> list[str]:
+    """`upsert_deals`, returning the ids it wrote. Each row it wrote stays locked by the
+    caller's transaction until it commits, so nothing else changes it meanwhile."""
     rows = [deal.model_dump() | {"source": source} for deal in deals]
-    written = 0
+    written: list[str] = []
     for chunk in _chunks(rows):
         statement = insert(HubSpotDeal).values(list(chunk))
         upsert = statement.on_conflict_do_update(
@@ -143,7 +155,7 @@ async def upsert_deals(
             },
             where=None if saved_before is None else HubSpotDeal.imported_at < saved_before,
         )
-        written += len(list(await session.scalars(upsert.returning(HubSpotDeal.hubspot_deal_id))))
+        written += await session.scalars(upsert.returning(HubSpotDeal.hubspot_deal_id))
     return written
 
 
@@ -191,17 +203,29 @@ async def replace_deal_contacts(
     return len(rows)
 
 
-async def save_deal_field_ages(session: AsyncSession, ages: Mapping[str, Mapping[str, str]]) -> int:
+async def save_deal_field_ages(
+    session: AsyncSession,
+    ages: Mapping[str, Mapping[str, str]],
+    *,
+    saved_before: datetime | None = None,
+) -> int:
     """Saves when each deal's fields last changed (PLAN-V40 T1-1): deal id -> our field name ->
     the time, which replaces the deal's `field_changed_at`. A deal that isn't listed keeps what it
     has, and one our copy doesn't hold is passed over. Nothing else on the deal changes, its
-    `imported_at` neither. The caller commits. Returns how many deals were listed."""
+    `imported_at` neither. With `saved_before` (the sync's start), a deal saved at or after that
+    moment is left as it is, as `upsert_deals` leaves it (PLAN-V40 T2-5, finding 7): a field
+    filled through Contour while the sync ran was stamped "now", and the dates the sync read
+    before are older. The check is made by the change itself, row by row, so a save that lands
+    meanwhile is never undone. The caller commits. Returns how many deals were listed."""
     statement = (
         update(HubSpotDeal)
         .where(HubSpotDeal.hubspot_deal_id == bindparam("deal"))
         .values(field_changed_at=bindparam("ages"))
     )
-    rows = [{"deal": deal_id, "ages": dict(found)} for deal_id, found in ages.items()]
+    if saved_before is not None:
+        statement = statement.where(HubSpotDeal.imported_at < bindparam("before"))
+    before = {"before": saved_before} if saved_before is not None else {}
+    rows = [{"deal": deal_id, "ages": dict(found), **before} for deal_id, found in ages.items()]
     # On the session's own connection: one statement run for a list of deals. Through the session
     # itself, a list of rows means SQLAlchemy's update by primary key, which wants no WHERE.
     connection = await session.connection()

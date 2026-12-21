@@ -111,7 +111,7 @@ from core.hubspot.service import (
     replace_owner_teams,
     save_deal_field_ages,
     upsert_company_rows,
-    upsert_deals,
+    upsert_deal_rows,
     upsert_owners,
 )
 from core.logs import scrub
@@ -700,7 +700,10 @@ async def save_snapshot(
     known = set(company_ids) | await _companies_we_have(session, others)
     deals = [deal for deal in snapshot.deals if deal.hubspot_company_id in known]
     saved.deals_skipped = snapshot.deals_read - len(deals)
-    saved.deals = await upsert_deals(session, deals, source=SOURCE, saved_before=started_at)
+    written_deals = set(
+        await upsert_deal_rows(session, deals, source=SOURCE, saved_before=started_at)
+    )
+    saved.deals = len(written_deals)
     # The contacts on the deals just saved (PLAN-V29 T5-1), replaced for those deals only. Only
     # the sync writes them, so a deal another save kept (PLAN-V15 T1-5) takes them too.
     if snapshot.deal_contacts is not None:
@@ -710,16 +713,20 @@ async def save_snapshot(
         )
     # When each field last changed (PLAN-V40 T1-1), for the saved deals whose history was read,
     # and for the deals an earlier sync owed that were read now (PLAN-V40 T1-5). Every other
-    # deal keeps the dates it has. Only the sync and a write through Contour set them.
+    # deal keeps the dates it has. Only the sync and a write through Contour set them. A deal
+    # this sync wrote is locked by its transaction, so its dates go as read. Any other deal
+    # saved since the sync began keeps its own (T2-5, finding 7): a field filled through Contour
+    # meanwhile was stamped "now", and the dates read before it are older.
     if snapshot.deal_field_ages:
         kept = {deal.hubspot_deal_id for deal in deals} | set(snapshot.deal_ages_again)
-        saved.deal_field_ages = await save_deal_field_ages(
-            session,
-            {
-                deal_id: ages
-                for deal_id, ages in snapshot.deal_field_ages.items()
-                if deal_id in kept
-            },
+        written_ages: dict[str, dict[str, str]] = {}
+        other_ages: dict[str, dict[str, str]] = {}
+        for deal_id, found in snapshot.deal_field_ages.items():
+            if deal_id in kept:
+                (written_ages if deal_id in written_deals else other_ages)[deal_id] = found
+        saved.deal_field_ages = await save_deal_field_ages(session, written_ages)
+        saved.deal_field_ages += await save_deal_field_ages(
+            session, other_ages, saved_before=started_at
         )
     # The deals asked for and not read are marked, so the next sync asks again even when
     # HubSpot no longer lists them as changed. Their dates stay as they are.
