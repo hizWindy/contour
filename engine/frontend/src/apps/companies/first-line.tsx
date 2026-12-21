@@ -15,7 +15,7 @@
 import { useId } from 'react'
 import type { Schemas } from '@/api/types'
 import { AiMadeMark } from '@/components/ai-working'
-import { CallNote } from './company-view'
+import { CallNote } from './call-note'
 import { FIRST_CALL_TODAY, TODAYS_FIRST_LINE, WHY_TODAY } from './words'
 
 export type PrepFirstCall = Schemas['PrepFirstCall']

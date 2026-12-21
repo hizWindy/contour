@@ -92,8 +92,6 @@ import {
   WAITING_FOR_PEOPLE,
 } from './words'
 
-export { CallNote } from './call-note'
-
 /**
  * Room above a part when the page moves to show it (after "Show less", `keep-in-view.ts`): its
  * heading stops clear of the 56px top bar.

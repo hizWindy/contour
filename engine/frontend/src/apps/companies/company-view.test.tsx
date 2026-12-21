@@ -16,7 +16,8 @@ import type { Feature } from '@/auth/can'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone, asWidth } from '@/test/screen'
-import { CallNote, CompanyView, CompanyViewPending } from './company-view'
+import { CallNote } from './call-note'
+import { CompanyView, CompanyViewPending } from './company-view'
 
 const TODAY = '2026-12-21'
 
