@@ -646,10 +646,14 @@ describe("the page's last lines", () => {
   })
 })
 
-/** Catches the file the page downloads, so the test can read its name. */
-function watchDownloads(): HTMLAnchorElement[] {
+/** Catches the file the page downloads, so the test can read its name and its kind. */
+function watchDownloads(): { clicked: HTMLAnchorElement[]; files: Blob[] } {
+  const files: Blob[] = []
   class TestURL extends URL {
-    static override createObjectURL = vi.fn(() => 'blob:key-projects')
+    static override createObjectURL = vi.fn((file: Blob) => {
+      files.push(file)
+      return 'blob:key-projects'
+    })
     static override revokeObjectURL = vi.fn()
   }
   vi.stubGlobal('URL', TestURL)
@@ -659,7 +663,17 @@ function watchDownloads(): HTMLAnchorElement[] {
   ) {
     clicked.push(this)
   })
-  return clicked
+  return { clicked, files }
+}
+
+/** An Excel file's kind, as the server sends it. */
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+/** A stand-in for the Excel file: its first bytes are a zip's, as every .xlsx starts. */
+function excelFile(headers: Record<string, string> = {}): Response {
+  return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+    headers: { 'content-type': XLSX, ...headers },
+  })
 }
 
 // PLAN-V40 T6-1 "Done when": "Add to Key projects" beside the search for the Run tick only, and
@@ -709,17 +723,15 @@ describe('Add to Key projects, beside the search', () => {
 describe('Export to Excel', () => {
   const EXPORT = `${LIST_PATH}/export`
 
-  it("downloads the list under the server's name, once for a double press, for either tick", async () => {
-    const clicked = watchDownloads()
+  // PLAN-V40 T6-6 (choices 47 to 49): the page saves the real Excel file the server makes.
+  it("downloads the Excel file under the server's name, once for a double press, for either tick", async () => {
+    const { clicked, files } = watchDownloads()
     const { calls } = show({
       signIn: person('staff', [JOIN]),
       more: {
         [EXPORT]: () =>
-          new Response('Section,Company\n', {
-            headers: {
-              'content-type': 'text/csv',
-              'content-disposition': 'attachment; filename="key-projects-2026-12-21.csv"',
-            },
+          excelFile({
+            'content-disposition': 'attachment; filename="key-projects-2026-12-21.xlsx"',
           }),
       },
     })
@@ -731,26 +743,30 @@ describe('Export to Excel', () => {
     await waitFor(() => {
       expect(clicked).toHaveLength(1)
     })
-    expect(clicked[0]?.download).toBe('key-projects-2026-12-21.csv')
+    expect(clicked[0]?.download).toBe('key-projects-2026-12-21.xlsx')
+    // The file is saved as the server sent it: an Excel file, byte for byte.
+    expect(files).toHaveLength(1)
+    expect(files[0]?.type).toBe(XLSX)
+    expect(files[0]?.size).toBe(4)
     expect(asked(calls).filter((path) => path === EXPORT)).toHaveLength(1)
     expect(button).toHaveTextContent('Export to Excel')
   })
 
-  it("names the file by today's date when the server doesn't, and says why one failed", async () => {
-    const clicked = watchDownloads()
+  it("names the Excel file by today's date when the server doesn't, and says why one failed", async () => {
+    const { clicked } = watchDownloads()
     let fail = false
     const { user } = show({
       more: {
         [EXPORT]: () =>
           fail
             ? problem(503, 'export_failed', "The export couldn't be made", 'Try again in a minute.')
-            : new Response('Section,Company\n', { headers: { 'content-type': 'text/csv' } }),
+            : excelFile(),
       },
     })
     await theList()
     await user.click(screen.getByRole('button', { name: 'Export to Excel' }))
     await waitFor(() => {
-      expect(clicked[0]?.download).toBe(`key-projects-${LIST_TODAY}.csv`)
+      expect(clicked[0]?.download).toBe(`key-projects-${LIST_TODAY}.xlsx`)
     })
 
     fail = true

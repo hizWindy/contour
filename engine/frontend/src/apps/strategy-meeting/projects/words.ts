@@ -160,7 +160,10 @@ export const EMPTY_RUN_LINE =
 export const EMPTY_JOIN_LINE =
   'The person who runs the strategy meeting sets up the list. It shows here once they do.'
 
-/** File names: "key-projects-2026-12-21.csv", as the server names it. */
+/**
+ * The Excel file's name, "key-projects-2026-12-21.xlsx", as the server names it (PLAN-V40 choice
+ * 47): used only when the answer carries no name.
+ */
 export function exportName(today: string): string {
-  return `key-projects-${today}.csv`
+  return `key-projects-${today}.xlsx`
 }

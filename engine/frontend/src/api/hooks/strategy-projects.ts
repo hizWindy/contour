@@ -385,7 +385,7 @@ export function useSaveMeetingSettings() {
   })
 }
 
-/** The export's file, and its name from the answer ("key-projects-2026-12-21.csv"). */
+/** The export's file, and its name from the answer ("key-projects-2026-12-21.xlsx"). */
 export interface ProjectsFile {
   blob: Blob
   filename: string
@@ -393,7 +393,10 @@ export interface ProjectsFile {
 
 const FILE_NAME = /filename="([\w.-]+)"/
 
-/** The whole list as a CSV file, never cached. Throws the `ApiProblem`. */
+/**
+ * The whole list as an Excel file (PLAN-V40 choice 47), never cached. It comes as the bytes the
+ * server sent, so the file opens in Excel as it was made. Throws the `ApiProblem`.
+ */
 export async function fetchProjectsFile(fallbackName: string): Promise<ProjectsFile> {
   const result = await api.GET('/strategy-meeting/projects/export', { parseAs: 'blob' })
   const named = FILE_NAME.exec(result.response.headers.get('content-disposition') ?? '')?.[1]
