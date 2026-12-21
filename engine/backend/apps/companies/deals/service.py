@@ -88,10 +88,11 @@ from apps.companies.deals.schemas import (
     StaleField,
 )
 from apps.companies.deals.scores import DealScores as Scored
-from apps.companies.deals.scores import Score, score_deal
+from apps.companies.deals.scores import Score, load_scores, score_deal
 from apps.companies.deals.since import since_last_contact
 from apps.companies.deals.store import DealRecord, LastCall
 from apps.companies.deals.update import deal_not_found, fills_of, review_not_found
+from apps.companies.deals.verdict import checks_verdict, is_thin
 from apps.companies.deals.visibility import DealAccess
 from core.api.errors import Problem
 from core.config import Settings
@@ -640,6 +641,14 @@ async def deal_page(
         else None
     )
 
+    # Too little to judge (choice 10), by the review's own rule (`review.build_pack`): no
+    # connected call or held meeting in the look-back, and no fresh research report this person
+    # may see. The report is looked for only when the calls and meetings alone say "thin".
+    look_back = load_scores().engagement.days
+    thin = is_thin(facts.engagement, report=False, today=found.today, days=look_back)
+    if thin and access.reports and record.company is not None:
+        thin = await reviews.fresh_report(session, record.company, now) is None
+
     def link(index: int) -> DealLink | None:
         if position is None or not 0 <= index < len(ids):
             return None
@@ -667,6 +676,8 @@ async def deal_page(
         ],
         scores=DealScores(admin=_score(scores.admin), engagement=_score(scores.engagement)),
         stale=[StaleField(**age.model_dump()) for age in scores.stale],
+        checks_verdict=checks_verdict(checks, thin=thin, days=look_back),
+        mine=access.me is not None and record.deal.owner_id == access.me,
         missing=[MissingOut(id=field.id, label=field.label) for field in missing],
         missing_words=missing_words(missing),
         next_steps=list(play.next_steps),

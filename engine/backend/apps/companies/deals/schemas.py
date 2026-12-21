@@ -25,6 +25,7 @@ from apps.companies.deals.checks import CheckId, CheckState, Rating
 from apps.companies.deals.review import DealReviewOut
 from apps.companies.deals.scores import Band, LostKind
 from apps.companies.deals.update import DealFillOut
+from apps.companies.deals.verdict import ChecksVerdict
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.company_leads import ReportSource
 from core.hubspot.mapping import DealAge
@@ -462,12 +463,14 @@ class DealOut(OutModel):
     """One deal's page: its facts, checks, what its stage needs, its review, and where it sits
     in the list (for Next deal, J and K)."""
 
-    # PLAN-V32 T2-3's `since_last_contact`, and PLAN-V40 T1-4's `scores` and `stale`, are left
-    # out of `required` in the website's types, so its data written before them still
-    # type-checks. The API always sends them.
+    # PLAN-V32 T2-3's `since_last_contact`, PLAN-V40 T1-4's `scores` and `stale`, and PLAN-V40
+    # T2-2's `checks_verdict` and `mine`, are left out of `required` in the website's types, so
+    # its data written before them still type-checks. The API always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("since_last_contact", "scores", "stale"),
+        json_schema_extra=optional_in_types(
+            "since_last_contact", "scores", "stale", "checks_verdict", "mine"
+        ),
     )
 
     deal: DealRow
@@ -501,6 +504,22 @@ class DealOut(OutModel):
             "PLAN-V40: when the next step, the deal overview, the amount and the close date last "
             "changed in HubSpot, each with its limit, always these four in this order. The ones "
             "with `stale` true are 'Not updated for a while'"
+        ),
+    )
+    checks_verdict: ChecksVerdict = Field(
+        description=(
+            "PLAN-V40 (choice 13): the verdict from the deal's checks alone, free and never "
+            "blank. Show it, as 'From the deal's checks', when `review` is null, isn't ready, or "
+            "is ready with no `verdict` of its own (a review saved before PLAN-V40: show its "
+            "`where_it_stands` under the word, as before). Its `word` is today's, so prefer it "
+            "to a ready review's `verdict.word`, which is the word of the day it was made"
+        ),
+    )
+    mine: bool = Field(
+        description=(
+            "PLAN-V40 (choice 12): true when the person looking is the deal's owner, by their "
+            "HubSpot user. The review's `ask_owner` is for someone else's check-in, so hide it "
+            "when true. false with sign-in off, or for an account with no HubSpot user"
         ),
     )
     missing: list[MissingOut] = Field(description="The stage's must-haves the deal has empty")

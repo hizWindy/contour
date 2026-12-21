@@ -9529,6 +9529,90 @@
         "title": "ChangePasswordIn",
         "type": "object"
       },
+      "CheckReason": {
+        "description": "One of the checks' flags, as a reason under the verdict.",
+        "properties": {
+          "id": {
+            "enum": [
+              "close_date_passed",
+              "no_next_step",
+              "no_contact",
+              "stuck_in_stage",
+              "senior_not_contacted",
+              "no_decision_maker",
+              "incumbent_or_competitor",
+              "few_contacts",
+              "no_meeting",
+              "one_person",
+              "close_after_lease"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "description": "The flag's words",
+            "examples": [
+              "No contact for 3 months"
+            ],
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "CheckReason",
+        "type": "object"
+      },
+      "ChecksVerdict": {
+        "description": "The verdict from the deal's free checks alone (PLAN-V40 choice 13): what the verdict block\nshows before a review, with reviews off, or when the review has no verdict of its own. Show\nit as \"From the deal's checks\", never as AI.",
+        "properties": {
+          "reasons": {
+            "description": "The top flags, most important first, 3 at most. Empty with no flag",
+            "items": {
+              "$ref": "#/components/schemas/CheckReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'Not enough to judge: no calls, meetings or research in 90 days.' when `thin`. null otherwise: the checks write no sentence",
+            "title": "Text"
+          },
+          "thin": {
+            "description": "true: no connected call, held meeting or fresh research report in the look-back (90 days, TBC), so there is too little to judge, and `text` says so",
+            "title": "Thin",
+            "type": "boolean"
+          },
+          "word": {
+            "description": "From the rating: on_track (green), needs_a_look (amber), off_track (red)",
+            "enum": [
+              "on_track",
+              "needs_a_look",
+              "off_track"
+            ],
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "thin",
+          "text",
+          "reasons"
+        ],
+        "title": "ChecksVerdict",
+        "type": "object"
+      },
       "ChoicePart": {
         "description": "A row's model or its effort.",
         "properties": {
@@ -14990,6 +15074,10 @@
             "title": "Checks",
             "type": "array"
           },
+          "checks_verdict": {
+            "$ref": "#/components/schemas/ChecksVerdict",
+            "description": "PLAN-V40 (choice 13): the verdict from the deal's checks alone, free and never blank. Show it, as 'From the deal's checks', when `review` is null, isn't ready, or is ready with no `verdict` of its own (a review saved before PLAN-V40: show its `where_it_stands` under the word, as before). Its `word` is today's, so prefer it to a ready review's `verdict.word`, which is the word of the day it was made"
+          },
           "contacts": {
             "anyOf": [
               {
@@ -15037,6 +15125,11 @@
               }
             ],
             "description": "The review's fills and their update to HubSpot, if they were previewed"
+          },
+          "mine": {
+            "description": "PLAN-V40 (choice 12): true when the person looking is the deal's owner, by their HubSpot user. The review's `ask_owner` is for someone else's check-in, so hide it when true. false with sign-in off, or for an account with no HubSpot user",
+            "title": "Mine",
+            "type": "boolean"
           },
           "missing": {
             "description": "The stage's must-haves the deal has empty",

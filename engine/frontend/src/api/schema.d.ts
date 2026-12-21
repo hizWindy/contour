@@ -10812,6 +10812,52 @@ export interface components {
             new: string;
         };
         /**
+         * CheckReason
+         * @description One of the checks' flags, as a reason under the verdict.
+         */
+        CheckReason: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts" | "no_meeting" | "one_person" | "close_after_lease";
+            /**
+             * Text
+             * @description The flag's words
+             * @example No contact for 3 months
+             */
+            text: string;
+        };
+        /**
+         * ChecksVerdict
+         * @description The verdict from the deal's free checks alone (PLAN-V40 choice 13): what the verdict block
+         *     shows before a review, with reviews off, or when the review has no verdict of its own. Show
+         *     it as "From the deal's checks", never as AI.
+         */
+        ChecksVerdict: {
+            /**
+             * Reasons
+             * @description The top flags, most important first, 3 at most. Empty with no flag
+             */
+            reasons: components["schemas"]["CheckReason"][];
+            /**
+             * Text
+             * @description 'Not enough to judge: no calls, meetings or research in 90 days.' when `thin`. null otherwise: the checks write no sentence
+             */
+            text: string | null;
+            /**
+             * Thin
+             * @description true: no connected call, held meeting or fresh research report in the look-back (90 days, TBC), so there is too little to judge, and `text` says so
+             */
+            thin: boolean;
+            /**
+             * Word
+             * @description From the rating: on_track (green), needs_a_look (amber), off_track (red)
+             * @enum {string}
+             */
+            word: "on_track" | "needs_a_look" | "off_track";
+        };
+        /**
          * ChoicePart
          * @description A row's model or its effort.
          */
@@ -13145,6 +13191,8 @@ export interface components {
              * @description Every check, most important first. The ones that don't count come last
              */
             checks: components["schemas"]["DealCheck"][];
+            /** @description PLAN-V40 (choice 13): the verdict from the deal's checks alone, free and never blank. Show it, as 'From the deal's checks', when `review` is null, isn't ready, or is ready with no `verdict` of its own (a review saved before PLAN-V40: show its `where_it_stands` under the word, as before). Its `word` is today's, so prefer it to a ready review's `verdict.word`, which is the word of the day it was made */
+            checks_verdict?: components["schemas"]["ChecksVerdict"];
             /**
              * Contacts
              * @description The contacts on the deal, each with their last call. null: our copy has no HubSpot contacts yet
@@ -13160,6 +13208,11 @@ export interface components {
             fields: components["schemas"]["DealField"][];
             /** @description The review's fills and their update to HubSpot, if they were previewed */
             fills: components["schemas"]["DealFillOut"] | null;
+            /**
+             * Mine
+             * @description PLAN-V40 (choice 12): true when the person looking is the deal's owner, by their HubSpot user. The review's `ask_owner` is for someone else's check-in, so hide it when true. false with sign-in off, or for an account with no HubSpot user
+             */
+            mine?: boolean;
             /**
              * Missing
              * @description The stage's must-haves the deal has empty
