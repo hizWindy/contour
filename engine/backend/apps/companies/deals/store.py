@@ -445,6 +445,21 @@ async def active_counts(session: AsyncSession) -> dict[str | None, int]:
     return {owner_id: count for owner_id, count in rows.all()}
 
 
+async def owner_state(session: AsyncSession, owner_id: str) -> tuple[str | None, bool]:
+    """One owner in our copy of HubSpot's owners: their name, and whether they are active (in
+    our copy and not archived). A task can go only to an active owner (PLAN-V40 T2-3)."""
+    row = (
+        await session.execute(
+            select(HubSpotOwner.name, HubSpotOwner.archived).where(
+                HubSpotOwner.owner_id == owner_id
+            )
+        )
+    ).first()
+    if row is None:
+        return None, False
+    return row[0], not row[1]
+
+
 async def owner_names(session: AsyncSession, ids: Sequence[str]) -> dict[str, str | None]:
     """Owner id -> name, from our copy of HubSpot's owners."""
     wanted = sorted({owner for owner in ids if owner})

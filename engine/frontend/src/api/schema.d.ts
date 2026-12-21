@@ -1388,6 +1388,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/deals/{deal_id}/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send to {owner}: one task with the deal's gaps
+         * @description Adds one HubSpot task for the deal's owner, linked to the deal and its company, listing every gap on the deal as it is now, in words made by code. It goes through the same code as POST /assistant/tasks, and answers the same way: the write, `status` `done` once it is in HubSpot (`failed` or `uncertain` otherwise), and its step `task:1`. The request has no body. Send the same `Idempotency-Key` as the check: the same key from the same person gives back the first write (200), so a double press adds one task, and a key whose task is in HubSpot is answered without asking HubSpot again. A send that timed out is never sent again blind. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent: the card offers Copy), `owner_not_active`, `nothing_to_fix`, `deal_has_no_owner`, `no_hubspot_user`, or `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person, with `Retry-After`. 404 `deal_not_found`, `deal_not_active` or `company_not_found`. 503 `hubspot_unavailable`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["send_deal_gaps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/deals/{deal_id}/gaps/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Send to {owner} before it is sent
+         * @description Send to {owner}'s first step (PLAN-V40 choice 18): every gap on the deal as it is now (`gaps`), the task in words made by code (`task`: 'Fix 4 things on {deal} in HubSpot', one line a gap, for the deal's owner, due in 2 working days, TBC), and the task's write saved as previewed (`write`, one free read of the company in HubSpot). Nothing is sent. The request has no body: the words are never the website's. Send the card's `Idempotency-Key`; then the website holds for 5 seconds with Undo, then sends with the same key (POST /deals/{deal_id}/gaps). While HubSpot can't be written, or the owner isn't an active HubSpot user, `task.can_write` is false, `task.waiting_for` says why, `write` is null and HubSpot isn't asked: the card offers Copy. 404 `deal_not_found`, `deal_not_active` or `company_not_found`. 409 `nothing_to_fix` (HubSpot is up to date), `deal_has_no_owner` or `no_hubspot_user` (an account marked No HubSpot user). 503 `hubspot_not_connected` or `hubspot_unavailable`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["preview_deal_gaps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/deals/{deal_id}/review": {
         parameters: {
             query?: never;
@@ -13128,6 +13168,74 @@ export interface components {
              */
             words: string;
         };
+        /**
+         * DealGap
+         * @description One thing to fix on the deal in HubSpot.
+         */
+        DealGap: {
+            /**
+             * Changed On
+             * @description not_updated: the day HubSpot last changed it (Melbourne day). null otherwise
+             */
+            changed_on: string | null;
+            /**
+             * Days
+             * @description not_updated: days since it changed. null otherwise
+             */
+            days: number | null;
+            /**
+             * Field
+             * @description Our name for the field, like amount
+             * @example amount
+             */
+            field: string;
+            /**
+             * Fill
+             * @description true: the deal's ready review has a fill for this field, so the row's button is Fill in HubSpot. false: Open in HubSpot
+             */
+            fill: boolean;
+            /**
+             * Kind
+             * @description missing (empty, and the stage needs it), not_updated (filled, and last changed longer ago than its limit) or doesnt_match (a call or the research disagrees)
+             * @enum {string}
+             */
+            kind: "missing" | "not_updated" | "doesnt_match";
+            /**
+             * Label
+             * @description The field in words
+             * @example Amount
+             */
+            label: string;
+            /**
+             * Sources
+             * @description doesnt_match: the fact ids the review cites, as in the review's `sources`. Empty otherwise
+             */
+            sources: string[];
+            /**
+             * Words
+             * @description The row's words: 'Empty. Needed at this stage.', 'Last changed 12 Oct, 70 days ago.', or the review's own sentence for a doesnt_match
+             * @example Last changed 12 Oct, 70 days ago.
+             */
+            words: string;
+        };
+        /**
+         * DealGaps
+         * @description What HubSpot needs fixed on the deal, and the task that hands it to the owner.
+         */
+        DealGaps: {
+            /**
+             * Items
+             * @description Missing first, then Not updated for a while, then Doesn't match. Each field once. Empty: nothing to fix
+             */
+            items: components["schemas"]["DealGap"][];
+            /**
+             * Sentence
+             * @description The one line: 'HubSpot needs 4 fixes: amount, next step, overview, close date.' or 'HubSpot is up to date.'
+             */
+            sentence: string;
+            /** @description Send to {owner}'s task. null: hide the button (nothing to fix, the deal has no owner in HubSpot, a Viewer, or an account marked No HubSpot user) */
+            task: components["schemas"]["GapsTask"] | null;
+        };
         /** DealLink */
         DealLink: {
             /** Deal Id */
@@ -13208,6 +13316,8 @@ export interface components {
             fields: components["schemas"]["DealField"][];
             /** @description The review's fills and their update to HubSpot, if they were previewed */
             fills: components["schemas"]["DealFillOut"] | null;
+            /** @description PLAN-V40 (choices 17 and 18): what HubSpot needs fixed on the deal, in three groups (missing, not updated for a while, doesn't match), its one line, and the task Send to {owner} makes. It replaces 'Missing for the {stage} stage' on the page; `missing` stays for the older parts */
+            gaps?: components["schemas"]["DealGaps"];
             /**
              * Mine
              * @description PLAN-V40 (choice 12): true when the person looking is the deal's owner, by their HubSpot user. The review's `ask_owner` is for someone else's check-in, so hide it when true. false with sign-in off, or for an account with no HubSpot user
@@ -14680,6 +14790,64 @@ export interface components {
              * @example 40% went on
              */
             went_on_line: string | null;
+        };
+        /**
+         * GapsSendOut
+         * @description Send to {owner}, checked or sent (PLAN-V40 choice 18).
+         */
+        GapsSendOut: {
+            /**
+             * Gaps
+             * @description Every gap the task lists, as the deal is now
+             */
+            gaps: components["schemas"]["DealGap"][];
+            /** @description The task in words. `can_write` false: HubSpot can't take it now, so offer Copy, and `waiting_for` says why */
+            task: components["schemas"]["GapsTask"];
+            /** @description The task's write, as the task route gives it: `previewed` after the check (nothing was sent), then `done`, `failed` or `uncertain` after the send, with its step `task:1`. null after a check made while HubSpot can't be written */
+            write: components["schemas"]["WriteOut"] | null;
+        };
+        /**
+         * GapsTask
+         * @description The task Send to {owner} makes, in words made by code, so it can be shown and copied.
+         */
+        GapsTask: {
+            /**
+             * Body
+             * @description One line a gap, under its group. Plain text, with new lines
+             */
+            body: string;
+            /**
+             * Can Write
+             * @description true: Send to {owner} can be pressed. false: HubSpot can't take the task now, as far as the backend knows, so offer Copy (the subject and the body) instead
+             */
+            can_write: boolean;
+            /**
+             * Due
+             * Format: date
+             * @description In 2 working days (TBC), Melbourne time
+             */
+            due: string;
+            /**
+             * Owner
+             * @description The owner's name
+             * @example Mia Sample
+             */
+            owner: string;
+            /**
+             * Owner Id
+             * @description The deal's owner in HubSpot: who the task is for
+             */
+            owner_id: string;
+            /**
+             * Subject
+             * @example Fix 4 things on Northwind - Fitout in HubSpot
+             */
+            subject: string;
+            /**
+             * Waiting For
+             * @description Why it can't be sent, in plain words. null when it can
+             */
+            waiting_for: string | null;
         };
         /**
          * GroupTotal
@@ -42247,6 +42415,265 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DealFillOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_deal_gaps: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Any unique text (a UUID is fine), made when the review card opens. A repeated key from the same person gives back the first answer, and sends nothing again */
+                "idempotency-key": string;
+            };
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The first task added with this key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_deal_gaps: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Any unique text (a UUID is fine), made when the review card opens. A repeated key from the same person gives back the first answer, and sends nothing again */
+                "idempotency-key": string;
+            };
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapsSendOut"];
                 };
             };
             /** @description The request can't be understood */

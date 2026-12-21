@@ -49,6 +49,7 @@ from typing import Final, Literal
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.deals import gaps as gap_rules
 from apps.companies.deals import review as reviews
 from apps.companies.deals import store, visibility
 from apps.companies.deals.checks import (
@@ -60,6 +61,7 @@ from apps.companies.deals.checks import (
     load_rules,
     melbourne_day,
 )
+from apps.companies.deals.gaps import DealGaps
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.playbook import load_playbook, missing_words
 from apps.companies.deals.review import DealReviewOut, ReviewRunner, review_out
@@ -94,6 +96,7 @@ from apps.companies.deals.store import DealRecord, LastCall
 from apps.companies.deals.update import deal_not_found, fills_of, review_not_found
 from apps.companies.deals.verdict import checks_verdict, is_thin
 from apps.companies.deals.visibility import DealAccess
+from apps.companies.note_store import sending_state
 from core.api.errors import Problem
 from core.config import Settings
 from core.hubspot.mapping import load_field_map
@@ -607,12 +610,7 @@ async def deal_page(
     if position is not None:
         item = found.rows[position]
     else:  # not in this list (another owner's, say): read on its own
-        record = await store.one_deal(session, deal_id, now=now)
-        if record is None or not visibility.may_see_deal(access, record.deal.owner_id):
-            raise deal_not_found()
-        if not record.active:
-            raise deal_not_active()
-        [item] = await rate_all([record], found.today, settings.today_quiet_days)
+        item = await one_rated(session, access, deal_id, settings=settings, now=now)
     record, facts, checks, scores = item.record, item.facts, item.checks, item.scores
     playbook = load_playbook()
     play = playbook.play(facts.pipeline, facts.stage)
@@ -649,6 +647,11 @@ async def deal_page(
     if thin and access.reports and record.company is not None:
         thin = await reviews.fresh_report(session, record.company, now) is None
 
+    shown = await review_now(session, row) if row is not None else None
+    gaps = await gaps_of(
+        session, access, item, shown, app=app, settings=settings, today=found.today
+    )
+
     def link(index: int) -> DealLink | None:
         if position is None or not 0 <= index < len(ids):
             return None
@@ -678,11 +681,12 @@ async def deal_page(
         stale=[StaleField(**age.model_dump()) for age in scores.stale],
         checks_verdict=checks_verdict(checks, thin=thin, days=look_back),
         mine=access.me is not None and record.deal.owner_id == access.me,
+        gaps=gaps,
         missing=[MissingOut(id=field.id, label=field.label) for field in missing],
         missing_words=missing_words(missing),
         next_steps=list(play.next_steps),
         stage_listed=play.listed,
-        review=await review_now(session, row) if row is not None else None,
+        review=shown,
         review_can_start=can_start,
         review_note=note,
         fills=fills,
@@ -692,6 +696,73 @@ async def deal_page(
         next=link(position + 1) if position is not None else None,
         checked_on=found.today,
     )
+
+
+def may_send_gaps(access: DealAccess) -> bool:
+    """Whether this person may press Send to {owner} (choice 18): not a Viewer, and not an
+    account marked No HubSpot user. With sign-in off, anyone may."""
+    if access.reads_only:
+        return False
+    return access.auth is None or hubspot_user(access.auth.user) != "none"
+
+
+async def gaps_of(
+    session: AsyncSession,
+    access: DealAccess,
+    item: Rated,
+    review: DealReviewOut | None,
+    *,
+    app: FastAPI,
+    settings: Settings,
+    today: date,
+) -> DealGaps:
+    """What HubSpot needs fixed on this deal (PLAN-V40 choices 17 and 18): the three groups, the
+    one line, and Send to {owner}'s task in words. Free: our copy only, and one small read for
+    the owner. `review`: the review the page shows this person, so a doesn't-match line comes
+    only from a review they may see."""
+    playbook = load_playbook()
+    missing = playbook.missing(item.facts, playbook.play(item.facts.pipeline, item.facts.stage))
+    ready = review if review is not None and review.status == "ready" else None
+    found = gap_rules.deal_gaps(
+        missing=missing,
+        ages=item.scores.stale,
+        review=ready.review if ready is not None else None,
+        review_made=ready.finished_at if ready is not None else None,
+        today=today,
+    )
+    owner_id = item.record.deal.owner_id
+    name, active = (
+        await store.owner_state(session, owner_id) if owner_id and found else (None, False)
+    )
+    return DealGaps(
+        items=found,
+        sentence=gap_rules.sentence(found),
+        task=gap_rules.gaps_task(
+            found,
+            deal_name=item.row.name,
+            owner_id=owner_id or None,
+            owner=shown_name(owner_id, name) if owner_id else None,
+            owner_active=active,
+            may_send=may_send_gaps(access),
+            waiting_for=sending_state(app, settings).waiting_for,
+            today=today,
+        ),
+    )
+
+
+async def one_rated(
+    session: AsyncSession, access: DealAccess, deal_id: str, *, settings: Settings, now: datetime
+) -> Rated:
+    """One active deal this person may see, read on its own and rated. Raises `deal_not_found`
+    or `deal_not_active` (404) in plain words."""
+    record = await store.one_deal(session, deal_id, now=now)
+    if record is None or not visibility.may_see_deal(access, record.deal.owner_id):
+        raise deal_not_found()
+    if not record.active:
+        raise deal_not_active()
+    today = now.astimezone(MELBOURNE).date()
+    [item] = await rate_all([record], today, settings.today_quiet_days)
+    return item
 
 
 async def review_now(

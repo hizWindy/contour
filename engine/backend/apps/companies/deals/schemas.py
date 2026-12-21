@@ -22,6 +22,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from apps.companies.deals.checks import CheckId, CheckState, Rating
+from apps.companies.deals.gaps import DealGap, DealGaps, GapsTask
 from apps.companies.deals.review import DealReviewOut
 from apps.companies.deals.scores import Band, LostKind
 from apps.companies.deals.update import DealFillOut
@@ -29,6 +30,7 @@ from apps.companies.deals.verdict import ChecksVerdict
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.company_leads import ReportSource
 from core.hubspot.mapping import DealAge
+from core.hubspot.writer import WriteOut
 
 # The list's owner: "me" (the person's own deals), "everyone", or one owner's HubSpot id.
 OwnerKey = Annotated[str, StringConstraints(pattern=r"^(?:me|everyone|[A-Za-z0-9_-]{1,32})$")]
@@ -463,13 +465,13 @@ class DealOut(OutModel):
     """One deal's page: its facts, checks, what its stage needs, its review, and where it sits
     in the list (for Next deal, J and K)."""
 
-    # PLAN-V32 T2-3's `since_last_contact`, PLAN-V40 T1-4's `scores` and `stale`, and PLAN-V40
-    # T2-2's `checks_verdict` and `mine`, are left out of `required` in the website's types, so
-    # its data written before them still type-checks. The API always sends them.
+    # PLAN-V32 T2-3's `since_last_contact`, PLAN-V40 T1-4's `scores` and `stale`, T2-2's
+    # `checks_verdict` and `mine`, and T2-3's `gaps`, are left out of `required` in the website's
+    # types, so its data written before them still type-checks. The API always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
         json_schema_extra=optional_in_types(
-            "since_last_contact", "scores", "stale", "checks_verdict", "mine"
+            "since_last_contact", "scores", "stale", "checks_verdict", "mine", "gaps"
         ),
     )
 
@@ -522,6 +524,14 @@ class DealOut(OutModel):
             "when true. false with sign-in off, or for an account with no HubSpot user"
         ),
     )
+    gaps: DealGaps = Field(
+        description=(
+            "PLAN-V40 (choices 17 and 18): what HubSpot needs fixed on the deal, in three "
+            "groups (missing, not updated for a while, doesn't match), its one line, and the "
+            "task Send to {owner} makes. It replaces 'Missing for the {stage} stage' on the "
+            "page; `missing` stays for the older parts"
+        ),
+    )
     missing: list[MissingOut] = Field(description="The stage's must-haves the deal has empty")
     missing_words: str | None = Field(description="Like 'Missing: amount, close date'")
     next_steps: list[str] = Field(description="Good next steps at this stage, from the playbook")
@@ -542,6 +552,21 @@ class DealOut(OutModel):
     previous: DealLink | None = Field(description="The deal before it in the list (K)")
     next: DealLink | None = Field(description="The deal after it in the list (J, Next deal)")
     checked_on: date
+
+
+class GapsSendOut(OutModel):
+    """Send to {owner}, checked or sent (PLAN-V40 choice 18)."""
+
+    gaps: list[DealGap] = Field(description="Every gap the task lists, as the deal is now")
+    task: GapsTask = Field(
+        description="The task in words. `can_write` false: HubSpot can't take it now, so "
+        "offer Copy, and `waiting_for` says why"
+    )
+    write: WriteOut | None = Field(
+        description="The task's write, as the task route gives it: `previewed` after the check "
+        "(nothing was sent), then `done`, `failed` or `uncertain` after the send, with its "
+        "step `task:1`. null after a check made while HubSpot can't be written"
+    )
 
 
 class DealReviewIn(BaseModel):

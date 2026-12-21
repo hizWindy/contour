@@ -20,6 +20,9 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request, Response
 
+from apps.companies.api_assistant import CardKey, TaskCopyDep, TaskLimitDep, TasksCopyDep
+from apps.companies.api_meetings import WriterDep
+from apps.companies.deals import send as gap_send
 from apps.companies.deals import service
 from apps.companies.deals.checks import Rating
 from apps.companies.deals.review import DealReviewOut, ReviewRunner
@@ -32,6 +35,7 @@ from apps.companies.deals.schemas import (
     DealReviewIn,
     DealSort,
     FlagKey,
+    GapsSendOut,
     OwnerKey,
     Search,
 )
@@ -50,6 +54,7 @@ from core.api.models import OFFSET_MAX
 from core.api.signin import NowDep
 from core.claude.client import Claude, get_claude
 from core.db.engine import get_sessionmaker
+from core.hubspot.writer import WriteOut
 
 router = APIRouter(prefix="/deals")
 
@@ -432,3 +437,109 @@ async def send_deal_fills(
         settings=settings,
         access=access,
     )
+
+
+# --- Send to {owner} (PLAN-V40 T2-3) -------------------------------------------------------------
+
+
+@router.post(
+    "/{deal_id}/gaps/preview",
+    response_model=GapsSendOut,
+    dependencies=[Depends(CHANGES)],
+    summary="Check Send to {owner} before it is sent",
+    description=(
+        "Send to {owner}'s first step (PLAN-V40 choice 18): every gap on the deal as it is now "
+        "(`gaps`), the task in words made by code (`task`: 'Fix 4 things on {deal} in HubSpot', "
+        "one line a gap, for the deal's owner, due in 2 working days, TBC), and the task's "
+        "write saved as previewed (`write`, one free read of the company in HubSpot). Nothing "
+        "is sent. The request has no body: the words are never the website's. Send the card's "
+        "`Idempotency-Key`; then the website holds for 5 seconds with Undo, then sends with the "
+        "same key (POST /deals/{deal_id}/gaps). While HubSpot can't be written, or the owner "
+        "isn't an active HubSpot user, `task.can_write` is false, `task.waiting_for` says why, "
+        "`write` is null and HubSpot isn't asked: the card offers Copy. 404 `deal_not_found`, "
+        "`deal_not_active` or `company_not_found`. 409 `nothing_to_fix` (HubSpot is up to "
+        "date), `deal_has_no_owner` or `no_hubspot_user` (an account marked No HubSpot user). "
+        "503 `hubspot_not_connected` or `hubspot_unavailable`. Behind the Deals tick; a Viewer "
+        "gets 403 `viewer_read_only`."
+    ),
+)
+async def preview_deal_gaps(
+    deal_id: DealId,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    writer: WriterDep,
+    now: NowDep,
+    idempotency_key: CardKey,
+) -> GapsSendOut:
+    return await gap_send.preview_send(
+        session,
+        access,
+        deal_id,
+        app=request.app,
+        settings=settings,
+        runner=runner,
+        writer=writer,
+        key=idempotency_key,
+        now=now,
+    )
+
+
+@router.post(
+    "/{deal_id}/gaps",
+    response_model=WriteOut,
+    status_code=201,
+    dependencies=[Depends(CHANGES)],
+    summary="Send to {owner}: one task with the deal's gaps",
+    description=(
+        "Adds one HubSpot task for the deal's owner, linked to the deal and its company, "
+        "listing every gap on the deal as it is now, in words made by code. It goes through "
+        "the same code as POST /assistant/tasks, and answers the same way: the write, `status` "
+        "`done` once it is in HubSpot (`failed` or `uncertain` otherwise), and its step "
+        "`task:1`. The request has no body. Send the same `Idempotency-Key` as the check: the "
+        "same key from the same person gives back the first write (200), so a double press "
+        "adds one task, and a key whose task is in HubSpot is answered without asking HubSpot "
+        "again. A send that timed out is never sent again blind. 409 `hubspot_writing_off` "
+        "while HubSpot can't be written (nothing is sent: the card offers Copy), "
+        "`owner_not_active`, `nothing_to_fix`, `deal_has_no_owner`, `no_hubspot_user`, or "
+        "`task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new "
+        "tasks in a minute for one person, with `Retry-After`. 404 `deal_not_found`, "
+        "`deal_not_active` or `company_not_found`. 503 `hubspot_unavailable`. Behind the Deals "
+        "tick; a Viewer gets 403 `viewer_read_only`."
+    ),
+    responses={200: {"model": WriteOut, "description": "The first task added with this key"}},
+)
+async def send_deal_gaps(
+    deal_id: DealId,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    writer: WriterDep,
+    copy: TaskCopyDep,
+    tasks: TasksCopyDep,
+    limit: TaskLimitDep,
+    now: NowDep,
+    idempotency_key: CardKey,
+) -> WriteOut:
+    written, new = await gap_send.send(
+        session,
+        access,
+        deal_id,
+        app=request.app,
+        settings=settings,
+        runner=runner,
+        writer=writer,
+        copy=copy,
+        limit=limit,
+        key=idempotency_key,
+        now=now,
+        tasks=tasks,
+    )
+    if not new:
+        response.status_code = 200
+    return written
