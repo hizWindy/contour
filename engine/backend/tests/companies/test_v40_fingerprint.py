@@ -264,6 +264,51 @@ async def test_review_again_on_an_unchanged_deal_answers_at_once_and_sends_nothi
     assert asked(reviews_on) == 3
 
 
+async def test_opening_a_deal_shows_the_last_review_while_one_is_made_again(
+    world: World, reviews_on: FakeClaude
+) -> None:
+    """A review made in the background (made again after a change, or made ahead) leaves the last
+    ready one on the page: no wait, no blank. The new one shows on a later read. A review a
+    person started still shows while it runs, as before."""
+    world.clock.now = datetime.now(UTC)
+    async with world.factory() as db:
+        await northwind(db)
+        await an_open_stage(db)
+    async with signed_in(world, "mia", owner="11", features=TICK) as (client, user):
+        first = await client.post(f"{DEALS}/501/review", json={})
+        ready = await wait_ready(client, "501", first.json()["id"])
+        async with world.factory() as db:
+            background = DealReview(hubspot_deal_id="501", status="reviewing", made_by=None)
+            db.add(background)
+            await db.commit()
+            background_id = background.id
+        page = (await client.get(f"{DEALS}/501")).json()
+        opened = await client.post(f"{DEALS}/501/review", json={})
+        async with world.factory() as db:  # the background one is ready now
+            await db.execute(
+                update(DealReview)
+                .where(DealReview.id == background_id)
+                .values(status="ready", review=ready["review"], finished_at=datetime.now(UTC))
+            )
+            await db.commit()
+        later = (await client.get(f"{DEALS}/501")).json()
+        async with world.factory() as db:  # a review the person started, running
+            mine = DealReview(hubspot_deal_id="501", status="reviewing", made_by=user.id)
+            db.add(mine)
+            await db.commit()
+            mine_id = mine.id
+        while_mine = (await client.get(f"{DEALS}/501")).json()
+
+    assert (page["review"]["id"], page["review"]["status"]) == (ready["id"], "ready")
+    assert opened.status_code == 200 and opened.json()["id"] == ready["id"]  # free, at once
+    assert (later["review"]["id"], later["review"]["status"]) == (str(background_id), "ready")
+    assert (while_mine["review"]["id"], while_mine["review"]["status"]) == (
+        str(mine_id),
+        "reviewing",
+    )
+    assert asked(reviews_on) == 1
+
+
 async def test_a_viewer_still_never_starts_one_with_anyway(
     world: World, reviews_on: FakeClaude
 ) -> None:

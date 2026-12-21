@@ -1830,34 +1830,36 @@ async def current_review(
     running: Callable[[uuid.UUID], bool] = lambda _: False,
     now: datetime | None = None,
 ) -> DealReview | None:
-    """The review a deal's page shows, free, without starting one (T5-5): the one running (one a
-    restart left running is failed first), else the newest ready one from the last
-    `deal_review_reuse_days`, else the newest that failed in that time. Without the Research tick
+    """The review a deal's page shows, free, without starting one (T5-5): the one a person started
+    while it runs (one a restart left running is failed first), else the newest ready one from
+    the last `deal_review_reuse_days`, else one running that nobody started (made ahead, or made
+    again after a change: PLAN-V40 choice 28), else the newest that failed in that time. So a
+    review made in the background leaves the last ready one on the page, with no wait and no
+    blank, and the page shows the new one once it is ready. Without the Research tick
     (`reports`), only a review made without a research report. With it, never a thin review made
     without the report while a fresh one exists (T2-5): the page shows the checks' version, and
     the review it starts reads the report."""
     now = now or datetime.now(UTC)
     going = await running_review(session, deal_id, running, now)
-    if going is not None:
-        return going if may_see(going, reports=reports) else None
+    seen = going if going is not None and may_see(going, reports=reports) else None
+    if going is not None and going.made_by is not None:
+        return seen
     recent = select(DealReview).where(
         DealReview.hubspot_deal_id == deal_id,
         DealReview.created_at >= now - timedelta(days=settings.deal_review_reuse_days),
     )
     if not reports:
         recent = recent.where(DealReview.report_used.is_(False))
-    for status in ("ready", "failed"):
-        found = await session.scalar(
-            recent.where(DealReview.status == status)
-            .order_by(DealReview.created_at.desc())
-            .limit(1)
-        )
-        if found is not None and status == "ready":
-            stale = await thin_without_the_report(session, found, reports=reports, now=now)
-            return None if stale else found
-        if found is not None:
-            return found
-    return None
+    newest = recent.order_by(DealReview.created_at.desc()).limit(1)
+    ready = await session.scalar(newest.where(DealReview.status == "ready"))
+    stale = ready is not None and await thin_without_the_report(
+        session, ready, reports=reports, now=now
+    )
+    if ready is not None and not stale:
+        return ready
+    if seen is not None or stale:
+        return seen
+    return await session.scalar(newest.where(DealReview.status == "failed"))
 
 
 async def thin_without_the_report(
