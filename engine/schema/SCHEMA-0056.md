@@ -1,13 +1,13 @@
 # Database schema 0056
 
-Migration `0056_v40_card_history`, the newest one applied to the database `leadfinder_k2_map`.
+Migration `0056_v40_card_history`, the newest one applied to the database `leadfinder_join_map`.
 
 - **Tables:** 87 in 9 schemas (`core`, `lead_finder`, `langgraph`, `calendar`, `companies`, `dashboards`, `finance`, `ops`, `strategy_meeting`).
 - **Links:** 118 foreign keys and 24 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
-## Changes since 0054
+## Changes since 0055
 
 - `strategy_meeting.project_changes`: check `ck_project_changes_field` changed.
 
@@ -340,6 +340,7 @@ erDiagram
         timestamptz next_activity_at
         integer contacts_count
         jsonb custom_fields
+        jsonb field_changed_at
     }
     core_hubspot_meeting_reads {
         integer id PK
@@ -1822,6 +1823,7 @@ HubSpot deals: the stage label, the pipeline, amount and close date, and for the
 | `next_activity_at` | timestamptz | yes |  |  |
 | `contacts_count` | integer | yes |  |  |
 | `custom_fields` | jsonb | no |  | Contour's own deal fields by our name, as HubSpot shows them. No email or phone number. |
+| `field_changed_at` | jsonb | no |  | When HubSpot last changed the next step, overview, amount and close date. Times only. |
 
 **Indexes**
 

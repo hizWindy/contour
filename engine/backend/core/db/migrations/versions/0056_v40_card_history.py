@@ -17,7 +17,7 @@ At the join: PLAN-V40's lane D adds `0055_v40_deal_field_ages` after the same pa
 file's `down_revision` at it, so there is one chain, then draw the schema map again.
 
 Revision ID: 0056_v40_card_history
-Revises: 0054_v38_strategy_meeting
+Revises: 0055_v40_deal_field_ages
 Create Date: 2026-12-21
 """
 
@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "0056_v40_card_history"
-down_revision: str | Sequence[str] | None = "0054_v38_strategy_meeting"
+down_revision: str | Sequence[str] | None = "0055_v40_deal_field_ages"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
