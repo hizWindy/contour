@@ -21961,7 +21961,7 @@ export interface components {
             ask_next?: components["schemas"]["ReviewLine"][];
             /**
              * Ask Owner
-             * @description PLAN-V40: up to 3 questions for a check-in with the deal's owner (AI is asked for 2 or 3), each with its sources. Show them as 'Ask {owner}' only when the person looking isn't the deal's owner (the page's `is_owner`). Empty on reviews made before PLAN-V40
+             * @description PLAN-V40: up to 3 questions for a check-in with the deal's owner (AI is asked for 2 or 3), each with its sources. Show them as 'Ask {owner}' only when the person looking isn't the deal's owner (the page's `mine` is false). Empty on reviews made before PLAN-V40
              */
             ask_owner?: components["schemas"]["ReviewLine"][];
             /**
