@@ -10,11 +10,15 @@ the fake HubSpot and the test database.
 - each writer refuses the other's rows, and the fill still writes only an empty field;
 - each save is its own subject: a corrected update writes its new words, and new words under a
   subject written already are refused, never shown as saved (T1-6);
-- writing off writes nothing.
+- writing off writes nothing;
+- our copy has the fields at once, and each aged field it changed last changed now, as a
+  fill's does (PLAN-V40 T2-5, finding 8): a field held back, or not changed, keeps its age.
 
 Made-up deals only (Northwind).
 """
 
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -24,7 +28,8 @@ from core.api.errors import Problem
 from core.config import Settings
 from core.hubspot import fills
 from core.hubspot.client import HubSpotWritesOff
-from core.hubspot.models import HubSpotWrite
+from core.hubspot.mapping import read_field_ages
+from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotWrite
 from core.hubspot.writer import WriteNotFound
 from tests.core.hubspot_fake import FakeHubSpot, deal_definitions, deal_field
 
@@ -291,3 +296,57 @@ async def test_writing_off_writes_nothing(session: AsyncSession) -> None:
     assert updates(fake) == []
     row = await session.get(HubSpotWrite, previewed.id, populate_existing=True)
     assert row is not None and row.status == "previewed"
+
+
+@db
+async def test_our_copy_has_the_changes_and_each_aged_field_changed_last_changed_now(
+    session: AsyncSession,
+) -> None:
+    """PLAN-V40 T2-5, finding 8: the Strategy meeting's saves reach our copy through the same
+    save as a fill (`fills._save_copy`), and a close date changed there must never read "not
+    updated for a while" until the next sync. Only what HubSpot took is stamped."""
+    session.add(HubSpotCompany(hubspot_id=COMPANY, name="Northwind", source="api"))
+    await session.flush()
+    old = {
+        "next_step": "2026-10-01T00:00:00+00:00",
+        "amount": "2026-08-01T00:00:00+00:00",
+        "close_date": "2026-06-01T00:00:00+00:00",
+    }
+    session.add(
+        HubSpotDeal(
+            hubspot_deal_id=DEAL,
+            hubspot_company_id=COMPANY,
+            name="Northwind - Fitout",
+            close_date=date(2027, 3, 31),
+            amount_aud=Decimal("2500000"),
+            field_changed_at=old,
+            imported_at=datetime(2026, 12, 1, tzinfo=UTC),
+            source="api",
+        )
+    )
+    await session.commit()
+    fake = a_hubspot(**{CLOSE: "2027-03-31", AMOUNT: "2500000", NOTES: "Layout agreed."})
+    settings = mapped()
+    previewed = await fills.preview_replace(
+        session,
+        fake,
+        settings,
+        ask((CLOSE, "2027-06-30"), (AMOUNT, "2600000"), (NOTES, "Test fit sent.")),
+    )
+    fake.deals[DEAL].properties[AMOUNT] = "2700000"  # Jo changed it in HubSpot meanwhile
+    before = datetime.now(UTC)
+
+    written = await fills.apply_replace(session, fake, settings, previewed.id)
+
+    [step] = written.steps
+    assert (step.status, step.held) == ("done", [AMOUNT])
+    deal = await session.get(HubSpotDeal, DEAL, populate_existing=True)
+    assert deal is not None
+    assert deal.close_date == date(2027, 6, 30)  # the change, in our copy at once
+    assert deal.amount_aud == Decimal("2500000")  # held back: not written, not saved
+    ages = read_field_ages(deal.field_changed_at)
+    assert before <= ages["close_date"] <= datetime.now(UTC)  # changed now
+    assert ages["amount"] == datetime(2026, 8, 1, tzinfo=UTC)  # held back: as it was
+    assert ages["next_step"] == datetime(2026, 10, 1, tzinfo=UTC)  # not on the list
+    assert set(deal.field_changed_at) == {"next_step", "amount", "close_date"}
+    assert before <= deal.imported_at  # so a sync that began before keeps it (finding 7)
