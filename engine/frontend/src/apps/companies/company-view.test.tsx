@@ -649,10 +649,23 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     ).toBeInTheDocument()
     expect(
       within(screen.getByRole('region', { name: 'Activity' })).getByText(
-        'No calls or meetings on record in HubSpot.',
+        'No calls or meetings to show yet.',
       ),
     ).toBeInTheDocument()
     expect(document.querySelector('[data-slot=company-facts]')).toBeEmptyDOMElement()
+  })
+
+  it("doesn't say HubSpot holds no calls for a lead that isn't in HubSpot (PLAN-V40 T4-5)", () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={company({ source: 'lead', hubspot_url: null, calls: [], meetings: [] })}
+        today={TODAY}
+      />,
+    )
+    const activity = screen.getByRole('region', { name: 'Activity' })
+    expect(within(activity).getByText('No calls or meetings to show yet.')).toBeInTheDocument()
+    expect(activity).not.toHaveTextContent('HubSpot')
   })
 
   it('gives a company with no facts one column, the whole width (PLAN-V40 T4-5)', () => {

@@ -122,7 +122,12 @@ export function companyPlace(company: {
 export const PEOPLE = 'People'
 export const NO_PEOPLE_ON_RECORD = 'No people on record in HubSpot.'
 export const ACTIVITY = 'Activity'
-export const NO_ACTIVITY = 'No calls or meetings on record in HubSpot.'
+/**
+ * Activity with no row. It doesn't name HubSpot (PLAN-V40 T4-5): the same line shows for a lead
+ * that isn't in HubSpot, while meetings aren't read yet and while pre-meeting forms are off, so
+ * "none on record in HubSpot" could be untrue.
+ */
+export const NO_ACTIVITY = 'No calls or meetings to show yet.'
 export const CALL = 'Call'
 export const MEETING = 'Meeting'
 /**

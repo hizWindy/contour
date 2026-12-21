@@ -364,7 +364,7 @@ describe("a company's record", () => {
   it('says so in Activity while it has no meetings and no calls: forms off, or meetings not read yet', () => {
     renderWithProviders(<CompanyView company={company([])} today="2026-11-18" />)
     const activity = within(screen.getByRole('region', { name: 'Activity' }))
-    expect(activity.getByText('No calls or meetings on record in HubSpot.')).toBeInTheDocument()
+    expect(activity.getByText('No calls or meetings to show yet.')).toBeInTheDocument()
     expect(activity.queryByRole('list')).toBeNull()
     expect(screen.queryByRole('region', { name: 'Meetings' })).toBeNull()
   })
