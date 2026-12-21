@@ -11265,6 +11265,11 @@ export interface components {
             amount_aud: string | null;
             /** Close Date */
             close_date: string | null;
+            /**
+             * Deal Id
+             * @description HubSpot's deal id when Contour's own deal page opens it: HubSpot marks its stage open, as GET /deals/{deal_id} needs (PLAN-V40 T4-5). Null for a closed deal and for one whose stage our copy doesn't know: that page answers 404 for both. Null by default
+             */
+            deal_id?: string | null;
             /** Hubspot Url */
             hubspot_url: string | null;
             /** Name */

@@ -68,7 +68,7 @@ from core.company_leads import (
     CompanyLeadInfo,
     CompanyLeads,
 )
-from core.hubspot.deals import same_stage
+from core.hubspot.deals import active_deals, same_stage
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotCompany,
@@ -572,6 +572,14 @@ async def company_detail(
         await session.scalars(select(HubSpotDeal).where(HubSpotDeal.hubspot_company_id == key)),
         key=_deal_rank,
     )
+    # The deals Contour's own deal page opens: HubSpot marks their stage open, the same rule as
+    # that page's (PLAN-V40 T4-5). The record's `state` reads the stage's label instead.
+    active = {
+        deal.hubspot_deal_id
+        for deal in await session.scalars(
+            active_deals().where(HubSpotDeal.hubspot_company_id == key)
+        )
+    }
     kinds = {stage_kind(deal.stage) for deal in deals}
     customer = "won" in kinds or (company.lifecycle_stage or "").lower() == "customer"
     deal_state: DealState = "open" if "open" in kinds else "customer" if customer else "none"
@@ -602,6 +610,7 @@ async def company_detail(
             owner=deal.owner,
             next_step=deal.next_step,
             hubspot_url=deal.hubspot_url,
+            deal_id=deal.hubspot_deal_id if deal.hubspot_deal_id in active else None,
         )
         for deal in deals
     ]

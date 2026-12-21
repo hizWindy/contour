@@ -108,6 +108,11 @@ class CompanyOffice(Out):
 
 
 class CompanyDeal(Out):
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("deal_id"),
+    )
+
     name: str
     stage: str | None
     state: StageKind
@@ -117,6 +122,14 @@ class CompanyDeal(Out):
     owner: str | None
     next_step: str | None
     hubspot_url: str | None
+    deal_id: str | None = Field(
+        None,
+        description="HubSpot's deal id when Contour's own deal page opens it: HubSpot marks its "
+        "stage open, as GET /deals/{deal_id} needs (PLAN-V40 T4-5). Null for a closed deal and "
+        "for one whose stage our copy doesn't know: that page answers 404 for both. Null by "
+        "default",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class CompanyNote(Out):

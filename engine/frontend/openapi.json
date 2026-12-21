@@ -10547,6 +10547,18 @@
             ],
             "title": "Close Date"
           },
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's deal id when Contour's own deal page opens it: HubSpot marks its stage open, as GET /deals/{deal_id} needs (PLAN-V40 T4-5). Null for a closed deal and for one whose stage our copy doesn't know: that page answers 404 for both. Null by default",
+            "title": "Deal Id"
+          },
           "hubspot_url": {
             "anyOf": [
               {
