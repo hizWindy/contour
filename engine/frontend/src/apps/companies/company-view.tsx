@@ -330,7 +330,7 @@ function PersonRow({
   onPrep,
 }: {
   person: CompanyPerson
-  onPrep?: (person: CompanyPerson) => void
+  onPrep?: CompanyViewProps['onPrep']
 }) {
   return (
     <li className="flex items-center justify-between gap-3 px-3 py-2">
@@ -345,8 +345,8 @@ function PersonRow({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => {
-            onPrep(person)
+          onClick={(event) => {
+            onPrep(person, event.currentTarget)
           }}
         >
           <PhoneCall aria-hidden="true" />
@@ -366,7 +366,7 @@ function People({
 }: {
   company: CompanyDetail
   waiting: boolean
-  onPrep?: (person: CompanyPerson) => void
+  onPrep?: CompanyViewProps['onPrep']
 }) {
   const [all, setAll] = useState(false)
   const listId = useId()
@@ -494,8 +494,11 @@ const FOLDED_COLUMN = 'flex min-w-0 flex-col border-b empty:hidden'
 
 export interface CompanyViewProps {
   company: CompanyDetail
-  /** "Prep a call" for one of its people. Without it, no buttons show. */
-  onPrep?: (person: CompanyPerson) => void
+  /**
+   * "Prep a call" for one of its people. Without it, no buttons show. `from` is the button
+   * pressed: where focus goes back when the panel closes (PLAN-V40 T4-5).
+   */
+  onPrep?: (person: CompanyPerson, from: HTMLElement) => void
   today?: string
   /** False when the four boxes are already on screen above (the panel shows them first). */
   boxes?: boolean

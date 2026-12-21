@@ -61,6 +61,12 @@ const DEAL: CompanyDetail['deals'][number] = {
   hubspot_url: null,
 }
 
+/** Two people to call. */
+const PEOPLE: CompanyDetail['people'] = [
+  { id: '201', name: 'Dana Sample', title: 'COO', phone: null, last_activity: null },
+  { id: '202', name: 'Ravi Sample', title: 'CEO', phone: null, last_activity: null },
+]
+
 /** Call notes' switches, on. */
 function notesOn(): CallNoteOptions {
   return {
@@ -422,6 +428,77 @@ describe("a company's own page", () => {
       'aria-expanded',
       'false',
     )
+  })
+
+  it('gives focus back to the person’s "Prep a call" when the panel closes with Escape (PLAN-V40 T4-5)', async () => {
+    mockServer({ notes: notesOn(), company: detail({ people: PEOPLE }) })
+    const { user } = renderPage('/companies/101', signInKnown())
+    const prep = await screen.findByRole('button', { name: /^Prep a call\s*with Ravi Sample$/ })
+    prep.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    // Not the page's body, where the next Tab would start again from "Skip to the page".
+    await waitFor(() => {
+      expect(prep).toHaveFocus()
+    })
+  })
+
+  it('gives focus back to the header’s "Prep a call" and "Log call" when the panel’s Close is pressed', async () => {
+    mockServer({ notes: notesOn(), company: detail({ people: PEOPLE }) })
+    const { user } = renderPage('/companies/101', signInKnown())
+    await screen.findByRole('region', { name: 'People' })
+    for (const name of ['Prep a call', 'Log call']) {
+      const opener = await screen.findByRole('button', { name })
+      await user.click(opener)
+      const panel = await screen.findByRole('dialog')
+      await user.click(within(panel).getByRole('button', { name: 'Close' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      await waitFor(() => {
+        expect(opener).toHaveFocus()
+      })
+    }
+  })
+
+  it('on a phone gives focus back to the bar’s button that opened the panel', async () => {
+    asPhone()
+    mockServer({ notes: notesOn(), company: detail({ people: PEOPLE }) })
+    const { user } = renderPage('/companies/101', signInKnown())
+    await screen.findByRole('region', { name: 'People' })
+    const bar = within(document.querySelector<HTMLElement>('[data-slot=prep-bar]') as HTMLElement)
+    await waitFor(() => {
+      expect(bar.getByRole('button', { name: 'Log call' })).toBeEnabled()
+    })
+    for (const name of ['Prep a call', 'Log call']) {
+      const opener = bar.getByRole('button', { name })
+      await user.click(opener)
+      const panel = await screen.findByRole('dialog')
+      await user.click(within(panel).getByRole('button', { name: 'Close' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+      await waitFor(() => {
+        expect(opener).toHaveFocus()
+      })
+    }
+  })
+
+  it('gives focus to the page’s own "Prep a call" when ?prep=1 opened the panel and it closes', async () => {
+    mockServer({ company: detail({ people: PEOPLE }) })
+    const { user } = renderPage('/companies/101?prep=1', signInKnown())
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Prep a call' })).toHaveFocus()
+    })
   })
 
   it('opens call prep with ?prep=1 (research in the Assistant, PLAN-V27 T4-2), then drops it', async () => {
