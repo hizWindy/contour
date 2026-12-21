@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { initialsOf, readyWords } from '../kit/words'
+import { ProjectName } from '../projects/panel-host'
 import { UPDATE_ICONS } from './icons'
 import { RemindButton } from './remind'
 import { SectionLine } from './section-line'
@@ -77,7 +78,11 @@ function Project({
     <li className="flex flex-wrap items-start gap-x-6 gap-y-2 px-4 py-3 sm:px-6 lg:pl-[4.5rem]">
       <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
         <p className="text-ui font-semibold break-words">
-          {project.company_name ?? project.deal_name}
+          <ProjectName
+            id={project.project_id}
+            name={project.company_name ?? project.deal_name}
+            look="title"
+          />
         </p>
         <SectionLine
           section={project.section}

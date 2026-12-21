@@ -416,8 +416,25 @@ function seen(state: ActionsState, action: Action): Action {
   }
 }
 
-/** One read: a view and a tab, with the view's tiles and counts. */
-export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab): ActionsPage {
+/** Whether every word of a search is in the action's words, its project, its company or its owner. */
+function found(action: Action, words: readonly string[]): boolean {
+  const text = [action.what, action.project, action.company, action.owner?.name]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return words.every((word) => text.includes(word))
+}
+
+/**
+ * One read: a view and a tab, with the view's tiles and counts. With a search (`q`), the tab's
+ * rows are the ones it finds, as the server's are: `total` counts them, `tab_total` every row of
+ * the tab, and each tab says how many it finds. The tiles and the counts keep counting every row.
+ */
+export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab, q = ''): ActionsPage {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const searching = words.length > 0
+  const keep = (list: readonly Action[]): Action[] =>
+    searching ? list.filter((action) => found(action, words)) : [...list]
   const all = state.rows.map((action) => seen(state, action))
   const rows = view === 'mine' ? all.filter((action) => action.mine) : all
   const open = rows.filter((action) => action.status === 'open')
@@ -446,8 +463,11 @@ export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab): A
   const weekWords = tomorrow
     ? `${String(tomorrow)} due tomorrow, Fri 18 Dec.`
     : 'Nothing due tomorrow.'
-  const items = tab === 'now' ? [...late, ...week] : tab === 'later' ? later : [...done].reverse()
+  const inTab = { now: [...late, ...week], later, done: [...done].reverse() }
+  const items = keep(inTab[tab])
   return {
+    q: searching ? words.join(' ') : null,
+    tab_total: inTab[tab].length,
     can_run: state.canRun && !state.viewer,
     done_since: state.rows.length > 0 ? SINCE : null,
     everyone: all.filter((action) => action.status === 'open').length,
@@ -463,18 +483,21 @@ export function pageOf(state: ActionsState, view: ActionView, tab: ActionTab): A
     tabs: [
       {
         tab: 'now',
+        found: searching ? keep(inTab.now).length : null,
         count: late.length + week.length,
         late: late.length,
         words: `${String(late.length + week.length)} open · ${late.length ? `${String(late.length)} late` : 'none late'}`,
       },
       {
         tab: 'later',
+        found: searching ? keep(inTab.later).length : null,
         count: later.length,
         late: 0,
         words: `${String(later.length)} open · after this week`,
       },
       {
         tab: 'done',
+        found: searching ? keep(inTab.done).length : null,
         count: done.length,
         late: 0,
         words: state.rows.length > 0 ? `${String(done.length)} since 9 Dec` : 'None yet',

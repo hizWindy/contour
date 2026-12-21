@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { melbourneDate } from '@/lib/format'
 import { ICONS, MARK_ICONS } from '../kit/icons'
 import { dayWords } from '../kit/words'
+import { ProjectName } from '../projects/panel-host'
 import { useMeeting, type Meeting, type MeetingListItem } from './queries'
 import {
   ACTIONS_AGREED,
@@ -179,7 +180,14 @@ function AgreedActions({ meetingId }: { meetingId: string }) {
                   {action.what}
                 </span>
                 <span className="text-caption text-muted-foreground">
-                  {[action.deal_name, action.owner?.name, `by ${dayWords(action.due_on, today)}`]
+                  {/* Its project's name opens the project's panel in place (PLAN-V40 choice 43). */}
+                  {action.deal_name ? (
+                    <>
+                      <ProjectName id={action.project_id} name={action.deal_name} />
+                      {' · '}
+                    </>
+                  ) : null}
+                  {[action.owner?.name, `by ${dayWords(action.due_on, today)}`]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>

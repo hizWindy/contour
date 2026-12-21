@@ -4,10 +4,12 @@
  * and its meetings, the pop-ups' reads and saves, and the export. It records every call. Made-up
  * data only (`fixtures.ts`). Only tests load it.
  */
+import { vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import type { StrategyNow } from '@/api/hooks/strategy-meeting'
 import type {
   StrategyMeetingSettings,
+  StrategyProject,
   StrategyProjectActions,
   StrategyProjectMeetings,
   StrategyProjectPanel,
@@ -187,4 +189,35 @@ export function changes(calls: readonly Call[]): Call[] {
 /** The paths asked, without the sign-in's own. */
 export function asked(calls: readonly Call[]): string[] {
   return calls.filter((call) => call.path !== '/api/v1/auth/me').map((call) => call.path)
+}
+
+/**
+ * Adds a project's panel to another page's fake server (Actions, Status updates, Minutes), over
+ * the answers already there: the Key projects list with this one project, its panel, its actions
+ * and its meetings. `gone`: it was taken off the list, so its panel is a 404. Gives the calls it
+ * answered, so a test can see that nothing of the panel is asked for before a name is pressed.
+ */
+export function alsoServePanel(project: StrategyProject, { gone = false } = {}): Call[] {
+  const page = globalThis.fetch
+  const calls: Call[] = []
+  const answers: Record<string, () => Response> = {
+    [LIST_PATH]: () => Response.json(keyProjects({ projects: gone ? [] : [project] })),
+    [`${LIST_PATH}/${project.id}`]: () =>
+      gone
+        ? problem(404, 'project_not_found', 'That project is not on the list', 'It was taken off.')
+        : Response.json(projectPanel(project)),
+    [`${LIST_PATH}/${project.id}/actions`]: () => Response.json(projectActions(project)),
+    [`${LIST_PATH}/${project.id}/meetings`]: () => Response.json(projectMeetings(project, 2, 5)),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      const answer = request.method === 'GET' ? answers[url.pathname] : undefined
+      if (!answer) return page(request)
+      calls.push({ method: request.method, path: url.pathname, search: url.search, body: null })
+      return answer()
+    }),
+  )
+  return calls
 }

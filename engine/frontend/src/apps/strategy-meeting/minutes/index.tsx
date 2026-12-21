@@ -42,6 +42,7 @@ import {
   STRATEGY_TICKS,
   TAB_ICONS,
 } from '../names'
+import { ProjectPanelHost } from '../projects/panel-host'
 import { EarlierMeetings } from './earlier'
 import { FoundCard } from './findings'
 import { GoesOut } from './goes-out'
@@ -358,7 +359,9 @@ const MeetingTab = memo(function MeetingTab({
 export default function MinutesPage() {
   return (
     <FeatureGuard feature={STRATEGY_TICKS} page={STRATEGY_MEETING}>
-      <MinutesScreen />
+      <ProjectPanelHost>
+        <MinutesScreen />
+      </ProjectPanelHost>
     </FeatureGuard>
   )
 }

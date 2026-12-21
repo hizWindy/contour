@@ -54,7 +54,7 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { formatShortDate } from '@/lib/format'
+import { formatShortDate, melbourneDate } from '@/lib/format'
 import { centsOrNull } from '@/lib/money'
 import { safeHref } from '@/lib/safe-href'
 import { ICONS, MARK_ICONS, NewsList, SECTION_TONES, SectionMark } from '../kit'
@@ -585,7 +585,8 @@ export function ProjectPanel({
   const panel = open ? read.data : undefined
   const project = panel?.project ?? (open ? start : null)
   const gone = read.error ? toApiProblem(read.error).code === 'project_not_found' : false
-  const today = list?.today ?? ''
+  // Elsewhere than Key projects the panel's own read may come before the list's.
+  const today = list?.today ?? melbourneDate()
   const sections: Partial<Record<StrategySectionKey, string>> = Object.fromEntries(
     (list?.groups ?? []).flatMap((group) =>
       group.sections.map((section) => [section.key, section.name] as const),
