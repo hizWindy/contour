@@ -110,6 +110,10 @@ export function ownerFirstName(owner: string | null | undefined): string {
   const first = owner?.trim().split(/\s+/)[0]
   return first ? first : 'the owner'
 }
+/** Ask {owner} (PLAN-V40 choice 12): "Ask Priya", on someone else's deal. */
+export function askOwnerTitle(owner: string | null | undefined): string {
+  return `Ask ${ownerFirstName(owner)}`
+}
 /** Send to {owner} (choice 18): "Send to Priya". */
 export function sendToWords(owner: string | null | undefined): string {
   return `Send to ${ownerFirstName(owner)}`

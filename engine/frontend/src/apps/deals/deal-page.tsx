@@ -23,7 +23,8 @@
  * 5. **The gaps' one line** (PLAN-V40 choice 17, `gaps.tsx`): "HubSpot needs 4 fixes: …", with
  *    Send to {owner} and Show, the full width. It replaces "Missing for the {stage} stage", which
  *    a server before PLAN-V40 still gets, in the left column.
- * 6. **The left column** (14), about 60%: Next steps and Ask on the next call (`steps.tsx`).
+ * 6. **The left column** (14), about 60%: Next steps, then Ask {owner} on someone else's deal
+ *    (PLAN-V40 choice 12), else Ask on the next call (`steps.tsx`).
  * 7. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
  * 8. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed.
  *
@@ -283,7 +284,7 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
             onEmail={onEmail}
             onTask={tasks.open}
           />
-          <AskNext view={view} />
+          <AskNext deal={deal} view={view} />
           {/* A server before PLAN-V40 sends no gaps: the stage's missing fields, as before. */}
           {deal.gaps ? null : (
             <MissingPart deal={deal} view={view} canAct={access.canAct} holdMs={holdMs} />

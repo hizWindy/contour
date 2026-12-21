@@ -275,7 +275,7 @@ describe.each([
       week(),
       screen.getByRole('region', { name: SAMPLE_GAPS }),
       screen.getByRole('region', { name: 'Next steps' }),
-      screen.getByRole('region', { name: 'Ask on the next call' }),
+      screen.getByRole('region', { name: 'Ask Priya' }),
       side(),
       within(side()).getByRole('region', { name: 'Risks · 2' }),
       within(side()).getByRole('region', { name: 'People' }),
@@ -1513,5 +1513,86 @@ describe.each([
     expect(
       within(all).getByText('No decision maker tagged').closest('[data-check]'),
     ).not.toHaveTextContent("Doesn't count")
+  })
+})
+
+describe.each([
+  ['a laptop (1440px)', asLaptop],
+  ['a phone (390px)', asPhone],
+])('Ask {owner} (PLAN-V40 T3-3), on %s', (_width, size) => {
+  it("on someone else's deal: Ask Priya, each question with its source line, in place of Ask on the next call", async () => {
+    size()
+    exactClock()
+    sampleServer({ pages: { [RED_ID]: sampleDeal({ mine: false }) } })
+    renderDeal()
+    await opened(SAMPLE_NAME)
+    const ask = screen.getByRole('region', { name: 'Ask Priya' })
+    const questions = within(ask).getAllByRole('listitem')
+    expect(rowsOf('Ask Priya')).toEqual([
+      "What's stopping a meeting with Dana and Tom?",
+      'Is 15 Dec still right if the board signs in February?',
+    ])
+    expect(
+      questions.map(
+        (question) => within(question).getByRole('button', { name: /^Source:/ }).textContent,
+      ),
+    ).toEqual(['Call, 2 Nov', 'Call, 19 Oct'])
+    expect(screen.queryByRole('region', { name: 'Ask on the next call' })).toBeNull()
+    // In the left column, after Next steps.
+    const left = document.querySelector<HTMLElement>('[data-slot=deal-left]')
+    expect(left?.contains(ask)).toBe(true)
+    expect(inOrder([screen.getByRole('region', { name: 'Next steps' }), ask])).toBe(true)
+  })
+
+  it('on your own deal: no Ask Priya, and Ask on the next call, as before', async () => {
+    size()
+    exactClock()
+    sampleServer({ pages: { [RED_ID]: sampleDeal({ mine: true }) } })
+    renderDeal()
+    await opened(SAMPLE_NAME)
+    expect(screen.queryByRole('region', { name: /^Ask Priya/ })).toBeNull()
+    expect(rowsOf('Ask on the next call')).toEqual([
+      'Has the board approved the new lease yet?',
+      'Who else is pitching for the fit-out?',
+      'When do the 40 new staff start?',
+    ])
+  })
+
+  it("a server that doesn't say whose deal it is, or a review with no questions for the owner, keeps Ask on the next call", async () => {
+    size()
+    exactClock()
+    sampleServer({ pages: { [RED_ID]: sampleDeal({ mine: undefined }) } })
+    const { unmount } = renderDeal()
+    await opened(SAMPLE_NAME)
+    expect(screen.queryByRole('region', { name: 'Ask Priya' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Ask on the next call' })).toBeInTheDocument()
+    unmount()
+
+    sampleServer({ reviews: { [RED_ID]: readyReview() } })
+    renderDeal()
+    await opened(SAMPLE_NAME)
+    expect(screen.queryByRole('region', { name: 'Ask Priya' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Ask on the next call' })).toBeInTheDocument()
+  })
+
+  it('its questions are plain text: no HTML, and no web address turned into a link (T2-5)', async () => {
+    size()
+    exactClock()
+    const review = sampleReview()
+    if (!review.review) throw new Error('No body')
+    const html = 'Did <i>Tom</i> sign? See www.evil.example.com/sign-here'
+    sampleServer({
+      reviews: {
+        [RED_ID]: sampleReview({
+          review: { ...review.review, ask_owner: [{ text: html, sources: ['C2'] }] },
+        }),
+      },
+    })
+    renderDeal()
+    await opened(SAMPLE_NAME)
+    const ask = screen.getByRole('region', { name: 'Ask Priya' })
+    expect(within(ask).getByText(html)).toBeInTheDocument()
+    expect(ask.querySelector('i')).toBeNull()
+    expect(within(ask).queryAllByRole('link')).toEqual([])
   })
 })
