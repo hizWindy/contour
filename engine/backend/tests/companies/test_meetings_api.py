@@ -47,7 +47,7 @@ from core.api.deps import settings_dependency
 from core.auth.models import User
 from core.hubspot import meetings as core_meetings
 from core.hubspot.meetings import NOT_READ_YET, Meeting, MeetingsRefresher, MeetingsStatus
-from core.hubspot.models import HubSpotOwner, HubSpotOwnerTeam
+from core.hubspot.models import HubSpotCall, HubSpotOwner, HubSpotOwnerTeam
 from core.hubspot.owners import TeamsOf
 from tests.companies.helpers import API, add, signed_in_as
 from tests.companies.test_call_notes_api import a_company, log_call, notes_settings, set_note
@@ -643,6 +643,44 @@ async def test_a_companys_record_carries_its_last_20_meetings_and_says_there_are
     assert [item["in_meetings"] for item in behind[:3]] == [True, True, False]
     # In Meetings' own lists every meeting is one it lists.
     assert listed and all(item["in_meetings"] for item in listed)
+
+
+async def test_a_busy_record_asks_the_ai_for_no_more_in_call_prep(
+    world: World, settings: dict[str, Any], fake: FakeMeetings
+) -> None:
+    """The record's last 20 meetings and newest 20 calls are for the page only (PLAN-V40 T4-5).
+    Call prep's pack, which is what goes to the AI, keeps its 5 newest calls and no meeting, as
+    it did when the record carried 3 meetings."""
+    await a_company(world)
+    fake.coming = [
+        meeting(f"7{day:03}", "201", "o1", START - timedelta(days=day), title=f"Visit {day}")
+        for day in range(1, 23)
+    ]
+    await add(
+        world,
+        *(
+            HubSpotCall(
+                hubspot_id=f"k{day}",
+                hubspot_company_id="201",
+                called_at=START - timedelta(days=day, hours=2),
+                outcome="No answer",
+            )
+            for day in range(1, 23)
+        ),
+    )
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        record = (await client.get(f"{API}/201")).json()
+        pack = (await client.get(f"{API}/201/facts")).json()
+    # The page gets the most it may: 20 of each, and says there are more.
+    behind = [item for item in record["meetings"] if item["group"] is None]
+    assert (len(behind), record["meetings_more"]) == (20, True)
+    assert (len(record["calls"]), record["calls_more"]) == (20, True)
+    # The AI gets what it always got: the 5 newest calls (one line each; the relationship's "last
+    # talk" line is a call too), and no meeting at all.
+    calls = [fact for fact in pack["facts"] if fact["text"].startswith("Call on ")]
+    assert len(calls) == 5
+    assert not any("meeting" in fact["source"]["label"].lower() for fact in pack["facts"])
+    assert not any("Visit" in fact["text"] for fact in pack["facts"])
 
 
 # --- The joins at the PLAN-V17 merge (M5) ---------------------------------------------------------
