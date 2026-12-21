@@ -113,6 +113,8 @@ from apps.companies.deals.checks import (
     Rating,
     check_deal,
     lease_end_ahead,
+    load_rules,
+    senior_role,
     span,
 )
 from apps.companies.deals.fills import fill_fields
@@ -182,6 +184,7 @@ PROMPT_FILE: Final = Path(__file__).with_name("review.md")
 # the same prompt at low effort instead (PLAN-V31 choice 7).
 FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
 REPORT_FRESH_DAYS: Final = 30  # choice 19's research_reuse_days, TBC: a setting with T3-2
+MAX_CONTACTS: Final = 15  # the contacts listed in the facts, the most useful first (T2-5)
 MAX_CALLS: Final = 10
 NOTE_CHARS: Final = 600  # a call note is cut to this many characters
 TEXT_CHARS: Final = 400  # a next step, a field's text or a report line
@@ -1024,8 +1027,13 @@ async def build_pack(
             "Contacts aren't copied from HubSpot yet, so who is on the deal isn't known.",
             "HubSpot: contacts",
         )
+    listed, more = useful_contacts(contacts or ())
+    shown = {id(contact) for contact in listed}
     for contact in contacts or []:
+        # Every contact's name is kept for hiding, listed or not: a call note may name anyone.
         who = pack.person(contact.name) or "Someone"
+        if id(contact) not in shown:
+            continue
         seen = _melbourne_day(contact.last_activity)
         pack.add(
             "deal",
@@ -1034,6 +1042,9 @@ async def build_pack(
             "HubSpot: contact",
             when=seen,
         )
+    if more:
+        others = "1 more contact" if more == 1 else f"{more} more contacts"
+        pack.add("deal", f"HubSpot has {others} on the deal, not listed here.", "HubSpot")
     # The company's calls and meetings as the scores count them, and its next lease end
     # (PLAN-V40): what the engagement checks rest on. No name: only days, counts and roles.
     pack.add("deal", _engagement_words(facts, today, look_back), "HubSpot: calls and meetings")
@@ -1141,14 +1152,17 @@ async def build_pack(
         "facts": facts.model_dump(mode="json"),
         "contacts": None
         if contacts is None
-        else sorted(
-            [
-                contact.name or "",
-                contact.job_title or "",
-                _day_text(_melbourne_day(contact.last_activity)),
-            ]
-            for contact in contacts
-        ),
+        else {
+            "listed": sorted(
+                [
+                    contact.name or "",
+                    contact.job_title or "",
+                    _day_text(_melbourne_day(contact.last_activity)),
+                ]
+                for contact in listed
+            ),
+            "more": more,
+        },
         "calls": [
             [
                 call.hubspot_id,
@@ -1168,6 +1182,33 @@ async def build_pack(
         "thin": pack.thin,
     }
     return pack
+
+
+def useful_contacts(
+    contacts: Sequence[HubSpotContact], most: int = MAX_CONTACTS
+) -> tuple[list[HubSpotContact], int]:
+    """The `most` contacts most worth reading (T2-5), in our copy's order, and how many more
+    there are: the senior ones first (the deal rules' `senior_titles`, the most senior first),
+    then the most recently reached. A deal with 300 contacts made a request of 80,000 characters."""
+    if len(contacts) <= most:
+        return list(contacts), 0
+    rules = load_rules()
+    roles = len(rules.senior_titles.roles)
+
+    def worth(position: int) -> tuple[int, float, int]:
+        contact = contacts[position]
+        senior = senior_role(contact.job_title, rules)
+        seen = contact.last_activity
+        return (
+            senior[1] if senior is not None else roles,
+            -seen.timestamp() if seen is not None else float("inf"),
+            position,
+        )
+
+    chosen = set(sorted(range(len(contacts)), key=worth)[:most])
+    return [contact for position, contact in enumerate(contacts) if position in chosen], len(
+        contacts
+    ) - most
 
 
 def _day_text(when: date | None) -> str | None:

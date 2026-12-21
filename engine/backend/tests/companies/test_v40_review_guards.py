@@ -4,6 +4,9 @@
 - Finding 2: a new line in HubSpot's text (a job title, a deal name, a research sign's label)
   never makes a line that looks like a fact, and the facts sit between a start and an end tag
   with a random code (`test_a_new_line_in_hubspots_text_never_forges_a_fact_line`).
+- Finding 9: a deal with 300 contacts lists the 15 most useful, senior first, then the most
+  recently reached, and says how many more (`test_a_deal_with_300_contacts_lists_the_15_most_
+  useful_and_how_many_more`); every name stays hidden, listed or not.
 
 Made-up names only (Northwind, Jo Sample, Pat Owner).
 """
@@ -19,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.companies.deals.review import build_pack, review_prompt
 from apps.companies.research.models import ResearchReport
 from core.company_leads import CompanyReport, ReportSign
-from core.hubspot.models import HubSpotContact, HubSpotDeal
+from core.hubspot.models import HubSpotCall, HubSpotContact, HubSpotDeal, HubSpotDealContact
 from tests.companies.test_deal_review import ON, facts_sent, northwind, review
 from tests.lead_finder.samples import FakeClaude
 
@@ -131,3 +134,66 @@ async def test_the_fence_is_new_for_each_request(session: AsyncSession) -> None:
     assert first is not None and second is not None
     assert first.group(1) != second.group(1)
     assert first.group(2) == second.group(2)
+
+
+# --- Finding 9: the 15 most useful contacts, and how many more -----------------------------------
+
+
+async def test_a_deal_with_300_contacts_lists_the_15_most_useful_and_how_many_more(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)  # Jo Sample, CFO, last reached 100 days ago
+    for number in range(300):
+        title = "Chief Executive Officer" if number == 7 else "Head of a very long job title " * 6
+        session.add(
+            HubSpotContact(
+                hubspot_id=f"9{number:04d}",
+                hubspot_company_id="101",
+                name=f"Ari Sample{number}",
+                job_title=title,
+                last_activity=ago(days=number + 1),
+            )
+        )
+    await session.flush()
+    session.add_all(
+        HubSpotDealContact(hubspot_deal_id="501", hubspot_contact_id=f"9{number:04d}")
+        for number in range(300)
+    )
+    # A call note names a contact who isn't listed: their name is hidden all the same.
+    session.add(
+        HubSpotCall(
+            hubspot_id="303",
+            hubspot_company_id="101",
+            called_at=ago(days=1),
+            outcome="Connected",
+            note="Ari Sample290 asked for the floor plans.",
+        )
+    )
+    await session.commit()
+    fake = FakeClaude()
+
+    row = await review(session_factory, fake)
+
+    assert row.status == "ready"
+    (sent,) = facts_sent(fake)
+    listed = [text for text in sent.splitlines() if "(HubSpot: contact): On the deal:" in text]
+    assert len(listed) == 15
+    # The two senior ones (the CEO, then the CFO), then the 13 most recently reached.
+    assert sum("Chief Executive Officer" in text or ", CFO," in text for text in listed) == 2
+    assert "HubSpot has 286 more contacts on the deal, not listed here." in sent
+    assert len(sent) < 20_000  # was about 80,000 with every contact
+    assert "Sample290" not in sent and "Ari" not in sent  # names off: hidden, listed or not
+
+
+async def test_15_contacts_or_fewer_are_all_listed_as_before(session: AsyncSession) -> None:
+    from apps.companies.deals.review import MAX_CONTACTS, useful_contacts
+
+    contacts = [
+        HubSpotContact(hubspot_id=f"c{number}", name=f"Sam Sample{number}")
+        for number in range(MAX_CONTACTS)
+    ]
+    assert useful_contacts(contacts) == (contacts, 0)
+    more = [*contacts, HubSpotContact(hubspot_id="c99", name="Pat Sample", job_title="CFO")]
+    listed, others = useful_contacts(more)
+    assert others == 1 and len(listed) == MAX_CONTACTS
+    assert listed[-1].name == "Pat Sample"  # senior: kept, in our copy's order
