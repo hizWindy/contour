@@ -231,6 +231,8 @@ export interface DealServer {
   refuse: Refusal | null
   /** A start that fails once, then goes, like the database busy for a moment. */
   refuseOnce: Refusal | null
+  /** Review again finds nothing new: the ready review comes back with `unchanged` (PLAN-V40 choice 29). */
+  unchanged: boolean
   /** How many reads a new review stays `reviewing`. */
   reads: number
   /** How many requests are ahead of a new review at Claude. */
@@ -494,7 +496,12 @@ function nextReviewId(): string {
   return `60000000-0000-4000-8000-${String(10 + reviewCount).padStart(12, '0')}`
 }
 
-function startReview(server: DealServer, dealId: string, again: boolean): Response {
+function startReview(
+  server: DealServer,
+  dealId: string,
+  again: boolean,
+  anyway: boolean = false,
+): Response {
   if (server.signIn === 'viewer') {
     return problem({
       status: 403,
@@ -513,6 +520,9 @@ function startReview(server: DealServer, dealId: string, again: boolean): Respon
   if (held?.status === 'reviewing') return Response.json(held, { status: 202 })
   if (held?.status === 'ready' && !again) {
     return Response.json({ ...held, reused: true })
+  }
+  if (held?.status === 'ready' && server.unchanged && !anyway) {
+    return Response.json({ ...held, unchanged: true })
   }
   const review = readyReview({
     id: nextReviewId(),
@@ -709,7 +719,13 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
     return gapsRoute(server, dealId, key, reviewId !== 'preview')
   }
   if (dealId !== undefined && part === 'review' && method === 'POST') {
-    return startReview(server, dealId, (body as { again?: boolean } | null)?.again === true)
+    const sent = body as { again?: boolean; anyway?: boolean } | null
+    return startReview(
+      server,
+      dealId,
+      sent?.again === true || sent?.anyway === true,
+      sent?.anyway === true,
+    )
   }
   if (dealId !== undefined && part === 'reviews' && reviewId !== undefined && method === 'GET') {
     return readReview(server, dealId, reviewId)
@@ -755,6 +771,7 @@ export function dealServer(changes: Partial<DealServer> = {}): DealServer {
     reviews: {},
     refuse: null,
     refuseOnce: null,
+    unchanged: false,
     reads: 1,
     ahead: 2,
     calls: null,

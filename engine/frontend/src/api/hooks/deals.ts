@@ -113,17 +113,18 @@ export function useDealReview(dealId: string, reviewId: string | null, known?: D
 
 /**
  * Starts the deal's review, or gives back the one ready from the last 7 days (200, free) or the
- * one running (202). `again` is Review again. The answer goes in the review's own cache, so the
- * page shows it at once and reads it again from there.
+ * one running (202). `again` is Review again. `anyway` is Review anyway (PLAN-V40 choice 29): a new
+ * review even when nothing has changed. The answer goes in the review's own cache, so the page
+ * shows it at once and reads it again from there.
  */
 export function useStartDealReview(dealId: string) {
   const client = useQueryClient()
-  return useMutation<DealReviewOut, ApiProblem, { again: boolean }>({
-    mutationFn: async ({ again }) =>
+  return useMutation<DealReviewOut, ApiProblem, { again: boolean; anyway?: boolean }>({
+    mutationFn: async ({ again, anyway }) =>
       unwrap(
         await api.POST('/companies/deals/{deal_id}/review', {
           params: { path: { deal_id: dealId } },
-          body: { again },
+          body: anyway ? { again, anyway } : { again },
         }),
       ),
     onSuccess: (review) => {

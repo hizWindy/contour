@@ -691,6 +691,29 @@ describe.each([
     expect(within(week()).getByText(CLAUDE_WEEK)).toBeVisible()
   })
 
+  it('Review again with nothing new says so, free, and Review anyway starts a new one (PLAN-V40 choice 29)', async () => {
+    size()
+    exactClock()
+    const server = dealServer({ reviews: { [RED_ID]: readyReview() }, reads: 0, unchanged: true })
+    const { user } = renderDeal()
+    await opened()
+    const row = verdict().querySelector<HTMLElement>('[data-slot=verdict-row]')
+    if (!row) throw new Error('No verdict row')
+    await user.click(within(row).getByRole('button', { name: 'Review again' }))
+    expect(await within(verdict()).findByText("Nothing new since today's review.")).toBeVisible()
+    expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: true })
+    expect(within(verdict()).queryByText(REVIEWING)).toBeNull()
+    expect(within(week()).getByText(CLAUDE_WEEK)).toBeVisible()
+
+    await user.click(within(verdict()).getByRole('button', { name: 'Review anyway' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'POST', START)).toHaveLength(2)
+    })
+    expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: true, anyway: true })
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(within(verdict()).queryByText("Nothing new since today's review.")).toBeNull()
+  })
+
   it('a review saved before PLAN-V32 still shows: its lines, its steps and its missing lines', async () => {
     size()
     exactClock()

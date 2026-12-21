@@ -128,6 +128,7 @@ export const THIS_WEEK = 'This week on this deal'
 export const UPDATE_HUBSPOT = 'Update HubSpot'
 export const MAKE_TASK = 'Make it a task'
 export const REVIEW_AGAIN = 'Review again'
+export const REVIEW_ANYWAY = 'Review anyway'
 export const UNDO = 'Undo'
 
 /**

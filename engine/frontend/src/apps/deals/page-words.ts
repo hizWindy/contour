@@ -279,6 +279,13 @@ export function reviewedWords(at: string, today: string = melbourneDate()): stri
   return `Reviewed ${formatShortDate(day, today)}, ${time}.`
 }
 
+/** "Nothing new since the review on 3 Dec." when Review again finds nothing changed (PLAN-V40 choice 29). */
+export function nothingNewWords(at: string, today: string = melbourneDate()): string {
+  const day = melbourneDate(at)
+  if (day === today) return "Nothing new since today's review."
+  return `Nothing new since the review on ${formatShortDate(day, today)}.`
+}
+
 /** "2 lines left out: they had no source." (choice 16, kept from PLAN-V29). */
 export function droppedWords(dropped: number): string {
   return `${pluralise(dropped, 'line')} left out: ${dropped === 1 ? 'it' : 'they'} had no source.`

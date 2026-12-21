@@ -34,10 +34,11 @@ import { callsRead } from './review-data'
 import { hasPending, type ReviewView } from './review-view'
 import { Scores } from './scores'
 import { Sourced } from './sources'
-import { QUICK_ONLY, REVIEW_AGAIN } from './words'
+import { QUICK_ONLY, REVIEW_AGAIN, REVIEW_ANYWAY } from './words'
 import {
   CHECK_BEFORE_ACT,
   droppedWords,
+  nothingNewWords,
   readFromWords,
   REASONS,
   reviewedWords,
@@ -47,8 +48,33 @@ import {
 
 const TRY_AGAIN = 'Try again'
 
-/** Review again: a new review, even when one is ready. As quiet as before: an outline. */
+/**
+ * Review again: a new review, even when one is ready. As quiet as before: an outline. When nothing
+ * the review reads has changed, the ready one comes back free, and the button gives way to "Nothing
+ * new since the review on 3 Dec." with Review anyway (PLAN-V40 choice 29).
+ */
 function AgainButton({ view }: { view: ReviewView }) {
+  const shown = view.flow.review
+  if (view.flow.unchanged && shown) {
+    return (
+      <span data-slot="nothing-new" className="flex flex-wrap items-center gap-2">
+        <span role="status" className="text-ui text-muted-foreground">
+          {nothingNewWords(shown.finished_at ?? shown.created_at)}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="touch:h-11"
+          disabled={view.flow.starting}
+          onClick={view.flow.anyway}
+        >
+          <RefreshCw aria-hidden="true" />
+          {REVIEW_ANYWAY}
+        </Button>
+      </span>
+    )
+  }
   return (
     <Button
       type="button"
