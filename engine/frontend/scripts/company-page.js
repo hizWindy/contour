@@ -44,6 +44,11 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
+ * 14. **Activity's honest end** (PLAN-V40 T4-5: a company with more calls in HubSpot than the 20
+ *    its record carries), at 1440 by 900 and 390 by 844: "Show all" counts and shows only the
+ *    rows no older than the oldest call it has, so no row is out of order; under the whole list,
+ *    above "Show less", one quiet line says "Older calls and meetings are in HubSpot.", with the
+ *    company's HubSpot link; and a meeting too old for Meetings to list has no "Open Meetings".
  * 13. **The Deal box** (PLAN-V40 T4-5), at 1440 by 900, 390 by 844 and 375 by 667, and in the dialog
  *    at 1440 by 900: with an open deal, "Open deal" is a link; a press anywhere in its box brings
  *    the Deals part into view, clear of the top bar and a phone's bar, with the focus on its
@@ -418,6 +423,32 @@ const FULL = {
     sign_date: dayFromNow(-25),
     link: '/lead-finder/leads/00000000-0000-4000-8000-000000000001',
   },
+}
+
+/**
+ * A company with more calls than the 20 its record carries (check 14). The list stops at the
+ * oldest of those calls and says where the rest are.
+ */
+const BUSY = {
+  ...FULL,
+  calls: Array.from({ length: 20 }, (_, index) =>
+    call(
+      `4${index.toString().padStart(2, '0')}`,
+      -(index + 1) * 3,
+      'Dana Sample',
+      index % 2 === 0 ? 'No answer' : 'Connected',
+      index % 4 === 1 ? 'Dana asked for a call back next week.' : null,
+    ),
+  ),
+  calls_more: true,
+  meetings: [
+    meeting('m1', 'Workplace strategy catch-up', -4, 'online'),
+    // Past the days Meetings lists: it has no link to Meetings.
+    meeting('m8', 'Lease review', -46, 'in_person', { in_meetings: false }),
+    // Older than the oldest call the record carries: left out, so no row is out of order.
+    meeting('m9', 'First meeting', -300, 'in_person', { in_meetings: false }),
+  ],
+  meetings_more: false,
 }
 
 /** The full company's jobs in Ops: 2 listed of 25, so the link to the rest shows. */
@@ -1628,6 +1659,75 @@ async function checkDealJump(browser, size, inDialog = false) {
   }
 }
 
+/**
+ * Check 14: Activity's honest end. With more calls in HubSpot than the 20 the record carries, the
+ * list stops at the oldest of them, and one quiet line under the whole list says where the older
+ * ones are. A meeting too old for Meetings to list has no link there.
+ */
+async function checkHonestEnd(browser, size) {
+  const where = `${size.width.toString()} by ${size.height.toString()}, more calls than the record carries`
+  const phone = size.width < 640
+  const { context, page } = await newPage(browser, size, BUSY)
+  try {
+    await openPage(page)
+    const rows = page.locator('[data-slot=activity-list] [data-slot=activity-row]')
+    const older = page.locator('[data-slot=activity-older]')
+    check(
+      (await rows.count()) === ROWS_SHOWN && (await older.count()) === 0,
+      `${where}: folded, Activity shows ${ROWS_SHOWN.toString()} rows and says nothing of older ones yet`,
+    )
+    // 20 calls and the 2 meetings no older than the oldest call. "Show all" counts those only.
+    const all = page.getByRole('button', { name: /^Show all\s*22 calls and meetings$/ })
+    await (phone ? all.tap() : all.click())
+    await page.waitForTimeout(200)
+    check(
+      (await rows.count()) === 22 && (await page.getByText('First meeting').count()) === 0,
+      `${where}: "Show all" shows the 22 rows it counted, and leaves out the meeting older than the oldest call (${(await rows.count()).toString()} rows)`,
+    )
+    const place = await page.evaluate(() => {
+      const list = document.querySelector('[data-slot=activity-list]')
+      const line = document.querySelector('[data-slot=activity-older]')
+      const section = list.closest('section')
+      const less = section.querySelector(`button[aria-controls="${list.id}"]`)
+      const link = line?.querySelector('a[data-slot=source-link]')
+      const box = (element) => element?.getBoundingClientRect() ?? null
+      return {
+        words: line?.querySelector('span')?.textContent ?? '',
+        link: (link?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        linkHeight: box(link)?.height ?? 0,
+        afterList: line !== null && box(line).top >= box(list).bottom - 1,
+        beforeButton: line !== null && box(line).bottom <= box(less).top + 1,
+      }
+    })
+    await older.scrollIntoViewIfNeeded()
+    await shot(page, `page-${size.width.toString()}x${size.height.toString()}-older`, false)
+    check(
+      place.words === 'Older calls and meetings are in HubSpot.' &&
+        place.afterList &&
+        place.beforeButton,
+      `${where}: under the whole list, above "Show less": "${place.words}"`,
+    )
+    check(
+      place.link.startsWith('Open the company in HubSpot') &&
+        (!phone || place.linkHeight >= TAP - 0.5),
+      `${where}: with the company's HubSpot link for a person who has HubSpot${phone ? ` (${place.linkHeight.toFixed(0)}px tall)` : ''}`,
+    )
+    const linkOf = (title) =>
+      page
+        .locator('[data-slot=activity-row]', { hasText: title })
+        .getByRole('link', { name: /Open Meetings/ })
+        .count()
+    check(
+      (await linkOf('Workplace strategy catch-up')) === 1 && (await linkOf('Lease review')) === 0,
+      `${where}: a meeting Meetings lists has "Open Meetings", and one too old for it has no link`,
+    )
+    const found = await measure(page)
+    checkFits(found, `${where}, the whole list`)
+  } finally {
+    await context.close()
+  }
+}
+
 /** With SHOTS: the page in dark, on a laptop and a phone. Nothing is checked. */
 async function darkShots(browser) {
   if (!SHOTS) return
@@ -1663,6 +1763,7 @@ try {
   for (const size of [FIRST_SCREEN, PHONES[0]]) await checkJobsFailed(browser, size)
   for (const size of [FIRST_SCREEN, PHONES[0], PHONES[1]]) await checkDealJump(browser, size)
   await checkDealJump(browser, FIRST_SCREEN, true)
+  for (const size of [FIRST_SCREEN, PHONES[0]]) await checkHonestEnd(browser, size)
   await darkShots(browser)
 } finally {
   await browser.close()
